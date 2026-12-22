@@ -29,6 +29,8 @@ pub enum Tool {
     ColourRange,
     /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
+    /// Cuts the canvas to a frame that is dragged, then applied (crop.rs).
+    Crop,
 }
 /// The picture a selection by colour reads (QA-0259, Clip Studio's "Refer multiple"). A reference layer, when one
 /// is set, is read instead of any of them, as Fill does.
@@ -62,6 +64,8 @@ pub enum ToolKind {
     Text,
     /// Changes only the view, never the picture.
     View,
+    /// Changes the canvas's size, never what is painted.
+    Crop,
 }
 
 /// The tool column's groups (QA-0185), in column order; each has its colour.
@@ -170,7 +174,7 @@ use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 16] = [
+pub const SPECS: [ToolSpec; 17] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -208,6 +212,14 @@ pub const SPECS: [ToolSpec; 16] = [
         "Click a colour to select it everywhere, on the picture the tool bar names (a reference layer wins). Shift adds, Alt takes away",
     )
     .click(),
+    // Shift+C: C alone is the Clone stamp pin's key.
+    spec(
+        Tool::Crop,
+        Action::new("tool_crop", "Crop").keys(M::SHIFT, Key::C),
+        ToolKind::Crop,
+        ToolGroup::Select,
+        "Drag a frame, adjust it by its handles, then Enter cuts the canvas to it. Shift = square",
+    ),
     spec(
         Tool::Brush,
         Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
@@ -300,7 +312,8 @@ impl Tool {
     }
     /// Places an edge or an end, so its points snap to guides.
     pub fn snaps(self) -> bool {
-        matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text) || (self.selects() && !self.spec().click)
+        matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text | ToolKind::Crop)
+            || (self.selects() && !self.spec().click)
     }
     /// It has a button in the column and an action: not hidden by a switch.
     pub fn shown(self) -> bool {
@@ -318,6 +331,8 @@ pub struct Opts {
     pub clone_aligned: bool,
     pub clone_all: bool,
     pub fill_shape: bool,
+    /// Line ends in an arrow head.
+    pub arrow: bool,
     pub tol: f32,
     /// Fill by every layer as it shows, not the current layer alone.
     pub fill_all: bool,
@@ -433,6 +448,7 @@ impl Default for Opts {
         Self {
             gpu_drawing: true,
             smooth: true,
+            arrow: false,
             clone_aligned: true,
             clone_all: false,
             fill_shape: false,
@@ -608,6 +624,11 @@ pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to:
         brush_at(b, c, tool, x, y, a);
     }
 }
+/// The lines the Line tool draws: one, or with `arrow` its shaft and head. One too short for a head is a plain line.
+pub fn line_parts(arrow: bool, from: (f32, f32), to: (f32, f32), width: f32) -> Vec<((f32, f32), (f32, f32))> {
+    let parts = if arrow { crate::util::geom::arrow_lines(from, to, width) } else { vec![] };
+    if parts.is_empty() { vec![(from, to)] } else { parts }
+}
 pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
     if shift {
         let r = ops::constrain(tool == Tool::Line, x0, y0, x1, y1);
@@ -618,7 +639,11 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
     let mut pts: Vec<(i32, i32)> = vec![];
     match tool {
         Tool::Line => {
-            ops::bresenham(x0, y0, x1, y1, |x, y| pts.push((x, y)));
+            for (p, q) in line_parts(c.o.arrow, (x0 as f32, y0 as f32), (x1 as f32, y1 as f32), size as f32) {
+                let at = |p: (f32, f32)| (p.0.round() as i32, p.1.round() as i32);
+                let (p, q) = (at(p), at(q));
+                ops::bresenham(p.0, p.1, q.0, q.1, |x, y| pts.push((x, y)));
+            }
             for (x, y) in pts {
                 stamp(b, c, x, y, size, round, |_, _, _| Some(col));
             }

@@ -24,3 +24,13 @@ fn indexed_snapping_and_swapping() {
     swap_colour(&mut cel, [255, 0, 0, 255], [0, 255, 0, 255]);
     assert_eq!(&cel[..4], &[0, 255, 0, 255]);
 }
+#[test]
+fn a_fitted_palette_keeps_to_the_machine() {
+    let used: Vec<(Rgba, usize)> = (0..40u8).map(|k| ([k * 6, 90, 255 - k * 6, 255], 5)).collect();
+    let snes = machine("SNES").unwrap();
+    let palette = fitted(&used, snes);
+    assert!(palette.len() <= snes.colours && !palette.is_empty());
+    assert!(palette.iter().all(|c| on_machine(*c, snes) == *c), "every colour is one the machine shows");
+    assert_eq!(palette, fitted(&used, snes), "the same picture gives the same palette");
+    assert!(machine("Nothing").is_none());
+}

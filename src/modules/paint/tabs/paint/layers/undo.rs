@@ -1,6 +1,7 @@
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
-use super::{Effects, Fill, Layer, Stack, TextLayer};
+use super::{Effects, Fill, Layer, Locked, Stack, TextLayer};
+use std::sync::Arc;
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
 /// (a panel setting, not work).
@@ -210,6 +211,8 @@ pub(super) struct Canvas {
     pics: Vec<Pic>,
     /// Fill and text layer settings on the other side, which Resize and Crop move and scale with the canvas (C6).
     looks: Vec<(u32, Option<Fill>, Option<TextLayer>)>,
+    /// The locked colours on the other side, for a step that changes them (outer None: it does not).
+    colours: Option<Option<Arc<Locked>>>,
 }
 
 impl Canvas {
@@ -436,13 +439,20 @@ impl Stack {
             Some(_) => self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect(),
             None => vec![],
         };
+        let colours = self.colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
             for (part, b) in parts(l) {
                 let Some(b) = b else { continue };
-                let out = f(&b.crop(b.full()));
+                let mut out = f(&b.crop(b.full()));
+                // A smooth resize blends colours a locked canvas does not have.
+                if part == Part::Pixels
+                    && let Some(c) = &colours
+                {
+                    c.snap(&mut out);
+                }
                 let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
                 pics.push(Pic { uid, part, w, h, px });
             }
@@ -451,7 +461,44 @@ impl Stack {
         if let Some((scale, shift)) = frame {
             self.reframe(scale, shift);
         }
-        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None })));
+        self.resync();
+    }
+    /// Makes `colours` the canvas's locked colours and runs `f`, which recolours a picture in place, on every layer's
+    /// pixels, as one undo step. Masks stay as they are.
+    pub fn repaint(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), colours: Option<Arc<Locked>>, f: impl Fn(&mut Img)) {
+        self.track(true);
+        let size = (live.w, live.h);
+        let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect();
+        let parked = self.park(live);
+        let one = |c: [u8; 4]| {
+            let mut px = Img { w: 1, h: 1, d: c.to_vec() };
+            f(&mut px);
+            [px.d[0], px.d[1], px.d[2], px.d[3]]
+        };
+        let mut pics = vec![];
+        for l in self.every_layer() {
+            let uid = l.uid;
+            // Fill and text layers make their pixels again from these, so they change with them.
+            if let Some(fill) = &mut l.fill {
+                (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
+            }
+            if let Some(t) = &mut l.text {
+                t.ink = one(t.ink);
+            }
+            let Some(b) = l.buf.as_mut() else { continue };
+            let mut out = b.crop(b.full());
+            f(&mut out);
+            if out.d != b.px {
+                let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
+                pics.push(Pic { uid, part: Part::Pixels, w, h, px });
+            }
+        }
+        self.unpark(live, parked);
+        let was = std::mem::replace(&mut self.colours, colours);
+        self.lend_colours(live);
+        let (glyph, text) = label;
+        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks, colours: Some(was) })));
         self.resync();
     }
     /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
@@ -484,7 +531,7 @@ impl Stack {
             }
         }
         self.unpark(live, parked);
-        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None })));
         self.resync();
     }
     /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other
@@ -520,7 +567,11 @@ impl Stack {
         }
         c.pics = back;
         c.size = size;
+        if let Some(colours) = &mut c.colours {
+            std::mem::swap(colours, &mut self.colours);
+        }
         self.unpark(live, parked);
+        self.lend_colours(live);
     }
     fn take_removed(&mut self, uid: u32) -> Option<Layer> {
         for e in 0..self.removed.len() {
@@ -569,6 +620,7 @@ impl Stack {
         incoming.dirty = Some(incoming.full());
         *live = incoming;
         self.active = at;
+        self.lend_colours(live);
         self.resync();
     }
     /// Undo (`back`) or redo of a layer list change.

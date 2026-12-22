@@ -33,6 +33,7 @@ mod canvases;
 mod chrome;
 mod colour_panel;
 mod copy_out;
+mod crop;
 mod cursor;
 mod dialogs;
 mod doc;
@@ -56,6 +57,7 @@ mod layer_panel;
 mod layers;
 mod loading;
 mod loads;
+mod locked_ui;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
@@ -268,6 +270,8 @@ enum Dialog {
         h: i32,
         mode: ResizeMode,
         anchor: (i32, i32),
+        /// Width and height change together.
+        keep_shape: bool,
     },
     Rename {
         id: u32,
@@ -294,6 +298,8 @@ enum Dialog {
         fmt: file_formats::ExportFmt,
         quality: u8,
         colour: file_formats::ExportColour,
+        /// How many times bigger the file is, with hard pixels.
+        times: u32,
     },
 }
 
@@ -615,6 +621,7 @@ impl Tab for Paint {
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
+            Some(input::START_PASTE) => self.canvas_from_clipboard(cx),
             Some(_) => crate::ui::files::pick("paint_img", || {
                 crate::ui::files::Dialog::new()
                     .add_filter("Images", &crate::imgfmt::EXTS)
