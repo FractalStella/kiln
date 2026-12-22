@@ -184,7 +184,7 @@ fn layout_slab(ui: &mut egui::Ui) {
 
 const WHERE: [(&str, &str, &str); 9] = [
     ("home", "Home screen", "The module wall you start on"),
-    ("game", "Forge, UI and Scenes", "The game engine, its code editor, settings and ship pages"),
+    ("game", "Forge, UI and Scenes", "The game engine, its settings and ship pages"),
     ("writing", "Story, Scribe and Present", "The writing tools"),
     ("planning", "Board, Notes, Mind, Database and Jams", "The planning tools"),
     ("sound", "Music, Foley and Cut", "The sound tools"),
