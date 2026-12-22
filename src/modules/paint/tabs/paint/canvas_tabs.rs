@@ -30,7 +30,7 @@ impl Paint {
         }
         self.open.remove(at);
         // Reopened later, it is placed afresh rather than over a canvas laid there since.
-        self.board_pos.remove(&id);
+        self.board.board_pos.remove(&id);
         if self.cur == Some(id) {
             let next = self.open[at.min(self.open.len() - 1)];
             self.select_tex(next);
@@ -40,7 +40,7 @@ impl Paint {
     /// Closes every tab but `keep`'s; like `close_tab`, the closed canvases are placed afresh when reopened.
     pub(super) fn close_other_tabs(&mut self, keep: u32) {
         self.open.retain(|t| *t == keep);
-        self.board_pos.retain(|t, _| *t == keep);
+        self.board.board_pos.retain(|t, _| *t == keep);
         self.select_tex(keep);
     }
 
@@ -57,7 +57,7 @@ impl Paint {
     /// Keeps the strip to canvases that exist and makes sure the open one has its tab.
     pub(super) fn tidy_tabs(&mut self, ids: &[u32]) {
         self.open.retain(|t| ids.contains(t));
-        self.board_pos.retain(|t, _| ids.contains(t));
+        self.board.board_pos.retain(|t, _| ids.contains(t));
         if let Some(c) = self.cur {
             self.open_tab(c);
         }

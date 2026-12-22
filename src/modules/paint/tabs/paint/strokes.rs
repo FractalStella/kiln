@@ -39,7 +39,7 @@ impl Paint {
     /// it is the pointer itself.
     fn lasso_follow(&self, at: (f32, f32)) -> (f32, f32) {
         let steady = if self.opts.lasso_fill { self.kit.brush().vals.num(key::STABILIZE) / BRUSH_FULL } else { 0.0 };
-        match self.outline.last() {
+        match self.pick.outline.last() {
             Some(last) if steady > 0.0 => (last.0 + (at.0 - last.0) * (1.0 - steady), last.1 + (at.1 - last.1) * (1.0 - steady)),
             _ => at,
         }
@@ -79,7 +79,7 @@ impl Paint {
         // current layer, since the move carries what is selected on it.
         if self.tool == Tool::Move
             && self.opts.move_auto
-            && self.sel.is_none()
+            && self.pick.sel.is_none()
             && let Some(k) = doc.stack.painted_at(&doc.buf, x, y)
             && k != doc.stack.active
         {
@@ -90,7 +90,7 @@ impl Paint {
             return;
         }
         if self.tool == Tool::Move
-            && self.sel.is_none()
+            && self.pick.sel.is_none()
             && doc.stack.list[doc.stack.active].folder
             && !doc.stack.editing_mask()
             && !doc.stack.hidden_by_folder(doc.stack.active)
@@ -114,21 +114,21 @@ impl Paint {
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         // A polygon being clicked out keeps the mode and the selection its first corner started with.
-        let next_corner = tool == Tool::Lasso && self.opts.lasso_poly && !self.outline.is_empty();
+        let next_corner = tool == Tool::Lasso && self.opts.lasso_poly && !self.pick.outline.is_empty();
         if !next_corner {
-            self.cur_mode = match (selecting, self.shift_held, alt) {
+            self.pick.cur_mode = match (selecting, self.shift_held, alt) {
                 (false, ..) => lasso::SelMode::Replace,
                 (_, true, true) => lasso::SelMode::Intersect,
                 (_, true, false) => lasso::SelMode::Add,
                 (_, false, true) => lasso::SelMode::Subtract,
-                _ => self.sel_mode,
+                _ => self.pick.sel_mode,
             };
-            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && !(tool.selects() && tool.spec().click))
-                .then(|| self.sel.map(|r| (r, self.active_shape())))
+            self.pick.sel_base = (self.pick.cur_mode != lasso::SelMode::Replace && !(tool.selects() && tool.spec().click))
+                .then(|| self.pick.sel.map(|r| (r, self.active_shape())))
                 .flatten();
         }
         if !((tool.selects() && !tool.spec().click) || tool.kind() == ToolKind::Move) {
-            self.float = None;
+            self.pick.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.lock_alpha =
@@ -136,7 +136,7 @@ impl Paint {
         doc.buf.begin();
         let lays_colour = self.lays_colour() || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
-            self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+            self.push_recent(if button == 2 { self.col.c2 } else { self.col.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let eo = self.opts.clone();
@@ -166,31 +166,31 @@ impl Paint {
             size,
             sel_from: None,
         };
-        let sel = self.sel;
+        let sel = self.pick.sel;
         // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
             let mut c = Ctx { o: &eo, sym: sym_of(doc), sel, tip, space: doc.stack.blend };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
-                Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
+                Tool::Lasso if self.opts.lasso_poly && !self.pick.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
                     let filling = self.opts.lasso_fill;
-                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                    if !filling && self.inside_selection(x, y) && self.pick.cur_mode == lasso::SelMode::Replace {
                         d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
-                        if self.cur_mode == lasso::SelMode::Replace && !filling {
+                        if self.pick.cur_mode == lasso::SelMode::Replace && !filling {
                             self.deselect();
                         }
-                        self.outline = vec![at];
+                        self.pick.outline = vec![at];
                     }
                 }
                 Tool::Select => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                    if self.inside_selection(x, y) && self.pick.cur_mode == lasso::SelMode::Replace {
                         d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
-                        self.sel = None;
-                        self.shape = None;
+                        self.pick.sel = None;
+                        self.pick.shape = None;
                         d.new_sel = true;
                     }
                 }
@@ -227,13 +227,13 @@ impl Paint {
                         ops::colour_spans(&src, w, h, x, y, eo.tol)
                     };
                     let new = lasso::Shape::from_spans(&spans);
-                    let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
-                    self.shape = match (base, new) {
-                        (Some(b), Some(n)) => lasso::Shape::combine(&b, &n, self.cur_mode),
+                    let base = if self.pick.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
+                    self.pick.shape = match (base, new) {
+                        (Some(b), Some(n)) => lasso::Shape::combine(&b, &n, self.pick.cur_mode),
                         (Some(b), None) => Some(b),
                         (None, n) => n,
                     };
-                    self.sel = self.shape.as_ref().map(|s| s.area);
+                    self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
                     // Clone and Heal copy from the source the last Ctrl+click set; an aligned source keeps the
@@ -271,7 +271,7 @@ impl Paint {
         let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
         let group = soft::Group::new();
         let lean = self.canvas_lean();
-        let sel = self.sel;
+        let sel = self.pick.sel;
         // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
         let flat =
             soft::Stroke::wants_flat(brush).then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
@@ -322,7 +322,7 @@ impl Paint {
     /// An airbrush brush (Build-up on) keeps adding paint while the pen rests; true while one is doing so, so the
     /// caller asks for another frame.
     pub(super) fn airbrush(&mut self, doc: &mut Doc) -> bool {
-        let (sel, force) = (self.sel, self.force());
+        let (sel, force) = (self.pick.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return false };
         if d.snapped || d.soft.is_empty() {
             return false;
@@ -343,7 +343,7 @@ impl Paint {
         if hidden(Hidden::HoldSnap) {
             return;
         }
-        let (sel, force) = (self.sel, self.force());
+        let (sel, force) = (self.pick.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
         if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {
             return;
@@ -388,7 +388,7 @@ impl Paint {
         self.note("Snapped to a shape");
     }
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
-        let sel = self.sel;
+        let sel = self.pick.sel;
         let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
         let pressure = self.size_pressure();
@@ -416,8 +416,8 @@ impl Paint {
         if d.tool == Tool::Lasso && d.mv.is_none() && d.sel_from.is_none() {
             if !self.opts.lasso_poly {
                 let point = self.lasso_follow(fine);
-                if self.outline.last().is_none_or(|p| (p.0 - point.0).hypot(p.1 - point.1) >= 0.7) {
-                    self.outline.push(point);
+                if self.pick.outline.last().is_none_or(|p| (p.0 - point.0).hypot(p.1 - point.1) >= 0.7) {
+                    self.pick.outline.push(point);
                 }
             }
             return;
@@ -482,7 +482,7 @@ impl Paint {
                 Tool::Select | Tool::Lasso => {
                     if let Some((r, shape)) = &d.sel_from {
                         let (dx, dy) = (x - d.x0, y - d.y0);
-                        self.shape = shape.as_ref().map(|s| s.moved_to(s.area.x + dx, s.area.y + dy));
+                        self.pick.shape = shape.as_ref().map(|s| s.moved_to(s.area.x + dx, s.area.y + dy));
                         new_sel = Some(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
                     } else if d.new_sel {
                         // Corners in either order, cut to the canvas: a drag wholly off it selects nothing.
@@ -492,7 +492,7 @@ impl Paint {
                     } else if let (Some(m), Some(_)) = (&d.mv, sel) {
                         let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
                         if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.shape = Some(shape);
+                            self.pick.shape = Some(shape);
                         }
                         new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
                     }
@@ -502,7 +502,7 @@ impl Paint {
                     if let Some(m) = &d.mv {
                         let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
                         if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.shape = Some(shape);
+                            self.pick.shape = Some(shape);
                         }
                         if sel.is_some() {
                             new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
@@ -514,9 +514,9 @@ impl Paint {
         }
         doc.buf.keep_inside_guard();
         if new_sel.is_some() {
-            self.sel = new_sel.filter(|r| !r.is_empty());
+            self.pick.sel = new_sel.filter(|r| !r.is_empty());
             if d.tool == Tool::Select && d.new_sel {
-                self.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
+                self.pick.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
             }
         }
     }
@@ -525,40 +525,40 @@ impl Paint {
     pub(super) fn join_sel(&mut self, base: Option<(Rect, Option<lasso::Shape>)>, new: Option<lasso::Shape>) {
         self.sel_edit();
         let Some((rect, shape)) = base else {
-            self.shape = new;
-            self.sel = self.shape.as_ref().map(|s| s.area);
+            self.pick.shape = new;
+            self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
             return;
         };
         match (shape.clone().or_else(|| lasso::Shape::from_rect(rect)), new) {
             (Some(b), Some(n)) => {
-                self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
-                self.sel = self.shape.as_ref().map(|s| s.area);
+                self.pick.shape = lasso::Shape::combine(&b, &n, self.pick.cur_mode);
+                self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
             }
             _ => {
-                self.shape = shape;
-                self.sel = Some(rect);
+                self.pick.shape = shape;
+                self.pick.sel = Some(rect);
             }
         }
     }
     /// A click in Polygon mode adds a corner; a click on the first corner closes the shape (Enter does too).
     pub(super) fn poly_point(&mut self, doc: &mut Doc, at: (f32, f32)) {
-        let first = self.outline[0];
-        if self.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
+        let first = self.pick.outline[0];
+        if self.pick.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
             self.poly_close(doc);
         } else {
-            self.outline.push(at);
+            self.pick.outline.push(at);
         }
     }
     /// Selects the polygon being clicked out, joined with the selection there was.
     pub(super) fn poly_close(&mut self, doc: &mut Doc) {
-        let new = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
-        self.outline.clear();
+        let new = lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+        self.pick.outline.clear();
         if self.opts.lasso_fill {
-            self.sel_base = None;
+            self.pick.sel_base = None;
             self.lasso_fill(doc, new);
             return;
         }
-        let base = self.sel_base.take();
+        let base = self.pick.sel_base.take();
         self.join_sel(base, new);
     }
     pub(super) fn end_draw(&mut self, doc: &mut Doc) {
@@ -575,17 +575,19 @@ impl Paint {
             Drag::Draw(mut d) => {
                 let carried = d.mv.is_some() || d.sel_from.is_some();
                 if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
-                    loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
-                    self.outline.clear();
-                    self.sel_base = None;
+                    loop_fill =
+                        Some(lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
+                    self.pick.outline.clear();
+                    self.pick.sel_base = None;
                 } else if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
-                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
-                    self.sel = self.shape.as_ref().map(|s| s.area);
-                    self.outline.clear();
+                    self.pick.shape =
+                        lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+                    self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
+                    self.pick.outline.clear();
                 }
                 if !d.soft.is_empty() {
-                    let (force, sel) = (self.force(), self.sel);
+                    let (force, sel) = (self.force(), self.pick.sel);
                     for (flip, shift, stroke) in &mut d.soft {
                         stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
@@ -602,8 +604,8 @@ impl Paint {
                         d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&d.brush)).map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
-                if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
-                    self.sel = None;
+                if d.tool == Tool::Select && d.new_sel && self.pick.sel.is_some_and(|s| s.w * s.h <= 1) {
+                    self.pick.sel = None;
                 }
                 if d.tool.selects()
                     && !d.tool.spec().click
@@ -611,11 +613,11 @@ impl Paint {
                     && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
                     && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
                 {
-                    if let Some(base) = self.sel_base.take() {
+                    if let Some(base) = self.pick.sel_base.take() {
                         let new = if d.tool == Tool::Select {
-                            self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
+                            self.pick.shape.clone().or_else(|| self.pick.sel.and_then(lasso::Shape::from_rect))
                         } else {
-                            self.shape.clone()
+                            self.pick.shape.clone()
                         };
                         self.join_sel(Some(base), new);
                     }
@@ -623,7 +625,7 @@ impl Paint {
                 if doc.buf.end() {
                     // Carried pixels move the selection with them: one step holds both.
                     match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
-                        Some(before) => doc.stack.wrote_moving(before, (self.sel, self.shape.clone())),
+                        Some(before) => doc.stack.wrote_moving(before, (self.pick.sel, self.pick.shape.clone())),
                         None => doc.stack.wrote(),
                     }
                     Self::mark_changed(doc);
@@ -631,7 +633,7 @@ impl Paint {
                 doc.buf.guard = None;
                 doc.buf.lock_alpha = false;
                 // A carried selection stays floating: the next drag moves the same piece.
-                self.float = match (d.mv, self.sel) {
+                self.pick.float = match (d.mv, self.pick.sel) {
                     (Some(mv), Some(at)) if !d.eo.wrap => {
                         Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
                     }

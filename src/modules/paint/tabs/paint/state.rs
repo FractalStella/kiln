@@ -19,84 +19,100 @@ impl Paint {
             linked: None,
             cur: None,
             open: vec![],
-            board_on: false,
-            board_pos: Default::default(),
-            board_rects: vec![],
-            board_acc: egui::Vec2::ZERO,
-            view_set: false,
+            board: parts::Board {
+                board_on: false,
+                board_pos: Default::default(),
+                board_rects: vec![],
+                board_acc: egui::Vec2::ZERO,
+                view_set: false,
+            },
             refs: HashMap::new(),
             refs_shown: s.refs_shown,
             tool: s.tool,
             opts: s.opts,
-            c1: s.c1,
-            c2: s.c2,
-            clear: s.clear,
+            col: parts::Colours {
+                c1: s.c1,
+                c2: s.c2,
+                clear: s.clear,
+                harmony: 0,
+                recent: vec![],
+                palette: s.palette,
+                hex1: ops::rgb2hex(s.c1),
+                extract_n: 16,
+                palette_before: None,
+                wheel: s.wheel,
+                wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
+            },
             tile_off: (0, 0),
-            pen_seen: false,
-            pen_at: None,
+            pen: parts::Pen {
+                pen_seen: false,
+                pen_at: None,
+                pressure: None,
+                pen_pressure: true,
+                pen_curve: pen_curve::PenCurve::default(),
+                pen_curve_loaded: false,
+                pen_cal: Vec::new(),
+            },
             back_undoes: false,
             drag_button: None,
             nav_tex: None,
-            timelapse: HashMap::new(),
-            replay: None,
-            timelapse_short: false,
-            timelapse_clear_armed: false,
-            harmony: 0,
-            recent: vec![],
-            palette: s.palette,
-            hex1: ops::rgb2hex(s.c1),
+            lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: false },
             zoom: 8.0,
             pan: egui::Vec2::ZERO,
             fit_pending: true,
             fit_state: None,
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None,
-            sel: None,
-            shape: None,
-            sels: Default::default(),
-            sel_of: None,
-            doc_open: None,
-            sel_mode: lasso::SelMode::Replace,
-            cur_mode: lasso::SelMode::Replace,
-            sel_base: None,
-            feather: 8,
-            resize_by: 4,
-            float: None,
-            xform: None,
-            outline: vec![],
-            word_size: 64.0,
-            word_auto: true,
-            word_font: 0,
-            word_align: layers::Align::Left,
-            word_gap: 100,
-            text_edit: None,
-            text_synced: None,
-            text_dirty: false,
-            text_fresh: false,
-            text_focus: false,
-            text_c1: [0; 4],
-            clip: None,
-            clip_mark: None,
+            pick: parts::Pick {
+                sel: None,
+                shape: None,
+                sels: Default::default(),
+                sel_of: None,
+                doc_open: None,
+                sel_mode: lasso::SelMode::Replace,
+                cur_mode: lasso::SelMode::Replace,
+                sel_base: None,
+                feather: 8,
+                resize_by: 4,
+                float: None,
+                xform: None,
+                outline: vec![],
+                clip: None,
+                clip_mark: None,
+            },
+            text: parts::TextTool {
+                word_size: 64.0,
+                word_auto: true,
+                word_font: 0,
+                word_align: layers::Align::Left,
+                word_gap: 100,
+                text_edit: None,
+                text_synced: None,
+                text_dirty: false,
+                text_fresh: false,
+                text_focus: false,
+                text_c1: [0; 4],
+            },
             tip_cursor: None,
             mouse: None,
-            extract_n: 16,
-            palette_before: None,
             adjust: adjust::Params::default(),
             live: None,
-            guides: Default::default(),
-            guide_drag: None,
-            aid_edits: Vec::new(),
-            aid_check: Default::default(),
-            old_rulers: Default::default(),
-            assist_drag: None,
-            assist_picked: None,
-            assist_track: None,
-            sym_drag: None,
-            sym_arm: false,
-            sym: Default::default(),
-            sym_was: None,
-            bar_rulers: false,
-            bar_add_ruler: false,
+            rules: parts::Rules {
+                guides: Default::default(),
+                guide_drag: None,
+                aid_edits: Vec::new(),
+                aid_check: Default::default(),
+                old_rulers: Default::default(),
+                assist_drag: None,
+                assist_picked: None,
+                assist_track: None,
+                sym_drag: None,
+                sym_arm: false,
+                sym: Default::default(),
+                sym_was: None,
+                bar_rulers: false,
+                bar_add_ruler: false,
+            },
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
@@ -126,18 +142,11 @@ impl Paint {
             status_note: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
-            pressure: None,
-            pen_pressure: true,
-            pen_curve: pen_curve::PenCurve::default(),
-            pen_curve_loaded: false,
-            pen_cal: Vec::new(),
             spring: None,
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
             shortcuts: Default::default(),
-            wheel: s.wheel,
-            wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             pace: 0.0,
@@ -156,24 +165,24 @@ impl Paint {
     }
 
     pub(super) fn set_color(&mut self, n: u8, c: [u8; 3]) {
-        self.clear[usize::from(n == 2)] = false;
+        self.col.clear[usize::from(n == 2)] = false;
         if n == 2 {
-            self.c2 = c;
+            self.col.c2 = c;
         } else {
-            self.c1 = c;
-            self.hex1 = ops::rgb2hex(c);
+            self.col.c1 = c;
+            self.col.hex1 = ops::rgb2hex(c);
         }
     }
     pub(super) fn push_recent(&mut self, c: [u8; 3]) {
-        self.recent.retain(|x| *x != c);
-        self.recent.insert(0, c);
-        self.recent.truncate(14);
+        self.col.recent.retain(|x| *x != c);
+        self.col.recent.insert(0, c);
+        self.col.recent.truncate(14);
     }
     pub(super) fn swap_colors(&mut self) {
-        let (a, b, clear) = (self.c1, self.c2, self.clear);
+        let (a, b, clear) = (self.col.c1, self.col.c2, self.col.clear);
         self.set_color(1, b);
         self.set_color(2, a);
-        self.clear = [clear[1], clear[0]];
+        self.col.clear = [clear[1], clear[0]];
     }
     /// Shows `text` in the status bar as news of a thing done, in the normal colour; `status` set directly warns.
     pub(super) fn note(&mut self, text: impl Into<String>) {
@@ -182,16 +191,16 @@ impl Paint {
     }
     /// Makes colour `n` (1 brush, 2 second) transparent (QA-0045).
     pub(super) fn set_clear(&mut self, n: u8) {
-        self.clear[usize::from(n == 2)] = true;
+        self.col.clear[usize::from(n == 2)] = true;
     }
     /// Colour `n` (1 brush, 2 second) as the tools paint it: fully transparent when it is set to transparent.
     pub(super) fn paint_colour(&self, n: u8) -> [u8; 4] {
         let second = n == 2;
-        if self.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.c2 } else { self.c1 }) }
+        if self.col.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.col.c2 } else { self.col.c1 }) }
     }
 
     /// The pen's pressure (shaped by the pen curve) when pressure sets the size.
     pub(super) fn size_pressure(&self) -> Option<f32> {
-        self.shaped_pressure().filter(|_| self.pen_pressure)
+        self.shaped_pressure().filter(|_| self.pen.pen_pressure)
     }
 }

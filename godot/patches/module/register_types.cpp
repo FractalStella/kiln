@@ -46,6 +46,10 @@ void initialize_kiln_module(ModuleInitializationLevel p_level) {
 }
 
 void uninitialize_kiln_module(ModuleInitializationLevel p_level) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		kiln_unregister_gltf_editor();
+		return;
+	}
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}

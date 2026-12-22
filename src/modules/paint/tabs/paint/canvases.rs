@@ -16,7 +16,7 @@ impl Paint {
         });
         // Drawing rulers saved before ruler layers become one ruler layer (card 229), before the stack's first
         // `track`, so the move is not an undo step.
-        if let Some(rulers) = self.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
+        if let Some(rulers) = self.rules.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
             stack.add_ruler_layer(&buf, layers::RulerLayer { rulers, ..Default::default() });
         }
         Some(self.doc_from(id, t.rev, stack, buf))
@@ -113,7 +113,7 @@ impl Paint {
             }
             self.kept.remove(&id);
             self.docs.insert(id, d);
-            self.fit_pending = !(self.board_on && self.view_set);
+            self.fit_pending = !(self.board.board_on && self.board.view_set);
         }
         self.load_open(cx);
         let dragging = self.drag.is_some();
@@ -133,18 +133,18 @@ impl Paint {
             match ev {
                 SharedEvent::Removed(id) => {
                     self.docs.remove(&id);
-                    self.sels.remove(&id);
-                    if self.sel_of == Some(id) {
-                        self.sel_of = None;
+                    self.pick.sels.remove(&id);
+                    if self.pick.sel_of == Some(id) {
+                        self.pick.sel_of = None;
                     }
                     self.kept.remove(&id);
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
                     self.refs.remove(&id);
-                    self.old_rulers.remove(&id);
-                    self.timelapse.remove(&id);
-                    if self.replay.as_ref().is_some_and(|r| r.id == id) {
-                        self.replay = None;
+                    self.rules.old_rulers.remove(&id);
+                    self.lapse.timelapse.remove(&id);
+                    if self.lapse.replay.as_ref().is_some_and(|r| r.id == id) {
+                        self.lapse.replay = None;
                     }
                     if self.cur == Some(id) {
                         self.cur = None;
@@ -160,20 +160,20 @@ impl Paint {
                     self.anims.clear();
                     self.thumbs.clear();
                     self.refs.clear();
-                    self.timelapse.clear();
-                    self.replay = None;
+                    self.lapse.timelapse.clear();
+                    self.lapse.replay = None;
                     self.open.clear();
-                    self.board_pos.clear();
-                    self.view_set = false;
-                    self.guides.clear();
-                    self.old_rulers.clear();
-                    self.aid_edits.clear();
-                    self.aid_check.forget();
+                    self.board.board_pos.clear();
+                    self.board.view_set = false;
+                    self.rules.guides.clear();
+                    self.rules.old_rulers.clear();
+                    self.rules.aid_edits.clear();
+                    self.rules.aid_check.forget();
                     self.linked = None;
                     self.clone_src = None;
                     self.layer_thumbs.clear();
                     self.cur = None;
-                    self.sels.clear();
+                    self.pick.sels.clear();
                     self.reset_view_state();
                 }
                 SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
@@ -191,34 +191,34 @@ impl Paint {
         if self.drag.is_some() {
             self.end_draw(d);
         }
-        if self.xform.as_ref().is_some_and(|x| x.doc == d.id) {
+        if self.pick.xform.as_ref().is_some_and(|x| x.doc == d.id) {
             self.xform_commit(d);
         }
         self.adjust_cancel(d);
         d.buf.guard = None;
         d.buf.lock_alpha = false;
-        self.outline.clear();
-        self.sel_base = None;
-        self.float = None;
+        self.pick.outline.clear();
+        self.pick.sel_base = None;
+        self.pick.float = None;
         // The switch waited for this canvas's stroke or transform: its selection, as they left it, is kept for it.
-        if self.sel_of == Some(d.id) {
-            if let Some(sel) = self.sel {
-                self.sels.insert(d.id, (sel, self.shape.clone()));
+        if self.pick.sel_of == Some(d.id) {
+            if let Some(sel) = self.pick.sel {
+                self.pick.sels.insert(d.id, (sel, self.pick.shape.clone()));
             }
             self.restore_sel();
         }
     }
     /// The selection the canvas now shown had when it was left, or none (C12).
     pub(super) fn restore_sel(&mut self) {
-        (self.sel, self.shape) = match self.cur.and_then(|c| self.sels.remove(&c)) {
+        (self.pick.sel, self.pick.shape) = match self.cur.and_then(|c| self.pick.sels.remove(&c)) {
             Some((sel, shape)) => (Some(sel), shape),
             None => (None, None),
         };
-        self.sel_of = self.cur;
+        self.pick.sel_of = self.cur;
     }
     pub(super) fn reset_view_state(&mut self) {
-        self.sel = None;
-        self.shape = None;
+        self.pick.sel = None;
+        self.pick.shape = None;
         self.drag = None;
         self.fit_pending = true;
     }
@@ -235,13 +235,13 @@ impl Paint {
             // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
             // this canvas's own (C12). Otherwise the swap happens now.
             self.fit_pending = true;
-            if self.sel_of.is_none() || self.sel_of != self.doc_open {
-                if let (Some(of), Some(sel)) = (self.sel_of, self.sel) {
-                    self.sels.insert(of, (sel, self.shape.clone()));
+            if self.pick.sel_of.is_none() || self.pick.sel_of != self.pick.doc_open {
+                if let (Some(of), Some(sel)) = (self.pick.sel_of, self.pick.sel) {
+                    self.pick.sels.insert(of, (sel, self.pick.shape.clone()));
                 }
                 self.restore_sel();
             }
-            if self.board_on && self.view_set {
+            if self.board.board_on && self.board.view_set {
                 self.fit_pending = false;
                 self.board_reveal(id);
             }
@@ -299,7 +299,7 @@ impl Paint {
         f: impl Fn(&Img) -> Img,
     ) {
         self.adjust_cancel(doc);
-        if self.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
+        if self.pick.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
             self.xform_commit(doc);
         }
         if self.drag.is_some() {
@@ -309,7 +309,7 @@ impl Paint {
         doc.buf.lock_alpha = false;
         doc.stack.reshape(&mut doc.buf, label, frame, f);
         self.drop_selection();
-        self.outline.clear();
+        self.pick.outline.clear();
         self.fit_pending = true;
         Self::mark_changed(doc);
     }

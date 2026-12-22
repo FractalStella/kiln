@@ -290,18 +290,42 @@ inline void kiln_register_gltf_scene() {
 	GLTFDocument::register_gltf_document_extension(Ref<GLTFDocumentExtension>(memnew(KilnGltfMark)));
 }
 
-// The import plugins need the editor's importer, so they stay at the editor level.
+// The import plugins need the editor's importer, so they stay at the editor level. Kept here so the module can take
+// them out again: only EditorNode clears the importer's static plugin list, and runs without it (C# glue generation) never clear it, so they
+// outlived ObjectDB and the process spun forever on exit (Godot 4.8, seen as the C# glue step never ending).
+inline Ref<EditorScenePostImportPlugin> &kiln_sounds_plugin() {
+	static Ref<EditorScenePostImportPlugin> plugin;
+	return plugin;
+}
+
+inline Ref<EditorScenePostImportPlugin> &kiln_rig_import_plugin() {
+	static Ref<EditorScenePostImportPlugin> plugin;
+	return plugin;
+}
+
 inline void kiln_register_gltf_editor() {
 	ClassDB::register_class<KilnRigImport>();
 	ClassDB::register_class<KilnSounds>();
+	kiln_sounds_plugin() = Ref<EditorScenePostImportPlugin>(memnew(KilnSounds));
+	kiln_rig_import_plugin() = Ref<EditorScenePostImportPlugin>(memnew(KilnRigImport));
 	// Sounds first: they look clips up by their exported names, before KilnRigImport renames "-once" clips.
-	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnSounds)));
-	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnRigImport)));
+	ResourceImporterScene::add_post_importer_plugin(kiln_sounds_plugin());
+	ResourceImporterScene::add_post_importer_plugin(kiln_rig_import_plugin());
+}
+
+inline void kiln_unregister_gltf_editor() {
+	for (Ref<EditorScenePostImportPlugin> *plugin : { &kiln_sounds_plugin(), &kiln_rig_import_plugin() }) {
+		if (plugin->is_valid()) {
+			ResourceImporterScene::remove_post_importer_plugin(*plugin);
+			plugin->unref();
+		}
+	}
 }
 
 #else
 
 inline void kiln_register_gltf_scene() {}
 inline void kiln_register_gltf_editor() {}
+inline void kiln_unregister_gltf_editor() {}
 
 #endif
