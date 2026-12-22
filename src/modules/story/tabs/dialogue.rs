@@ -309,7 +309,7 @@ impl DialogueTab {
     }
     fn auto_layout(&mut self) {
         if let Some(gi) = self.gi() {
-            model::auto_layout(&mut self.d.graphs[gi], &|n| canvas::node_h(n));
+            model::auto_layout(&mut self.d.graphs[gi], &|n| (canvas::node_w(n.ty), canvas::node_h(n)));
             self.cv.fit_next = true;
             self.mark_struct();
         }
@@ -763,7 +763,7 @@ impl DialogueTab {
                     gr.nodes.insert(0, s);
                 }
             }
-            model::auto_layout(&mut gr, &|n| canvas::node_h(n));
+            model::auto_layout(&mut gr, &|n| (canvas::node_w(n.ty), canvas::node_h(n)));
             n_nodes += gr.nodes.len();
             first_gid.get_or_insert(gr.id.clone());
             if let Some(e) = self.d.graphs.iter_mut().find(|x| x.id == gr.id) {
@@ -905,7 +905,11 @@ impl DialogueTab {
             Some("undo") => self.do_undo(),
             Some("redo") => self.do_redo(),
             Some("tidy") => self.auto_layout(),
-            Some("fit") => self.cv.fit_next = true,
+            Some("fit") => {
+                if let Some(gi) = self.gi() {
+                    self.fit(gi, self.cv.size, canvas::FIT_ALL_ZOOM);
+                }
+            }
             Some("export") => self.export = Some(addon::slug("story")),
             Some("json") => {
                 let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default();
@@ -1042,7 +1046,7 @@ impl DialogueTab {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
-                        ui.horizontal_wrapped(|ui| {
+                        ui.vertical(|ui| {
                             if ui
                                 .add_enabled(n_portraits > 1, crate::theme::kit::Button::new("remove").small())
                                 .on_disabled_hover_text("The last one has to stay")
@@ -1139,9 +1143,7 @@ impl DialogueTab {
                             }
                         }
                         if cx.shared.textures.is_empty() {
-                            ui.label(
-                                RichText::new("No shared textures yet - draw some in Paint or Generate, or use Import image.").color(DIM),
-                            );
+                            ui.label(RichText::new("No shared textures yet - draw some in Paint, or use Import image.").color(DIM));
                         }
                     });
                     ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
@@ -1781,7 +1783,7 @@ impl DialogueTab {
         for g in &mut new.graphs {
             let kept = self.d.graphs.iter().find(|o| o.name == g.name).is_some_and(|old| ink_read::keep_places(g, old));
             if !kept {
-                model::auto_layout(g, &|n| canvas::node_h(n));
+                model::auto_layout(g, &|n| (canvas::node_w(n.ty), canvas::node_h(n)));
             }
         }
         let old_name = self.gi().map(|gi| self.d.graphs[gi].name.clone());

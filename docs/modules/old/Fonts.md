@@ -19,7 +19,7 @@ Glyph GRID overview (all characters, drawn/undrawn) → open a glyph in a big ed
 - Draw view: `tool_strip` (left column) + `tool_options` (strip over the canvas: ‹ char ›, tool options, guide letter) + `canvas_ui` + `glyph_panel` (right: this character, its own spacing, a small grid to hop) + type test.
 - Print & scan view: `paper_view` = 3 step cards (`paper_step_pages` draws a page preview with `sheet::grid`).
 - Export / IO: `export_font` (→ `build_font` → `ttf.rs`), `export_template` + `import_pages` (`sheet.rs`), `fallback.rs`, `trace.rs`, `chars.rs` (sets, accents).
-- Screenshots of the other views: `KILN_SHOT_FONT_VIEW=draw|paper` with the `ui_shots` test.
+- Screenshots of the other views: `KILN_SHOT_FONT_VIEW=draw|paper` with `tools/shots.sh`.
 
 ## Status
 - 2026-11-17: redesigned (three views, Export sheet, Font info window). Every old control kept; keys: tool keys / brackets / Shift+arrows only in Draw, Enter opens Draw from the grid. Hand-test: export sheet popup (fallback "Choose…" file dialog), right-click menu on grid tiles, Font info window position.

@@ -139,7 +139,7 @@ impl Rig2d {
                 if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).on_disabled_hover_text("Open a file first").clicked() {
                     if self.doc.as_ref().is_some_and(|d| d.active_camera().is_some()) { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; } else { self.status = "Add a camera first (Create > Camera)".into(); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
-                if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
+                if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once.").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
             }); }
             vsep(ui);
             cluster(ui, "Mode", |ui| {

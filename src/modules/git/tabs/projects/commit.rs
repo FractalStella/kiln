@@ -165,9 +165,29 @@ pub(crate) struct Commit {
     pub(crate) branch: String,
     picked: Option<String>,
     preview: Option<Preview>,
-    watch: Option<mpsc::Receiver<Vec<FileState>>>,
+    watch: Option<mpsc::Receiver<(Vec<FileState>, Option<String>)>>,
     looked: Option<Instant>,
     ask: Option<Danger>,
+    /// Why git would refuse a commit for lack of a name or e-mail.
+    unnamed: Option<String>,
+    /// Shown outside Git Tracker (Forge's dock), where there is no Push button.
+    elsewhere: bool,
+}
+
+fn unnamed(project: &Path) -> Option<String> {
+    vcs::author(project).err().map(|e| e.to_string())
+}
+
+/// What to say after a commit. It only names a button that is on screen: a branch that was never pushed has none.
+fn committed(hash: &str, has_remote: bool, ahead: usize, elsewhere: bool) -> String {
+    let at = if elsewhere { " in Git Tracker" } else { "" };
+    if !has_remote {
+        format!("Committed {hash}. Press Publish to GitHub{at} to share it")
+    } else if ahead > 0 {
+        format!("Committed {hash}. Press Push{at} to share it")
+    } else {
+        format!("Committed {hash}")
+    }
 }
 
 pub(super) fn full_message(summary: &str, body: &str) -> String {
@@ -247,6 +267,7 @@ impl Commit {
         if self.project != project {
             self.open(project);
         }
+        self.elsewhere = true;
     }
 
     pub(crate) fn open(&mut self, project: &Path) {
@@ -259,6 +280,7 @@ impl Commit {
             files = vcs::file_states(project);
         }
         self.take(files);
+        self.unnamed = unnamed(project);
         self.looked = Some(Instant::now());
     }
 
@@ -277,7 +299,8 @@ impl Commit {
         let mut changed = false;
         if let Some(rx) = &self.watch {
             match rx.try_recv() {
-                Ok(files) => {
+                Ok((files, unnamed)) => {
+                    self.unnamed = unnamed;
                     changed = files != self.files;
                     self.take(files);
                     self.watch = None;
@@ -292,7 +315,7 @@ impl Commit {
             let project = self.project.clone();
             let wake = ctx.clone();
             std::thread::spawn(move || {
-                let _ = tx.send(vcs::file_states(&project));
+                let _ = tx.send((vcs::file_states(&project), unnamed(&project)));
                 wake.request_repaint();
             });
             self.watch = Some(rx);
@@ -315,20 +338,46 @@ impl Commit {
         let mut did: Option<anyhow::Result<()>> = None;
         let full = ui.available_width();
         let room = ui.clip_rect().bottom() - ui.cursor().top() - 6.0;
-        let height = room.clamp(200.0, 4000.0);
-        let short = room < 430.0;
-        if full >= 660.0 {
+        // Too short to stack the commit fields under the files (Forge's bottom dock): put them side by side.
+        let short = room < 420.0 && full >= 760.0;
+        // Otherwise never less than the pinned commit area and a few files.
+        let height = room.clamp(if short { 180.0 } else { 300.0 }, 4000.0);
+        if short {
+            ui.horizontal_top(|ui| {
+                let (list, form) = ((full * 0.22).clamp(220.0, 320.0), (full * 0.26).clamp(260.0, 360.0));
+                let column = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+                    ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(width);
+                        ui.set_max_height(height);
+                        add(ui);
+                    });
+                    ui.add_space(6.0);
+                };
+                column(ui, list, &mut |ui| {
+                    // The conflict list needs its own scroll; without one the file list is the only scroll.
+                    if self.merging {
+                        egui::ScrollArea::vertical()
+                            .id_salt("commit_side")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.changed_files(ui, true));
+                    } else {
+                        self.changed_files(ui, false);
+                    }
+                });
+                column(ui, form, &mut |ui| {
+                    // The button stays put; only the fields above it scroll.
+                    crate::theme::edge_bar(ui, "commit_button", false, |ui| self.commit_button(ui, &mut did));
+                    egui::ScrollArea::vertical().id_salt("commit_form").auto_shrink([false, false]).show(ui, |ui| self.fields(ui));
+                });
+                let rest = ui.available_width();
+                column(ui, rest, &mut |ui| self.look_at(ui, height));
+            });
+        } else if full >= 660.0 {
             ui.horizontal_top(|ui| {
                 let left = (full * 0.34).clamp(290.0, 400.0);
                 ui.allocate_ui_with_layout(vec2(left, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(left);
-                    if short {
-                        egui::ScrollArea::vertical().id_salt("commit_side").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                            self.side(ui, 120.0, &mut did);
-                        });
-                    } else {
-                        self.side(ui, height - 235.0, &mut did);
-                    }
+                    self.side(ui, false, &mut did);
                 });
                 ui.add_space(6.0);
                 let right = ui.available_width();
@@ -338,9 +387,10 @@ impl Commit {
                 });
             });
         } else {
-            self.side(ui, 200.0, &mut did);
-            ui.add_space(8.0);
-            self.look_at(ui, 340.0);
+            ui.allocate_ui_with_layout(vec2(full, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(full);
+                self.side(ui, true, &mut did);
+            });
         }
         if let Some(result) = did {
             if let Err(e) = result {
@@ -381,6 +431,7 @@ impl Commit {
                             if let Some(text) = &text {
                                 let marked = vcs::has_markers(text);
                                 if marked
+                                    && crate::suite::reachable("code")
                                     && crate::theme::btn(ui, "Fix by hand")
                                         .on_hover_text("Open it in Code: keep what you want between the <<<<<<< and >>>>>>> lines, delete the marker lines, save")
                                         .clicked()
@@ -417,18 +468,27 @@ impl Commit {
         }
     }
 
-    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, did: &mut Option<anyhow::Result<()>>) {
+    /// The commit fields stay pinned at the foot; everything above them scrolls. `narrow` puts the diff there too.
+    fn side(&mut self, ui: &mut egui::Ui, narrow: bool, did: &mut Option<anyhow::Result<()>>) {
+        crate::theme::edge_bar(ui, "commit_foot", false, |ui| {
+            egui::Frame::new().inner_margin(crate::theme::SPACE_M).show(ui, |ui| self.foot(ui, did));
+        });
+        egui::ScrollArea::vertical().id_salt("commit_side").auto_shrink([false, false]).show(ui, |ui| {
+            self.changed_files(ui, narrow);
+            if narrow {
+                ui.add_space(8.0);
+                self.look_at(ui, 340.0);
+            }
+        });
+    }
+
+    fn changed_files(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let merging = self.merging;
-        let list_height = if merging {
+        if merging {
             self.skip.clear();
-            let before = ui.cursor().top();
             self.conflict_panel(ui);
-            list_height - (ui.cursor().top() - before)
-        } else {
-            list_height
-        };
+        }
         let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
-        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
         ui.horizontal(|ui| {
             let mut all = ticked == self.files.len() && ticked > 0;
             let some = ticked > 0 && !all;
@@ -454,6 +514,7 @@ impl Commit {
             }
         });
         let mut click = None;
+        let list_height = if narrow { 200.0 } else { ui.available_height() };
         egui::ScrollArea::vertical()
             .id_salt("commit_files")
             .max_height(list_height.max(90.0))
@@ -515,7 +576,14 @@ impl Commit {
             self.picked = Some(path);
             self.preview = None;
         }
-        ui.separator();
+    }
+
+    fn foot(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
+        self.fields(ui);
+        self.commit_button(ui, did);
+    }
+
+    fn fields(&mut self, ui: &mut egui::Ui) {
         let team = crate::team::load();
         self.identity(ui, &team);
         ui.add(
@@ -552,22 +620,33 @@ impl Commit {
                 .on_hover_text("Teammates who also worked on this commit");
             }
         });
+    }
+
+    fn commit_button(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
+        let merging = self.merging;
+        let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
+        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        let team = crate::team::load();
         let why = if conflicts > 0 {
-            "Solve the conflicts above first"
+            "Solve the conflicts above first".to_string()
         } else if ticked == 0 {
-            "Tick the files to put in the commit"
+            "Tick the files to put in the commit".to_string()
+        } else if let Some(missing) = &self.unnamed {
+            if team.mine().is_none() { "Set your name to commit first".to_string() } else { missing.clone() }
         } else {
-            "Write a summary first"
+            "Write a summary first".to_string()
         };
-        let can = ticked > 0 && conflicts == 0 && !self.summary.trim().is_empty();
+        let can = ticked > 0 && conflicts == 0 && self.unnamed.is_none() && !self.summary.trim().is_empty();
         let on = if self.branch.is_empty() { String::new() } else { format!(" to {}", self.branch) };
         let label = format!("Commit {ticked} file{}{on}", if ticked == 1 { "" } else { "s" });
-        crate::theme::enabled_group(ui, can, why, |ui| {
+        crate::theme::enabled_group(ui, can, &why, |ui| {
             if theme::primary_button(ui, "", &label, "Save the ticked files as one step in the history").clicked() {
                 let message = with_people(&full_message(&self.summary, &self.body), &team, &self.with);
                 match self.commit_ticked(&message) {
                     Ok(hash) => {
-                        notify(Level::Success, format!("Committed {hash}. Press Push to share it"));
+                        let has_remote = crate::platform::git::remote_url(&self.project, "origin").is_some();
+                        let ahead = crate::platform::git::status(&self.project).map_or(0, |s| s.ahead);
+                        notify(Level::Success, committed(&hash, has_remote, ahead, self.elsewhere));
                         self.summary.clear();
                         self.body.clear();
                         self.with.clear();
@@ -613,7 +692,10 @@ impl Commit {
                             let saved = crate::team::set_identity(Some(&team.members[at])).and_then(|_| crate::team::store(&team));
                             match saved {
                                 Err(e) => notify(Level::Error, format!("{e:#}")),
-                                Ok(()) => notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name)),
+                                Ok(()) => {
+                                    self.unnamed = unnamed(&self.project);
+                                    notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name));
+                                }
                             }
                         }
                         Err(e) => {
@@ -636,6 +718,7 @@ impl Commit {
                     dot(ui, m);
                     RichText::new(format!("Committing as {}", m.name)).color(theme::TEXT)
                 }
+                None if self.unnamed.is_some() => RichText::new("Set your name to commit").color(theme::WARNING).strong(),
                 None => RichText::new("Who are you?").color(theme::WARNING).strong(),
             };
             crate::theme::kit::menu_button(ui, label, |ui| {
@@ -667,6 +750,7 @@ impl Commit {
             if let Err(e) = saved {
                 notify(Level::Error, format!("{e:#}"));
             }
+            self.unnamed = unnamed(&self.project);
         }
         if connect || crate::github_login::ready("git_connect") {
             let token = super::net::load().token;

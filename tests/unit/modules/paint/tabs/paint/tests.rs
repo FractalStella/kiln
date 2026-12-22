@@ -519,3 +519,58 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
+/// PA-01: every filter and adjustment window was a blank card, its title row having taken all the height.
+#[cfg(feature = "m-engine")]
+#[test]
+fn every_adjustment_window_shows_its_buttons() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 64, 64, vec![128; 64 * 64 * 4]);
+    for size in [egui::vec2(1024.0, 700.0), egui::vec2(1600.0, 900.0)] {
+        // Roughly what the docks and bars leave of the window.
+        let canvas = egui::Rect::from_min_max(pos2(56.0, 80.0), pos2(size.x - 300.0, size.y - 32.0));
+        paint.view.canvas_rect = canvas;
+        let doc = paint.load_doc(&cx, id);
+        let mut h = Harness::builder().with_size(size).build_ui_state(
+            |ui, (paint, doc): &mut (&mut Paint, Option<Doc>)| {
+                crate::theme::apply(ui.ctx());
+                paint.adjust_window(ui.ctx(), doc);
+            },
+            (&mut paint, doc),
+        );
+        for kind in adjust::ADJUSTMENTS.into_iter().chain(adjust::FILTERS) {
+            let (paint, doc) = h.state_mut();
+            paint.adjust_open(doc.as_mut().expect("a canvas"), kind);
+            h.run_steps(4);
+            for label in ["Reset", "Cancel", "Apply to"] {
+                let r = h.get_by_label_contains(label).rect();
+                assert!(canvas.contains_rect(r), "{} at {size}: {label} is off the canvas at {r:?}", kind.name());
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_templates() {
+    for preset in docks::presets() {
+        let name = format!("paint_template_{}", crate::test_support::shots::slug(&preset.name));
+        crate::test_support::shots::window(&name, |gpu, rs| {
+            let mut paint = Paint::new(gpu, rs);
+            let mut shared = Shared::default();
+            paint.add_tex(&mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, "t", 256, 256, vec![200; 256 * 256 * 4]);
+            let layout = preset.layout.clone();
+            let mut applied = false;
+            move |ui, gpu, rs| {
+                if !std::mem::replace(&mut applied, true) {
+                    paint.apply_layout(ui.ctx(), &layout);
+                }
+                paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            }
+        });
+    }
+}

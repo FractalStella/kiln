@@ -38,7 +38,6 @@ pub mod story;
 pub mod team;
 pub mod texture;
 pub mod tiles;
-pub mod uidesign;
 pub mod vector;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
@@ -329,6 +328,14 @@ pub fn texture_origin(id: u32) -> Option<String> {
     TEX_ORIGIN.lock().ok()?.as_ref()?.get(&id).cloned()
 }
 static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
+static UNDO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// An on-screen Undo button: the shell takes its undo step, as for Ctrl+Z.
+pub fn request_undo() {
+    UNDO.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn take_undo_request() -> bool {
+    UNDO.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
 pub fn request_tab(id: &str) {
     if let Ok(mut n) = TAB_REQ.lock() {
         *n = Some(id.to_string());
@@ -642,6 +649,10 @@ pub trait Tab {
     fn claims_new_key(&self) -> bool {
         false
     }
+    /// True when the tab opens things with Ctrl+O itself (Forge: a scene). The shell then leaves the key to it.
+    fn claims_open_key(&self) -> bool {
+        false
+    }
     /// Called once when the tab stops being shown (switched away, or popped out).
     /// Stop what should not carry on unseen: playback, recording, game input.
     fn on_hide(&mut self, _ctx: &egui::Context) {}
@@ -870,7 +881,6 @@ pub fn origin_label(id: &str) -> String {
         "projects" => "Projects",
         "engine" => "Forge",
         "code" => "Code",
-        "uidesign" => "UI",
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",

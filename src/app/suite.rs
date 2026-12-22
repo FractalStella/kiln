@@ -256,8 +256,8 @@ pub const MODULES: &[Module] = &[
         id: "brushes",
         group: "art",
         title: "Brushes",
-        tagline: "Brushes for 3 apps",
-        blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs",
+        tagline: "Make your own brushes",
+        blurb: "Make a brush, try it on the pad, and use it in Paint",
         tabs: &["brushes"],
         ext: "kbrushes",
         opens: &[],
@@ -398,18 +398,6 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
     Module {
-        id: "ui",
-        group: "game",
-        title: "UI",
-        tagline: "Menus for Godot",
-        blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes",
-        tabs: &["uidesign"],
-        ext: "kui",
-        opens: &[],
-        kit: &[],
-        reworked: false,
-    },
-    Module {
         id: "scenes",
         group: "game",
         title: "Scenes",
@@ -434,6 +422,9 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
 ];
+/// File types of deleted modules, with the module's name: their files stay on disk and opening one says why it does not.
+pub const REMOVED_TYPES: &[(&str, &str)] = &[("kui", "UI design")];
+
 pub const ALL_TABS: &[&str] = &[
     "code",
     "customize",
@@ -469,7 +460,6 @@ pub const ALL_TABS: &[&str] = &[
     "jams",
     "projects",
     "engine",
-    "uidesign",
     "scenes",
     "library",
     "soundfx",
@@ -500,7 +490,6 @@ pub const HIDDEN: &[&str] = &[
     "vector",
     "playtest",
     "jams",
-    "ui",
     "scenes",
     "database",
     "foley",
@@ -517,6 +506,11 @@ pub fn built(id: &str) -> bool {
         "foley" | "pose" | "rooms" => true,
         id => MODULES.iter().any(|m| m.id == id),
     }
+}
+/// Whether a link to a module or one of its tabs may be shown: every button, menu item and sentence that
+/// leads somewhere asks this, so nothing visible leads to a hidden module.
+pub fn reachable(id: &str) -> bool {
+    !hidden(id) && module(id).is_some_and(|m| built(m.id))
 }
 // A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
 /// Built modules that open files of type `ext`, in catalogue order.
@@ -594,6 +588,9 @@ pub fn own_asset() -> String {
     if cfg!(windows) { "kiln-windows-x86_64.exe".into() } else { "kiln-linux-x86_64".into() }
 }
 
+#[cfg(test)]
+#[path = "../../tests/unit/app/links.rs"]
+mod link_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/app/suite/tests.rs"]
 mod tests;

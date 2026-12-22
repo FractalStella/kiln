@@ -21,3 +21,13 @@ fn cargo_json_names_the_built_program() {
     assert_eq!(exe_from_cargo(&lines), Some(PathBuf::from("/w/target/debug/game")));
     assert_eq!(exe_from_cargo(&["error".to_string()]), None);
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_breakpoint_window() {
+    crate::test_support::shots::window("code_breakpoint", |_, _| {
+        let mut code = Code::new();
+        code.dbg.edit = Some(("player.gd".into(), crate::lang::debug::Breakpoint::at(3)));
+        move |ui, _, _| code.breakpoint_window(ui.ctx())
+    });
+}

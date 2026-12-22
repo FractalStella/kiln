@@ -559,6 +559,7 @@ fn parse_props(v: &Value) -> Vec<PropItem> {
                     rp: p["rp"].as_str().unwrap_or("").into(),
                     cat: p["cat"].as_str().unwrap_or("").into(),
                     group: p["group"].as_str().unwrap_or("").into(),
+                    held_r: None,
                 })
                 .collect()
         })
@@ -614,6 +615,9 @@ impl Tab for Engine {
     }
     fn id(&self) -> &'static str {
         "engine"
+    }
+    fn claims_open_key(&self) -> bool {
+        true
     }
     fn commands(&self) -> Vec<(String, String)> {
         stage_cmds::list(&self.xf.x.settings)

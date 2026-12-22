@@ -2,8 +2,7 @@ use super::engines::bristle::{self, Hairs};
 use super::engines::stroke::Other;
 use super::model::Brush;
 use super::settings::{
-    CSP, DIR, DIST, Dyn, ELEV, FADE, FUZZ_STROKE, KILN, PC, PERSP, PRESS, PRESS_IN, PS, RAND, ROT, SENSORS, SPEED, TANG, TILT, TILT_DIR,
-    TILT_X, TILT_Y, TIME, WHEEL,
+    DIR, DIST, Dyn, ELEV, FADE, FUZZ_STROKE, PERSP, PRESS, PRESS_IN, RAND, ROT, SENSORS, SPEED, TANG, TILT, TILT_DIR, TILT_X, TILT_Y, TIME,
 };
 use super::tips::{Mask, Mips};
 pub use super::wet::Under;
@@ -84,9 +83,9 @@ pub struct Dab {
     pub x: f32,
     pub y: f32,
     pub r: f32,
-    /// What one stamp lays down (Kiln Paint: the flow).
+    /// What one stamp lays down: the flow.
     pub alpha: f32,
-    /// Kiln Paint: the most the stroke covers here (its opacity); 1 for the other apps, which cap it later.
+    /// The most the stroke covers here (its opacity).
     pub cap: f32,
     pub angle: f32,
     pub round: f32,
@@ -202,15 +201,8 @@ pub(super) fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
     }
 }
 
-fn sources(app: u8, d: Dyn) -> u32 {
-    if app != PS {
-        return d.src;
-    }
-    let one = [FADE, PRESS, TILT, WHEEL, ROT, DIR].into_iter().find(|b| d.src & b != 0).unwrap_or(0);
-    one | (d.src & RAND)
-}
-pub fn pressure_size_factor(app: u8, d: Dyn, p: f32) -> f32 {
-    if sources(app, d) & PRESS == 0 {
+pub fn pressure_size_factor(d: Dyn, p: f32) -> f32 {
+    if d.src & PRESS == 0 {
         return 1.0;
     }
     d.min + (1.0 - d.min) * reversed(d, p).powf(d.curve.max(0.05))
@@ -220,8 +212,8 @@ fn reversed(d: Dyn, x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     if d.reverse { 1.0 - x } else { x }
 }
-pub(super) fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
-    let src = sources(app, d);
+pub(super) fn dynf(d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
+    let src = d.src;
     // Each input answers on its own curve (`Dyn::curve_of`), between the lowest value and 1.
     let k = |bit: u32, x: f32| d.min + (1.0 - d.min) * reversed(d, x).powf(d.curve_of(bit).max(0.05));
     let mut parts = [1.0f32; SENSORS];
@@ -299,8 +291,8 @@ fn combine(mix: u8, parts: &[f32]) -> f32 {
 /// Seconds a stroke takes to run the Time sensor from its start to its end.
 const TIME_SPAN: f32 = 3.0;
 
-pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec<Dab>; 2] {
-    let mut made = plan_strokes(app, b, w, h, scale, look, &[path(0, w, h), path(1, w, h)]).into_iter();
+pub fn plan(b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec<Dab>; 2] {
+    let mut made = plan_strokes(b, w, h, scale, look, &[path(0, w, h), path(1, w, h)]).into_iter();
     [made.next().unwrap_or_default(), made.next().unwrap_or_default()]
 }
 
@@ -311,7 +303,7 @@ const DIR_SPAN: f32 = 6.0;
 /// Most stamps a preview stroke gets, so a tiny spacing on a long stroke cannot stall the Brushes module.
 const PREVIEW_DABS: usize = 6000;
 
-pub fn plan_strokes(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes: &[Vec<Pt>]) -> Vec<Vec<Dab>> {
+pub fn plan_strokes(b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes: &[Vec<Pt>]) -> Vec<Vec<Dab>> {
     let under = |x: f32, y: f32| {
         let [r, g, b] = background(look.bg, x, y, w, h);
         [r, g, b, 1.0]
@@ -325,7 +317,7 @@ pub fn plan_strokes(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look,
                 return out;
             }
             let total = pts.windows(2).map(|p| (p[1].x - p[0].x).hypot(p[1].y - p[0].y)).sum::<f32>();
-            let mut planner = Planner::new(app, b, scale, number as u32, Some(total), PREVIEW_DABS);
+            let mut planner = Planner::new(b, scale, number as u32, Some(total), PREVIEW_DABS);
             planner.walk(b, look, pts[0], pts[0], &under, &mut out);
             for p in pts.windows(2) {
                 planner.walk(b, look, p[0], p[1], &under, &mut out);
@@ -342,7 +334,6 @@ pub fn plan_strokes(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look,
 /// Brushes module's previews) and a stroke still being drawn (Paint). Settings that need the stroke's whole length
 /// (taper end, fall off, charge, colour pick-up) use the length once it is known; while drawing they guess it.
 pub struct Planner {
-    app: u8,
     rng: Rng,
     scale: f32,
     total: Option<f32>,
@@ -360,7 +351,6 @@ pub struct Planner {
     /// Whether `dir` has been set by a piece of line yet.
     has_dir: bool,
     stroke_rand: f32,
-    stroke_hsv: [f32; 3],
     stroke_jit: [f32; 3],
     wet: Option<Wet>,
     /// A bristle brush's hairs, the same for the whole stroke; none for other brushes.
@@ -387,18 +377,16 @@ const AUTO_REF: f32 = 24.0;
 
 impl Planner {
     /// `seed` picks the stroke's random numbers: mirrored copies of one stroke share it, so they match.
-    pub fn new(app: u8, b: &Brush, scale: f32, seed: u32, total: Option<f32>, most: usize) -> Planner {
+    pub fn new(b: &Brush, scale: f32, seed: u32, total: Option<f32>, most: usize) -> Planner {
         let mut rng = Rng(0x2545_F491 ^ seed.wrapping_add(1).wrapping_mul(0x9E37_79B9));
         let stroke_rand = rng.f();
-        let stroke_hsv = [
-            (rng.f() - 0.5) * b.num(app, key::PC_STROKE_HUE) / 100.0,
-            (rng.f() - 0.5) * b.num(app, key::PC_STROKE_SAT) / 100.0,
-            (rng.f() - 0.5) * (b.num(app, key::PC_STROKE_BRI) - b.num(app, key::PC_STROKE_DARK)) / 100.0,
-        ];
+        // Three draws that change nothing now: they keep every later random number, so saved brushes paint as before.
+        for _ in 0..3 {
+            rng.f();
+        }
         let stroke_jit = [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5];
-        let hairs = Hairs::new(app, b, &mut || rng.f());
+        let hairs = Hairs::new(b, &mut || rng.f());
         Planner {
-            app,
             rng,
             scale,
             total,
@@ -412,11 +400,10 @@ impl Planner {
             locked: None,
             fan_dir: None,
             stroke_rand,
-            stroke_hsv,
             stroke_jit,
-            wet: Wet::of(app, b),
+            wet: Wet::of(b),
             hairs,
-            other: Other::of(app, b, seed),
+            other: Other::of(b, seed),
             seed,
             last_xy: None,
             p_in: 0.0,
@@ -479,13 +466,8 @@ impl Planner {
         while self.at <= to && self.idx < self.most {
             let pt = lerp(self.at);
             let s = self.stamp(b, look, pt, under, out);
-            let spacing = match (self.app, b.pick(self.app, key::GAP_MODE)) {
-                (CSP, 0) => 4.0,
-                (CSP, 1) => 10.0,
-                (CSP, 2) => 25.0,
-                _ => b.num(self.app, key::SPACING),
-            };
-            let mut step = (if b.on(self.app, key::SPACING_AUTO) {
+            let spacing = b.num(key::SPACING);
+            let mut step = (if b.on(key::SPACING_AUTO) {
                 // Its own curve: the gap, in brush sizes, grows with the square root of the size (the plain gap at
                 // AUTO_REF px), so a small brush lays its stamps closer than a big one.
                 spacing / 100.0 * s * (s / AUTO_REF).sqrt().clamp(0.25, 4.0)
@@ -495,21 +477,20 @@ impl Planner {
                 * self.reach;
             if !self.hairs.is_empty() {
                 // Each hair draws a line: its stamps sit closer than its own width, whatever the brush's spacing.
-                step = step.min(s * b.num(self.app, key::BRISTLE_SIZE) / 100.0 * 0.35);
+                step = step.min(s * b.num(key::BRISTLE_SIZE) / 100.0 * 0.35);
             }
             self.at += step.max(0.5);
             self.idx += 1;
         }
-        if b.on(self.app, key::DUAL_ON) {
-            let app = self.app;
-            let ds = (b.num(app, key::DUAL_SIZE) * self.scale).max(0.6);
-            let step = (b.num(app, key::DUAL_SPACING) / 100.0 * ds).max(0.6);
+        if b.on(key::DUAL_ON) {
+            let ds = (b.num(key::DUAL_SIZE) * self.scale).max(0.6);
+            let step = (b.num(key::DUAL_SPACING) / 100.0 * ds).max(0.6);
             while self.dual_at <= to {
                 let pt = lerp(self.dual_at);
-                let sc = if matches!(app, PS | KILN) { b.num(app, key::DUAL_SCATTER) / 100.0 * ds } else { 0.0 };
-                let both = b.on(app, key::DUAL_BOTH);
+                let sc = b.num(key::DUAL_SCATTER) / 100.0 * ds;
+                let both = b.on(key::DUAL_BOTH);
                 let (sin, cos) = self.dir.sin_cos();
-                for _ in 0..b.num(app, key::DUAL_COUNT).max(1.0) as i32 {
+                for _ in 0..b.num(key::DUAL_COUNT).max(1.0) as i32 {
                     // Across the line; with Both axes along it too.
                     let o = (self.rng.f() * 2.0 - 1.0) * sc;
                     let along = if both { (self.rng.f() * 2.0 - 1.0) * sc } else { 0.0 };
@@ -521,7 +502,7 @@ impl Planner {
                         cap: 1.0,
                         angle: self.rng.f() * std::f32::consts::TAU,
                         round: 1.0,
-                        fx: b.on(app, key::DUAL_FLIP) && self.rng.f() < 0.5,
+                        fx: b.on(key::DUAL_FLIP) && self.rng.f() < 0.5,
                         fy: false,
                         col: [0.0; 3],
                         col2: [0.0; 3],
@@ -558,16 +539,13 @@ impl Planner {
     /// or with Fan corners the line's turned only part of the way each stamp, so a sharp corner is rounded off into a
     /// fan of tips (Krita's drawing angle options; the angle's offset is the Angle setting itself).
     fn tip_dir(&mut self, b: &Brush, dir: f32) -> f32 {
-        if self.app != KILN {
-            return dir;
-        }
-        if b.on(KILN, key::ANGLE_LOCK) {
+        if b.on(key::ANGLE_LOCK) {
             if self.has_dir && self.locked.is_none() {
                 self.locked = Some(dir);
             }
             return self.locked.unwrap_or(dir);
         }
-        let fan = (b.num(KILN, key::ANGLE_FAN) / 100.0).clamp(0.0, 0.98);
+        let fan = (b.num(key::ANGLE_FAN) / 100.0).clamp(0.0, 0.98);
         if fan <= 0.0 || !self.has_dir {
             return dir;
         }
@@ -579,94 +557,59 @@ impl Planner {
 
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
-        let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);
+        let (at, idx, dir) = (self.at, self.idx, self.dir);
         let tip_dir = self.tip_dir(b, dir);
         self.p_in = self.p_in.max(pt.p);
         let mut pt = pt;
         pt.pin = self.p_in;
         pt.fuzz = self.stroke_rand;
-        pt.dist = (at / (b.num(app, key::SIZE) * self.scale * 30.0).max(1.0)).min(1.0);
+        pt.dist = (at / (b.num(key::SIZE) * self.scale * 30.0).max(1.0)).min(1.0);
         let back = self.last_xy.map_or((0.0, 0.0), |(x, y)| (x - pt.x, y - pt.y));
         self.last_xy = Some((pt.x, pt.y));
-        let kiln = app == KILN;
-        let size = b.num(app, key::SIZE) * self.scale;
+        let size = b.num(key::SIZE) * self.scale;
         // Unknown while drawing: a stroke is guessed at 30 brush sizes, and never shorter than drawn so far.
         let total = self.total.unwrap_or((size * 30.0).max(at));
         let rng = &mut self.rng;
-        let flow = b.num(app, key::FLOW) / 100.0;
-        let fade = b.num(app, key::FADE_STEPS);
+        let flow = b.num(key::FLOW) / 100.0;
+        let fade = b.num(key::FADE_STEPS);
         let (sz_d, op_d, fl_d, an_d, ro_d, sc_d, gd_d) = (
-            b.dynm(app, key::SIZE_DYN),
-            b.dynm(app, key::OPACITY_DYN),
-            b.dynm(app, key::FLOW_DYN),
-            b.dynm(app, key::ANGLE_DYN),
-            b.dynm(app, key::ROUNDNESS_DYN),
-            b.dynm(app, key::SCATTER_DYN),
-            b.dynm(app, key::GRAIN_DEPTH_DYN),
+            b.dynm(key::SIZE_DYN),
+            b.dynm(key::OPACITY_DYN),
+            b.dynm(key::FLOW_DYN),
+            b.dynm(key::ANGLE_DYN),
+            b.dynm(key::ROUNDNESS_DYN),
+            b.dynm(key::SCATTER_DYN),
+            b.dynm(key::GRAIN_DEPTH_DYN),
         );
-        let per_tip = b.on(app, key::COLOR_PER_TIP) || app == PC;
-        let (ts, te) = (b.num(app, key::TAPER_START) / 100.0 * 0.45, b.num(app, key::TAPER_END) / 100.0 * 0.45);
-        let charge = if app == PC {
-            b.num(app, key::PC_CHARGE) / 100.0
-        } else if matches!(app, PS | KILN) && b.on(app, key::MIX_ON) {
-            b.num(app, key::PAINT_AMOUNT) / 100.0
-        } else {
-            1.0
-        };
+        let per_tip = b.on(key::COLOR_PER_TIP);
+        let (ts, te) = (b.num(key::TAPER_START) / 100.0 * 0.45, b.num(key::TAPER_END) / 100.0 * 0.45);
+        let charge = if b.on(key::MIX_ON) { b.num(key::PAINT_AMOUNT) / 100.0 } else { 1.0 };
         let u = at / total.max(1.0);
         let rnd = rng.f();
-        let mut s = size * dynf(app, sz_d, &pt, rnd, idx, fade);
-        if app == PS && sources(app, sz_d) & TILT != 0 {
-            s *= 1.0 + pt.tilt * b.num(app, key::TILT_SCALE) / 100.0;
-        }
+        let mut s = size * dynf(sz_d, &pt, rnd, idx, fade);
         let k = {
             let a = if ts > 0.0 { (u / ts).min(1.0) } else { 1.0 };
             // The end is only known once the stroke is done: Paint draws it again then.
             let e = if te > 0.0 && self.total.is_some() { ((1.0 - u) / te).min(1.0) } else { 1.0 };
             a.min(e)
         };
-        let mut alpha = flow * dynf(app, fl_d, &pt, rng.f(), idx, fade);
-        let strength = dynf(app, op_d, &pt, rng.f(), idx, fade);
-        // Kiln Paint's opacity is the most a stroke covers, which flow builds up towards; the apps fold it into
-        // each stamp and cap the stroke later. Either way, what fades the paint scales `strength`.
-        // Build-up folds the opacity into each stamp, like the apps do, so nothing caps the stroke.
-        let wash = kiln && b.pick(app, key::PAINT_MODE) == 0;
-        let mut cap = if wash { b.num(app, key::OPACITY) / 100.0 * strength } else { 1.0 };
-        let mut fading = if wash {
-            1.0
-        } else if kiln {
-            b.num(app, key::OPACITY) / 100.0 * strength
-        } else {
-            strength
-        };
+        let mut alpha = flow * dynf(fl_d, &pt, rng.f(), idx, fade);
+        let strength = dynf(op_d, &pt, rng.f(), idx, fade);
+        // Opacity is the most a stroke covers, which flow builds up towards. Build-up folds it into each stamp
+        // instead, so nothing caps the stroke. Either way, what fades the paint scales `strength`.
+        let wash = b.pick(key::PAINT_MODE) == 0;
+        let mut cap = if wash { b.num(key::OPACITY) / 100.0 * strength } else { 1.0 };
+        let mut fading = if wash { 1.0 } else { b.num(key::OPACITY) / 100.0 * strength };
         if k < 1.0 {
-            if app == PC {
-                let sharp = 0.4 + b.num(app, key::PC_TAPER_TIP) / 100.0 * 1.6;
-                let kk = k.powf(sharp);
-                if b.on(app, key::TAPER_SIZE) {
-                    s *= 1.0 - b.num(app, key::PC_TAPER_SIZE) / 100.0 * (1.0 - kk);
-                }
-                fading *= 1.0 - b.num(app, key::PC_TAPER_OPACITY) / 100.0 * (1.0 - kk);
-            } else if matches!(app, CSP | KILN) {
-                if b.on(app, key::TAPER_SIZE) {
-                    s *= k;
-                }
-                if b.on(app, key::TAPER_OPACITY) || b.on(app, key::TAPER_DENSITY) {
-                    fading *= k;
-                }
+            if b.on(key::TAPER_SIZE) {
+                s *= k;
             }
-        }
-        if app == PC {
-            fading *= 1.0 - b.num(app, key::PC_FALLOFF) / 100.0 * u;
+            if b.on(key::TAPER_OPACITY) {
+                fading *= k;
+            }
         }
         if charge < 1.0 {
             fading *= (-at / (charge.max(0.02) * total * 0.8)).exp().max(0.0);
-        }
-        if app == PC {
-            fading *= 1.0 - b.num(app, key::PC_DILUTION) / 100.0 * 0.6;
-        }
-        if app == CSP && b.on(app, key::MIX_ON) {
-            fading *= 0.4 + 0.6 * b.num(app, key::PAINT_DENSITY) / 100.0;
         }
         if wash {
             cap *= fading;
@@ -674,108 +617,73 @@ impl Planner {
             alpha *= fading;
         }
         let s = s.max(0.3);
-        let mut ang = b.num(app, key::ANGLE).to_radians();
-        let asrc = sources(app, an_d);
-        if app == CSP && b.on(app, key::FOLLOW_LINE) {
-            ang += dir;
+        let mut ang = b.num(key::ANGLE).to_radians();
+        let asrc = an_d.src;
+        if asrc & DIR != 0 {
+            ang += tip_dir;
         }
-        if app != PC {
-            if asrc & DIR != 0 {
-                ang += tip_dir;
-            }
-            if asrc & TILT != 0 {
-                ang += pt.az;
-            }
-            // Pressure, speed and fade turn the tip by up to half a turn (less as Lowest rises) along the curve: a
-            // light touch, a fast stroke or the end of the fade turns it most; Reverse turns that round (QA-0267).
-            let swing = |x: f32| reversed(an_d, x).powf(an_d.curve.max(0.05)) * std::f32::consts::PI * (1.0 - an_d.min);
-            if asrc & PRESS != 0 {
-                ang += swing(1.0 - pt.p);
-            }
-            if asrc & SPEED != 0 {
-                ang += swing(pt.speed);
-            }
-            if asrc & FADE != 0 {
-                ang += swing(idx as f32 / fade.max(1.0));
-            }
-            if asrc & RAND != 0 {
-                ang += (rng.f() - 0.5) * std::f32::consts::TAU * an_d.jitter;
-            }
+        if asrc & TILT != 0 {
+            ang += pt.az;
         }
-        if app == PC {
-            let r = b.num(app, key::PC_ROTATION) / 100.0;
-            if r > 0.0 {
-                ang += dir * r;
-            }
-            if b.on(app, key::PC_AZIMUTH) {
-                ang += pt.az;
-            }
-            if b.on(app, key::PC_RANDOMIZED) {
-                ang += self.stroke_rand * std::f32::consts::TAU;
-            }
-            ang += (rng.f() - 0.5) * std::f32::consts::TAU * (b.num(app, key::SCATTER) / 100.0).min(1.0);
+        // Pressure, speed and fade turn the tip by up to half a turn (less as Lowest rises) along the curve: a
+        // light touch, a fast stroke or the end of the fade turns it most; Reverse turns that round (QA-0267).
+        let swing = |x: f32| reversed(an_d, x).powf(an_d.curve.max(0.05)) * std::f32::consts::PI * (1.0 - an_d.min);
+        if asrc & PRESS != 0 {
+            ang += swing(1.0 - pt.p);
         }
-        if app == CSP && b.pick(app, key::THICK_DIR) == 1 {
-            ang += std::f32::consts::FRAC_PI_2;
+        if asrc & SPEED != 0 {
+            ang += swing(pt.speed);
         }
-        let mut round = b.num(app, key::ROUNDNESS) / 100.0 * dynf(app, ro_d, &pt, rng.f(), idx, fade);
-        if matches!(app, PS | KILN) {
-            let mn = ro_d.min;
-            round = round.max(mn * b.num(app, key::ROUNDNESS) / 100.0);
+        if asrc & FADE != 0 {
+            ang += swing(idx as f32 / fade.max(1.0));
         }
-        let sd = b.dynm(app, key::SPACING_DYN);
-        self.space_k = if sd.src != 0 { dynf(app, sd, &pt, rng.f(), idx, fade).max(0.01) } else { 1.0 };
-        self.reach = if b.on(app, key::SPACING_ISO) {
+        if asrc & RAND != 0 {
+            ang += (rng.f() - 0.5) * std::f32::consts::TAU * an_d.jitter;
+        }
+        let mut round = b.num(key::ROUNDNESS) / 100.0 * dynf(ro_d, &pt, rng.f(), idx, fade);
+        round = round.max(ro_d.min * b.num(key::ROUNDNESS) / 100.0);
+        let sd = b.dynm(key::SPACING_DYN);
+        self.space_k = if sd.src != 0 { dynf(sd, &pt, rng.f(), idx, fade).max(0.01) } else { 1.0 };
+        self.reach = if b.on(key::SPACING_ISO) {
             1.0
         } else {
             // How far the flattened tip reaches along the line (a unit circle's 1 when it is round).
             let (sin, cos) = (ang - dir).sin_cos();
             (cos * cos + round * round * sin * sin).sqrt().max(0.05)
         };
-        let fx = b.on(app, key::FLIP_X) ^ (b.on(app, key::FLIP_X_JIT) && rng.f() < 0.5);
-        let fy = b.on(app, key::FLIP_Y) ^ (b.on(app, key::FLIP_Y_JIT) && rng.f() < 0.5);
+        let fx = b.on(key::FLIP_X);
+        let fy = b.on(key::FLIP_Y);
         let mut col = look.main;
-        let fg = b.dynm(app, key::FGBG_DYN);
+        let fg = b.dynm(key::FGBG_DYN);
         if fg.src != 0 {
-            let t = 1.0 - dynf(app, fg, &pt, rng.f(), idx, fade);
+            let t = 1.0 - dynf(fg, &pt, rng.f(), idx, fade);
             col = [0, 1, 2].map(|c| col[c] + (look.second[c] - col[c]) * t);
         }
-        if kiln && b.pick(app, key::COLOR_SRC) == super::settings::SRC_GRADIENT {
+        if b.pick(key::COLOR_SRC) == super::settings::SRC_GRADIENT {
             // Krita's gradient colour source: the brush colour runs to the second one as the sensor moves.
-            let t = 1.0 - dynf(app, b.dynm(app, key::COLOR_GRAD_DYN), &pt, rng.f(), idx, fade);
+            let t = 1.0 - dynf(b.dynm(key::COLOR_GRAD_DYN), &pt, rng.f(), idx, fade);
             col = [0, 1, 2].map(|c| look.main[c] + (look.second[c] - look.main[c]) * t.clamp(0.0, 1.0));
         }
         let j = if per_tip { [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5] } else { self.stroke_jit };
-        let [sh, ss, sv] = self.stroke_hsv;
-        let mut dh = j[0] * b.num(app, key::HUE_JIT) / 100.0 + sh;
-        let mut ds = j[1] * b.num(app, key::SAT_JIT) / 100.0 * 2.0 + ss + b.num(app, key::PURITY) / 100.0;
-        let mut dv = j[2] * b.num(app, key::BRI_JIT) / 100.0 * 2.0 + sv - rng.f() * b.num(app, key::PC_DARK_JIT) / 100.0;
-        if app == PC {
-            dh += pt.p * b.num(app, key::PC_PRESS_HUE) / 200.0 + pt.tilt * b.num(app, key::PC_TILT_HUE) / 200.0;
-            ds += pt.p * b.num(app, key::PC_PRESS_SAT) / 100.0 + pt.tilt * b.num(app, key::PC_TILT_SAT) / 100.0;
-            dv += pt.p * b.num(app, key::PC_PRESS_BRI) / 100.0 + pt.tilt * b.num(app, key::PC_TILT_BRI) / 100.0;
-            let sec =
-                (pt.p * b.num(app, key::PC_PRESS_SEC) + pt.tilt * b.num(app, key::PC_TILT_SEC) + rng.f() * b.num(app, key::PC_STROKE_SEC))
-                    / 100.0;
-            col = [0, 1, 2].map(|c| col[c] + (look.second[c] - col[c]) * sec.min(1.0));
-        }
+        let dh = j[0] * b.num(key::HUE_JIT) / 100.0;
+        let ds = j[1] * b.num(key::SAT_JIT) / 100.0 * 2.0;
+        let dv = j[2] * b.num(key::BRI_JIT) / 100.0 * 2.0;
+        // One draw that changes nothing now, to keep the random numbers after it where they were.
+        rng.f();
         if dh != 0.0 || ds != 0.0 || dv != 0.0 {
             col = hsv_jitter(col, dh, ds, dv);
         }
-        let dk = b.num(app, key::DARKEN) / 100.0;
+        let dk = b.num(key::DARKEN) / 100.0;
         if dk > 0.0 {
-            let dd = b.dynm(app, key::DARKEN_DYN);
+            let dd = b.dynm(key::DARKEN_DYN);
             // The colour ends up black at 100 %; a sensor takes the amount from 0 up to it.
-            let amount = dk * if dd.src != 0 { dynf(app, dd, &pt, rng.f(), idx, fade) } else { 1.0 };
+            let amount = dk * if dd.src != 0 { dynf(dd, &pt, rng.f(), idx, fade) } else { 1.0 };
             col = col.map(|v| v * (1.0 - amount.clamp(0.0, 1.0)));
         }
-        let pick = match app {
-            CSP | KILN if b.on(app, key::MIX_ON) => {
-                (1.0 - b.num(app, key::PAINT_AMOUNT) / 100.0 * 0.8) * dynf(app, b.dynm(app, key::WET_DYN), &pt, rng.f(), idx, fade)
-            }
-            PS if b.on(app, key::MIX_ON) => b.num(app, key::PS_WET) / 100.0 * b.num(app, key::PS_MIX) / 100.0,
-            PC => b.num(app, key::PC_PULL) / 100.0 * 0.7 + b.num(app, key::PC_DILUTION) / 100.0 * 0.3,
-            _ => 0.0,
+        let pick = if b.on(key::MIX_ON) {
+            (1.0 - b.num(key::PAINT_AMOUNT) / 100.0 * 0.8) * dynf(b.dynm(key::WET_DYN), &pt, rng.f(), idx, fade)
+        } else {
+            0.0
         };
         if pick > 0.0 {
             let bgc = under(pt.x, pt.y);
@@ -783,53 +691,49 @@ impl Planner {
         }
         let mut dry = 0.0;
         if let Some(w) = &mut self.wet {
-            let wd = b.dynm(app, key::WET_DYN);
+            let wd = b.dynm(key::WET_DYN);
             // Only a Wetness with a source draws a random number, so other wet brushes keep their stamps.
             if wd.src != 0 {
-                w.set_pickup(dynf(app, wd, &pt, rng.f(), idx, fade));
+                w.set_pickup(dynf(wd, &pt, rng.f(), idx, fade));
             }
-            let ld = b.dynm(app, key::WET_LOAD_DYN);
+            let ld = b.dynm(key::WET_LOAD_DYN);
             if ld.src != 0 {
-                w.set_feed(dynf(app, ld, &pt, rng.f(), idx, fade));
+                w.set_feed(dynf(ld, &pt, rng.f(), idx, fade));
             }
             let out = w.step(col, under, (pt.x, pt.y), s * 0.5, at);
             col = out.colour;
             cap *= out.cover;
             dry = out.dry;
         }
-        if super::engines::kind(app, b) == super::engines::NORMAL {
-            col =
-                super::engines::normal_colour(b.pick(app, key::NORMAL_SRC) == 1, b.num(app, key::NORMAL_FLAT) / 100.0, dir, pt.tilt, pt.az);
+        if super::engines::kind(b) == super::engines::NORMAL {
+            col = super::engines::normal_colour(b.pick(key::NORMAL_SRC) == 1, b.num(key::NORMAL_FLAT) / 100.0, dir, pt.tilt, pt.az);
         }
-        let depth = (b.num(app, key::GRAIN_DEPTH) / 100.0
-            * dynf(app, gd_d, &pt, rng.f(), idx, fade)
-            * (1.0 + b.num(app, key::PC_PRESS_BLEED) / 100.0 * (1.0 - pt.p) + b.num(app, key::PC_TILT_BLEED) / 100.0 * pt.tilt))
-            .max(dry);
-        let mut n = b.num(app, key::COUNT).round().max(1.0) as i32;
-        let cj = b.num(app, key::COUNT_JITTER) / 100.0;
+        let depth = (b.num(key::GRAIN_DEPTH) / 100.0 * dynf(gd_d, &pt, rng.f(), idx, fade)).max(dry);
+        let mut n = b.num(key::COUNT).round().max(1.0) as i32;
+        let cj = b.num(key::COUNT_JITTER) / 100.0;
         if cj > 0.0 {
             n = (n as f32 * (1.0 - cj * rng.f())).round().max(1.0) as i32;
         }
         let (nx_, ny_) = (-dir.sin(), dir.cos());
-        let moving = b.on(app, key::GRAIN_MOVING);
+        let moving = b.on(key::GRAIN_MOVING);
         // A grain fixed to the canvas cannot turn per stamp: it would tear where two stamps overlap.
-        let turns = moving && app == KILN && b.on(app, key::GRAIN_TURN);
-        let hd = b.dynm(app, key::HARDNESS_DYN);
+        let turns = moving && b.on(key::GRAIN_TURN);
+        let hd = b.dynm(key::HARDNESS_DYN);
         // Only a Hardness dynamic with a source draws a random number, so other brushes keep their stamps.
-        let hard = b.num(app, key::HARDNESS) / 100.0 * if hd.src != 0 { dynf(app, hd, &pt, rng.f(), idx, fade) } else { 1.0 };
-        let sh = b.num(app, key::SHARPNESS) / 100.0;
+        let hard = b.num(key::HARDNESS) / 100.0 * if hd.src != 0 { dynf(hd, &pt, rng.f(), idx, fade) } else { 1.0 };
+        let sh = b.num(key::SHARPNESS) / 100.0;
         let sharp = if sh > 0.0 {
-            let sd = b.dynm(app, key::SHARPNESS_DYN);
-            (sh * if sd.src != 0 { dynf(app, sd, &pt, rng.f(), idx, fade) } else { 1.0 }).clamp(0.0, 0.99)
+            let sd = b.dynm(key::SHARPNESS_DYN);
+            (sh * if sd.src != 0 { dynf(sd, &pt, rng.f(), idx, fade) } else { 1.0 }).clamp(0.0, 0.99)
         } else {
             0.0
         };
-        let soft = b.num(app, key::SHARP_SOFTEN) / 100.0;
+        let soft = b.num(key::SHARP_SOFTEN) / 100.0;
         // An animated tip steps to its next frame each stamp, or picks one by chance, pressure or direction. Only an
         // animated brush draws a random number, so other brushes keep their stamps.
         let frames = if b.pics[0].frames.is_empty() { 1 } else { b.pics[0].frames.len() + 1 };
         let at_frame = |t: f32| ((t.clamp(0.0, 1.0) * frames as f32) as u32).min(frames as u32 - 1);
-        let frame = match if frames > 1 && app == KILN { b.pick(app, key::TIP_ANIM) } else { 0 } {
+        let frame = match if frames > 1 { b.pick(key::TIP_ANIM) } else { 0 } {
             1 => (idx % frames) as u32,
             2 => at_frame(rng.f()),
             3 => at_frame(pt.p),
@@ -866,7 +770,7 @@ impl Planner {
                 seed
             },
         };
-        if let Some(curve) = super::engines::CurveLines::of(app, b) {
+        if let Some(curve) = super::engines::CurveLines::of(b) {
             // The Curve engine lays no tip: it joins this stamp to the last few with lines.
             let base = dab(pt.x, pt.y, s * 0.5, ang, (0.0, 0.0));
             curve.lines(&self.trail, (pt.x, pt.y), s, &base, out);
@@ -879,34 +783,19 @@ impl Planner {
         }
         for _ in 0..n {
             let (mut x, mut y) = (pt.x, pt.y);
-            if matches!(app, PS | KILN) {
-                let sc = b.num(app, key::SCATTER) / 100.0 * dynf(app, sc_d, &pt, rng.f(), idx, fade);
-                let o = (rng.f() * 2.0 - 1.0) * sc * s;
-                x += nx_ * o;
-                y += ny_ * o;
-                if b.on(app, key::SCATTER_BOTH) {
-                    let o2 = (rng.f() * 2.0 - 1.0) * sc * s;
-                    x += dir.cos() * o2;
-                    y += dir.sin() * o2;
-                }
-            }
-            if app == PC {
-                let jt = b.num(app, key::PC_JITTER) / 100.0;
-                if jt > 0.0 {
-                    let o = (rng.f() * 2.0 - 1.0) * jt * s * 1.5;
-                    x += nx_ * o;
-                    y += ny_ * o;
-                }
-            }
+            let sc = b.num(key::SCATTER) / 100.0 * dynf(sc_d, &pt, rng.f(), idx, fade);
+            let o = (rng.f() * 2.0 - 1.0) * sc * s;
+            x += nx_ * o;
+            y += ny_ * o;
             let g = if moving { (x, y) } else { (0.0, 0.0) };
-            if matches!(app, CSP | KILN) && b.on(app, key::SPRAY_ON) {
-                let sd = b.dynm(app, key::SPRAY_DENSITY_DYN);
-                let k = (b.num(app, key::SPRAY_DENSITY) * dynf(app, sd, &pt, rng.f(), idx, fade)).round().max(1.0) as i32;
-                let ps = s * b.num(app, key::SPRAY_SIZE) / 100.0 * dynf(app, b.dynm(app, key::SPRAY_SIZE_DYN), &pt, rng.f(), idx, fade);
-                let ex = 0.5 + b.num(app, key::SPRAY_DEV) / 100.0 * 2.0;
+            if b.on(key::SPRAY_ON) {
+                let sd = b.dynm(key::SPRAY_DENSITY_DYN);
+                let k = (b.num(key::SPRAY_DENSITY) * dynf(sd, &pt, rng.f(), idx, fade)).round().max(1.0) as i32;
+                let ps = s * b.num(key::SPRAY_SIZE) / 100.0 * dynf(b.dynm(key::SPRAY_SIZE_DYN), &pt, rng.f(), idx, fade);
+                let ex = 0.5 + b.num(key::SPRAY_DEV) / 100.0 * 2.0;
                 for _ in 0..k {
                     let (a, rr) = (rng.f() * std::f32::consts::TAU, rng.f().powf(ex) * s * 0.5);
-                    let pa = match b.pick(app, key::SPRAY_DIR) {
+                    let pa = match b.pick(key::SPRAY_DIR) {
                         1 => rng.f() * std::f32::consts::TAU,
                         2 => dir,
                         _ => ang,
@@ -1104,7 +993,6 @@ struct Grain {
     scale: f32,
     sin: f32,
     cos: f32,
-    moving: f32,
     invert: bool,
     contrast: f32,
     brightness: f32,
@@ -1114,19 +1002,18 @@ struct Grain {
     cut: Option<(f32, f32)>,
 }
 impl Grain {
-    fn new(app: u8, b: &Brush) -> Grain {
-        let (sin, cos) = b.num(app, key::GRAIN_ROTATION).to_radians().sin_cos();
+    fn new(b: &Brush) -> Grain {
+        let (sin, cos) = b.num(key::GRAIN_ROTATION).to_radians().sin_cos();
         Grain {
-            scale: (b.num(app, key::GRAIN_SCALE) / 100.0).max(0.01),
+            scale: (b.num(key::GRAIN_SCALE) / 100.0).max(0.01),
             sin,
             cos,
-            moving: if app == PC { b.num(app, key::PC_GRAIN_MOVEMENT) / 100.0 } else { 1.0 },
-            invert: b.on(app, key::GRAIN_INVERT),
-            contrast: 1.0 + b.num(app, key::GRAIN_CONTRAST) / 50.0 * if b.on(app, key::GRAIN_EMPH) { 1.6 } else { 1.0 },
+            invert: b.on(key::GRAIN_INVERT),
+            contrast: 1.0 + b.num(key::GRAIN_CONTRAST) / 50.0,
             // The neutral point moves the grey that counts as the middle (50 % leaves the texture as it is).
-            brightness: b.num(app, key::GRAIN_BRIGHTNESS) / 300.0 + 0.5 - b.num(app, key::GRAIN_NEUTRAL) / 100.0,
-            blur: if b.on(app, key::GRAIN_SOFT) { 3.0 } else { 1.0 },
-            cut: (b.pick(app, key::GRAIN_CUTOFF) == 1).then(|| cutoff_range(b, app)),
+            brightness: b.num(key::GRAIN_BRIGHTNESS) / 300.0 + 0.5 - b.num(key::GRAIN_NEUTRAL) / 100.0,
+            blur: if b.on(key::GRAIN_SOFT) { 3.0 } else { 1.0 },
+            cut: (b.pick(key::GRAIN_CUTOFF) == 1).then(|| cutoff_range(b)),
         }
     }
     /// The grain's (sin, cos) for stamp `d`: the brush's grain rotation plus the stamp's own turn.
@@ -1140,7 +1027,7 @@ impl Grain {
     }
     /// The grain at canvas pixel (x, y) under stamp `d`, with `(sin, cos)` from `turned`.
     fn at(&self, g: &Mips, x: f32, y: f32, d: &Dab, (sin, cos): (f32, f32)) -> f32 {
-        let (px, py) = (x - d.g.0 * self.moving, y - d.g.1 * self.moving);
+        let (px, py) = (x - d.g.0, y - d.g.1);
         let (rx, ry) = (px * cos - py * sin, px * sin + py * cos);
         let full = g.full();
         // Below 100 % scale one canvas pixel spans several grain pixels.
@@ -1157,21 +1044,21 @@ impl Grain {
 }
 
 /// The low and high cutoff points, 0 to 1, with the high one kept above the low one.
-fn cutoff_range(b: &Brush, app: u8) -> (f32, f32) {
-    let lo = b.num(app, key::GRAIN_CUT_LO) / 100.0;
-    (lo, (b.num(app, key::GRAIN_CUT_HI) / 100.0).max(lo + 0.01))
+fn cutoff_range(b: &Brush) -> (f32, f32) {
+    let lo = b.num(key::GRAIN_CUT_LO) / 100.0;
+    (lo, (b.num(key::GRAIN_CUT_HI) / 100.0).max(lo + 0.01))
 }
 /// `v` stretched so `lo` is 0 and `hi` is 1, clamped.
 fn cut(v: f32, (lo, hi): (f32, f32)) -> f32 {
     ((v - lo) / (hi - lo)).clamp(0.0, 1.0)
 }
 
-/// Below this short radius, a round Kiln Paint tip's edge is worked out from 4 × 4 points per pixel instead of
+/// Below this short radius, a round tip's edge is worked out from 4 × 4 points per pixel instead of
 /// one: a one-point edge on a brush a few pixels wide looks stepped (QA-0008).
 const SAMPLED_RADIUS: f32 = 2.5;
 const SAMPLES: usize = 4;
 
-/// How much of the pixel whose centre is (dx, dy) from the stamp's centre Kiln Paint's round tip covers, 0 to 1.
+/// How much of the pixel whose centre is (dx, dy) from the stamp's centre the round tip covers, 0 to 1.
 /// `radius` is half the tip's length; `roundness` below 1 makes it a flat tip turned by `angle` (radians).
 pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, angle: f32, hardness: f32) -> f32 {
     let roundness = roundness.clamp(0.05, 1.0);
@@ -1237,51 +1124,46 @@ const PARALLEL_STAMP: usize = 96 * 96;
 /// How close to its opacity a stroke's coverage must get at the middle of a stamp to count as covering.
 const NEARLY_COVERED: f32 = 0.02;
 
-pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
-    paint_on(app, b, pics, None, buf, dabs)
+pub fn paint<S: Store>(b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
+    paint_on(b, pics, None, buf, dabs)
 }
 
 /// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
 pub fn paint_on<S: Store>(
-    app: u8,
     b: &Brush,
     pics: &Pics,
     paper: Option<&Paper>,
     buf: &mut S,
     dabs: &[Dab],
 ) -> Option<(usize, usize, usize, usize)> {
-    let kiln = app == KILN;
-    let round_tip = app != PC && b.pick(app, key::TIP_KIND) == super::settings::ROUND_TIP;
-    let rough = if kiln { b.num(app, key::EDGE_ROUGH) / 100.0 } else { 0.0 };
-    let speckle = if kiln { b.num(app, key::SPECKLE) / 100.0 } else { 0.0 };
-    let smudge = super::engines::Smudge::of(app, b);
-    let deform = super::engines::Deform::of(app, b);
-    let hatch = super::engines::Hatch::of(app, b);
-    let grid = super::engines::Grid::of(app, b);
+    let round_tip = b.pick(key::TIP_KIND) == super::settings::ROUND_TIP;
+    let rough = b.num(key::EDGE_ROUGH) / 100.0;
+    let speckle = b.num(key::SPECKLE) / 100.0;
+    let smudge = super::engines::Smudge::of(b);
+    let deform = super::engines::Deform::of(b);
+    let hatch = super::engines::Hatch::of(b);
+    let grid = super::engines::Grid::of(b);
     let mut moved: Vec<(usize, usize, [f32; 4])> = vec![];
-    let grain_on = b.on(app, key::GRAIN_ON);
-    let grain = Grain::new(app, b);
-    let invert = b.on(app, key::PC_INVERT_SHAPE);
-    let mode = if app == PC { b.pick(app, key::PC_RENDER) } else { 0 };
-    let tblend = b.pick(app, key::GRAIN_BLEND);
-    let spikes = b.num(app, key::TIP_SPIKES).round();
-    let gauss = b.on(app, key::TIP_GAUSS);
-    let density = b.num(app, key::TIP_DENSITY) / 100.0;
-    let tip_mode = b.pick(app, key::TIP_MODE);
-    let strength = b.num(app, key::TIP_LIGHTNESS) / 100.0;
-    let pattern = kiln && b.pick(app, key::COLOR_SRC) == super::settings::SRC_PATTERN;
-    let tex_tint = kiln && grain_on && tblend >= super::settings::TEX_TINT;
+    let grain_on = b.on(key::GRAIN_ON);
+    let grain = Grain::new(b);
+    let tblend = b.pick(key::GRAIN_BLEND);
+    let spikes = b.num(key::TIP_SPIKES).round();
+    let gauss = b.on(key::TIP_GAUSS);
+    let density = b.num(key::TIP_DENSITY) / 100.0;
+    let tip_mode = b.pick(key::TIP_MODE);
+    let strength = b.num(key::TIP_LIGHTNESS) / 100.0;
+    let pattern = b.pick(key::COLOR_SRC) == super::settings::SRC_PATTERN;
+    let tex_tint = grain_on && tblend >= super::settings::TEX_TINT;
     // Some stamps colour each pixel on its own (a coloured tip, a texture that tints, a pattern colour source).
     let colourful = tip_mode > 0 || tex_tint || pattern;
-    let smear_colour = if smudge.amount > 0.0 && colourful { b.num(app, key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
-    let cut_brush = (grain_on && b.pick(app, key::GRAIN_CUTOFF) == 2).then(|| cutoff_range(b, app));
-    let aa = if app == CSP { b.pick(app, key::ANTIALIAS) } else { 2 };
+    let smear_colour = if smudge.amount > 0.0 && colourful { b.num(key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
+    let cut_brush = (grain_on && b.pick(key::GRAIN_CUTOFF) == 2).then(|| cutoff_range(b));
     let (w, h) = buf.size();
     let mut touched: Option<(usize, usize, usize, usize)> = None;
     let mut cover: Vec<f32> = vec![];
     for d in dabs {
         // Spikes and a Gaussian fade are worked out per pixel, which the smooth round edge does not do.
-        let smooth_round = kiln && round_tip && !d.dual && spikes < 2.5 && !gauss;
+        let smooth_round = round_tip && !d.dual && spikes < 2.5 && !gauss;
         let hard = d.hard;
         let speck = (d.r / 24.0).max(1.0) as i32;
         let rough = if d.dual { 0.0 } else { rough };
@@ -1363,9 +1245,6 @@ pub fn paint_on<S: Store>(
             } else {
                 tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
             };
-            if invert && !d.dual {
-                m = if lx * lx + ly * ly <= 1.0 { 1.0 - m } else { 0.0 };
-            }
             if m <= 0.002 {
                 return SKIP;
             }
@@ -1387,9 +1266,6 @@ pub fn paint_on<S: Store>(
             // Specks a pixel wide on small stamps, a little bigger on big ones, so they read as texture, not noise.
             if speckle > 0.0 && hash01(x as i32 / speck, y as i32 / speck, d.seed) < speckle * 0.85 {
                 return SKIP;
-            }
-            if aa == 0 {
-                m = if m > 0.5 { 1.0 } else { 0.0 };
             }
             if d.sharp > 0.0 {
                 // A threshold over the tip; Soften edge widens the step it makes.
@@ -1532,52 +1408,20 @@ pub fn paint_on<S: Store>(
                 }
                 let a = px.a;
                 let ink = if colourful { tone(x, y, m) } else { d.col };
-                if kiln {
-                    // Paint's flow: each stamp closes part of the gap to the stroke's strength, so a stroke darkens
-                    // where it crosses itself but never past its opacity; full flow paints straight at it.
-                    let flow = d.alpha.clamp(0.01, 1.0);
-                    let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
-                    // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
-                    // below would always show (and Pigment mixing makes even a few percent visible).
-                    let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
-                    if na <= a {
-                        continue;
-                    }
-                    let was = if a > 0.0 { px.c.map(|v| v / a) } else { ink };
-                    let t = (na - a) / na;
-                    px.c = [0, 1, 2].map(|k| (was[k] + (ink[k] - was[k]) * t) * na);
-                    px.a = na;
-                    buf.set(x, y, px);
+                // Flow: each stamp closes part of the gap to the stroke's strength, so a stroke darkens where it
+                // crosses itself but never past its opacity; full flow paints straight at it.
+                let flow = d.alpha.clamp(0.01, 1.0);
+                let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
+                // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
+                // below would always show (and Pigment mixing makes even a few percent visible).
+                let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
+                if na <= a {
                     continue;
                 }
-                let m = (m * d.alpha).min(1.0);
-                if m <= 0.0 {
-                    continue;
-                }
-                match mode {
-                    1 | 4 => {
-                        let na = a.max(m);
-                        let sc = if a > 0.0 { [0, 1, 2].map(|k| px.c[k] / a) } else { ink };
-                        let t = if mode == 4 { m * 0.5 } else { m };
-                        let col = [0, 1, 2].map(|k| sc[k] + (ink[k] - sc[k]) * t);
-                        px.c = col.map(|v| v * na);
-                        px.a = na;
-                    }
-                    2 | 5 => {
-                        let m = (m * 1.6).min(1.0);
-                        let col = if mode == 5 && a > 0.0 { [0, 1, 2].map(|k| ink[k] * 0.6 + px.c[k] / a * 0.4) } else { ink };
-                        for k in 0..3 {
-                            px.c[k] = col[k] * m + px.c[k] * (1.0 - m);
-                        }
-                        px.a = m + a * (1.0 - m);
-                    }
-                    _ => {
-                        for k in 0..3 {
-                            px.c[k] = ink[k] * m + px.c[k] * (1.0 - m);
-                        }
-                        px.a = m + a * (1.0 - m);
-                    }
-                }
+                let was = if a > 0.0 { px.c.map(|v| v / a) } else { ink };
+                let t = (na - a) / na;
+                px.c = [0, 1, 2].map(|k| (was[k] + (ink[k] - was[k]) * t) * na);
+                px.a = na;
                 buf.set(x, y, px);
             }
         }
@@ -1676,18 +1520,15 @@ const BLUR_MOST: usize = 64;
 
 /// Whether the brush lays no paint of its own and only moves or blends what is there: a wet brush with no paint
 /// loaded (Blender) or a smearing brush (Smudge, Blur).
-pub fn carries_no_paint(app: u8, b: &Brush) -> bool {
-    app == KILN
-        && ((b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0)
-            || b.num(app, key::SMEAR) > 0.0
-            || super::engines::Deform::of(app, b).is_some())
+pub fn carries_no_paint(b: &Brush) -> bool {
+    (b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0) || b.num(key::SMEAR) > 0.0 || super::engines::Deform::of(b).is_some()
 }
 
 /// The Blur brush's radius in pixels, or None for a brush that is not a pure blur (no paint of its own, no drag).
-pub fn blur_radius(app: u8, b: &Brush) -> Option<usize> {
-    let pure = app == KILN && b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0 && b.num(app, key::WET_DRAG) <= 0.0;
-    let amount = b.num(app, key::WET_BLUR) / 100.0;
-    (pure && amount > 0.0).then(|| ((b.num(app, key::SIZE) * BLUR_REACH * amount).round() as usize).clamp(1, BLUR_MOST))
+pub fn blur_radius(b: &Brush) -> Option<usize> {
+    let pure = b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0 && b.num(key::WET_DRAG) <= 0.0;
+    let amount = b.num(key::WET_BLUR) / 100.0;
+    (pure && amount > 0.0).then(|| ((b.num(key::SIZE) * BLUR_REACH * amount).round() as usize).clamp(1, BLUR_MOST))
 }
 
 /// `px` (straight alpha, `w` × `h`) blurred by radius `r` (two box passes), as premultiplied channels 0 to 1.
@@ -1770,27 +1611,19 @@ pub fn blend(mode: usize, s: f32, d: f32) -> f32 {
 pub const BEHIND: usize = 17;
 pub const CLEAR: usize = 18;
 
-/// How a stroke's coverage becomes what shows: dual tip, noise and the opacity cap. Read once per stroke.
+/// How a stroke's coverage becomes what shows: the second tip and the blend mode. Read once per stroke.
 pub struct Finish {
-    app: u8,
-    op: f32,
-    mode: usize,
     pub blend: usize,
     dual_on: bool,
     dmode: usize,
-    noise: bool,
 }
 impl Finish {
-    pub fn new(app: u8, b: &Brush) -> Finish {
+    pub fn new(b: &Brush) -> Finish {
         Finish {
-            app,
-            op: b.num(app, key::OPACITY) / 100.0,
-            mode: if app == PC { b.pick(app, key::PC_RENDER) } else { 0 },
-            blend: b.pick(app, key::BLEND),
+            blend: b.pick(key::BLEND),
             // An engine that replaces the stamps lays no second tip: Dual brush would erase its whole stroke.
-            dual_on: b.on(app, key::DUAL_ON) && !super::engines::stroke::replaces_stamps(app, b),
-            dmode: b.pick(app, key::DUAL_BLEND),
-            noise: app == PS && b.on(app, key::NOISE),
+            dual_on: b.on(key::DUAL_ON) && !super::engines::stroke::replaces_stamps(b),
+            dmode: b.pick(key::DUAL_BLEND),
         }
     }
     /// The coverage once the second tip has cut into it.
@@ -1811,19 +1644,6 @@ impl Finish {
             _ => a * d,
         }
     }
-    /// How opaque the stroke is at (x, y), from its coverage after `dual` and any wet edge.
-    pub fn alpha(&self, a: f32, x: usize, y: usize) -> f32 {
-        let mut al = a;
-        if self.noise && al > 0.02 && al < 0.98 {
-            let n = (((x * 7919 + y * 104_729) ^ (x * y)) % 97) as f32 / 97.0;
-            al *= 0.6 + 0.8 * n;
-        }
-        // Kiln Paint already holds each stroke under its opacity while painting.
-        if self.app == KILN {
-            return al.clamp(0.0, 1.0);
-        }
-        if self.mode == 3 { al * self.op } else { al.min(self.op) }.clamp(0.0, 1.0)
-    }
 }
 
 /// The stroke's own colour at a pixel, darkened by a wet edge.
@@ -1831,48 +1651,29 @@ pub fn colour(px: &Px, dark: f32) -> [f32; 3] {
     if px.a > 0.0 { [0, 1, 2].map(|k| (px.c[k] / px.a * (1.0 - dark)).clamp(0.0, 1.0)) } else { [0.0; 3] }
 }
 
-/// Whether the brush pools paint at its edges (wet or watercolour edges), which needs the whole stroke at once.
-pub fn has_edges(app: u8, b: &Brush, done: bool) -> bool {
-    (app == PS && b.on(app, key::PS_WET_EDGES))
-        || (matches!(app, CSP | KILN) && b.on(app, key::WC_ON) && (done || !b.on(app, key::WC_RELEASE)))
-        || (app == PC && (b.num(app, key::PC_WET_EDGES) > 0.0 || b.num(app, key::PC_BURNT) > 0.0))
+/// Whether the brush pools paint at its edges (watercolour edges), which needs the whole stroke at once.
+pub fn has_edges(b: &Brush, done: bool) -> bool {
+    b.on(key::WC_ON) && (done || !b.on(key::WC_RELEASE))
 }
 
-/// Wet and watercolour edges over a `w` × `h` block of coverage (after `Finish::dual`): changes `a` and returns how
+/// Watercolour edges over a `w` × `h` block of coverage (after `Finish::dual`): changes `a` and returns how
 /// much darker each pixel gets. `scale` is the preview's zoom (1 when painting).
-pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec<f32> {
+pub fn edges(b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec<f32> {
     let mut dark = vec![0.0f32; a.len()];
-    let rad = if matches!(app, CSP | KILN) {
-        (b.num(app, key::WC_RANGE) * scale).max(1.0)
-    } else {
-        (b.num(app, key::SIZE) * scale * 0.18).max(1.5)
-    } as usize;
+    let rad = (b.num(key::WC_RANGE) * scale).max(1.0) as usize;
     let bl = box_blur(a, w, h, rad);
     // Read once: a setting lookup goes through two string maps, far too slow for every pixel.
-    let (wc_opacity, wc_dark) = (b.num(app, key::WC_OPACITY) / 100.0, b.num(app, key::WC_DARK) / 100.0 * 0.6);
-    let (wet, burnt) = (b.num(app, key::PC_WET_EDGES) / 100.0, b.num(app, key::PC_BURNT) / 100.0 * 0.7);
+    let (wc_opacity, wc_dark) = (b.num(key::WC_OPACITY) / 100.0, b.num(key::WC_DARK) / 100.0 * 0.6);
     for i in 0..a.len() {
         if a[i] <= 0.0 {
             continue;
         }
         let edge = ((a[i] - bl[i]) * 3.0).clamp(0.0, 1.0);
-        match app {
-            PS => {
-                a[i] *= 0.5 + 0.5 * edge;
-                dark[i] = edge * 0.15;
-            }
-            CSP | KILN => {
-                a[i] *= 1.0 - wc_opacity * (1.0 - edge);
-                dark[i] = edge * wc_dark;
-            }
-            _ => {
-                a[i] = a[i] * (1.0 - wet * 0.5) + bl[i] * wet * 0.5;
-                dark[i] = edge * burnt;
-            }
-        }
+        a[i] *= 1.0 - wc_opacity * (1.0 - edge);
+        dark[i] = edge * wc_dark;
     }
-    if matches!(app, CSP | KILN) && b.num(app, key::WC_BLUR) > 0.0 {
-        *a = box_blur(a, w, h, (b.num(app, key::WC_BLUR) * scale) as usize);
+    if b.num(key::WC_BLUR) > 0.0 {
+        *a = box_blur(a, w, h, (b.num(key::WC_BLUR) * scale) as usize);
     }
     dark
 }
@@ -1884,13 +1685,13 @@ pub struct Relief {
     light: (f32, f32),
 }
 impl Relief {
-    /// None when the brush has no impasto (Kiln Paint brushes only).
-    pub fn new(app: u8, b: &Brush) -> Option<Relief> {
-        let strength = if app == KILN { b.num(app, key::IMPASTO) / 100.0 } else { 0.0 };
+    /// None when the brush has no impasto.
+    pub fn new(b: &Brush) -> Option<Relief> {
+        let strength = b.num(key::IMPASTO) / 100.0;
         if strength <= 0.0 {
             return None;
         }
-        let (s, c) = b.num(app, key::IMPASTO_LIGHT).to_radians().sin_cos();
+        let (s, c) = b.num(key::IMPASTO_LIGHT).to_radians().sin_cos();
         // Screen y grows downwards, so a light from the top (90°) is towards -y.
         Some(Relief { strength, light: (c, -s) })
     }
@@ -1923,9 +1724,9 @@ pub fn lit(col: [f32; 3], shade: f32) -> [f32; 3] {
     if shade >= 0.0 { col.map(|v| v + (1.0 - v) * shade * 0.7) } else { col.map(|v| v * (1.0 + shade * 0.6)) }
 }
 
-/// Watercolour granulation, 0 to 1 (Kiln Paint brushes only).
-pub fn granulation(app: u8, b: &Brush) -> f32 {
-    if app == KILN { (b.num(app, key::GRANULATE) / 100.0).clamp(0.0, 1.0) } else { 0.0 }
+/// Watercolour granulation, 0 to 1.
+pub fn granulation(b: &Brush) -> f32 {
+    (b.num(key::GRANULATE) / 100.0).clamp(0.0, 1.0)
 }
 
 /// Opacity `al` where the paper is `height` high (0 valley to 1 peak), with granulation `g`: the pigment settles into
@@ -1935,8 +1736,8 @@ pub fn settle(al: f32, g: f32, height: f32) -> f32 {
 }
 
 /// How far (pixels) a watercolour stroke runs out into dry paper when the pen lifts; 0 when it does not bleed.
-pub fn bleed_reach(app: u8, b: &Brush) -> f32 {
-    if app == KILN { b.num(app, key::BLEED) / 100.0 * b.num(app, key::SIZE) * 0.5 } else { 0.0 }
+pub fn bleed_reach(b: &Brush) -> f32 {
+    b.num(key::BLEED) / 100.0 * b.num(key::SIZE) * 0.5
 }
 /// Paper that is fully wet lets a bleed run this many times further.
 pub const WET_REACH: f32 = 2.5;
@@ -1977,17 +1778,17 @@ pub fn bleed(a: &mut [f32], c: &mut [[f32; 3]], w: usize, h: usize, reach: f32, 
     any
 }
 
-pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) -> Vec<u8> {
+pub fn compose(b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) -> Vec<u8> {
     let (w, h) = (bufs[0].w, bufs[0].h);
     let mut out = vec![0u8; w * h * 4];
-    let fin = Finish::new(app, b);
-    let relief = Relief::new(app, b);
-    let gran = granulation(app, b);
+    let fin = Finish::new(b);
+    let relief = Relief::new(b);
+    let gran = granulation(b);
     let paper = (gran > 0.0).then(|| Paper::builtin(super::tips::GRAINS[0], 1.0, 0.0));
     let mut done_a: Vec<(Vec<f32>, Vec<f32>, Vec<f32>)> = vec![];
     for (si, buf) in bufs.iter().enumerate() {
         let mut a: Vec<f32> = buf.a.iter().zip(&buf.dual).map(|(&a, &d)| fin.dual(a, d)).collect();
-        let dark = if has_edges(app, b, done[si]) { edges(app, b, &mut a, w, h, scale) } else { vec![0.0; a.len()] };
+        let dark = if has_edges(b, done[si]) { edges(b, &mut a, w, h, scale) } else { vec![0.0; a.len()] };
         let shade = relief.as_ref().map_or_else(|| vec![0.0; a.len()], |r| r.shade(&a, w, h));
         done_a.push((a, dark, shade));
     }
@@ -1998,7 +1799,7 @@ pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], sca
         for x in 0..w {
             let i = y * w + x;
             let o = i * 4;
-            let mut al = fin.alpha(a[i], x, y);
+            let mut al = a[i].clamp(0.0, 1.0);
             if let Some(p) = &paper {
                 al = settle(al, gran, p.height(x as f32 + 0.5, y as f32 + 0.5));
             }
@@ -2032,15 +1833,15 @@ pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], sca
     out
 }
 
-pub fn render(app: u8, b: &Brush, w: usize, h: usize, look: &Look) -> Vec<u8> {
-    let scale = (h as f32 * 0.16 / b.num(app, key::SIZE).max(1.0)).min(1.0);
+pub fn render(b: &Brush, w: usize, h: usize, look: &Look) -> Vec<u8> {
+    let scale = (h as f32 * 0.16 / b.num(key::SIZE).max(1.0)).min(1.0);
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
-    let plan = plan(app, b, w as f32, h as f32, scale, look);
+    let plan = plan(b, w as f32, h as f32, scale, look);
     let mut bufs = [Buf::new(w, h), Buf::new(w, h)];
     for (k, buf) in bufs.iter_mut().enumerate() {
-        paint(app, b, &pics, buf, &plan[k]);
+        paint(b, &pics, buf, &plan[k]);
     }
-    compose(app, b, &bufs, look, &[true, true], scale)
+    compose(b, &bufs, look, &[true, true], scale)
 }
 
 #[cfg(test)]

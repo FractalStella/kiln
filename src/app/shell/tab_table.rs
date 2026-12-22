@@ -120,7 +120,7 @@ pub(super) const TABS: &[TabDef] = &[
         id: "brushes",
         title: "Brushes",
         needs: None,
-        blurb: "Brush maker for Clip Studio, Photoshop and Procreate",
+        blurb: "Make brushes and use them in Paint",
         make: |_, _| crate::modules::brushes::tabs::brushes::new(),
     },
     TabDef {
@@ -179,13 +179,6 @@ pub(super) const TABS: &[TabDef] = &[
         needs: None,
         blurb: "Write, run and debug code in any folder",
         make: |_, _| crate::modules::code::tabs::code::new(),
-    },
-    TabDef {
-        id: "uidesign",
-        title: "UI",
-        needs: None,
-        blurb: "Game menus and HUDs, exported as game scenes",
-        make: |_, _| crate::modules::uidesign::tabs::uidesign::new(),
     },
     TabDef {
         id: "scenes",

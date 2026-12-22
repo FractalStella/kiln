@@ -730,26 +730,6 @@ impl Animator {
         if let (Some(a), Some(b)) = (self.marq, ptr) {
             multisel::draw_marquee(&painter, a, b);
         }
-        let a = self.anim(real);
-        let hud = match a {
-            Some(a) => format!(
-                "{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}",
-                a.name,
-                self.time,
-                a.length,
-                (self.time * a.fps).round() as i32,
-                if self.playing { "playing" } else { "paused" },
-                if self.auto_key { "  |  auto-key" } else { "" }
-            ),
-            None => String::new(),
-        };
-        painter.text(
-            rect.left_top() + vec2(10.0, 8.0),
-            egui::Align2::LEFT_TOP,
-            hud,
-            egui::FontId::monospace(crate::theme::text::BODY),
-            crate::theme::DECORATION,
-        );
         for w in render::take_warnings() {
             self.toast(w);
         }
