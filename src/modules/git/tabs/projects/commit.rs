@@ -524,8 +524,6 @@ impl Commit {
             .show_rows(ui, 24.0, self.files.len(), |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
-                        ui.visuals_mut().selection.bg_fill = theme::CONTROL;
-                        ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::TEXT);
                         let mut on = !self.skip.contains(&f.path);
                         if ui
                             .add_enabled(!merging, crate::theme::kit::Checkbox::new(&mut on, ""))

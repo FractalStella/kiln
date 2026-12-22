@@ -286,7 +286,7 @@ impl Foley {
             egui::Sense::click_and_drag(),
         );
         let p = ui.painter();
-        p.rect_filled(rect, 6.0, theme::FIELD);
+        p.rect_filled(rect, 6.0, theme::BAR);
         let n = pcm.data.len().max(1);
         let len = n as f32 / pcm.rate.max(1.0);
         let cols = rect.width() as usize;
@@ -526,17 +526,7 @@ impl Foley {
                 let s = &self.doc.sounds[k];
                 let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 46.0), egui::Sense::click(), "Sound");
                 let p = ui.painter();
-                p.rect_filled(
-                    r,
-                    6.0,
-                    if on || picked {
-                        theme::SELECTED
-                    } else if resp.hovered() {
-                        theme::DOCK
-                    } else {
-                        theme::FIELD
-                    },
-                );
+                crate::theme::look::tile(p, r, crate::theme::look::State::row(on || picked, resp.hovered()), theme::BAR);
                 let wr = Rect::from_min_size(r.min + vec2(8.0, 7.0), vec2(72.0, 32.0));
                 p.rect_filled(wr, 4.0, theme::BACKGROUND);
                 for (c, (lo, hi)) in pk.iter().enumerate() {

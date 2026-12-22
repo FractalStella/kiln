@@ -1115,10 +1115,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
         State::Available { ver, notes, .. } => {
             let flag = egui::Id::unique("update_window_open");
             if ui
-                .add_sized(
-                    [112.0, 26.0],
-                    crate::theme::kit::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
-                )
+                .add_sized([112.0, 26.0], crate::theme::main_button(&format!("Update to {ver}")))
                 .on_hover_text("See what is new before you install")
                 .clicked()
             {
@@ -1180,14 +1177,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui
-                                .add(
-                                    crate::theme::kit::Button::new(egui::RichText::new("Install update").strong())
-                                        .fill(theme::ACCENT_FILL)
-                                        .min_size(egui::vec2(130.0, 28.0)),
-                                )
-                                .clicked()
-                            {
+                            if ui.add(crate::theme::main_button("Install update").min_size(egui::vec2(130.0, 28.0))).clicked() {
                                 install = true;
                             }
                             if crate::theme::btn(ui, "Later").clicked() {
@@ -1204,14 +1194,11 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             }
         }
         State::Downloading { .. } => {
-            ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
         }
         State::Ready { ver } => {
             if ui
-                .add_sized(
-                    [112.0, 26.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL),
-                )
+                .add_sized([112.0, 26.0], crate::theme::main_button("Restart to update"))
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1291,10 +1278,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Try again").strong())
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT_FILL)
-                        .min_size(vec2(110.0, 30.0)),
+                    crate::theme::main_button("Try again").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
                 )
                 .clicked()
             {
@@ -1346,10 +1330,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
             if ui
                 .add_sized(
                     [120.0, 30.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Focus window").strong())
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT_FILL)
-                        .min_size(vec2(120.0, 30.0)),
+                    crate::theme::main_button("Focus window").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)),
                 )
                 .clicked()
             {

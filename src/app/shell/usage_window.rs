@@ -322,13 +322,7 @@ fn module_row(ui: &mut egui::Ui, r: &Row, chosen: bool) -> egui::Response {
     let size = vec2(ui.available_width(), theme::size::ROW_TALL);
     let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, size, egui::Sense::click(), &r.title, chosen);
     let p = ui.painter();
-    if chosen {
-        let (fill, edge) = theme::selected_row_rects(rect, rect.left(), rect.right());
-        p.rect_filled(fill, theme::size::GAP_S, theme::SELECTED);
-        p.rect_filled(edge, theme::size::GAP_S, theme::TEXT_SECONDARY);
-    } else if resp.hovered() {
-        p.rect_filled(rect, theme::size::GAP_S, theme::HOVER);
-    }
+    theme::look::row(p, rect, theme::look::State::of(&resp, chosen));
     let ink = if r.opened { r.ink } else { theme::a(r.ink, FAINT) };
     let mark_at = egui::pos2(rect.left() + theme::size::ROW_TALL / 2.0, rect.center().y);
     hearth::mark(p, &r.id, mark_at, MARK_SCALE, ink);

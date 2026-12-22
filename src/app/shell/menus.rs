@@ -47,7 +47,7 @@ impl Shell {
             .fixed_pos(screen.min)
             .interactable(false)
             .show(ctx, |ui| {
-                ui.painter().rect_filled(screen, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
+                ui.painter().rect_filled(screen, 0.0, crate::theme::a(crate::theme::SHADOW, 120));
             });
         window::Window::new(m.title)
             .id(egui::Id::unique(("kiln_sheet", m.id)))

@@ -53,7 +53,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
     ui.add_space(6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::FIELD);
+    painter.rect_filled(rect, 2.0, theme::BAR);
     kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::TEXT_SECONDARY);
     painter.text(
         rect.left_center() + vec2(28.0, 0.0),

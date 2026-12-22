@@ -121,7 +121,7 @@ impl Engine {
         let mut open_scene: Option<String> = None;
         let mut open_script: Option<PathBuf> = None;
         let mut new_scene: bool = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(22))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(22))).show(ui, |ui| {
             crate::wallpaper::draw_here(ui, ui.max_rect());
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

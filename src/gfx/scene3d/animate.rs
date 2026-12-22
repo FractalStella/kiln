@@ -738,7 +738,7 @@ impl Animator {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::SHADOW, 200));
                 painter.text(
                     r.center(),
                     egui::Align2::CENTER_CENTER,
@@ -1288,9 +1288,9 @@ impl Animator {
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, crate::theme::FIELD);
+        painter.rect_filled(rect, 0.0, crate::theme::BAR);
         let Some(a) = self.anim(real).cloned() else {
-            if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
+            if crate::theme::empty_part(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
                 self.new_anim(real, &n);
             }
@@ -1414,7 +1414,7 @@ impl Animator {
                 painter.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)],
                     col,
-                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)),
                 ));
                 key_px.push((p, ri, kid));
             }
@@ -1669,14 +1669,7 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     let p = ui.painter();
     let en = ui.is_enabled();
     let hot = resp.hovered() && en;
-    if on {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if resp.is_pointer_button_down_on() && en {
-        p.rect_filled(rect, 6.0, crate::theme::SEPARATOR);
-    } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::CONTROL);
-    }
+    crate::theme::look::choice(p, rect, crate::theme::look::State::of(&resp, on));
     let col = if !en {
         crate::theme::TEXT_MUTED
     } else if on || kind == 3 {

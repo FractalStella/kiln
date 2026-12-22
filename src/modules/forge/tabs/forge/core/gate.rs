@@ -84,7 +84,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
             egui::Image::new(t).corner_radius(5.0).paint_at(ui, pic);
         }
         None => {
-            p.rect_filled(pic, 5.0, theme::FIELD);
+            p.rect_filled(pic, 5.0, theme::BAR);
         }
     }
     let x = pic.right() + 10.0;
@@ -279,7 +279,7 @@ impl Engine {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             let page = ui.max_rect();
             let lines = theme::heat_lines_later(ui);
             crate::wallpaper::draw(ui, page, "engine_start");

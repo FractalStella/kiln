@@ -95,7 +95,7 @@ pub fn window(ctx: &egui::Context) {
                 Job::Downloading => {
                     let at = get::fraction();
                     let text = format!("Downloading {:.0} of {} MB", at * get::DOWNLOAD_MB as f32, get::DOWNLOAD_MB);
-                    ui.add(egui::ProgressBar::new(at).text(text));
+                    ui.add(crate::theme::look::progress(at).text(text));
                     ui.add_space(8.0);
                     window::footer(ui, |ui| {
                         done |= crate::theme::btn(ui, "Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();

@@ -541,7 +541,7 @@ impl Tab for RefBoard {
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
             bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
-            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(theme::size::GAP_L).inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = theme::size::GAP_S; add(ui); })); };
+            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(theme::size::GAP_L).inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = theme::size::GAP_S; add(ui); })); };
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
             egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if crate::theme::kit::checkbox(ui, &mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }

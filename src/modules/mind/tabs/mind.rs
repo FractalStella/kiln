@@ -535,7 +535,7 @@ impl Mind {
         {
             let mr = Rect::from_min_size(zr.min - vec2(0.0, 132.0), vec2(200.0, 124.0));
             let p = ui.painter().with_clip_rect(mr);
-            p.rect_filled(mr, 8.0, theme::FIELD);
+            p.rect_filled(mr, 8.0, theme::BAR);
             p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
             let view_b = Rect::from_min_max(self.view().b(self.canvas.min), self.view().b(self.canvas.max));
             let world = all.union(view_b).expand(40.0);
@@ -1139,7 +1139,7 @@ impl Mind {
             for (_, a) in &anchors {
                 let hot = resp.hover_pos().is_some_and(|q| a.distance(q) < 15.0);
                 let r = if hot { 10.0 } else { 7.0 };
-                p.circle_filled(*a, r, if hot { ember } else { theme::FIELD });
+                p.circle_filled(*a, r, if hot { ember } else { theme::BAR });
                 p.circle_stroke(*a, r, Stroke::new(2.0, ember));
                 if hot {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);

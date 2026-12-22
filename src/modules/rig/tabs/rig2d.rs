@@ -1605,7 +1605,7 @@ impl Rig2d {
                 } else if quiet {
                     Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 }))
                 } else {
-                    Stroke::new(1.0, theme::FIELD)
+                    Stroke::new(1.0, theme::BAR)
                 };
                 painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
                 if sel {

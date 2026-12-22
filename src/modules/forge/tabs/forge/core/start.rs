@@ -80,9 +80,9 @@ impl Engine {
             Stroke::new(
                 if selected { 2.0 } else { 1.0 },
                 if selected {
-                    theme::ACCENT
+                    theme::SELECTED_EDGE
                 } else if response.hovered() {
-                    theme::ACCENT_FILL
+                    theme::CONTROL_HOVER
                 } else {
                     theme::CONTROL
                 },

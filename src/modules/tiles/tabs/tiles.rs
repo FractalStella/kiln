@@ -888,7 +888,7 @@ impl Tiles {
     fn draw_map(&mut self, ctx: &egui::Context, p: &egui::Painter, org: Pos2, px: f32, clip: Rect) -> Rect {
         let t = self.map.tile() as f32;
         let map_r = Rect::from_min_size(org, vec2(self.map.w as f32, self.map.h as f32) * t * px);
-        p.rect_filled(map_r, 0.0, theme::FIELD);
+        p.rect_filled(map_r, 0.0, theme::BAR);
         for li in 0..self.map.layers.len() {
             if !self.map.layers[li].visible {
                 continue;
@@ -994,13 +994,13 @@ impl Tiles {
                     Self::draw_guides(&p, &ts, tile, r, if (i, j) == (1, 1) { 34 } else { 18 });
                 }
                 if (i, j) != (1, 1) {
-                    p.rect_filled(r, 0.0, crate::theme::a(crate::theme::BACKGROUND, if self.same { 40 } else { 90 }));
+                    p.rect_filled(r, 0.0, crate::theme::a(crate::theme::SHADOW, if self.same { 40 } else { 90 }));
                 }
             }
         }
         let mid = Rect::from_min_size(o + vec2(t, t) * k, vec2(t, t) * k);
         if self.grid && k >= 6.0 {
-            let g = egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 50));
+            let g = egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 50));
             for n in 1..(3 * ts.tile) {
                 let d = n as f32 * k;
                 p.line_segment([pos2(o.x + d, block.top()), pos2(o.x + d, block.bottom())], g);
@@ -1466,7 +1466,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
             ui.add_space(6.0);
-            window::footer(ui, |ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
+            window::footer(ui, |ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::main_button("Create")).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -2020,7 +2020,7 @@ impl Tab for Tiles {
             let note = |p: &egui::Painter, t: String| {
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY);
                 let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0));
-                p.rect_filled(r, 4.0, crate::theme::a(crate::theme::BACKGROUND, 170));
+                p.rect_filled(r, 4.0, crate::theme::a(crate::theme::SHADOW, 170));
                 p.galley(r.min + vec2(6.0, 3.0), g, theme::TEXT_SECONDARY);
             };
             let info = |cell: Option<(i32, i32)>| {

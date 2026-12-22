@@ -200,7 +200,7 @@ impl Paint {
         crate::ui::canvas2d::ruler_h_at(painter, top, o.x, one_x, crate::theme::TEXT_MUTED);
         crate::ui::canvas2d::ruler_v_at(painter, left, o.y, one_y, crate::theme::TEXT_MUTED);
         let corner = ERect::from_min_size(self.view.canvas_rect.min, egui::Vec2::splat(crate::theme::size::RULER));
-        painter.rect_filled(corner, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
+        painter.rect_filled(corner, 0.0, crate::theme::a(crate::theme::SHADOW, 120));
         if self.opts.show_guides {
             let mark = crate::theme::size::GAP_S;
             for &x in &g.v {

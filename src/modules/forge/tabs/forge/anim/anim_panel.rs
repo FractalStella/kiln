@@ -136,9 +136,6 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) 
         theme::DOCK
     };
     painter.rect_filled(rect, 5.0, fill);
-    if lit && !primary {
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
-    }
     let colour = if primary {
         theme::BACKGROUND
     } else if lit {
@@ -193,20 +190,7 @@ fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color
     let lit = *on;
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, text));
     let painter = ui.painter();
-    painter.rect_filled(
-        rect,
-        5.0,
-        if lit {
-            theme::SELECTED
-        } else if response.hovered() {
-            theme::CONTROL
-        } else {
-            theme::DOCK
-        },
-    );
-    if lit {
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
-    }
+    crate::theme::look::tile(painter, rect, crate::theme::look::State::row(lit, response.hovered()), theme::DOCK);
     if let Some(colour) = dot {
         painter.circle_filled(pos2(rect.left() + 15.0, rect.center().y), if lit { 5.0 } else { 4.0 }, colour);
     }
@@ -439,7 +423,7 @@ impl Engine {
                     rect,
                     8.0,
                     if response.hovered() { theme::CONTROL } else { theme::DOCK },
-                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SEPARATOR }),
+                    Stroke::new(1.0, if response.hovered() { theme::SELECTED_EDGE } else { theme::SEPARATOR }),
                     StrokeKind::Inside,
                 );
                 let top = if columns > 1.0 {
@@ -813,12 +797,7 @@ impl Engine {
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Animation {full}")));
                 let painter = ui.painter();
-                if on {
-                    painter.rect_filled(rect, 0.0, theme::SELECTED);
-                    painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
-                } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::DOCK);
-                }
+                crate::theme::look::row(painter, rect, crate::theme::look::State::row(on, response.hovered()));
                 let used = painter.text(
                     pos2(rect.right() - 8.0, rect.center().y),
                     Align2::RIGHT_CENTER,
@@ -829,7 +808,7 @@ impl Engine {
                 let mut right = used.left() - 6.0;
                 if auto {
                     let tag = Rect::from_min_max(pos2(right - 34.0, rect.center().y - 7.5), pos2(right, rect.center().y + 7.5));
-                    painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
+                    painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::SELECTED_EDGE), StrokeKind::Inside);
                     painter.text(
                         tag.center(),
                         Align2::CENTER_CENTER,
@@ -1144,7 +1123,7 @@ impl Engine {
         let key_spot = Rect::from_center_size(pos2(lane.left() - 38.0, rect.center().y), vec2(20.0, 20.0));
         let eye_spot = Rect::from_center_size(pos2(lane.left() - 15.0, rect.center().y), vec2(20.0, 20.0));
         let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, if picked { theme::a(theme::ACCENT, 24) } else { theme::FIELD });
+        painter.rect_filled(rect, 0.0, if picked { theme::SELECTED } else { theme::BAR });
         painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::SEPARATOR, 130)));
         painter.rect_filled(
             Rect::from_center_size(pos2(rect.left() + 28.0, rect.center().y), vec2(8.0, 8.0)),

@@ -27,9 +27,7 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
         ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let p = ui.painter();
-    if resp.hovered() && enabled {
-        p.rect_filled(rect, 4.0, CONTROL);
-    }
+    look::row(p, rect, look::State::row(false, resp.hovered() && enabled));
     let tint = glyph_tint(glyph_id);
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
@@ -144,15 +142,13 @@ pub fn menu_item_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) ->
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let on = ui.is_enabled();
     let p = ui.painter();
-    if resp.hovered() && on {
-        p.rect_filled(rect, 4.0, CONTROL);
-    }
+    look::row(p, rect, look::State::of(&resp, false));
     if id.is_empty() {
         p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
     } else {
         glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
     }
-    // Red text on the hover fill is too faint (DANGER on CONTROL is 2.8:1): the red icon keeps the warning.
+    // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
     let ink = if destroys(text) && !(resp.hovered() && on) { DANGER } else { TEXT };
     let gal = p.layout_no_wrap(text.to_string(), body, if on { ink } else { a(ink, 110) });
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);

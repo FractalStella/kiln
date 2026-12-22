@@ -1631,7 +1631,7 @@ impl BuildTab {
     }
     fn anim_badge(ui: &egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-9.0, 9.0);
-        ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::BACKGROUND, 190));
+        ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::SHADOW, 190));
         ui.painter().add(egui::Shape::convex_polygon(
             vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)],
             crate::theme::WARNING,
@@ -2092,7 +2092,7 @@ impl BuildTab {
                 for k in range {
                     let (i, depth) = order[k];
                     let Some(o) = scene.objects.get(i) else { continue };
-                    let slot = crate::theme::selected_row_slot(ui);
+                    let slot = crate::theme::look::row_slot(ui);
                     let row = ui.horizontal(|ui| {
                         ui.set_min_height(crate::theme::size::CONTROL);
                         ui.add_space(crate::theme::size::GAP_S + depth as f32 * crate::theme::size::GAP_L);
@@ -2162,7 +2162,7 @@ impl BuildTab {
                         });
                     });
                     if self.sel.objs.contains(&o.id) {
-                        crate::theme::selected_row_paint(ui, slot, row.response.rect);
+                        crate::theme::look::row_in_slot(ui, slot, row.response.rect, crate::theme::look::State::Selected);
                     }
                 }
             },

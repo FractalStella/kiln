@@ -398,7 +398,7 @@ impl Engine {
         }));
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(resp.rect);
-        painter.rect_filled(resp.rect, 8.0, crate::theme::FIELD);
+        painter.rect_filled(resp.rect, 8.0, crate::theme::BAR);
         let Some(texture_id) = self.tex.as_ref().map(|texture| texture.id()) else {
             crate::loader::paint(ui, resp.rect, "Drawing your scene…", "Waiting for the first picture");
             return;
@@ -459,7 +459,7 @@ impl Engine {
             let hit = crate::theme::kit::name(ui, ui.interact(title, resp.id.with("two_title"), egui::Sense::click()), "View title")
                 .on_hover_text("Click to work in this view. Right-click for its options.")
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            painter.rect_filled(title, 3.0, theme::BACKGROUND.gamma_multiply(0.85));
+            painter.rect_filled(title, 3.0, theme::SHADOW.gamma_multiply(0.85));
             painter.text(
                 title.center(),
                 egui::Align2::CENTER_CENTER,

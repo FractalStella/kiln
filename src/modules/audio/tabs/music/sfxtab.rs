@@ -393,7 +393,7 @@ impl Music {
                     let (r, resp) =
                         crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 120.0), egui::Sense::click(), "Click to play");
                     let p = ui.painter_at(r);
-                    p.rect_filled(r, 6.0, theme::FIELD);
+                    p.rect_filled(r, 6.0, theme::BAR);
                     p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::SEPARATOR));
                     let wide = r.width().max(1.0) as usize;
                     let step = (self.sx.wave.len() as f32 / wide as f32).max(1.0);

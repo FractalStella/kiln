@@ -264,6 +264,7 @@ impl Engine {
             });
             self.xf.x.ep.compact_set = prefs.compact;
         }
+        // egui has one colour for every chosen row, so the user's own accent replaces the neutral one of theme::look.
         if self.xf.x.ep.accent_set != prefs.accent {
             let color: Color32 = ACCENTS[prefs.accent as usize % 4].1;
             ctx.all_styles_mut(|style| style.visuals.selection.bg_fill = color.gamma_multiply(0.5));

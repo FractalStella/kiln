@@ -114,7 +114,7 @@ impl ShortcutsWindow {
             crate::theme::kit::hand_drawn(ui, egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click(), "Keys");
         let p = ui.painter();
         let fill = if listening {
-            theme::a(theme::ACCENT, 40)
+            theme::SELECTED
         } else if resp.hovered() {
             theme::CONTROL
         } else {

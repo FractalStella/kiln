@@ -703,7 +703,7 @@ fn card_ui(
     let out = egui::Frame::new()
         .fill(if picked { theme::SELECTED } else { theme::DOCK })
         .corner_radius(6.0)
-        .stroke(if picked { Stroke::new(1.0, theme::ACCENT_FILL) } else { Stroke::new(1.0, theme::CONTROL) })
+        .stroke(if picked { Stroke::new(1.0, theme::SELECTED_EDGE) } else { Stroke::new(1.0, theme::CONTROL) })
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1804,7 +1804,7 @@ impl Board {
                     let (count, pts) = col.cards.iter().filter(|c| !c.archived).fold((0u32, 0u32), |a, c| (a.0 + 1, a.1 + c.points));
                     let over = col.wip > 0 && count > col.wip;
                     let r = egui::Frame::new()
-                        .fill(theme::FIELD)
+                        .fill(theme::BAR)
                         .corner_radius(8.0)
                         .inner_margin(egui::Margin { left: 8, right: 6, top: 9, bottom: 6 })
                         .show(ui, |ui| {
@@ -1966,7 +1966,7 @@ impl Board {
                     for (ci, col) in bd.columns.iter().enumerate() {
                         let mut ys = vec![];
                         let out = egui::Frame::new()
-                            .fill(if col.state >= 3 { theme::FIELD.gamma_multiply(0.9) } else { theme::FIELD })
+                            .fill(if col.state >= 3 { theme::BAR.gamma_multiply(0.9) } else { theme::BAR })
                             .corner_radius(8.0)
                             .inner_margin(egui::Margin::same(7))
                             .show(ui, |ui| {
@@ -2243,7 +2243,7 @@ impl Board {
                         ui.label("");
                     } else {
                         let d = c.checks.iter().filter(|k| k.0).count();
-                        ui.add(egui::ProgressBar::new(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
+                        ui.add(crate::theme::look::progress(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
                     }
                     ui.label(egui::RichText::new(roadmap::waits_for(bd, c.id).unwrap_or_default()).color(theme::DANGER));
                     ui.end_row();
@@ -2308,7 +2308,7 @@ impl Board {
                         let inside = date[5..7].parse::<u32>().ok() == Some(m);
                         let (r, _) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::hover());
                         let p = ui.painter();
-                        p.rect_filled(r, 6.0, if inside { theme::FIELD } else { theme::BACKGROUND });
+                        p.rect_filled(r, 6.0, if inside { theme::BAR } else { theme::BACKGROUND });
                         if date == f.today {
                             p.rect_stroke(r, 6.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
@@ -2337,17 +2337,7 @@ impl Board {
                                 ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id, wk * 7 + d)), egui::Sense::click_and_drag());
                             let picked = self.pb == b && self.picked.contains(&c.id);
                             let p = ui.painter();
-                            p.rect_filled(
-                                rr,
-                                4.0,
-                                if picked {
-                                    theme::SELECTED
-                                } else if resp.hovered() {
-                                    theme::CONTROL
-                                } else {
-                                    theme::DOCK
-                                },
-                            );
+                            crate::theme::look::tile(p, rr, crate::theme::look::State::row(picked, resp.hovered()), theme::DOCK);
                             p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
                             paint_kind(p, Rect::from_center_size(rr.left_center() + vec2(12.0, 0.0), vec2(12.0, 12.0)), c.kind);
                             let starts = c.start == date && c.start != c.due;
@@ -2734,7 +2724,7 @@ impl Board {
                     let dn = c.checks.iter().filter(|k| k.0).count();
                     ui.label(head("CHECKLIST"));
                     if !c.checks.is_empty() {
-                        ui.add(egui::ProgressBar::new(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
+                        ui.add(crate::theme::look::progress(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
                     }
                     let mut drop = None;
                     let mut shuffle: Option<(usize, usize)> = None;
@@ -4103,7 +4093,7 @@ impl Tab for Board {
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));
                 p.rect_filled(r, 6.0, theme::SELECTED);
-                p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
+                p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::SELECTED_EDGE), egui::StrokeKind::Inside);
                 p.galley(r.min + vec2(9.0, 6.0), g, theme::TEXT);
             }
             if released {

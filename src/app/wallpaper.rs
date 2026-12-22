@@ -542,8 +542,8 @@ impl Solid {
     /// The opaque surface laid under the area, so nothing behind the see-through chrome shows through its seams.
     pub fn backing(self) -> Color32 {
         match self {
-            Solid::TextField | Solid::Code => crate::theme::FIELD,
-            Solid::Canvas | Solid::Viewport => crate::theme::BACKGROUND,
+            Solid::TextField => crate::theme::FIELD,
+            Solid::Code | Solid::Canvas | Solid::Viewport => crate::theme::BACKGROUND,
             _ => crate::theme::DOCK,
         }
     }

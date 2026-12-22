@@ -294,7 +294,12 @@ impl Paint {
                 ui.horizontal(|ui| {
                     for (id, name, w, h) in chunk {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
-                        crate::ui::list_view::backdrop(ui.painter(), r, self.canvases.cur == Some(*id), resp.hovered());
+                        crate::ui::list_view::ground(
+                            ui.painter(),
+                            mode,
+                            r,
+                            crate::theme::look::State::of(&resp, self.canvases.cur == Some(*id)),
+                        );
                         let at = crate::ui::list_view::parts(mode, r);
                         let p = ui.painter();
                         if let (Some(well), Some((_, th))) = (at.preview, self.canvases.thumbs.get(id)) {

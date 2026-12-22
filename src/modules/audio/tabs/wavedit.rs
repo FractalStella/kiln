@@ -964,7 +964,7 @@ impl WaveEdit {
                 );
             }
         }
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::FIELD);
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::BAR);
         let rate = self.rate.max(1) as f64;
         let step = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0]
             .into_iter()
@@ -1036,7 +1036,7 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 2))).show(
+        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2))).show(
             ui,
             |ui| {
                 self.menus(ui);

@@ -165,7 +165,7 @@ impl Paint {
         self.brushes.brush_sample = Some(texture.clone());
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SAMPLE_H), Sense::hover());
         // The sample is an exact picture of the brush: drawn on the field colour, never over the wallpaper.
-        ui.painter().rect_filled(rect, size::GAP_S, theme::FIELD);
+        ui.painter().rect_filled(rect, size::GAP_S, theme::BAR);
         let t = texture.size_vec2();
         let scale = ((SAMPLE_H - 2.0 * size::GAP_S) / t.y).min((rect.width() - 2.0 * size::GAP_M) / t.x);
         let img = Rect::from_center_size(rect.center(), t * scale);
@@ -319,14 +319,10 @@ fn inset<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 
 /// One entry of the section list: icon and name across the list's width, lit while it is the one shown.
 fn section_row(ui: &mut egui::Ui, name: &str, icon: &str, tip: &str, on: bool) -> egui::Response {
-    let slot = theme::selected_row_slot(ui);
+    let slot = theme::look::row_slot(ui);
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
-    if on {
-        theme::selected_row_paint(ui, slot, rect);
-    } else if r.hovered() {
-        ui.painter().rect_filled(rect, 0.0, theme::HOVER);
-    }
+    theme::look::row_in_slot(ui, slot, rect, theme::look::State::row(on, r.hovered()));
     let p = ui.painter();
     let icon_at = egui::pos2(rect.left() + size::INSET + size::ICON / 2.0, rect.center().y);
     theme::glyph(p, icon, icon_at, if on { theme::TEXT } else { theme::TEXT_SECONDARY });

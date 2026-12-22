@@ -66,7 +66,7 @@ impl Ide {
                 go = true;
             }
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Rename").fill(theme::ACCENT_FILL)).clicked() {
+                if ui.add(crate::theme::main_button("Rename")).clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -194,7 +194,7 @@ impl Ide {
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.add(crate::theme::kit::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
+                    if ui.add(crate::theme::main_button("Apply")).clicked() {
                         apply = true;
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -272,13 +272,7 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
                 let (row, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, k == sel, label));
                 let p = ui.painter();
-                if k == sel {
-                    let (fill, bar) = theme::selected_row_rects(row, row.left(), row.right());
-                    p.rect_filled(fill, size::SPLIT, theme::SELECTED);
-                    p.rect_filled(bar, size::SPLIT, theme::TEXT_SECONDARY);
-                } else if resp.hovered() {
-                    p.rect_filled(row, size::SPLIT, theme::HOVER);
-                }
+                theme::look::row(p, row, theme::look::State::of(&resp, k == sel));
                 let mut x = row.left() + size::GAP_M;
                 theme::glyph(p, glyph, egui::pos2(x + size::ICON / 2.0, row.center().y), kind_colour(kind));
                 x += size::ICON + size::GAP_M;
