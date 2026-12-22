@@ -1728,7 +1728,8 @@ impl Renderer {
         let vp = fp.cam.view_proj(aspect);
         let eye = fp.cam.eye();
         let env = &scene.env;
-        let game = view.game;
+        // Top, Front and Side stay evenly lit: their eye sits 500 units out, so game fog would hide everything.
+        let game = view.game && !fp.cam.is_axis_view();
         let headlight = (eye + Vec3::new(1.0, 2.0, 0.5) * if fp.cam.is_ortho() { 20.0 } else { 1.0 } - fp.cam.target).normalize_or_zero();
         let sun = (-env.sun_dir()).normalize_or_zero();
         let sunl = if env.sun.on { env.sun.energy * 1.4 } else { 0.0 };
