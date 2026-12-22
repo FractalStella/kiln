@@ -303,7 +303,6 @@ Unit tests of gfx/brush, Brushes, and Paint's soft and brush_panel pass (2026-12
 - Kiln Paint's rules against Paint's old brush: the 12 presets should look as before (same tip edge, flow and pressure maths); not compared side by side. tests: soft/tests.rs, brush_panel/tests.rs, gfx/brush/engine/tests.rs (new: Kiln tip area, flat tip, every built-in in Kiln Paint).
 - One-time import of data_dir/paint_brushes.json into data_dir/brushes (renamed .imported); old .kpaint canvases with the old brush loading as "My brush".
 - Paint's Mine listing again after the Brushes module saves (the library is always Kiln-wide now, owner 2026-12-11; brushes saved earlier into a project's own brush library are no longer listed). Paint's "Edit in Brushes" button: the brush opens in the Brushes module's set; changes come back to Paint only through Save to My brushes and picking it in Mine.
-- The Brushes module's fourth preview and pad app (Kiln Paint) and its badge.
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) (no release redraw any more); a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
 - Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.

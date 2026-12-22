@@ -20,16 +20,15 @@ impl Icon {
     /// copying, healing, blurring (a blur, or a smear that softens), smearing (a smear, or wet with no paint of its own),
     /// spraying, else the paintbrush.
     pub fn of_brush(b: &Brush) -> Icon {
-        let app = settings::paint_app(&b.vals);
         match Paints::of(b) {
             Paints::Dither => Icon::Dither,
             Paints::Clone => Icon::Clone,
             Paints::Heal => Icon::Heal,
             Paints::Filter => Icon::Blur,
-            Paints::Colour if engine::blur_radius(app, b).is_some() => Icon::Blur,
-            Paints::Colour if b.num(app, key::SMEAR) > 0.0 && b.num(app, key::WET_BLUR) > 0.0 => Icon::Blur,
-            Paints::Colour if engine::carries_no_paint(app, b) => Icon::Smudge,
-            Paints::Colour if b.on(app, key::SPRAY_ON) => Icon::Spray,
+            Paints::Colour if engine::blur_radius(b).is_some() => Icon::Blur,
+            Paints::Colour if b.num(key::SMEAR) > 0.0 && b.num(key::WET_BLUR) > 0.0 => Icon::Blur,
+            Paints::Colour if engine::carries_no_paint(b) => Icon::Smudge,
+            Paints::Colour if b.on(key::SPRAY_ON) => Icon::Spray,
             Paints::Colour => Icon::Tool(Tool::Brush),
         }
     }

@@ -3,7 +3,6 @@
 
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
-use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment::Mixer;
@@ -87,11 +86,7 @@ pub enum Paints {
 
 impl Paints {
     pub fn of(b: &Brush) -> Paints {
-        let app = paint_app(&b.vals);
-        if app != KILN {
-            return Paints::Colour;
-        }
-        match b.pick(app, key::PAINTS) {
+        match b.pick(key::PAINTS) {
             1 => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
@@ -134,8 +129,8 @@ pub fn dither_main(pat: usize, density: f32, x: i32, y: i32) -> bool {
 
 /// How far around a pixel the Healing brush looks for the colour to match: a quarter of the tip, so the copy keeps
 /// its fine texture while its overall colour follows the place it lands.
-fn heal_reach(app: u8, b: &Brush) -> usize {
-    ((b.num(app, key::SIZE) * 0.25).round() as usize).clamp(2, HEAL_MOST)
+fn heal_reach(b: &Brush) -> usize {
+    ((b.num(key::SIZE) * 0.25).round() as usize).clamp(2, HEAL_MOST)
 }
 const HEAL_MOST: usize = 32;
 
@@ -198,7 +193,6 @@ impl Default for Group {
 
 pub struct Stroke {
     brush: Brush,
-    app: u8,
     pics: std::sync::Arc<Pics>,
     look: Look,
     erase: bool,
@@ -301,21 +295,19 @@ const DYNA_STEP: f32 = 1.0 / 240.0;
 impl Stroke {
     /// `colour` paints, `second` is the other colour (for brushes that mix towards it).
     pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
-        let app = paint_app(&brush.vals);
         let f = |c: [u8; 3]| c.map(|v| v as f32 / 255.0);
         let seed = group.with(|g| g.seed);
         Stroke {
             brush: brush.clone(),
-            app,
             pics: pictures(brush),
             look: Look { main: f(colour), second: f(second), bg: 3 },
             erase,
             keep_alpha,
             space: BlendSpace::default(),
-            fin: Finish::new(app, brush),
-            mixer: pigment_mixing(app, brush).then(Mixer::default),
+            fin: Finish::new(brush),
+            mixer: pigment_mixing(brush).then(Mixer::default),
             group: group.clone(),
-            planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
+            planner: Planner::new(brush, 1.0, seed, None, usize::MAX),
             points: vec![],
             drawn: 0,
             knot: 0,
@@ -330,8 +322,8 @@ impl Stroke {
             started: false,
             sample: None,
             paper: None,
-            relief: engine::Relief::new(app, brush),
-            granulate: engine::granulation(app, brush),
+            relief: engine::Relief::new(brush),
+            granulate: engine::granulation(brush),
             // An erasing stroke only lifts paint: it neither dithers nor copies, whatever the brush says.
             paints: if erase { Paints::Colour } else { Paints::of(brush) },
             source: None,
@@ -366,14 +358,12 @@ impl Stroke {
 
     /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
     pub fn wants_flat(brush: &Brush) -> bool {
-        let app = paint_app(&brush.vals);
-        app == KILN && brush.on(app, key::WET_ON) && brush.on(app, key::WET_ALL)
+        brush.on(key::WET_ON) && brush.on(key::WET_ALL)
     }
 
     /// Whether the paint on the bristles goes on to the next stroke (a wet brush that is not cleaned).
     pub fn keeps_paint(brush: &Brush) -> bool {
-        let app = paint_app(&brush.vals);
-        app == KILN && brush.on(app, key::WET_ON) && !brush.on(app, key::WET_CLEAN)
+        brush.on(key::WET_ON) && !brush.on(key::WET_CLEAN)
     }
 
     /// Starts from the paint a last stroke left on the brush. Call before the first dab.
@@ -417,9 +407,9 @@ impl Stroke {
     /// Where the steadied pen goes for the pen point `raw`, in the brush's stabilizer mode. Nothing changes while
     /// Stabilization is 0.
     fn steadied(&mut self, raw: (f32, f32)) -> (f32, f32) {
-        let (b, app) = (&self.brush, self.app);
-        let amount = (b.num(app, key::STABILIZE) / 100.0).clamp(0.0, 0.95);
-        let mode = if app == KILN { b.pick(app, key::STAB_MODE) } else { 0 };
+        let b = &self.brush;
+        let amount = (b.num(key::STABILIZE) / 100.0).clamp(0.0, 0.95);
+        let mode = b.pick(key::STAB_MODE);
         if amount <= 0.0 {
             self.stab.vel = (0.0, 0.0);
             self.stab.tail.clear();
@@ -442,7 +432,7 @@ impl Stroke {
             }
             // The brush is dragged on a string of fixed length: it moves only when the pen pulls it tight.
             2 => {
-                let string = b.num(app, key::STAB_RADIUS).max(0.0);
+                let string = b.num(key::STAB_RADIUS).max(0.0);
                 let (dx, dy) = (raw.0 - pen.0, raw.1 - pen.1);
                 let d = dx.hypot(dy);
                 if d <= string || d < 1e-4 {
@@ -455,8 +445,8 @@ impl Stroke {
             // A weight on a spring towards the pen (Krita's Dynamic brush): Mass sets how slow it is to follow,
             // Drag how much it overshoots before it settles.
             3 => {
-                let mass = b.num(app, key::STAB_MASS) / 100.0;
-                let drag = b.num(app, key::STAB_DRAG) / 100.0;
+                let mass = b.num(key::STAB_MASS) / 100.0;
+                let drag = b.num(key::STAB_DRAG) / 100.0;
                 let omega = 1.0 / (0.01 + 0.25 * mass);
                 let damping = 2.0 * omega * (0.3 + drag);
                 let mut left = self.stab.at.elapsed().as_secs_f32().clamp(0.001, 0.05);
@@ -525,10 +515,10 @@ impl Stroke {
     /// Called while the pen is down and still: with Build-up (airbrush) on it adds a stamp where the pen is every
     /// Airbrush rate. Returns whether the brush airbrushes, so the caller keeps asking.
     pub fn rest(&mut self, c: &mut dyn Canvas, pressure: f32, clip: Clip) -> bool {
-        if !self.started || !self.brush.on(self.app, key::BUILD_UP) {
+        if !self.started || !self.brush.on(key::BUILD_UP) {
             return false;
         }
-        let gap = std::time::Duration::from_millis(self.brush.num(self.app, key::AIRBRUSH_RATE).max(10.0) as u64);
+        let gap = std::time::Duration::from_millis(self.brush.num(key::AIRBRUSH_RATE).max(10.0) as u64);
         if self.last_rest.elapsed() >= gap {
             self.last_rest = std::time::Instant::now();
             self.dab(c, self.pen, pressure, clip);
@@ -645,7 +635,7 @@ impl Stroke {
         // The last piece waited for a point after it; there is none now.
         self.flush(c, clip);
         let bled = self.bleed(c, clip, damp, now);
-        if (bled || engine::has_edges(self.app, &self.brush, true))
+        if (bled || engine::has_edges(&self.brush, true))
             && let Some(r) = self.bounds()
         {
             self.show(c, r, true);
@@ -655,7 +645,7 @@ impl Stroke {
     /// Watercolour bleed (QA-0208): the stroke's paint runs out past its edge, further into wet paper. Once per
     /// group of copies. True when it changed the stroke.
     fn bleed(&mut self, c: &dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) -> bool {
-        let reach = engine::bleed_reach(self.app, &self.brush);
+        let reach = engine::bleed_reach(&self.brush);
         if self.erase || reach < 0.5 || self.group.with(|g| std::mem::replace(&mut g.bled, true)) {
             return false;
         }
@@ -699,7 +689,7 @@ impl Stroke {
                 }
             });
         }
-        damp.add(x0, y0, w, h, &a, now, self.brush.num(self.app, key::WET_TIME));
+        damp.add(x0, y0, w, h, &a, now, self.brush.num(key::WET_TIME));
         changed
     }
 
@@ -727,7 +717,7 @@ impl Stroke {
         }
         let touched = self.group.with(|g| {
             let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
-            engine::paint_on(self.app, &self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
+            engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
         });
         if let Some((x0, y0, x1, y1)) = touched {
             self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);
@@ -743,24 +733,24 @@ impl Stroke {
     /// edge reaches. With edges, the blur reads a ring twice as wide as it writes, so the written pixels see every
     /// neighbour the blur needs.
     fn show(&mut self, c: &mut dyn Canvas, r: (i32, i32, i32, i32), done: bool) {
-        let (app, b) = (self.app, &self.brush);
-        let edges = engine::has_edges(app, b, done);
+        let b = &self.brush;
+        let edges = engine::has_edges(b, done);
         let (cw, ch) = c.size();
         let pad = if edges {
-            (b.num(app, key::WC_RANGE).max(b.num(app, key::SIZE) * 0.18) + b.num(app, key::WC_BLUR)).ceil() as i32 * 2 + 2
+            (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2
         } else {
             0
         };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
-        let blur = engine::blur_radius(app, b);
+        let blur = engine::blur_radius(b);
         let pad = blur.map_or(pad, |r| pad.max(r as i32));
         let source = self.source.as_ref().filter(|_| self.paints.copies());
-        let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(app, b));
+        let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(b));
         // Two box passes reach twice the radius.
         let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
         // A filter brush: the filter and how strong, and how far past its area it reads.
-        let filter = (self.paints == Paints::Filter).then(|| (b.pick(app, key::FILTER_KIND), b.num(app, key::FILTER_AMOUNT) / 100.0));
+        let filter = (self.paints == Paints::Filter).then(|| (b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0));
         let hooks = super::engines::filters().filter(|_| filter.is_some());
         // Without Paint's filters registered a filter brush lays nothing (not its colour).
         if filter.is_some() && hooks.is_none() {
@@ -770,7 +760,7 @@ impl Stroke {
             (Some((kind, amount)), Some(f)) => pad.max((f.reach)(kind, amount)),
             _ => pad,
         };
-        let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, key::DITHER_PAT), b.num(app, key::DITHER_DENSITY) / 100.0));
+        let dither = (self.paints == Paints::Dither).then(|| (b.pick(key::DITHER_PAT), b.num(key::DITHER_DENSITY) / 100.0));
         let (second, clear) = (self.look.second, self.clear);
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
@@ -856,7 +846,7 @@ impl Stroke {
                 let (here, there) = (engine::blur_pixels(&here, w, h, r), engine::blur_pixels(&src, w, h, r));
                 src.iter().enumerate().map(|(i, &p)| healed(p, here[i], there[i])).collect()
             });
-            let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
+            let dark = if edges { engine::edges(b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
             let shade = relief.map(|r| r.shade(&a, w, h));
             let cells = &g.cells;
             let row = |y: usize, mut mixer: Option<&mut Mixer>, out: &mut Vec<(i32, i32, [u8; 4])>| {
@@ -871,7 +861,7 @@ impl Stroke {
                         out.push((px, py, whole(cell.px)));
                         continue;
                     }
-                    let mut al = fin.alpha(a[i], px as usize, py as usize);
+                    let mut al = a[i].clamp(0.0, 1.0);
                     if let Some(t) = &tex {
                         al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
                     }
@@ -967,8 +957,8 @@ fn digest(bytes: &[u8]) -> u64 {
 }
 
 /// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
-pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
-    app == KILN && b.pick(app, key::MIXING) == 1
+pub fn pigment_mixing(b: &Brush) -> bool {
+    b.pick(key::MIXING) == 1
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.

@@ -4,7 +4,7 @@
 use super::stroke::{Ctx, line, samples};
 use crate::gfx::brush::engine::Rng;
 use crate::gfx::brush::engine::{Dab, Pt};
-use crate::gfx::brush::settings::{KILN, key};
+use crate::gfx::brush::settings::key;
 
 /// How many earlier points a new one may join, newest first: enough for a shape gone over a few times, few enough
 /// that a long stroke stays quick.
@@ -31,12 +31,12 @@ impl Sketch {
         if !first && a.x == z.x && a.y == z.y {
             return;
         }
-        let reach = ctx.size * b.num(KILN, key::SKETCH_REACH) / 100.0;
-        let density = b.num(KILN, key::SKETCH_DENSITY) / 100.0;
-        let width = b.num(KILN, key::SKETCH_WIDTH) * ctx.scale * 0.5;
-        let main_line = b.on(KILN, key::SKETCH_LINE);
-        let (near_more, near_darker) = (b.on(KILN, key::SKETCH_NEAR_MORE), b.on(KILN, key::SKETCH_NEAR_DARK));
-        let (rand_col, rand_op) = (b.on(KILN, key::SKETCH_RAND_COLOUR), b.on(KILN, key::SKETCH_RAND_OPACITY));
+        let reach = ctx.size * b.num(key::SKETCH_REACH) / 100.0;
+        let density = b.num(key::SKETCH_DENSITY) / 100.0;
+        let width = b.num(key::SKETCH_WIDTH) * ctx.scale * 0.5;
+        let main_line = b.on(key::SKETCH_LINE);
+        let (near_more, near_darker) = (b.on(key::SKETCH_NEAR_MORE), b.on(key::SKETCH_NEAR_DARK));
+        let (rand_col, rand_op) = (b.on(key::SKETCH_RAND_COLOUR), b.on(key::SKETCH_RAND_OPACITY));
         for pt in samples(a, z, (ctx.size * STEP).max(1.0), &mut self.left) {
             let p = (pt.x, pt.y);
             let (alpha, cap) = ctx.ink(&pt);

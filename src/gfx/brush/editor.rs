@@ -1,29 +1,18 @@
 //! The one brush settings editor: every setting of the shared table (`settings::TABLE`) drawn as one kind of row,
 //! for Paint's brush drop-down and the Brushes module alike. Paint picks which rows its sections show; Brushes lists
-//! every setting of every app. A row is a slider, a switch, a drop-down, a dynamic (which pen inputs change the
+//! every setting. A row is a slider, a switch, a drop-down, a dynamic (which pen inputs change the
 //! setting, how low they take it and along which curve) or a picture.
 
 pub mod pictures;
 
 use super::engines;
 use super::model::Brush;
-use super::settings::{ANGLE_FROM, Dyn, FADE, K, KILN, Key, MIXES, RAND, S, SOURCES, TABLE, Vals, find, key};
+use super::settings::{ANGLE_FROM, Dyn, FADE, K, Key, MIXES, RAND, S, SOURCES, TABLE, Vals, find, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Stroke, pos2, vec2};
 
-/// Which apps' settings and pen inputs an editor shows, whether each row names its apps, and who owns the file
-/// pickers a picture row opens.
-#[derive(Clone, Copy)]
-pub struct View {
-    pub apps: u8,
-    pub badges: bool,
-    pub owner: &'static str,
-}
-
-impl View {
-    /// Paint draws with Kiln Paint's rules only, so it shows only those settings, without app badges.
-    pub const PAINT: View = View { apps: KILN, badges: false, owner: "paint" };
-}
+/// Who owns the file pickers a picture row opens, when Paint draws the row.
+pub const PAINT: &str = "paint";
 
 /// A pick-one setting's drop-down.
 const COMBO_W: f32 = 130.0;
@@ -32,33 +21,18 @@ const CURVE_H: f32 = 48.0;
 /// A dynamic's curve: 1 is even, below reacts to a light touch, above only to a strong one.
 const CURVE_RANGE: std::ops::RangeInclusive<f32> = 0.2..=5.0;
 
-/// One setting `s` of `brush`, as its kind asks.
 /// One setting's row, greyed with the reason when it does nothing with the brush as it is (`needs`), so Paint and
 /// the Brushes module grey the same rows.
-pub fn row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
+pub fn row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, owner: &'static str) {
     match needs(&brush.vals, s.id) {
         Some(why) => {
-            theme::enabled_group(ui, false, &why, |ui| shown_row(ui, brush, s, view));
+            theme::enabled_group(ui, false, &why, |ui| row_body(ui, brush, s, owner));
         }
-        None => shown_row(ui, brush, s, view),
+        None => row_body(ui, brush, s, owner),
     }
 }
 
-fn shown_row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
-    if !view.badges {
-        return row_body(ui, brush, s, view);
-    }
-    ui.horizontal_top(|ui| {
-        let w = super::badge::BADGES_W;
-        ui.allocate_ui_with_layout(vec2(w, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(w);
-            super::badge::badges(ui, s.apps);
-        });
-        ui.vertical(|ui| row_body(ui, brush, s, view));
-    });
-}
-
-fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
+fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, owner: &'static str) {
     let v = &mut brush.vals;
     let changed = v.changed(s);
     match s.k {
@@ -82,7 +56,7 @@ fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
                 let r = ui.label(egui::RichText::new(s.label).color(col)).on_hover_text(s.help);
                 reset_menu(&r, v, s.id);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt((owner, s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
                         for (i, o) in opts.iter().enumerate() {
                             crate::theme::kit::selectable_value(ui, &mut x, i, *o);
                         }
@@ -93,30 +67,26 @@ fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
                 v.set(s.id, x as f32);
             }
         }
-        K::D(..) => dynamic(ui, v, s, view, changed),
+        K::D(..) => dynamic(ui, v, s, owner, changed),
         K::Img(slot) => {
             let col = if changed { theme::TEXT } else { theme::TEXT_SECONDARY };
             ui.label(egui::RichText::new(s.label).color(col)).on_hover_text(s.help);
-            pictures::picture(ui, brush, slot, view.owner);
+            pictures::picture(ui, brush, slot, owner);
         }
     }
 }
 
 /// A dynamic: the name, then a toggle per pen input that can change it; while any is on, how low they take the
 /// setting, the jitter of Random, and the curve, drawn.
-fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: bool) {
+fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, owner: &'static str, changed: bool) {
     let mut d = v.dynm(s.id);
     let col = if changed { theme::TEXT } else { theme::TEXT_SECONDARY };
     ui.horizontal_wrapped(|ui| {
         let r = ui.label(egui::RichText::new(s.label).color(col)).on_hover_text(s.help);
         reset_menu(&r, v, s.id);
-        for (bit, label, tip, apps) in SOURCES {
-            if apps & s.apps & view.apps == 0 {
-                continue;
-            }
+        for (bit, label, tip) in SOURCES {
             let mut on = d.src & bit != 0;
-            let names: Vec<&str> = super::settings::APPS.iter().filter(|(a, _)| apps & s.apps & a != 0).map(|(_, n)| *n).collect();
-            if theme::icon_toggle(ui, &mut on, source_glyph(bit), &format!("{label}: {tip}. In: {}", names.join(", "))).changed() {
+            if theme::icon_toggle(ui, &mut on, source_glyph(bit), &format!("{label}: {tip}")).changed() {
                 set_source(v, s.id, bit, on, Dyn::default().min);
             }
         }
@@ -165,7 +135,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
                 .on_hover_text("How the pen inputs together set the value");
             let mut mix = (d.mix as usize).min(MIXES.len() - 1);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(
+                crate::theme::kit::ComboBox::from_id_salt((owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(
                     ui,
                     |ui| {
                         for (i, o) in MIXES.iter().enumerate() {
@@ -176,8 +146,8 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
             });
             d.mix = mix as u8;
         });
-        for (bit, label, _, apps) in SOURCES {
-            if d.src & bit == 0 || bit & GRADED == 0 || bit == FADE || apps & s.apps & view.apps == 0 {
+        for (bit, label, _) in SOURCES {
+            if d.src & bit == 0 || bit & GRADED == 0 || bit == FADE {
                 continue;
             }
             let idx = bit.trailing_zeros() as usize;
@@ -322,10 +292,10 @@ pub fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
     });
 }
 
-/// Every setting of table section `sec` that `view` shows, but those in `skip` (listed by hand elsewhere).
-pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: &[Key]) {
-    for s in TABLE.iter().filter(|s| s.sec == sec && s.apps & view.apps != 0 && s.id != key::PAINT_APP && !skip.contains(&s.id)) {
-        row(ui, brush, s, view);
+/// Every setting of table section `sec` but those in `skip` (listed by hand elsewhere), for Paint's brush drop-down.
+pub fn table(ui: &mut egui::Ui, brush: &mut Brush, sec: &str, skip: &[Key]) {
+    for s in TABLE.iter().filter(|s| s.sec == sec && !skip.contains(&s.id)) {
+        row(ui, brush, s, PAINT);
     }
 }
 

@@ -3,7 +3,7 @@
 use super::stroke::{Ctx, line, samples};
 use crate::gfx::brush::engine::Rng;
 use crate::gfx::brush::engine::{Dab, Pt};
-use crate::gfx::brush::settings::{KILN, key};
+use crate::gfx::brush::settings::key;
 
 /// How strongly a particle is pulled towards the pen, per step, at full weight.
 const PULL: f32 = 0.004;
@@ -37,7 +37,7 @@ impl Particles {
     pub fn walk(&mut self, ctx: &Ctx, a: Pt, z: Pt, out: &mut Vec<Dab>) {
         let b = ctx.b;
         if self.list.is_empty() {
-            let n = b.num(KILN, key::PARTICLE_COUNT).round().clamp(1.0, 300.0) as usize;
+            let n = b.num(key::PARTICLE_COUNT).round().clamp(1.0, 300.0) as usize;
             let r = ctx.size * 0.5;
             let rng = &mut self.rng;
             self.list = (0..n)
@@ -49,11 +49,11 @@ impl Particles {
             self.pen = (a.x, a.y);
         }
         let pts = if a.x == z.x && a.y == z.y { vec![z] } else { samples(a, z, (ctx.size * STEP).max(1.0), &mut self.left) };
-        let iters = b.num(KILN, key::PARTICLE_ITER).round().clamp(1.0, 20.0) as usize;
-        let (fx, fy) = (b.num(KILN, key::PARTICLE_DX) / 100.0, b.num(KILN, key::PARTICLE_DY) / 100.0);
-        let gravity = b.num(KILN, key::PARTICLE_GRAVITY) / 100.0 * 0.05 * ctx.scale;
-        let weight = b.num(KILN, key::PARTICLE_WEIGHT) / 100.0;
-        let width = b.num(KILN, key::PARTICLE_WIDTH) * ctx.scale * 0.5;
+        let iters = b.num(key::PARTICLE_ITER).round().clamp(1.0, 20.0) as usize;
+        let (fx, fy) = (b.num(key::PARTICLE_DX) / 100.0, b.num(key::PARTICLE_DY) / 100.0);
+        let gravity = b.num(key::PARTICLE_GRAVITY) / 100.0 * 0.05 * ctx.scale;
+        let weight = b.num(key::PARTICLE_WEIGHT) / 100.0;
+        let width = b.num(key::PARTICLE_WIDTH) * ctx.scale * 0.5;
         let col = ctx.look.main;
         for pt in pts {
             let (dx, dy) = ((pt.x - self.pen.0) / iters as f32, (pt.y - self.pen.1) / iters as f32);
