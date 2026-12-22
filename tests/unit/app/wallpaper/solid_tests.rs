@@ -51,5 +51,5 @@ fn every_kind_of_solid_area_is_named_and_backed_opaque() {
         assert!(!name.is_empty());
         assert_eq!(kind.backing().a(), 255, "{name}");
     }
-    assert_eq!(Solid::Code.backing(), crate::theme::FIELD);
+    assert_eq!(Solid::Code.backing(), crate::theme::BACKGROUND);
 }

@@ -164,7 +164,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
         Kind::Stamp => {
             let c = v.s(o.center());
             let r = o.w.min(o.h) * 0.5 * z;
-            out.push(Shape::circle_filled(c + vec2(0.0, 2.0 * z), r, theme::a(theme::BACKGROUND, 70)));
+            out.push(Shape::circle_filled(c + vec2(0.0, 2.0 * z), r, theme::a(theme::SHADOW, 70)));
             out.push(Shape::circle_filled(c, r, fill));
             let col = if luminance(o.fill) > 0.55 { theme::DOCK } else { theme::TEXT };
             let g = p.layout_no_wrap(o.text.clone(), FontId::proportional(r * 1.05), col);
@@ -175,7 +175,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
         }
         Kind::Sticky => {
             let sh = world(outline(Form::Rect, o.w, o.h)).into_iter().map(|q| q + vec2(0.0, 3.0 * z)).collect();
-            poly(out, sh, theme::a(theme::BACKGROUND, 80), Stroke::NONE, true);
+            poly(out, sh, theme::a(theme::SHADOW, 80), Stroke::NONE, true);
             poly(out, world(outline(Form::Rect, o.w, o.h)), fill, stroke, true);
             let c = o.corners().map(|q| v.s(q));
             out.push(Shape::line_segment([c[0], c[1]], Stroke::new((1.5 * z).max(0.6), theme::a(theme::TEXT, 70))));
@@ -218,7 +218,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
 }
 pub fn frame(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, title: f32, sel: bool) {
     let r = v.r(o.rect());
-    out.push(Shape::rect_filled(r.translate(vec2(0.0, 3.0)), 6.0 * v.zoom.min(1.0), theme::a(theme::BACKGROUND, 60)));
+    out.push(Shape::rect_filled(r.translate(vec2(0.0, 3.0)), 6.0 * v.zoom.min(1.0), theme::a(theme::SHADOW, 60)));
     out.push(Shape::rect_filled(r, 6.0 * v.zoom.min(1.0), c32(o.fill)));
     out.push(Shape::rect_stroke(r, 6.0 * v.zoom.min(1.0), Stroke::new(1.0, theme::a(theme::TEXT, 22)), egui::StrokeKind::Inside));
     let name = if o.text.is_empty() { "Frame".to_string() } else { o.text.clone() };
@@ -270,7 +270,7 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
         let (m, _) = along(pts, 0.5);
         let g = p.layout(c.label.clone(), FontId::proportional(crate::theme::text::BODY * z), theme::TEXT, 220.0 * z);
         let r = Rect::from_center_size(m, g.size()).expand(4.0 * z);
-        out.push(Shape::rect_filled(r, 4.0 * z, theme::FIELD));
+        out.push(Shape::rect_filled(r, 4.0 * z, theme::BAR));
         out.push(Shape::rect_stroke(r, 4.0 * z, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Inside));
         out.push(Shape::galley(r.min + vec2(4.0, 4.0) * z, g, theme::TEXT));
     }

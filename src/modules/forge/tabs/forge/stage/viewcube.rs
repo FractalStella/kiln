@@ -50,7 +50,7 @@ fn balls(cam: &Cam3, center: Pos2, radius: f32) -> Vec<Ball> {
 pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Click> {
     let painter: egui::Painter = ui.painter().clone();
     let center: Pos2 = pos2(area.center().x, area.top() + 50.0);
-    painter.circle_filled(center, 46.0, theme::BACKGROUND.gamma_multiply(0.72));
+    painter.circle_filled(center, 46.0, theme::SHADOW.gamma_multiply(0.72));
     painter.circle_stroke(center, 46.0, Stroke::new(1.0, theme::CONTROL));
     let list: Vec<Ball> = balls(cam, center, 32.0);
     for ball in list.iter().filter(|b| b.positive) {
@@ -84,7 +84,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click()),
         "Switch between perspective and orthographic",
     );
-    let fill: Color32 = if pill_response.hovered() { theme::DOCK } else { theme::BACKGROUND.gamma_multiply(0.72) };
+    let fill: Color32 = if pill_response.hovered() { theme::DOCK } else { theme::SHADOW.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
     painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
     painter.text(

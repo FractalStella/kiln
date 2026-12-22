@@ -223,11 +223,7 @@ impl Code {
                     let here = c.current == Some(e.path.as_path());
                     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), ROW_H), Sense::click(), "File");
                     let p = ui.painter();
-                    if here {
-                        p.rect_filled(rect, 3.0, theme::SELECTED);
-                    } else if resp.hovered() {
-                        p.rect_filled(rect, 3.0, theme::CONTROL);
-                    }
+                    crate::theme::look::row(p, rect, crate::theme::look::State::row(here, resp.hovered()));
                     let x = rect.left() + 4.0 + depth as f32 * 14.0;
                     let mid = rect.center().y;
                     let state = if e.dir { dir_has(c.git, &e.path) } else { c.git.get(&e.path).copied() };

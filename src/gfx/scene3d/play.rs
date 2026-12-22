@@ -489,11 +489,7 @@ impl BuildTab {
         );
         let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
         let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
-        painter.rect_filled(
-            Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)),
-            6.0,
-            crate::theme::a(crate::theme::BACKGROUND, 150),
-        );
+        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, crate::theme::a(crate::theme::SHADOW, 150));
         painter.galley(at, gal, crate::theme::TEXT);
         painter.text(
             rect.left_bottom() + vec2(10.0, -10.0),

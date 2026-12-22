@@ -818,13 +818,6 @@ impl Engine {
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
             }
-            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "").clicked() {
-                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
-                    None
-                } else {
-                    Some(this.selected_part_attach())
-                }));
-            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
                     theme::sub_menu(ui, "Add scene", "plus", |ui| {
@@ -862,7 +855,7 @@ impl Engine {
                     this.tree_row(ui, &s.tree, 0, 0, 1, acts);
                     let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
                     if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
-                        ui.painter().rect_filled(rect, 4.0, theme::ACCENT_FILL.gamma_multiply(0.35));
+                        ui.painter().rect_filled(rect, 4.0, theme::SELECTED);
                         ui.painter().text(
                             rect.center_top() + vec2(0.0, 18.0),
                             egui::Align2::CENTER_CENTER,
@@ -1140,16 +1133,16 @@ impl Engine {
                 rect,
                 3.0,
                 if drop_hover {
-                    theme::ACCENT_FILL
+                    theme::SELECTED
                 } else if sel {
                     theme::SELECTED
                 } else {
-                    theme::DOCK
+                    theme::HOVER
                 },
             );
         }
         if sel {
-            pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
+            theme::look::row_edge(pa, rect);
         }
         for level in 0..depth {
             pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::SEPARATOR));
@@ -2170,8 +2163,8 @@ impl Engine {
                     });
                 });
             }
-            Some(Dlg::NewScript { dir, name, attach, kind, template }) => {
-                if super::scripts::new_script_window(ctx, dir, name, attach, kind, template, &proj, acts) {
+            Some(Dlg::NewScript { dir, name, attach, detached, kind, template }) => {
+                if super::scripts::new_script_window(ctx, dir, name, attach.as_ref(), detached, kind, template, &proj, acts) {
                     close = true;
                 }
             }

@@ -4,7 +4,6 @@ use super::*;
 /// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
 fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     const CELL: f32 = 18.0;
-    const CORNER: f32 = 3.0;
     egui::Grid::new("paint_resize_anchor").spacing([crate::theme::SPACE_XS; 2]).show(ui, |ui| {
         for ay in 0..3 {
             for ax in 0..3 {
@@ -15,14 +14,7 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
                     "Keep this part of the picture when cropping",
                 );
                 let on = *anchor == (ax, ay);
-                let fill = if on {
-                    crate::theme::ACCENT
-                } else if resp.hovered() {
-                    crate::theme::a(crate::theme::ACCENT, 80)
-                } else {
-                    crate::theme::CONTROL
-                };
-                ui.painter().rect_filled(rect, CORNER, fill);
+                crate::theme::look::tile(ui.painter(), rect, crate::theme::look::State::row(on, resp.hovered()), crate::theme::CONTROL);
                 if resp.clicked() {
                     *anchor = (ax, ay);
                 }

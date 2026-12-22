@@ -308,7 +308,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
 pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 0.0, theme::FIELD);
+    p.rect_filled(rect, 0.0, theme::BAR);
     let Some(page) = ed.flow.as_ref().and_then(|f| f.pages.first().copied()) else { return };
     let (width_pt, _) = ed.doc.page.size();
     if width_pt <= 0.0 {

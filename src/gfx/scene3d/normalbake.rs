@@ -248,7 +248,7 @@ impl BuildTab {
                 ui.end_row();
             });
             if self.nbake.job.is_some() {
-                ui.add(egui::ProgressBar::new(self.nbake.share));
+                ui.add(crate::theme::look::progress(self.nbake.share));
                 if crate::theme::btn(ui, "Cancel").clicked() {
                     if let Some(job) = &self.nbake.job {
                         job.cancel.store(true, Ordering::Relaxed);

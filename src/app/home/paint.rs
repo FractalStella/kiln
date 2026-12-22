@@ -9,7 +9,7 @@ pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id);
     p.rect_filled(r, 8.0, theme::BACKGROUND);
     p.rect_filled(r, 8.0, theme::a(g, 20));
-    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
+    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::SHADOW, 160)));
     p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
 }
@@ -84,7 +84,7 @@ pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool)
     );
     p.line_segment(
         [r.left_bottom() + vec2(8.0, -0.5), r.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, theme::a(theme::BACKGROUND, 150)),
+        Stroke::new(1.0, theme::a(theme::SHADOW, 150)),
     );
     p.rect_stroke(
         r,
@@ -109,7 +109,7 @@ pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down
     );
 }
 pub(super) fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: bool) {
-    p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme::a(theme::BACKGROUND, if hot { 120 } else { 90 }) }.as_shape(r, 9));
+    p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme::a(theme::SHADOW, if hot { 120 } else { 90 }) }.as_shape(r, 9));
     brick_face(p, r, hot, down, false);
     let g = hearth::glaze(m.id);
     p.rect_filled(Rect::from_min_size(pos2(r.left() + 9.0, r.bottom() - 3.5), vec2(r.width() - 18.0, 3.5)), 2.0, g);
@@ -136,8 +136,8 @@ pub(super) fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: b
     }
 }
 pub(super) fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
-    p.rect_filled(r, 8.0, theme::a(theme::BACKGROUND, 210));
-    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 200)));
+    p.rect_filled(r, 8.0, theme::a(theme::SHADOW, 210));
+    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::SHADOW, 200)));
     p.rect_stroke(
         r,
         8.0,

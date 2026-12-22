@@ -258,7 +258,7 @@ impl Rig2d {
                 crate::theme::TEXT,
             );
             let r = Rect::from_min_size(m + vec2(8.0, -g.size().y / 2.0), g.size()).expand(2.0);
-            painter.rect_filled(r, 3.0, crate::theme::a(crate::theme::BACKGROUND, 160));
+            painter.rect_filled(r, 3.0, crate::theme::a(crate::theme::SHADOW, 160));
             painter.galley(r.min + vec2(2.0, 2.0), g, crate::theme::TEXT);
         }
     }

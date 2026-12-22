@@ -236,7 +236,7 @@ impl Rig2d {
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::FIELD);
+        painter.rect_filled(rect, 0.0, theme::BAR);
         let lm = 48.0;
         let plot = Rect::from_min_max(rect.min + vec2(lm, 0.0), rect.max);
         if self.x.cv.fit_pending {
@@ -315,7 +315,7 @@ impl Rig2d {
             );
             v += vs;
         }
-        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, theme::a(theme::BACKGROUND, 80));
+        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, theme::a(theme::SHADOW, 80));
         let tr = track_of(&a, tg);
         let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         let mut pts: Vec<(Pos2, KSel)> = vec![];
@@ -346,13 +346,13 @@ impl Rig2d {
                         if i > 0 && keys[i - 1].e == Ease::Bezier {
                             let h = pos2(t2x(k.t + hl[0]), v2y(k.v + hl[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::FIELD, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::BAR, Stroke::new(1.5, col));
                             hpts.push((h, ks, false));
                         }
                         if k.e == Ease::Bezier && i + 1 < keys.len() {
                             let h = pos2(t2x(k.t + hr[0]), v2y(k.v + hr[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::FIELD, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::BAR, Stroke::new(1.5, col));
                             hpts.push((h, ks, true));
                         }
                     }

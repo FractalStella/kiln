@@ -151,7 +151,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
     let r = egui::Frame::NONE
         .fill(theme::BACKGROUND)
         .corner_radius(8)
-        .stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)))
+        .stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -181,7 +181,7 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
-        egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)),
+        egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)),
     );
     ui.add_space(4.0);
 }

@@ -88,8 +88,8 @@ impl BuildTab {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::FIELD));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::FIELD));
+            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::BAR));
+            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::BAR));
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
         self.coach_hints(ui, pane);
@@ -827,7 +827,7 @@ impl BuildTab {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::SHADOW, 200));
                 painter.text(
                     r.center(),
                     Align2::CENTER_CENTER,
@@ -1056,7 +1056,7 @@ impl BuildTab {
         let bg = Rect::from_center_size(c, vec2(72.0, 72.0));
         let any = ui.rect_contains_pointer(bg);
         if any {
-            p.circle_filled(c, 36.0, crate::theme::a(crate::theme::BACKGROUND, 90));
+            p.circle_filled(c, 36.0, crate::theme::a(crate::theme::SHADOW, 90));
         }
         for (i, (_, off, name, view, col, front)) in items.iter().enumerate() {
             let at = c + *off;

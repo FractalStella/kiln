@@ -515,7 +515,7 @@ impl FxLab {
     fn preview(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, crate::theme::FIELD);
+        ui.painter().rect_filled(rect, 0.0, crate::theme::BAR);
         self.ensure_input(cx);
         if self.play {
             self.time += cx.dt;
