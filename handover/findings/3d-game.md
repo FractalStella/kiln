@@ -1,0 +1,1627 @@
+# UI review: 3D and game screens
+
+This is a list of findings, not a plan. No code was changed. Forge, the shell, Paint, and the writing and team screens are reviewed in their own files.
+
+There are 304 findings: 70 high, 164 medium and 70 low. By kind:
+
+- bug: 131
+- uniformity: 86
+- clutter: 47
+- duplicate: 28
+- identity: 12
+
+**Severity**
+
+- High: something is broken, cut off or misleading, or a pattern that makes a whole screen cluttered or foreign.
+- Medium: clearly wrong or inconsistent, but the work can go on.
+- Low: polish.
+
+**How it was reviewed**
+
+- 388 shots in `screens/3d-game/` and 123 in `screens/shell-art/gaps3d/`.
+- For most shots, the parts that differ from the nearest similar shot were read at full size. Whole screens, small-window shots and shots where a click changed almost nothing were viewed at reduced size.
+- Findings come from still pictures. Nothing was clicked in the running program, so behaviour (Esc, focus, jumps) is inferred from one shot to the next and should be confirmed before fixing.
+- Compared with: the design audit, `docs/design.md` on the release branch, `user-feedback.md`, and six Paint shots.
+
+**Which modules users see**
+
+Model (with Pose and Rooms), Level and Rig are visible to beta users. Audio, Assets, Texture, Particles, Cut, Tiles, Scenes, Playtest, Jams, Game UI and Code are hidden, and are marked so below. The user has said the hidden ones will be reworked or merged later.
+
+## Patterns across modules
+
+Each of these is one shared fix that closes many findings.
+
+- **X-01, docks.** Paint, Model's Shape mode, Level, Pose and Rig have dock headers. Model's Animate mode, Rooms' floor plan, Audio, Texture, Particles, Tiles, Cut, Scenes, Game UI and Playtest use fixed framed boxes. Fix: every side panel uses Paint's dock system.
+- **X-02, the selected row.** A solid orange block (Rig, Texture, Particles, Tiles, Scenes, Game UI, Audio, search) against a grey row with a light edge (Paint, Model's outliner, Playtest). Fix: the grey row everywhere.
+- **X-03, too much orange.** Solid orange means main action, current tool, switch turned on, selected row and current choice, often on one screen. Fix: solid orange for the one main action only.
+- **X-04, on/off controls.** A switch, a tick box, a tick mark, an outlined button and a filled button all mean "on". Fix: one toggle.
+- **X-05, choice colours.** The current choice is outlined orange, green, teal, blue, pink or white depending on its position or module. Fix: one colour.
+- **X-06, property rows.** Labels sit left, right, above or centred, in small letters or sentence case, and values start at a different x on each row. Fix: one row with name left, value right and the unit shown.
+- **X-07, export.** Export is a window in Rig, a menu in Particles, Tiles, Pose and Sound FX, and a dialog in Cut, Audio and Assets. In Rooms' floor plan it is a panel section. Paint has it in Kiln's own bar and the others in the module bar. Fix: one Export panel in one place.
+- **X-08, empty states.** At least five designs, and tools that look usable with nothing open. Fix: one empty state with one main action, and unusable tools turned off.
+- **X-09, heat lines.** They are bright behind empty work areas in Audio, Texture, Tiles, Scenes, Game UI, Playtest and Code. The user likes the pattern, but `design.md` keeps it away from work areas, and Paint shows it only faintly around the canvas. Fix: Paint's faint strength, never behind text.
+- **X-10, crowded bars.** Level has 20 controls, Model 17 and Rig up to about 25. They wrap to two or three rows and push the view down. Fix: a tool rail on the left, one bar row, and an overflow menu.
+- **X-11, things that jump.** Options bars, scroll bars and toggles move the canvas in Rig, Model, Level and Texture. Fix: reserve the space.
+- **X-12, timelines and players.** Model, Rig, Cut, Audio, Particles and Anim nodes each have their own. Fix: one shared timeline and one set of play buttons.
+- **X-13, keys.** Move, rotate and scale use different keys in Model and Level. Keys are written in three styles, and Rig prints its own list in a panel. Fix: one shortcut system and one Shortcuts window.
+- **X-14, words.** US and British spelling, Title Case and sentence case, "1 layers", "-0.000", missing units, and import times in the status line. Fix: one pass over all text.
+- **X-15, icons.** The export arrow is used for import, sending and "move backward", and a plain ring for World, Snap off and Generate. Some menus give an icon to two rows out of eleven. Fix: one meaning per icon, and icons on all rows or none.
+
+## What still looks like Godot
+
+- The engine is named on screen in Model, Level, Rig, Audio, Assets, Shaders, Particles and Game UI. The game UI inspector even prints its class names.
+- Framed grey boxes around fixed side panels, with a small title inside.
+- Property lists of small lower-case labels (`pos`, `rot`, `scale`) with rows of number boxes.
+- Rows of text buttons where Paint uses an icon rail.
+- File types on buttons and headings (`.tres`, `.tscn`, `.gdshader`).
+
+## Popups that should be able to float or dock
+
+- Model: UV editor, Geometry nodes, Material nodes, History, Render image
+- Level: Generate a level, Checker
+- Rig: Preview, Export
+- Texture: 3D preview, colour picker, palettes, shader code
+- Audio: Effects, Mixer, Instruments
+- Cut: Effects, Transitions, Animate
+- Every module: Export and the colour wheel
+
+## Checked against the 13 points
+
+- 1 (controls and states): X-02 to X-06
+- 2 (shared layout): X-01, X-07, X-10
+- 3 (docks): X-01, and the list of popups above
+- 4 (☰ in each module): ADD-04, and the menu findings per module
+- 5 (shared colour wheel): Patterns still has a stock colour picker
+- 6 (nothing moves): X-11
+- 7 (centred or left): X-06, and centred list names in Search, Rooms, Sound FX and Texture
+- 8 (colours): X-03, X-05
+- 9 (icons): X-15
+- 10 (walls of text): Rig's shortcut list, Pattern tool notes, the shader screen, the Assets export
+- 11 (shortcuts): X-13
+- 12 (one kit for menus, popups and tabs): X-04, X-07, X-08
+- 13 (reuse before building): X-01, X-12, and Patterns' own set of paint tools
+
+## Gaps in the screenshots
+
+These states could not be judged, because the click in the shot did not land or the module was empty:
+
+- Jams: the Active, Upcoming, Past and All lists, the sort menu and the ☰ menu. The jam list also failed to load, because the test machine had no access to itch.io.
+- Cut: anything with a real video or sound clip, including Move, Crop, Mask, Split and Keyframe.
+- Audio: any open song, clip, take or recording, so the piano roll, tracks and mixer were seen empty only.
+- Tiles: any tileset or painted map.
+- Anim nodes: any node graph.
+- Rig: several layer and icon clicks were blocked by the open Export window. No rig with bones was seen.
+- Code: any open project.
+- Assets: any item, and its details.
+
+## Model (Shape and Animate)
+
+- **MDL-01** [High, bug] With a cube selected the Object panel shows two rows ("Object", "name") and then stops. Position, rotation and scale are below the fold because three docks (Object, Env, Game use) split the column at fixed heights, and Env and Game use stay open even when unused.
+  - Fix: Object gets all the free height. Env and Game use start folded or as tabs of the same dock. Transform is always the first thing visible.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/model2-ctx-on-cube.png`
+- **MDL-02** [High, clutter] The module bar holds 17 controls in one row: Shape/Animate, Object/Edit, View, Select, Add, Object, Snap, Increment, Global, Modelling, Median Point, 0.5 m, the menu, Import and Export. "Object" is there twice with two meanings (mode and menu).
+  - Fix: Keep mode, a few actions and Export. Move View, Select, Add and Object into the burger, as Paint does. Put snap, orientation, pivot and grid behind one Snap button.
+  - Shots: `3d-game/base-model-1600x900.png`
+- **MDL-03** [High, uniformity] The world turns over between screens. In Shape the floor axes are red and green and the gizmo has Z up. In Animate and in Level the floor axes are red and blue, so Y is up.
+  - Fix: Pick one up axis for every 3D view and every gizmo.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/model-mode-animate.png`, `3d-game/base-level-1600x900.png`
+- **MDL-04** [High, bug] The View menu is taller than the window. It covers the shell bar at the top, runs off the bottom at "PSX look", and has no scroll sign. It is 370 px wide for short labels and mixes menu rows, switches and one tick ("Grid") in one list.
+  - Fix: Split it: camera views in the View menu, overlays in one small Display popover that can be pinned open. Every on/off uses the same switch.
+  - Shots: `3d-game/model-menu-view.png`, `shell-art/gaps3d/menus-add.png`
+- **MDL-05** [High, bug] The Object menu has 22 rows, fills the full window height and covers the bar it opened from. With nothing selected nearly every row is grey, with no reason given.
+  - Fix: Shorten to the common actions with submenus, keep the menu under its button, and say "Select an object first" once at the top.
+  - Shots: `3d-game/model-menu-object.png`, `3d-game/model-ctx-outliner.png`, `shell-art/gaps3d/obj-end.png`
+- **MDL-06** [High, duplicate] Three different menus act on the same object: view right-click, outliner right-click, Object menu. They differ in rows, order and wording: "Shade Smooth" and "Shade smooth", "Set Parent" and "Parent to active", "Shift D" and "Shift+D".
+  - Fix: One list of object actions feeds all three, in sentence case, with key caps.
+  - Shots: `3d-game/model-ctx-viewport.png`, `3d-game/model-ctx-outliner.png`, `3d-game/model-menu-object.png`
+- **MDL-07** [High, duplicate] Four ways to add an object with three different lists: the Add menu, the outliner +, the Shift+A popup (which alone has Pyramid, Dome and Tube) and the Shapes shelf.
+  - Fix: One add list with search, opened by Shift+A and by one + button. The shelf shows the same items.
+  - Shots: `3d-game/model-menu-add.png`, `3d-game/model-outliner-plus.png`, `3d-game/model2-shift-a-add.png`, `3d-game/base-model-1600x900.png`
+- **MDL-08** [High, uniformity] Animate mode drops the dock system. The Outliner becomes a framed flat box with a tiny title and a loose "Find…", the tool column disappears, and Properties is a bare "Nothing selected".
+  - Fix: Animate uses the same docks, tool column and empty card as Shape.
+  - Shots: `3d-game/model-mode-animate.png`
+- **MDL-09** [High, clutter] Animate shows three filled orange buttons at once: Keys view, New clip and Export. Auto-key adds an orange outline.
+  - Fix: Only Export is filled. Keys/Curves becomes a normal segmented switch.
+  - Shots: `3d-game/model-mode-animate.png`
+- **MDL-10** [High, bug] Pressing Edit with nothing selected leaves the mode switch on Object and shows a small grey message in the middle of the view, "Select a mesh object first", even though the scene has only one mesh.
+  - Fix: Pick the only mesh, or disable Edit with a tooltip that says why.
+  - Shots: `3d-game/model-edit-mode.png`, `3d-game/model2-edit-mesh.png`, `3d-game/level-edit.png`
+- **MDL-11** [Medium, uniformity] Shift+A opens a column of ragged grey buttons with a heading, unlike every other menu. Two of the eleven shapes (Cylinder, UV Sphere) have an icon and bold text, the rest have neither.
+  - Fix: Draw it with the shared menu rows, an icon on every row.
+  - Shots: `3d-game/model2-shift-a-add.png`
+- **MDL-12** [Medium, uniformity] In the 20-row Add menu only "New low-poly character", "3D text" and "Player spawn" have an icon and bold text. A teaching line ("Or drag one in from the Shapes shelf") sits in the menu.
+  - Fix: Icons on all rows or none, one weight, no teaching text in menus.
+  - Shots: `3d-game/model-menu-add.png`, `3d-game/model-outliner-plus.png`
+- **MDL-13** [Medium, clutter] The outliner + opens the full Add menu as a 370 px slab that hides the whole right column and half of the shelf.
+  - Fix: Menu width follows its longest label.
+  - Shots: `3d-game/model-outliner-plus.png`
+- **MDL-14** [Medium, clutter] The heat-line pattern shows at full strength behind the empty timeline and draws the eye more than the work does.
+  - Fix: Keep the pattern out of timelines and work areas, as design.md already says for canvases.
+  - Shots: `3d-game/model-mode-animate.png`
+- **MDL-15** [Medium, uniformity] In Animate, move, rotate and scale sit in the top bar. In Shape they sit in the left column.
+  - Fix: Same place in both modes.
+  - Shots: `3d-game/model-mode-animate.png`, `3d-game/base-model-1600x900.png`
+- **MDL-16** [Medium, bug] The Render image window ignores Esc and stayed open over the following actions. Size wraps into two rows ("1024 wide", "1024 tall" on their own) and the chosen size is a filled block while the tabs above use an outline.
+  - Fix: Use the shared dialog, close on Esc, one size dropdown, one look for chosen. It should float and pin, since people render again and again.
+  - Shots: `3d-game/model2-render-image.png`, `3d-game/model2-outliner-ctx-selected.png`, `3d-game/model2-props-material.png`
+- **MDL-17** [Medium, bug] The Z pie opens at the pointer without staying on screen. Its boxes cover the module bar, the axis gizmo and the outliner.
+  - Fix: Clamp the pie inside the 3D view.
+  - Shots: `3d-game/model2-pie-z.png`
+- **MDL-18** [Medium, uniformity] Title Case in the pies and dropdowns ("Viewport Shading", "Edge Middle", "Median Point", "UV Editing"), while the rest uses sentence case.
+  - Fix: Sentence case everywhere.
+  - Shots: `3d-game/model2-pie-z.png`, `3d-game/model-increment.png`, `3d-game/model-pivot.png`, `3d-game/model-modelling.png`
+- **MDL-19** [Medium, duplicate] The move, rotate and scale keys are printed twice, as key caps in the view and as a sentence in the status bar.
+  - Fix: Keep one. The status bar shows facts only.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/base-level-1600x900.png`
+- **MDL-20** [Medium, bug] The shelf hint loses its end at the right edge ("Drag it into the view to place it") and the last shape is cut in half with no scroll sign.
+  - Fix: Remove the sentence (use a tooltip) and end the row on a whole item with a scroll fade.
+  - Shots: `3d-game/base-model-1600x900.png`
+- **MDL-21** [Medium, bug] Several shape thumbnails have stray lines shooting out of their tile (cone, sphere, arch, torus).
+  - Fix: Fix the wireframe edges in the thumbnail renderer: they are drawn past the shape.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/model-shelf-collapsed.png`
+- **MDL-22** [Medium, clutter] The tool column has 25 unlabelled icons in five groups, all shown at once in Object mode. Most are mesh edit tools that do nothing there. The knife, line and square shapes repeat with small differences.
+  - Fix: Show only the tools of the current mode, with a distinct icon for each.
+  - Shots: `3d-game/base-model-1600x900.png`
+- **MDL-23** [Medium, bug] The "Nothing selected" and "No mesh selected" cards are cut through their last line because the panel is too short.
+  - Fix: Size the card to fit, or shorten it to one line.
+  - Shots: `3d-game/model-props-tab2.png`, `3d-game/model2-props-modifiers.png`, `3d-game/model-edit-mode.png`
+- **MDL-24** [Medium, uniformity] With nothing selected, Material shows an empty "Material" heading and a "Preview ball" fold, while Object and Modifiers show a card.
+  - Fix: Same empty card in every properties tab.
+  - Shots: `3d-game/model-props-tab4.png`, `3d-game/model2-props-rig.png`
+- **MDL-25** [Medium, clutter] The ☰ menu repeats Undo and Redo from the shell bar and shows "Tool column" and "Side panel" as two solid orange rows. UV editor is here and in the Modelling dropdown.
+  - Fix: Remove Undo/Redo, use switches for panels, and keep one way to the UV editor.
+  - Shots: `3d-game/model-more-menu.png`
+- **MDL-26** [Medium, duplicate] The unlabelled "Modelling" dropdown picks a workspace (Animation, UV Editing, Rigging) and so repeats Shape/Animate and Object/Edit.
+  - Fix: Move it into the shared workspace switcher from Paint, with a label or icon.
+  - Shots: `3d-game/model-modelling.png`
+- **MDL-27** [Medium, uniformity] Export rows look like plain text, only some have a note under them, one has a teal bar. Pose uses the same button for a list of picture sizes and a second Export-style button.
+  - Fix: One shared Export panel: file name, format list with one line each, options, one Save button.
+  - Shots: `3d-game/model-export.png`, `3d-game/pose-export.png`
+- **MDL-28** [Medium, identity] "Godot bundle…", "Ready to drag into Godot", "Sync with Godot on save", "Run in Godot" and names of other products appear in the interface.
+  - Fix: Say "Engine bundle", "Run in the engine". Name another program only where Kiln really connects to it.
+  - Shots: `3d-game/model-export.png`, `3d-game/level-play.png`
+- **MDL-29** [Low, uniformity] The two mode switches side by side use different selected colours: orange for Shape, teal for Object.
+  - Fix: One selected colour.
+  - Shots: `3d-game/base-model-1600x900.png`
+- **MDL-30** [Low, bug] "1 objects" in the status bar.
+  - Fix: "1 object".
+  - Shots: `3d-game/model-edit-mode.png`, `3d-game/base-level-1600x900.png`
+- **MDL-31** [Low, bug] The status bar swaps "Snap off" for "Grid 0.5 m" and the text after it moves.
+  - Fix: Fixed-width slots.
+  - Shots: `3d-game/model-snap.png`, `3d-game/base-model-1600x900.png`
+- **MDL-32** [Low, uniformity] Property labels are lower case ("name", "pos", "rot", "scale"), and "Env" is an abbreviation.
+  - Fix: "Name", "Position", "Rotation", "Scale", "Environment".
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/base-level-1600x900.png`
+- **MDL-33** [Low, uniformity] Slider bars take the module colour: blue in Model, green in Level. The toggle beside them is orange.
+  - Fix: One slider colour in all modules, as in Paint's docks.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/base-level-1600x900.png`
+- **MDL-34** [Low, uniformity] The Sky row has two swatches and prints a colour code only for the second.
+  - Fix: Show both codes or none.
+  - Shots: `3d-game/base-model-1600x900.png`
+- **MDL-35** [Low, clutter] "Bake normal map… (needs Blender)" is the first row of the outliner menu, above Duplicate and Rename, and it is greyed.
+  - Fix: Move it to the Material tab.
+  - Shots: `3d-game/model-ctx-outliner.png`, `3d-game/model-menu-object.png`
+- **MDL-36** [Low, uniformity] Two dropdown arrows: a large ▼ in Model and Level, a tiny ▾ in Pose and Rooms.
+  - Fix: One chevron.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/pose-scene-set.png`, `3d-game/rooms-5cm.png`
+
+## Level
+
+- **LVL-01** [High, bug] Turning on Game look makes the floor vanish from the Top, Front and Side views. Only a gap in the axis lines shows where it is.
+  - Fix: Game lighting applies to the perspective view only, or flat views stay evenly lit.
+  - Shots: `3d-game/level-add.png`, `3d-game/level-camera.png`, `3d-game/level-check.png`
+- **LVL-02** [High, bug] In the Textures shelf the filter row (All, Used, Recent, Starred) is cut through the middle by the status bar.
+  - Fix: Make the shelf tall enough, or put the filters on the search row.
+  - Shots: `3d-game/base-level-1600x900.png`, `3d-game/level-grid.png`, `3d-game/level-snap.png`, `shell-art/gaps3d/level-end.png`, `shell-art/gaps3d/play-end.png`
+- **LVL-03** [High, bug] "Generate a level" opens as a window across the full width, drawn over the shell bar and the module bar. It ignores Esc and blocks everything behind it. Its left half is mostly empty, and it changes height with every tab.
+  - Fix: A compact floating panel (about 640 px) that can be moved and pinned, with a fixed size, closed by Esc.
+  - Shots: `3d-game/level-export.png`, `3d-game/level-generate-after-esc.png`, `3d-game/level-generate-dungeon.png`, `shell-art/gaps3d/lvg-end.png`
+- **LVL-04** [High, clutter] Twenty controls in the module bar. After a check and Game look, three of them are filled orange (Check (1), Game look, Export).
+  - Fix: Same bar pattern as Model. On states use the outline look, only Export is filled.
+  - Shots: `3d-game/base-level-1600x900.png`
+- **LVL-05** [High, duplicate] The camera has four entry points: the Camera menu, the same four rows in View, the 1 view/4 views switch, and One view in the right-click menu.
+  - Fix: One view control in the corner of the view.
+  - Shots: `3d-game/level-camera.png`, `3d-game/level-view.png`, `3d-game/base-level-1600x900.png`, `3d-game/level-ctx-viewport.png`
+- **LVL-06** [High, uniformity] The keys clash. Model uses G, R, S for move, rotate, scale. Level uses W, E, R, so R rotates in one and scales in the other. Level's own right-click menu says "Move G".
+  - Fix: One default set for all 3D views, taken from the shared shortcut list, and menus read the real key.
+  - Shots: `3d-game/base-level-1600x900.png`, `3d-game/base-model-1600x900.png`, `3d-game/level-ctx-viewport.png`
+- **LVL-07** [Medium, duplicate] The World menu lists the same looks as the Preset field in the Env panel.
+  - Fix: Keep Preset in the Env panel.
+  - Shots: `3d-game/level-world.png`, `3d-game/base-level-1600x900.png`
+- **LVL-08** [Medium, duplicate] The Textures shelf has two search fields, "Search" and "Search textures", one above the other.
+  - Fix: One search field.
+  - Shots: `3d-game/base-level-1600x900.png`, `3d-game/level-edit.png`
+- **LVL-09** [Medium, bug] The Checker panel cuts its message ("No player spawn: drag Spawn from t…") and its count ("1 e" at the right edge). Its title contains a raw key: "Checker F7".
+  - Fix: Wrap the message, title "Checks", and add a button that places the spawn.
+  - Shots: `3d-game/level-check.png`, `3d-game/level-generate-after-esc.png`
+- **LVL-10** [Medium, clutter] The View menu holds camera rows, switches, a tick, two rows of filters, a gizmo choice and a paragraph about exporting shaders, in 370 px. Two rows are solid orange together (Side, Four views).
+  - Fix: Move filters and overlays to a Display popover that can float.
+  - Shots: `3d-game/level-view.png`
+- **LVL-11** [Medium, bug] The View menu opens beside its button and covers the module bar.
+  - Fix: Open under the button like the other menus.
+  - Shots: `3d-game/level-view.png`
+- **LVL-12** [Medium, uniformity] Generate has labels on the left of number fields and on the right of sliders. Fields start at a different x on each row. Reroll has two icons.
+  - Fix: One label column, one value column, one icon.
+  - Shots: `3d-game/level-generate-cave.png`, `3d-game/level-generate-dungeon.png`
+- **LVL-13** [Medium, uniformity] Four looks for a choice in one module: filled orange (Dungeon, All), outlined with underline (4 views), teal outline (Object), orange outline with tick (Snap).
+  - Fix: One segmented switch and one toggle.
+  - Shots: `3d-game/level-generate-cave.png`, `3d-game/base-level-1600x900.png`
+- **LVL-14** [Medium, uniformity] Level's Object menu is not Model's: no Apply, Snap, Mirror or Set origin, but Subtract and Hollow.
+  - Fix: Shared base list, with Level's extra rows in their own group.
+  - Shots: `3d-game/level-object.png`, `3d-game/model-menu-object.png`
+- **LVL-15** [Low, uniformity] "Flat color" and "Manga + color" next to "Solid Colour".
+  - Fix: British spelling everywhere.
+  - Shots: `3d-game/level-view.png`, `3d-game/model2-pie-z.png`
+- **LVL-16** [Low, bug] "1 rooms" for an arena.
+  - Fix: Correct plurals.
+  - Shots: `3d-game/level-generate-after-esc.png`
+- **LVL-17** [Low, uniformity] The World button's icon is an empty ring, the same mark as Snap's "off" state and the Rig tab.
+  - Fix: A globe or sky icon.
+  - Shots: `3d-game/base-level-1600x900.png`
+- **LVL-18** [Low, clutter] The tool column has 29 icons, and the extrude arrow appears in two groups.
+  - Fix: Only the tools of the current mode.
+  - Shots: `3d-game/base-level-1600x900.png`
+
+## Pose
+
+- **POS-01** [High, bug] In the figure properties the right side is cut off: "Save" for a pose, "Save clip", "(.vrm)" and the second export button run out of the panel.
+  - Fix: Wrap or stack the buttons to the panel width.
+  - Shots: `3d-game/pose-pick-figure.png`
+- **POS-02** [Medium, bug] The preset buttons drift: each button in a row sits a pixel or two lower than the one before it, and widths are ragged.
+  - Fix: A two or three column grid with equal cells, with a small picture of each pose.
+  - Shots: `3d-game/pose-pick-figure.png`
+- **POS-03** [Medium, duplicate] Export is in the bar and again at the bottom of the figure properties (Export this pose, Export animation).
+  - Fix: Everything goes behind the one Export button.
+  - Shots: `3d-game/pose-pick-figure.png`, `3d-game/pose-export.png`
+- **POS-04** [Medium, uniformity] The left dock is called "Poses" but holds figures and props. The real poses are in the right panel under Presets.
+  - Fix: Rename it "Figures and props", or give poses their own tab.
+  - Shots: `3d-game/base-pose-1600x900.png`
+- **POS-05** [Medium, bug] Figure names are cut ("Wooden manne…", "Stylised man (ri…") in a narrow dock with a wide empty area beside it.
+  - Fix: Wider dock or picture tiles, as Rooms does.
+  - Shots: `3d-game/base-pose-1600x900.png`
+- **POS-06** [Medium, uniformity] Pose lists props as text with a coloured square, Rooms shows the same kind of thing as picture tiles.
+  - Fix: Picture tiles in both.
+  - Shots: `3d-game/base-pose-1600x900.png`, `3d-game/rooms-3d-blockout.png`
+- **POS-07** [Medium, uniformity] Sun and Height have no value, Lens has a value box. "Floor" and "walls" share a row with mixed capitals. "Scene" is a heading twice.
+  - Fix: The shared slider row with a value on every line, one property per row.
+  - Shots: `3d-game/base-pose-1600x900.png`
+- **POS-08** [Medium, uniformity] Guides turns into a filled orange button when on, beside switches that use an outline, and beside the filled Export.
+  - Fix: The outline toggle look.
+  - Shots: `3d-game/pose-guides.png`, `3d-game/pose-burger.png`
+- **POS-09** [Low, bug] The chosen part of a segmented switch turns from orange to white while the pointer is on it, so it looks like another state.
+  - Fix: Keep orange when hovered.
+  - Shots: `3d-game/pose-tool-turn.png`, `3d-game/pose-tool-size.png`, `3d-game/pose-scene-set.png`, `3d-game/rooms-example-level.png`
+- **POS-10** [Low, duplicate] Unsaved work is marked twice in the shell bar: an orange dot on the tab and a yellow dot by the project name. The tab dot also replaces the close cross.
+  - Fix: One mark, one colour, and the cross comes back on hover.
+  - Shots: `3d-game/pose-burger.png`, `3d-game/rooms-3d-blockout.png`
+- **POS-11** [Low, uniformity] The menu mixes "Posing corner" as an open scene and as a new scene type. Only some rows have icons.
+  - Fix: Name the group "New scene from", icons on all rows or none.
+  - Shots: `3d-game/pose-scene-set.png`
+- **POS-12** [Low, clutter] A help line and a "Set up Blender…" button sit in the middle of the figure list.
+  - Fix: Move them into the Import figure dialog.
+  - Shots: `3d-game/base-pose-1600x900.png`
+
+## Rooms
+
+- **RMS-01** [High, uniformity] Floor plan and Background shot are two different programs. Floor plan uses framed boxes without headers, text buttons and no Export. Background shot uses docks with tabs, picture tiles and Export.
+  - Fix: Build Floor plan on the same docks, tool column and Export button.
+  - Shots: `3d-game/base-rooms-1600x900.png`, `3d-game/rooms-3d-blockout.png`
+- **RMS-02** [Medium, uniformity] The Draw tools are wide text buttons with centred words and keys in brackets ("Select and move (V)"), and the current one is a solid orange block.
+  - Fix: The same icon tool column as Model and Paint, with keys in tooltips.
+  - Shots: `3d-game/base-rooms-1600x900.png`
+- **RMS-03** [Medium, duplicate] Saving is a "Save" section in the right panel (Floor plan as SVG, Blockout as OBJ) and there is no Export at the top.
+  - Fix: Put both behind Export.
+  - Shots: `3d-game/base-rooms-1600x900.png`
+- **RMS-04** [Medium, duplicate] Snap is a row of three sizes in one mode and a "Snap to 5 cm" switch in the properties of the other.
+  - Fix: One snap control in the same place.
+  - Shots: `3d-game/base-rooms-1600x900.png`, `3d-game/rooms-3d-blockout.png`
+- **RMS-05** [Medium, bug] Plan labels are black on dark brown ("Bookcase" can't be read and overflows its box). "Painting" is printed over the bed.
+  - Fix: Labels pick light or dark ink by background and hide when they don't fit.
+  - Shots: `3d-game/rooms-3d-blockout.png`, `3d-game/rooms-5cm.png`
+- **RMS-06** [Medium, bug] New furniture is dropped on top of what is already there (bed on bed, sofa through bed).
+  - Fix: Place it in the nearest free spot.
+  - Shots: `3d-game/rooms-burger.png`, `3d-game/rooms-door.png`
+- **RMS-07** [Low, bug] The selection outline in 3D shows a patch of orange speckle where two pieces touch.
+  - Fix: Outline from the object's own mask.
+  - Shots: `3d-game/rooms-door.png`
+- **RMS-08** [Low, bug] "‹ Room settings" has a gear icon in one state and none in the other, so the text jumps.
+  - Fix: One icon, fixed place.
+  - Shots: `3d-game/rooms-door.png`, `3d-game/rooms-small-3x3.png`
+- **RMS-09** [Low, uniformity] "Nothing picked" here, "Nothing selected" elsewhere.
+  - Fix: "Nothing selected" everywhere.
+  - Shots: `3d-game/base-rooms-1600x900.png`, `3d-game/base-pose-1600x900.png`
+
+## Audio: Record, Clips, Sound bank (hidden from beta users)
+
+- **AUR-01** [High, uniformity] The Record tab uses a wider font than every other screen, Audio's own tabs included.
+  - Fix: One interface font everywhere.
+  - Shots: `3d-game/studio-clips.png`, `3d-game/studio-soundbank.png`, `3d-game/daw-tracks.png`
+- **AUR-02** [High, uniformity] Side panels in all Audio tabs are framed boxes with no header, fold, menu or drag, unlike the docks in Paint, Model and Level.
+  - Fix: Use the shared docks.
+  - Shots: `3d-game/studio-clips.png`, `3d-game/daw-pianoroll.png`, `3d-game/base-rooms-1600x900.png`
+- **AUR-03** [High, bug] A missing microphone shows a red line with no action, while the big red record button still looks ready.
+  - Fix: Disable Record, show an error card with "Choose another microphone" and "Try again".
+  - Shots: `3d-game/studio-add-effect.png`
+- **AUR-04** [Medium, clutter] Two rows of tabs sit on top of each other: Record/Edit/Sounds/Compose/Arrange/Sound FX in the shell bar, then Record/Clips/Sound bank. "Record" is chosen in both.
+  - Fix: Rename the inner one ("Take"), or fold the inner tabs into docks.
+  - Shots: `3d-game/studio-add-effect.png`
+- **AUR-05** [Medium, bug] The microphone list shows a raw driver text: "Discard all samples (playback) or generate zero samples (capture)".
+  - Fix: Hide null devices and show a short name.
+  - Shots: `3d-game/studio-mic-dropdown.png`
+- **AUR-06** [Medium, bug] With the script field empty, "Use this script" floats far below it as a second filled orange button.
+  - Fix: Buttons right under the field, plain style.
+  - Shots: `3d-game/studio-add-effect.png`
+- **AUR-07** [Medium, bug] The effect list is cut in the middle of a slider while the panel below it is empty.
+  - Fix: Let the list use the full height, with the Apply buttons at the foot.
+  - Shots: `3d-game/studio-clips.png`
+- **AUR-08** [Medium, clutter] The Effects panel is open by default with 4 effects and 9 sliders although there are 0 clips.
+  - Fix: Start closed, effects folded to one line each.
+  - Shots: `3d-game/studio-clips.png`
+- **AUR-09** [Medium, bug] Export opens an empty job ("Export 0 WAV files…", "No song selected").
+  - Fix: Disable Export with a tooltip while there is nothing to export.
+  - Shots: `3d-game/studio-export.png`, `3d-game/music-export.png`
+- **AUR-10** [Medium, uniformity] Four export looks in one module family: a dialog without a title bar, one with a Close button at the foot, one with a title bar and a cross, and a dropdown menu.
+  - Fix: The shared Export panel.
+  - Shots: `3d-game/studio-export.png`, `3d-game/music-export.png`, `3d-game/lib-animated-only.png`, `3d-game/sfx-export.png`
+- **AUR-11** [Medium, uniformity] Four empty states: loose grey text, a small card with +, a sentence in a bar, and a centred + with two buttons.
+  - Fix: One empty state: what is missing, one button.
+  - Shots: `3d-game/studio-soundbank.png`, `3d-game/daw-tracks.png`, `3d-game/studio-clips.png`, `3d-game/daw-mixer.png`
+- **AUR-12** [Low, identity] "export with them to Godot", "Godot reads them", "Loop points carry into Godot".
+  - Fix: "your game" or "the engine".
+  - Shots: `3d-game/studio-soundbank.png`, `3d-game/music-export.png`
+
+## Audio: Compose, Arrange (hidden from beta users)
+
+- **AUC-01** [High, bug] "Load the demo songs" and "New song" are the only way in, but they are missing on the Instruments tab, and Play on it only answers with the warning "Create or select a song first".
+  - Fix: Show the same start card on every tab, and disable Play until there is a song.
+  - Shots: `3d-game/daw-demo-songs.png`, `3d-game/music-demo-songs.png`, `3d-game/daw-tracks.png`
+- **AUC-02** [High, clutter] The empty work area is covered by large bright heat lines that run behind the text and buttons.
+  - Fix: No pattern in work areas, as in Paint.
+  - Shots: `3d-game/daw-mixer.png`, `3d-game/daw-pianoroll.png`, `3d-game/daw-tracks.png`, `3d-game/music-mixer.png`, `3d-game/music-patterns.png`
+- **AUC-03** [High, duplicate] Compose and Arrange are nearly the same screen: same song menu, instruments, mixer, transport and export. Only "Copy to Compose" and "Copy to Arrange" tell the user that they are separate songs.
+  - Fix: One song editor with Patterns, Tracks, Piano roll, Mixer and Instruments.
+  - Shots: `3d-game/daw-demo-songs.png`, `3d-game/music-demo-songs.png`
+- **AUC-04** [Medium, bug] The dimmed background shows thin horizontal lines across the screen behind the Export dialog.
+  - Fix: Draw the dim layer in one piece.
+  - Shots: `3d-game/music-export.png`
+- **AUC-05** [Medium, bug] The Mixer tab loses the left panel that the other tabs have, so the start card jumps sideways when you switch.
+  - Fix: Keep the panel on all tabs.
+  - Shots: `3d-game/daw-demo-songs.png`
+- **AUC-06** [Medium, uniformity] Slider labels are lower case and tiny ("vib rate", "pitch drop"), units are missing, and labels are centred over a ragged left edge.
+  - Fix: The shared slider row, sentence case, s, Hz and %.
+  - Shots: `3d-game/daw-demo-songs.png`
+- **AUC-07** [Medium, uniformity] The chosen instrument is a solid orange row, and so are New song and Export.
+  - Fix: Quiet selected row with an edge, as in Paint's layers.
+  - Shots: `3d-game/daw-pianoroll.png`
+- **AUC-08** [Medium, duplicate] SoundFont and sample import are in the ☰ menu and in + Add. In + Add they wear the export arrow (pointing out) and plain circle as icons.
+  - Fix: Keep + Add, with the import arrow.
+  - Shots: `3d-game/music-menu.png`, `3d-game/music-add-instrument.png`
+- **AUC-09** [Low, clutter] Undo and Redo are repeated in the menu.
+  - Fix: Remove them.
+  - Shots: `3d-game/music-menu.png`
+- **AUC-10** [Low, bug] A grey dot sits beside the menu button with no label.
+  - Fix: Give it a meaning and a tooltip, or remove it.
+  - Shots: `3d-game/daw-demo-songs.png`
+- **AUC-11** [Low, bug] "Sound files" is an empty heading with nothing under it.
+  - Fix: Hide it until there are files.
+  - Shots: `3d-game/daw-instruments-tab.png`, `3d-game/daw-demo-songs.png`
+
+## Audio: Sound FX (hidden from beta users)
+
+- **AUF-01** [High, clutter] About 25 sliders show at once, each with a dark empty square in front of it that has no label (a lock?).
+  - Fix: Show Envelope and Pitch, fold the rest, and use a lock icon that appears on hover.
+  - Shots: `3d-game/sfx-random.png`, `3d-game/sfx-laser.png`
+- **AUF-02** [High, bug] The section lines do not follow the columns. The Filters and Output lines run straight through sliders of the next column (Vibrato speed, High-pass cutoff).
+  - Fix: Each column draws its own sections.
+  - Shots: `3d-game/sfx-random.png`, `3d-game/sfx-delete-sound.png`
+- **AUF-03** [Medium, clutter] Two filled orange buttons (Play and Export) frame the bar, with a solid orange wave chip and a solid orange row in the list.
+  - Fix: Only Export is filled. Play is an icon button.
+  - Shots: `3d-game/sfx-random.png`
+- **AUF-04** [Medium, bug] Values print as "-0.00".
+  - Fix: Print 0.
+  - Shots: `3d-game/sfx-laser.png`
+- **AUF-05** [Medium, uniformity] Left panel: presets are left-aligned buttons, saved sounds are centred text. Slider labels are centred too.
+  - Fix: Left-align everything.
+  - Shots: `3d-game/sfx-random.png`
+- **AUF-06** [Medium, duplicate] "Random" and "Mutate" are actions but sit in the "Make a" list as if they were kinds of sound.
+  - Fix: Two buttons above the sliders.
+  - Shots: `3d-game/sfx-random.png`
+- **AUF-07** [Medium, bug] A red-free × deletes a saved sound straight from the list, or answers with a warning that you must first delete an instrument somewhere else.
+  - Fix: A bin in the right-click menu, and a message with a button that opens the instrument.
+  - Shots: `3d-game/sfx-delete-sound.png`
+- **AUF-08** [Medium, bug] Toasts pile up, and one confirms something nobody asked for ("An instrument uses Coin, so it is kept. This is a copy").
+  - Fix: One toast at a time.
+  - Shots: `3d-game/sfx-mutate.png`, `3d-game/sfx-laser.png`
+- **AUF-09** [Low, uniformity] "Every sound into a folder…" has a chevron as its icon, beside export arrows. "Use as instrument" has a tick.
+  - Fix: Folder icon and instrument icon.
+  - Shots: `3d-game/sfx-export.png`
+- **AUF-10** [Low, uniformity] The bar's first tick box, its label and "Volume" run together without a gap.
+  - Fix: Use the standard gaps.
+  - Shots: `3d-game/sfx-delete-sound.png`
+
+## Assets (hidden from beta users)
+
+- **AST-01** [High, clutter] "Export for Godot: whole project" shows 10 long switches, 8 of them starting with "Animated textures:", plus frames, px, loop, a path and two paragraphs.
+  - Fix: Pick a preset first, with the switches under a fold named Options, grouped as "Animated textures: sheet, frames, GIF, video".
+  - Shots: `3d-game/lib-animated-only.png`
+- **AST-02** [High, identity] The dialog names Godot in its title and in three rows, and shows engine file types and "res:// root".
+  - Fix: "Export the project", plain words.
+  - Shots: `3d-game/lib-animated-only.png`
+- **AST-03** [Medium, uniformity] One line in a column of switches is a tick box (".gdshader"). Of the four presets, two have an icon.
+  - Fix: One toggle look, icons on all or none.
+  - Shots: `3d-game/lib-animated-only.png`
+- **AST-04** [Medium, bug] Esc doesn't close this dialog: later shots show it still open and being clicked through.
+  - Fix: Shared dialog.
+  - Shots: `3d-game/lib-animated-only.png`
+- **AST-05** [Medium, uniformity] The filter column mixes a dot with a filled orange chip, tick boxes, a second filled chip (All folders) and a text field.
+  - Fix: One list with quiet selected rows.
+  - Shots: `3d-game/lib-menu.png`, `3d-game/lib-animated-only.png`
+- **AST-06** [Low, duplicate] "Export the whole project…" in the menu is the same as the Export all button.
+  - Fix: Keep the button.
+  - Shots: `3d-game/lib-menu.png`, `3d-game/lib-animated-only.png`
+- **AST-07** [Low, bug] "Everything (0)" and "Everything 0 shown" repeat, and "Starter items (9)" is off, so the screen starts empty although there are items.
+  - Fix: Start with the starter items shown.
+  - Shots: `3d-game/lib-animated-only.png`
+
+## Texture: Build (hidden from beta users)
+
+- **TXB-01** [High, bug] The layer buttons run out of the panel: "Delete" is cut to "Dele" at 1600 px.
+  - Fix: Icon buttons in a footer row, as in Paint's layers.
+  - Shots: `3d-game/tex-4x4.png`, `3d-game/tex-blend-normal.png`, `3d-game/tex-preset-blank.png`
+- **TXB-02** [High, duplicate] Two buttons with almost the same name sit in one bar: "Normal map" (shows it) and "Normal map…" (saves it).
+  - Fix: A view switch "Colour / Normal", and the saving goes into Export.
+  - Shots: `3d-game/tex-add-layer.png`, `3d-game/tex-4x4.png`
+- **TXB-03** [High, uniformity] The layer list is not Paint's: centred names on a solid orange row, tick boxes for visibility, and text buttons Up and Down.
+  - Fix: Reuse Paint's layer list with eye, drag and blend mode.
+  - Shots: `3d-game/tex-4x4.png`
+- **TXB-04** [Medium, uniformity] Slider labels sit on the right in Build, above in Generate, on the left in Audio, and centred in Sound FX.
+  - Fix: One slider row everywhere, name left and value right.
+  - Shots: `3d-game/tex-4x4.png`, `3d-game/gen-3dcube.png`, `3d-game/sfx-random.png`
+- **TXB-05** [Medium, clutter] Sizes 128 to 1024 and tiling 1× to 4×4 take seven buttons in the bar. Blend modes take seven more in two rows.
+  - Fix: Dropdowns, as Paint does for blend modes.
+  - Shots: `3d-game/tex-4x4.png`
+- **TXB-06** [Medium, bug] "Layers (top drawn last)" explains the list, and Up is active on the lowest layer while the order is unclear.
+  - Fix: Top of the list is on top, with no note.
+  - Shots: `3d-game/tex-4x4.png`
+- **TXB-07** [Medium, bug] The "Start again from" presets sit under the layer buttons as plain buttons and replace all layers in one click.
+  - Fix: Move them to New, and make it one undo step.
+  - Shots: `3d-game/tex-4x4.png`, `3d-game/tex-preset-blank.png`
+- **TXB-08** [Low, bug] The Add layer menu gives "Checker" a green tick, so it looks chosen, and only Grid also has an icon.
+  - Fix: A small picture of each pattern.
+  - Shots: `3d-game/tex-add-layer.png`
+- **TXB-09** [Low, bug] Editing "Variation 1" shrinks the box to one digit and moves Shuffle under the pointer.
+  - Fix: Fixed width.
+  - Shots: `3d-game/tex-variation.png`
+- **TXB-10** [Low, identity] "Send to Assets" uses the export arrow, like Export beside it.
+  - Fix: One Export panel with "Library" as a target.
+  - Shots: `3d-game/base-texmix-1600x900.png`
+
+## Texture: Generate (hidden from beta users)
+
+- **TXG-01** [Medium, uniformity] The 3D cube preview is a small box with a bright orange frame, floating at mid height beside the picture. It looks selected, or like an error.
+  - Fix: A normal preview dock that can float, with no accent frame.
+  - Shots: `3d-game/gen-3dcube.png`, `3d-game/pat-3dcube.png`, `3d-game/shd-code.png`
+- **TXG-02** [Medium, bug] Turning on the 3D cube shrinks and moves the main picture.
+  - Fix: Put the preview in a dock so the work area stays still.
+  - Shots: `3d-game/gen-tiled.png`, `3d-game/gen-3dcube.png`
+- **TXG-03** [Medium, bug] Opening Post effects adds a scroll bar, which narrows every slider.
+  - Fix: Reserve the scroll bar's space.
+  - Shots: `3d-game/gen-animation.png`
+- **TXG-04** [Low, bug] Bias prints "-0.000". The name shows as "clouds_fbm" in the bar and "Clouds / fbm" in the panel.
+  - Fix: 0, and one readable name.
+  - Shots: `3d-game/gen-tiled.png`, `3d-game/anim-draw-pattern.png`
+- **TXG-05** [Low, uniformity] "Color bands", "Colors", "Recolor" beside "Colour" and "Flat colour" in the same module. "Randomize" here, "Shuffle" in Build, "Random" in Sound FX, "Reroll" in Level.
+  - Fix: British spelling, one word for the action.
+  - Shots: `3d-game/gen-3dcube.png`, `3d-game/tex-4x4.png`, `3d-game/pat-3dcube.png`
+- **TXG-06** [Low, uniformity] "New seed" has a + icon, as if it added something.
+  - Fix: The dice icon used for Randomize.
+  - Shots: `3d-game/gen-3dcube.png`
+
+## Texture: Patterns (hidden from beta users)
+
+- **TXP-01** [High, uniformity] It is a small paint program with its own tools as words (Pencil, Airbrush, Smudge, Fill…). Each group wraps one word onto a second row.
+  - Fix: Use Paint's icon rail, tool options and colour dock.
+  - Shots: `3d-game/pat-3dcube.png`, `3d-game/pat-exportarea.png`
+- **TXP-02** [High, uniformity] The colour picker is the stock one, with "U8", a clipboard glyph and R G B numbers.
+  - Fix: Paint's colour wheel popup, which can float.
+  - Shots: `3d-game/pat-primary-colour.png`
+- **TXP-03** [Medium, bug] The palette popup is twice as wide as its content, so its right half is empty. Names are centred.
+  - Fix: Fit the width and left-align.
+  - Shots: `3d-game/pat-ps1-palette.png`
+- **TXP-04** [Medium, bug] The tool buttons in a row step down by a pixel each, as in Pose.
+  - Fix: Align rows on one line.
+  - Shots: `3d-game/pat-airbrush.png`, `3d-game/pat-stamp.png`, `3d-game/pat-pattern.png`
+- **TXP-05** [Medium, uniformity] On/off settings appear three ways on one screen: a switch (round), a tick (nearest, spin) and a filled orange button (Export area, 3D cube).
+  - Fix: One toggle.
+  - Shots: `3d-game/pat-airbrush.png`, `3d-game/pat-grid.png`, `3d-game/gen-3dcube.png`
+- **TXP-06** [Medium, uniformity] Values start at a different x on every row (size, symmetry, layout, neighbours), all in lower case.
+  - Fix: The shared property row.
+  - Shots: `3d-game/pat-layout.png`, `3d-game/pat-3dcube.png`
+- **TXP-07** [Low, bug] The stamp grid and the pattern note are cut at the bottom of the panel with no scroll bar.
+  - Fix: Let the panel scroll.
+  - Shots: `3d-game/pat-stamp.png`, `3d-game/pat-pattern.png`
+- **TXP-08** [Low, bug] "Fill with secondary" is red although it can be undone, while "Clear to transparent" is not.
+  - Fix: Neither is red.
+  - Shots: `3d-game/pat-edittile.png`
+- **TXP-09** [Low, bug] The cube keeps spinning while you work and pulls the eye away.
+  - Fix: Spin off by default.
+  - Shots: `3d-game/pat-tilesize.png`, `3d-game/pat-layout.png`, `3d-game/pat-edittile.png`
+
+## Texture: Anim nodes (hidden from beta users)
+
+- **TXN-01** [High, bug] With no texture, the preview still offers Pause and Restart and its clock keeps counting ("2.8 s").
+  - Fix: Hide the player until there is a texture.
+  - Shots: `3d-game/anim-addnode.png`, `3d-game/anim-nodrop.png`, `3d-game/anim-presets.png`
+- **TXN-02** [Medium, clutter] Bright heat lines fill the whole graph area. The three start buttons have three styles.
+  - Fix: No pattern, and one main button with two plain ones.
+  - Shots: `3d-game/anim-addnode.png`
+- **TXN-03** [Medium, bug] After pressing a start button you land in Generate, and nothing tells you how to come back with the new texture.
+  - Fix: After making one, offer "Animate this texture".
+  - Shots: `3d-game/anim-draw-pattern.png`, `3d-game/anim-generate-one.png`, `3d-game/anim-paint-one.png`
+
+## Texture: Shaders (hidden from beta users)
+
+- **TXS-01** [High, uniformity] Screen effects shares no layout with the rest of Texture: buttons of three sizes, a selected stack as wide as its name, centred template buttons and orange category labels.
+  - Fix: Shared list rows, group headings and property rows.
+  - Shots: `3d-game/shd-code.png`, `3d-game/shd-foliagewind.png`
+- **TXS-02** [High, identity] The screen is written for the engine underneath: "Godot 4 screen shader", "Export stack (.gdshader + .tres + .tscn)…" and code naming ColorRect and CanvasLayer, always open under the picture.
+  - Fix: "Export…" in the top bar, and code in a closed panel that can float.
+  - Shots: `3d-game/shd-code.png`
+- **TXS-03** [High, bug] Screen effects has no main action at the right of its bar. Its export sits as a grey button above the code.
+  - Fix: Export at the top right, as everywhere.
+  - Shots: `3d-game/shd-code.png`, `3d-game/shd-foliagewind.png`
+- **TXS-04** [Medium, clutter] One effect opens 16 controls and five lines of teaching text. Labels start at a different x on every row because the number boxes vary in width.
+  - Fix: Four main sliders, the rest under Advanced, and the text in a tooltip.
+  - Shots: `3d-game/shd-foliagewind.png`, `3d-game/shd-surface.png`
+- **TXS-05** [Medium, bug] "Preview on" opens a list with only one choice, "demo scene".
+  - Fix: Hide it until there is a choice, or offer the user's own picture.
+  - Shots: `3d-game/shd-cube.png`, `3d-game/shd-plane.png`
+- **TXS-06** [Medium, bug] Long names are cut ("Sun beams through windo…"), "TEMPLATES - click to add to the stack" wraps, and effects have no pictures.
+  - Fix: Picture tiles, as Cut has for its effects.
+  - Shots: `3d-game/shd-code.png`
+- **TXS-07** [Medium, bug] The preview keeps empty bands above and below, while the code panel under it shows five lines and needs both scroll bars.
+  - Fix: Give the picture the space.
+  - Shots: `3d-game/shd-foliagewind.png`
+- **TXS-08** [Low, uniformity] "name", "animate", "light x", "blend: Normal" and "mask: all" are lower case. "Color" and "Light color" use US spelling. "t = 22.2s" is code-like.
+  - Fix: Sentence case, British spelling, a normal time readout.
+  - Shots: `3d-game/shd-code.png`, `3d-game/shd-surface.png`
+
+## Particles (hidden from beta users)
+
+- **PAR-01** [High, uniformity] Both side panels are fixed framed boxes, while Paint's fold, move and float.
+  - Fix: Use Paint's docks.
+  - Shots: `3d-game/par-bg-checker.png`, `3d-game/par-preset-smoke.png`
+- **PAR-02** [High, clutter] About 25 settings sit in one long scrolling panel, and "Over its life" starts below the fold.
+  - Fix: Folding sections with the first two open.
+  - Shots: `3d-game/par-bg-checker.png`, `3d-game/par-preset-smoke.png`
+- **PAR-03** [Medium, bug] Burst effects look empty: Sparks shows "0 particles" on a black canvas for part of each loop, and Smoke is nearly invisible on dark.
+  - Fix: Loop bursts without a gap, and start on a grey backdrop.
+  - Shots: `3d-game/par-bg-dark.png`, `3d-game/par-preset-smoke.png`
+- **PAR-04** [Medium, duplicate] "Add an emitter" is in the ☰ menu and on the panel's +. "Use my own picture" is in the menu and under Look as "Picture…".
+  - Fix: Keep each in its panel, and use the ☰ only for things that have no button.
+  - Shots: `3d-game/par-menu.png`, `3d-game/par-add-emitter.png`, `3d-game/par-bg-checker.png`
+- **PAR-05** [Medium, bug] Second values in a pair (0.800, 320, 0°/s) sit two pixels lower than the first, and "to" sits higher.
+  - Fix: Align the row on one line.
+  - Shots: `3d-game/par-bg-checker.png`
+- **PAR-06** [Medium, uniformity] The background switch is outlined green for Checker and orange for Dark.
+  - Fix: One colour for the current choice.
+  - Shots: `3d-game/par-bg-checker.png`, `3d-game/par-bg-dark.png`
+- **PAR-07** [Medium, uniformity] "Glow" is a look and also a switch below it ("Glow (additive blending)").
+  - Fix: Name the switch "Bright blending".
+  - Shots: `3d-game/par-bg-checker.png`
+- **PAR-08** [Low, clutter] "1 emitter" in the bar repeats the list. "Bring back my last effect" and "Make one from scratch" sit above the presets.
+  - Fix: Drop the count, and put both in New.
+  - Shots: `3d-game/par-add-emitter.png`, `3d-game/par-bg-checker.png`
+- **PAR-09** [Low, identity] Export offers "Godot scene (CPUParticles2D)…".
+  - Fix: "Game scene…".
+  - Shots: `3d-game/par-export.png`
+- **PAR-10** [Low, bug] The Snow preset is a black tile with one dot.
+  - Fix: A tile that shows snow.
+  - Shots: `3d-game/par-add-emitter.png`
+- **PAR-11** [Low, uniformity] Pause is the word "Pause" here, an orange icon button in Cut, and other shapes in Audio.
+  - Fix: One transport control.
+  - Shots: `3d-game/par-bg-checker.png`, `3d-game/cut-add-title.png`
+
+## Cut (hidden from beta users)
+
+- **CUT-01** [High, bug] Effect, transition and motion tiles first show "…" in a bright yellow or blue frame. The frames stay after loading and look like a selection.
+  - Fix: Grey placeholder, and no coloured frame.
+  - Shots: `3d-game/cut-animate-tab.png`, `3d-game/cut-transitions.png`
+- **CUT-02** [High, clutter] Every viewer tool except Select is greyed out for a title, yet all six stay in a row across the top.
+  - Fix: Show only the tools that work on the current clip.
+  - Shots: `3d-game/cut-add-title.png`, `3d-game/cut-fit.png`
+- **CUT-03** [Medium, duplicate] "Add media…" is in the bar and in the Media panel. "Close gaps" is in the timeline and in the ☰ menu.
+  - Fix: One place each.
+  - Shots: `3d-game/cut-add-title.png`, `3d-game/cut-menu.png`
+- **CUT-04** [Medium, bug] "Add media, then put clips on the timeline" stays in the viewer over the title you made.
+  - Fix: Hide the hint once anything is on the timeline.
+  - Shots: `3d-game/cut-add-title.png`, `3d-game/cut-timeline-click.png`
+- **CUT-05** [Medium, bug] Snap turned off looks like any plain button, and turned on it is a filled orange block like Export.
+  - Fix: The shared toggle.
+  - Shots: `3d-game/cut-snap.png`
+- **CUT-06** [Medium, bug] Clicking Export with only a title says "Put at least one clip on the video track first", after the dialog opens.
+  - Fix: Allow a title-only video, or say it on the button.
+  - Shots: `3d-game/cut-export.png`
+- **CUT-07** [Medium, uniformity] The four panel tabs stand in two rows of two with uneven spacing. No other module does this.
+  - Fix: Paint's dock tabs in one row.
+  - Shots: `3d-game/cut-add-title.png`
+- **CUT-08** [Medium, bug] "Fit" stretches a three second title over half the timeline and leaves the rest empty.
+  - Fix: Fit the content to the full width.
+  - Shots: `3d-game/cut-fit.png`, `3d-game/cut-timeline-click.png`
+- **CUT-09** [Low, uniformity] Time is amber in the viewer, orange in the timeline and grey on the ruler. The play icon is a small triangle inside a white square.
+  - Fix: One time style, and the normal play icon.
+  - Shots: `3d-game/cut-add-title.png`, `3d-game/cut-timeline-click.png`
+- **CUT-10** [Low, clutter] "K keyframes position, size and rotation." explains a shortcut in the panel.
+  - Fix: Tooltip on Keyframe.
+  - Shots: `3d-game/cut-close-gaps.png`, `3d-game/cut-animate-tab.png`
+- **CUT-11** [Low, bug] "Height on screen 0.82" and "Text size 72.0" have no units, and the title text field looks like plain text.
+  - Fix: 82 %, 72 px, and a visible field.
+  - Shots: `3d-game/cut-add-title.png`
+
+## Tiles (hidden from beta users)
+
+- **TIL-01** [High, clutter] With no tileset, all tools, the palette, Grid and the view switches are live but do nothing. Strong heat lines fill the canvas behind the start card.
+  - Fix: Only the start card until a tileset exists, with no pattern.
+  - Shots: `3d-game/til-draw-tiles.png`, `3d-game/til-brush.png`
+- **TIL-02** [High, duplicate] "New tileset" and "Import a PNG sheet" are offered in three places at once: the canvas, the panel's + and the ☰ menu. The panel adds a fourth text about it.
+  - Fix: The canvas card when empty, the panel's + afterwards.
+  - Shots: `3d-game/til-menu.png`, `3d-game/til-plus-tileset.png`, `3d-game/til-draw-tiles.png`
+- **TIL-03** [Medium, duplicate] "Save this tileset as PNG…" is in the menu and "This tileset as PNG…" is in Export.
+  - Fix: Export only.
+  - Shots: `3d-game/til-menu.png`, `3d-game/til-export.png`
+- **TIL-04** [Medium, uniformity] The current tool has a different outline colour per tool: orange for Pencil, yellow for Fill, blue for Picker. "Draw tiles" is pink beside them.
+  - Fix: One colour for current.
+  - Shots: `3d-game/til-fill.png`, `3d-game/til-grid.png`, `3d-game/til-brush.png`
+- **TIL-05** [Medium, uniformity] Six drawing tools are words in the top bar, while Paint uses an icon rail on the left.
+  - Fix: Paint's rail with the same icons and keys.
+  - Shots: `3d-game/til-draw-tiles.png`
+- **TIL-06** [Medium, bug] With no map or tileset, PNG, JSON and CSV can still be chosen in Export.
+  - Fix: Turn Export off until there is something to export.
+  - Shots: `3d-game/til-export.png`
+- **TIL-07** [Medium, uniformity] "Tile / On the map" and "Same tile / Neighbours" sit at the bottom right with no label.
+  - Fix: Label them or fold them into one View menu.
+  - Shots: `3d-game/til-draw-tiles.png`
+- **TIL-08** [Low, bug] The panel says "(+ › New tileset)", written like a menu path.
+  - Fix: Drop the sentence.
+  - Shots: `3d-game/til-draw-tiles.png`
+
+## Rig
+
+- **RIG-01** [High, bug] The Export window has no bottom margin: it touches the lower edge of the window, and with MOV its frame runs off it.
+  - Fix: Keep windows fully on screen, and size them to their content.
+  - Shots: `3d-game/rig-bones-tab.png`, `3d-game/rig-clean-up.png`
+- **RIG-02** [High, bug] Export size offers "100%" twice (a grey one first, a filled one last).
+  - Fix: A number field, then 25, 50 and 100 %.
+  - Shots: `3d-game/rig-bones-tab.png`, `3d-game/rig-clean-up.png`
+- **RIG-03** [High, clutter] Animate mode draws red frames around the bar, both side panels, the timeline and the canvas, plus a filled red "ANIMATE" tag. It reads as an error.
+  - Fix: One thin line on the canvas and the lit Animate switch.
+  - Shots: `3d-game/rig-animate.png`
+- **RIG-04** [High, clutter] The Inspector shows a permanent list of about ten shortcuts in orange key caps when nothing is selected.
+  - Fix: Move it to the shared Shortcuts window, and leave the short empty state.
+  - Shots: `3d-game/rig-tool-bone.png`, `3d-game/rig-look.png`
+- **RIG-05** [High, bug] Picking a tool adds an options bar that pushes both panels and the canvas down. Select has no bar, so the picture jumps.
+  - Fix: Keep the bar's space reserved, as in Paint.
+  - Shots: `3d-game/rig-tool-mesh.png`, `3d-game/rig-tool-bone.png`, `3d-game/rig-tool-weights.png`
+- **RIG-06** [Medium, clutter] One tool is explained three times at once: in its options bar, in orange text on the canvas, and in the status line.
+  - Fix: The status line only.
+  - Shots: `3d-game/rig-tool-mesh.png`
+- **RIG-07** [Medium, bug] The canvas text says the soft radius is "in the inspector", but it is in the bar above.
+  - Fix: Remove the text.
+  - Shots: `3d-game/rig-tool-mesh.png`
+- **RIG-08** [Medium, clutter] The bar mixes 17 controls: tools, mode, view, edit and file. Several orange outlines are lit at once (Simple, tool, mode, helpers).
+  - Fix: A tool rail on the left as in Paint, with the bar kept for mode and Export.
+  - Shots: `3d-game/rig-create.png`, `3d-game/rig-animate.png`
+- **RIG-09** [Medium, duplicate] Duplicate and Delete sit in the bar and in the Layers panel. Swap set is in both too. Play is in the bar and in the timeline.
+  - Fix: One place each.
+  - Shots: `3d-game/rig-create.png`, `3d-game/rig-animate.png`
+- **RIG-10** [Medium, bug] A selected layer's name is cut to "Swit…" inside an orange block, with free space to the right. An opacity field squeezes in before it.
+  - Fix: Paint's layer row.
+  - Shots: `3d-game/rig-create.png`, `3d-game/rig-tool-pivot.png`
+- **RIG-11** [Medium, identity] The layer list wastes its left half: names start 70 px in, behind empty columns.
+  - Fix: Start names after the eye icon.
+  - Shots: `3d-game/rig-tool-weights.png`, `3d-game/rig-look.png`
+- **RIG-12** [Medium, bug] The badge line reads "1 layers · 1 clips".
+  - Fix: Correct singular, or drop the line.
+  - Shots: `3d-game/rig-animate.png`, `3d-game/rig-look.png`
+- **RIG-13** [Medium, uniformity] The Preview window has a large fold triangle, a header narrower than its body and a corner grip. The Export window has none of these.
+  - Fix: One window frame that can dock or float.
+  - Shots: `3d-game/rig-icon-copy.png`, `3d-game/rig-bones-tab.png`
+- **RIG-14** [Medium, uniformity] Export here is a window with a list at the left. Particles, Tiles and Scenes use a menu, Cut a dialog.
+  - Fix: One Export panel for all modules.
+  - Shots: `3d-game/rig-bones-tab.png`
+- **RIG-15** [Medium, uniformity] Lit states come in three styles in one view: orange outline (tools), filled block (falloff "smooth") and underline (tabs).
+  - Fix: One style per kind of control.
+  - Shots: `3d-game/rig-tool-mesh.png`, `3d-game/rig-create.png`
+- **RIG-16** [Medium, bug] "All keys" and "SOUNDS" rows, clip length, fps, Loop, Key all, Reset, All targets and Keys share one row with no grouping.
+  - Fix: Group playback, clip and keys, with the rest in the clip menu.
+  - Shots: `3d-game/rig-animate.png`
+- **RIG-17** [Low, bug] "Cut at 50.20% opacity" has false precision, and EDGES, COLOURS and VIDEO are in capitals. With MOV, "VIDEO" is a heading with nothing under it.
+  - Fix: 50 %, sentence case, no empty heading.
+  - Shots: `3d-game/rig-bones-tab.png`
+- **RIG-18** [Low, bug] "No animation yet … or press +." wraps the plus sign alone onto a new line, and no + is visible there.
+  - Fix: A "New clip" button.
+  - Shots: `3d-game/rig-create.png`
+- **RIG-19** [Low, bug] The Save changes window opens over the floating preview and shows heat lines through its text.
+  - Fix: Solid background.
+  - Shots: `3d-game/rig-icon-overlay.png`
+- **RIG-20** [Low, identity] Export lists "Godot model (.glb)" and "glTF model (.glb)", which look like the same thing, and "Sprite sheet + .tres".
+  - Fix: One "3D model (.glb)" and "Sprite sheet".
+  - Shots: `3d-game/rig-bones-tab.png`
+- **RIG-21** [Low, clutter] The status line holds five instructions in a row, and after opening a file "…orted in 7 ms, uploaded in 2 ms".
+  - Fix: One hint, and no timings.
+  - Shots: `3d-game/rig-animate.png`, `3d-game/rig-open.png`
+
+## Scenes (hidden from beta users)
+
+- **SCN-01** [High, clutter] With no scene, strong heat lines fill the work area, an empty box sits under it, and Play and Step can be pressed but do nothing.
+  - Fix: Quiet empty state, hide the strip, turn Play and Step off.
+  - Shots: `3d-game/scenes-edit.png`, `3d-game/scenes-play.png`
+- **SCN-02** [High, bug] "Delete scene" is cut at the panel edge at 1600 px.
+  - Fix: Icon buttons or a wrapped row.
+  - Shots: `3d-game/scenes-addscene-big.png`
+- **SCN-03** [Medium, bug] "Step" in the bar has a restart arrow, and its meaning differs from "+ Step" in the strip.
+  - Fix: "Restart step" with a tooltip.
+  - Shots: `3d-game/scenes-step.png`
+- **SCN-04** [Medium, uniformity] The selected row is a solid orange block as wide as its name, while Playtest uses the right selected row (grey with a light edge).
+  - Fix: Playtest's row everywhere.
+  - Shots: `3d-game/scenes-edit.png`, `3d-game/scenes-addscene-big.png`, `3d-game/ui-add-button.png`
+- **SCN-05** [Medium, uniformity] Edit is outlined orange and Play green, and the same for Design and Preview.
+  - Fix: One colour for the current mode.
+  - Shots: `3d-game/scenes-play.png`, `3d-game/ui-preview.png`
+- **SCN-06** [Medium, duplicate] "+ Scene" in the panel and "Add a scene" on the canvas. The empty text sends you to Rig with "Export > Kiln asset", which is a menu path.
+  - Fix: One button, and a second one that opens Rig.
+  - Shots: `3d-game/scenes-edit.png`
+- **SCN-07** [Low, bug] "1 steps", "1 —", "no dialogue", "loop" and a step card that is mostly empty.
+  - Fix: Correct singular and a readable card.
+  - Shots: `3d-game/scenes-addscene-big.png`
+- **SCN-08** [Low, bug] "Buttons" is a label for three text fields that look like plain text, and it is centred beside the second one.
+  - Fix: Label each: Back, Next, Menu.
+  - Shots: `3d-game/scenes-edit.png`
+- **SCN-09** [Low, uniformity] Position is "x 0.500 / y 0.550", size "1.00x".
+  - Fix: Per cent.
+  - Shots: `3d-game/scenes-addscene-big.png`
+- **SCN-10** [Low, clutter] The module menu holds one entry, "File", with a submenu.
+  - Fix: Show its items directly.
+  - Shots: `3d-game/scenes-burger.png`
+
+## Playtest (hidden from beta users)
+
+- **PLT-01** [Medium, duplicate] A report can be started from "New report" and from "Report a bug…", and the empty state tells you to use the second one, not the button.
+  - Fix: Keep the button, and use it in the empty state.
+  - Shots: `3d-game/pt-all.png`, `3d-game/pt-new-report.png`
+- **PLT-02** [Medium, clutter] "Add picture…" and "Paste picture" repeat for three fields, making six buttons.
+  - Fix: One picture area for the report.
+  - Shots: `3d-game/pt-new-report.png`
+- **PLT-03** [Medium, duplicate] "Open / Closed / All" and the "Any status" list filter the same thing.
+  - Fix: One status filter.
+  - Shots: `3d-game/pt-all.png`, `3d-game/pt-status.png`
+- **PLT-04** [Medium, clutter] "No reports yet" is shown twice, with bright heat lines behind it.
+  - Fix: Once, on a plain background.
+  - Shots: `3d-game/pt-closed.png`, `3d-game/pt-all.png`
+- **PLT-05** [Low, uniformity] Main action is "New report" with a plain teal Export beside it. In other modules Export is the filled button. The ☰ holds one item.
+  - Fix: Decide the rule per kind of module, and move the one item into the report.
+  - Shots: `3d-game/pt-export.png`, `3d-game/pt-menu.png`
+- **PLT-06** [Low, bug] "Tester", "Build" and "Tags" are fields with no visible edge, so they look like fixed text.
+  - Fix: The shared field style.
+  - Shots: `3d-game/pt-new-report.png`
+- **PLT-07** [Low, identity] "Send open reports to Board" has a blue folder icon.
+  - Fix: The Board icon.
+  - Shots: `3d-game/pt-menu.png`
+
+## Jams (hidden from beta users)
+
+- **JAM-01** [High, bug] A failed connection shows a raw message ("CONNECT proxy failed: proxy server responded 403/403") and separately "No jams loaded, Press Reload."
+  - Fix: "Couldn't reach itch.io", with a Retry button.
+  - Shots: `3d-game/jams-add.png`
+- **JAM-02** [Medium, bug] A teaching line in the bar doubles its height and pushes the page down.
+  - Fix: Tooltip.
+  - Shots: `3d-game/jams-active.png`
+- **JAM-03** [Medium, clutter] Ten filters show before any jam has loaded, with unclear ones ("min 0 d", "max 0 d", "Any", "Check shown (0)").
+  - Fix: Search and sort, with the rest behind "Filters".
+  - Shots: `3d-game/jams-active.png`
+- **JAM-04** [Medium, uniformity] "My jams / Browse jams" is outlined blue, and "List / Calendar" orange.
+  - Fix: One colour for current.
+  - Shots: `3d-game/jams-active.png`
+- **JAM-05** [Low, uniformity] Ranked, No AI and Hide mine are plain words with no sign that they are switches.
+  - Fix: The shared toggle.
+  - Shots: `3d-game/jams-active.png`
+
+## Game UI (hidden from beta users)
+
+- **GUI-01** [High, identity] The inspector names the engine's class under each item ("Godot VBoxContainer", "Godot TextureRect").
+  - Fix: Drop the line.
+  - Shots: `3d-game/ui-add-slider.png`, `3d-game/ui-add-checkbox.png`
+- **GUI-02** [High, bug] On the Phone preview the item runs off the screen edge and nothing warns you.
+  - Fix: A warning mark on that size.
+  - Shots: `3d-game/ui-add-checkbox.png`, `3d-game/ui-add-slider.png`
+- **GUI-03** [Medium, bug] Export and the Add buttons can be pressed with no screen, and then a message says "Add a screen first".
+  - Fix: Turn them off, or create the screen for the user.
+  - Shots: `3d-game/ui-export.png`
+- **GUI-04** [Medium, uniformity] Snap is a switch and Sizes a filled orange button, side by side. "Which ▾" appears only after Sizes is on and says nothing about what it picks.
+  - Fix: Two toggles, with the size list inside Sizes.
+  - Shots: `3d-game/ui-sizes.png`, `3d-game/ui-snap.png`
+- **GUI-05** [Medium, clutter] Eleven add buttons in ragged rows, two with an icon and nine without.
+  - Fix: A tidy icon grid.
+  - Shots: `3d-game/ui-design.png`
+- **GUI-06** [Medium, bug] In Preview mode you can still add and edit items as in Design.
+  - Fix: Hide the editing panels in Preview.
+  - Shots: `3d-game/ui-add-button.png`
+- **GUI-07** [Low, uniformity] Layer rows read "Image · Image" and "Column · Column", and visibility is a dot instead of an eye.
+  - Fix: The name once, and the shared layer row.
+  - Shots: `3d-game/ui-add-slider.png`, `3d-game/ui-add-checkbox.png`
+- **GUI-08** [Low, uniformity] "+ Screen" has a green icon and "+ From template" a typed plus. The module tab says only "UI".
+  - Fix: One icon style, and call the module "Game UI".
+  - Shots: `3d-game/ui-add-screen.png`, `3d-game/ui-add-button.png`
+- **GUI-09** [Low, bug] "Stick to" has nine dots and seven unlabelled boxes.
+  - Fix: Tooltips and a "Stretch" label.
+  - Shots: `3d-game/ui-add-slider.png`
+
+## Code (hidden from beta users)
+
+- **COD-01** [High, bug] The start screen's title is centred but its two buttons are off to the left.
+  - Fix: The shared empty state.
+  - Shots: `3d-game/code-click.png`
+- **COD-02** [Medium, duplicate] "Open folder" and "New project" are both in the bar and on the page.
+  - Fix: Page only while empty.
+  - Shots: `3d-game/code-click.png`
+- **COD-03** [Medium, clutter] The bar begins with the word "Code", already on the tab, and bright heat lines fill the whole window.
+  - Fix: Drop both.
+  - Shots: `3d-game/code-click.png`
+
+## Model and Level: open menus, windows and modes
+
+- **MLM-01** [High, bug] The status line says "F3 searches every tool", but F3 opened a search that finds nothing for "normal map", "Geometry nodes", "Material nodes", "marker" or "collection". Only "History" and "UV editor" were found.
+  - Fix: One search for the whole app that lists every command of the open module.
+  - Shots: `3d-game/model2-f3-search.png`, `shell-art/gaps3d/f3-end.png`, `shell-art/gaps3d/w-bake-end.png`, `shell-art/gaps3d/w-geonodes-end.png`, `shell-art/gaps3d/w-matnodes-end.png`, `shell-art/gaps3d/w-marker-end.png`, `shell-art/gaps3d/w-movecoll-end.png`
+- **MLM-02** [High, bug] Edit mode wraps the bar onto a second row at 1600 px, and then adds an options bar. The view moves down by about 50 px each time you press Tab.
+  - Fix: Keep the bar to one row, and reserve the options bar.
+  - Shots: `shell-art/gaps3d/edit-all.png`, `shell-art/gaps3d/level-end.png`, `shell-art/gaps3d/play-end.png`
+- **MLM-03** [High, clutter] Edit mode has five menus with over 60 entries. Extrude, Rip, Dissolve, Delete, Subdivide, Bridge, Merge, Triangulate and the normals entries repeat in two or three of them.
+  - Fix: One Mesh menu that follows the point, edge or face mode, with rare tools in search.
+  - Shots: `shell-art/gaps3d/em-edge.png`, `shell-art/gaps3d/em-vertex.png`, `shell-art/gaps3d/em-face.png`, `shell-art/gaps3d/em-mesh.png`, `shell-art/gaps3d/em-shapetools.png`
+- **MLM-04** [High, clutter] The UV editor shows about 40 controls in nine ragged rows, and the layout itself gets less than a third of the window.
+  - Fix: A dock with a small tool rail and menus, and the layout filling it.
+  - Shots: `shell-art/gaps3d/w-uveditor-end.png`
+- **MLM-05** [High, bug] The UV drawing runs past the bottom of its window, so part of the shape can't be seen.
+  - Fix: Fit the layout to the window on opening.
+  - Shots: `shell-art/gaps3d/w-uveditor-end.png`
+- **MLM-06** [High, bug] The node windows open over the module bar and the tool rail, and hide the Kiln tab. They can be folded but not docked.
+  - Fix: Open as a dock at the bottom, with the option to float.
+  - Shots: `shell-art/gaps3d/gnw-end.png`, `shell-art/gaps3d/mnw-end.png`
+- **MLM-07** [High, uniformity] Shape and Animate are two different screens in one module: different outliner, selected row, field rows, header style and gizmo buttons. The tool rail and shape shelf vanish.
+  - Fix: Same docks in both, with only the timeline added.
+  - Shots: `shell-art/gaps3d/anim-animate.png`, `shell-art/gaps3d/col-end.png`
+- **MLM-08** [Medium, uniformity] Menu text uses Title Case in some menus ("Tris to Quads") and sentence case in others ("Tris to quads"). Keys are written "Ctrl T", "Ctrl+I" and "Shift+D".
+  - Fix: Sentence case and one key style.
+  - Shots: `shell-art/gaps3d/em-face.png`, `shell-art/gaps3d/em-mesh.png`, `shell-art/gaps3d/menus-end.png`
+- **MLM-09** [Medium, uniformity] The View menu mixes three looks: a filled orange row for the current view, switches, and a tick for Grid only.
+  - Fix: Ticks for on/off, and a dot for the current view.
+  - Shots: `shell-art/gaps3d/menus-add.png`
+- **MLM-10** [Medium, uniformity] Icons appear on random items (Skin, Build, Mirror) and mean something else: a T for "Bumps from the texture", a pencil for "UV editor" and Skin, a ring for "Build it with nodes".
+  - Fix: Icons for all or none, each with its own meaning.
+  - Shots: `shell-art/gaps3d/mm-addmod.png`, `shell-art/gaps3d/mn-scrolled.png`, `shell-art/gaps3d/mn2-end.png`
+- **MLM-11** [Medium, clutter] The Material tab holds about 40 controls in one narrow scroll, in a space about 200 px high because Env and Game use sit open below it.
+  - Fix: Folding sections, and only one of the lower panels open at a time.
+  - Shots: `shell-art/gaps3d/gn-end.png`, `shell-art/gaps3d/mn-end.png`, `shell-art/gaps3d/mn2-s2.png`, `shell-art/gaps3d/mn3-a.png`, `shell-art/gaps3d/mn4-b.png`
+- **MLM-12** [Medium, bug] The Object panel is squeezed to one visible row ("name" with its field hidden) by Env and Game use.
+  - Fix: Give the current tab the space and fold the rest.
+  - Shots: `shell-art/gaps3d/tall-sel.png`, `shell-art/gaps3d/tabs-end.png`, `shell-art/gaps3d/tabs-mat.png`
+- **MLM-13** [Medium, bug] The tab hint "Drag to move Modifiers" covers the panel's only button, and does not say what the tab is.
+  - Fix: Show the tab's name, placed above it.
+  - Shots: `shell-art/gaps3d/tabs-mat.png`, `shell-art/gaps3d/col-end.png`, `shell-art/gaps3d/gn-end.png`
+- **MLM-14** [Medium, uniformity] Field rows differ within one module: "pos / rot / scale" in small letters, "position / rotation / scale" on lines of their own, and "offset", "rough", "density px/u".
+  - Fix: One property row, full words, sentence case.
+  - Shots: `shell-art/gaps3d/col-sel.png`, `shell-art/gaps3d/anim-animate.png`, `shell-art/gaps3d/mn4-b.png`
+- **MLM-15** [Medium, identity] "All Godot settings", "custom properties → glTF extras" and "Run in Godot" name the engine.
+  - Fix: "All settings", "Extra properties", "Run the game".
+  - Shots: `shell-art/gaps3d/col-sel.png`, `shell-art/gaps3d/lv-end.png`
+- **MLM-16** [Medium, bug] The clip readout overlaps itself: "0.00s" is drawn over the grid and is hard to read. The same data is in the timeline below.
+  - Fix: Remove it from the view.
+  - Shots: `shell-art/gaps3d/clip-end.png`
+- **MLM-17** [Medium, bug] Rotation prints "-0.0°".
+  - Fix: Print 0°.
+  - Shots: `shell-art/gaps3d/anim-animate.png`, `shell-art/gaps3d/clip-end.png`
+- **MLM-18** [Medium, clutter] The timeline bar has Keys view (filled orange), Curves, Show, Auto IK, Insert key and Keys: three buttons with "key" in the name. Nine play controls follow.
+  - Fix: A Keys / Curves switch, one Key menu, and play controls as in the other timelines.
+  - Shots: `shell-art/gaps3d/clip-end.png`
+- **MLM-19** [Medium, uniformity] Three timelines, three designs. The playhead is green here, and orange in Rig and Cut. Labels are monospaced here and in Rig only in part.
+  - Fix: One shared timeline.
+  - Shots: `shell-art/gaps3d/clip-end.png`, `shell-art/gaps3d/rg3-animate.png`, `3d-game/cut-fit.png`
+- **MLM-20** [Medium, bug] The Insert key menu opens at the top left over the module bar, far from the Insert key button.
+  - Fix: Open it at the button.
+  - Shots: `shell-art/gaps3d/anim-end.png`
+- **MLM-21** [Medium, bug] With no favourites, Q shows a dark bar in the middle of the view. The pie menu for shading uses Title Case, and its number keys (4, 8, 6, 2) are not explained.
+  - Fix: A normal message, and sentence case.
+  - Shots: `shell-art/gaps3d/edit-end.png`, `shell-art/gaps3d/edit-pieq.png`
+- **MLM-22** [Medium, bug] Checker results are cut ("PlayerSpawn is inside …", "Room and Stairs have faces …"), its count runs off the panel, and "Check (9)" becomes a second filled orange button.
+  - Fix: Two-line rows, a red number badge, and the panel shown tall enough.
+  - Shots: `shell-art/gaps3d/lvc-check.png`
+- **MLM-23** [Medium, bug] While playing, the whole editing bar, shelf and options stay on screen, and the crosshair is off to the left of the picture's centre line.
+  - Fix: Hide the editing UI while playing.
+  - Shots: `shell-art/gaps3d/play-end.png`
+- **MLM-24** [Medium, identity] Search results are centred, with the first in a solid orange block and "Open Kiln Rig" style names. The type sits outside the row.
+  - Fix: Left-aligned rows with an icon and the type inside.
+  - Shots: `shell-art/gaps3d/f3-end.png`, `shell-art/gaps3d/rig-end.png`, `shell-art/gaps3d/level-end.png`
+- **MLM-25** [Medium, bug] History is a tall window with three vague lines and empty space. The "external edit" text may come from the test tool.
+  - Fix: A dock like Paint's History, with real step names.
+  - Shots: `shell-art/gaps3d/w-history-end.png`
+
+## Rig: full tool set
+
+- **RGF-01** [High, clutter] With Simple off, the bar holds about 25 controls, 13 of them unlabelled icons. Five in the middle (waves, camera, frame, image, circle) can't be guessed.
+  - Fix: Tools in a left rail, looks and effects in one menu.
+  - Shots: `shell-art/gaps3d/rg1-create.png`, `shell-art/gaps3d/rg2-bone.png`, `shell-art/gaps3d/rg3-animate.png`
+- **RGF-02** [High, bug] The canvas hint is hidden behind the floating layer bar and the selection frame ("…then skin", "· 54"). The layer bar covers the top of the character's head.
+  - Fix: Remove the hint, and keep the layer bar clear of the picture.
+  - Shots: `shell-art/gaps3d/rg2-mesh.png`, `shell-art/gaps3d/rg2-weights.png`
+- **RGF-03** [High, bug] The selected layer's name shrinks to "…" in an orange block, although the row has room to spare.
+  - Fix: Paint's layer row.
+  - Shots: `shell-art/gaps3d/rg2-bone.png`, `shell-art/gaps3d/rg2-mesh.png`, `shell-art/gaps3d/rg4-ctxlayer.png`
+- **RGF-04** [Medium, bug] When the options bar appears, the character runs off the bottom of the canvas.
+  - Fix: Reserve the bar's space, or refit.
+  - Shots: `shell-art/gaps3d/rg2-bone.png`, `shell-art/gaps3d/rg2-mesh.png`
+- **RGF-05** [Medium, clutter] A selected layer shows its whole mesh in bright orange over orange art, so the picture is hard to see.
+  - Fix: Show the mesh only with the Mesh tool, in a neutral colour.
+  - Shots: `shell-art/gaps3d/rg3-animate.png`, `shell-art/gaps3d/rg2-weights.png`
+- **RGF-06** [Medium, duplicate] The setup state is shown four times: the lit switch, the canvas tag, "SETUP · locked" and a lock over the timeline.
+  - Fix: The switch, and the greyed timeline.
+  - Shots: `shell-art/gaps3d/rg3-end.png`
+- **RGF-07** [Medium, uniformity] Keys in menus are in brackets after the name, and in a key cap for Delete only. In Model they stand at the right.
+  - Fix: Keys at the right everywhere.
+  - Shots: `shell-art/gaps3d/rg1-keys.png`, `shell-art/gaps3d/rg4-ctxlayer.png`
+- **RGF-08** [Medium, bug] The Keys menu ends with "…at the playhead (not the clip end)", a switch that belongs to the lines above but reads as half a sentence. "Select all" has a pointer icon and "Select frame" a play icon.
+  - Fix: "Loop at the playhead", and fitting icons.
+  - Shots: `shell-art/gaps3d/rg1-keys.png`
+- **RGF-09** [Medium, bug] The layer menu lists Lock, Unlock, Lock all other and Unlock all with the same icon. "Bring forward" has a download icon, "Send backward" an upload icon and "Show selected" a folder.
+  - Fix: One Lock and one Visible switch, and arrows up and down.
+  - Shots: `shell-art/gaps3d/rg4-ctxlayer.png`
+- **RGF-10** [Medium, bug] Export opens on GIF although nothing is animated, says so in tiny text and offers no way on.
+  - Fix: Open on PNG, and grey out what can't be exported yet.
+  - Shots: `shell-art/gaps3d/rg4-end.png`
+- **RGF-11** [Low, bug] The Look list has names of uneven width in two rows and no preview, and says "Manga + color".
+  - Fix: Small picture tiles, and "colour".
+  - Shots: `shell-art/gaps3d/rg1-look.png`
+- **RGF-12** [Low, clutter] A name tag "hero" floats over the art when the pointer passes. The status line reports import milliseconds.
+  - Fix: Tag only while picking, and no timings.
+  - Shots: `shell-art/gaps3d/rig-base.png`, `shell-art/gaps3d/rg4-ctxcanvas.png`
+
+## Rooms: example and blockout
+
+- **RMX-01** [High, bug] In the example plan, the room name is hidden under a box with its own name: "2. Guard room" and "Table (cover)" are drawn on top of each other. "needs iron key" overlaps the wall sizes.
+  - Fix: Move labels apart, and hide what doesn't fit.
+  - Shots: `shell-art/gaps3d/rm-ctx.png`
+- **RMX-02** [Medium, bug] Shared walls show their size twice, side by side ("4.00 4.00").
+  - Fix: One size per wall.
+  - Shots: `shell-art/gaps3d/rm-ctx.png`, `shell-art/gaps3d/rm-example.png`
+- **RMX-03** [Medium, bug] The last button is cut at the panel's bottom ("Furnish and photograph this"), and four "Split wall" buttons fill the space above.
+  - Fix: Split a wall by clicking it.
+  - Shots: `shell-art/gaps3d/rm-ctx.png`
+- **RMX-04** [Medium, bug] In the 3D view the drawing tools stay lit and clickable, though you can only turn the view.
+  - Fix: Turn them off in 3D.
+  - Shots: `shell-art/gaps3d/rm3d-blockout.png`
+- **RMX-05** [Medium, uniformity] Saving sits in the right panel and only when nothing is selected. There is no Export button in the bar.
+  - Fix: Export at the top right.
+  - Shots: `shell-art/gaps3d/rm3d-blockout.png`, `shell-art/gaps3d/rm-example.png`
+- **RMX-06** [Low, uniformity] Room colours are muted in the plan and bright in 3D.
+  - Fix: One set.
+  - Shots: `shell-art/gaps3d/rm3d-blockout.png`
+
+## Small window (1024 × 700)
+
+- **SML-01** [High, bug] The playback bar draws the particle count and zoom on top of the Dark and Light buttons, and "Checker" wraps onto a second line.
+  - Fix: Fold the background choice into a menu, and drop the count first.
+  - Shots: `3d-game/base-particles-1024x700.png`
+- **SML-02** [High, bug] The left panel is cut: "Delete" loses its last letter, "Make one from scratch" loses its edge and the right column of presets is sliced.
+  - Fix: Tiles and buttons that shrink with the panel.
+  - Shots: `3d-game/base-particles-1024x700.png`
+- **SML-03** [High, bug] Level's bar takes three rows, and one of them holds a single "Object" button. The tool column runs off the bottom.
+  - Fix: One row with an overflow menu, and a tool column that scrolls or folds.
+  - Shots: `3d-game/base-level-1024x700.png`
+- **SML-04** [High, bug] The Object tab shows nothing at all: Env opens directly under its name. The bar takes two rows and the last tool icon is cut.
+  - Fix: Fold Env and Game use when space is short.
+  - Shots: `3d-game/base-model-1024x700.png`
+- **SML-05** [Medium, bug] The "Vertex colors" button is cut at the right, and "Spin" is gone.
+  - Fix: Overflow menu.
+  - Shots: `3d-game/base-shaders-1024x700.png`
+- **SML-06** [Medium, bug] Rows break: the dropdown drops under its label, and the second grid value (120.0) falls onto a line of its own.
+  - Fix: The shared property row, with a fixed label column.
+  - Shots: `3d-game/base-shaders-1024x700.png`
+- **SML-07** [Medium, bug] Names are cut by the scroll bar ("Cells / vorono", "Terrain contou"), and the Seed box is cut at the edge.
+  - Fix: Text ending in "…", and room for the scroll bar.
+  - Shots: `3d-game/base-generate-1024x700.png`
+- **SML-08** [Medium, bug] The bar becomes 23 icons without a single word, even for Setup and Animate. The setup tag covers the character's feet and the timeline bar wraps.
+  - Fix: Keep words for the two modes, and move the rest into menus.
+  - Shots: `3d-game/base-rig2d-1024x700.png`
+- **SML-09** [Medium, bug] The record clock drops to a second row, and effect names are cut ("High-pass (r…", "Noise reduct…").
+  - Fix: Give the clock a fixed place, and names the full row.
+  - Shots: `3d-game/base-studio-1024x700.png`
+- **SML-10** [Medium, bug] Pencil options start at the very bottom of the panel, so size, round and smoothing can't be seen.
+  - Fix: Options in the top bar, as in Paint.
+  - Shots: `3d-game/base-patterns-1024x700.png`
+- **SML-11** [Low, bug] "speed" is separated from its number, and instrument names wrap in the middle ("Lead (pulse / 50%)").
+  - Fix: Rows that don't wrap.
+  - Shots: `3d-game/base-nodes-1024x700.png`, `3d-game/base-music-1024x700.png`
+
+## Audio: Edit (hidden from beta users)
+
+- **AUE-01** [High, uniformity] Edit is laid out like an older program: a classic menu bar (Sound, Edit, Select, View, Transport, Effect) and a second bar of eleven word buttons. No other tab has a menu bar.
+  - Fix: The ☰ menu and the shared transport.
+  - Shots: `3d-game/base-wavedit-1600x900.png`
+- **AUE-02** [Medium, uniformity] It has no Export button, while every other Audio tab has one, and its start card is a boxed list while the others are centred on heat lines.
+  - Fix: Export at the top right, and the shared empty state.
+  - Shots: `3d-game/base-wavedit-1600x900.png`, `3d-game/base-foley-1600x900.png`
+- **AUE-03** [Medium, clutter] With no sound open, Pause, Play, Stop, Start, End, Loop, Zoom and Fit all look usable.
+  - Fix: Turn them off until a sound is open.
+  - Shots: `3d-game/base-wavedit-1600x900.png`
+- **AUE-04** [Low, duplicate] Record is in the bar, on the start card and on the Record tab.
+  - Fix: One place while empty.
+  - Shots: `3d-game/base-wavedit-1600x900.png`
+
+## Texture: Material shaders (hidden from beta users)
+
+- **TXM-01** [Medium, uniformity] Section names (Base, Vertex, Texture, Color) are orange text, which elsewhere means "current". Labels are centred, and each effect has an arrow plus a switch.
+  - Fix: Grey headings, left labels, and one switch that also opens the section.
+  - Shots: `3d-game/base-shaders-1600x900.png`
+- **TXM-02** [Medium, clutter] Fog, Vertex colors and Spin sit beside the shape switch, two of them as filled orange buttons next to Export.
+  - Fix: A View menu with ticks.
+  - Shots: `3d-game/base-shaders-1600x900.png`
+- **TXM-03** [Low, uniformity] "Vertex colors", "Vertex color" and "Color Depth + Dither" use US spelling and Title Case, while "opaque" and "back" are lower case.
+  - Fix: British spelling and sentence case.
+  - Shots: `3d-game/base-shaders-1600x900.png`
+
+## Paint, as the reference
+
+- **PNT-01** [Low, bug] Even the reference has rough edges: a red "Could not open" stays in the Brushes dock and is half hidden behind a tooltip.
+  - Fix: Say what failed in a normal message that goes away.
+  - Shots: `shell-art/paint-b-brush-library.png`, `shell-art/paint-b-palette-menu.png`
+- **PNT-02** [Low, uniformity] One key shows as "Ctrl+Quote" in plain text among key caps, and "Watercolor" uses US spelling.
+  - Fix: Key caps everywhere.
+  - Shots: `shell-art/paint-e-view-docks-sub.png`
+- **PNT-03** [Low, uniformity] Paint puts Export in Kiln's own top bar, and all the modules here put it in the module bar.
+  - Fix: Pick one place for every module. This affects all of them.
+  - Shots: `shell-art/paint-a-burger.png`, `3d-game/base-model-1600x900.png`
+
+## Late additions from the last pass
+
+- **ADD-01** [Medium, bug] Q says "No favourites yet: press F3 and click the star beside a tool", but the search that F3 opens has no stars.
+  - Fix: Add the star to the shared search, or drop the feature's hint.
+  - Shots: `shell-art/gaps3d/edit-piez.png`, `shell-art/gaps3d/f3-open.png`
+- **ADD-02** [Medium, bug] The search box covers the second row of the Edit bar and slices its buttons in half. "Nothing matches" leaves a tall empty box.
+  - Fix: Size the box to its results and place it clear of the bar.
+  - Shots: `shell-art/gaps3d/w-bake-search.png`, `shell-art/gaps3d/w-bake-win.png`, `shell-art/gaps3d/w-geonodes-win.png`
+- **ADD-03** [Medium, uniformity] My jams has yet another empty state: a title near the top with a tinted bar across the whole window.
+  - Fix: The shared empty state, with "Add jam" as its action.
+  - Shots: `3d-game/base-jams-1600x900.png`
+- **ADD-04** [Medium, duplicate] Most modules show two ☰ buttons at once: one beside Kiln's name and one in the module bar.
+  - Fix: One ☰ per module, in the place Paint has it.
+  - Shots: `3d-game/base-model-1600x900.png`, `3d-game/base-cut-1600x900.png`, `3d-game/base-particles-1600x900.png`, `3d-game/scenes-burger.png`
+
+## Every image reviewed
+
+No image failed to open.
+
+### screens/3d-game/ (388)
+
+- anim-addnode.png
+- anim-draw-pattern.png
+- anim-generate-one.png
+- anim-menu.png
+- anim-nodrop.png
+- anim-paint-one.png
+- anim-presets.png
+- base-code-1024x700.png
+- base-code-1600x900.png
+- base-cut-1024x700.png
+- base-cut-1600x900.png
+- base-daw-1024x700.png
+- base-daw-1600x900.png
+- base-foley-1024x700.png
+- base-foley-1600x900.png
+- base-generate-1024x700.png
+- base-generate-1600x900.png
+- base-jams-1024x700.png
+- base-jams-1600x900.png
+- base-level-1024x700.png
+- base-level-1600x900.png
+- base-library-1024x700.png
+- base-library-1600x900.png
+- base-model-1024x700.png
+- base-model-1600x900.png
+- base-music-1024x700.png
+- base-music-1600x900.png
+- base-nodes-1024x700.png
+- base-nodes-1600x900.png
+- base-particles-1024x700.png
+- base-particles-1600x900.png
+- base-patterns-1024x700.png
+- base-patterns-1600x900.png
+- base-playtest-1024x700.png
+- base-playtest-1600x900.png
+- base-pose-1024x700.png
+- base-pose-1600x900.png
+- base-rig2d-1024x700.png
+- base-rig2d-1600x900.png
+- base-rooms-1024x700.png
+- base-rooms-1600x900.png
+- base-scenes-1024x700.png
+- base-scenes-1600x900.png
+- base-shaders-1024x700.png
+- base-shaders-1600x900.png
+- base-soundfx-1024x700.png
+- base-soundfx-1600x900.png
+- base-studio-1024x700.png
+- base-studio-1600x900.png
+- base-texmix-1024x700.png
+- base-texmix-1600x900.png
+- base-tiles-1024x700.png
+- base-tiles-1600x900.png
+- base-uidesign-1024x700.png
+- base-uidesign-1600x900.png
+- base-wavedit-1024x700.png
+- base-wavedit-1600x900.png
+- code-click.png
+- cut-add-media.png
+- cut-add-title.png
+- cut-animate-tab.png
+- cut-close-gaps.png
+- cut-crop.png
+- cut-effects-tab.png
+- cut-export.png
+- cut-fit.png
+- cut-keyframe.png
+- cut-mask.png
+- cut-menu.png
+- cut-move.png
+- cut-pick-key.png
+- cut-snap.png
+- cut-split.png
+- cut-timeline-click.png
+- cut-track-click.png
+- cut-transitions.png
+- cut-zoom-on.png
+- daw-demo-songs.png
+- daw-folders.png
+- daw-instruments-tab.png
+- daw-instruments.png
+- daw-mixer.png
+- daw-new-song.png
+- daw-pianoroll.png
+- daw-song-menu.png
+- daw-tracks.png
+- gen-3dcube.png
+- gen-animation.png
+- gen-marble.png
+- gen-newseed.png
+- gen-posteffects.png
+- gen-randomize.png
+- gen-size.png
+- gen-tiled.png
+- jams-active.png
+- jams-add.png
+- jams-all.png
+- jams-browse.png
+- jams-menu.png
+- jams-past.png
+- jams-paste-field.png
+- jams-sort.png
+- jams-upcoming.png
+- level-4views.png
+- level-add.png
+- level-camera.png
+- level-check.png
+- level-ctx-outliner.png
+- level-ctx-viewport.png
+- level-edit.png
+- level-export.png
+- level-gamelook.png
+- level-generate-after-esc.png
+- level-generate-arena.png
+- level-generate-cave.png
+- level-generate-closed.png
+- level-generate-dungeon.png
+- level-generate-maze.png
+- level-generate.png
+- level-grid.png
+- level-object.png
+- level-objectmode.png
+- level-play.png
+- level-select.png
+- level-snap.png
+- level-texlock.png
+- level-view.png
+- level-world.png
+- lib-animated-only.png
+- lib-empty-click.png
+- lib-export-all.png
+- lib-import.png
+- lib-menu.png
+- lib-newfolder-plus.png
+- lib-search.png
+- lib-sort.png
+- model-burger.png
+- model-ctx-outliner.png
+- model-ctx-viewport.png
+- model-edit-mode.png
+- model-export.png
+- model-global.png
+- model-grid-size.png
+- model-import.png
+- model-increment.png
+- model-menu-add.png
+- model-menu-object.png
+- model-menu-select.png
+- model-menu-view.png
+- model-mode-animate.png
+- model-mode-shape.png
+- model-modelling.png
+- model-more-menu.png
+- model-outliner-folder.png
+- model-outliner-plus.png
+- model-pivot.png
+- model-props-tab2.png
+- model-props-tab3.png
+- model-props-tab4.png
+- model-shelf-collapsed.png
+- model-snap.png
+- model-textures-shelf.png
+- model2-ctx-on-cube.png
+- model2-cube-selected.png
+- model2-edit-mesh.png
+- model2-f3-search.png
+- model2-object-menu-enabled.png
+- model2-outliner-ctx-selected.png
+- model2-pie-q.png
+- model2-pie-z.png
+- model2-props-material.png
+- model2-props-modifiers.png
+- model2-props-rig.png
+- model2-render-image.png
+- model2-shape-shelf-ctx.png
+- model2-shift-a-add.png
+- music-add-instrument.png
+- music-demo-songs.png
+- music-export.png
+- music-instruments.png
+- music-menu.png
+- music-mixer.png
+- music-new-song.png
+- music-patterns.png
+- music-play.png
+- music-song-menu.png
+- par-add-emitter.png
+- par-bg-checker.png
+- par-bg-dark.png
+- par-delete.png
+- par-duplicate.png
+- par-emitter-dropdown.png
+- par-export.png
+- par-from-scratch.png
+- par-look-glow.png
+- par-look-spark.png
+- par-menu.png
+- par-pause.png
+- par-preset-smoke.png
+- par-preset-sparks.png
+- par-shape-dropdown.png
+- pat-3dcube.png
+- pat-airbrush.png
+- pat-animation.png
+- pat-dither.png
+- pat-edittile.png
+- pat-eraser.png
+- pat-exportarea.png
+- pat-generate-tab.png
+- pat-grid.png
+- pat-layout.png
+- pat-make.png
+- pat-pattern.png
+- pat-primary-colour.png
+- pat-ps1-palette.png
+- pat-recolor.png
+- pat-rect.png
+- pat-stamp.png
+- pat-symmetry.png
+- pat-tilesize.png
+- pose-burger.png
+- pose-export.png
+- pose-guides.png
+- pose-help.png
+- pose-lineart.png
+- pose-no-gizmo.png
+- pose-pick-figure.png
+- pose-scene-set.png
+- pose-shaded.png
+- pose-tool-move.png
+- pose-tool-size.png
+- pose-tool-turn.png
+- pt-all.png
+- pt-closed.png
+- pt-export.png
+- pt-kind.png
+- pt-menu.png
+- pt-new-report.png
+- pt-report-field.png
+- pt-status.png
+- rig-animate.png
+- rig-bones-tab.png
+- rig-clean-up.png
+- rig-clip-button.png
+- rig-clip-dropdown.png
+- rig-create.png
+- rig-ctx-canvas.png
+- rig-ctx-layer.png
+- rig-export.png
+- rig-icon-camera.png
+- rig-icon-circle.png
+- rig-icon-copy.png
+- rig-icon-fit.png
+- rig-icon-frame.png
+- rig-icon-image.png
+- rig-icon-overlay.png
+- rig-icon-wave.png
+- rig-key-all.png
+- rig-keys.png
+- rig-layer-add1.png
+- rig-layer-add3.png
+- rig-layer-delete.png
+- rig-layer-folder.png
+- rig-look.png
+- rig-newrig.png
+- rig-open-menu.png
+- rig-open.png
+- rig-play.png
+- rig-save-icon.png
+- rig-setup.png
+- rig-simple.png
+- rig-speed.png
+- rig-tool-bone.png
+- rig-tool-mesh.png
+- rig-tool-pivot.png
+- rig-tool-weights.png
+- rooms-3d-blockout.png
+- rooms-5cm.png
+- rooms-any-shape.png
+- rooms-bgshot.png
+- rooms-blockout-box.png
+- rooms-burger.png
+- rooms-door.png
+- rooms-example-level.png
+- rooms-floorplan.png
+- rooms-save-svg.png
+- rooms-small-3x3.png
+- rooms-snap.png
+- rooms-square-room.png
+- scenes-addscene-big.png
+- scenes-addscene.png
+- scenes-burger.png
+- scenes-edit.png
+- scenes-export.png
+- scenes-play.png
+- scenes-step.png
+- sfx-back.png
+- sfx-delete-sound.png
+- sfx-export.png
+- sfx-keep-copy.png
+- sfx-laser.png
+- sfx-mutate.png
+- sfx-play.png
+- sfx-random.png
+- sfx-send-bank.png
+- sfx-use-instrument.png
+- sfx-wave-noise.png
+- sfx-wave-saw.png
+- sfx-wave-sine.png
+- sfx-wave-square.png
+- shd-code.png
+- shd-cube.png
+- shd-export.png
+- shd-fog.png
+- shd-foliagewind.png
+- shd-menu.png
+- shd-new.png
+- shd-plane.png
+- shd-screeneffects.png
+- shd-sphere.png
+- shd-surface.png
+- shd-texture.png
+- shd-torus.png
+- shd-vertexsnap.png
+- shd-vertexwave.png
+- studio-add-effect.png
+- studio-bypassfx.png
+- studio-clips.png
+- studio-effects-toggle.png
+- studio-export.png
+- studio-inputs.png
+- studio-load-txt.png
+- studio-mic-dropdown.png
+- studio-mic-off.png
+- studio-paste-script.png
+- studio-preset.png
+- studio-rec-button.png
+- studio-record.png
+- studio-soundbank.png
+- studio-takes.png
+- tex-2x2.png
+- tex-4x4.png
+- tex-add-layer.png
+- tex-blend-normal.png
+- tex-blend-overlay.png
+- tex-build-tab.png
+- tex-export.png
+- tex-generate-tab.png
+- tex-normalmap-menu.png
+- tex-normalmap.png
+- tex-pattern-dropdown.png
+- tex-preset-blank.png
+- tex-preset-metal.png
+- tex-preset-rock.png
+- tex-send-assets.png
+- tex-size1024.png
+- tex-size128.png
+- tex-variation.png
+- til-box.png
+- til-brush.png
+- til-draw-tiles.png
+- til-eraser.png
+- til-export.png
+- til-fill.png
+- til-grid.png
+- til-import-png.png
+- til-layer-delete.png
+- til-layer-up.png
+- til-menu.png
+- til-new-tileset.png
+- til-picker.png
+- til-plus-layer.png
+- til-plus-tileset.png
+- ui-add-button.png
+- ui-add-checkbox.png
+- ui-add-image.png
+- ui-add-panel.png
+- ui-add-screen.png
+- ui-add-slider.png
+- ui-add-text.png
+- ui-design.png
+- ui-empty-screen.png
+- ui-export.png
+- ui-from-template.png
+- ui-preview.png
+- ui-sizes.png
+- ui-snap.png
+- ui-title-menu.png
+
+### screens/shell-art/gaps3d/ (123)
+
+- anim-animate.png
+- anim-end.png
+- anim-insert.png
+- clip-end.png
+- clip-keyctx.png
+- clip-keyed.png
+- clip-newclip.png
+- col-end.png
+- col-mat.png
+- col-mod.png
+- col-sel.png
+- edit-all.png
+- edit-edit.png
+- edit-end.png
+- edit-pieq.png
+- edit-piez.png
+- em-edge.png
+- em-end.png
+- em-face.png
+- em-mesh.png
+- em-shapetools.png
+- em-uv.png
+- em-vertex.png
+- f3-end.png
+- f3-open.png
+- gn-added.png
+- gn-end.png
+- gnw-end.png
+- gnw-win.png
+- level-end.png
+- level-f3.png
+- level-start.png
+- lv-end.png
+- lv-play.png
+- lvc-check.png
+- lvc-end.png
+- lvg-end.png
+- lvg-generate.png
+- menus-add.png
+- menus-end.png
+- menus-mesh.png
+- menus-select.png
+- mm-addmod.png
+- mm-end.png
+- mn-end.png
+- mn-scrolled.png
+- mn2-end.png
+- mn2-s2.png
+- mn2-s3.png
+- mn3-a.png
+- mn3-end.png
+- mn4-b.png
+- mn4-end.png
+- mnw-end.png
+- mnw-win.png
+- mt-end.png
+- mt-material.png
+- obj-end.png
+- obj-menu.png
+- play-end.png
+- play-running.png
+- pose-end.png
+- pose-pose.png
+- rg1-clipmenu.png
+- rg1-create.png
+- rg1-end.png
+- rg1-keys.png
+- rg1-look.png
+- rg1-speed.png
+- rg2-bone.png
+- rg2-end.png
+- rg2-mesh.png
+- rg2-weights.png
+- rg3-animate.png
+- rg3-end.png
+- rg3-simple.png
+- rg4-ctxcanvas.png
+- rg4-ctxlayer.png
+- rg4-end.png
+- rg4-export.png
+- rig-base.png
+- rig-end.png
+- rig-f3.png
+- rm-ctx.png
+- rm-end.png
+- rm-example.png
+- rm-picked.png
+- rm3d-blockout.png
+- rm3d-end.png
+- rm3d-example.png
+- rmbg-bg.png
+- rmbg-end.png
+- rooms-end.png
+- rooms-rooms.png
+- tabs-end.png
+- tabs-mat.png
+- tabs-mod.png
+- tabs-rig.png
+- tall-end.png
+- tall-mat.png
+- tall-mod.png
+- tall-sel.png
+- w-bake-end.png
+- w-bake-search.png
+- w-bake-win.png
+- w-geonodes-end.png
+- w-geonodes-search.png
+- w-geonodes-win.png
+- w-history-end.png
+- w-history-search.png
+- w-history-win.png
+- w-marker-end.png
+- w-marker-search.png
+- w-marker-win.png
+- w-matnodes-end.png
+- w-matnodes-search.png
+- w-matnodes-win.png
+- w-movecoll-end.png
+- w-movecoll-search.png
+- w-movecoll-win.png
+- w-uveditor-end.png
+- w-uveditor-search.png
+- w-uveditor-win.png
+
+### screens/shell-art/, Paint as the reference (6)
+
+- paint-a-burger.png
+- paint-b-brush-library.png
+- paint-b-palette-menu.png
+- paint-d-bar-fill.png
+- paint-d-dlg-export.png
+- paint-e-view-docks-sub.png

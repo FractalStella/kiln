@@ -1,0 +1,886 @@
+finding,review file,task,task title,model,finding text
+FG-01,forge.md,2.1,"One selected look, and orange only for the main action",Opus,FG-01 · High · Forge · Orange means six different things
+FG-02,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-02 · High · Forge · Ctrl+O shows a wrong message
+FG-03,forge.md,2.19,One place for shortcuts and help,Opus,FG-03 · High · Forge · Help window does not fit the screen
+FG-04,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-04 · High · Forge · Changes tab hides its commit button
+FG-05,forge.md,4.1,Forge on the shared docks,Opus,FG-05 · High · Forge · The 3D view is squeezed on small screens
+FG-06,forge.md,2.18,Tooltips out of the way,Sonnet,FG-06 · Medium · Forge · Tooltip covers the tabs you are about to click
+FG-07,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-07 · Medium · Forge · Create new node points the wrong way
+FG-08,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-08 · Medium · Forge · The scene list offers the open scene itself
+FG-09,forge.md,2.19,One place for shortcuts and help,Opus,FG-09 · Medium · Forge · Shortcuts list is cut to three letters
+FG-10,forge.md,1.1,Windows and panels that resize themselves,Opus,FG-10 · Medium · Forge · Editor settings window jumps in size
+FG-11,forge.md,4.3,Two thin rows above the scene,Opus,FG-11 · Medium · Forge · GDScript chip looks like a button and does nothing
+FG-12,forge.md,2.3,"One property row, slider and text field",Opus,FG-12 · Medium · Forge · Empty text fields are invisible
+FG-13,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-13 · Medium · Forge · Empty camera preview covers a quarter of the view
+FG-14,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-14 · Medium · Forge · Same engine error fills the Output
+FG-15,forge.md,4.14,Words and small slips,Sonnet,FG-15 · Low · Forge · Small layout slips
+FG-20,forge.md,4.1,Forge on the shared docks,Opus,FG-20 · High · Forge · Docks are not Kiln's docks
+FG-21,forge.md,4.5,Forge's windows,Sonnet,FG-21 · High · Forge · Windows look like another program
+FG-22,forge.md,2.4,One menu,Opus,FG-22 · High · Forge · Menus mix four styles
+FG-23,forge.md,2.10,One icon per action,Opus,FG-23 · Medium · Forge · Icons that say something else
+FG-24,forge.md,2.11,One colour per kind of thing,Opus,FG-24 · Medium · Forge · Six-colour tool column
+FG-25,forge.md,4.6,Inspector,Opus,FG-25 · Medium · Forge · Inspector shows things twice
+FG-26,forge.md,4.8,Settings and project settings,Sonnet,FG-26 · Medium · Forge · Settings rows do not line up
+FG-27,forge.md,4.14,Words and small slips,Sonnet,"FG-27 · Medium · Forge · One thing, several names"
+FG-29,forge.md,2.9,One tab and one document tab,Sonnet,FG-29 · High · Forge · Several tab systems (Pt 12)
+FG-38,forge.md,2.19,One place for shortcuts and help,Opus,"FG-38 · High · Forge · Its own shortcuts and colour picker (Pt 5, 11)"
+FG-39,forge.md,4.6,Inspector,Opus,FG-39 · Medium · Forge · Things jump when state changes (Pt 6)
+FG-28,forge.md,4.5,Forge's windows,Sonnet,FG-28 · Low · Forge · Dialog fields and buttons vary
+FG-30,forge.md,4.3,Two thin rows above the scene,Opus,FG-30 · High · Forge · Four rows before the scene
+FG-31,forge.md,4.4,Right-click menus,Sonnet,FG-31 · High · Forge · Node right-click menu has about 20 rows
+FG-32,forge.md,4.6,Inspector,Opus,FG-32 · Medium · Forge · Links is written like code
+FG-33,forge.md,4.3,Two thin rows above the scene,Opus,FG-33 · Medium · Forge · Play shows a second set of tools
+FG-34,forge.md,4.13,Scripts after the move to Code,Sonnet,FG-34 · Medium · Forge · Code page offers four ways to make a script
+FG-35,forge.md,4.13,Scripts after the move to Code,Sonnet,FG-35 · Medium · Forge · Script editor's bar and More menu
+FG-36,forge.md,4.12,"Home, Add a module, Ship",Sonnet,FG-36 · Medium · Forge · Forge home is mostly empty
+FG-37,forge.md,4.12,"Home, Add a module, Ship",Sonnet,FG-37 · Low · Forge · Add a module page
+FG-40,forge.md,2.20,Search that finds everything,Sonnet,FG-40 · Medium · Forge · Search results are hard to scan
+FG-41,forge.md,4.13,Scripts after the move to Code,Sonnet,FG-41 · Medium · Forge · Add a script
+FG-42,forge.md,2.19,One place for shortcuts and help,Opus,FG-42 · Medium · Forge · Help is a wall of text (Pt 10)
+FG-43,forge.md,4.8,Settings and project settings,Sonnet,FG-43 · Low · Forge · Options hidden in the wrong place
+FG-44,forge.md,4.12,"Home, Add a module, Ship",Sonnet,FG-44 · Medium · Forge · Ship page
+GL-01,forge.md,4.7,Scene tree and Add a node,Opus,GL-01 · High · Create new node window
+GL-02,forge.md,4.6,Inspector,Opus,GL-02 · High · Inspector sections
+GL-03,forge.md,4.2,A layout of its own,Opus,"GL-03 · High · Layout: tree left, files under it, inspector right, tabbed panel below"
+GL-04,forge.md,4.3,Two thin rows above the scene,Opus,GL-04 · Medium · Main switch 2D / 3D / Script
+GL-05,forge.md,4.9,2D and 3D view in Kiln's colours,Sonnet,GL-05 · Medium · 2D view on Godot's grey
+GL-06,forge.md,4.10,Engine build: gizmo colours and hiding by kind,Opus,GL-06 · Medium · 3D view colours
+GL-07,forge.md,4.8,Settings and project settings,Sonnet,GL-07 · Medium · Project settings
+GL-08,forge.md,4.14,Words and small slips,Sonnet,GL-08 · Medium · Wording taken from Godot
+GL-09,forge.md,4.14,Words and small slips,Sonnet,GL-09 · Medium · Godot named in the interface
+GL-10,forge.md,4.11,"Animation, audio and tiles panels",Opus,GL-10 · Medium · Audio and animation panels
+GL-11,forge.md,4.10,Engine build: gizmo colours and hiding by kind,Opus,GL-11 · Low · Hiding 3D gizmos by kind
+GL-12,forge.md,4.7,Scene tree and Add a node,Opus,GL-12 · Low · Scene tree
+SX-01,forge.md,2.1,"One selected look, and orange only for the main action",Opus,"SX-01 · High · Rows in lists are filled orange. dialogue, notes, particles, tiles, texmix, uidesign, vector, brushes, rooms, scenes, cut. In brushes.p"
+SX-02,forge.md,8.1,Shared frame for every hidden module,Sonnet,"SX-02 · High · Text cut at the right edge, with no way to reach it. photo (""Dele"", ""Sharper""), texmix (""Dele""), scenes (""Delete scer"", ""Everything you"
+SX-03,forge.md,0.2,One command that shoots every window,Sonnet,"SX-03 · Low · Nine shots show a blank page. daw, music, studio, soundfx, generate, patterns, shaders, nodes and library: only the background pattern."
+SX-04,forge.md,3.4,Team and Git Tracker as modules,Sonnet,"SX-04 · High · Settings, Team and Git Tracker open over a copy of themselves. customize, team, projects: the same page shows behind the window. Fix: d"
+SX-05,forge.md,2.15,Keep the pattern behind the work,Sonnet,"SX-05 · Medium · The pattern runs behind text. projects, team, translate, guide. Fix: solid surfaces under text."
+SX-06,forge.md,8.1,Shared frame for every hidden module,Sonnet,"SX-06 · Medium · Boxed panels instead of docks. cut, foley, jams, mind, particles, photo, pixel, playtest, present, rooms, scenes, scribe, texmix, til"
+SX-07,forge.md,2.2,"One set of buttons, switches and choices",Opus,"SX-07 · Medium · The chosen segment has many colours. Orange, white, green, blue, teal, pink or purple underline. Orange and teal sit side by side in"
+SX-08,forge.md,2.2,"One set of buttons, switches and choices",Opus,"SX-08 · Medium · Three controls for on or off. Switch, tick box and orange button. tiles uses orange ""Grid"", pixel a switch, vector a tick box. Fix: s"
+SX-09,forge.md,2.3,"One property row, slider and text field",Opus,"SX-09 · Medium · Slider labels are on the right in photo, texmix and vector, on the left elsewhere. A slider at 0.00 in the middle is filled from the"
+SX-10,forge.md,2.10,One icon per action,Opus,"SX-10 · Medium · Symbols from the font used as icons. present, scribe, wavedit, photo, vector, mind, cut. Fix: Kiln's icons."
+SX-11,forge.md,2.11,One colour per kind of thing,Opus,SX-11 · Medium · The +N tab counter hangs 5 px low and touches the bottom of the bar. All shots with many tabs. All tab icons are the same coloured re
+SX-12,forge.md,2.16,"Words, numbers and spelling",Sonnet,"SX-12 · Low · Capitals differ. LABELS and DATES beside Sub-tasks and Your entry. ""Median Point"". name, pos, rot in lower case."
+SX-13,forge.md,2.3,"One property row, slider and text field",Opus,"SX-13 · Low · Text sits higher in fields than its label. jams, playtest, scenes, wall."
+SX-20,forge.md,6.7,"Level: bar, view and camera",Sonnet,"SX-20 · High · Level · level.png, level.jpg · The bar wraps to two rows with 17 controls. ""Object"" is there twice (mode and menu). Two search fields i"
+SX-21,forge.md,6.1,Same axis and same keys in every 3D view,Opus,"SX-21 · Medium · Level, Model · level.png, model.png · Up is Y in Level and Z in Model. Two tools look chosen at once. Key hints show in the view and"
+SX-22,forge.md,6.3,Model: bar and tools,Opus,"SX-22 · Medium · Model · model.png, model.jpg · Five drop-downs in the bar. Stray lines cross the shape pictures. The ""Nothing selected"" card is cut."
+SX-23,forge.md,6.11,Rig: bar and tools,Opus,"SX-23 · High · Rig · rig2d.png, rig2d.jpg · 27 items in the bar. While animating, every dock gets a red frame. The bone's small bar covers the bone's"
+SX-24,forge.md,6.9,Pose,Sonnet,"SX-24 · Medium · Pose · pose.png · Names cut (""Wooden manne…"") and two figures with the same name. Sun and Height have no values. ""Scene"" is titled tw"
+SX-25,forge.md,6.10,Rooms,Sonnet,SX-25 · Medium · Rooms · rooms.png · Tools are centred words with the key in brackets. Lengths overlap walls and show twice between rooms. Export is u
+SX-26,forge.md,5.3,Paint: tool bar and tool column,Opus,"SX-26 · Medium · Paint · paint.png, paint.jpg · Six of the tools have key labels, the others none. Two brushes visible. A colour per tool group. The p"
+SX-27,forge.md,5.6,Brushes: only what works in Kiln,Sonnet,SX-27 · Medium · Brushes · brushes.png · Up to four app logos on each of 13 rows. Fix: show them only when a setting does not carry over.
+SX-28,forge.md,5.7,Fonts,Sonnet,"SX-28 · Medium · Fonts · font.png, font.jpg · The letter grid is there twice. Font info has a button and a dock. The type test's preview is squeezed o"
+SX-29,forge.md,5.8,Ref,Sonnet,SX-29 · Low · Ref · ref.png · Close to Paint and a good example. Delete and Add are each there twice.
+SX-30,forge.md,7.3,Board: bars and menus,Opus,"SX-30 · Medium · Board · board.png, board.jpg · Three rows of bars. ""2 pt 2"" is not explained. Dates in orange look like warnings. New card and Previe"
+SX-31,forge.md,7.5,Notes,Sonnet,"SX-31 · Medium · Notes · notes.png, notes.jpg · Three unnamed icons change the view. New note is there twice. A stray ""Notes"" label under the list. Li"
+SX-32,forge.md,1.11,"Story: sample overlaps, blank nodes, black portrait",Sonnet,SX-32 · High · Story · dialogue.png · Sample boxes overlap and hide wires. Text is about 7 px when fitted. Characters is a button and a list. Fix: tid
+SX-33,forge.md,7.6,Team,Sonnet,"SX-33 · Medium · Team, Git Tracker · team.png, team.jpg, projects.png, projects.jpg · Add person three times on one page. New project twice. ""0 projec"
+SX-34,forge.md,8.2,Code,Opus,"SX-34 · Medium · Code · code.png *(hidden)* · File tabs are purple pills, panel tabs blue pills. ""C# not installed"" is said twice. The open file's nam"
+SX-35,forge.md,3.2,One Settings,Opus,"SX-35 · Medium · Settings · customize.png, prefs.png · Two settings windows with different looks. Interface size has a slider and buttons. Updates sit"
+SX-36,forge.md,3.5,Home,Sonnet,"SX-36 · Medium · Home · wall.png, wall_project.png, wall_project.jpg · Pinned modules appear again below. The right cards start 4 px off their title."
+SX-37,forge.md,3.5,Home,Sonnet,"SX-37 · Low · Guide · guide.png, guide_plan.png · Step cards have five heights and are half empty. Step numbers cut the icons. Two back buttons."
+SX-38,forge.md,4.12,"Home, Add a module, Ship",Sonnet,"SX-38 · Low · Forge without a project · engine.png · An empty outlined bar with ""Forge"" under the Forge tab. The three buttons have two widths."
+SX-39,forge.md,8.16,Mind,Sonnet,SX-39 · High · Mind · mind.png *(hidden)* · The tool column is broken: buttons drift to the left as they go down. An empty bar above.
+SX-40,forge.md,8.14,Jams,Sonnet,"SX-40 · Medium · Jams · jams.png, jams.jpg *(hidden)* · The deadline is shown four times. Dates are cut. A × sits before each checklist line. ""now"" is"
+SX-41,forge.md,8.11,Cut,Opus,SX-41 · Medium · Cut · cut.png *(hidden)* · Five orange buttons. Tabs wrap in uneven rows. Clip names touch the top edge.
+SX-42,forge.md,8.3,Photo and Pixel into Paint,Opus,"SX-42 · Medium · Photo · photo.png *(hidden)* · Repeats Paint's crop, layers and adjustments. Turn left and Turn right share an icon. Fix: ask whether"
+SX-43,forge.md,8.3,Photo and Pixel into Paint,Opus,SX-43 · Medium · Pixel · pixel.png *(hidden)* · Only one layer row fits. Its own palette and colour picker instead of Paint's.
+SX-44,forge.md,8.6,Tiles,Sonnet,"SX-44 · Medium · Particles, Tiles · particles.png, tiles.png *(hidden)* · Orange dots mean visible, an eye elsewhere. ""From"" and ""to"" fields are 3 px"
+SX-45,forge.md,8.7,Texture: Build and Generate,Sonnet,"SX-45 · Medium · Texture · texmix.png *(hidden)* · Normal map is there twice. Mixing modes are seven buttons, a drop-down in Paint."
+SX-46,forge.md,8.12,Scenes,Sonnet,SX-46 · Medium · Scenes · scenes.png *(hidden)* · Grey text on an orange step card is hard to read.
+SX-47,forge.md,8.17,Present,Sonnet,"SX-47 · Medium · Present · present.png *(hidden)* · About 20 buttons in a second bar. ""+ Slide"" and ""+ New slide""."
+SX-48,forge.md,8.15,Scribe,Opus,"SX-48 · Medium · Scribe · scribe.png *(hidden)* · A second menu bar. Zoom is there three times, Insert and the word count twice."
+SX-49,forge.md,8.9,"Audio: Record, Edit and Sounds",Opus,SX-49 · Medium · Audio edit · wavedit.png *(hidden)* · Four rows of bars. Play and Pause are separate. No Export button.
+SX-50,forge.md,8.9,"Audio: Record, Edit and Sounds",Opus,"SX-50 · Low · Sounds · foley.png *(hidden)* · The red record button has no label. The list is boxed, the details are not."
+SX-51,forge.md,8.4,Delete UI design,Sonnet,"SX-51 · Medium · UI · uidesign.png *(hidden)* · Names repeat (""Colour · Colour""). Two of eleven Add buttons have icons."
+SX-52,forge.md,8.18,Vector and Database,Sonnet,"SX-52 · Low · Vector · vector.png *(hidden)* · To front and To back use the move icon, Ungroup a folder."
+SX-53,forge.md,8.18,Vector and Database,Sonnet,SX-53 · Low · Database · database.png *(hidden)* · Clean. Column A is orange in three places for one chosen cell.
+SX-54,forge.md,8.13,Assets and Playtest,Sonnet,SX-54 · Low · Playtest · playtest.png *(hidden)* · Two ways to report. Add picture and Paste picture three times each.
+SX-55,forge.md,8.19,Translate,Sonnet,"SX-55 · Low · Translate · translate.png *(hidden)* · An empty page that sends you to Forge's Translations tab, which tasks.md plans to remove. Remove"
+SH-01,shell-art.md,2.4,One menu,Opus,SH-01 · High · Shell · File menu runs off the screen
+SH-02,shell-art.md,2.8,"One bar, one ☰, one status bar",Opus,"SH-02 · High · Shell + Paint · Two ""file"" vocabularies stacked in one menu"
+SH-03,shell-art.md,3.1,Top bar and ☰,Opus,SH-03 · High · Shell · Undo and Redo are in File
+SH-04,shell-art.md,3.2,One Settings,Opus,"SH-04 · High · Shell · Settings is split over two windows and four menu rows, reachable from three places"
+SH-05,shell-art.md,3.4,Team and Git Tracker as modules,Sonnet,SH-05 · High · Shell · Team and Git Tracker are filed under Settings and drawn as windows
+SH-06,shell-art.md,2.5,One dialog,Opus,SH-06 · High · Shell · Windows ignore Esc and pile up
+SH-07,shell-art.md,2.5,One dialog,Opus,SH-07 · Medium · Shell · Four different window frames
+SH-08,shell-art.md,2.15,Keep the pattern behind the work,Sonnet,SH-08 · High · Shell · Wallpaper shows through windows and text
+SH-09,shell-art.md,2.19,One place for shortcuts and help,Opus,SH-09 · Medium · Shell · Help is a wall of typewriter text
+SH-10,shell-art.md,2.19,One place for shortcuts and help,Opus,SH-10 · Medium · Shell · Two shortcut screens
+SH-11,shell-art.md,2.20,Search that finds everything,Sonnet,SH-11 · Medium · Shell · Search results are centred and hard to scan
+SH-12,shell-art.md,2.20,Search that finds everything,Sonnet,SH-12 · High · Shell · Search cannot find project commands
+SH-13,shell-art.md,2.19,One place for shortcuts and help,Opus,SH-13 · Medium · Shell · Shortcut hints shown three ways
+SH-14,shell-art.md,2.4,One menu,Opus,SH-14 · Medium · Shell · Menu rows have two heights and two weights
+SH-15,shell-art.md,2.10,One icon per action,Opus,SH-15 · Medium · Shell · Icons stand for the wrong thing
+SH-16,shell-art.md,3.2,One Settings,Opus,SH-16 · Medium · Shell · Feature usage takes a prime spot and is cramped
+SH-17,shell-art.md,3.2,One Settings,Opus,SH-17 · Low · Shell · About shows a raw text file
+SH-18,shell-art.md,3.2,One Settings,Opus,SH-18 · Medium · Shell · Preferences window: loose and inconsistent
+SH-19,shell-art.md,3.3,Settings pages,Sonnet,"SH-19 · Medium · Shell · Settings > Look: cards in cards, wrong grouping"
+SH-20,shell-art.md,3.3,Settings pages,Sonnet,SH-20 · Low · Shell · Pattern previews that show nothing
+SH-21,shell-art.md,3.1,Top bar and ☰,Opus,SH-21 · Medium · Shell · Top bar is crowded on the right and mixes levels
+SH-22,shell-art.md,3.1,Top bar and ☰,Opus,SH-22 · Medium · Shell · The burger is the loudest control on the screen
+SH-23,shell-art.md,3.1,Top bar and ☰,Opus,SH-23 · Low · Shell · Tab menu wording
+SH-24,shell-art.md,7.6,Team,Sonnet,"SH-24 · Medium · Team, Git · Same action two or three times on one screen"
+SH-25,shell-art.md,7.7,Git Tracker: one way to commit and branch,Opus,SH-25 · Low · Git · Filters and Search look unfinished
+PA-01,shell-art.md,1.2,Paint: filter and adjustment windows are blank,Sonnet,PA-01 · Critical · Paint · Every filter and adjustment window is blank
+PA-02,shell-art.md,5.1,Paint: brush settings and filters as floating panels,Opus,PA-02 · High · Paint · Filter and adjustment panels cover the picture and cannot move
+PA-03,shell-art.md,2.5,One dialog,Opus,PA-03 · High · Paint · Dialog title strip stops short of the right edge
+PA-04,shell-art.md,2.18,Tooltips out of the way,Sonnet,PA-04 · High · Paint · Tooltips cover what you just opened
+PA-05,shell-art.md,2.14,Empty screens and errors in plain words,Sonnet,"PA-05 · Medium · Paint · ""Could not open"" stays forever and explains nothing"
+PA-06,shell-art.md,2.14,Empty screens and errors in plain words,Sonnet,PA-06 · Medium · Paint · Empty state asks three times
+PA-07,shell-art.md,5.2,Paint: menus,Sonnet,PA-07 · High · Paint · Image actions are in File; Image has two rows
+PA-08,shell-art.md,1.8,Nothing visible leads to a hidden module,Sonnet,PA-08 · High · Paint · Links to hidden modules in the File menu
+PA-09,shell-art.md,5.2,Paint: menus,Sonnet,PA-09 · Medium · Paint · Toggles in menus drawn four ways
+PA-10,shell-art.md,5.2,Paint: menus,Sonnet,PA-10 · Medium · Paint · Controls and forms inside menus
+PA-11,shell-art.md,5.1,Paint: brush settings and filters as floating panels,Opus,PA-11 · High · Paint · Brush settings are a tall popup that cannot float
+PA-12,shell-art.md,5.3,Paint: tool bar and tool column,Opus,"PA-12 · Medium · Paint · Same setting, different control and name"
+PA-13,shell-art.md,5.3,Paint: tool bar and tool column,Opus,PA-13 · Medium · Paint · Tool bar is not the same shape per tool
+PA-14,shell-art.md,5.3,Paint: tool bar and tool column,Opus,PA-14 · Medium · Paint · Same choice in the rail and in the bar
+PA-15,shell-art.md,5.3,Paint: tool bar and tool column,Opus,"PA-15 · Medium · Paint · Rail: holes, random key badges, six colours"
+PA-16,shell-art.md,5.4,Paint: docks and layers,Sonnet,PA-16 · Medium · Paint · Default dock heights waste the best space
+PA-17,shell-art.md,5.4,Paint: docks and layers,Sonnet,PA-17 · Low · Paint · Dock tabs switch between icon and label
+PA-18,shell-art.md,5.4,Paint: docks and layers,Sonnet,PA-18 · Low · Paint · Layers dock noise
+PA-19,shell-art.md,2.5,One dialog,Opus,PA-19 · Medium · Paint · Dialog buttons and fields differ per dialog
+PA-20,shell-art.md,2.10,One icon per action,Opus,"PA-20 · Medium · Paint · One icon, many meanings"
+PA-21,shell-art.md,5.2,Paint: menus,Sonnet,PA-21 · Low · Paint · Filter list
+PA-22,shell-art.md,5.2,Paint: menus,Sonnet,PA-22 · Low · Paint · Nothing on right-clicking the canvas
+PA-23,shell-art.md,2.16,"Words, numbers and spelling",Sonnet,PA-23 · Low · Paint · Spelling mix
+PA-24,shell-art.md,5.4,Paint: docks and layers,Sonnet,PA-24 · Low · Paint · Status bar empty when no canvas is open
+HO-01,shell-art.md,1.8,Nothing visible leads to a hidden module,Sonnet,HO-01 · High · Home · Guide sends beginners to hidden modules
+HO-02,shell-art.md,3.5,Home,Sonnet,HO-02 · Medium · Home · Plan cards are half empty and uneven
+HO-03,shell-art.md,3.5,Home,Sonnet,HO-03 · Medium · Home · Two search fields side by side
+HO-04,shell-art.md,3.5,Home,Sonnet,HO-04 · Medium · Home · Project actions in two places
+HO-05,shell-art.md,3.5,Home,Sonnet,HO-05 · Medium · Home · Every module listed twice
+HO-06,shell-art.md,3.5,Home,Sonnet,HO-06 · Low · Home · Headings jump between states
+HO-07,shell-art.md,3.5,Home,Sonnet,HO-07 · Low · Home · Project cards say little
+HO-08,shell-art.md,3.5,Home,Sonnet,HO-08 · Medium · Home · Content pinned to 180 px left with the lower half bare
+HO-09,shell-art.md,2.5,One dialog,Opus,HO-09 · High · Dialogs · Five kinds of confirm dialog
+HO-10,shell-art.md,2.10,One icon per action,Opus,HO-10 · Medium · Dialogs · Missing glyph and placeholder text
+HO-11,shell-art.md,2.16,"Words, numbers and spelling",Sonnet,"HO-11 · Medium · Dialogs · ""499418 h ago"""
+HO-12,shell-art.md,3.6,Project settings and small dialogs,Sonnet,HO-12 · Medium · Project settings · Cramped and unclear
+HO-13,shell-art.md,3.6,Project settings and small dialogs,Sonnet,HO-13 · Low · Dialogs · Wording
+HO-14,shell-art.md,3.5,Home,Sonnet,HO-14 · Medium · Home · 1024 px: project cards below the fold
+HO-15,shell-art.md,3.3,Settings pages,Sonnet,HO-15 · Low · Settings at 1024
+BR-01,shell-art.md,5.6,Brushes: only what works in Kiln,Sonnet,BR-01 · High · Brushes · Real product names and look-alike badges on every row
+BR-02,shell-art.md,5.5,"Brushes: one brush editor, shared with Paint",Opus,BR-02 · High · Brushes · Too many settings at once
+BR-03,shell-art.md,5.5,"Brushes: one brush editor, shared with Paint",Opus,"BR-03 · High · Brushes · Same job as Paint's brush popup, built separately in look"
+BR-04,shell-art.md,2.1,"One selected look, and orange only for the main action",Opus,BR-04 · Medium · Brushes · Selected brush is a solid orange slab
+BR-05,shell-art.md,2.3,"One property row, slider and text field",Opus,BR-05 · Medium · Brushes · Sliders are louder than the values
+BR-06,shell-art.md,5.5,"Brushes: one brush editor, shared with Paint",Opus,BR-06 · Medium · Brushes · Label problems
+BR-07,shell-art.md,5.6,Brushes: only what works in Kiln,Sonnet,BR-07 · Medium · Brushes · Preview column wastes space and repeats warnings
+BR-08,shell-art.md,5.6,Brushes: only what works in Kiln,Sonnet,BR-08 · Low · Brushes · Title shown three times
+BR-09,shell-art.md,5.6,Brushes: only what works in Kiln,Sonnet,BR-09 · Medium · Brushes · 1024 px: previews cut off
+BR-10,shell-art.md,2.8,"One bar, one ☰, one status bar",Opus,BR-10 · Low · Brushes · Module bar is an outlined card
+FO-01,shell-art.md,5.7,Fonts,Sonnet,FO-01 · Medium · Fonts · The character grid is there twice
+FO-02,shell-art.md,5.7,Fonts,Sonnet,FO-02 · Medium · Fonts · Three layers of tabs plus duplicates
+FO-03,shell-art.md,5.7,Fonts,Sonnet,"FO-03 · Medium · Fonts · Export popover: title three times, justified text"
+FO-04,shell-art.md,5.7,Fonts,Sonnet,FO-04 · Medium · Fonts · Menu mixes everything
+FO-05,shell-art.md,5.7,Fonts,Sonnet,FO-05 · Medium · Fonts · Print & scan is a page of boxes
+FO-06,shell-art.md,5.7,Fonts,Sonnet,FO-06 · Low · Fonts · Type test has no room to show type
+FO-07,shell-art.md,5.7,Fonts,Sonnet,FO-07 · Low · Fonts · Draw page
+FO-08,shell-art.md,5.7,Fonts,Sonnet,FO-08 · Low · Fonts · Status bar repeats settings
+FO-09,shell-art.md,5.7,Fonts,Sonnet,FO-09 · Low · Fonts · First screen
+PA-25,shell-art.md,2.6,Docks that work at every size,Opus,PA-25 · High · Paint · Docks do not adapt at 1024 × 700
+RE-01,shell-art.md,5.8,Ref,Sonnet,"RE-01 · High · Ref · Add pictures has four doors, notes and arrange have three"
+RE-02,shell-art.md,5.8,Ref,Sonnet,RE-02 · Medium · Ref · Same settings in the bar and in the menu
+RE-03,shell-art.md,5.8,Ref,Sonnet,RE-03 · Medium · Ref · Three menu looks in one module
+RE-04,shell-art.md,5.8,Ref,Sonnet,RE-04 · Medium · Ref · Status bar used as a manual
+RE-05,shell-art.md,5.8,Ref,Sonnet,RE-05 · Medium · Ref · Empty state is a bare paragraph
+RE-06,shell-art.md,5.8,Ref,Sonnet,RE-06 · Low · Ref · Small things
+RI-01,shell-art.md,1.9,"Rig: red frames, cut names, export size",Sonnet,RI-01 · Critical · Rig · Red frames around everything in Animate
+RI-02,shell-art.md,6.11,Rig: bar and tools,Opus,"RI-02 · High · Rig · One bar with 22 to 25 buttons, most without a name"
+RI-03,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-03 · High · Rig · Panels opened as popups or stock windows
+RI-04,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-04 · High · Rig · Same message in four places
+RI-05,shell-art.md,6.11,Rig: bar and tools,Opus,RI-05 · Medium · Rig · Layout jumps with tool and mode
+RI-06,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-06 · Medium · Rig · Shortcut list as an inspector
+RI-07,shell-art.md,2.22,"One list with pictures, eyes and folders",Sonnet,RI-07 · Medium · Rig · Layers dock differs from Paint's
+RI-08,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-08 · Medium · Rig · Inspector styling
+RI-09,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-09 · Medium · Rig · Layer menu
+RI-10,shell-art.md,6.12,"Rig: panels, messages and menus",Sonnet,RI-10 · Medium · Rig · Look menu gives no picture
+RI-11,shell-art.md,2.23,One timeline,Opus,RI-11 · Medium · Rig · Timeline row
+RI-12,shell-art.md,1.8,Nothing visible leads to a hidden module,Sonnet,RI-12 · Low · Rig · Wording
+RI-13,shell-art.md,6.11,Rig: bar and tools,Opus,RI-13 · Medium · Rig · 1024 px
+HI-01,shell-art.md,8.1,Shared frame for every hidden module,Sonnet,HI-01 · High · All eight · None uses the dock host
+HI-02,shell-art.md,2.1,"One selected look, and orange only for the main action",Opus,"HI-02 · High · Particles, Vector, Tiles, UI, Scenes, Texture · Selected is the same solid orange as Export"
+HI-03,shell-art.md,8.1,Shared frame for every hidden module,Sonnet,"HI-03 · High · Photo, Texture, Vector, Scenes, Particles · Buttons and text cut at the panel edge"
+HI-04,shell-art.md,8.1,Shared frame for every hidden module,Sonnet,"HI-04 · Medium · Photo, Pixel, Texture, Vector, Scenes · Text buttons where Paint has an icon footer"
+HI-05,shell-art.md,8.1,Shared frame for every hidden module,Sonnet,"HI-05 · Medium · Photo, Texture, Vector, Particles · Sliders and labels the wrong way round"
+HI-06,shell-art.md,8.3,Photo and Pixel into Paint,Opus,"HI-06 · Medium · Pixel, Photo · Duplicate Paint"
+HI-07,shell-art.md,8.3,Photo and Pixel into Paint,Opus,HI-07 · Low · Photo · Icons and one thing to check
+HI-08,shell-art.md,8.5,Particles,Sonnet,HI-08 · Medium · Particles · Several doors for one action
+HI-09,shell-art.md,8.18,Vector and Database,Sonnet,HI-09 · Medium · Vector · One endless panel
+HI-10,shell-art.md,8.6,Tiles,Sonnet,"HI-10 · Medium · Tiles · Too many ""on"" styles and doors"
+HI-11,shell-art.md,8.4,Delete UI design,Sonnet,HI-11 · Medium · UI design · Panel and naming
+HI-12,shell-art.md,8.12,Scenes,Sonnet,HI-12 · Medium · Scenes · Unclear controls
+HI-13,shell-art.md,8.7,Texture: Build and Generate,Sonnet,HI-13 · Medium · Texture · Five tabs that feel like five programs
+HI-14,shell-art.md,2.24,One node canvas,Sonnet,HI-14 · Medium · Texture · Node graph
+HI-15,shell-art.md,8.7,Texture: Build and Generate,Sonnet,HI-15 · Medium · Texture · Export popover is a form
+HI-16,shell-art.md,2.12,One colour picker,Sonnet,HI-16 · Low · Texture · Colour picker is the stock one
+X-01,shell-art.md,2.6,Docks that work at every size,Opus,"X-01 · Critical · Every panel is a dock, every dock can float"
+X-02,shell-art.md,2.8,"One bar, one ☰, one status bar",Opus,X-02 · High · One module bar
+X-03,shell-art.md,2.1,"One selected look, and orange only for the main action",Opus,"X-03 · High · One ""selected"", one ""on"""
+X-04,shell-art.md,2.21,One Export,Opus,X-04 · High · One export dialog
+X-05,shell-art.md,2.3,"One property row, slider and text field",Opus,X-05 · High · One property row and one slider
+X-06,shell-art.md,2.22,"One list with pictures, eyes and folders",Sonnet,X-06 · High · One layer list
+X-07,shell-art.md,2.10,One icon per action,Opus,"X-07 · Medium · One icon, one meaning"
+X-08,shell-art.md,2.12,One colour picker,Sonnet,X-08 · Medium · One colour picker
+X-09,shell-art.md,2.5,One dialog,Opus,"X-09 · Medium · One menu row, one empty state, one window frame"
+X-10,shell-art.md,1.8,Nothing visible leads to a hidden module,Sonnet,X-10 · High · Nothing visible may lead to a hidden module
+X-11,shell-art.md,2.16,"Words, numbers and spelling",Sonnet,X-11 · Medium · Godot and other product names
+X-12,shell-art.md,2.8,"One bar, one ☰, one status bar",Opus,X-12 · Medium · Hints written on the canvas and in the status bar
+X-13,shell-art.md,2.16,"Words, numbers and spelling",Sonnet,X-13 · Low · Spelling and case
+X-14,shell-art.md,2.6,Docks that work at every size,Opus,X-14 · High · Small windows
+MDL-01,3d-game.md,6.2,Model: panels with room,Opus,"MDL-01 [High, bug] With a cube selected the Object panel shows two rows (""Object"", ""name"") and then stops. Position, rotation and scale are below the"
+MDL-02,3d-game.md,6.3,Model: bar and tools,Opus,"MDL-02 [High, clutter] The module bar holds 17 controls in one row: Shape/Animate, Object/Edit, View, Select, Add, Object, Snap, Increment, Global, Mo"
+MDL-03,3d-game.md,6.1,Same axis and same keys in every 3D view,Opus,"MDL-03 [High, uniformity] The world turns over between screens. In Shape the floor axes are red and green and the gizmo has Z up. In Animate and in Le"
+MDL-04,3d-game.md,2.4,One menu,Opus,"MDL-04 [High, bug] The View menu is taller than the window. It covers the shell bar at the top, runs off the bottom at ""PSX look"", and has no scroll s"
+MDL-05,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-05 [High, bug] The Object menu has 22 rows, fills the full window height and covers the bar it opened from. With nothing selected nearly every row"
+MDL-06,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-06 [High, duplicate] Three different menus act on the same object: view right-click, outliner right-click, Object menu. They differ in rows, order"
+MDL-07,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-07 [High, duplicate] Four ways to add an object with three different lists: the Add menu, the outliner +, the Shift+A popup (which alone has Pyram"
+MDL-08,3d-game.md,6.5,Model: Animate like Shape,Opus,"MDL-08 [High, uniformity] Animate mode drops the dock system. The Outliner becomes a framed flat box with a tiny title and a loose ""Find…"", the tool c"
+MDL-09,3d-game.md,2.1,"One selected look, and orange only for the main action",Opus,"MDL-09 [High, clutter] Animate shows three filled orange buttons at once: Keys view, New clip and Export. Auto-key adds an orange outline."
+MDL-10,3d-game.md,6.3,Model: bar and tools,Opus,"MDL-10 [High, bug] Pressing Edit with nothing selected leaves the mode switch on Object and shows a small grey message in the middle of the view, ""Sel"
+MDL-11,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-11 [Medium, uniformity] Shift+A opens a column of ragged grey buttons with a heading, unlike every other menu. Two of the eleven shapes (Cylinder,"
+MDL-12,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-12 [Medium, uniformity] In the 20-row Add menu only ""New low-poly character"", ""3D text"" and ""Player spawn"" have an icon and bold text. A teaching"
+MDL-13,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-13 [Medium, clutter] The outliner + opens the full Add menu as a 370 px slab that hides the whole right column and half of the shelf."
+MDL-14,3d-game.md,2.15,Keep the pattern behind the work,Sonnet,"MDL-14 [Medium, clutter] The heat-line pattern shows at full strength behind the empty timeline and draws the eye more than the work does."
+MDL-15,3d-game.md,6.5,Model: Animate like Shape,Opus,"MDL-15 [Medium, uniformity] In Animate, move, rotate and scale sit in the top bar. In Shape they sit in the left column."
+MDL-16,3d-game.md,2.5,One dialog,Opus,"MDL-16 [Medium, bug] The Render image window ignores Esc and stayed open over the following actions. Size wraps into two rows (""1024 wide"", ""1024 tall"
+MDL-17,3d-game.md,2.4,One menu,Opus,"MDL-17 [Medium, bug] The Z pie opens at the pointer without staying on screen. Its boxes cover the module bar, the axis gizmo and the outliner."
+MDL-18,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MDL-18 [Medium, uniformity] Title Case in the pies and dropdowns (""Viewport Shading"", ""Edge Middle"", ""Median Point"", ""UV Editing""), while the rest use"
+MDL-19,3d-game.md,6.3,Model: bar and tools,Opus,"MDL-19 [Medium, duplicate] The move, rotate and scale keys are printed twice, as key caps in the view and as a sentence in the status bar."
+MDL-20,3d-game.md,6.2,Model: panels with room,Opus,"MDL-20 [Medium, bug] The shelf hint loses its end at the right edge (""Drag it into the view to place it"") and the last shape is cut in half with no sc"
+MDL-21,3d-game.md,1.10,"3D views: missing floor, stray lines, overlaps",Sonnet,"MDL-21 [Medium, bug] Several shape thumbnails have stray lines shooting out of their tile (cone, sphere, arch, torus)."
+MDL-22,3d-game.md,6.3,Model: bar and tools,Opus,"MDL-22 [Medium, clutter] The tool column has 25 unlabelled icons in five groups, all shown at once in Object mode. Most are mesh edit tools that do no"
+MDL-23,3d-game.md,6.2,Model: panels with room,Opus,"MDL-23 [Medium, bug] The ""Nothing selected"" and ""No mesh selected"" cards are cut through their last line because the panel is too short."
+MDL-24,3d-game.md,6.2,Model: panels with room,Opus,"MDL-24 [Medium, uniformity] With nothing selected, Material shows an empty ""Material"" heading and a ""Preview ball"" fold, while Object and Modifiers sh"
+MDL-25,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-25 [Medium, clutter] The ☰ menu repeats Undo and Redo from the shell bar and shows ""Tool column"" and ""Side panel"" as two solid orange rows. UV edi"
+MDL-26,3d-game.md,6.3,Model: bar and tools,Opus,"MDL-26 [Medium, duplicate] The unlabelled ""Modelling"" dropdown picks a workspace (Animation, UV Editing, Rigging) and so repeats Shape/Animate and Obj"
+MDL-27,3d-game.md,2.21,One Export,Opus,"MDL-27 [Medium, uniformity] Export rows look like plain text, only some have a note under them, one has a teal bar. Pose uses the same button for a li"
+MDL-28,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MDL-28 [Medium, identity] ""Godot bundle…"", ""Ready to drag into Godot"", ""Sync with Godot on save"", ""Run in Godot"" and names of other products appear in"
+MDL-29,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"MDL-29 [Low, uniformity] The two mode switches side by side use different selected colours: orange for Shape, teal for Object."
+MDL-30,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MDL-30 [Low, bug] ""1 objects"" in the status bar."
+MDL-31,3d-game.md,2.8,"One bar, one ☰, one status bar",Opus,"MDL-31 [Low, bug] The status bar swaps ""Snap off"" for ""Grid 0.5 m"" and the text after it moves."
+MDL-32,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MDL-32 [Low, uniformity] Property labels are lower case (""name"", ""pos"", ""rot"", ""scale""), and ""Env"" is an abbreviation."
+MDL-33,3d-game.md,2.3,"One property row, slider and text field",Opus,"MDL-33 [Low, uniformity] Slider bars take the module colour: blue in Model, green in Level. The toggle beside them is orange."
+MDL-34,3d-game.md,6.2,Model: panels with room,Opus,"MDL-34 [Low, uniformity] The Sky row has two swatches and prints a colour code only for the second."
+MDL-35,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MDL-35 [Low, clutter] ""Bake normal map… (needs Blender)"" is the first row of the outliner menu, above Duplicate and Rename, and it is greyed."
+MDL-36,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"MDL-36 [Low, uniformity] Two dropdown arrows: a large ▼ in Model and Level, a tiny ▾ in Pose and Rooms."
+LVL-01,3d-game.md,1.10,"3D views: missing floor, stray lines, overlaps",Sonnet,"LVL-01 [High, bug] Turning on Game look makes the floor vanish from the Top, Front and Side views. Only a gap in the axis lines shows where it is."
+LVL-02,3d-game.md,6.8,"Level: Generate, Checker and Textures",Sonnet,"LVL-02 [High, bug] In the Textures shelf the filter row (All, Used, Recent, Starred) is cut through the middle by the status bar."
+LVL-03,3d-game.md,6.8,"Level: Generate, Checker and Textures",Sonnet,"LVL-03 [High, bug] ""Generate a level"" opens as a window across the full width, drawn over the shell bar and the module bar. It ignores Esc and blocks"
+LVL-04,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"LVL-04 [High, clutter] Twenty controls in the module bar. After a check and Game look, three of them are filled orange (Check (1), Game look, Export)."
+LVL-05,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"LVL-05 [High, duplicate] The camera has four entry points: the Camera menu, the same four rows in View, the 1 view/4 views switch, and One view in the"
+LVL-06,3d-game.md,6.1,Same axis and same keys in every 3D view,Opus,"LVL-06 [High, uniformity] The keys clash. Model uses G, R, S for move, rotate, scale. Level uses W, E, R, so R rotates in one and scales in the other."
+LVL-07,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"LVL-07 [Medium, duplicate] The World menu lists the same looks as the Preset field in the Env panel."
+LVL-08,3d-game.md,6.8,"Level: Generate, Checker and Textures",Sonnet,"LVL-08 [Medium, duplicate] The Textures shelf has two search fields, ""Search"" and ""Search textures"", one above the other."
+LVL-09,3d-game.md,6.8,"Level: Generate, Checker and Textures",Sonnet,"LVL-09 [Medium, bug] The Checker panel cuts its message (""No player spawn: drag Spawn from t…"") and its count (""1 e"" at the right edge). Its title con"
+LVL-10,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"LVL-10 [Medium, clutter] The View menu holds camera rows, switches, a tick, two rows of filters, a gizmo choice and a paragraph about exporting shader"
+LVL-11,3d-game.md,2.4,One menu,Opus,"LVL-11 [Medium, bug] The View menu opens beside its button and covers the module bar."
+LVL-12,3d-game.md,2.3,"One property row, slider and text field",Opus,"LVL-12 [Medium, uniformity] Generate has labels on the left of number fields and on the right of sliders. Fields start at a different x on each row. R"
+LVL-13,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"LVL-13 [Medium, uniformity] Four looks for a choice in one module: filled orange (Dungeon, All), outlined with underline (4 views), teal outline (Obje"
+LVL-14,3d-game.md,6.4,Model and Level: one set of menus,Opus,"LVL-14 [Medium, uniformity] Level's Object menu is not Model's: no Apply, Snap, Mirror or Set origin, but Subtract and Hollow."
+LVL-15,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"LVL-15 [Low, uniformity] ""Flat color"" and ""Manga + color"" next to ""Solid Colour""."
+LVL-16,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"LVL-16 [Low, bug] ""1 rooms"" for an arena."
+LVL-17,3d-game.md,2.10,One icon per action,Opus,"LVL-17 [Low, uniformity] The World button's icon is an empty ring, the same mark as Snap's ""off"" state and the Rig tab."
+LVL-18,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"LVL-18 [Low, clutter] The tool column has 29 icons, and the extrude arrow appears in two groups."
+POS-01,3d-game.md,6.9,Pose,Sonnet,"POS-01 [High, bug] In the figure properties the right side is cut off: ""Save"" for a pose, ""Save clip"", ""(.vrm)"" and the second export button run out o"
+POS-02,3d-game.md,2.17,Nothing moves under the pointer,Opus,"POS-02 [Medium, bug] The preset buttons drift: each button in a row sits a pixel or two lower than the one before it, and widths are ragged."
+POS-03,3d-game.md,6.9,Pose,Sonnet,"POS-03 [Medium, duplicate] Export is in the bar and again at the bottom of the figure properties (Export this pose, Export animation)."
+POS-04,3d-game.md,6.9,Pose,Sonnet,"POS-04 [Medium, uniformity] The left dock is called ""Poses"" but holds figures and props. The real poses are in the right panel under Presets."
+POS-05,3d-game.md,6.9,Pose,Sonnet,"POS-05 [Medium, bug] Figure names are cut (""Wooden manne…"", ""Stylised man (ri…"") in a narrow dock with a wide empty area beside it."
+POS-06,3d-game.md,6.9,Pose,Sonnet,"POS-06 [Medium, uniformity] Pose lists props as text with a coloured square, Rooms shows the same kind of thing as picture tiles."
+POS-07,3d-game.md,6.9,Pose,Sonnet,"POS-07 [Medium, uniformity] Sun and Height have no value, Lens has a value box. ""Floor"" and ""walls"" share a row with mixed capitals. ""Scene"" is a head"
+POS-08,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"POS-08 [Medium, uniformity] Guides turns into a filled orange button when on, beside switches that use an outline, and beside the filled Export."
+POS-09,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"POS-09 [Low, bug] The chosen part of a segmented switch turns from orange to white while the pointer is on it, so it looks like another state."
+POS-10,3d-game.md,3.1,Top bar and ☰,Opus,"POS-10 [Low, duplicate] Unsaved work is marked twice in the shell bar: an orange dot on the tab and a yellow dot by the project name. The tab dot also"
+POS-11,3d-game.md,6.9,Pose,Sonnet,"POS-11 [Low, uniformity] The menu mixes ""Posing corner"" as an open scene and as a new scene type. Only some rows have icons."
+POS-12,3d-game.md,6.9,Pose,Sonnet,"POS-12 [Low, clutter] A help line and a ""Set up Blender…"" button sit in the middle of the figure list."
+RMS-01,3d-game.md,6.10,Rooms,Sonnet,"RMS-01 [High, uniformity] Floor plan and Background shot are two different programs. Floor plan uses framed boxes without headers, text buttons and no"
+RMS-02,3d-game.md,6.10,Rooms,Sonnet,"RMS-02 [Medium, uniformity] The Draw tools are wide text buttons with centred words and keys in brackets (""Select and move (V)""), and the current one"
+RMS-03,3d-game.md,6.10,Rooms,Sonnet,"RMS-03 [Medium, duplicate] Saving is a ""Save"" section in the right panel (Floor plan as SVG, Blockout as OBJ) and there is no Export at the top."
+RMS-04,3d-game.md,6.10,Rooms,Sonnet,"RMS-04 [Medium, duplicate] Snap is a row of three sizes in one mode and a ""Snap to 5 cm"" switch in the properties of the other."
+RMS-05,3d-game.md,6.10,Rooms,Sonnet,"RMS-05 [Medium, bug] Plan labels are black on dark brown (""Bookcase"" can't be read and overflows its box). ""Painting"" is printed over the bed."
+RMS-06,3d-game.md,6.10,Rooms,Sonnet,"RMS-06 [Medium, bug] New furniture is dropped on top of what is already there (bed on bed, sofa through bed)."
+RMS-07,3d-game.md,1.10,"3D views: missing floor, stray lines, overlaps",Sonnet,"RMS-07 [Low, bug] The selection outline in 3D shows a patch of orange speckle where two pieces touch."
+RMS-08,3d-game.md,6.10,Rooms,Sonnet,"RMS-08 [Low, bug] ""‹ Room settings"" has a gear icon in one state and none in the other, so the text jumps."
+RMS-09,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"RMS-09 [Low, uniformity] ""Nothing picked"" here, ""Nothing selected"" elsewhere."
+AUR-01,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-01 [High, uniformity] The Record tab uses a wider font than every other screen, Audio's own tabs included."
+AUR-02,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-02 [High, uniformity] Side panels in all Audio tabs are framed boxes with no header, fold, menu or drag, unlike the docks in Paint, Model and Leve"
+AUR-03,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-03 [High, bug] A missing microphone shows a red line with no action, while the big red record button still looks ready."
+AUR-04,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-04 [Medium, clutter] Two rows of tabs sit on top of each other: Record/Edit/Sounds/Compose/Arrange/Sound FX in the shell bar, then Record/Clips/So"
+AUR-05,3d-game.md,2.14,Empty screens and errors in plain words,Sonnet,"AUR-05 [Medium, bug] The microphone list shows a raw driver text: ""Discard all samples (playback) or generate zero samples (capture)""."
+AUR-06,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-06 [Medium, bug] With the script field empty, ""Use this script"" floats far below it as a second filled orange button."
+AUR-07,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-07 [Medium, bug] The effect list is cut in the middle of a slider while the panel below it is empty."
+AUR-08,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-08 [Medium, clutter] The Effects panel is open by default with 4 effects and 9 sliders although there are 0 clips."
+AUR-09,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-09 [Medium, bug] Export opens an empty job (""Export 0 WAV files…"", ""No song selected"")."
+AUR-10,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUR-10 [Medium, uniformity] Four export looks in one module family: a dialog without a title bar, one with a Close button at the foot, one with a titl"
+AUR-11,3d-game.md,2.14,Empty screens and errors in plain words,Sonnet,"AUR-11 [Medium, uniformity] Four empty states: loose grey text, a small card with +, a sentence in a bar, and a centred + with two buttons."
+AUR-12,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"AUR-12 [Low, identity] ""export with them to Godot"", ""Godot reads them"", ""Loop points carry into Godot""."
+AUC-01,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-01 [High, bug] ""Load the demo songs"" and ""New song"" are the only way in, but they are missing on the Instruments tab, and Play on it only answers"
+AUC-02,3d-game.md,2.15,Keep the pattern behind the work,Sonnet,"AUC-02 [High, clutter] The empty work area is covered by large bright heat lines that run behind the text and buttons."
+AUC-03,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-03 [High, duplicate] Compose and Arrange are nearly the same screen: same song menu, instruments, mixer, transport and export. Only ""Copy to Compo"
+AUC-04,3d-game.md,2.5,One dialog,Opus,"AUC-04 [Medium, bug] The dimmed background shows thin horizontal lines across the screen behind the Export dialog."
+AUC-05,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-05 [Medium, bug] The Mixer tab loses the left panel that the other tabs have, so the start card jumps sideways when you switch."
+AUC-06,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-06 [Medium, uniformity] Slider labels are lower case and tiny (""vib rate"", ""pitch drop""), units are missing, and labels are centred over a ragged"
+AUC-07,3d-game.md,2.1,"One selected look, and orange only for the main action",Opus,"AUC-07 [Medium, uniformity] The chosen instrument is a solid orange row, and so are New song and Export."
+AUC-08,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-08 [Medium, duplicate] SoundFont and sample import are in the ☰ menu and in + Add. In + Add they wear the export arrow (pointing out) and plain ci"
+AUC-09,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-09 [Low, clutter] Undo and Redo are repeated in the menu."
+AUC-10,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-10 [Low, bug] A grey dot sits beside the menu button with no label."
+AUC-11,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUC-11 [Low, bug] ""Sound files"" is an empty heading with nothing under it."
+AUF-01,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-01 [High, clutter] About 25 sliders show at once, each with a dark empty square in front of it that has no label (a lock?)."
+AUF-02,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-02 [High, bug] The section lines do not follow the columns. The Filters and Output lines run straight through sliders of the next column (Vibrato"
+AUF-03,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-03 [Medium, clutter] Two filled orange buttons (Play and Export) frame the bar, with a solid orange wave chip and a solid orange row in the list."
+AUF-04,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"AUF-04 [Medium, bug] Values print as ""-0.00""."
+AUF-05,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-05 [Medium, uniformity] Left panel: presets are left-aligned buttons, saved sounds are centred text. Slider labels are centred too."
+AUF-06,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-06 [Medium, duplicate] ""Random"" and ""Mutate"" are actions but sit in the ""Make a"" list as if they were kinds of sound."
+AUF-07,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-07 [Medium, bug] A red-free × deletes a saved sound straight from the list, or answers with a warning that you must first delete an instrument som"
+AUF-08,3d-game.md,2.14,Empty screens and errors in plain words,Sonnet,"AUF-08 [Medium, bug] Toasts pile up, and one confirms something nobody asked for (""An instrument uses Coin, so it is kept. This is a copy"")."
+AUF-09,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-09 [Low, uniformity] ""Every sound into a folder…"" has a chevron as its icon, beside export arrows. ""Use as instrument"" has a tick."
+AUF-10,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"AUF-10 [Low, uniformity] The bar's first tick box, its label and ""Volume"" run together without a gap."
+AST-01,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-01 [High, clutter] ""Export for Godot: whole project"" shows 10 long switches, 8 of them starting with ""Animated textures:"", plus frames, px, loop,"
+AST-02,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-02 [High, identity] The dialog names Godot in its title and in three rows, and shows engine file types and ""res:// root""."
+AST-03,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-03 [Medium, uniformity] One line in a column of switches is a tick box ("".gdshader""). Of the four presets, two have an icon."
+AST-04,3d-game.md,2.5,One dialog,Opus,"AST-04 [Medium, bug] Esc doesn't close this dialog: later shots show it still open and being clicked through."
+AST-05,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-05 [Medium, uniformity] The filter column mixes a dot with a filled orange chip, tick boxes, a second filled chip (All folders) and a text field."
+AST-06,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-06 [Low, duplicate] ""Export the whole project…"" in the menu is the same as the Export all button."
+AST-07,3d-game.md,8.13,Assets and Playtest,Sonnet,"AST-07 [Low, bug] ""Everything (0)"" and ""Everything 0 shown"" repeat, and ""Starter items (9)"" is off, so the screen starts empty although there are item"
+TXB-01,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-01 [High, bug] The layer buttons run out of the panel: ""Delete"" is cut to ""Dele"" at 1600 px."
+TXB-02,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-02 [High, duplicate] Two buttons with almost the same name sit in one bar: ""Normal map"" (shows it) and ""Normal map…"" (saves it)."
+TXB-03,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-03 [High, uniformity] The layer list is not Paint's: centred names on a solid orange row, tick boxes for visibility, and text buttons Up and Down."
+TXB-04,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-04 [Medium, uniformity] Slider labels sit on the right in Build, above in Generate, on the left in Audio, and centred in Sound FX."
+TXB-05,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-05 [Medium, clutter] Sizes 128 to 1024 and tiling 1× to 4×4 take seven buttons in the bar. Blend modes take seven more in two rows."
+TXB-06,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-06 [Medium, bug] ""Layers (top drawn last)"" explains the list, and Up is active on the lowest layer while the order is unclear."
+TXB-07,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-07 [Medium, bug] The ""Start again from"" presets sit under the layer buttons as plain buttons and replace all layers in one click."
+TXB-08,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-08 [Low, bug] The Add layer menu gives ""Checker"" a green tick, so it looks chosen, and only Grid also has an icon."
+TXB-09,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-09 [Low, bug] Editing ""Variation 1"" shrinks the box to one digit and moves Shuffle under the pointer."
+TXB-10,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXB-10 [Low, identity] ""Send to Assets"" uses the export arrow, like Export beside it."
+TXG-01,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXG-01 [Medium, uniformity] The 3D cube preview is a small box with a bright orange frame, floating at mid height beside the picture. It looks selecte"
+TXG-02,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXG-02 [Medium, bug] Turning on the 3D cube shrinks and moves the main picture."
+TXG-03,3d-game.md,2.17,Nothing moves under the pointer,Opus,"TXG-03 [Medium, bug] Opening Post effects adds a scroll bar, which narrows every slider."
+TXG-04,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"TXG-04 [Low, bug] Bias prints ""-0.000"". The name shows as ""clouds_fbm"" in the bar and ""Clouds / fbm"" in the panel."
+TXG-05,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"TXG-05 [Low, uniformity] ""Color bands"", ""Colors"", ""Recolor"" beside ""Colour"" and ""Flat colour"" in the same module. ""Randomize"" here, ""Shuffle"" in Build"
+TXG-06,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"TXG-06 [Low, uniformity] ""New seed"" has a + icon, as if it added something."
+TXP-01,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-01 [High, uniformity] It is a small paint program with its own tools as words (Pencil, Airbrush, Smudge, Fill…). Each group wraps one word onto a"
+TXP-02,3d-game.md,2.12,One colour picker,Sonnet,"TXP-02 [High, uniformity] The colour picker is the stock one, with ""U8"", a clipboard glyph and R G B numbers."
+TXP-03,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-03 [Medium, bug] The palette popup is twice as wide as its content, so its right half is empty. Names are centred."
+TXP-04,3d-game.md,2.17,Nothing moves under the pointer,Opus,"TXP-04 [Medium, bug] The tool buttons in a row step down by a pixel each, as in Pose."
+TXP-05,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-05 [Medium, uniformity] On/off settings appear three ways on one screen: a switch (round), a tick (nearest, spin) and a filled orange button (Expo"
+TXP-06,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-06 [Medium, uniformity] Values start at a different x on every row (size, symmetry, layout, neighbours), all in lower case."
+TXP-07,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-07 [Low, bug] The stamp grid and the pattern note are cut at the bottom of the panel with no scroll bar."
+TXP-08,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-08 [Low, bug] ""Fill with secondary"" is red although it can be undone, while ""Clear to transparent"" is not."
+TXP-09,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXP-09 [Low, bug] The cube keeps spinning while you work and pulls the eye away."
+TXN-01,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXN-01 [High, bug] With no texture, the preview still offers Pause and Restart and its clock keeps counting (""2.8 s"")."
+TXN-02,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXN-02 [Medium, clutter] Bright heat lines fill the whole graph area. The three start buttons have three styles."
+TXN-03,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXN-03 [Medium, bug] After pressing a start button you land in Generate, and nothing tells you how to come back with the new texture."
+TXS-01,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-01 [High, uniformity] Screen effects shares no layout with the rest of Texture: buttons of three sizes, a selected stack as wide as its name, cent"
+TXS-02,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-02 [High, identity] The screen is written for the engine underneath: ""Godot 4 screen shader"", ""Export stack (.gdshader + .tres + .tscn)…"" and code"
+TXS-03,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-03 [High, bug] Screen effects has no main action at the right of its bar. Its export sits as a grey button above the code."
+TXS-04,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-04 [Medium, clutter] One effect opens 16 controls and five lines of teaching text. Labels start at a different x on every row because the number b"
+TXS-05,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-05 [Medium, bug] ""Preview on"" opens a list with only one choice, ""demo scene""."
+TXS-06,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-06 [Medium, bug] Long names are cut (""Sun beams through windo…""), ""TEMPLATES - click to add to the stack"" wraps, and effects have no pictures."
+TXS-07,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-07 [Medium, bug] The preview keeps empty bands above and below, while the code panel under it shows five lines and needs both scroll bars."
+TXS-08,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXS-08 [Low, uniformity] ""name"", ""animate"", ""light x"", ""blend: Normal"" and ""mask: all"" are lower case. ""Color"" and ""Light color"" use US spelling. ""t ="
+PAR-3D-01,3d-game.md,8.5,Particles,Sonnet,"PAR-01 [High, uniformity] Both side panels are fixed framed boxes, while Paint's fold, move and float."
+PAR-3D-02,3d-game.md,8.5,Particles,Sonnet,"PAR-02 [High, clutter] About 25 settings sit in one long scrolling panel, and ""Over its life"" starts below the fold."
+PAR-3D-03,3d-game.md,8.5,Particles,Sonnet,"PAR-03 [Medium, bug] Burst effects look empty: Sparks shows ""0 particles"" on a black canvas for part of each loop, and Smoke is nearly invisible on da"
+PAR-3D-04,3d-game.md,8.5,Particles,Sonnet,"PAR-04 [Medium, duplicate] ""Add an emitter"" is in the ☰ menu and on the panel's +. ""Use my own picture"" is in the menu and under Look as ""Picture…""."
+PAR-3D-05,3d-game.md,8.5,Particles,Sonnet,"PAR-05 [Medium, bug] Second values in a pair (0.800, 320, 0°/s) sit two pixels lower than the first, and ""to"" sits higher."
+PAR-3D-06,3d-game.md,8.5,Particles,Sonnet,"PAR-06 [Medium, uniformity] The background switch is outlined green for Checker and orange for Dark."
+PAR-3D-07,3d-game.md,8.5,Particles,Sonnet,"PAR-07 [Medium, uniformity] ""Glow"" is a look and also a switch below it (""Glow (additive blending)"")."
+PAR-3D-08,3d-game.md,8.5,Particles,Sonnet,"PAR-08 [Low, clutter] ""1 emitter"" in the bar repeats the list. ""Bring back my last effect"" and ""Make one from scratch"" sit above the presets."
+PAR-3D-09,3d-game.md,8.5,Particles,Sonnet,"PAR-09 [Low, identity] Export offers ""Godot scene (CPUParticles2D)…""."
+PAR-3D-10,3d-game.md,8.5,Particles,Sonnet,"PAR-10 [Low, bug] The Snow preset is a black tile with one dot."
+PAR-3D-11,3d-game.md,8.5,Particles,Sonnet,"PAR-11 [Low, uniformity] Pause is the word ""Pause"" here, an orange icon button in Cut, and other shapes in Audio."
+CUT-3D-01,3d-game.md,8.11,Cut,Opus,"CUT-01 [High, bug] Effect, transition and motion tiles first show ""…"" in a bright yellow or blue frame. The frames stay after loading and look like a"
+CUT-3D-02,3d-game.md,8.11,Cut,Opus,"CUT-02 [High, clutter] Every viewer tool except Select is greyed out for a title, yet all six stay in a row across the top."
+CUT-3D-03,3d-game.md,8.11,Cut,Opus,"CUT-03 [Medium, duplicate] ""Add media…"" is in the bar and in the Media panel. ""Close gaps"" is in the timeline and in the ☰ menu."
+CUT-3D-04,3d-game.md,8.11,Cut,Opus,"CUT-04 [Medium, bug] ""Add media, then put clips on the timeline"" stays in the viewer over the title you made."
+CUT-3D-05,3d-game.md,8.11,Cut,Opus,"CUT-05 [Medium, bug] Snap turned off looks like any plain button, and turned on it is a filled orange block like Export."
+CUT-3D-06,3d-game.md,8.11,Cut,Opus,"CUT-06 [Medium, bug] Clicking Export with only a title says ""Put at least one clip on the video track first"", after the dialog opens."
+CUT-3D-07,3d-game.md,2.9,One tab and one document tab,Sonnet,"CUT-07 [Medium, uniformity] The four panel tabs stand in two rows of two with uneven spacing. No other module does this."
+CUT-3D-08,3d-game.md,8.11,Cut,Opus,"CUT-08 [Medium, bug] ""Fit"" stretches a three second title over half the timeline and leaves the rest empty."
+CUT-3D-09,3d-game.md,2.23,One timeline,Opus,"CUT-09 [Low, uniformity] Time is amber in the viewer, orange in the timeline and grey on the ruler. The play icon is a small triangle inside a white s"
+CUT-3D-10,3d-game.md,8.11,Cut,Opus,"CUT-10 [Low, clutter] ""K keyframes position, size and rotation."" explains a shortcut in the panel."
+CUT-3D-11,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"CUT-11 [Low, bug] ""Height on screen 0.82"" and ""Text size 72.0"" have no units, and the title text field looks like plain text."
+TIL-01,3d-game.md,8.6,Tiles,Sonnet,"TIL-01 [High, clutter] With no tileset, all tools, the palette, Grid and the view switches are live but do nothing. Strong heat lines fill the canvas"
+TIL-02,3d-game.md,8.6,Tiles,Sonnet,"TIL-02 [High, duplicate] ""New tileset"" and ""Import a PNG sheet"" are offered in three places at once: the canvas, the panel's + and the ☰ menu. The pan"
+TIL-03,3d-game.md,8.6,Tiles,Sonnet,"TIL-03 [Medium, duplicate] ""Save this tileset as PNG…"" is in the menu and ""This tileset as PNG…"" is in Export."
+TIL-04,3d-game.md,8.6,Tiles,Sonnet,"TIL-04 [Medium, uniformity] The current tool has a different outline colour per tool: orange for Pencil, yellow for Fill, blue for Picker. ""Draw tiles"
+TIL-05,3d-game.md,8.6,Tiles,Sonnet,"TIL-05 [Medium, uniformity] Six drawing tools are words in the top bar, while Paint uses an icon rail on the left."
+TIL-06,3d-game.md,8.6,Tiles,Sonnet,"TIL-06 [Medium, bug] With no map or tileset, PNG, JSON and CSV can still be chosen in Export."
+TIL-07,3d-game.md,8.6,Tiles,Sonnet,"TIL-07 [Medium, uniformity] ""Tile / On the map"" and ""Same tile / Neighbours"" sit at the bottom right with no label."
+TIL-08,3d-game.md,8.6,Tiles,Sonnet,"TIL-08 [Low, bug] The panel says ""(+ › New tileset)"", written like a menu path."
+RIG-01,3d-game.md,1.9,"Rig: red frames, cut names, export size",Sonnet,"RIG-01 [High, bug] The Export window has no bottom margin: it touches the lower edge of the window, and with MOV its frame runs off it."
+RIG-02,3d-game.md,1.9,"Rig: red frames, cut names, export size",Sonnet,"RIG-02 [High, bug] Export size offers ""100%"" twice (a grey one first, a filled one last)."
+RIG-03,3d-game.md,1.9,"Rig: red frames, cut names, export size",Sonnet,"RIG-03 [High, clutter] Animate mode draws red frames around the bar, both side panels, the timeline and the canvas, plus a filled red ""ANIMATE"" tag. I"
+RIG-04,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-04 [High, clutter] The Inspector shows a permanent list of about ten shortcuts in orange key caps when nothing is selected."
+RIG-05,3d-game.md,6.11,Rig: bar and tools,Opus,"RIG-05 [High, bug] Picking a tool adds an options bar that pushes both panels and the canvas down. Select has no bar, so the picture jumps."
+RIG-06,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-06 [Medium, clutter] One tool is explained three times at once: in its options bar, in orange text on the canvas, and in the status line."
+RIG-07,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-07 [Medium, bug] The canvas text says the soft radius is ""in the inspector"", but it is in the bar above."
+RIG-08,3d-game.md,6.11,Rig: bar and tools,Opus,"RIG-08 [Medium, clutter] The bar mixes 17 controls: tools, mode, view, edit and file. Several orange outlines are lit at once (Simple, tool, mode, hel"
+RIG-09,3d-game.md,6.11,Rig: bar and tools,Opus,"RIG-09 [Medium, duplicate] Duplicate and Delete sit in the bar and in the Layers panel. Swap set is in both too. Play is in the bar and in the timelin"
+RIG-10,3d-game.md,1.9,"Rig: red frames, cut names, export size",Sonnet,"RIG-10 [Medium, bug] A selected layer's name is cut to ""Swit…"" inside an orange block, with free space to the right. An opacity field squeezes in befo"
+RIG-11,3d-game.md,2.22,"One list with pictures, eyes and folders",Sonnet,"RIG-11 [Medium, identity] The layer list wastes its left half: names start 70 px in, behind empty columns."
+RIG-12,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"RIG-12 [Medium, bug] The badge line reads ""1 layers · 1 clips""."
+RIG-13,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-13 [Medium, uniformity] The Preview window has a large fold triangle, a header narrower than its body and a corner grip. The Export window has non"
+RIG-14,3d-game.md,2.21,One Export,Opus,"RIG-14 [Medium, uniformity] Export here is a window with a list at the left. Particles, Tiles and Scenes use a menu, Cut a dialog."
+RIG-15,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"RIG-15 [Medium, uniformity] Lit states come in three styles in one view: orange outline (tools), filled block (falloff ""smooth"") and underline (tabs)."
+RIG-16,3d-game.md,2.23,One timeline,Opus,"RIG-16 [Medium, bug] ""All keys"" and ""SOUNDS"" rows, clip length, fps, Loop, Key all, Reset, All targets and Keys share one row with no grouping."
+RIG-17,3d-game.md,2.21,One Export,Opus,"RIG-17 [Low, bug] ""Cut at 50.20% opacity"" has false precision, and EDGES, COLOURS and VIDEO are in capitals. With MOV, ""VIDEO"" is a heading with nothi"
+RIG-18,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-18 [Low, bug] ""No animation yet … or press +."" wraps the plus sign alone onto a new line, and no + is visible there."
+RIG-19,3d-game.md,2.5,One dialog,Opus,"RIG-19 [Low, bug] The Save changes window opens over the floating preview and shows heat lines through its text."
+RIG-20,3d-game.md,2.21,One Export,Opus,"RIG-20 [Low, identity] Export lists ""Godot model (.glb)"" and ""glTF model (.glb)"", which look like the same thing, and ""Sprite sheet + .tres""."
+RIG-21,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RIG-21 [Low, clutter] The status line holds five instructions in a row, and after opening a file ""…orted in 7 ms, uploaded in 2 ms""."
+SCN-01,3d-game.md,8.12,Scenes,Sonnet,"SCN-01 [High, clutter] With no scene, strong heat lines fill the work area, an empty box sits under it, and Play and Step can be pressed but do nothin"
+SCN-02,3d-game.md,8.12,Scenes,Sonnet,"SCN-02 [High, bug] ""Delete scene"" is cut at the panel edge at 1600 px."
+SCN-03,3d-game.md,8.12,Scenes,Sonnet,"SCN-03 [Medium, bug] ""Step"" in the bar has a restart arrow, and its meaning differs from ""+ Step"" in the strip."
+SCN-04,3d-game.md,2.1,"One selected look, and orange only for the main action",Opus,"SCN-04 [Medium, uniformity] The selected row is a solid orange block as wide as its name, while Playtest uses the right selected row (grey with a ligh"
+SCN-05,3d-game.md,2.2,"One set of buttons, switches and choices",Opus,"SCN-05 [Medium, uniformity] Edit is outlined orange and Play green, and the same for Design and Preview."
+SCN-06,3d-game.md,8.12,Scenes,Sonnet,"SCN-06 [Medium, duplicate] ""+ Scene"" in the panel and ""Add a scene"" on the canvas. The empty text sends you to Rig with ""Export > Kiln asset"", which i"
+SCN-07,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"SCN-07 [Low, bug] ""1 steps"", ""1 —"", ""no dialogue"", ""loop"" and a step card that is mostly empty."
+SCN-08,3d-game.md,8.12,Scenes,Sonnet,"SCN-08 [Low, bug] ""Buttons"" is a label for three text fields that look like plain text, and it is centred beside the second one."
+SCN-09,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"SCN-09 [Low, uniformity] Position is ""x 0.500 / y 0.550"", size ""1.00x""."
+SCN-10,3d-game.md,8.12,Scenes,Sonnet,"SCN-10 [Low, clutter] The module menu holds one entry, ""File"", with a submenu."
+PLT-01,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-01 [Medium, duplicate] A report can be started from ""New report"" and from ""Report a bug…"", and the empty state tells you to use the second one, no"
+PLT-02,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-02 [Medium, clutter] ""Add picture…"" and ""Paste picture"" repeat for three fields, making six buttons."
+PLT-03,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-03 [Medium, duplicate] ""Open / Closed / All"" and the ""Any status"" list filter the same thing."
+PLT-04,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-04 [Medium, clutter] ""No reports yet"" is shown twice, with bright heat lines behind it."
+PLT-05,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-05 [Low, uniformity] Main action is ""New report"" with a plain teal Export beside it. In other modules Export is the filled button. The ☰ holds one"
+PLT-06,3d-game.md,2.3,"One property row, slider and text field",Opus,"PLT-06 [Low, bug] ""Tester"", ""Build"" and ""Tags"" are fields with no visible edge, so they look like fixed text."
+PLT-07,3d-game.md,8.13,Assets and Playtest,Sonnet,"PLT-07 [Low, identity] ""Send open reports to Board"" has a blue folder icon."
+JAM-01,3d-game.md,2.14,Empty screens and errors in plain words,Sonnet,"JAM-01 [High, bug] A failed connection shows a raw message (""CONNECT proxy failed: proxy server responded 403/403"") and separately ""No jams loaded, Pr"
+JAM-02,3d-game.md,8.14,Jams,Sonnet,"JAM-02 [Medium, bug] A teaching line in the bar doubles its height and pushes the page down."
+JAM-03,3d-game.md,8.14,Jams,Sonnet,"JAM-03 [Medium, clutter] Ten filters show before any jam has loaded, with unclear ones (""min 0 d"", ""max 0 d"", ""Any"", ""Check shown (0)"")."
+JAM-04,3d-game.md,8.14,Jams,Sonnet,"JAM-04 [Medium, uniformity] ""My jams / Browse jams"" is outlined blue, and ""List / Calendar"" orange."
+JAM-05,3d-game.md,8.14,Jams,Sonnet,"JAM-05 [Low, uniformity] Ranked, No AI and Hide mine are plain words with no sign that they are switches."
+GUI-01,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-01 [High, identity] The inspector names the engine's class under each item (""Godot VBoxContainer"", ""Godot TextureRect"")."
+GUI-02,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-02 [High, bug] On the Phone preview the item runs off the screen edge and nothing warns you."
+GUI-03,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-03 [Medium, bug] Export and the Add buttons can be pressed with no screen, and then a message says ""Add a screen first""."
+GUI-04,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-04 [Medium, uniformity] Snap is a switch and Sizes a filled orange button, side by side. ""Which ▾"" appears only after Sizes is on and says nothing"
+GUI-05,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-05 [Medium, clutter] Eleven add buttons in ragged rows, two with an icon and nine without."
+GUI-06,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-06 [Medium, bug] In Preview mode you can still add and edit items as in Design."
+GUI-07,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-07 [Low, uniformity] Layer rows read ""Image · Image"" and ""Column · Column"", and visibility is a dot instead of an eye."
+GUI-08,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-08 [Low, uniformity] ""+ Screen"" has a green icon and ""+ From template"" a typed plus. The module tab says only ""UI""."
+GUI-09,3d-game.md,8.4,Delete UI design,Sonnet,"GUI-09 [Low, bug] ""Stick to"" has nine dots and seven unlabelled boxes."
+COD-3D-01,3d-game.md,8.2,Code,Opus,"COD-01 [High, bug] The start screen's title is centred but its two buttons are off to the left."
+COD-3D-02,3d-game.md,8.2,Code,Opus,"COD-02 [Medium, duplicate] ""Open folder"" and ""New project"" are both in the bar and on the page."
+COD-3D-03,3d-game.md,8.2,Code,Opus,"COD-03 [Medium, clutter] The bar begins with the word ""Code"", already on the tab, and bright heat lines fill the whole window."
+MLM-01,3d-game.md,2.20,Search that finds everything,Sonnet,"MLM-01 [High, bug] The status line says ""F3 searches every tool"", but F3 opened a search that finds nothing for ""normal map"", ""Geometry nodes"", ""Mater"
+MLM-02,3d-game.md,6.3,Model: bar and tools,Opus,"MLM-02 [High, bug] Edit mode wraps the bar onto a second row at 1600 px, and then adds an options bar. The view moves down by about 50 px each time yo"
+MLM-03,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MLM-03 [High, clutter] Edit mode has five menus with over 60 entries. Extrude, Rip, Dissolve, Delete, Subdivide, Bridge, Merge, Triangulate and the no"
+MLM-04,3d-game.md,6.6,"Model: UV editor, nodes and history as panels",Opus,"MLM-04 [High, clutter] The UV editor shows about 40 controls in nine ragged rows, and the layout itself gets less than a third of the window."
+MLM-05,3d-game.md,6.6,"Model: UV editor, nodes and history as panels",Opus,"MLM-05 [High, bug] The UV drawing runs past the bottom of its window, so part of the shape can't be seen."
+MLM-06,3d-game.md,6.6,"Model: UV editor, nodes and history as panels",Opus,"MLM-06 [High, bug] The node windows open over the module bar and the tool rail, and hide the Kiln tab. They can be folded but not docked."
+MLM-07,3d-game.md,6.5,Model: Animate like Shape,Opus,"MLM-07 [High, uniformity] Shape and Animate are two different screens in one module: different outliner, selected row, field rows, header style and gi"
+MLM-08,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MLM-08 [Medium, uniformity] Menu text uses Title Case in some menus (""Tris to Quads"") and sentence case in others (""Tris to quads""). Keys are written"
+MLM-09,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MLM-09 [Medium, uniformity] The View menu mixes three looks: a filled orange row for the current view, switches, and a tick for Grid only."
+MLM-10,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MLM-10 [Medium, uniformity] Icons appear on random items (Skin, Build, Mirror) and mean something else: a T for ""Bumps from the texture"", a pencil for"
+MLM-11,3d-game.md,6.2,Model: panels with room,Opus,"MLM-11 [Medium, clutter] The Material tab holds about 40 controls in one narrow scroll, in a space about 200 px high because Env and Game use sit open"
+MLM-12,3d-game.md,6.2,Model: panels with room,Opus,"MLM-12 [Medium, bug] The Object panel is squeezed to one visible row (""name"" with its field hidden) by Env and Game use."
+MLM-13,3d-game.md,2.18,Tooltips out of the way,Sonnet,"MLM-13 [Medium, bug] The tab hint ""Drag to move Modifiers"" covers the panel's only button, and does not say what the tab is."
+MLM-14,3d-game.md,6.2,Model: panels with room,Opus,"MLM-14 [Medium, uniformity] Field rows differ within one module: ""pos / rot / scale"" in small letters, ""position / rotation / scale"" on lines of their"
+MLM-15,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MLM-15 [Medium, identity] ""All Godot settings"", ""custom properties → glTF extras"" and ""Run in Godot"" name the engine."
+MLM-16,3d-game.md,1.10,"3D views: missing floor, stray lines, overlaps",Sonnet,"MLM-16 [Medium, bug] The clip readout overlaps itself: ""0.00s"" is drawn over the grid and is hard to read. The same data is in the timeline below."
+MLM-17,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"MLM-17 [Medium, bug] Rotation prints ""-0.0°""."
+MLM-18,3d-game.md,6.5,Model: Animate like Shape,Opus,"MLM-18 [Medium, clutter] The timeline bar has Keys view (filled orange), Curves, Show, Auto IK, Insert key and Keys: three buttons with ""key"" in the n"
+MLM-19,3d-game.md,2.23,One timeline,Opus,"MLM-19 [Medium, uniformity] Three timelines, three designs. The playhead is green here, and orange in Rig and Cut. Labels are monospaced here and in R"
+MLM-20,3d-game.md,2.4,One menu,Opus,"MLM-20 [Medium, bug] The Insert key menu opens at the top left over the module bar, far from the Insert key button."
+MLM-21,3d-game.md,6.4,Model and Level: one set of menus,Opus,"MLM-21 [Medium, bug] With no favourites, Q shows a dark bar in the middle of the view. The pie menu for shading uses Title Case, and its number keys ("
+MLM-22,3d-game.md,6.8,"Level: Generate, Checker and Textures",Sonnet,"MLM-22 [Medium, bug] Checker results are cut (""PlayerSpawn is inside …"", ""Room and Stairs have faces …""), its count runs off the panel, and ""Check (9)"
+MLM-23,3d-game.md,1.10,"3D views: missing floor, stray lines, overlaps",Sonnet,"MLM-23 [Medium, bug] While playing, the whole editing bar, shelf and options stay on screen, and the crosshair is off to the left of the picture's cen"
+MLM-24,3d-game.md,2.20,Search that finds everything,Sonnet,"MLM-24 [Medium, identity] Search results are centred, with the first in a solid orange block and ""Open Kiln Rig"" style names. The type sits outside th"
+MLM-25,3d-game.md,6.6,"Model: UV editor, nodes and history as panels",Opus,"MLM-25 [Medium, bug] History is a tall window with three vague lines and empty space. The ""external edit"" text may come from the test tool."
+RGF-01,3d-game.md,6.11,Rig: bar and tools,Opus,"RGF-01 [High, clutter] With Simple off, the bar holds about 25 controls, 13 of them unlabelled icons. Five in the middle (waves, camera, frame, image,"
+RGF-02,3d-game.md,6.11,Rig: bar and tools,Opus,"RGF-02 [High, bug] The canvas hint is hidden behind the floating layer bar and the selection frame (""…then skin"", ""· 54""). The layer bar covers the to"
+RGF-03,3d-game.md,1.9,"Rig: red frames, cut names, export size",Sonnet,"RGF-03 [High, bug] The selected layer's name shrinks to ""…"" in an orange block, although the row has room to spare."
+RGF-04,3d-game.md,6.11,Rig: bar and tools,Opus,"RGF-04 [Medium, bug] When the options bar appears, the character runs off the bottom of the canvas."
+RGF-05,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RGF-05 [Medium, clutter] A selected layer shows its whole mesh in bright orange over orange art, so the picture is hard to see."
+RGF-06,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RGF-06 [Medium, duplicate] The setup state is shown four times: the lit switch, the canvas tag, ""SETUP · locked"" and a lock over the timeline."
+RGF-07,3d-game.md,2.4,One menu,Opus,"RGF-07 [Medium, uniformity] Keys in menus are in brackets after the name, and in a key cap for Delete only. In Model they stand at the right."
+RGF-08,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RGF-08 [Medium, bug] The Keys menu ends with ""…at the playhead (not the clip end)"", a switch that belongs to the lines above but reads as half a sente"
+RGF-09,3d-game.md,2.10,One icon per action,Opus,"RGF-09 [Medium, bug] The layer menu lists Lock, Unlock, Lock all other and Unlock all with the same icon. ""Bring forward"" has a download icon, ""Send b"
+RGF-10,3d-game.md,2.21,One Export,Opus,"RGF-10 [Medium, bug] Export opens on GIF although nothing is animated, says so in tiny text and offers no way on."
+RGF-11,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RGF-11 [Low, bug] The Look list has names of uneven width in two rows and no preview, and says ""Manga + color""."
+RGF-12,3d-game.md,6.12,"Rig: panels, messages and menus",Sonnet,"RGF-12 [Low, clutter] A name tag ""hero"" floats over the art when the pointer passes. The status line reports import milliseconds."
+RMX-01,3d-game.md,6.10,Rooms,Sonnet,"RMX-01 [High, bug] In the example plan, the room name is hidden under a box with its own name: ""2. Guard room"" and ""Table (cover)"" are drawn on top of"
+RMX-02,3d-game.md,6.10,Rooms,Sonnet,"RMX-02 [Medium, bug] Shared walls show their size twice, side by side (""4.00 4.00"")."
+RMX-03,3d-game.md,6.10,Rooms,Sonnet,"RMX-03 [Medium, bug] The last button is cut at the panel's bottom (""Furnish and photograph this""), and four ""Split wall"" buttons fill the space above."
+RMX-04,3d-game.md,6.10,Rooms,Sonnet,"RMX-04 [Medium, bug] In the 3D view the drawing tools stay lit and clickable, though you can only turn the view."
+RMX-05,3d-game.md,6.10,Rooms,Sonnet,"RMX-05 [Medium, uniformity] Saving sits in the right panel and only when nothing is selected. There is no Export button in the bar."
+RMX-06,3d-game.md,6.10,Rooms,Sonnet,"RMX-06 [Low, uniformity] Room colours are muted in the plan and bright in 3D."
+SML-01,3d-game.md,8.5,Particles,Sonnet,"SML-01 [High, bug] The playback bar draws the particle count and zoom on top of the Dark and Light buttons, and ""Checker"" wraps onto a second line."
+SML-02,3d-game.md,8.5,Particles,Sonnet,"SML-02 [High, bug] The left panel is cut: ""Delete"" loses its last letter, ""Make one from scratch"" loses its edge and the right column of presets is sl"
+SML-03,3d-game.md,6.7,"Level: bar, view and camera",Sonnet,"SML-03 [High, bug] Level's bar takes three rows, and one of them holds a single ""Object"" button. The tool column runs off the bottom."
+SML-04,3d-game.md,6.2,Model: panels with room,Opus,"SML-04 [High, bug] The Object tab shows nothing at all: Env opens directly under its name. The bar takes two rows and the last tool icon is cut."
+SML-05,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"SML-05 [Medium, bug] The ""Vertex colors"" button is cut at the right, and ""Spin"" is gone."
+SML-06,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"SML-06 [Medium, bug] Rows break: the dropdown drops under its label, and the second grid value (120.0) falls onto a line of its own."
+SML-07,3d-game.md,8.7,Texture: Build and Generate,Sonnet,"SML-07 [Medium, bug] Names are cut by the scroll bar (""Cells / vorono"", ""Terrain contou""), and the Seed box is cut at the edge."
+SML-08,3d-game.md,6.11,Rig: bar and tools,Opus,"SML-08 [Medium, bug] The bar becomes 23 icons without a single word, even for Setup and Animate. The setup tag covers the character's feet and the tim"
+SML-09,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"SML-09 [Medium, bug] The record clock drops to a second row, and effect names are cut (""High-pass (r…"", ""Noise reduct…"")."
+SML-10,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"SML-10 [Medium, bug] Pencil options start at the very bottom of the panel, so size, round and smoothing can't be seen."
+SML-11,3d-game.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,"SML-11 [Low, bug] ""speed"" is separated from its number, and instrument names wrap in the middle (""Lead (pulse / 50%)"")."
+AUE-01,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUE-01 [High, uniformity] Edit is laid out like an older program: a classic menu bar (Sound, Edit, Select, View, Transport, Effect) and a second bar o"
+AUE-02,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUE-02 [Medium, uniformity] It has no Export button, while every other Audio tab has one, and its start card is a boxed list while the others are cent"
+AUE-03,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUE-03 [Medium, clutter] With no sound open, Pause, Play, Stop, Start, End, Loop, Zoom and Fit all look usable."
+AUE-04,3d-game.md,8.9,"Audio: Record, Edit and Sounds",Opus,"AUE-04 [Low, duplicate] Record is in the bar, on the start card and on the Record tab."
+TXM-01,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXM-01 [Medium, uniformity] Section names (Base, Vertex, Texture, Color) are orange text, which elsewhere means ""current"". Labels are centred, and eac"
+TXM-02,3d-game.md,8.8,"Texture: Patterns, Nodes and Shaders",Opus,"TXM-02 [Medium, clutter] Fog, Vertex colors and Spin sit beside the shape switch, two of them as filled orange buttons next to Export."
+TXM-03,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"TXM-03 [Low, uniformity] ""Vertex colors"", ""Vertex color"" and ""Color Depth + Dither"" use US spelling and Title Case, while ""opaque"" and ""back"" are lowe"
+PNT-01,3d-game.md,2.14,Empty screens and errors in plain words,Sonnet,"PNT-01 [Low, bug] Even the reference has rough edges: a red ""Could not open"" stays in the Brushes dock and is half hidden behind a tooltip."
+PNT-02,3d-game.md,2.16,"Words, numbers and spelling",Sonnet,"PNT-02 [Low, uniformity] One key shows as ""Ctrl+Quote"" in plain text among key caps, and ""Watercolor"" uses US spelling."
+PNT-03,3d-game.md,2.21,One Export,Opus,"PNT-03 [Low, uniformity] Paint puts Export in Kiln's own top bar, and all the modules here put it in the module bar."
+ADD-01,3d-game.md,2.20,Search that finds everything,Sonnet,"ADD-01 [Medium, bug] Q says ""No favourites yet: press F3 and click the star beside a tool"", but the search that F3 opens has no stars."
+ADD-02,3d-game.md,2.20,Search that finds everything,Sonnet,"ADD-02 [Medium, bug] The search box covers the second row of the Edit bar and slices its buttons in half. ""Nothing matches"" leaves a tall empty box."
+ADD-03,3d-game.md,8.14,Jams,Sonnet,"ADD-03 [Medium, uniformity] My jams has yet another empty state: a title near the top with a tinted bar across the whole window."
+ADD-04,3d-game.md,2.8,"One bar, one ☰, one status bar",Opus,"ADD-04 [Medium, duplicate] Most modules show two ☰ buttons at once: one beside Kiln's name and one in the module bar."
+ALL-01,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"Solid orange means the main action, the selected row, an active toggle, the current item of a list and the active tool, often five times on one screen. (1, 8)"
+ALL-02,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"""Selected"" for tabs and segments is orange, pink, amber, teal, blue, green, cream or white, as an outline, an underline, a pill or a fill. The colour depends on the icon or label. (1, 1"
+ALL-03,writing-team.md,2.6,Docks that work at every size,Opus,"Panels can't be dragged, floated or folded in almost every module here. Some have dock-style tabs that don't act like docks. (3)"
+ALL-04,writing-team.md,2.7,Popups that can float,Opus,"Work happens in fixed popups and stock windows. They open in different corners, some cover the shell's own bar, they close after one action, and most ignore Esc. (3, 12)"
+ALL-05,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,"Every burger holds only File, while a second ☰ in the module bar holds the module's real menu and repeats what the bar and right click already offer. (4, 13)"
+ALL-06,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,"Every module bar is a rounded frame with a line in the module's colour, set 4 px in from the window edge. Paint's bar is flush, with neither. (2)"
+ALL-07,writing-team.md,2.15,Keep the pattern behind the work,Sonnet,"The background pattern runs behind text, buttons and dialogs, at full strength on empty pages."
+ALL-08,writing-team.md,2.6,Docks that work at every size,Opus,"Nothing folds at 1024 px. Panels keep their width, bars clip or overlap, and the work area is what shrinks. (2, 6)"
+ALL-09,writing-team.md,2.5,One dialog,Opus,"Dialogs differ in title strip, margins, button order, button side and wording (OK, Apply, Create, Close). (12)"
+ALL-10,writing-team.md,2.4,One menu,Opus,"Menus show keys as plain text, as key caps or not at all. Icons are on all, some or none of the rows, and rows with an icon turn bold and shift right. Submenus have two kinds of arrow."
+ALL-11,writing-team.md,2.4,One menu,Opus,"Buttons and menu rows pick their icon from words in their label: ""Options"" gets a gear, ""Text"" a T, a card called ""Gallery unlock screen"" a padlock. Rows get icons at random, and user t"
+ALL-12,writing-team.md,2.10,One icon per action,Opus,"One icon has many meanings: the stack is layers, details, card and projects. The tick is save, OK, commit and selected. The grid is sort, align, tidy and insert. Import and export arrow"
+ALL-13,writing-team.md,2.10,One icon per action,Opus,"Many icons are characters from a font (arrows in boxes, a thumbs up, ""•≡"", ""+"", ""▾"") mixed with drawn ones, so sizes, weights and baselines differ. (9)"
+ALL-14,writing-team.md,2.12,One colour picker,Sonnet,"Colour is picked in six ways: dots, squares, loose swatches, a palette, a stock picker with RGB numbers and a bare box. None is Paint's wheel. (5)"
+ALL-15,writing-team.md,2.3,"One property row, slider and text field",Opus,"Property rows put the label at the left, centred or at the right, with or without a slider, and values in boxes of many widths. (7)"
+ALL-16,writing-team.md,2.14,Empty screens and errors in plain words,Sonnet,"Empty screens have six looks: a card with a plus or a cursor, a bare circle, a star, a branch, a framed box, or nothing. Most have a stray short line. (12)"
+ALL-17,writing-team.md,2.17,Nothing moves under the pointer,Opus,"Selecting something or changing tool adds and removes panels and rows, so the work area and buttons move under the pointer. (6)"
+ALL-18,writing-team.md,2.3,"One property row, slider and text field",Opus,"Text fields have no visible frame, and their text sits 2 to 7 px higher than the buttons and labels beside them."
+ALL-19,writing-team.md,2.10,One icon per action,Opus,"Text buttons are used where a professional tool has icons, up to eleven in a block, all with the same weight."
+ALL-20,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,"Status bars are 20 to 42 px high, boxed or not, and some modules have none."
+ALL-21,writing-team.md,2.19,One place for shortcuts and help,Opus,"None of these modules uses the shared shortcut list, which today only Paint fills. Their keys can't be changed and aren't listed in one place. (11)"
+ALL-22,writing-team.md,2.17,Nothing moves under the pointer,Opus,"Text is centred in some lists, forms and menus and left aligned in others. (7)"
+ALL-23,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"The words Godot, ""export presets"", ""CPUParticles2D"" and ""Godot Button"" show in five places, next to property lists laid out like the engine's inspector."
+ALL-24,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"Counts ignore the singular: ""1 projects"", ""1 links, 1 backlinks""."
+ALL-25,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"British and American spelling are mixed (colour and color), as are ""x"" and ""×"", and capitals and sentence case for section names."
+ALL-26,writing-team.md,2.17,Nothing moves under the pointer,Opus,Wide scrollbars show even when nothing scrolls.
+SHL-01,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"A hovered or open orange button turns bright #ff7a2e with white text, which is hard to read."
+SHL-02,writing-team.md,3.1,Top bar and ☰,Opus,"The top bar's width depends on the user's name and on ""Saved automatically"" or ""Untitled"", so Search, undo and redo move between screens and accounts."
+SHL-03,writing-team.md,2.11,One colour per kind of thing,Opus,"The burger and tab change colour with each module (olive, teal, pink, lavender, amber), and module icons are the same small rectangle in different colours. (8, 9)"
+SHL-04,writing-team.md,2.9,One tab and one document tab,Sonnet,"The coloured underline of the open tab starts under the label and not under the icon, so it sits off centre in the tab."
+SHL-05,writing-team.md,3.4,Team and Git Tracker as modules,Sonnet,"Team, Git Tracker and Settings open as large windows over whatever module was open, so they are the only modules with no tab. (2)"
+SHL-06,writing-team.md,3.1,Top bar and ☰,Opus,"The bar says ""Saved automatically"" in small grey text in some modules and ""Untitled"" in normal text in others."
+SHL-07,writing-team.md,3.1,Top bar and ☰,Opus,"The version number stands in the top bar on every screen, next to the file name."
+STO-01,writing-team.md,1.11,"Story: sample overlaps, blank nodes, black portrait",Sonnet,"The sample story opens with nodes on top of each other: Random is half under a Line, that Line is under the next Line, and Set var, Call and Line sit edge to edge. Ports, ""next"" rows an"
+STO-02,writing-team.md,1.11,"Story: sample overlaps, blank nodes, black portrait",Sonnet,"The portrait box in the opened Line node is black, while the closed node, the Character dock and Play test all show Brom's face."
+STO-03,writing-team.md,1.11,"Story: sample overlaps, blank nodes, black portrait",Sonnet,"The buttons under the portraits wrap out of their columns: remove, remove, remove, Paint on one row, then Paint, Paint on the next. You cannot tell which Paint belongs to which face."
+STO-04,writing-team.md,2.5,One dialog,Opus,"Esc leaves the Export the dialogue window open. New conversation, New character and Add expression use the same stock frame."
+STO-05,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"Solid Export orange means four things on one screen: the selected conversation, the selected character, the Characters and Ink text toggles, and the Export action. In story-ink-text fiv"
+STO-06,writing-team.md,7.2,Story: panels and play test,Sonnet,"With Ink text and the right dock open the canvas is 450 px of 1600, and the graph being tested is mostly off screen."
+STO-07,writing-team.md,1.11,"Story: sample overlaps, blank nodes, black portrait",Sonnet,"At 1024 px the nodes turn into blank coloured boxes with no title at all, while empty canvas remains above and below."
+STO-08,writing-team.md,7.1,Story: canvas,Opus,"At the default zoom node text is about 7 px high, with header names, ""happy · left"" and a tiny ""x"" that nobody can hit."
+STO-09,writing-team.md,7.1,Story: canvas,Opus,"Picking a node blows it up to a 360 px editor on the canvas, over its neighbours and its own wires."
+STO-10,writing-team.md,7.2,Story: panels and play test,Sonnet,"Characters opens from the bar button, from the list on the left and as a tab in the right dock. Play test is a bar button and a dock tab."
+STO-11,writing-team.md,7.2,Story: panels and play test,Sonnet,Add the sample story sits in the left panel and in the ☰ menu.
+STO-12,writing-team.md,7.2,Story: panels and play test,Sonnet,"Panel visibility has three controls: switches in ☰, the bar toggles and a close button inside the panel (Ink text has ""× Close"", the right dock a lone ×)."
+STO-13,writing-team.md,7.2,Story: panels and play test,Sonnet,"The empty screen has three filled orange buttons (Add the sample story, New conversation, Export) and says there is no conversation twice."
+STO-14,writing-team.md,2.14,Empty screens and errors in plain words,Sonnet,"The left empty cards use a bare circle and a mouse cursor as pictures, with a short stray line below each, and their text is not centred against the icon."
+STO-15,writing-team.md,7.1,Story: canvas,Opus,The node list is a fixed popup 600 px wide for text that needs 270 px. It covers the graph and closes after each pick.
+STO-16,writing-team.md,7.1,Story: canvas,Opus,"Right-clicking a node shows no menu, only the opened node. Right-clicking the canvas shows the full Add node list."
+STO-17,writing-team.md,7.2,Story: panels and play test,Sonnet,"Play test shows debug text: ""log"", ""tags: b"", ""- reset -"", ""variables (change them while you play)"", plus five buttons over two rows (Start, From selected, Continue, Reset vars, Back)."
+STO-18,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"Labels are lower case (""name"", ""color"", ""speaker"", ""face"", ""side"", ""tags"", ""file name"", ""expressions & portraits"") while the rest of Kiln uses sentence case, and ""color"" is US spelling"
+STO-19,writing-team.md,2.3,"One property row, slider and text field",Opus,"Speaker, face and side values start at different x positions and their arrows do not line up."
+STO-20,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,The module bar is a framed box with a lavender underline. Paint's bar is flush with the window and has neither.
+STO-21,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"Bar buttons have three rest looks side by side: Play test and Tidy have no fill, Characters and Ink text are filled, and Fit is a bare icon."
+STO-22,writing-team.md,2.21,One Export,Opus,"Exporting takes two steps with different looks: a menu, then a window that repeats the counts, lists folder paths in small text and has two help notes, and whose button reads ""Export…"""
+STO-23,writing-team.md,2.10,One icon per action,Opus,"Icons mislead: plus for ""Game files"", a tick for ""Save .zip"" and for OK. The prompt's main button says OK and is grey."
+STO-24,writing-team.md,7.2,Story: panels and play test,Sonnet,"Each variable is a bordered card with two dark wells and its own ×, so three variables take 280 px of height."
+STO-25,writing-team.md,7.2,Story: panels and play test,Sonnet,"The function help names code calls in a coloured note, and the hint under variables is a loose line of small text."
+STO-26,writing-team.md,7.2,Story: panels and play test,Sonnet,"Conversations and Characters use a white text ""+"", smaller and in another colour than Paint's green plus icon."
+STO-27,writing-team.md,7.2,Story: panels and play test,Sonnet,"The dock has a blank row holding only a ×, then a line, before its content starts."
+STO-28,writing-team.md,2.15,Keep the pattern behind the work,Sonnet,"The background pattern is strong on the empty canvas, and an orange line runs through the plus icon and beside the text."
+STO-29,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,"The status bar starts at the canvas edge, not the window edge, and is blank when there is no conversation."
+NOT-01,writing-team.md,1.5,Notes: the format buttons break text,Sonnet,"The H button on a line that is already a heading writes ""## # Mira"", and the preview then shows a stray ""#""."
+NOT-02,writing-team.md,1.5,Notes: the format buttons break text,Sonnet,"The URL button inserts ""[text](https://)"" in front of the heading, so the heading merges with the next paragraph in the preview."
+NOT-03,writing-team.md,7.5,Notes,Sonnet,At 1024 px the split view button stays on but only the source shows. The preview is gone with no sign of why.
+NOT-04,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"The selected note is a solid orange bar in the same colour as New note, and the picked tag is lavender text on that orange, hard to read."
+NOT-05,writing-team.md,1.5,Notes: the format buttons break text,Sonnet,"Preview paragraphs are justified, so short lines get wide gaps between words."
+NOT-06,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"The status bar says ""1 links, 1 backlinks"" and ""0 links, 1 backlinks""."
+NOT-07,writing-team.md,1.5,Notes: the format buttons break text,Sonnet,"A lone small ""Notes"" label floats under the last folder with nothing beside it."
+NOT-08,writing-team.md,7.5,Notes,Sonnet,"The view buttons are a T, a layer stack and an eye. The stack means layers in Paint and marks the Details tab here, the T marks notes, rows and Story's tab, and the eye means visibility"
+NOT-09,writing-team.md,7.5,Notes,Sonnet,"The formatting bar is eight filled text buttons of different widths (H, B, I, List, Task, URL, [[ ]], #)."
+NOT-10,writing-team.md,7.5,Notes,Sonnet,"The note's name shows four times: list row, title above the editor, ""# Mira"" in the source and the preview heading. Folder and word count also repeat, in the header, Details and the sta"
+NOT-11,writing-team.md,7.5,Notes,Sonnet,"Delete note sits in three places (☰, the row menu, the bin at the foot). New note sits in two (bar and foot), plus the folder menu."
+NOT-12,writing-team.md,7.5,Notes,Sonnet,Details is shown by a switch in the bar while the same dock has its own tab. A big switch for a panel does not exist in Paint.
+NOT-13,writing-team.md,7.5,Notes,Sonnet,Import a folder is the orange button in the middle and also the first row of ☰. The empty screen offers importing first and never says how to make a first note.
+NOT-14,writing-team.md,7.5,Notes,Sonnet,Neither dock folds at 1024 px. The two of them take 450 px of the width.
+NOT-15,writing-team.md,7.5,Notes,Sonnet,"Tags take four rows of loose coloured text in five hues with no meaning, above the folder tree."
+NOT-16,writing-team.md,7.5,Notes,Sonnet,"Links are orange in Links out, teal in Mentioned in, and plain bold white in the preview, where nothing says they can be clicked."
+NOT-17,writing-team.md,2.10,One icon per action,Opus,Pin to the top has a crosshair icon.
+NOT-18,writing-team.md,7.5,Notes,Sonnet,New notes land silently in the folder of the open note.
+NOT-19,writing-team.md,2.8,"One bar, one ☰, one status bar",Opus,"The status bar is 42 px high here, about 20 px in Story and 26 px in Paint."
+NOT-20,writing-team.md,7.5,Notes,Sonnet,"Search results show raw text cut in the middle of words (""rm closes the ferry 2. [[Mira]]"", ""guarded wi"")."
+NOT-21,writing-team.md,7.5,Notes,Sonnet,"The bar is an empty framed strip with a coloured line under it, and the left panel repeats ""No notes yet"" beside a dead plus icon."
+NOT-22,writing-team.md,7.5,Notes,Sonnet,The search field touches the tab underline above it.
+BRD-01,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"In Board settings the column names are squeezed to one letter (B, T, D, R, D). They can't be read or edited, and Doing and Done look the same."
+BRD-02,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"Board settings opens at the top-left corner over the shell's own tabs and burger, is taller than the window at 900 px (Types is cut off) and ignores Esc."
+BRD-03,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"With My cards on, New card adds a card that does not appear. The list stays empty while the count goes from 2 to 3."
+BRD-04,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"My cards empties every column, the counts still say 2, 2 and 3, and nothing explains why."
+BRD-05,writing-team.md,1.4,Board: roadmap shows no bars,Sonnet,"The roadmap shows no bars at all. The six dated cards are off to the left, and their names are printed over the day grid from the 5th to the 18th."
+BRD-06,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"Solid New card orange is also used for the current row in every list, both open boards, Split when on, the sorted column header, the Preview tab, None in the icon grid and the column st"
+BRD-07,writing-team.md,7.3,Board: bars and menus,Opus,"There are three stacked bars before the first card (shell tabs, board tabs, view bar) and then a column header row: 190 px of chrome. The view bar alone holds 13 controls."
+BRD-08,writing-team.md,7.3,Board: bars and menus,Opus,"New board, Open boards from a file and Save this board as a file are in both ☰ and Boards ▾. Duplicate and Board settings are in both ☰ and the tab menu. ""+"" makes a board too."
+BRD-09,writing-team.md,7.3,Board: bars and menus,Opus,"A card can be added from the orange button and from ""+ Add card"" in every column."
+BRD-10,writing-team.md,7.4,Board: cards and card panel,Sonnet,"A plain card shows up to eight things: type icon, key, priority bars, label chip, due date, checklist, comments, points and an avatar, in six colours."
+BRD-11,writing-team.md,7.4,Board: cards and card panel,Sonnet,"The card panel is a long form: seven property rows, 12 swatches, a black box, labels, description, sub-tasks and checklist, needing a scroll at 900 px."
+BRD-12,writing-team.md,7.4,Board: cards and card panel,Sonnet,"In the card panel, Status, Priority, Owner, Start, Due, Estimate and Parent fields have six widths and three arrow styles (filled triangle, chevron, none), and values start at three x p"
+BRD-13,writing-team.md,2.12,One colour picker,Sonnet,"The colour popup is egui's stock picker with ""U8"", R, G, B and a clipboard icon, its handle spills out of the frame, and ""no colour"" shows as solid black."
+BRD-14,writing-team.md,7.4,Board: cards and card panel,Sonnet,"Dates are typed as YYYY-MM-DD, and the arrow opens a list of guesses without a calendar."
+BRD-15,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,Preview is lit in orange while the box shows an editing hint and nothing to preview.
+BRD-16,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"Filter's checkboxes are nearly invisible dark squares, sit beside a slider switch in the same list, and for types come after the icon."
+BRD-17,writing-team.md,7.4,Board: cards and card panel,Sonnet,"The filter popup is 610 px high for four tests, one owner list and six types, and closes off the cards it filters."
+BRD-18,writing-team.md,7.4,Board: cards and card panel,Sonnet,The card editor is a fixed right column. In split view it leaves each board one and a half columns.
+BRD-19,writing-team.md,7.4,Board: cards and card panel,Sonnet,At 1024 px the card panel keeps 350 px and only two and a bit columns stay visible.
+BRD-20,writing-team.md,7.3,Board: bars and menus,Opus,"Column names sit at the top of the header, while the counts and ••• sit lower, so the row looks broken."
+BRD-21,writing-team.md,7.3,Board: bars and menus,Opus,A full-length vertical scrollbar shows beside the board although nothing scrolls. In split view there are four bars.
+BRD-22,writing-team.md,7.3,Board: bars and menus,Opus,"List headers do not line up with their columns: Type, Status, Owner and Due start 12 px right of their values, Est. further. The table stops at 1040 of 1600 px."
+BRD-23,writing-team.md,7.3,Board: bars and menus,Opus,"The column menu mixes a segmented row, swatches, a number field and actions. Sort uses a grid icon, both moves use the same four-arrow icon, and Delete has no bin and no red."
+BRD-24,writing-team.md,7.3,Board: bars and menus,Opus,"Half the card menu's rows have icons and half do not. Status, Priority, Type and Label use filled triangles where Notes uses thin chevrons, and Archive has an empty circle."
+BRD-25,writing-team.md,7.3,Board: bars and menus,Opus,"Overflow has three marks (••• filled button, ☰, ▾), and add has three (+ icon, ""+ Add card"" text, a small ""+"" tile)."
+BRD-26,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"Section names switch between capitals (LABELS, DESCRIPTION, CHECKLIST) and sentence case (Sub-tasks)."
+BRD-27,writing-team.md,2.10,One icon per action,Opus,"Save has a tick icon, and ""Keep this board in a live file"" has no icon. ""Live file"" is not explained."
+BRD-28,writing-team.md,2.10,One icon per action,Opus,"My cards uses a running figure, Filter two circles, and Display an eye. Split has no icon."
+BRD-29,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"A search with no result in Archive says ""No archived cards. Right-click a card to archive it."""
+BRD-30,writing-team.md,7.4,Board: cards and card panel,Sonnet,"The search field has no frame, no magnifier and sits 2 px higher than its neighbours."
+BRD-31,writing-team.md,7.3,Board: bars and menus,Opus,"The calendar always draws six weeks, so January 4 to 10 fills a row. Day cells are nearly the same shade as the background."
+BRD-32,writing-team.md,1.4,Board: roadmap shows no bars,Sonnet,Only one of six dated cards is in December and nothing says the rest are overdue.
+BRD-33,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"Archive's selected tab is outlined in white and the others in orange. A split board's underline takes the board colour (pink), which reads as another state."
+BRD-34,writing-team.md,7.4,Board: cards and card panel,Sonnet,"The icon grid holds 65 emoji-like drawings in another style than Kiln's icons, with a bright orange None."
+BRD-35,writing-team.md,1.3,"Board: settings, new cards and delete",Sonnet,"Deleting a card removes it at once, with no question, message or Undo on screen. The panel closes and the board slides back."
+BRD-36,writing-team.md,2.4,One menu,Opus,"The ""+ Blocks…"" list shows a green play icon on ""Rig Mira's idle loop"" and a padlock on ""Gallery unlock screen"": icons are guessed from words in the card's title. Those two rows also sh"
+BRD-37,writing-team.md,7.4,Board: cards and card panel,Sonnet,"The link lists have no search, wrap long titles onto two uneven lines, and cover the panel's buttons."
+GIT-01,writing-team.md,3.4,Team and Git Tracker as modules,Sonnet,"A whole module is drawn as a window floating over Board, with Board's bar and orange button showing at its sides. It has no tab, no burger entry of its own, and can't sit next to anothe"
+GIT-02,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"Git commands is a raw stock window: collapse triangle, heavy title strip, resize corner. It is pinned to the top-left corner over the shell tabs, and each page has a different height."
+GIT-03,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"There are two commit forms. Changes has tick boxes, summary and Commit. Git commands has Stage all, message, Amend and Commit staged. They follow two different models (tick versus stage"
+GIT-04,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"New branch and merging exist in the Branches tab and again in Git commands, with different words (""Create and switch"" and ""New branch"", ""Merge a branch…"" and ""Merge into master"")."
+GIT-05,writing-team.md,1.6,Git Tracker: commit is out of reach,Sonnet,"After a commit the message says ""Press Push to share it"", but there is no Push button. The project has no remote yet, only Publish to GitHub."
+GIT-06,writing-team.md,2.15,Keep the pattern behind the work,Sonnet,"The pattern lines run at full strength across the whole window, through the headline, the hint and the dock header. This is the hardest screen to read in the set."
+GIT-07,writing-team.md,1.6,Git Tracker: commit is out of reach,Sonnet,"A search or filter with no match says ""No projects found. Clone one or make a new project"", as if there were none at all."
+GIT-08,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,New project is in the bar and in the middle. Clone from GitHub is in the middle and in ☰.
+GIT-09,writing-team.md,7.8,"Git Tracker: sign-in, clone and release",Sonnet,"Signing in to GitHub starts from four places, with two designs, one of which asks for an ""OAuth app client id""."
+GIT-10,writing-team.md,2.5,One dialog,Opus,"The sign-in panel has no title bar and tight 6 px margins, Cancel at the bottom left, a loose text row ""Other ways to sign in"", and pattern lines crossing it. No other dialog looks like"
+GIT-11,writing-team.md,1.6,Git Tracker: commit is out of reach,Sonnet,"""Demo game"" is refused with ""Use letters, digits, . _ -"", which does not say that the space is the problem."
+GIT-12,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"The header stacks four rows (name and kind, buttons, full path, branch) above the tabs, and says ""5 changed"" three times on one screen."
+GIT-13,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"The selected tab's outline changes colour each time: pink on Changes, amber on History, orange on Branches and Release, teal on Issues and Not cloned, white on Files, Merge and Setup."
+GIT-14,writing-team.md,7.8,"Git Tracker: sign-in, clone and release",Sonnet,"Release puts engine presets, itch.io, Steam, a changelog and a Patreon post in one long page of small fields. Three unlabelled dark boxes have no example text."
+GIT-15,writing-team.md,7.8,"Git Tracker: sign-in, clone and release",Sonnet,"Release tells people to add export presets ""in Godot (Project > Export)"", and the header button is ""Open in Godot"", although Forge does both."
+GIT-16,writing-team.md,2.14,Empty screens and errors in plain words,Sonnet,"Three empty looks in one module: a left card with a plus icon, a centred bold line, and a big round icon."
+GIT-17,writing-team.md,2.10,One icon per action,Opus,"A tick marks Stage all, Commit, Tag and Revert. The branch icon marks clone, sign in, publish and rewrite. A pencil marks Stash. ""Copy it here"" is the cherry-pick command, and ""Rewrite"
+GIT-18,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"The Commit button is far from the file list, the description box is two lines high, and the diff pane keeps 595 px while file names get 260."
+GIT-19,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"The Projects dock and the diff can't be moved, folded or floated, though they carry a dock-style tab."
+GIT-20,writing-team.md,2.16,"Words, numbers and spelling",Sonnet,"""1 projects""."
+GIT-21,writing-team.md,7.8,"Git Tracker: sign-in, clone and release",Sonnet,"""Private"" is a bare switch beside the publish button. It is unclear whether it applies now or on publish."
+GIT-22,writing-team.md,7.7,Git Tracker: one way to commit and branch,Opus,"The six command rows are greyed with no reason shown. One has no icon, and one shows an empty circle."
+GIT-23,writing-team.md,2.5,One dialog,Opus,"Create comes before Cancel here and Cancel before Create in Paint. There is no ×, and Clone's Folder field is empty with no example."
+GIT-24,writing-team.md,7.8,"Git Tracker: sign-in, clone and release",Sonnet,Right-clicking a project shows no menu.
+GIT-25,writing-team.md,1.6,Git Tracker: commit is out of reach,Sonnet,"At 1024 px the summary, description, Commit button and the diff are all below the fold. Only ""Who are you?"" shows, over 150 px of empty space."
+GIT-26,writing-team.md,2.5,One dialog,Opus,"The Discard all question is another dialog design: no title strip, the danger button first and in the same grey as Cancel, 6 px margins."
+GIT-27,writing-team.md,1.6,Git Tracker: commit is out of reach,Sonnet,"""Who are you?"" is amber text in a grey button above the commit fields, and nothing says that it must be filled in before the greyed Commit works."
+TEA-01,writing-team.md,3.4,Team and Git Tracker as modules,Sonnet,"Team is a module drawn as a window over Board, with another module's bar and orange button showing around it. It holds a short list and a form."
+TEA-02,writing-team.md,7.6,Team,Sonnet,"Add person is on screen three times when the list is empty (bar, foot of the list, middle) and twice otherwise."
+TEA-03,writing-team.md,7.6,Team,Sonnet,"Connect GitHub sits in the bar and in the empty state. ""Use my git name"" appears in the bar next to a ""This is me"" button on the person."
+TEA-04,writing-team.md,2.1,"One selected look, and orange only for the main action",Opus,"The names in the list are centred in a solid orange bar, while Notes, Story and Paint left-align their rows. The avatar sits outside the selected row."
+TEA-05,writing-team.md,7.6,Team,Sonnet,"A 1300 px window holds seven fields. The fields have no visible box, and Notes looks like a label with nothing after it."
+TEA-06,writing-team.md,7.6,Team,Sonnet,"""This is you / Not me"" floats under Notes and Remove from the team is pinned 330 px lower at the window's foot."
+TEA-07,writing-team.md,7.6,Team,Sonnet,"Clicking Not me drops the name from the shell's top bar, so Search, undo, redo and the project name all jump 50 px to the right."
+TEA-08,writing-team.md,2.12,One colour picker,Sonnet,"Colour is ten fixed dots. Board's labels use 12 squares plus a custom swatch, and Paint has a wheel."
+TEA-09,writing-team.md,2.15,Keep the pattern behind the work,Sonnet,The pattern lines run through the two-line hint and the buttons of the empty state.
+TEA-10,writing-team.md,7.6,Team,Sonnet,"The sign-in panel says ""Sign in to ask GitHub"", which explains nothing."
+TEA-11,writing-team.md,7.6,Team,Sonnet,"""Your contacts"" is a loose label in the bar beside a Team title and a People tab. That makes three names for one list."
+TEA-12,writing-team.md,7.6,Team,Sonnet,"A new person is saved as ""New person"" straight away, with no blank row or focus on the name."
+TEA-13,writing-team.md,7.6,Team,Sonnet,At 1024 px the window keeps a 260 px empty People column and the three Add person buttons.
+SET-01,writing-team.md,2.15,Keep the pattern behind the work,Sonnet,The pattern spills out below the Preferences window: orange lines are drawn over the Board for about 150 px under its lower edge.
+SET-02,writing-team.md,3.2,One Settings,Opus,"Settings is split over four entries that open three kinds of screen: a big sheet (Looks and storage), a small window (Preferences), and two modules (Team, Git Tracker). ""Layout"" is a de"
+SET-03,writing-team.md,3.3,Settings pages,Sonnet,"The Look page has three dock columns, five boxed cards inside them, and an empty right column 80% unused. The bar holds two tabs and nothing else."
+SET-04,writing-team.md,2.2,"One set of buttons, switches and choices",Opus,"Picking one of a few options has five looks: outlined segment, tinted chip with tick (Stable), tinted chip with icon (Comfortable), stacked segments (Window layout) and a tile with outl"
+SET-05,writing-team.md,3.3,Settings pages,Sonnet,"The three layout choices do not fit their column, so Follow the window sits alone on one row and the other two below. The icons touch their labels."
+SET-06,writing-team.md,3.3,Settings pages,Sonnet,"The Look, Pictures and Layout panels wear dock tabs but can't be moved. Card titles use another, wider typeface than the rest of Kiln."
+SET-07,writing-team.md,3.3,Settings pages,Sonnet,"Ligatures sits under Pattern, though it is a text setting (Story has its own Ligatures switch too). Kiln look is a whole card for one Reset button."
+SET-08,writing-team.md,3.3,Settings pages,Sonnet,"Storage cards have two widths (782 and 1230 px), two text styles for the same job and two status styles (orange at the right, grey below)."
+SET-09,writing-team.md,3.3,Settings pages,Sonnet,"""nothing yet"", ""not installed"" and ""490 bytes"" are all in warning-like orange, with an orange bar that is always full."
+SET-10,writing-team.md,3.3,Settings pages,Sonnet,"""C# with Unity-style completion"" names another product, and ""Measure again"" has a ruler icon."
+SET-11,writing-team.md,3.2,One Settings,Opus,"Interface size is a slider, a typed value and four preset chips with a ""fit"" icon each."
+SET-12,writing-team.md,3.3,Settings pages,Sonnet,"Picking Large also changes Interface size to 115%, which matches no preset, and the preview cuts its own Add button."
+SET-13,writing-team.md,3.3,Settings pages,Sonnet,"At 150% the Preferences window covers the column headers, and Board loses its fifth column with no folding."
+SET-14,writing-team.md,3.2,One Settings,Opus,"Volume, Mute and Feature usage: Mute is a second row for what a click on the speaker does, and Feature usage has an eye icon and no explanation."
+SET-15,writing-team.md,1.8,Nothing visible leads to a hidden module,Sonnet,"The preview has Paint and Code tabs, though Code is a hidden module."
+SET-16,writing-team.md,3.3,Settings pages,Sonnet,Rising embers and No pattern look the same (both blank) in the tiles.
+SET-17,writing-team.md,3.3,Settings pages,Sonnet,"The scroll area cuts the ""A different pattern for one module"" row in half, and opening it shows nothing until you scroll."
+SCR-01,writing-team.md,8.15,Scribe,Opus,"Five rows of chrome sit above the page: shell bar, document bar, text menu bar, a 24-control toolbar and the ruler. Then a 42 px framed bar sits below."
+SCR-02,writing-team.md,8.15,Scribe,Opus,"Scribe has a raw text menu bar of its own, a burger with only File, and a ☰ on the right: three menu systems with three looks. Keys are plain text in the menu bar and key caps in ☰."
+SCR-03,writing-team.md,8.15,Scribe,Opus,"Export is in the Document menu and the Export button. Page setup is in Document and in the bar. Insert is a menu and a toolbar button with different items. Zoom is in View, the toolbar"
+SCR-04,writing-team.md,2.5,One dialog,Opus,"The Link window stays open through later actions. It covers the toolbar and ruler, and its Apply button carries an empty circle as an icon."
+SCR-05,writing-team.md,8.15,Scribe,Opus,"The left align button is solid orange, the brightest thing beside Export. Align, list and indent icons are text characters of uneven size."
+SCR-06,writing-team.md,8.15,Scribe,Opus,"A dark fade is drawn over the white page at the bottom, and at the right when narrow, so the paper looks dirty."
+SCR-07,writing-team.md,8.15,Scribe,Opus,"The colour popups are small wrapped grids with rows that don't line up (Auto and None push the first row), and no custom colour."
+SCR-08,writing-team.md,8.15,Scribe,Opus,Page setup is a 600 px popup using half its width. The header and footer fields have no labels.
+SCR-09,writing-team.md,8.15,Scribe,Opus,"Outline and Proofreading are boxed cards with rounded outlines, not docks. They can't move, fold or float. Proofreading has its own ×."
+SCR-10,writing-team.md,8.15,Scribe,Opus,"Proofreading says ""Nothing to fix"" in green although no dictionary is installed, so spelling was never checked."
+SCR-11,writing-team.md,8.15,Scribe,Opus,"In the export and insert lists some rows have icons and some do not. Link has a folder icon, and ""Web page, print it to PDF"" is a workaround written as a menu row."
+SCR-12,writing-team.md,8.15,Scribe,Opus,"The status bar reads ""Page 1 of 1 62 words"" with no separator. The word count also shows at the top."
+SCR-13,writing-team.md,8.15,Scribe,Opus,"The bar's minus and plus are different sizes and colours (a white text minus, a wide button with a green plus)."
+SCR-14,writing-team.md,2.17,Nothing moves under the pointer,Opus,The toolbar shifts by a pixel or more when the style name or size changes width.
+SCR-15,writing-team.md,8.15,Scribe,Opus,"The size list doesn't mark the current size, while style and font mark it in solid orange. The font list cuts its search field in half."
+SCR-16,writing-team.md,8.15,Scribe,Opus,Choosing a size in Insert > Table left the page unchanged in the shots.
+SCR-17,writing-team.md,8.15,Scribe,Opus,"Right click on text opened no menu, although the code has one."
+SCR-18,writing-team.md,8.15,Scribe,Opus,"Table sizes are a list of five fixed texts, special characters are an uneven grid with the marks at different heights, and only ""Normal text"" in the style list has an icon (a T)."
+SCR-19,writing-team.md,8.15,Scribe,Opus,"The status bar reads ""0 of 62 words selected"" when nothing is selected."
+MIN-01,writing-team.md,8.16,Mind,Sonnet,"The tool rail slants. Each button sits 1 to 3 px further left than the one above, so the first starts at x 27 and the last at x 11. The panel is 78 px wide for one 40 px column."
+MIN-02,writing-team.md,8.16,Mind,Sonnet,"Tool icons are symbols from a font, of mixed weight and style: an arrow that looks like ""go up"", a thumbs up, a slanted block for highlight, a dot in a circle for sticker."
+MIN-03,writing-team.md,8.16,Mind,Sonnet,The framed bar across the top is empty except for ☰ and Export. With a tool chosen it shows one line of help.
+MIN-04,writing-team.md,8.16,Mind,Sonnet,"A tool's colour appears as an unlabelled swatch at the bottom of the rail, which makes the rail grow. Shapes open a popup of nine words."
+MIN-05,writing-team.md,8.16,Mind,Sonnet,"The floating bar has solid orange on Bold and on alignment, the same as Export. Alignment icons are arrows in boxes. The bar covers the first branch of the map."
+MIN-06,writing-team.md,8.16,Mind,Sonnet,"There is no right click menu on a node, a card or the canvas. The code has none, only one on the shape tool."
+MIN-07,writing-team.md,8.16,Mind,Sonnet,"The current frame and template are marked by a green tick, and the tick pushes the label right so rows don't line up. The tick on ""User journey"" is on a list of actions, where nothing i"
+MIN-08,writing-team.md,8.16,Mind,Sonnet,"Text in notes grows until it fills the note, so three words fill a card in 50 px letters."
+MIN-09,writing-team.md,8.16,Mind,Sonnet,Send to back uses the export icon and Bring to front the import icon. Export repeats its own name as a heading inside its menu.
+MIN-10,writing-team.md,8.16,Mind,Sonnet,"Minimap is a switch inside a menu, while other menus use ticks. It is offered on an empty board where no minimap shows."
+MIN-11,writing-team.md,8.16,Mind,Sonnet,"Goals, Ideas and the other branches are unreadable at the zoom the board opens at (40 to 56%)."
+MIN-12,writing-team.md,8.16,Mind,Sonnet,"An empty board gives no first step, only a dot grid over the background lines."
+TRA-01,writing-team.md,8.19,Translate,Sonnet,The module is a placeholder that sends people to Forge's Translations tab. The background lines run through the text.
+TRA-02,writing-team.md,8.19,Translate,Sonnet,"A ""coming"" page uses a star, and the underline of the tab sits 10 px to the right of its label."
+COD-WT-01,writing-team.md,2.9,One tab and one document tab,Sonnet,"Files are pills with a T icon, and the bottom panel is seven more pills, each a different colour when selected (blue, amber, green). No other module has tabs like these."
+COD-WT-02,writing-team.md,8.2,Code,Opus,"""C# is not installed"" is said twice at once, in the bar and in a strip over the code, and again in Output after Debug. The bar's text tells you to go to Settings while the strip has the"
+COD-WT-03,writing-team.md,8.2,Code,Opus,"Code settings, New project and New file are stock windows with three layouts. Code settings opens in the top left corner over Kiln's logo and the ☰."
+COD-WT-04,writing-team.md,2.5,One dialog,Opus,"Create comes before Cancel here, and both are on the left. The New file window has no title for its field and an ""OK"" that isn't filled."
+COD-WT-05,writing-team.md,8.2,Code,Opus,"The right click menu has 20 rows and 4 groups. Go to, peek, base, derived and implementation take five rows."
+COD-WT-06,writing-team.md,8.2,Code,Opus,"Menu text uses Title Case, unlike the rest of Kiln. Cut, Copy and Paste share one icon, Format has a T, and some rows have no icon."
+COD-WT-07,writing-team.md,8.2,Code,Opus,The file tree menu has an icon only on Delete. The tab menu offers only Pin and Close.
+COD-WT-08,writing-team.md,8.2,Code,Opus,"Open folder and New project are in the bar and again in the middle of the empty page, and the file tree has an open icon as well."
+COD-WT-09,writing-team.md,8.2,Code,Opus,The two buttons of the empty page are not centred under the title: they start 260 px left of centre and end 48 px right of it.
+COD-WT-10,writing-team.md,8.2,Code,Opus,"Search and Found are two tabs with the same icon for one task, next to a Filter field in the tree."
+COD-WT-11,writing-team.md,8.2,Code,Opus,"Run and Debug can be pressed although C# is not installed. Run ends in ""dotnet: not found, exited with code 127""."
+COD-WT-12,writing-team.md,2.14,Empty screens and errors in plain words,Sonnet,"A failed download prints a raw error in red: ""io: invalid peer certificate: UnknownIssuer""."
+COD-WT-13,writing-team.md,8.2,Code,Opus,"File tree, editor, and a bottom panel with Output, Debugger and Search is the layout of an engine's script editor. None of the panels can move or float."
+COD-WT-14,writing-team.md,2.11,One colour per kind of thing,Opus,"The tree's five toolbar icons use four colours, and the last is a blue cursor for ""find the open file""."
+COD-WT-15,writing-team.md,2.11,One colour per kind of thing,Opus,"The open file is red in the tree because it has an error, which hides which row is selected. The underline marks ""+="" and not the name in the message."
+COD-WT-16,writing-team.md,8.2,Code,Opus,"""Tally"" and ""Open folder"" touch in the bar, while the other items have 18 px between them."
+COD-WT-17,writing-team.md,8.2,Code,Opus,"""Input file"" stays on every bottom tab although it is only for running."
+COD-WT-18,writing-team.md,8.2,Code,Opus,Neither click opened anything from the empty page. Editor settings opens with a project.
+CUT-WT-01,writing-team.md,8.11,Cut,Opus,"Three things are solid orange at rest besides Export: Select, Play and Snap, plus the 1x speed. Tabs in the same screen use a different selected look (outline with an underline)."
+CUT-WT-02,writing-team.md,2.9,One tab and one document tab,Sonnet,"Tabs wrap onto two uneven rows (3 + 2 or 2 + 2) that don't line up, on both sides of the screen."
+CUT-WT-03,writing-team.md,8.11,Cut,Opus,Close gaps is on the timeline bar and in ☰. Zoom in on… is a tool and an Animate preset. Effects is a tab on both sides. The video size is in ☰ and in Export. Add media shows twice when
+CUT-WT-04,writing-team.md,8.11,Cut,Opus,"The viewer says ""Nothing on the video tracks here"" while the playhead stands on boss_fight.mp4."
+CUT-WT-05,writing-team.md,8.11,Cut,Opus,Tools are six text buttons over the viewer. Other canvas modules have a rail at the left with icons.
+CUT-WT-06,writing-team.md,8.11,Cut,Opus,"Clip names sit at the top edge of the clip and lose their upper pixels (""intro_flyover"" has no dot on the i). The Titles row is cut off at the bottom."
+CUT-WT-07,writing-team.md,8.11,Cut,Opus,"At 1024 the media names run under the + button (""intro_flyover.r"", ""on the"")."
+CUT-WT-08,writing-team.md,8.11,Cut,Opus,"The Export window has no title strip, a ""Close"" with ×, centred labels, and a warning about ffmpeg as small print. A thin line crosses the whole screen behind it."
+CUT-WT-09,writing-team.md,8.11,Cut,Opus,"Transitions, Animate and Invert show ""…"" in place of a preview."
+CUT-WT-10,writing-team.md,8.11,Cut,Opus,"""on the timeline"" is written under every media file, and VIDEO, PIC and AUDIO are large coloured blocks."
+CUT-WT-11,writing-team.md,8.11,Cut,Opus,"The media, clip and timeline panels are outlined boxes that can't be moved, folded or floated. With nothing selected the clip panel vanishes, so the viewer and play buttons jump 156 px"
+CUT-WT-12,writing-team.md,8.11,Cut,Opus,"Transport buttons are of three widths, with icons in boxes. The playhead time shows twice, in orange and in amber."
+CUT-WT-13,writing-team.md,8.11,Cut,Opus,"The clip menu has plain text keys and no icons, unlike menus with key caps."
+CUT-WT-14,writing-team.md,8.11,Cut,Opus,"Position, size and crop are bare numbers (0.00) without a unit or a slider."
+DAT-01,writing-team.md,8.18,Vector and Database,Sonnet,"Sort, insert and delete are in four places with four wordings (""Insert row below"" and ""Add a row under the selected one""). Undo and Redo are in ☰ as well as in the top bar."
+DAT-02,writing-team.md,8.18,Vector and Database,Sonnet,"The grid icon stands for sort, insert row and insert column. Fill uses the sparkle icon, which stands for generated or magic things elsewhere. Half the rows in ☰ have no icon."
+DAT-03,writing-team.md,8.18,Vector and Database,Sonnet,"A second bar holds a cell name, a column name, a formula field and two text buttons with tiny ""▾"" characters. The fields have no frame and sit 2 px higher than the buttons beside them."
+DAT-04,writing-team.md,8.18,Vector and Database,Sonnet,"The ""Item"" field that renames the column looks like a value and has no label."
+DAT-05,writing-team.md,8.18,Vector and Database,Sonnet,"The table stops at its last column and leaves half of a 1600 px screen empty, with a tight fixed column width."
+DAT-06,writing-team.md,8.18,Vector and Database,Sonnet,"Labels read ""Sort by A A→Z, 1→9""."
+DAT-07,writing-team.md,8.18,Vector and Database,Sonnet,"While a cell is edited its text switches to a monospaced font and jumps up 2 px, and the frame breaks at the corners."
+DAT-08,writing-team.md,8.18,Vector and Database,Sonnet,"Export opened nothing in the shot (probably the system save window), while other modules open a menu. Import has a place of its own in the bar."
+DAT-09,writing-team.md,8.18,Vector and Database,Sonnet,"A cell far from the selection is lit up (F10, D7) with nothing pointing at it."
+PAR-WT-01,writing-team.md,8.5,Particles,Sonnet,"At 1024 the background switch and the particle count are drawn on top of each other, so neither can be read."
+PAR-WT-02,writing-team.md,8.5,Particles,Sonnet,"At 1024 the left panel cuts Delete (""Delet""), the scratch button and the right column of presets."
+PAR-WT-03,writing-team.md,8.5,Particles,Sonnet,"The selected emitter, the chosen look and the current dropdown row are solid orange, like Export. Every emitter also has a solid orange dot as its on switch."
+PAR-WT-04,writing-team.md,8.5,Particles,Sonnet,"Range rows step down: in Life, Speed and Spin the first field is 2 px lower than the label's row and the second 4 px lower. ""Smoke"" sits 1 px higher than ""Star""."
+PAR-WT-05,writing-team.md,8.5,Particles,Sonnet,"Property labels are centred in their column, so no edge lines up. Values are small bare numbers with no slider."
+PAR-WT-06,writing-team.md,8.5,Particles,Sonnet,"Clicking the Fire preset adds nothing visible to say it replaced your effect. ""Bring back my last effect"" appears under the scratch button and pushes the presets down."
+PAR-WT-07,writing-team.md,8.5,Particles,Sonnet,☰ holds only Add an emitter (also the + in the list) and Use my own picture (also Picture… in Look).
+PAR-WT-08,writing-team.md,8.5,Particles,Sonnet,"The guide has its own box, colours and button order, and marks a section with two loose orange lines."
+PAR-WT-09,writing-team.md,8.5,Particles,Sonnet,"Export names a Godot class, ""Godot scene (CPUParticles2D)"", and the panel lists raw emitter properties."
+PAR-WT-10,writing-team.md,8.5,Particles,Sonnet,"The panels are fixed boxes with no header, and can't be moved or floated."
+PAR-WT-11,writing-team.md,8.5,Particles,Sonnet,"The Snow preset shows a single dot at the top edge, and Hearts shows crosses."
+PAR-WT-12,writing-team.md,8.5,Particles,Sonnet,"Pause and Restart are text here and icons in Cut. Dark, Light and Checker use a third selected look. ""150%"" can't be recognised as a control."
+PAR-WT-13,writing-team.md,8.5,Particles,Sonnet,"""Emitters"" is small grey text while ""Presets"" is a normal heading. The name of the effect sits 2 px higher than ""3 emitters""."
+PHO-01,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Layers, pen, text, crop, flip and picture adjustments are all in Paint too, each with a second and weaker version here."
+PHO-02,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The right panel cuts its last buttons at every size: ""Dele"", ""De"", ""Sharper"". Delete for layers can't be read."
+PHO-03,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Layers are ticks and names without a picture, and no row shows which layer is selected, although ""Adjust this layer"" depends on it."
+PHO-04,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Tool settings are added at the top of the panel, so Picture size, Layers and Adjust all jump down by 134 to 182 px when you change tool."
+PHO-05,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The selected tool is outlined in cream for Move, orange for Pen and Crop, blue for Text."
+PHO-06,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Slider labels are at the right here, with the value in the middle, and full opacity reads ""1.000"". Elsewhere labels are at the left and opacity is 100%."
+PHO-07,writing-team.md,8.3,Photo and Pixel into Paint,Opus,Turn left and Turn right have the same icon. The flip buttons add a boxed arrow after the word. Trim uses a T.
+PHO-08,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The colours are six loose swatches with no wheel, and black can't be seen on the panel."
+PHO-09,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"With no picture, the right side is a large empty box. The start card has two equal buttons with ""(Ctrl+V)"" as plain text."
+PHO-10,writing-team.md,8.3,Photo and Pixel into Paint,Opus,The hint line touches the lower edge of the picture.
+PHO-11,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The Fit button stands against ""640 × 400 px"" with almost no gap."
+PHO-12,writing-team.md,8.3,Photo and Pixel into Paint,Opus,The JPG row holds a slider inside a menu.
+PHO-13,writing-team.md,8.3,Photo and Pixel into Paint,Opus,Right click on a layer has no menu.
+PIX-01,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Pixel is a second painting program with its own colour panel, palette, layers, frames and onion skin, all of which Paint has."
+PIX-02,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Only one layer row fits the timeline. The sample has two layers, but the second is hidden below a scrollbar with no space for it."
+PIX-03,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Layer and frame actions are eight text buttons (""+ Frame"", ""+ Empty"", ""Delete layer""). Paint uses icons."
+PIX-04,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"Mirror, Filled box and Onion skin are switches in the bar for every tool. Filled box only matters for the box tool, and Onion skin belongs to the timeline."
+PIX-05,writing-team.md,8.3,Photo and Pixel into Paint,Opus,Export rows are centred text without icons. In other modules they are left aligned with icons.
+PIX-06,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"New sprite and Open a picture are in ☰, with size fields inside the menu."
+PIX-07,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"""Old hardware"" has a heading of its own for one dropdown that few people use."
+PIX-08,writing-team.md,8.3,Photo and Pixel into Paint,Opus,The colour panel and timeline are fixed boxes.
+PIX-09,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The two dropdowns in the same column have different widths, and scrollbars show when there is nothing to scroll."
+PIX-10,writing-team.md,2.17,Nothing moves under the pointer,Opus,"""Frame 1 of 1"" and ""Frame 2 of 3"" have different widths, so every button after them moves."
+PIX-11,writing-team.md,8.3,Photo and Pixel into Paint,Opus,"The Export button is 2 px further left than in other modules, because this bar has another height and no coloured line."
+PIX-12,writing-team.md,8.3,Photo and Pixel into Paint,Opus,Right click on the canvas has no menu.
+PRE-01,writing-team.md,8.17,Present,Sonnet,"At 1024 the object bar scrolls sideways with its own scrollbar, which cuts Delete and pushes the slide down 14 px."
+PRE-02,writing-team.md,8.17,Present,Sonnet,"Fill, centre and middle are solid orange beside a solid orange Play. Alignment uses four kinds of icon (boxed arrows, a double arrow, a bar arrow, text bullets)."
+PRE-03,writing-team.md,8.17,Present,Sonnet,Play is the solid button and Export is plain text here. In every other module Export is solid.
+PRE-04,writing-team.md,8.17,Present,Sonnet,"A new slide can be made from the bar, the list and its right click menu. Duplicate, move and delete are in ☰ and in the right click menu."
+PRE-05,writing-team.md,8.17,Present,Sonnet,"All six align rows use the grid icon, and all four order rows use import and export icons. Move slide up and down share an icon here, and have proper arrows in the right click menu."
+PRE-06,writing-team.md,8.17,Present,Sonnet,"Dropdowns are made of text with a tiny ""▾"", and some have none (""Sans"" also opens a list). The Fill button is tinted with the object's own colour, so it looks selected."
+PRE-07,writing-team.md,8.17,Present,Sonnet,The current choice is solid orange in these menus and a tick in others.
+PRE-08,writing-team.md,8.17,Present,Sonnet,"The text colour button is a dark box with a dark ""A"" that can't be seen."
+PRE-09,writing-team.md,8.17,Present,Sonnet,"A blank slide shows two bars and five dropdowns about the slide and the deck (""Master background"")."
+PRE-10,writing-team.md,8.17,Present,Sonnet,Right click on the slide has no menu. Only the slide list has one.
+PRE-11,writing-team.md,8.17,Present,Sonnet,"A stray divider stands at the far left of the bar, before + Slide."
+PRE-12,writing-team.md,8.17,Present,Sonnet,"The thumbnail of a blank slide is an empty dark box, though the slide shows prompts."
+UID-01,writing-team.md,8.4,Delete UI design,Sonnet,"This module makes game menus, which Forge also does. Its output is Godot controls."
+UID-02,writing-team.md,8.4,Delete UI design,Sonnet,"The details panel says ""Godot Button"" under the title, and ""Row"", ""Column"" and ""Centre"" are engine containers."
+UID-03,writing-team.md,8.4,Delete UI design,Sonnet,"The selected screen, the selected layer and the Sizes toggle are solid orange, as wide as their text."
+UID-04,writing-team.md,8.4,Delete UI design,Sonnet,"The details panel cuts ""Up"" and the end of the Align control. ""Down"" drops to the next line, away from Up."
+UID-05,writing-team.md,8.4,Delete UI design,Sonnet,"Layers repeat themselves: ""Colour · Colour"", ""Centre · Centre"", ""Text · Text"". Each row has a bright round dot in a box as its on switch."
+UID-06,writing-team.md,8.4,Delete UI design,Sonnet,"Of the eleven Add buttons only Text and Check box have an icon, and they wrap onto five uneven rows."
+UID-07,writing-team.md,8.4,Delete UI design,Sonnet,"""+ Screen"" has a green icon and ""+ From template"" a typed plus. The ☰ after each screen moves with the length of its name."
+UID-08,writing-team.md,8.4,Delete UI design,Sonnet,"The screen menu holds a text field, whose text sits 7 px too high in its box."
+UID-09,writing-team.md,8.4,Delete UI design,Sonnet,Design is outlined in orange and Preview in green when selected. Preview keeps the side panels.
+UID-10,writing-team.md,8.4,Delete UI design,Sonnet,"The name in the tab is ""UI"" while the shot list and tile call it UI design. ""x"" is a letter here and ""×"" elsewhere."
+UID-11,writing-team.md,8.4,Delete UI design,Sonnet,A new button lands on top of the existing Play button and outside the menu column. The Text label is centred on a tall field while its text is at the top.
+UID-12,writing-team.md,8.4,Delete UI design,Sonnet,Right click on a layer has no menu.
+UID-13,writing-team.md,8.4,Delete UI design,Sonnet,"""Title menu"" sits 1 px higher than ""Empty screen"", with rounder corners. The pattern runs behind the words."
+UID-14,writing-team.md,8.4,Delete UI design,Sonnet,"Add buttons, Snap, Sizes and Screen size can be used with no screen to apply them to."
+UID-15,writing-team.md,8.4,Delete UI design,Sonnet,"Only Options has an icon, a gear, and it looks like the settings of the menu."
+FG-45,forge.md,2.5,One dialog,Opus,FG-45 · High · Shell · Typing goes behind the New project window
+FG-46,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-46 · High · Forge · New script ignores the project's language
+FG-47,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-47 · High · Forge · Game tab is broken-looking with no game running
+FG-48,forge.md,4.3,Two thin rows above the scene,Opus,FG-48 · High · Forge · View bar buttons wrap and overlap
+FG-49,forge.md,4.1,Forge on the shared docks,Opus,FG-49 · High · Forge · A floated panel cannot be put back
+FG-50,forge.md,2.5,One dialog,Opus,"FG-50 · High · Shell and Forge · Esc does not close windows, and they pile up"
+FG-51,forge.md,1.1,Windows and panels that resize themselves,Opus,FG-51 · Medium · Forge · Windows change size with their content
+FG-52,forge.md,2.4,One menu,Opus,FG-52 · Medium · Forge · On and off is drawn four ways in menus
+FG-53,forge.md,4.14,Words and small slips,Sonnet,FG-53 · Medium · Forge · The Windows menu uses other names than the panels
+FG-54,forge.md,4.12,"Home, Add a module, Ship",Sonnet,FG-54 · Medium · Forge · One Ember script shows as two
+FG-55,forge.md,1.7,Forge: dead ends and wrong messages,Sonnet,FG-55 · Medium · Forge · Changes disagrees with Home about the branch
+FG-56,forge.md,4.8,Settings and project settings,Sonnet,FG-56 · Medium · Forge · Game settings has five levels of navigation
+FG-57,forge.md,4.3,Two thin rows above the scene,Opus,FG-57 · Low · Forge · Two language chips follow you everywhere
+FG-58,forge.md,4.14,Words and small slips,Sonnet,FG-58 · Low · Forge · Stats shows an impossible camera lag
+NEW-01,this plan,1.1,Windows and panels that resize themselves,Opus,"NEW-01 · High · All · Windows and panels resize themselves (user, 22 Dec)"
+NEW-02,last-shots.md,2.5,One dialog,Opus,NEW-02 · High · All · Two looks for one small question
+NEW-03,last-shots.md,7.4,Board: cards and card panel,Sonnet,NEW-03 · Medium · Board · A card's picture opens over the top bar
+NEW-04,last-shots.md,6.12,"Rig: panels, messages and menus",Sonnet,NEW-04 · Medium · Rig · Drive controls hides Export
+NEW-05,last-shots.md,8.2,Code,Opus,NEW-05 · Medium · Code · Breakpoint window covers the code it is about
+NEW-06,last-shots.md,3.6,Project settings and small dialogs,Sonnet,NEW-06 · Medium · Home · Older project question has four choices in four colours
+NEW-07,last-shots.md,3.6,Project settings and small dialogs,Sonnet,NEW-07 · Medium · Project settings · Taking a project off the list makes the window grow
+NEW-08,last-shots.md,3.6,Project settings and small dialogs,Sonnet,NEW-08 · Low · Shell · The feature counting question covers the work
+NEW-09,last-shots.md,6.4,Model and Level: one set of menus,Opus,NEW-09 · Low · Model · Move to collection covers the object
+NEW-10,last-shots.md,6.5,Model: Animate like Shape,Opus,NEW-10 · Low · Model · A marker's name is printed over the track names
+NEW-11,last-shots.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,NEW-11 · High · Audio · Arrange cuts its mixer values
+NEW-12,last-shots.md,8.10,"Audio: Compose, Arrange and Sound FX",Opus,NEW-12 · Medium · Audio · Compose shows test text and ten word buttons
+NEW-13,last-shots.md,8.9,"Audio: Record, Edit and Sounds",Opus,NEW-13 · Medium · Audio · A notice covers the levels in Record
+NEW-14,last-shots.md,8.9,"Audio: Record, Edit and Sounds",Opus,NEW-14 · Medium · Audio · Edit is a wall of orange
+NEW-15,last-shots.md,8.6,Tiles,Sonnet,NEW-15 · Medium · Tiles · Grid is on but no grid shows
+NEW-16,last-shots.md,8.16,Mind,Sonnet,NEW-16 · Medium · Mind · The line's tool bar covers the line
