@@ -434,7 +434,7 @@ const DEFS: &[Def] = &[
         name: "Smudge",
         group: "Wet and blend",
         note: "Pushes the paint along, like a finger",
-        soft: Soft { size: 24.0, hardness: 0.6, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        soft: Soft { size: 18.0, hardness: 0.6, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::SMEAR, 100.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
@@ -476,7 +476,7 @@ const DEFS: &[Def] = &[
         name: "Watercolour blend",
         group: "Watercolour",
         note: "See-through wash: press to lay colour, ease off to blend",
-        soft: Soft { size: 36.0, hardness: 0.4, opacity: 0.75, flow: 0.5, spacing: 0.05, steady: 0.15, ..ROUND },
+        soft: Soft { size: 28.0, hardness: 0.4, opacity: 0.5, flow: 0.5, spacing: 0.05, steady: 0.15, ..ROUND },
         grain: "Watercolour paper",
         set: &[
             (key::WET_ON, 1.0),
