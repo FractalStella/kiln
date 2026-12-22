@@ -613,7 +613,7 @@ impl Tab for NodesTab {
                     crate::theme::kit::menu_button(ui, "Presets", |ui| {
                         ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for (k, l) in PRESETS {
-                            if crate::theme::btn_any(ui, *l).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).clicked() {
                                 preset = Some(k);
                                 ui.close();
                             }
@@ -640,8 +640,8 @@ impl Tab for NodesTab {
                 crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
                     exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader"));
                 });
-                theme::more_menu(ui, "Animation", |ui| {
-                    if crate::theme::btn_if(ui, has_graph, crate::theme::danger("Remove animation"))
+                crate::ui::menu::more(ui, "Animation", |ui| {
+                    if crate::ui::menu::item_if(ui, has_graph, "delete", "Remove animation")
                         .on_disabled_hover_text("This texture has no animation")
                         .on_hover_text("The texture becomes static again")
                         .clicked()

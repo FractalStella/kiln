@@ -351,18 +351,19 @@ impl Host<'_> {
         let mut menu = |ui: &mut egui::Ui| {
             content.borrow_mut().menu(ui, &front);
             for (side, icon, label) in [(Side::Left, "left", "left"), (Side::Right, "right", "right"), (Side::Bottom, "down", "bottom")] {
-                if theme::icon_text_button(ui, icon, &format!("Dock {name} at the {label}"), false, "Dragging its tab moves it too")
+                if crate::ui::menu::item(ui, icon, &format!("Dock {name} at the {label}"))
+                    .on_hover_text("Dragging its tab moves it too")
                     .clicked()
                 {
                     edge = Some(side);
                     ui.close();
                 }
             }
-            if theme::icon_text_button(ui, "open", &format!("Float {name}"), false, "Over the canvas, where you drag it").clicked() {
+            if crate::ui::menu::item(ui, "open", &format!("Float {name}")).on_hover_text("Over the canvas, where you drag it").clicked() {
                 float = true;
                 ui.close();
             }
-            if theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, "Show it again from the Docks menu").clicked() {
+            if crate::ui::menu::item(ui, "eye", &format!("Hide {name}")).on_hover_text("Show it again from the Docks menu").clicked() {
                 hide = true;
                 ui.close();
             }

@@ -438,7 +438,7 @@ impl Engine {
         let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
         let button =
             theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
-        egui::Popup::menu(&button).show(|ui| {
+        crate::ui::menu::of(&button).show(|ui| {
             ui.set_min_width(300.0);
             if entries.is_empty() {
                 crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");

@@ -57,14 +57,14 @@ fn reshape(o: &mut Object) {
 
 impl BuildTab {
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if crate::theme::btn_any(ui, "Sprite from image…")
+        if crate::ui::menu::item(ui, "portrait", "Sprite from image…")
             .on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters")
             .clicked()
         {
             crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
             ui.close();
         }
-        crate::theme::kit::menu_button(ui, "Rig sprite", |ui| {
+        crate::ui::menu::sub(ui, "bones", "Rig sprite", |ui| {
             let list = crate::rigasset::list();
             if list.is_empty() {
                 crate::forge_ui::empty(
@@ -75,9 +75,9 @@ impl BuildTab {
                 );
             }
             for a in list {
-                crate::theme::kit::menu_button(ui, &a.name, |ui| {
+                crate::ui::menu::sub(ui, "", &a.name, |ui| {
                     for c in &a.clips {
-                        if crate::theme::btn_any(ui, &c.name)
+                        if crate::ui::menu::item(ui, "", &c.name)
                             .on_hover_text(format!("{} frames at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" }))
                             .clicked()
                         {

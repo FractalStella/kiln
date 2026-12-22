@@ -989,12 +989,12 @@ impl Animator {
             self.new_anim(real, &n);
         }
         let has = self.cur.is_some();
-        crate::theme::more_menu(ui, "Clip", |ui| {
-            if ui.add_enabled(has, crate::theme::kit::Button::new("Rename")).on_disabled_hover_text("Make a clip first").clicked() {
+        crate::ui::menu::more(ui, "Clip", |ui| {
+            if crate::ui::menu::item_if(ui, has, "pen", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
                 self.rename = self.anim(real).map(|a| a.name.clone());
                 ui.close();
             }
-            if ui.add_enabled(has, crate::theme::kit::Button::new("Duplicate")).on_disabled_hover_text("Make a clip first").clicked() {
+            if crate::ui::menu::item_if(ui, has, "duplicate", "Duplicate").on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(a) = self.anim(real).cloned() {
                     let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1);
                     let mut b = a;
@@ -1007,7 +1007,7 @@ impl Animator {
                 }
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has, crate::theme::danger("Delete")).on_disabled_hover_text("Make a clip first").clicked() {
+            if crate::ui::menu::item_if(ui, has, "delete", "Delete").on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(c) = self.cur {
                     real.anims.retain(|a| a.id != c);
                     self.cur = real.anims.first().map(|a| a.id);
@@ -1044,8 +1044,8 @@ impl Animator {
             ui.set_min_width(300.0);
             render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false });
             ui.separator();
-            crate::forge_ui::toggle(ui, &mut self.local, "Local gizmo axes", "");
-            crate::forge_ui::toggle(ui, &mut self.snap, "Snap", "");
+            crate::ui::menu::check(ui, &mut self.local, "Local gizmo axes");
+            crate::ui::menu::check(ui, &mut self.snap, "Snap");
         });
         if self.view.filter_animates() {
             ui.ctx().request_repaint();
@@ -1142,23 +1142,21 @@ impl Animator {
                 .small()
                 .color(crate::theme::TEXT_MUTED),
             );
-            if ui
-                .add_enabled(nk > 0, crate::theme::kit::Button::new("Copy").shortcut_text("Ctrl+C"))
+            if crate::ui::menu::item_if(ui, nk > 0, "duplicate", "Copy  Ctrl+C")
                 .on_disabled_hover_text("Select keys on the timeline first")
                 .clicked()
             {
                 self.do_copy(real);
                 ui.close();
             }
-            if ui
-                .add_enabled(!self.clipboard.is_empty(), crate::theme::kit::Button::new("Paste at playhead").shortcut_text("Ctrl+V"))
+            if crate::ui::menu::item_if(ui, !self.clipboard.is_empty(), "import", "Paste at playhead  Ctrl+V")
                 .on_disabled_hover_text("Copy something first")
                 .clicked()
             {
                 self.do_paste(real);
                 ui.close();
             }
-            if crate::theme::btn_if(ui, nk > 0, crate::theme::danger("Delete   Del"))
+            if crate::ui::menu::item_if(ui, nk > 0, "delete", "Delete   Del")
                 .on_disabled_hover_text("Select keys on the timeline first")
                 .clicked()
             {
@@ -1181,8 +1179,7 @@ impl Animator {
             ui.separator();
             ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
             for e in Ease::ALL {
-                if ui
-                    .add_enabled(nk > 0, crate::theme::kit::Button::new(e.label()))
+                if crate::ui::menu::item_if(ui, nk > 0, "", &e.label())
                     .on_disabled_hover_text("Select keys on the timeline first")
                     .clicked()
                 {
@@ -1620,28 +1617,28 @@ impl Animator {
         }
         let mut act: Option<u8> = None;
         let mut ease: Option<Ease> = None;
-        resp.context_menu(|ui| {
+        crate::ui::menu::right_click(&resp, |ui| {
             if self.selkeys.is_empty() {
                 ui.label("right-click a key");
             } else {
                 ui.label(crate::pl(format!("{} key(s)", self.selkeys.len())));
                 for e in Ease::ALL {
-                    if crate::theme::btn_any(ui, format!("ease: {}", e.label())).clicked() {
+                    if crate::ui::menu::item(ui, "curve", &format!("ease: {}", e.label())).clicked() {
                         ease = Some(e);
                         ui.close();
                     }
                 }
                 ui.separator();
-                if crate::theme::btn(ui, "Copy").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
                     act = Some(0);
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                if crate::ui::menu::item(ui, "delete", "Delete").clicked() {
                     act = Some(1);
                     ui.close();
                 }
             }
-            if !self.clipboard.is_empty() && crate::theme::btn(ui, "Paste at playhead").clicked() {
+            if !self.clipboard.is_empty() && crate::ui::menu::item(ui, "import", "Paste at playhead").clicked() {
                 act = Some(2);
                 ui.close();
             }

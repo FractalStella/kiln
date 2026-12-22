@@ -174,15 +174,12 @@ impl Paint {
     }
     /// The View menu's Drawing rulers: follow them on or off, add each kind, take them all away.
     pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        crate::theme::sub_menu(ui, "Drawing rulers", "measure", |ui| {
+        crate::ui::menu::sub(ui, "measure", "Drawing rulers", |ui| {
             // On only while a ruler is there to follow: switched on over a canvas with none, nothing shows.
             let icon = if self.assist_on(d) { "check" } else { "measure" };
             let tip = "Freehand strokes started near a line, curve or ellipse ruler run along it; with a perspective ruler \
                        they run toward a vanishing point. Drag a handle to move it; click one and press Delete to take its ruler away";
-            if crate::theme::menu_item_icon(ui, icon, TINT, &super::actions::menu_label(&super::actions::DRAW_RULERS))
-                .on_hover_text(tip)
-                .clicked()
-            {
+            if crate::ui::menu::item(ui, icon, &super::actions::menu_label(&super::actions::DRAW_RULERS)).on_hover_text(tip).clicked() {
                 self.opts.assist = !self.opts.assist;
             }
             ui.separator();
@@ -194,7 +191,7 @@ impl Paint {
                 (Kind::Perspective, 2, "cube", "2-point perspective"),
                 (Kind::Perspective, 3, "cube", "3-point perspective"),
             ] {
-                if crate::theme::menu_item_icon(ui, icon, TINT, label).on_hover_text("Add it to the ruler layer").clicked() {
+                if crate::ui::menu::item(ui, icon, label).on_hover_text("Add it to the ruler layer").clicked() {
                     self.assist_add(d, kind, vps);
                     ui.close();
                 }
@@ -211,7 +208,7 @@ impl Paint {
             let name = target.map_or(String::new(), |k| d.stack.list[k].name.clone());
             let label = if name.is_empty() { "Clear drawing rulers".to_string() } else { format!("Clear rulers of {name}") };
             if crate::theme::enabled_group(ui, on, why, |ui| {
-                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, &label)
+                crate::ui::menu::item(ui, "delete", &label)
                     .on_hover_text("Take every drawing ruler off this ruler layer; other ruler layers keep theirs")
             })
             .inner

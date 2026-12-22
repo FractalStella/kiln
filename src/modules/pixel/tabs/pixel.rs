@@ -1017,8 +1017,11 @@ impl Tab for Pixel {
                         }
                     });
                     let mut size = self.new_size;
-                    theme::more_menu(ui, "More", |ui| {
-                        if crate::theme::btn(ui, "Open a picture…").on_hover_text("Starts a new sprite from a picture").clicked() {
+                    crate::ui::menu::more(ui, "More", |ui| {
+                        if crate::ui::menu::item(ui, "open", "Open a picture…")
+                            .on_hover_text("Starts a new sprite from a picture")
+                            .clicked()
+                        {
                             want = Some("import");
                             ui.close();
                         }

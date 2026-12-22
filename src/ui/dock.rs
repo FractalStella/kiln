@@ -279,7 +279,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let name = spec.tabs.get(spec.active).map_or("panel", |t| t.name);
     if let (Some(r), Some(menu)) = (rects.menu, parts.menu) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
-        theme::icon_menu(&mut child, "menu", &format!("{name}: panel menu"), |ui| menu(ui));
+        crate::ui::menu::icon(&mut child, "menu", &format!("{name}: panel menu"), |ui| menu(ui));
     }
     if let (Some(r), Some(pin)) = (rects.fold, parts.pin) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));

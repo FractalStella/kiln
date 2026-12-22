@@ -370,7 +370,7 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
 impl Scribe {
     pub(super) fn menu_bar(&mut self, ui: &mut egui::Ui) {
         let item = |ui: &mut egui::Ui, label: &str, keys: &str| {
-            let r = ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked();
+            let r = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
             if r {
                 ui.close();
             }
@@ -394,7 +394,7 @@ impl Scribe {
                     }
                 }
                 ui.separator();
-                crate::theme::kit::menu_button(ui, "Page setup", |ui| {
+                crate::ui::menu::sub(ui, "paper", "Page setup", |ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
                         self.ed.rev += 1;
                     }
@@ -430,9 +430,9 @@ impl Scribe {
             });
             crate::theme::kit::menu_button(ui, "View", |ui| {
                 ui.set_min_width(200.0);
-                crate::theme::kit::checkbox(ui, &mut self.outline, "Outline");
-                crate::theme::kit::checkbox(ui, &mut self.ruler, "Ruler");
-                crate::theme::kit::checkbox(ui, &mut self.proofing.open, "Proofreading");
+                crate::ui::menu::check(ui, &mut self.outline, "Outline");
+                crate::ui::menu::check(ui, &mut self.ruler, "Ruler");
+                crate::ui::menu::check(ui, &mut self.proofing.open, "Proofreading");
                 ui.separator();
                 for z in [0.75, 1.0, 1.25, 1.5] {
                     if item(ui, &format!("Zoom {:.0}%", z * 100.0), "") {
@@ -445,9 +445,9 @@ impl Scribe {
                 if item(ui, "Picture…", "") {
                     self.todo.push("image");
                 }
-                crate::theme::kit::menu_button(ui, "Table", |ui| {
+                crate::ui::menu::sub(ui, "grid", "Table", |ui| {
                     for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                        if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
+                        if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
                             self.ed.insert_table(r, c);
                             ui.close();
                         }
@@ -462,7 +462,7 @@ impl Scribe {
                 if item(ui, "Page break", "Ctrl+Enter") {
                     self.ed.page_break();
                 }
-                crate::theme::kit::menu_button(ui, "Special character", |ui| {
+                crate::ui::menu::sub(ui, "text", "Special character", |ui| {
                     ui.set_max_width(240.0);
                     ui.horizontal_wrapped(|ui| {
                         for s in SYMBOLS {
@@ -506,17 +506,17 @@ impl Scribe {
                     self.ed.style(move |s| s.script = if on { 0 } else { -1 });
                 }
                 ui.separator();
-                crate::theme::kit::menu_button(ui, "Paragraph style", |ui| {
+                crate::ui::menu::sub(ui, "text", "Paragraph style", |ui| {
                     for k in Kind::ALL {
-                        if crate::theme::btn_any(ui, k.label()).clicked() {
+                        if crate::ui::menu::item(ui, "", &k.label()).clicked() {
                             self.ed.set_kind(k);
                             ui.close();
                         }
                     }
                 });
-                crate::theme::kit::menu_button(ui, "Change case", |ui| {
+                crate::ui::menu::sub(ui, "text", "Change case", |ui| {
                     for (label, how) in [("UPPERCASE", 0u8), ("lowercase", 1), ("Title Case", 2)] {
-                        if crate::theme::btn_any(ui, label).clicked() {
+                        if crate::ui::menu::item(ui, "", &label).clicked() {
                             if self.ed.has_sel() {
                                 let (a, b) = self.ed.sel();
                                 let text = self.ed.doc.plain(a, b);

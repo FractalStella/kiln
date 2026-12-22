@@ -25,7 +25,7 @@ pub mod look;
 pub use look::{DropEdge, FOCUS_RING_WIDTH, drop_line, focus_ring};
 mod buttons;
 pub mod kit;
-pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
+pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide};
 mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
@@ -33,18 +33,16 @@ pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
-pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
-    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text, icon_text_button, icon_text_button_min,
-    icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
-    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
-    slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
-    top_bar,
+    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_text_button, icon_text_button_min, icon_tip, icon_toggle,
+    infer_glyph, main_button, named, not_reworked_corner, parse_number, percent_slider, primary_button, quiet_button, section, section_row,
+    section_title, segmented, segmented_rows, segmented_str, set_accent, slider, slider_row, small, status_item, steady_tip,
+    stretch_button, stretch_symbol, tinted_icon_button, tool_button, top_bar,
 };
-pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
+pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of

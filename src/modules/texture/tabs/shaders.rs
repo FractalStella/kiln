@@ -162,7 +162,7 @@ impl ShadersTab {
                 crate::theme::kit::menu_button(ui, "+ New", |ui| {
                     ui.label(RichText::new("Start from").small().color(theme::TEXT_MUTED));
                     for (k, l) in PRESETS {
-                        if crate::theme::btn_any(ui, *l).clicked() {
+                        if crate::ui::menu::item(ui, "", &l).clicked() {
                             new = Some((k, l));
                             ui.close();
                         }
@@ -208,9 +208,9 @@ impl ShadersTab {
                 } else if r.clicked() {
                     pick = Some(i);
                 }
-                r.context_menu(|ui| {
+                crate::ui::menu::right_click(&r, |ui| {
                     for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                        if crate::theme::btn_any(ui, l).clicked() {
+                        if crate::ui::menu::item(ui, "", &l).clicked() {
                             act = Some((i, a));
                             ui.close();
                         }
@@ -633,10 +633,10 @@ impl Tab for ShadersTab {
                     return;
                 }
                 exp = Some(theme::primary_button(ui, "export", "Export", "Save the shader for your engine, or copy its code"));
-                theme::more_menu(ui, "Shader", |ui| {
-                    crate::theme::kit::menu_button(ui, "New from preset", |ui| {
+                crate::ui::menu::more(ui, "Shader", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "New from preset", |ui| {
                         for (k, l) in PRESETS {
-                            if crate::theme::btn_any(ui, *l).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).clicked() {
                                 new = Some((k, l));
                                 ui.close();
                             }
@@ -644,7 +644,7 @@ impl Tab for ShadersTab {
                     });
                     crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
                         for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                            if crate::theme::btn_any(ui, l).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).clicked() {
                                 act = Some(a);
                                 ui.close();
                             }
@@ -652,7 +652,7 @@ impl Tab for ShadersTab {
                     });
                     ui.separator();
                     crate::theme::enabled_group(ui, cur.as_ref().is_some_and(|c| c.1), "The code has not been changed by hand", |ui| {
-                        if crate::theme::btn(ui, "Reset to generated code").clicked() {
+                        if crate::ui::menu::item(ui, "undo", "Reset to generated code").clicked() {
                             act = Some("reset");
                             ui.close();
                         }

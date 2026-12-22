@@ -561,8 +561,8 @@ impl Commit {
                         if row.clicked() {
                             click = Some(f.path.clone());
                         }
-                        row.context_menu(|ui| {
-                            if crate::theme::btn_any(ui, RichText::new("Discard changes to this file…").color(theme::DANGER)).clicked() {
+                        crate::ui::menu::right_click(&row, |ui| {
+                            if crate::ui::menu::item(ui, "undo", "Discard changes to this file…").clicked() {
                                 self.ask = Some(Danger::Discard(f.path.clone()));
                                 ui.close();
                             }
@@ -605,7 +605,7 @@ impl Commit {
                 crate::theme::kit::menu_button(ui, label, |ui| {
                     for name in others {
                         let mut on = self.with.contains(&name);
-                        if crate::theme::kit::checkbox(ui, &mut on, &name).changed() {
+                        if crate::ui::menu::check(ui, &mut on, &name).changed() {
                             if on {
                                 self.with.push(name);
                             } else {
@@ -721,16 +721,16 @@ impl Commit {
             };
             crate::theme::kit::menu_button(ui, label, |ui| {
                 for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
-                    if crate::theme::kit::selectable_label(ui, m.name == team.me, format!("I am {}", m.name)).clicked() {
+                    if crate::ui::menu::choice(ui, m.name == team.me, &format!("I am {}", m.name)).clicked() {
                         pick = Some(m.name.clone());
                         ui.close();
                     }
                 }
-                if crate::theme::btn(ui, "Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
+                if crate::ui::menu::item(ui, "git", "Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
                     connect = true;
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Manage people…").clicked() {
+                if crate::ui::menu::item(ui, "team", "Manage people…").clicked() {
                     open_team = true;
                     ui.close();
                 }

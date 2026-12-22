@@ -158,26 +158,28 @@ impl Engine {
                     Some(note) => label.on_hover_text(format!("Deprecated: {}", crate::ember::docs::tooltip(note, "", false))),
                     None => label,
                 };
-                label.context_menu(|ui| {
+                crate::ui::menu::right_click(&label, |ui| {
                     let clip_id = egui::Id::unique("insp_clip");
-                    if item.t != 24 && crate::theme::btn(ui, "Copy Value").clicked() {
+                    if item.t != 24 && crate::ui::menu::item(ui, "duplicate", "Copy Value").clicked() {
                         ui.ctx().copy_text(item.s.clone());
                         ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
                         ui.close();
                     }
                     let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
-                    if item.t != 24 && crate::theme::btn_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "Paste Value").clicked() {
+                    if item.t != 24
+                        && crate::ui::menu::item_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "import", "Paste Value").clicked()
+                    {
                         if let Some((_, value)) = clip {
                             acts.push(Act::SetProp(item.n.clone(), value));
                         }
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Copy Property Path").clicked() {
+                    if crate::ui::menu::item(ui, "duplicate", "Copy Property Path").clicked() {
                         ui.ctx().copy_text(item.n.clone());
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn_any(ui, if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
+                    if crate::ui::menu::item(ui, "pivot", if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pin_ask"), item.n.clone()));
                         ui.close();
                     }
@@ -305,7 +307,7 @@ impl Engine {
                     }
                     let room = if slot { (ui.available_width() - 28.0).max(40.0) } else { ui.available_width() };
                     if empty_slot {
-                        super::list_edit::field_menu(ui, "<empty>", |ui| self.res_slot_menu(ui, item, acts));
+                        crate::ui::menu::field(ui, "<empty>", |ui| self.res_slot_menu(ui, item, acts));
                     } else {
                         out = ui
                             .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {

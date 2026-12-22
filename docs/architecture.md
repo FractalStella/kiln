@@ -39,7 +39,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button` (finished by 2.2) | same |
 | On or off | `kit::switch`, being built (2.2) | `forge_ui::toggle`; `icon_toggle` in a bar |
 | Pick one of a few | `theme::segmented`, `segmented_icons` (2.2) | same |
-| Pick one of many | `kit::ComboBox` (closed look 2.2, open list 2.4) | same |
+| Pick one of many | `kit::ComboBox` (closed look 2.2; its list is spaced by `ui::menu`) | same |
 | Chip or tag | `kit::chip`, being built (2.2) | `forge_ui::chip` |
 | Property row: label, value, unit | `kit::prop_row`, being built (2.3) | `theme::slider_row`, `forge_ui::field` |
 | Position, rotation, scale row | `kit::vec_row`, being built (2.3) | `kit::DragValue` in a row |
@@ -50,7 +50,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Colour button and picker, swatches, hex | `ui::colour`, being built (2.12) | `kit::color_edit_button_*`; the wheel is `theme::colour_wheel` |
 | Gradient editor, curve editor | `ui::gradient`, `ui::curve`, being built (2.13) | Paint's `gradient.rs`, `adjust_ui.rs` (do not copy: wait for the move) |
 | **Containers** | | |
-| Menu, submenu, right-click menu | `ui::menu`, being built (2.4) | `theme::menu_item_icon`, `sub_menu`, `more_menu`, `icon_menu` |
+| Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
 | Docked or floating panel | `ui::dock::host` with a `PanelSpec` (2.6) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |

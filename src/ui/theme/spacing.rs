@@ -24,6 +24,10 @@ pub const ROW_H: f32 = 28.0;
 pub mod size {
     /// A panel header: tabs, menu and fold.
     pub const HEADER: f32 = 28.0;
+    /// Kiln's own bar at the top of the window: menus stay below it.
+    pub const TOP_BAR: f32 = 36.0;
+    /// A row of a menu.
+    pub const MENU_ROW: f32 = 22.0;
     /// A bar docked at a window edge (module bar, tool bar, status bar): one line of `CONTROL` items, centred.
     pub const BAR: f32 = 34.0;
     /// A status bar: one line of small print.

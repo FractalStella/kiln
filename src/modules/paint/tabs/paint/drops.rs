@@ -392,8 +392,8 @@ fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
         d.src = if jitter > 0.0 { d.src | RAND } else { d.src & !RAND };
         b.d.insert(key::ANGLE_DYN.0.into(), d);
     }
-    r.context_menu(|ui| {
-        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
+    crate::ui::menu::right_click(&r, |ui| {
+        if crate::ui::menu::item(ui, "undo", "Back to default").clicked() {
             let mut d = b.dynm(key::ANGLE_DYN);
             (d.src, d.jitter) = (d.src & !RAND, Dyn::default().jitter);
             b.d.insert(key::ANGLE_DYN.0.into(), d);

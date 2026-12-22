@@ -308,15 +308,15 @@ impl Code {
     /// The entries of the editor's right-click menu that only scripts have.
     pub(in super::super) fn script_menu(&mut self, ui: &mut egui::Ui) {
         let named = self.name_here().is_some();
-        if theme::editor_entry(ui, "help", "Show Documentation", "Shift+F1", named).clicked() {
+        if crate::ui::menu::item_if(ui, named, "help", "Show Documentation  Shift+F1").clicked() {
             self.docs_for_caret();
             ui.close();
         }
-        if theme::editor_entry(ui, "stop", "Stop When It Starts", "", named).clicked() {
+        if crate::ui::menu::item_if(ui, named, "stop", "Stop When It Starts").clicked() {
             self.stop_when_it_starts();
             ui.close();
         }
-        theme::kit::menu_button(ui, "Script", |ui| self.script_submenu(ui));
+        crate::ui::menu::sub(ui, "text", "Script", |ui| self.script_submenu(ui));
     }
 
     fn script_submenu(&mut self, ui: &mut egui::Ui) {
@@ -327,34 +327,34 @@ impl Code {
         let selection = self.selection(ui.ctx());
         let selected = selection.is_some();
         let (from, to) = selection.unwrap_or_default();
-        if theme::editor_entry(ui, "text", self.other_style(), "", true).clicked() {
+        if crate::ui::menu::item(ui, "text", self.other_style()).clicked() {
             self.rewrite_script();
             ui.close();
         }
-        if ember && theme::editor_entry(ui, "open", "See the GDScript Made from It", "", true).clicked() {
+        if ember && crate::ui::menu::item(ui, "open", "See the GDScript Made from It").clicked() {
             self.show_written_gdscript();
             ui.close();
         }
         ui.separator();
-        let sum = theme::editor_entry(ui, "sparkle", "Work Out the Selection", "", selected);
+        let sum = crate::ui::menu::item_if(ui, selected, "sparkle", "Work Out the Selection");
         if sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result").clicked() {
             self.ask_evaluate(from, to);
             ui.close();
         }
-        let extract = theme::editor_entry(ui, "sparkle", "Make a Function from the Selection", "", selected && gd_style);
+        let extract = crate::ui::menu::item_if(ui, selected && gd_style, "sparkle", "Make a Function from the Selection");
         if extract.on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script").clicked() {
             self.extract_selection(from, to);
             ui.close();
         }
         ui.separator();
         if editor_script {
-            let run = theme::editor_entry(ui, "play", "Run as an Editor Script", "", true);
+            let run = crate::ui::menu::item(ui, "play", "Run as an Editor Script");
             if run.on_hover_text("Runs _run() on the scene open in Forge").clicked() {
                 self.ask_editor_script();
                 ui.close();
             }
         }
-        if theme::editor_entry(ui, "help", "Online Class Reference", "", true).clicked() {
+        if crate::ui::menu::item(ui, "help", "Online Class Reference").clicked() {
             self.open_online_reference();
             ui.close();
         }

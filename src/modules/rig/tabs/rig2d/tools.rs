@@ -963,25 +963,11 @@ impl Rig2d {
             return;
         }
         crate::theme::kit::menu_button(ui, "+ Add mask", |ui| {
-            if chrome::menu_item(
-                ui,
-                "mask",
-                "Draw a mask  (K)",
-                "Mask tool: polygon, freehand, ellipse or brush shapes that show / hide parts of it",
-            )
-            .clicked()
-            {
+            if crate::ui::menu::item(ui, "mask", "mask").clicked() {
                 self.tool = Tool::Mask;
                 ui.close();
             }
-            if chrome::menu_item(
-                ui,
-                "hole",
-                "Hide beyond an opening",
-                "Draw the region where it must disappear (e.g. behind a front lip layer) so it seems to slide in / out",
-            )
-            .clicked()
-            {
+            if crate::ui::menu::item(ui, "hole", "hole").clicked() {
                 self.tool = Tool::Mask;
                 self.ext_ui.mask_op = MaskMode::Subtract;
                 self.ext_ui.mask_kind = MaskKind::Polygon;
@@ -989,14 +975,7 @@ impl Rig2d {
                 self.status = "Hide beyond an opening: click the outline of the region where it must be hidden".into();
                 ui.close();
             }
-            if chrome::menu_item(
-                ui,
-                "camview",
-                "Reveal wipe",
-                "A soft-edged wipe that uncovers it over 1 s, driven by a 'Wipe control' group (edit its keys in the timeline)",
-            )
-            .clicked()
-            {
+            if crate::ui::menu::item(ui, "camview", "camview").clicked() {
                 self.make_wipe(id);
                 ui.close();
             }

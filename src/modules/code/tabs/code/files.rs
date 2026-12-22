@@ -288,7 +288,7 @@ impl Code {
                     }
                     let dir = e.dir;
                     let path = e.path.clone();
-                    resp.context_menu(|ui| {
+                    crate::ui::menu::right_click(&resp, |ui| {
                         for (id, label) in [
                             ("new_file", "New file"),
                             ("new_folder", "New folder"),
@@ -302,7 +302,7 @@ impl Code {
                                 ui.separator();
                             }
                             let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
-                            if crate::theme::btn_any(ui, text).clicked() {
+                            if crate::ui::menu::item(ui, "", &text).clicked() {
                                 *pick = Some((path.clone(), dir, id));
                                 ui.close();
                             }
@@ -323,9 +323,9 @@ impl Code {
             };
             walk(ui, &entries, 0, &c, &mut open, &mut toggle, &mut pick);
             let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, 40.0)), Sense::click());
-            rest.context_menu(|ui| {
+            crate::ui::menu::right_click(&rest, |ui| {
                 for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                    if crate::theme::btn_any(ui, label).clicked() {
+                    if crate::ui::menu::item(ui, "", &label).clicked() {
                         pick = Some((root.clone(), true, id));
                         ui.close();
                     }

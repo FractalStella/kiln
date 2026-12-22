@@ -223,7 +223,7 @@ impl Rig2d {
             crate::theme::kit::menu_button(ui, "Presets", |ui| {
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] {
-                    if crate::theme::btn_any(ui, k).clicked() {
+                    if crate::ui::menu::item(ui, "", &k).clicked() {
                         self.drive_preset(k);
                         ui.close();
                     }
@@ -745,37 +745,37 @@ impl Rig2d {
                 }
                 Sel::Bone(b) => {
                     for c in &Chan::ALL[..5] {
-                        if crate::theme::btn_any(ui, format!("bone {}", c.label())).clicked() {
+                        if crate::ui::menu::item(ui, "", &format!("bone {}", c.label())).clicked() {
                             add = Some(Prop::Bone { id: b, ch: *c });
                         }
                     }
                 }
                 Sel::Node(n) => {
                     for c in Chan::ALL {
-                        if crate::theme::btn_any(ui, c.label()).clicked() {
+                        if crate::ui::menu::item(ui, "", &c.label()).clicked() {
                             add = Some(Prop::Node { id: n, ch: c });
                         }
                     }
-                    if crate::theme::btn(ui, "Visible").clicked() {
+                    if crate::ui::menu::item(ui, "eye", "Visible").clicked() {
                         add = Some(Prop::Visible(n));
                     }
-                    if doc.is_switch(n) && crate::theme::btn(ui, "Switch option").clicked() {
+                    if doc.is_switch(n) && crate::ui::menu::item(ui, "switch", "Switch option").clicked() {
                         add = Some(Prop::Switch(n));
                     }
                     if let Some(l) = doc.layer(n) {
-                        if crate::theme::btn(ui, "Mesh deform").clicked() {
+                        if crate::ui::menu::item(ui, "mesh", "Mesh deform").clicked() {
                             add = Some(Prop::Ffd(n));
                         }
-                        crate::theme::kit::menu_button(ui, "Effect parameter", |ui| {
+                        crate::ui::menu::sub(ui, "effect", "Effect parameter", |ui| {
                             for f in &l.fx {
                                 let Some(def) = fx_def(&f.ty) else { continue };
                                 ui.label(egui::RichText::new(def.label).small().weak());
-                                if crate::theme::btn(ui, "amount").clicked() {
+                                if crate::ui::menu::item(ui, "", "amount").clicked() {
                                     add = Some(Prop::Fx { node: n, fx: f.id, key: "amount".into() });
                                     ui.close();
                                 }
                                 for p in def.params.iter().filter(|p| p.choice.is_empty()) {
-                                    if crate::theme::btn_any(ui, p.label).clicked() {
+                                    if crate::ui::menu::item(ui, "", &p.label).clicked() {
                                         add = Some(Prop::Fx { node: n, fx: f.id, key: p.key.into() });
                                         ui.close();
                                     }
@@ -786,9 +786,9 @@ impl Rig2d {
                             }
                         });
                         if doc.ext.liquids.contains_key(&n) {
-                            crate::theme::kit::menu_button(ui, "Liquid parameter", |ui| {
+                            crate::ui::menu::sub(ui, "liquid", "Liquid parameter", |ui| {
                                 for k in LIQUID_KEYS {
-                                    if crate::theme::btn_any(ui, k).clicked() {
+                                    if crate::ui::menu::item(ui, "", &k).clicked() {
                                         add = Some(Prop::Liquid { node: n, key: k.into() });
                                         ui.close();
                                     }
@@ -797,11 +797,11 @@ impl Rig2d {
                         }
                     }
                     if let Some(e) = doc.fx.effect_layers.get(&n) {
-                        crate::theme::kit::menu_button(ui, "Screen FX parameter", |ui| {
+                        crate::ui::menu::sub(ui, "filter", "Screen FX parameter", |ui| {
                             for it in &e.stack.items {
                                 let Some(tp) = it.template() else { continue };
                                 ui.label(egui::RichText::new(tp.label).small().weak());
-                                if crate::theme::btn(ui, "amount").clicked() {
+                                if crate::ui::menu::item(ui, "", "amount").clicked() {
                                     add = Some(Prop::Effect(crate::screenfx::stack::FxStack::anim_name(
                                         &crate::screenfx::rigdoc::prefix(n),
                                         it.uid,
@@ -810,7 +810,7 @@ impl Rig2d {
                                     ui.close();
                                 }
                                 for p in tp.params.iter().filter(|p| p.kind != crate::screenfx::lib::PKind::Color) {
-                                    if crate::theme::btn_any(ui, p.label).clicked() {
+                                    if crate::ui::menu::item(ui, "", &p.label).clicked() {
                                         add = Some(Prop::Effect(crate::screenfx::stack::FxStack::anim_name(
                                             &crate::screenfx::rigdoc::prefix(n),
                                             it.uid,

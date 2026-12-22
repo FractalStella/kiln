@@ -214,7 +214,7 @@ impl GenerateTab {
                 crate::theme::kit::menu_button(ui, label, |ui| {
                     for (id, n) in &names {
                         let mark = if self.target == Some(*id) { "● " } else { "" };
-                        if crate::theme::btn_any(ui, format!("{mark}{n}")).clicked() {
+                        if crate::ui::menu::item(ui, "", &format!("{mark}{n}")).clicked() {
                             go = Some((*id, overlay));
                             ui.close();
                         }

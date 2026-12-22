@@ -794,7 +794,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     }
                     crate::theme::kit::menu_button(ui, "+ mouse", |ui| {
                         for b in 1..=9usize {
-                            if crate::theme::btn_any(ui, MOUSE[b]).clicked() {
+                            if crate::ui::menu::item(ui, "", &MOUSE[b]).clicked() {
                                 st.actions[i].ev.push(Ev::Mouse(b as i64));
                                 changed = true;
                                 ui.close();
@@ -802,7 +802,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         }
                     });
                     crate::theme::kit::menu_button(ui, "+ pad", |ui| {
-                        if crate::theme::btn_any(ui, "Listen: press a button")
+                        if crate::ui::menu::item(ui, "record", "Listen: press a button")
                             .on_hover_text("Press a button or push a stick on your controller instead of picking from the list")
                             .clicked()
                         {
@@ -812,7 +812,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         }
                         ui.separator();
                         for (b, n) in PAD.iter().enumerate() {
-                            if crate::theme::btn_any(ui, *n).clicked() {
+                            if crate::ui::menu::item(ui, "", &n).clicked() {
                                 st.actions[i].ev.push(Ev::JoyBtn(b as i64));
                                 changed = true;
                                 ui.close();
@@ -821,7 +821,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         ui.separator();
                         for (a, n) in AXES.iter().enumerate() {
                             for sg in [-1i64, 1] {
-                                if crate::theme::btn_any(ui, format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
+                                if crate::ui::menu::item(ui, "", &format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
                                     st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg));
                                     changed = true;
                                     ui.close();

@@ -57,7 +57,6 @@ mod undo;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-const TAB_H: f32 = 36.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {

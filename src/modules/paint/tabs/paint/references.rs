@@ -63,17 +63,18 @@ impl Paint {
         } else {
             format!("Reference images ({n})")
         };
-        crate::theme::sub_menu(ui, "References", "assets", |ui| {
-            if crate::theme::menu_item(ui, "Add reference image…")
+        crate::ui::menu::sub(ui, "assets", "References", |ui| {
+            if crate::ui::menu::item(ui, "plus", "Add reference image…")
                 .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()
             {
                 crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                 ui.close();
             }
-            crate::forge_ui::toggle(ui, &mut self.canvases.refs_shown, "Show references", "Show or hide this canvas's reference images");
+            crate::ui::menu::check(ui, &mut self.canvases.refs_shown, "Show references")
+                .on_hover_text("Show or hide this canvas's reference images");
             crate::theme::enabled_group(ui, n > 0, "This canvas has no reference images", |ui| {
-                if crate::theme::menu_item(ui, "Remove this canvas's references").clicked() {
+                if crate::ui::menu::item(ui, "delete", "Remove this canvas's references").clicked() {
                     if let Some(c) = self.canvases.cur {
                         self.canvases.refs.remove(&c);
                     }
@@ -84,7 +85,7 @@ impl Paint {
             // floating over one canvas.
             if crate::suite::built("ref") {
                 ui.separator();
-                if crate::theme::menu_item(ui, "Open reference board")
+                if crate::ui::menu::item(ui, "open", "Open reference board")
                     .on_hover_text("Your Ref board in its own window beside Paint")
                     .clicked()
                 {

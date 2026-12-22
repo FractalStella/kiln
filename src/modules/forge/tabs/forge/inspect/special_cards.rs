@@ -122,13 +122,13 @@ impl Engine {
                     );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     crate::theme::kit::menu_button(ui, shown, |ui| {
-                        if crate::theme::btn(ui, "None").clicked() {
+                        if crate::ui::menu::item(ui, "close", "None").clicked() {
                             self.set_material(acts, name, String::new());
                             ui.close();
                         }
                         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                             for p in &pictures {
-                                if crate::theme::btn_any(ui, p).clicked() {
+                                if crate::ui::menu::item(ui, "", &p).clicked() {
                                     self.set_material(acts, name, p.clone());
                                     if !switch.is_empty() {
                                         self.set_material(acts, switch, "true".into());
@@ -302,7 +302,7 @@ impl Engine {
                             ui.label("Add a mesh to the scene first");
                         }
                         for path in meshes {
-                            if crate::theme::btn_any(ui, &path).on_hover_text("2048 points spread over its surface").clicked() {
+                            if crate::ui::menu::item(ui, "", &path).on_hover_text("2048 points spread over its surface").clicked() {
                                 acts.push(Act::Call("particles", json!([self.sel.clone(), "from_mesh", path, 2048]), Rk::Mut));
                                 ui.close();
                             }

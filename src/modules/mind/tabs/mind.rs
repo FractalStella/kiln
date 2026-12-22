@@ -380,9 +380,9 @@ impl Mind {
                 if r.clicked() {
                     tool = Tool::Shape(f);
                 }
-                egui::Popup::context_menu(&r).show(|ui| {
+                crate::ui::menu::right_click(&r, |ui| {
                     for (fm, n) in FORMS {
-                        if crate::theme::btn_any(ui, n).clicked() {
+                        if crate::ui::menu::item(ui, "", &n).clicked() {
                             tool = Tool::Shape(fm);
                             ui.close();
                         }
@@ -427,10 +427,10 @@ impl Mind {
                             .min_size(vec2(38.0, 34.0)),
                     )
                     .on_hover_text("Templates");
-                egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                crate::ui::menu::of(&r).beside().show(|ui| {
                     ui.set_min_width(220.0);
                     for (id, n, tip) in templates::ALL {
-                        if crate::theme::btn_any(ui, n).on_hover_text(tip).clicked() {
+                        if crate::ui::menu::item(ui, "", &n).on_hover_text(tip).clicked() {
                             self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str()));
                             ui.close();
                         }
@@ -448,7 +448,7 @@ impl Mind {
                                 .min_size(vec2(38.0, 22.0)),
                         )
                         .on_hover_text("Colour");
-                    egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                    crate::ui::menu::of(&r).beside().show(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.set_max_width(180.0);
                             for (n, c) in PALETTE.iter().skip(1) {
@@ -517,7 +517,7 @@ impl Mind {
                     if !frames.is_empty() {
                         crate::theme::kit::menu_button(ui, "☰", |ui| {
                             for (id, n) in frames {
-                                if crate::theme::btn_any(ui, n).clicked() {
+                                if crate::ui::menu::item(ui, "", &n).clicked() {
                                     self.sel = vec![id];
                                     self.todo.push("fitsel");
                                     ui.close();
@@ -612,14 +612,14 @@ impl Mind {
                             crate::theme::kit::menu_button(ui, "Ends ▾", |ui| {
                                 ui.label("Start");
                                 for (h, n) in HEADS {
-                                    if crate::theme::kit::selectable_label(ui, c.head_a == h, n).clicked() {
+                                    if crate::ui::menu::choice(ui, c.head_a == h, &n).clicked() {
                                         c.head_a = h;
                                     }
                                 }
                                 ui.separator();
                                 ui.label("End");
                                 for (h, n) in HEADS {
-                                    if crate::theme::kit::selectable_label(ui, c.head_b == h, n).clicked() {
+                                    if crate::ui::menu::choice(ui, c.head_b == h, &n).clicked() {
                                         c.head_b = h;
                                     }
                                 }
@@ -633,7 +633,7 @@ impl Mind {
                                         .min_size(vec2(22.0, 22.0)),
                                 )
                                 .on_hover_text("Colour");
-                            egui::Popup::menu(&r).show(|ui| {
+                            crate::ui::menu::of(&r).show(|ui| {
                                 if let Some(col) = swatches(ui, false) {
                                     c.color = col;
                                 }
@@ -665,7 +665,7 @@ impl Mind {
                                         .min_size(vec2(22.0, 22.0)),
                                 )
                                 .on_hover_text("Colour");
-                            egui::Popup::menu(&r).show(|ui| {
+                            crate::ui::menu::of(&r).show(|ui| {
                                 if let Some(c) = swatches(ui, first.kind != Kind::Pen) {
                                     each(&mut self.doc, &|o| if o.kind == Kind::Pen { o.stroke = c } else { o.fill = c });
                                 }
@@ -674,13 +674,13 @@ impl Mind {
                         if first.kind == Kind::Shape {
                             crate::theme::kit::menu_button(ui, "Shape ▾", |ui| {
                                 for (f, n) in FORMS {
-                                    if crate::theme::kit::selectable_label(ui, first.form == f, n).clicked() {
+                                    if crate::ui::menu::choice(ui, first.form == f, &n).clicked() {
                                         each(&mut self.doc, &|o| o.form = f);
                                     }
                                 }
                             });
                             let r = ui.add(crate::theme::kit::Button::new("Border")).on_hover_text("Outline colour");
-                            egui::Popup::menu(&r).show(|ui| {
+                            crate::ui::menu::of(&r).show(|ui| {
                                 if let Some(c) = swatches(ui, true) {
                                     each(&mut self.doc, &|o| o.stroke = c);
                                 }
@@ -718,9 +718,9 @@ impl Mind {
                         {
                             self.child(false);
                         }
-                        theme::more_menu(ui, "Arrange, align, group, lock", |ui| {
+                        crate::ui::menu::more(ui, "Arrange, align, group, lock", |ui| {
                             for (h, n) in [(2i8, "Bring to front"), (-2, "Send to back")] {
-                                if crate::theme::btn_any(ui, n).clicked() {
+                                if crate::ui::menu::item(ui, "", &n).clicked() {
                                     self.doc.reorder(&sel, h);
                                 }
                             }
@@ -730,40 +730,40 @@ impl Mind {
                                     .iter()
                                     .enumerate()
                                 {
-                                    if crate::theme::btn_any(ui, *n).clicked() {
+                                    if crate::ui::menu::item(ui, "", &n).clicked() {
                                         self.doc.align(&sel, h as u8);
                                     }
                                 }
                                 if sel.len() > 2 {
-                                    if crate::theme::btn(ui, "Distribute across").clicked() {
+                                    if crate::ui::menu::item(ui, "grid", "Distribute across").clicked() {
                                         self.doc.distribute(&sel, false);
                                     }
-                                    if crate::theme::btn(ui, "Distribute down").clicked() {
+                                    if crate::ui::menu::item(ui, "grid", "Distribute down").clicked() {
                                         self.doc.distribute(&sel, true);
                                     }
                                 }
                             }
                             ui.separator();
-                            if sel.len() > 1 && crate::theme::btn(ui, "Group   Ctrl+G").clicked() {
+                            if sel.len() > 1 && crate::ui::menu::item(ui, "group", "Group   Ctrl+G").clicked() {
                                 self.doc.group(&sel);
                             }
-                            if crate::theme::btn(ui, "Ungroup   Ctrl+Shift+G").clicked() {
+                            if crate::ui::menu::item(ui, "group", "Ungroup   Ctrl+Shift+G").clicked() {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
-                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" })
+                            if crate::ui::menu::item(ui, "lock", if locked { "Unlock" } else { "Lock" })
                                 .on_hover_text("Locked things cannot be moved")
                                 .clicked()
                             {
                                 each(&mut self.doc, &|o| o.locked = !locked);
                             }
-                            if crate::theme::btn(ui, "Duplicate   Ctrl+D").clicked() {
+                            if crate::ui::menu::item(ui, "duplicate", "Duplicate   Ctrl+D").clicked() {
                                 self.todo.push("dup");
                             }
-                            if first.kind == Kind::Frame && crate::theme::btn(ui, "Export this frame as PNG").clicked() {
+                            if first.kind == Kind::Frame && crate::ui::menu::item(ui, "export", "Export this frame as PNG").clicked() {
                                 self.todo.push("pngframe");
                             }
-                            if matches!(first.kind, Kind::Node) && crate::theme::btn(ui, "Tidy this map").clicked() {
+                            if matches!(first.kind, Kind::Node) && crate::ui::menu::item(ui, "grid", "Tidy this map").clicked() {
                                 self.todo.push("tidy");
                             }
                         });
@@ -1463,16 +1463,16 @@ impl Tab for Mind {
                         }
                     }
                 });
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Import an outline…").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "import", "Import an outline…").clicked() {
                         rt.push("import");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Tidy the mind map").clicked() {
+                    if crate::ui::menu::item(ui, "grid", "Tidy the mind map").clicked() {
                         rt.push("tidy");
                         ui.close();
                     }
-                    crate::forge_ui::toggle(ui, &mut self.minimap, "Minimap", "");
+                    crate::ui::menu::check(ui, &mut self.minimap, "Minimap");
                 });
             },
         );

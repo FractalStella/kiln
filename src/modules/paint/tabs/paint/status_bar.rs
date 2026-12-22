@@ -96,17 +96,17 @@ impl Paint {
                             if crate::theme::icon_btn(ui, "plus", &actions::tip(&actions::ZOOM_IN)).clicked() {
                                 self.queued.push(actions::ZOOM_IN.id);
                             }
-                            r.context_menu(|ui| {
+                            crate::ui::menu::right_click(&r, |ui| {
                                 // The same actions the keys run, so the behaviour lives in one place.
-                                if crate::theme::btn(ui, "Fit in view").clicked() {
+                                if crate::ui::menu::item(ui, "fit", "Fit in view").clicked() {
                                     self.queued.push(actions::FIT.id);
                                     ui.close();
                                 }
-                                if crate::theme::btn(ui, "100%").clicked() {
+                                if crate::ui::menu::item(ui, "", "100%").clicked() {
                                     self.queued.push(actions::ACTUAL_SIZE.id);
                                     ui.close();
                                 }
-                                if crate::theme::btn(ui, "200%").clicked() {
+                                if crate::ui::menu::item(ui, "", "200%").clicked() {
                                     self.set_zoom_at_centre(2.0);
                                     ui.close();
                                 }
@@ -233,19 +233,19 @@ impl Paint {
     }
 
     fn palette_more(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
-        crate::theme::more_menu(ui, "Palette", |ui| {
-            if crate::theme::btn(ui, "Import palette…").clicked() {
+        crate::ui::menu::more(ui, "Palette", |ui| {
+            if crate::ui::menu::item(ui, "import", "Import palette…").clicked() {
                 crate::ui::files::pick("paint_pal", || {
                     crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
                 });
                 ui.close();
             }
-            if crate::theme::btn(ui, "Export palette…").clicked() {
+            if crate::ui::menu::item(ui, "export", "Export palette…").clicked() {
                 let t: String = self.col.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
-            if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
+            if crate::ui::menu::item(ui, "delete", "Clear palette").clicked() {
                 self.replace_palette(vec![]);
                 ui.close();
             }

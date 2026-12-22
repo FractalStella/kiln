@@ -1581,11 +1581,11 @@ impl PatternsTab {
             ui.horizontal_wrapped(|ui| {
                 ui.label("size"); let mut n = d.n; crate::theme::kit::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { crate::theme::kit::selectable_value(ui, &mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
                 crate::theme::kit::menu_button(ui, "Edit tile", |ui| {
-                    if crate::theme::btn(ui, "Shift by half").on_hover_text("Moves the tile seams to the middle so you can paint over them").clicked() { d.transform(|x, y, n| (x + n / 2, y + n / 2)); ui.close(); }
-                    if crate::theme::btn(ui, "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::theme::btn(ui, "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
-                    if crate::theme::btn(ui, "Rotate 90 deg").clicked() { d.transform(|x, y, n| (y, n - 1 - x)); ui.close(); }
+                    if crate::ui::menu::item(ui, "wrap", "Shift by half").on_hover_text("Moves the tile seams to the middle so you can paint over them").clicked() { d.transform(|x, y, n| (x + n / 2, y + n / 2)); ui.close(); }
+                    if crate::ui::menu::item(ui, "mirror", "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::ui::menu::item(ui, "mirror", "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
+                    if crate::ui::menu::item(ui, "rotate", "Rotate 90 deg").clicked() { d.transform(|x, y, n| (y, n - 1 - x)); ui.close(); }
                     ui.separator();
-                    if crate::theme::btn_any(ui, crate::theme::danger("Fill with secondary")).clicked() { d.push_undo(); d.img = Design::blank(d.n, d.c2); d.touch(); ui.close(); } if crate::theme::btn(ui, "Clear to transparent").clicked() { d.push_undo(); d.img = vec![0; d.img.len()]; d.touch(); ui.close(); }
+                    if crate::ui::menu::item(ui, "bucket", "Fill with secondary").clicked() { d.push_undo(); d.img = Design::blank(d.n, d.c2); d.touch(); ui.close(); } if crate::ui::menu::item(ui, "eraser", "Clear to transparent").clicked() { d.push_undo(); d.img = vec![0; d.img.len()]; d.touch(); ui.close(); }
                 });
             });
             if d.n >= 1024 { ui::hint(ui, &format!("Large cell: each undo step keeps a {} MB copy and big brushes get slower.", d.n as u64 * d.n as u64 * 4 >> 20)); }
@@ -2774,10 +2774,10 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             let s = s.max(0.25);
             let mut out: Option<Vec<[u8; 3]>> = None;
             ui.label(egui::RichText::new("From the primary color").small().weak());
-            if crate::theme::btn(ui, "Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() {
+            if crate::ui::menu::item(ui, "sparkle", "Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() {
                 out = Some(ramp(h, s, 8, false));
             }
-            if crate::theme::btn(ui, "Hue-shifted ramp (8)")
+            if crate::ui::menu::item(ui, "sparkle", "Hue-shifted ramp (8)")
                 .on_hover_text("Shadows lean violet, highlights warm: the pixel-art way")
                 .clicked()
             {
@@ -2790,13 +2790,16 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                 ("Split complementary", &[0.0, 0.417, 0.583]),
                 ("Tetradic", &[0.0, 0.25, 0.5, 0.75]),
             ] {
-                if crate::theme::btn_any(ui, format!("{nm} (ramps)")).clicked() {
+                if crate::ui::menu::item(ui, "", &format!("{nm} (ramps)")).clicked() {
                     out = Some(offs.iter().flat_map(|o| ramp(h + o, s, if offs.len() > 3 { 4 } else { 5 }, true)).collect());
                 }
             }
             ui.separator();
             ui.label(egui::RichText::new("From the picture").small().weak());
-            if crate::theme::btn(ui, "Colours of the tile").on_hover_text("Up to 16 colors that cover the most of the tile").clicked() {
+            if crate::ui::menu::item(ui, "sparkle", "Colours of the tile")
+                .on_hover_text("Up to 16 colors that cover the most of the tile")
+                .clicked()
+            {
                 out = Some(tile_palette(&d.img));
             }
             if let Some(o) = out {

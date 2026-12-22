@@ -606,29 +606,26 @@ impl Tab for Projects {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
                     want_new = true;
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Clone from GitHub…").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "git", "Clone from GitHub…").clicked() {
                         want_clone = true;
                         ui.close();
                     }
-                    if crate::theme::btn_any(
-                        ui,
-                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) },
-                    )
-                    .clicked()
-                    {
+                    let account =
+                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
+                    if crate::ui::menu::item(ui, "git", &account).clicked() {
                         want_account = true;
                         ui.close();
                     }
                     ui.separator();
                     crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
                         for (tab, name, tip) in tools::PAGES {
-                            if crate::theme::btn(ui, &format!("{name}…")).on_hover_text(tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &format!("{name}…")).on_hover_text(tip).clicked() {
                                 want_tools = Some(tab);
                                 ui.close();
                             }
                         }
-                        if crate::theme::btn(ui, "Open in terminal")
+                        if crate::ui::menu::item(ui, "open", "Open in terminal")
                             .on_hover_text("A shell in the project folder, for any other git command")
                             .clicked()
                         {
@@ -637,7 +634,7 @@ impl Tab for Projects {
                         }
                     });
                     ui.separator();
-                    if crate::theme::btn(ui, "Refresh").clicked() {
+                    if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
                         want_refresh = true;
                         ui.close();
                     }
@@ -972,22 +969,22 @@ impl Tab for Projects {
                             if hit.hovered() {
                                 ui.painter().rect_filled(rect, 4.0, theme::DOCK);
                             }
-                            hit.context_menu(|ui| {
-                                if crate::theme::btn(ui, "Revert this commit…")
+                            crate::ui::menu::right_click(&hit, |ui| {
+                                if crate::ui::menu::item(ui, "undo", "Revert this commit…")
                                     .on_hover_text("A new commit that undoes it (git revert)")
                                     .clicked()
                                 {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if theme::btn(ui, "Reset hard to here…")
+                                if crate::ui::menu::item(ui, "undo", "Reset hard to here…")
                                     .on_hover_text("Move the branch back to this commit (git reset --hard)")
                                     .clicked()
                                 {
                                     undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if crate::theme::btn(ui, "Copy hash").clicked() {
+                                if crate::ui::menu::item(ui, "duplicate", "Copy hash").clicked() {
                                     ui.ctx().copy_text(r.hash.clone());
                                     ui.close();
                                 }

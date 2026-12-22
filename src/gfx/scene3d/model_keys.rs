@@ -421,7 +421,7 @@ pub(super) fn pie_spots(count: usize) -> Vec<egui::Vec2> {
 }
 
 fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: &mut Option<Cmd>) -> egui::Rect {
-    let screen = ctx.content_rect();
+    let screen = crate::ui::menu::work_area(ctx);
     let middle = pos2(
         at.x.clamp(screen.left() + 270.0, (screen.right() - 270.0).max(screen.left() + 270.0)),
         at.y.clamp(screen.top() + 150.0, (screen.bottom() - 150.0).max(screen.top() + 150.0)),
@@ -431,14 +431,14 @@ fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: 
         let shown = egui::Area::new(egui::Id::unique(("model_pie", i)))
             .pivot(Align2::CENTER_CENTER)
             .fixed_pos(middle + spot)
+            .constrain_to(screen)
             .order(egui::Order::Foreground)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let hint = key.map_or(String::new(), |k| k.name().to_string());
-                    if ui
-                        .add_sized([132.0, 24.0], crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false))
-                        .clicked()
-                    {
+                    ui.set_width(132.0);
+                    let keys = key.map_or("", |k| k.name());
+                    if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
                         *chosen = Some(*cmd);
                     }
                 });
@@ -2538,33 +2538,15 @@ impl BuildTab {
             let area = if menu.kind.is_pie() {
                 pie_menu(ctx, menu.at, title, &list, &mut chosen)
             } else {
-                egui::Area::new(egui::Id::unique("model_menu"))
-                    .fixed_pos(menu.at + vec2(-12.0, -12.0))
-                    .constrain(true)
-                    .order(egui::Order::Foreground)
-                    .show(ctx, |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.set_width(210.0);
-                            ui.label(egui::RichText::new(title).strong());
-                            ui.separator();
-                            for (label, key, cmd) in &list {
-                                let hint = key.map_or(String::new(), |k| {
-                                    if k == egui::Key::Enter { "Enter".to_string() } else { k.name().to_string() }
-                                });
-                                if ui
-                                    .add_sized(
-                                        [210.0, 22.0],
-                                        crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false),
-                                    )
-                                    .clicked()
-                                {
-                                    chosen = Some(*cmd);
-                                }
-                            }
-                        });
-                    })
-                    .response
-                    .rect
+                let at = menu.at + vec2(-12.0, -12.0);
+                crate::ui::menu::at_point(ctx, egui::Id::unique("model_menu"), at, title, |ui| {
+                    for (label, key, cmd) in &list {
+                        let keys = key.map_or("", |k| if k == egui::Key::Enter { "Enter" } else { k.name() });
+                        if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
+                            chosen = Some(*cmd);
+                        }
+                    }
+                })
             };
             let away =
                 !fresh && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.expand(4.0).contains(p)));
@@ -2729,8 +2711,7 @@ impl BuildTab {
         for (label, cmd) in list {
             let known = info(cmd);
             let off = known.and_then(|i| self.missing(scene, i.3));
-            let r = ui
-                .add_enabled(off.is_none(), crate::theme::kit::Button::new(label).shortcut_text(known.map_or("", |i| i.2)))
+            let r = crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
                 .on_disabled_hover_text(off.unwrap_or(""));
             if r.clicked() {
                 self.exec(cmd, scene, cx, &ctx);
@@ -2738,7 +2719,7 @@ impl BuildTab {
             }
         }
         ui.separator();
-        if ui.add(crate::theme::kit::Button::new("Search…").shortcut_text("F3")).clicked() {
+        if crate::ui::menu::item(ui, "search", "Search…  F3").clicked() {
             let at = self.pointer_or_middle(&ctx);
             self.mk.search = Some(Search { text: String::new(), at, pick: 0 });
             ui.close();

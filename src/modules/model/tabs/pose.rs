@@ -317,11 +317,11 @@ impl Tab for Pose {
                     &format!("{}  ▾", names[cur]),
                     "Scenes in this file: each keeps its own set, figures, props and camera",
                 );
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                crate::ui::menu::of(&r).stays_open().show(|ui| {
                     ui.set_min_width(220.0);
                     theme::section(ui, "Scenes");
                     for (i, n) in names.iter().enumerate() {
-                        if crate::theme::kit::selectable_label(ui, i == cur, n).clicked() {
+                        if crate::ui::menu::choice(ui, i == cur, &n).clicked() {
                             go = Some(i);
                             ui.close();
                         }
@@ -329,17 +329,20 @@ impl Tab for Pose {
                     ui.separator();
                     theme::section(ui, "New scene");
                     for (k, s) in SETS.iter().enumerate() {
-                        if crate::theme::btn_any(ui, *s).clicked() {
+                        if crate::ui::menu::item(ui, "", &s).clicked() {
                             todo_l.push(["new0", "new1", "new2", "new3"][k]);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Duplicate this scene").clicked() {
+                    if crate::ui::menu::item(ui, "duplicate", "Duplicate this scene").clicked() {
                         todo_l.push("dupscene");
                         ui.close();
                     }
-                    if theme::btn_if(ui, nsc > 1, "Delete this scene").on_disabled_hover_text("The last scene has to stay").clicked() {
+                    if crate::ui::menu::item_if(ui, nsc > 1, "delete", "Delete this scene")
+                        .on_disabled_hover_text("The last scene has to stay")
+                        .clicked()
+                    {
                         todo_l.push("delscene");
                         ui.close();
                     }
@@ -382,16 +385,16 @@ impl Tab for Pose {
                         ui.close();
                     }
                 });
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Frame the picked thing   F").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "fit", "Frame the picked thing   F").clicked() {
                         todo.push("frame");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Reset the camera   Home").clicked() {
+                    if crate::ui::menu::item(ui, "undo", "Reset the camera   Home").clicked() {
                         todo.push("home");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Mirror the pose   M").clicked() {
+                    if crate::ui::menu::item(ui, "mirror", "Mirror the pose   M").clicked() {
                         todo.push("mirror");
                         ui.close();
                     }

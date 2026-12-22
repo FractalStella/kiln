@@ -151,7 +151,7 @@ pub fn lane(
     }
     let (menu_ev, menu_t) = st.menu.unwrap_or((None, 0.0));
     let mut close = false;
-    resp.context_menu(|ui| {
+    crate::ui::menu::right_click(&resp, |ui| {
         match menu_ev.and_then(|id| evs.iter().position(|e| e.id == id)) {
             Some(i) => {
                 let e = &mut evs[i];
@@ -198,7 +198,7 @@ pub fn lane(
                 ui.label(egui::RichText::new(format!("Add a sound at {menu_t:.2} s")).small().weak());
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                     for (id, n) in &names {
-                        if crate::theme::btn_any(ui, n).clicked() {
+                        if crate::ui::menu::item(ui, "", &n).clicked() {
                             let e = SfxEvent { id: super::next_id(evs), t: menu_t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 };
                             st.sel = Some(e.id);
                             play::event(&e);
@@ -212,11 +212,13 @@ pub fn lane(
                     ui.label(egui::RichText::new("No sounds yet").weak());
                 }
                 ui.separator();
-                if crate::theme::btn(ui, "Import sound files…").clicked() {
+                if crate::ui::menu::item(ui, "import", "Import sound files…").clicked() {
                     st.import = Some((pick_audio(ui.ctx()), menu_t));
                     close = true;
                 }
-                if crate::suite::reachable("studio") && crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
+                if crate::suite::reachable("studio")
+                    && crate::ui::menu::item(ui, "volume", "Open the sound editor (Studio > Sound bank)").clicked()
+                {
                     crate::modules::request_tab("studio");
                     crate::modules::mailbox::post("studio", "view", "bank".into());
                     close = true;

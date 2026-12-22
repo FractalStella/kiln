@@ -283,8 +283,8 @@ fn flag_row(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
 
 /// Right-click on a row: back to the setting's default.
 pub fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
-    r.context_menu(|ui| {
-        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
+    crate::ui::menu::right_click(&r, |ui| {
+        if crate::ui::menu::item(ui, "undo", "Back to default").clicked() {
             v.reset(id);
             ui.close();
         }

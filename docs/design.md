@@ -51,6 +51,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Everything about the main action sits behind its button.
 - Module bar: tools and the current tool's values on the left, view controls on the right. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
 - Rarely used actions go under More in their menu.
+- A menu row is 22 high: a 14 icon (or a tick box, or a ring for one of several), the name, key caps or › at the right. A menu opens under its button, never covers the top bar and scrolls when it is taller than its room (`ui::menu`).
 - Show tools for the current mode and properties for the current selection.
 - Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
@@ -166,7 +167,7 @@ Every gap comes from this scale, by name; nothing in between.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
 ## Key caps
-- A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
+- A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `ui::menu::item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
 - A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
 
 ## Forge (the engine) must not read as Godot

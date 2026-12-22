@@ -151,10 +151,7 @@ impl Rig2d {
             }
             crate::theme::kit::menu_button(ui, "Presets", |ui| {
                 for (name, c) in curve::PRESETS {
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new(*name))
-                        .on_disabled_hover_text("Select keys on the timeline first")
-                        .clicked()
+                    if crate::ui::menu::item_if(ui, n > 0, "", &name).on_disabled_hover_text("Select keys on the timeline first").clicked()
                     {
                         let c = *c;
                         self.curve_op(|a, sel| {
@@ -170,8 +167,7 @@ impl Rig2d {
                     }
                 }
                 for (name, bounce) in [("Bounce", true), ("Elastic", false)] {
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new(name))
+                    if crate::ui::menu::item_if(ui, n > 0, "", &name)
                         .on_disabled_hover_text("Select keys on the timeline first")
                         .on_hover_text("Replaces the segment after each selected key with extra keys")
                         .clicked()

@@ -25,11 +25,11 @@ impl Engine {
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let has_selection: bool = !self.sel.is_empty() && self.sel != ".";
         let under: Vec<String> = self.xf.x.arrange.under_mouse.clone();
-        response.context_menu(|ui| {
+        crate::ui::menu::right_click(&response, |ui| {
             if !under.is_empty() {
-                crate::theme::kit::menu_button(ui, "Select under the mouse", |ui| {
+                crate::ui::menu::sub(ui, "select", "Select under the mouse", |ui| {
                     for path in &under {
-                        if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
+                        if crate::ui::menu::item(ui, "", if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                             acts.push(Act::Select(path.clone()));
                             ui.close();
                         }
@@ -45,9 +45,9 @@ impl Engine {
             };
             for group in order {
                 let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
-                crate::theme::kit::menu_button(ui, title, |ui| {
+                crate::ui::menu::sub(ui, "", &title, |ui| {
                     for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                        if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
+                        if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {
                                 self.xf.place_at = Some(self.place_text(vx, vy, is3d));
                             }
@@ -58,21 +58,22 @@ impl Engine {
                 });
             }
             ui.separator();
-            if crate::theme::btn_if(ui, has_selection, "Frame it   F").on_disabled_hover_text("Select a node first").clicked() {
+            if crate::ui::menu::item_if(ui, has_selection, "fit", "Frame it   F").on_disabled_hover_text("Select a node first").clicked() {
                 acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
                 ui.close();
             }
-            if theme::menu_item(ui, "Paste   Ctrl+V").clicked() {
+            if crate::ui::menu::item(ui, "import", "Paste   Ctrl+V").clicked() {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has_selection, "Duplicate   Ctrl+D").on_disabled_hover_text("Select a node first").clicked() {
+            if crate::ui::menu::item_if(ui, has_selection, "duplicate", "Duplicate   Ctrl+D")
+                .on_disabled_hover_text("Select a node first")
+                .clicked()
+            {
                 acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has_selection, crate::theme::danger("Delete   Del"))
-                .on_disabled_hover_text("Select a node first")
-                .clicked()
+            if crate::ui::menu::item_if(ui, has_selection, "delete", "Delete   Del").on_disabled_hover_text("Select a node first").clicked()
             {
                 acts.push(Act::Call("delete", json!([self.sel.clone()]), Rk::Mut));
                 acts.push(Act::Select(".".into()));

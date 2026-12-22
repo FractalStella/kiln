@@ -8,45 +8,6 @@ pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
     if keys.is_empty() { 0.0 } else { KEYS_GAP + crate::theme::keycaps_width(p, keys) }
 }
 
-/// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
-pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(
-        label.to_string(),
-        FontId::proportional(crate::theme::text::BODY),
-        if enabled { TEXT } else { a(TEXT, 90) },
-    );
-    let keys_w = if crate::theme::is_shortcut(keys) {
-        keys_room(ui.painter(), keys)
-    } else if keys.is_empty() {
-        0.0
-    } else {
-        KEYS_GAP + ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), TEXT_MUTED).size().x
-    };
-    let content = 30.0 + gal.size().x + keys_w + 10.0;
-    let (rect, resp) =
-        ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    let p = ui.painter();
-    look::row(p, rect, look::State::row(false, resp.hovered() && enabled));
-    let tint = glyph_tint(glyph_id);
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-    let ink = if enabled { TEXT_SECONDARY } else { TEXT_MUTED };
-    if crate::theme::is_shortcut(keys) {
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, ink);
-    } else if !keys.is_empty() {
-        // Words in it ("F12  or  Ctrl+click") would look like keys as caps: plain text instead.
-        p.text(
-            pos2(rect.max.x - SPACE_M, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            keys,
-            FontId::proportional(crate::theme::text::SMALL),
-            ink,
-        );
-    }
-    resp
-}
-
 /// The ordinary button of every dialog and panel: with an icon and colour when its label says what it does, a plain egui button otherwise.
 pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     btn_wide(ui, text, 0.0)
@@ -121,40 +82,4 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
             if destroys(label) || !keys.is_empty() { btn(ui, &plain) } else { ui.add(super::kit::Button::new(other)) }
         }
     }
-}
-
-/// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
-/// A shortcut at the end of `text` ("Paste   Ctrl+V") is drawn as key caps on the right.
-pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let (label, _) = crate::theme::split_keys(text);
-    let id = if destroys(label) { "delete" } else { infer_glyph(label) };
-    let tint = if id.is_empty() { a(TEXT_MUTED, 90) } else { glyph_tint(id) };
-    menu_item_icon(ui, id, tint, text)
-}
-
-/// `menu_item` with the icon and its colour named, for labels the icon cannot be read from ("Clip to layer below").
-pub fn menu_item_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
-    let (text, keys) = crate::theme::split_keys(text);
-    let body = FontId::proportional(crate::theme::text::BODY);
-    let content = ui.painter().layout_no_wrap(text.to_string(), body.clone(), TEXT).size().x + 40.0 + keys_room(ui.painter(), keys);
-    // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
-    let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
-    let on = ui.is_enabled();
-    let p = ui.painter();
-    look::row(p, rect, look::State::of(&resp, false));
-    if id.is_empty() {
-        p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
-    } else {
-        glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
-    }
-    // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
-    let ink = if destroys(text) && !(resp.hovered() && on) { DANGER } else { TEXT };
-    let gal = p.layout_no_wrap(text.to_string(), body, if on { ink } else { a(ink, 110) });
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);
-    if !keys.is_empty() {
-        let caps = if resp.hovered() && on { TEXT_SECONDARY } else { TEXT_MUTED };
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, if on { caps } else { a(TEXT_MUTED, 110) });
-    }
-    resp
 }

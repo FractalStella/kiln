@@ -169,8 +169,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             }
         }
         if node.key != book.output {
-            grip.context_menu(|ui| {
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete node").color(crate::theme::DANGER)).clicked() {
+            crate::ui::menu::right_click(&grip, |ui| {
+                if crate::ui::menu::item(ui, "delete", "Delete node").clicked() {
                     remove = Some(id);
                     ui.close();
                 }

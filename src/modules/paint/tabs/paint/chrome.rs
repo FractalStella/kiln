@@ -133,8 +133,8 @@ impl Paint {
                         } else if let Some(d) = resp.dnd_hover_payload::<ToolDrag>() {
                             over = over.or(Some((*d, t, false)));
                         }
-                        resp.context_menu(|ui| {
-                            if crate::theme::menu_item_icon(ui, "bolt", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                        crate::ui::menu::right_click(&resp, |ui| {
+                            if crate::ui::menu::item(ui, "bolt", "Add to Quick access").clicked() {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
@@ -143,9 +143,7 @@ impl Paint {
                                 (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())
                             };
                             if !custom && was {
-                                if crate::theme::menu_item_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Bring back my tool order")
-                                    .clicked()
-                                {
+                                if crate::ui::menu::item(ui, "undo", "Bring back my tool order").clicked() {
                                     let mut p = me.borrow_mut();
                                     if let Some(col) = p.docks.tool_order_was.take() {
                                         p.set_tool_order(col);
@@ -153,7 +151,7 @@ impl Paint {
                                     ui.close();
                                 }
                             } else if crate::theme::enabled_group(ui, custom, "The tools are in Kiln's order", |ui| {
-                                crate::theme::menu_item_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset the tool order")
+                                crate::ui::menu::item(ui, "undo", "Reset the tool order")
                             })
                             .inner
                             .clicked()
@@ -231,7 +229,7 @@ impl Paint {
     }
     /// The Docks menu (QA-0125): one row per family of panels to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
+        crate::ui::menu::sub(ui, "docks", "Docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
             let rows: [(&str, &str, &str); 5] = [
@@ -243,18 +241,19 @@ impl Paint {
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
-                if crate::theme::icon_text_button(ui, icon, name, on, tip).clicked() {
+                if crate::ui::menu::choice(ui, on, name).on_hover_text(tip).clicked() {
                     docks::set_family(&ctx, k, !on);
                 }
             }
             ui.separator();
-            if crate::theme::icon_text_button(ui, "patterns", "Navigator", false, "The whole picture with the visible part outlined")
+            if crate::ui::menu::item(ui, "patterns", "Navigator")
+                .on_hover_text("The whole picture with the visible part outlined")
                 .clicked()
             {
                 self.show_panel("navigator");
                 ui.close();
             }
-            if crate::theme::btn(ui, "Show all docks").clicked() {
+            if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
                 for k in 0..docks::FAMILIES.len() {
                     docks::set_family(&ctx, k, true);
                 }
@@ -316,7 +315,7 @@ impl Paint {
                         } else if resp.clicked() {
                             act = Some(("pick", *id));
                         }
-                        resp.context_menu(|ui| {
+                        crate::ui::menu::right_click(&resp, |ui| {
                             use crate::theme::{DANGER, GROUP_6};
                             for (icon, tint, l, a) in [
                                 ("open", GROUP_6, "Open", "open"),
@@ -324,7 +323,7 @@ impl Paint {
                                 ("duplicate", GROUP_6, "Duplicate", "dup"),
                                 ("delete", DANGER, "Delete…", "delete"),
                             ] {
-                                if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
+                                if crate::ui::menu::item(ui, icon, l).clicked() {
                                     act = Some((a, *id));
                                     ui.close();
                                 }
@@ -453,13 +452,12 @@ impl Paint {
     /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
     /// actions and Export.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        use crate::theme::{DANGER, GROUP_5, GROUP_8, INFO, SUCCESS, TEXT_SECONDARY, menu_item_icon};
         {
-            if menu_item_icon(ui, "plus", SUCCESS, "New canvas…").on_hover_text("A new blank canvas").clicked() {
+            if crate::ui::menu::item(ui, "plus", "New canvas…").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
                 ui.close();
             }
-            crate::theme::sub_menu_open(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
+            crate::ui::menu::sub_stays(ui, "folder", "Open canvas", |ui| self.gallery(ui, cx, doc));
             self.import_menu(ui);
             let Some(d) = doc.as_mut() else { return };
             self.references_menu(ui);
@@ -467,16 +465,16 @@ impl Paint {
             ui.separator();
             let id = d.id;
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-            if menu_item_icon(ui, "pen", TEXT_SECONDARY, "Rename canvas…").clicked() {
+            if crate::ui::menu::item(ui, "pen", "Rename canvas…").clicked() {
                 self.dialog = Some(Dialog::Rename { id, name: name.clone() });
                 ui.close();
             }
-            if menu_item_icon(ui, "scale", GROUP_5, "Resize canvas…").clicked() {
+            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
                 self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
                 ui.close();
             }
             let mut linear = d.stack.blend == layers::BlendSpace::Linear;
-            if crate::theme::chip_toggle(ui, &mut linear, "Linear blending")
+            if crate::ui::menu::check(ui, &mut linear, "Linear blending")
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {
@@ -484,12 +482,12 @@ impl Paint {
                 d.stale = Some(d.buf.full());
                 d.buf.dirty = Some(d.buf.full());
             }
-            if menu_item_icon(ui, "duplicate", INFO, "Duplicate canvas").clicked() {
+            if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
                 self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                 ui.close();
             }
             if crate::suite::reachable("generate")
-                && menu_item_icon(ui, "generate", GROUP_8, "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
+                && crate::ui::menu::item(ui, "generate", "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
             {
                 mailbox::post("generate", "texture", id.to_string());
                 request_tab("generate");
@@ -497,7 +495,7 @@ impl Paint {
             }
             if crate::suite::reachable("nodes")
                 && let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
-                && menu_item_icon(ui, "nodes", GROUP_8, "Open animation in Anim nodes")
+                && crate::ui::menu::item(ui, "nodes", "Open animation in Anim nodes")
                     .on_hover_text("Open this canvas's saved animation in Anim nodes")
                     .clicked()
             {
@@ -505,7 +503,7 @@ impl Paint {
                 request_tab("nodes");
                 ui.close();
             }
-            if menu_item_icon(ui, "key", TEXT_SECONDARY, "Keyboard shortcuts…")
+            if crate::ui::menu::item(ui, "key", "Keyboard shortcuts…")
                 .on_hover_text("See and change the keys of every Paint action")
                 .clicked()
             {
@@ -513,11 +511,11 @@ impl Paint {
                 ui.close();
             }
             ui.separator();
-            if menu_item_icon(ui, "export", crate::theme::ACCENT, "Export…").clicked() {
+            if crate::ui::menu::item(ui, "export", "Export…").clicked() {
                 self.export_dialog(cx, Some(d));
                 ui.close();
             }
-            if menu_item_icon(ui, "delete", DANGER, "Delete canvas…").clicked() {
+            if crate::ui::menu::item(ui, "delete", "Delete canvas…").clicked() {
                 self.dialog = Some(Dialog::Delete { id });
                 ui.close();
             }
@@ -526,35 +524,27 @@ impl Paint {
 
     /// The View menu's own entries after guides and grids: tiling, fit, flip, rotate, board, docks.
     pub(super) fn view_more(&mut self, ui: &mut egui::Ui) {
-        use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO, menu_item_icon};
         ui.separator();
-        let check = |on: bool, icon: &'static str| if on { "check" } else { icon };
-        if menu_item_icon(ui, check(self.opts.tile, "grid"), GROUP_7, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
-            self.opts.tile = !self.opts.tile;
+        if crate::ui::menu::check(ui, &mut self.opts.tile, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
             self.view.fit_pending = true;
         }
         let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
-        if menu_item_icon(ui, check(self.board.board_on, "group"), GROUP_6, "Artboards").on_hover_text(tip).clicked() {
-            self.board.board_on = !self.board.board_on;
+        if crate::ui::menu::check(ui, &mut self.board.board_on, "Artboards").on_hover_text(tip).clicked() {
             self.view.fit_pending = true;
             self.board.view_set = false;
         }
         ui.separator();
-        if menu_item_icon(ui, "fit", INFO, &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
+        if crate::ui::menu::item(ui, "fit", &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
             self.view.fit_pending = true;
             ui.close();
         }
-        if menu_item_icon(ui, check(self.view.flip_view, "mirror"), INFO, &format!("Flip view   {}", actions::keys(&actions::FLIP)))
-            .on_hover_text(FLIP_TIP)
-            .clicked()
-        {
-            self.view.flip_view = !self.view.flip_view;
-        }
+        let flip = format!("Flip view   {}", actions::keys(&actions::FLIP));
+        crate::ui::menu::check(ui, &mut self.view.flip_view, &flip).on_hover_text(FLIP_TIP);
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
-        if menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
+        if crate::ui::menu::item(ui, "rotate", &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);
         }
-        if self.view.rot != 0.0 && menu_item_icon(ui, "undo", GROUP_5, "Reset rotation").clicked() {
+        if self.view.rot != 0.0 && crate::ui::menu::item(ui, "undo", "Reset rotation").clicked() {
             self.view.rot = 0.0;
             ui.close();
         }
@@ -568,7 +558,7 @@ impl Paint {
             None => "Workspace".to_string(),
         };
         let mut picked = None;
-        crate::theme::sub_menu(ui, &label, "docks", |ui| {
+        crate::ui::menu::sub(ui, "docks", &label, |ui| {
             picked = crate::ui::dock::workspace::menu(ui, docks::MODULE, &docks::presets(), &now);
         });
         if let Some(l) = picked {
@@ -578,27 +568,17 @@ impl Paint {
     }
     /// Paint's settings (View menu): settings of Paint itself rather than of a canvas, Pen pressure first.
     pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::sub_menu(ui, "Paint settings", "gear", |ui| {
-            crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
+        crate::ui::menu::sub(ui, "gear", "Paint settings", |ui| {
+            crate::ui::menu::sub(ui, "curve", "Pen pressure", |ui| {
                 ui.set_min_width(crate::theme::size::CARD_W);
-                let on = self.pen.pen_pressure;
                 let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
-                let icon = if on { "check" } else { "pressure" };
-                if crate::theme::menu_item_icon(ui, icon, crate::theme::GROUP_5, "Pressure").on_hover_text(tip).clicked() {
-                    self.pen.pen_pressure = !on;
-                }
+                crate::ui::menu::check(ui, &mut self.pen.pen_pressure, "Pressure").on_hover_text(tip);
                 ui.separator();
                 self.pen_curve_page(ui);
             });
             let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
                        Uses the processor when the card cannot";
-            let on = self.opts.gpu_drawing;
-            if crate::theme::menu_item_icon(ui, if on { "check" } else { "display" }, crate::theme::INFO, "GPU drawing")
-                .on_hover_text(tip)
-                .clicked()
-            {
-                self.opts.gpu_drawing = !on;
-            }
+            crate::ui::menu::check(ui, &mut self.opts.gpu_drawing, "GPU drawing").on_hover_text(tip);
         });
     }
     pub(super) fn swatches(

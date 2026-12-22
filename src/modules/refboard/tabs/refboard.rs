@@ -332,14 +332,14 @@ impl RefBoard {
     }
     fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
         let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, label: &str, key: &str, id: &'static str| {
-            if ui.add(crate::theme::kit::Button::new(label).shortcut_text(key)).clicked() {
+            if crate::ui::menu::item(ui, "", &format!("{}  {}", &label, key)).clicked() {
                 todo.push(id);
                 ui.close();
             }
         };
         if let Some(k) = k {
             let note = self.doc.items[k].w == 0;
-            if note && crate::theme::btn(ui, "Edit text").clicked() {
+            if note && crate::ui::menu::item(ui, "pen", "Edit text").clicked() {
                 self.editing = Some(self.doc.items[k].id);
                 ui.close();
             }
@@ -349,7 +349,7 @@ impl RefBoard {
             if ui.add(crate::theme::kit::Checkbox::new(&mut it.grey, "Greyscale")).clicked() {
                 ui.close();
             }
-            if crate::theme::kit::checkbox(ui, &mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() {
+            if crate::ui::menu::check(ui, &mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() {
                 ui.close();
             }
             ui.horizontal(|ui| {
@@ -369,7 +369,7 @@ impl RefBoard {
         go(ui, &mut self.todo, "Fit everything in view", "F", "fit");
         go(ui, &mut self.todo, "Arrange in a grid", "", "arrange");
         let mut on = self.on_top;
-        if crate::theme::kit::checkbox(ui, &mut on, "Keep Kiln on top").clicked() {
+        if crate::ui::menu::check(ui, &mut on, "Keep Kiln on top").clicked() {
             self.todo.push("ontop");
             ui.close();
         }
@@ -539,17 +539,17 @@ impl Tab for RefBoard {
                 let e = ui.put(r, crate::theme::kit::TextEdit::multiline(&mut self.doc.items[k].text).frame(egui::Frame::NONE).text_color(hearth_ink()).font(egui::FontId::proportional(15.0 * z))); if e.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.editing = None; } } }
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
-            bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
+            crate::ui::menu::right_click(&bg, |ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
             let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(theme::size::GAP_L).inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = theme::size::GAP_S; add(ui); })); };
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
             egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if crate::theme::kit::checkbox(ui, &mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
                 if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
-                theme::more_menu(ui, "More", |ui| {
-                        if crate::theme::btn(ui, "Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
-                        if crate::theme::btn(ui, "Add a note").clicked() { want = Some("note"); ui.close(); }
+                crate::ui::menu::more(ui, "More", |ui| {
+                        if crate::ui::menu::item(ui, "import", "Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
+                        if crate::ui::menu::item(ui, "plus", "Add a note").clicked() { want = Some("note"); ui.close(); }
                         ui.separator();
-                        if crate::theme::btn(ui, "Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
+                        if crate::ui::menu::item(ui, "grid", "Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
                     });
                 if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
             }));

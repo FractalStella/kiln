@@ -1369,13 +1369,12 @@ impl Tab for Jams {
                 {
                     add = Some(std::mem::take(&mut self.link));
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "plus", "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
                         more = Some("hand");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(has, crate::theme::kit::Button::new("Refresh every jam from itch.io"))
+                    if crate::ui::menu::item_if(ui, has, "loop", "Refresh every jam from itch.io")
                         .on_disabled_hover_text("Add a jam first")
                         .clicked()
                     {
@@ -1383,7 +1382,7 @@ impl Tab for Jams {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
+                    if crate::ui::menu::item(ui, "export", "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
                 });
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.link)

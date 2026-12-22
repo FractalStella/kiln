@@ -407,7 +407,7 @@ impl Rig2d {
             for g in FX_GROUPS {
                 ui.label(RichText::new(g).small().weak());
                 for d in FX.iter().filter(|d| d.group == g) {
-                    if crate::theme::btn_any(ui, d.label).on_hover_text(d.desc).clicked() {
+                    if crate::ui::menu::item(ui, "", &d.label).on_hover_text(d.desc).clicked() {
                         let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0);
                         if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) {
                             l.fx.push(Fx::new(fid, d.id));

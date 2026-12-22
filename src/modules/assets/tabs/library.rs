@@ -721,24 +721,19 @@ impl Library {
                 {
                     acts.push("send_game");
                 }
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .add_enabled(shown > 0, crate::theme::kit::Button::new("Select all shown"))
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item_if(ui, shown > 0, "select", "Select all shown")
                         .on_disabled_hover_text("Nothing is shown")
                         .clicked()
                     {
                         acts.push("all");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new("Deselect"))
-                        .on_disabled_hover_text("Nothing is picked")
-                        .clicked()
-                    {
+                    if crate::ui::menu::item_if(ui, n > 0, "close", "Deselect").on_disabled_hover_text("Nothing is picked").clicked() {
                         acts.push("none");
                         ui.close();
                     }
-                    if crate::theme::btn_if(ui, !deletable.is_empty(), "Delete selected…")
+                    if crate::ui::menu::item_if(ui, !deletable.is_empty(), "delete", "Delete selected…")
                         .on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made")
                         .on_hover_text("Textures and imported files (Del)")
                         .clicked()
@@ -747,7 +742,7 @@ impl Library {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn_any(ui, "Import a folder (with sub-folders)…")
+                    if crate::ui::menu::item(ui, "import", "Import a folder (with sub-folders)…")
                         .on_hover_text(
                             "Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders",
                         )
@@ -756,16 +751,16 @@ impl Library {
                         acts.push("import_dir");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Export the whole project…").clicked() {
+                    if crate::ui::menu::item(ui, "export", "Export the whole project…").clicked() {
                         acts.push("exp_all");
                         ui.close();
                     }
                     ui.separator();
-                    crate::forge_ui::toggle(ui, &mut animate, "Live animated thumbnails", "");
+                    crate::ui::menu::check(ui, &mut animate, "Live animated thumbnails");
                     ui.separator();
-                    crate::theme::kit::menu_button(ui, "Make something new", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "Make something new", |ui| {
                         for (t, l, tip) in insight::MADE_HERE {
-                            if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).on_hover_text(tip).clicked() {
                                 nav(t);
                                 ui.close();
                             }
@@ -1359,21 +1354,16 @@ impl Library {
             if let Some(k) = r.dnd_release_payload::<Vec<Key>>() {
                 drop_to = Some((f.clone(), (*k).clone()));
             }
-            r.context_menu(|ui| {
-                if crate::theme::btn(ui, "Rename").clicked() {
+            crate::ui::menu::right_click(&r, |ui| {
+                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                     self.ren_folder = Some((f.clone(), f.clone()));
                     ui.close();
                 }
-                if crate::theme::btn(ui, "New sub-folder").clicked() {
+                if crate::ui::menu::item(ui, "plus", "New sub-folder").clicked() {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
-                if crate::theme::btn_any(
-                    ui,
-                    eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER),
-                )
-                .clicked()
-                {
+                if crate::ui::menu::item(ui, "delete", "Delete folder (assets become unfiled)").clicked() {
                     del = Some(f.clone());
                     ui.close();
                 }
@@ -1524,17 +1514,17 @@ impl Library {
             cats.sort();
             cats.dedup();
             let mut pick = None;
-            crate::theme::icon_menu(ui, "down", "", |ui| {
+            crate::ui::menu::icon(ui, "down", "", |ui| {
                 if cats.is_empty() {
                     ui.weak("no categories yet");
                 }
                 for c in &cats {
-                    if crate::theme::btn_any(ui, c.as_str()).clicked() {
+                    if crate::ui::menu::item(ui, "", &c.as_str()).clicked() {
                         pick = Some(c.clone());
                         ui.close();
                     }
                 }
-                if crate::theme::btn(ui, "(none)").clicked() {
+                if crate::ui::menu::item(ui, "close", "(none)").clicked() {
                     pick = Some(String::new());
                     ui.close();
                 }
@@ -1597,7 +1587,7 @@ impl Library {
                     "dialogue",
                     "import",
                 ] {
-                    if crate::theme::btn_any(ui, crate::modules::origin_label(o)).clicked() {
+                    if crate::ui::menu::item(ui, "", &crate::modules::origin_label(o)).clicked() {
                         let o = o.to_string();
                         self.edit_meta(&keys, move |m| m.origin = o.clone());
                         ui.close();

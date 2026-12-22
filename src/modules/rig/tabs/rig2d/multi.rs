@@ -260,9 +260,9 @@ impl Rig2d {
             let Some(d) = &self.doc else { return false };
             top_level(nodes, |i| d.nodes.get(i).and_then(|n| n.parent))
         };
-        if nodes.len() > 1 && crate::theme::btn(ui, "Group meshes (deform group)").on_hover_text("Group the selected layers and skin them all to the same bones (the selected bones, else the bones they already use) so they deform together").clicked() { self.group_meshes(); return true; }
+        if nodes.len() > 1 && crate::ui::menu::item(ui, "group", "Group meshes (deform group)").on_hover_text("Group the selected layers and skin them all to the same bones (the selected bones, else the bones they already use) so they deform together").clicked() { self.group_meshes(); return true; }
         if nodes.len() > 1
-            && crate::theme::btn_any(ui, "Merge layers")
+            && crate::ui::menu::item(ui, "merge", "Merge layers")
                 .on_hover_text("Rasterise the selected layers (blend, opacity, masks, deformation) into one new layer")
                 .clicked()
         {
@@ -270,7 +270,7 @@ impl Rig2d {
             return true;
         }
         if let [g] = tops[..] {
-            if self.is_deform_group(g) && crate::theme::btn(ui, "Ungroup deform group").clicked() {
+            if self.is_deform_group(g) && crate::ui::menu::item(ui, "group", "Ungroup deform group").clicked() {
                 self.ungroup_meshes(g);
                 return true;
             }

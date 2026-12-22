@@ -610,13 +610,13 @@ impl Engine {
         );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
-        crate::theme::sub_menu(ui, "Open recent", "folder", |ui| {
+        crate::ui::menu::sub(ui, "folder", "Open recent", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
                 ui.label("Nothing opened yet");
             }
             for r in &recent {
-                if crate::theme::btn_any(ui, proj_name(r)).clicked() {
+                if crate::ui::menu::item(ui, "", &proj_name(r)).clicked() {
                     acts.push(Act::Ops(Cmd::Open(r.clone())));
                     ui.close();
                 }
@@ -694,8 +694,7 @@ impl Engine {
                 (false, true) => format!("{verb} {what}"),
                 (false, false) => verb.to_string(),
             };
-            if ui
-                .add_enabled(paste || any, crate::theme::kit::Button::new(text).shortcut_text(keys))
+            if crate::ui::menu::item_if(ui, paste || any, "", &format!("{}  {}", &text, keys))
                 .on_disabled_hover_text("Select a node first")
                 .clicked()
             {
@@ -708,11 +707,11 @@ impl Engine {
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
-        if full && ui.add(crate::theme::kit::Button::new("Add Child Node…").shortcut_text("Ctrl+A")).clicked() {
+        if full && crate::ui::menu::item(ui, "plus", "Add Child Node…  Ctrl+A").clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if full && crate::theme::btn(ui, "Instantiate Child Scene…").clicked() {
+        if full && crate::ui::menu::item(ui, "import", "Instantiate Child Scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Instantiate child scene".into(),
                 items: self.placeable(project_files(&proj, &["tscn", "scn", "glb", "gltf"])),
@@ -724,42 +723,42 @@ impl Engine {
         if full {
             ui.separator();
         }
-        if crate::theme::btn(ui, "Copy").clicked() {
+        if crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
             acts.push(Act::Ops(Cmd::Copy(path.into())));
             ui.close();
         }
-        if !root && crate::theme::btn(ui, "Cut").clicked() {
+        if !root && crate::ui::menu::item(ui, "knife", "Cut").clicked() {
             acts.push(Act::Ops(Cmd::Cut(path.into())));
             ui.close();
         }
-        if crate::theme::btn(ui, "Paste").clicked() {
+        if crate::ui::menu::item(ui, "import", "Paste").clicked() {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
-        if full && !root && ui.add(crate::theme::kit::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
+        if full && !root && crate::ui::menu::item(ui, "duplicate", "Duplicate  Ctrl+D").clicked() {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
         }
-        if crate::theme::btn(ui, "Copy Node Path").clicked() {
+        if crate::ui::menu::item(ui, "duplicate", "Copy Node Path").clicked() {
             ui.ctx().copy_text(path.to_string());
             ui.close();
         }
         if full && !root {
-            if crate::theme::btn(ui, "Move Up").clicked() {
+            if crate::ui::menu::item(ui, "up", "Move Up").clicked() {
                 acts.push(Act::Call("nudge", json!([path, -1]), Rk::Mut));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Move Down").clicked() {
+            if crate::ui::menu::item(ui, "down", "Move Down").clicked() {
                 acts.push(Act::Call("nudge", json!([path, 1]), Rk::Mut));
                 ui.close();
             }
-            if ui.add(crate::theme::kit::Button::new("Reparent to New Node").shortcut_text("Ctrl+G")).clicked() {
+            if crate::ui::menu::item(ui, "group", "Reparent to New Node  Ctrl+G").clicked() {
                 acts.push(Act::Call("group", json!([[path]]), Rk::Mut));
                 ui.close();
             }
         }
         ui.separator();
-        if !root && crate::theme::btn(ui, "Change type…").clicked() {
+        if !root && crate::ui::menu::item(ui, "switch", "Change type…").clicked() {
             let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect();
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Change node type".into(),
@@ -769,7 +768,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::theme::btn(ui, "Save branch as scene…").clicked() {
+        if crate::ui::menu::item(ui, "", "Save branch as scene…").clicked() {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save branch as scene".into(),
@@ -778,7 +777,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::theme::btn_any(ui, "Save branch as a reusable asset…")
+        if crate::ui::menu::item(ui, "library", "Save branch as a reusable asset…")
             .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
             .clicked()
         {
@@ -797,7 +796,7 @@ impl Engine {
             acts.push(Act::Part(super::parts_ui::PartCmd::SaveBranch(to)));
             ui.close();
         }
-        if crate::theme::btn(ui, "Merge from scene…").clicked() {
+        if crate::ui::menu::item(ui, "merge", "Merge from scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Merge nodes from scene".into(),
                 items: project_files(&proj, &["tscn", "scn"]),
@@ -808,7 +807,9 @@ impl Engine {
         }
         if !root
             && node.is_some_and(|n| n["i"].as_bool() != Some(true))
-            && crate::theme::btn(ui, "Make scene root").on_hover_text("This node becomes the root; the old root moves under it").clicked()
+            && crate::ui::menu::item(ui, "up", "Make scene root")
+                .on_hover_text("This node becomes the root; the old root moves under it")
+                .clicked()
         {
             acts.push(Act::Call("make_root", json!([path]), Rk::Mut));
             acts.push(Act::Select(".".into()));
@@ -817,12 +818,12 @@ impl Engine {
         if let Some(n) = node {
             if !root && n["i"].as_bool() == Some(true) {
                 let mut editable: bool = n["e"].as_bool() == Some(true);
-                if crate::theme::kit::checkbox(ui, &mut editable, "Editable children").clicked() {
+                if crate::ui::menu::check(ui, &mut editable, "Editable children").clicked() {
                     acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut));
                     ui.close();
                 }
                 let mut held: bool = n["ph"].as_bool() == Some(true);
-                if crate::theme::kit::checkbox(ui, &mut held, "Load as placeholder")
+                if crate::ui::menu::check(ui, &mut held, "Load as placeholder")
                     .on_hover_text("The game loads this one only when a script asks for it")
                     .clicked()
                 {
@@ -830,27 +831,33 @@ impl Engine {
                     ui.close();
                 }
                 if let Some(file) = n["f"].as_str()
-                    && crate::theme::btn(ui, "Open the original scene").on_hover_text(file).clicked()
+                    && crate::ui::menu::item(ui, "open", "Open the original scene").on_hover_text(file).clicked()
                 {
                     acts.push(Act::OpenScene(file.to_string()));
                     ui.close();
                 }
-                if crate::theme::btn(ui, "What was changed here").on_hover_text("Values that differ from the original scene").clicked() {
+                if crate::ui::menu::item(ui, "search", "What was changed here")
+                    .on_hover_text("Values that differ from the original scene")
+                    .clicked()
+                {
                     acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() {
+                if crate::ui::menu::item(ui, "linked", "Make local")
+                    .on_hover_text("Turn this instance into ordinary nodes of this scene")
+                    .clicked()
+                {
                     acts.push(Act::Call("make_local", json!([path]), Rk::Mut));
                     ui.close();
                 }
             }
             let mut unique: bool = n["u"].as_bool() == Some(true);
-            if crate::theme::kit::checkbox(ui, &mut unique, "Unique name (%Name)").clicked() {
+            if crate::ui::menu::check(ui, &mut unique, "Unique name (%Name)").clicked() {
                 acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut));
                 ui.close();
             }
         }
-        crate::theme::kit::menu_button(ui, "Groups", |ui| {
+        crate::ui::menu::sub(ui, "group", "Groups", |ui| {
             let id = egui::Id::unique("ops_groups");
             let cached: Option<(Instant, Vec<String>)> = ui.data(|d| d.get_temp(id));
             let all: Vec<String> = match cached {
@@ -883,7 +890,7 @@ impl Engine {
             }
             for g in names {
                 let mut on = mine.contains(&g);
-                if crate::theme::kit::checkbox(ui, &mut on, &g).clicked() {
+                if crate::ui::menu::check(ui, &mut on, &g).clicked() {
                     if path != self.sel {
                         acts.push(Act::Select(path.into()));
                     }
@@ -892,16 +899,16 @@ impl Engine {
             }
         });
         if super::kinds::is_a(class, "Control") {
-            crate::theme::kit::menu_button(ui, "Layout", |ui| self.layout_menu(ui, acts, path));
+            crate::ui::menu::sub(ui, "anchor", "Layout", |ui| self.layout_menu(ui, acts, path));
         }
-        if !class.is_empty() && crate::theme::btn(ui, "Open Documentation").clicked() {
+        if !class.is_empty() && crate::ui::menu::item(ui, "help", "Open Documentation").clicked() {
             acts.push(Act::Ops(Cmd::Docs(class.to_string())));
             ui.close();
         }
         if full && !root {
             ui.separator();
             let kids = node.map_or(0, descendants);
-            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() {
+            if crate::ui::menu::item(ui, "delete", "Delete…").clicked() {
                 acts.push(Act::Ops(Cmd::Delete(path.into(), kids)));
                 ui.close();
             }
@@ -909,9 +916,9 @@ impl Engine {
     }
 
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
-        crate::theme::kit::menu_button(ui, "Anchor preset", |ui| {
+        crate::ui::menu::sub(ui, "anchor", "Anchor preset", |ui| {
             for (name, id) in PRESETS {
-                if crate::theme::btn_any(ui, name).clicked() {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
                     acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
                     ui.close();
                 }
@@ -923,14 +930,14 @@ impl Engine {
         }
         for (axis, prop) in [("Horizontal size", "size_flags_horizontal"), ("Vertical size", "size_flags_vertical")] {
             let cur: Option<i64> = self.props.iter().find(|i| i.n == prop).and_then(|i| i.s.trim().parse().ok());
-            crate::theme::kit::menu_button(ui, axis, |ui| {
+            crate::ui::menu::sub(ui, "", &axis, |ui| {
                 let Some(cur) = cur else {
                     ui.label("Not available");
                     return;
                 };
                 for (name, bit, tip) in FLAGS {
                     let mut on = cur & bit != 0;
-                    if crate::theme::kit::checkbox(ui, &mut on, name).on_hover_text(tip).clicked() {
+                    if crate::ui::menu::check(ui, &mut on, &name).on_hover_text(tip).clicked() {
                         acts.push(Act::SetProp(prop.into(), (if on { cur | bit } else { cur & !bit }).to_string()));
                     }
                 }
@@ -957,11 +964,11 @@ impl Engine {
         // The whole list: Godot 4.8 lists every class a resource property takes ("BoxMesh,...,Mesh").
         let base: String = item.hs.clone();
         if item.h == 17 && !base.is_empty() {
-            crate::theme::kit::menu_button(ui, "New", |ui| match self.resclasses.get(&base) {
+            crate::ui::menu::sub(ui, "plus", "New", |ui| match self.resclasses.get(&base) {
                 Some(list) => {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {
-                            if crate::theme::btn_any(ui, class).clicked() {
+                            if crate::ui::menu::item(ui, "", &class).clicked() {
                                 acts.push(Act::Call(
                                     "newres",
                                     json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]),
@@ -978,7 +985,7 @@ impl Engine {
                 }
             });
         }
-        if crate::theme::btn(ui, "Quick load…").on_hover_text("Search the files that fit this slot").clicked() {
+        if crate::ui::menu::item(ui, "bolt", "Quick load…").on_hover_text("Search the files that fit this slot").clicked() {
             let fits: Vec<&str> = super::panels::class_exts(&item.hs);
             let wanted: &[&str] = if fits.is_empty() { &ASSET_EXT } else { &fits };
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
@@ -989,23 +996,25 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && crate::theme::btn(ui, "Edit").on_hover_text("Open this resource in the inspector").clicked() {
+        if has && crate::ui::menu::item(ui, "pen", "Edit").on_hover_text("Open this resource in the inspector").clicked() {
             acts.push(Act::PushSub(item.n.clone()));
             ui.close();
         }
-        if has && crate::theme::btn(ui, "Copy").clicked() {
+        if has && crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
             acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet));
             ui.close();
         }
-        if crate::theme::btn(ui, "Paste").clicked() {
+        if crate::ui::menu::item(ui, "import", "Paste").clicked() {
             acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && crate::theme::btn(ui, "Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() {
+        if has
+            && crate::ui::menu::item(ui, "duplicate", "Make unique").on_hover_text("Give this slot its own copy of the resource").clicked()
+        {
             acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && crate::theme::btn(ui, "Save as…").clicked() {
+        if has && crate::ui::menu::item(ui, "", "Save as…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save resource as".into(),
                 text: format!("res://{}.tres", item.n),
@@ -1013,7 +1022,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::theme::btn(ui, "Load…").clicked() {
+        if crate::ui::menu::item(ui, "import", "Load…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Load resource".into(),
                 items: project_files(&proj, &ASSET_EXT),
@@ -1022,11 +1031,15 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && item.rp.starts_with("res://") && !item.rp.contains("::") && crate::theme::btn(ui, "Edit resource file").clicked() {
+        if has
+            && item.rp.starts_with("res://")
+            && !item.rp.contains("::")
+            && crate::ui::menu::item(ui, "pen", "Edit resource file").clicked()
+        {
             acts.push(Act::Ops(Cmd::EditRes(item.rp.clone())));
             ui.close();
         }
-        if has && crate::theme::btn(ui, "Clear").clicked() {
+        if has && crate::ui::menu::item(ui, "close", "Clear").clicked() {
             acts.push(Act::SetProp(item.n.clone(), String::new()));
             ui.close();
         }

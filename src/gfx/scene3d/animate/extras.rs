@@ -126,20 +126,13 @@ impl Animator {
         let Some(at) = self.ex.key_menu else { return };
         let mut chosen = None;
         let mut close = false;
-        let area = egui::Area::new(egui::Id::unique("anim_key_menu")).order(egui::Order::Foreground).fixed_pos(at).constrain(true).show(
-            ctx,
-            |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(210.0);
-                    ui.label(egui::RichText::new("Insert key").strong());
-                    for (what, label, key) in Insert::MENU {
-                        if ui.add_sized([200.0, 20.0], crate::theme::kit::Button::new(label).shortcut_text(key.name())).clicked() {
-                            chosen = Some(what);
-                        }
-                    }
-                });
-            },
-        );
+        let area = crate::ui::menu::at_point(ctx, egui::Id::unique("anim_key_menu"), at, "Insert key", |ui| {
+            for (what, label, key) in Insert::MENU {
+                if crate::ui::menu::item(ui, "key", &format!("{label}  {}", key.name())).clicked() {
+                    chosen = Some(what);
+                }
+            }
+        });
         ctx.input(|i| {
             for (what, _, key) in Insert::MENU {
                 if i.key_pressed(key) {
@@ -149,9 +142,7 @@ impl Animator {
             if i.key_pressed(egui::Key::Enter) {
                 chosen = Some(Insert::All);
             }
-            if i.key_pressed(egui::Key::Escape)
-                || (i.pointer.any_pressed() && i.pointer.latest_pos().is_some_and(|p| !area.response.rect.contains(p)))
-            {
+            if i.key_pressed(egui::Key::Escape) || (i.pointer.any_pressed() && i.pointer.latest_pos().is_some_and(|p| !area.contains(p))) {
                 close = true;
             }
         });
@@ -259,12 +250,12 @@ impl Animator {
                 self.commit(real);
             }
             r.clone().on_hover_text(format!("{}  ·  {:.2} s\nDrag to move, double-click to rename, right-click for more", m.name, m.t));
-            r.context_menu(|ui| {
-                if crate::theme::btn(ui, "Rename").clicked() {
+            crate::ui::menu::right_click(&r, |ui| {
+                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete marker").color(crate::theme::DANGER)).clicked() {
+                if crate::ui::menu::item(ui, "delete", "Delete marker").clicked() {
                     remove = Some(i);
                     ui.close();
                 }
@@ -328,9 +319,9 @@ impl Animator {
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::kit::menu_button(ui, "Show", |ui| {
             ui.set_min_width(240.0);
-            crate::theme::kit::checkbox(ui, &mut self.ex.paths, "Motion paths")
+            crate::ui::menu::check(ui, &mut self.ex.paths, "Motion paths")
                 .on_hover_text("The path each selected object or bone tip travels through the clip. Dots are keys");
-            crate::theme::kit::checkbox(ui, &mut self.ex.onion, "Onion skin")
+            crate::ui::menu::check(ui, &mut self.ex.onion, "Onion skin")
                 .on_hover_text("Faint outlines of the selection a few frames before and after");
             if self.ex.every == 0 {
                 self.ex.before = 2;
@@ -350,7 +341,7 @@ impl Animator {
                 }
             });
             ui.separator();
-            if crate::theme::btn(ui, "Add a marker at the playhead").clicked() {
+            if crate::ui::menu::item(ui, "plus", "Add a marker at the playhead").clicked() {
                 self.ex.key_menu = None;
                 ui.close();
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("anim_add_marker"), true));

@@ -152,9 +152,7 @@ impl Paint {
                     "Save brush: keep the current brush in Mine, the brush library the Brushes module shares"
                 };
                 let save = crate::theme::icon_btn_tinted(ui, true, "plus", crate::theme::SUCCESS, save_tip);
-                egui::Popup::from_toggle_button_response(&save)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| self.save_brush_form(ui));
+                crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
                 let folder = library::dir();
                 let tip = "Show the brush library's folder in the file manager";
                 if crate::theme::icon_btn_tinted(ui, folder.is_some(), "folder", crate::theme::GROUP_2, tip).clicked()

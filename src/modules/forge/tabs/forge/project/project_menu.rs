@@ -5,16 +5,22 @@ impl Engine {
         let project = self.project();
         ui.separator();
         // Game settings and Packages moved here from the bar's Settings button (user, 2026-12-21).
-        if crate::theme::btn(ui, "Game settings…").on_hover_text("Graphics, input, autoloads, layers, groups and plugins").clicked() {
+        if crate::ui::menu::item(ui, "gear", "Game settings…")
+            .on_hover_text("Graphics, input, autoloads, layers, groups and plugins")
+            .clicked()
+        {
             acts.push(Act::ProjectPage(projset::Sub::General));
             ui.close();
         }
-        if crate::theme::btn(ui, "Packages…").on_hover_text("Add or remove the Kiln packages this game uses").clicked() {
+        if crate::ui::menu::item(ui, "box", "Packages…").on_hover_text("Add or remove the Kiln packages this game uses").clicked() {
             acts.push(Act::Packages);
             ui.close();
         }
         ui.separator();
-        if crate::theme::btn_if(ui, project.is_some(), "Open project folder").on_disabled_hover_text("Open a game first").clicked() {
+        if crate::ui::menu::item_if(ui, project.is_some(), "open", "Open project folder")
+            .on_disabled_hover_text("Open a game first")
+            .clicked()
+        {
             if let Some(p) = &project {
                 let opener = if cfg!(windows) {
                     "explorer"
@@ -27,7 +33,7 @@ impl Engine {
             }
             ui.close();
         }
-        if crate::theme::btn_if(ui, project.is_some(), "Reload project")
+        if crate::ui::menu::item_if(ui, project.is_some(), "loop", "Reload project")
             .on_disabled_hover_text("Open a game first")
             .on_hover_text("Restart the engine so it re-reads game.kgame and every script")
             .clicked()

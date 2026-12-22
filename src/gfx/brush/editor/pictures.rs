@@ -132,7 +132,7 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
         ui.spacing_mut().item_spacing.x = size::GAP_S;
         let cur = thumb(&ctx, &cur_key, || if slot == TIP { brush.tip_picture() } else { brush.mask(slot) });
         let open = tile(ui, cur, false, &format!("The {what}: click to pick another"));
-        egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+        crate::ui::menu::of(&open).show(|ui| {
             ui.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
             let builtins = if slot == GRAIN { tips::GRAINS } else { tips::TIPS };
             let mut entries: Vec<(String, Option<&str>)> = if slot == TIP { vec![(ROUND.to_string(), None)] } else { Vec::new() };
@@ -212,12 +212,14 @@ fn tip_makers(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, what: &str) {
             }
         }
         let open = theme::icon_text_button(ui, "text", "Tip from text", false, &format!("Type words to use as the {what}"));
-        egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        crate::ui::menu::of(&open).stays_open().show(|ui| {
             let id = ui.scope_id().with(("brush_tip_text", slot));
             let mut words = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
             ui.add(theme::kit::TextEdit::singleline(&mut words).hint_text("Words or one letter").desired_width(160.0));
             let made = tipfiles::text_mask(&words);
-            if crate::theme::btn_if(ui, made.is_some(), &format!("Use as {what}")).on_disabled_hover_text("Type something first").clicked()
+            if crate::ui::menu::item_if(ui, made.is_some(), "", &format!("Use as {what}"))
+                .on_disabled_hover_text("Type something first")
+                .clicked()
             {
                 if let Some(m) = made {
                     set_mask(brush, slot, &[m]);

@@ -492,7 +492,7 @@ impl Overview {
             crate::theme::kit::menu_button(ui, RichText::new("Show ▾").small(), |ui| {
                 for (id, title) in WIDGETS.into_iter().filter(|w| widget_shown(w.0)) {
                     let mut on = !hidden.iter().any(|h| h == id);
-                    if crate::theme::kit::checkbox(ui, &mut on, title).changed() {
+                    if crate::ui::menu::check(ui, &mut on, &title).changed() {
                         let mut next = hidden.to_vec();
                         next.retain(|h| h != id);
                         if !on {

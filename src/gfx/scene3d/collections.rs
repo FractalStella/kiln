@@ -212,39 +212,27 @@ impl BuildTab {
         let mut picked: Option<Option<u32>> = None;
         let mut make = false;
         let fresh = std::mem::take(&mut mover.fresh);
-        let shown = egui::Area::new(egui::Id::unique("move_to_collection"))
-            .fixed_pos(mover.at)
-            .constrain(true)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(220.0);
-                    ui.label(egui::RichText::new("Move to collection").strong());
-                    ui.separator();
-                    if crate::theme::btn(ui, "No collection").clicked() {
-                        picked = Some(None);
-                    }
-                    for c in &scene.collections {
-                        if crate::theme::btn_any(ui, &c.name).clicked() {
-                            picked = Some(Some(c.id));
-                        }
-                    }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        let field = ui
-                            .add(crate::theme::kit::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
-                        if fresh {
-                            field.request_focus();
-                        }
-                        if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                        {
-                            make = true;
-                        }
-                    });
-                });
-            })
-            .response
-            .rect;
+        let shown = crate::ui::menu::at_point(ctx, egui::Id::unique("move_to_collection"), mover.at, "Move to collection", |ui| {
+            if crate::ui::menu::item(ui, "close", "No collection").clicked() {
+                picked = Some(None);
+            }
+            for c in &scene.collections {
+                if crate::ui::menu::item(ui, "folder", &c.name).clicked() {
+                    picked = Some(Some(c.id));
+                }
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let field =
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
+                if fresh {
+                    field.request_focus();
+                }
+                if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    make = true;
+                }
+            });
+        });
         if make {
             let id = scene.new_collection(&mover.name);
             picked = Some(Some(id));
@@ -318,23 +306,23 @@ impl BuildTab {
                         choose = Some(members.clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::theme::more_menu(ui, "Rename, instance, export, remove", |ui| {
+                        crate::ui::menu::more(ui, "Rename, instance, export, remove", |ui| {
                             ui.set_min_width(200.0);
                             if let Some(new) = panels::buffered_text_pub(ui, egui::Id::unique(("collection_name", c.id)), &c.name) {
                                 rename = Some((c.id, new));
                             }
-                            if crate::theme::btn_any(ui, "Add an instance")
+                            if crate::ui::menu::item(ui, "plus", "Add an instance")
                                 .on_hover_text("A copy of the whole collection that follows every change")
                                 .clicked()
                             {
                                 instance = Some(c.id);
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Export as .glb…").clicked() {
+                            if crate::ui::menu::item(ui, "export", "Export as .glb…").clicked() {
                                 export = Some((c.id, c.name.clone()));
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER))
+                            if crate::ui::menu::item(ui, "delete", "Remove the collection")
                                 .on_hover_text("The objects stay in the scene")
                                 .clicked()
                             {

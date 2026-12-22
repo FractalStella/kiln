@@ -221,10 +221,10 @@ impl Paint {
     /// The View menu: rulers, guides, the layout grid and snapping, and the pixel grid.
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO};
-        crate::theme::menu_text(ui, "eye", "View", |ui| {
+        crate::ui::menu::named(ui, "eye", "View", |ui| {
             let check = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tint: Color32, label: &str, tip: &str| {
                 let icon = if *on { "check" } else { icon };
-                if crate::theme::menu_item_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
+                if crate::ui::menu::item(ui, icon, label).on_hover_text(tip).clicked() {
                     *on = !*on;
                 }
             };
@@ -269,8 +269,7 @@ impl Paint {
             ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
-                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, "Clear guides")
-                    .on_hover_text("Take every guide off this canvas")
+                crate::ui::menu::item(ui, "delete", "Clear guides").on_hover_text("Take every guide off this canvas")
             })
             .inner
             .clicked()

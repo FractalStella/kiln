@@ -890,15 +890,15 @@ impl Tab for Particles {
             },
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot particle scene, a sprite sheet or a GIF of one loop"));
-                theme::more_menu(ui, "Effect", |ui| {
-                    if crate::theme::btn(ui, "Use my own picture as the particle…")
+                crate::ui::menu::more(ui, "Effect", |ui| {
+                    if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
                         .on_hover_text("A PNG for the selected emitter's look")
                         .clicked()
                     {
                         self.todo.push("picture");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add an emitter").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add an emitter").clicked() {
                         self.todo.push("add");
                         ui.close();
                     }
@@ -1003,29 +1003,27 @@ impl Tab for Particles {
                             if r.clicked() {
                                 self.cur = i;
                             }
-                            r.context_menu(|ui| {
+                            crate::ui::menu::right_click(&r, |ui| {
                                 self.cur = i;
-                                if crate::theme::btn(ui, "Duplicate").clicked() {
+                                if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                                     self.todo.push("dup");
                                     ui.close();
                                 }
-                                if ui
-                                    .add_enabled(i + 1 < n, crate::theme::kit::Button::new("Move up (drawn later)"))
+                                if crate::ui::menu::item_if(ui, i + 1 < n, "up", "Move up (drawn later)")
                                     .on_disabled_hover_text("Already at the top")
                                     .clicked()
                                 {
                                     mv = Some((i, true));
                                     ui.close();
                                 }
-                                if ui
-                                    .add_enabled(i > 0, crate::theme::kit::Button::new("Move down"))
+                                if crate::ui::menu::item_if(ui, i > 0, "down", "Move down")
                                     .on_disabled_hover_text("Already at the bottom")
                                     .clicked()
                                 {
                                     mv = Some((i, false));
                                     ui.close();
                                 }
-                                if crate::theme::btn_if(ui, n > 1, crate::theme::danger("Delete"))
+                                if crate::ui::menu::item_if(ui, n > 1, "delete", "Delete")
                                     .on_disabled_hover_text("The last emitter has to stay")
                                     .clicked()
                                 {
@@ -1115,12 +1113,12 @@ impl Tab for Particles {
                                 if r.clicked() {
                                     pick = Some((i, false));
                                 }
-                                r.context_menu(|ui| {
-                                    if crate::theme::btn_any(ui, format!("Start from {name}")).clicked() {
+                                crate::ui::menu::right_click(&r, |ui| {
+                                    if crate::ui::menu::item(ui, "", &format!("Start from {name}")).clicked() {
                                         pick = Some((i, false));
                                         ui.close();
                                     }
-                                    if crate::theme::btn(ui, "Add its layers to this effect").clicked() {
+                                    if crate::ui::menu::item(ui, "layers", "Add its layers to this effect").clicked() {
                                         pick = Some((i, true));
                                         ui.close();
                                     }

@@ -157,13 +157,13 @@ impl Engine {
             if closed {
                 close_tab = Some(i);
             }
-            tab_resp.context_menu(|ui| {
+            crate::ui::menu::right_click(&tab_resp, |ui| {
                 if *t == cur {
-                    if crate::theme::btn(ui, "Save").clicked() {
+                    if crate::ui::menu::item(ui, "", "Save").clicked() {
                         self.call("save", json!([]), Rk::Saved(false));
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Save as…").clicked() {
+                    if crate::ui::menu::item(ui, "", "Save as…").clicked() {
                         self.ops_cmd(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Text {
                             title: "Save scene as".into(),
                             text: t.clone(),
@@ -172,7 +172,7 @@ impl Engine {
                         ui.close();
                     }
                 }
-                if crate::theme::btn(ui, "Run this scene").clicked() {
+                if crate::ui::menu::item(ui, "play_scene", "Run this scene").clicked() {
                     if *t == cur && dirty {
                         self.call("save", json!([]), Rk::Saved(true));
                     } else {
@@ -180,25 +180,25 @@ impl Engine {
                     }
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Show in the Library").clicked() {
+                if crate::ui::menu::item(ui, "library", "Show in the Library").clicked() {
                     self.reveal_in_library(t);
                     ui.close();
                 }
                 ui.separator();
-                if crate::theme::btn(ui, "Close").clicked() {
+                if crate::ui::menu::item(ui, "close", "Close").clicked() {
                     close_tab = Some(i);
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Close the others").clicked() {
+                if crate::ui::menu::item(ui, "close", "Close the others").clicked() {
                     close_others = Some(i);
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Close the ones to the right").clicked() {
+                if crate::ui::menu::item(ui, "close", "Close the ones to the right").clicked() {
                     close_right = Some(i);
                     ui.close();
                 }
                 ui.separator();
-                if crate::theme::btn(ui, "Copy the res:// path").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Copy the res:// path").clicked() {
                     ui.ctx().copy_text(t.clone());
                     ui.close();
                 }
@@ -239,7 +239,7 @@ impl Engine {
             acts.push(Act::OpenScene(t));
         }
         let scene_dir: PathBuf = self.project().unwrap_or_default();
-        theme::icon_menu(ui, "plus", "New scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
+        crate::ui::menu::icon(ui, "plus", "New scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
             super::library::new_scene_menu(ui, &scene_dir, acts);
         });
         ui.separator();
@@ -470,7 +470,7 @@ impl Engine {
             if hit.clicked() {
                 quad_pick = Some(shown);
             }
-            hit.context_menu(|ui| {
+            crate::ui::menu::right_click(&hit, |ui| {
                 self.side_menu(ui, shown, true);
             });
         }
@@ -510,7 +510,7 @@ impl Engine {
                     quad_pick = Some(*view_id);
                 }
                 let view_id: u8 = *view_id;
-                hit.context_menu(|ui| {
+                crate::ui::menu::right_click(&hit, |ui| {
                     self.side_menu(ui, view_id, false);
                 });
             }
@@ -1488,7 +1488,7 @@ impl Engine {
     fn side_menu(&mut self, ui: &mut egui::Ui, view_id: u8, choose: bool) {
         if choose {
             for (index, name) in SIDE_NAMES.iter().enumerate() {
-                if index as u8 != self.xf.nav.quad_view && crate::theme::kit::radio(ui, index as u8 == view_id, *name).clicked() {
+                if index as u8 != self.xf.nav.quad_view && crate::ui::menu::choice(ui, index as u8 == view_id, &name).clicked() {
                     self.xf.nav.two_view = index as u8;
                     ui.close();
                 }
@@ -1497,12 +1497,12 @@ impl Engine {
         }
         let slot: usize = view_id.min(3) as usize;
         for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-            if crate::theme::kit::radio(ui, self.xf.nav.side_shade[slot] == index as u8, *name).clicked() {
+            if crate::ui::menu::choice(ui, self.xf.nav.side_shade[slot] == index as u8, &name).clicked() {
                 self.xf.nav.side_shade[slot] = index as u8;
             }
         }
         ui.separator();
-        crate::theme::kit::checkbox(ui, &mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
+        crate::ui::menu::check(ui, &mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
     }
 
     pub(super) fn pick_quad_view(&mut self, target: u8) {
