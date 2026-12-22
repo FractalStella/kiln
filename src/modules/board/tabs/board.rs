@@ -3198,7 +3198,7 @@ impl Board {
         let mut del_board = false;
         let n_boards = self.doc.boards.len();
         // Read before the window draws: a menu that Esc closes this frame must not take the window with it.
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        if theme::esc(ctx) {
             self.settings = None;
             self.confirm_del = None;
             return;
@@ -4051,18 +4051,17 @@ impl Tab for Board {
             self.deleted = None;
         }
         if let Some(d) = &self.deleted {
-            egui::Panel::bottom("board_deleted")
-                .frame(egui::Frame::new().fill(theme::DOCK).inner_margin(egui::Margin::symmetric(10, 6)))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        // The button first, so a long title can't push it off the window.
-                        if crate::theme::btn(ui, "Undo delete").on_hover_text("Bring back what was deleted (Ctrl+Z)").clicked() {
-                            crate::modules::request_undo();
-                            ui.ctx().request_repaint();
-                        }
-                        ui.add(egui::Label::new(&d.what).truncate());
-                    });
+            theme::edge_bar(ui, "board_deleted", false, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(theme::size::INSET);
+                    // The button first, so a long title can't push it off the window.
+                    if crate::theme::btn(ui, "Undo delete").on_hover_text("Bring back what was deleted (Ctrl+Z)").clicked() {
+                        crate::modules::request_undo();
+                        ui.ctx().request_repaint();
+                    }
+                    ui.add(egui::Label::new(&d.what).truncate());
                 });
+            });
         }
         let mut zones = vec![];
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(10))).show(
