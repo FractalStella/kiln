@@ -17,10 +17,6 @@ const ONION: u8 = 80;
 const CARD_ROWS_MAX: f32 = 4.0;
 /// How many squares of the checkerboard fit across a card.
 const CARD_CHECKS: f32 = 6.0;
-/// The most pixels, all frames together, a canvas offers to the Library: it asks again after every change, and a
-/// bigger one would make each change slow. Export takes any size.
-const LIBRARY_PIXELS_MAX: usize = 1 << 24;
-
 /// The least height of the dock's body: the controls, one row of frames and its scroll bar.
 pub(super) fn least_body() -> f32 {
     size::CONTROL + size::ROW_TALL + size::GAP_L + size::GAP_M * 2.0
@@ -65,22 +61,6 @@ pub(super) fn run(id: &str, s: &mut layers::Stack, b: &mut PixBuf) -> bool {
         _ => return false,
     }
     true
-}
-
-/// The animation of a canvas, for the Library.
-pub(super) fn provided(d: &Doc) -> Option<crate::project::assets::Provided> {
-    let n = d.stack.frames().len();
-    if n < 2 || d.buf.px.len() / 4 * n > LIBRARY_PIXELS_MAX {
-        return None;
-    }
-    let frames = d.stack.animation(&d.buf)?;
-    Some(crate::project::assets::Provided {
-        source: actions::TAB.into(),
-        kind: crate::project::assets::Kind::Tex,
-        name: format!("Animation {}, {}x{}", d.id, frames.w, frames.h),
-        detail: format!("{n} frames"),
-        files: Arc::new(move || frames.files("sprite")),
-    })
 }
 
 impl Paint {

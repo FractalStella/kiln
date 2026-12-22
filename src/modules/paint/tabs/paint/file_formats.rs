@@ -61,6 +61,8 @@ impl ExportFmt {
             ExportFmt::Webp => "world",
             ExportFmt::Tiff => "grid",
             ExportFmt::Psd => "layers",
+            ExportFmt::Gif => "animate",
+            ExportFmt::Sheet => "grid",
         }
     }
     pub fn tip(self) -> &'static str {
@@ -71,7 +73,7 @@ impl ExportFmt {
             ExportFmt::Tiff => "TIFF: lossless print file, keeps transparency",
             ExportFmt::Psd => "Layered PSD: every layer and folder with its opacity, visibility and blend mode",
             ExportFmt::Gif => "GIF: the animation, looping, at most 256 colours",
-            ExportFmt::Sheet => "Sprite sheet: every frame side by side as a PNG, and a JSON file with their places and times",
+            ExportFmt::Sheet => "Sprite sheet: every frame side by side as a PNG, and a .frames.json file with their places and times",
         }
     }
     /// GIF and the sprite sheet hold the frames of an animated canvas; the others hold the frame that shows.
@@ -262,13 +264,15 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 continue;
             }
             if l.folder {
+                // Of the frames only the one that shows is on; the folders inside a frame keep their own switch.
+                let hidden = !l.shown || l.parent == 0 && stack.other_frame(k);
                 let children = level(stack, live, fx, l.uid);
                 let Some(f) = fx.get(k).and_then(|f| f.as_ref()) else {
                     out.push(Node::Group {
                         name: l.name.clone(),
                         children,
                         open: l.open,
-                        hidden: !l.shown || stack.other_frame(k),
+                        hidden,
                         opacity: l.opacity,
                         blend: (!l.passes_through()).then(|| blend_of(l.mode)),
                         mask: mask_plane(stack, k, live),
@@ -292,7 +296,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     name: l.name.clone(),
                     children: vec![inner, effects],
                     open: l.open,
-                    hidden: !l.shown || stack.other_frame(k),
+                    hidden,
                     opacity: l.opacity,
                     blend: Some(blend_of(l.mode)),
                     mask: None,

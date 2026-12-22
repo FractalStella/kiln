@@ -544,9 +544,6 @@ impl Tab for Paint {
         out.extend(moving.map(|f| crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), f.json(1).into_bytes())));
         out
     }
-    fn assets(&self) -> Vec<crate::project::assets::Provided> {
-        self.canvases.docs.values().filter_map(frames_ui::provided).collect()
-    }
     fn id(&self) -> &'static str {
         actions::TAB
     }
@@ -800,6 +797,8 @@ impl Tab for Paint {
         self.canvases.thumbs.clear();
         self.canvases.anims.clear();
         self.canvases.kept.clear();
+        // The next document's canvases and layers count from the same numbers.
+        self.frames = Default::default();
         self.reset_view_state();
         self.load_timelapse(e);
         for (name, bytes) in e {

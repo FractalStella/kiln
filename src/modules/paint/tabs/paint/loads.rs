@@ -25,7 +25,7 @@ impl Paint {
                 let b = job.encode().map_err(|e| anyhow::anyhow!("Export failed: {e}"))?;
                 std::fs::write(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
                 if let Some(json) = beside {
-                    let p = p.with_extension("json");
+                    let p = p.with_extension("frames.json");
                     std::fs::write(&p, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
                 }
                 Ok(format!("Saved {}", p.display()))

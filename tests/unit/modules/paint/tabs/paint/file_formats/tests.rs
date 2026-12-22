@@ -223,3 +223,14 @@ fn an_animated_canvas_exports_its_frames() {
     assert!(job(ExportFmt::Png).beside().is_none());
     assert_eq!(&job(ExportFmt::Gif).encode().unwrap()[..4], b"GIF8");
 }
+
+#[test]
+fn only_the_frame_that_shows_is_on_in_a_psd() {
+    let (mut s, mut b) = (Stack::default(), PixBuf::new(4, 2, [255, 0, 0, 255].repeat(8)));
+    s.add_folder(&mut b);
+    s.add_frame(&mut b);
+    let nodes = psd_nodes(&s, &b);
+    let Node::Group { hidden: true, children, .. } = &nodes[1] else { panic!("frame 1 is off") };
+    assert!(children.iter().any(|n| matches!(n, Node::Group { hidden: false, .. })), "a folder in it keeps its switch");
+    assert!(matches!(&nodes[0], Node::Group { hidden: false, .. }));
+}
