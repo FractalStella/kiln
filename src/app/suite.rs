@@ -398,18 +398,6 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
     Module {
-        id: "ui",
-        group: "game",
-        title: "UI",
-        tagline: "Menus for Godot",
-        blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes",
-        tabs: &["uidesign"],
-        ext: "kui",
-        opens: &[],
-        kit: &[],
-        reworked: false,
-    },
-    Module {
         id: "scenes",
         group: "game",
         title: "Scenes",
@@ -434,6 +422,9 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
 ];
+/// File types of deleted modules, with the module's name: their files stay on disk and opening one says why it does not.
+pub const REMOVED_TYPES: &[(&str, &str)] = &[("kui", "UI design")];
+
 pub const ALL_TABS: &[&str] = &[
     "code",
     "customize",
@@ -469,7 +460,6 @@ pub const ALL_TABS: &[&str] = &[
     "jams",
     "projects",
     "engine",
-    "uidesign",
     "scenes",
     "library",
     "soundfx",
@@ -500,7 +490,6 @@ pub const HIDDEN: &[&str] = &[
     "vector",
     "playtest",
     "jams",
-    "ui",
     "scenes",
     "database",
     "foley",

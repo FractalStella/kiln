@@ -115,7 +115,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 ui.painter().rect_stroke(
                     rect,
                     4.0,
-                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::SHADOW, 160) }),
+                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }),
                     egui::StrokeKind::Inside,
                 );
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
@@ -376,7 +376,7 @@ impl Tab for Customize {
                             ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::SHADOW, 160) }), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }

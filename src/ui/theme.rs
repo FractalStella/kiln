@@ -106,10 +106,18 @@ pub fn dev() -> bool {
 pub fn toggle_dev() -> bool {
     !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed)
 }
+/// The whole screen is empty: its first button is the main action.
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    empty_card(ui, rect, StateKind::Empty, title, body, buttons)
+}
+/// One part of a screen is empty and the screen's main action is elsewhere, so no button is filled.
+pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    empty_card(ui, rect, StateKind::EmptyPart, title, body, buttons)
+}
+fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
     let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
-    state_card(ui, rect, StateKind::Empty, badge, title, body, buttons, "", "")
+    state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())

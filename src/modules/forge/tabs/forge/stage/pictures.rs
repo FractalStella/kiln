@@ -449,7 +449,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                 }
             } else {
                 ui.add(
-                    egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32).text(format!("{done} of {total}")).desired_width(260.0),
+                    crate::theme::look::progress(*done as f32 / (*total).max(1) as f32)
+                        .text(format!("{done} of {total}"))
+                        .desired_width(260.0),
                 );
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
             }

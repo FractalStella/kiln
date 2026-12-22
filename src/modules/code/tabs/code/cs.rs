@@ -266,7 +266,7 @@ impl Code {
             ui.horizontal(|ui| match &job {
                 install::Job::Working(step) => {
                     ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::TEXT_SECONDARY));
-                    ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
+                    ui.add(crate::theme::look::progress(install::fraction()).desired_width(160.0));
                     ui.ctx().request_repaint_after(Duration::from_millis(300));
                 }
                 other => {

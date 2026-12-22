@@ -284,7 +284,7 @@ fn tile(
     star: bool,
     mode: ListMode,
 ) -> Option<Act> {
-    crate::theme::look::row(ui.painter(), rect, crate::theme::look::State::of(&r, on));
+    list_view::ground(ui.painter(), mode, rect, crate::theme::look::State::of(r, on));
     let at = list_view::parts(mode, rect);
     let p = ui.painter();
     if let (Some(well), Some(t)) = (at.preview, &tex) {

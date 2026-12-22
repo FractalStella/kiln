@@ -111,7 +111,7 @@ impl Widget for RadioButton<'_> {
 pub struct Slider<'a>(egui::Slider<'a>);
 impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }

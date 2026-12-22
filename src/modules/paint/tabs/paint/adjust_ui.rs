@@ -337,13 +337,16 @@ impl Paint {
         ui.set_width(w - 2.0 * crate::theme::size::INSET);
         ui.spacing_mut().item_spacing = vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_M);
         // The Preview chip is laid out first, from the right, so the title takes what is left and the layer name shortens to fit.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // Fixed height: a bare right_to_left layout takes all the height there is and pushes the settings off the card.
+        let row = vec2(ui.available_width(), crate::theme::size::HEADER);
+        ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(l) = self.live.as_mut() {
                 crate::theme::kit::switch(ui, &mut l.preview, "Preview", "")
                     .on_hover_text("Show the change on the canvas while the window is open");
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
+                let at = pos2(ui.cursor().min.x + 8.0, ui.max_rect().center().y);
+                crate::theme::glyph(ui.painter(), kind.icon(), at, kind_tint(kind));
                 ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
                 ui.add(
                     egui::Label::new(

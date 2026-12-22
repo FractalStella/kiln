@@ -16,6 +16,8 @@ pub fn clamp_scale(z: f32) -> f32 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StateKind {
     Empty,
+    /// An empty part of a screen whose main action is elsewhere: its first button is not filled.
+    EmptyPart,
     Loading,
     Error,
     Offline,
@@ -25,7 +27,7 @@ pub enum StateKind {
 impl StateKind {
     pub fn glyph(self) -> &'static str {
         match self {
-            StateKind::Empty => "star",
+            StateKind::Empty | StateKind::EmptyPart => "star",
             StateKind::Loading => "sync",
             StateKind::Error => "warning",
             StateKind::Offline => "wire",
@@ -34,7 +36,7 @@ impl StateKind {
     }
     pub fn ink(self) -> Color32 {
         match self {
-            StateKind::Empty => GROUP_3,
+            StateKind::Empty | StateKind::EmptyPart => GROUP_3,
             StateKind::Loading => INFO,
             StateKind::Error => DANGER,
             StateKind::Offline => TEXT_SECONDARY,
@@ -43,7 +45,7 @@ impl StateKind {
     }
 }
 
-/// A centred state card in `rect`: round badge, title, body, buttons (the first is filled, `Some(i)` when clicked), then a
+/// A centred state card in `rect`: round badge, title, body, buttons (the first is filled, but for `EmptyPart`; `Some(i)` when clicked), then a
 /// small note, and optional monospace `details` for an error. `glyph_id` overrides the badge symbol (empty: the kind's).
 pub fn state_card(
     ui: &mut egui::Ui,
@@ -80,7 +82,7 @@ pub fn state_card(
                 ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
                 let start = ui.cursor().left() - left;
                 for (i, b) in buttons.iter().enumerate() {
-                    let clicked = if i == 0 {
+                    let clicked = if i == 0 && kind != StateKind::EmptyPart {
                         primary_button(ui, "", b, "").clicked()
                     } else if infer_glyph(b).is_empty() {
                         ui.add(crate::theme::kit::Button::new(egui::RichText::new(*b).strong())).clicked()

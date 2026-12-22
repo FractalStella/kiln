@@ -66,7 +66,7 @@ impl Rig2d {
                     if r.lost_focus() || esc || away { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
-                    let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::ACCENT) } else { text };
+                    let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::TEXT) } else { text };
                     let trail = 14.0 * (2 + pinned.is_some() as usize + blended as usize) as f32 + if is_group { 0.0 } else { 38.0 };
                     let nw = (ui.available_width() - trail).max(40.0);
                     let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x) + 14.0), 20.0], crate::theme::kit::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");

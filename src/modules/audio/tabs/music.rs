@@ -1801,7 +1801,7 @@ impl Music {
                 egui::Area::new(egui::Id::unique("mus_job")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_width(260.0);
-                        ui.add(egui::ProgressBar::new(p).text(format!("{label}  {:.0}%", p * 100.0)));
+                        ui.add(crate::theme::look::progress(p).text(format!("{label}  {:.0}%", p * 100.0)));
                     });
                 });
                 ctx.request_repaint_after(Duration::from_millis(50));
@@ -1890,7 +1890,7 @@ impl Music {
             if let Some(j) = &self.job {
                 ui.add_space(6.0);
                 let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
+                ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
                 ui.ctx().request_repaint_after(Duration::from_millis(50));
             }
             ui.add_space(6.0);

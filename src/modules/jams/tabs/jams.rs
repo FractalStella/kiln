@@ -1074,14 +1074,15 @@ impl Jams {
                         p.rect_filled(rr, 5.0, STATUS_COL[j.status as usize % 7]);
                         p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         if j.priority >= 3 {
+                            let ink = if j.priority == 4 { theme::DANGER } else { theme::TEXT };
                             let g = p.layout_no_wrap(
                                 PRIORITY[j.priority as usize].to_string(),
                                 egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                crate::theme::TEXT,
+                                ink,
                             );
                             let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0));
-                            p.rect_filled(rr, 5.0, if j.priority == 4 { theme::DANGER } else { theme::ACCENT });
-                            p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
+                            p.rect_filled(rr, 5.0, theme::BAR);
+                            p.galley(rr.min + vec2(6.0, 3.0), g, ink);
                         }
                         egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| {
                             ui.set_width(270.0);
@@ -1132,7 +1133,7 @@ impl Jams {
                             if dn > 0 {
                                 ui.horizontal(|ui| {
                                     ui.add(
-                                        egui::ProgressBar::new(dn as f32 / j.checks.len() as f32)
+                                        crate::theme::look::progress(dn as f32 / j.checks.len() as f32)
                                             .desired_width(200.0)
                                             .desired_height(4.0)
                                             .fill(theme::SUCCESS),
