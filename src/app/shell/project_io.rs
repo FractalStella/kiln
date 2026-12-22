@@ -224,7 +224,20 @@ impl Shell {
         }
     }
 
+    // UI design was removed (owner, 2026-12): its files are left alone, so say why one does not open.
+    pub(super) fn told_removed_type(p: &Path) -> bool {
+        let gone = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("kui"));
+        if gone {
+            let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            notify(Level::Warn, format!("Kiln no longer has UI design, so it can't open {name}. The file is unchanged"));
+        }
+        gone
+    }
+
     pub fn open_path(&mut self, p: PathBuf) {
+        if Self::told_removed_type(&p) {
+            return;
+        }
         if let Some(m) = self.module {
             self.links.remove(m.id);
         }

@@ -181,13 +181,6 @@ pub(super) const TABS: &[TabDef] = &[
         make: |_, _| crate::modules::code::tabs::code::new(),
     },
     TabDef {
-        id: "uidesign",
-        title: "UI",
-        needs: None,
-        blurb: "Game menus and HUDs, exported as game scenes",
-        make: |_, _| crate::modules::uidesign::tabs::uidesign::new(),
-    },
-    TabDef {
         id: "translate",
         title: "Translate",
         needs: None,

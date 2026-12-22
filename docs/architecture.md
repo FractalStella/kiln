@@ -93,7 +93,7 @@ src/
   modules/
     mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it
     <module>/    one folder per module in app/suite.rs: mod.rs (what its tabs share) + tabs/<tab>/ (always, even for one tab)
-                 folder names: forge (id engine), uidesign (id ui), settings (id customize), refboard (id ref), team, git (id projects)
+                 folder names: forge (id engine), settings (id customize), refboard (id ref), team, git (id projects)
 Moving out of modules, because several modules use them (decided 2026-12-07): fd (file dialogs) to ui/files; office csv and md to formats (drawing markdown to ui/markdown); the spell dictionary to util/proof; ShaderDef and published shaders to gfx/shaderdef; audio decoding to audio/decode; Story's file format (model, expressions, Ink import) to formats/dialogue; Rig 2D's document, import types, runtime and liquid to gfx/rig2d (replacing the lib.rs aliases doc, model, rig); the library API to project/assets (its png and slug wrappers replaced, material_tres into scene3d's glb export); the humanoid bones and clips to gfx/gfx3d/humanoid; scene3d, animate and world (the Model/Level editor, also used by Assets and formats) to gfx/scene3d as one block, Model and Level keeping thin tabs. The git and Godot-project code Forge and the Git Tracker share waits for refactor.md's git-program task. The crate::tabs alias goes.
 
 ## Assets and docs
@@ -196,7 +196,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 ### 2D and UI (into `ui`)
 - Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
-- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
+- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share row widgets in `ui::inspect`.
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
