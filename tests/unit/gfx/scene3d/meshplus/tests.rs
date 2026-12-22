@@ -1,6 +1,6 @@
 use super::*;
 fn frame() -> Frame {
-    Frame { cursor: Vec3::ZERO, zup: false, active: None }
+    Frame { cursor: Vec3::ZERO, active: None }
 }
 fn go(tool: Plus, m: &mut EMesh, pick: &Pick, set: &[(usize, f32)]) -> Pick {
     let mut v = tool.defaults();

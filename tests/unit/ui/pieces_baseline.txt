@@ -304,8 +304,8 @@ key src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 key src/modules/forge/tabs/forge/stage/view.rs 1
 key src/modules/jams/tabs/jams.rs 3
 key src/modules/mind/tabs/mind.rs 4
-key src/modules/model/tabs/pose.rs 16
-key src/modules/model/tabs/rooms.rs 13
+key src/modules/model/tabs/pose.rs 14
+key src/modules/model/tabs/rooms.rs 12
 key src/modules/model/tabs/rooms/plan.rs 7
 key src/modules/notes/tabs/notes.rs 2
 key src/modules/paint/tabs/paint.rs 1

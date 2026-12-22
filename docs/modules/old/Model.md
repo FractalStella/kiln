@@ -42,4 +42,4 @@ Left tool column, top header with mode (Object/Edit) + select modes, outliner to
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Architecture.md, Node editors).
-- 2026-12-02: during a move/rotate/scale, G R S switch to the other transform (confirms the current one first), so E then S scales the extruded face. TrenchBroom wording removed.
+- 2026-12-02: while the selection follows the pointer (G, or after an extrude), W E R switch to move, rotate or scale (confirms the current one first), so Shift+E then R scales the extruded face. TrenchBroom wording removed.

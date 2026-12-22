@@ -207,7 +207,9 @@ impl BuildTab {
         down: bool,
         painter: &egui::Painter,
     ) -> bool {
-        if self.kind != Kind::Level || self.tool != Tool::Select || self.sel.mode != Mode::Object || self.sel.objs.len() != 1 || self.grab {
+        // A move asked for with the pointer on a handle (G) goes first, or it would wait until the pointer leaves it.
+        let grabbing = self.grab || self.grab_req;
+        if self.kind != Kind::Level || self.tool != Tool::Select || self.sel.mode != Mode::Object || self.sel.objs.len() != 1 || grabbing {
             self.bdrag = None;
             return false;
         }

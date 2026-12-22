@@ -185,8 +185,8 @@ impl Plus {
         const UNSUB: &[Param] = &[whole("Iterations", 1, 1, 6)];
         const OFFSET: &[Param] = &[num("Offset", 0.2, 0.01, 0.95, 0.005)];
         const SPHERE: &[Param] = &[num("Factor", 1.0, 0.0, 1.0, 0.01)];
-        const SHEAR: &[Param] = &[num("Amount", 0.5, -100.0, 100.0, 0.01), axis("Slide along", 0), axis("Measured on", 2)];
-        const BEND: &[Param] = &[num("Angle", 90.0, -360.0, 360.0, 1.0), axis("Around", 1), axis("Length along", 0)];
+        const SHEAR: &[Param] = &[num("Amount", 0.5, -100.0, 100.0, 0.01), axis("Slide along", 0), axis("Measured on", 1)];
+        const BEND: &[Param] = &[num("Angle", 90.0, -360.0, 360.0, 1.0), axis("Around", 2), axis("Length along", 0)];
         const PUSH: &[Param] = &[num("Distance", 0.2, -100.0, 100.0, 0.01)];
         const RANDOM: &[Param] = &[
             num("Amount", 0.1, 0.0, 100.0, 0.005),
@@ -195,12 +195,12 @@ impl Plus {
             whole("Seed", 1, 0, 9999),
         ];
         const SPIN: &[Param] =
-            &[whole("Steps", 12, 1, 256), num("Angle", 360.0, -360.0, 360.0, 1.0), axis("Axis", 2), flag("Copies, no walls", false)];
+            &[whole("Steps", 12, 1, 256), num("Angle", 360.0, -360.0, 360.0, 1.0), axis("Axis", 1), flag("Copies, no walls", false)];
         const SCREW: &[Param] = &[
             whole("Steps per turn", 16, 3, 256),
             num("Turns", 2.0, 0.05, 100.0, 0.05),
             num("Rise per turn", 1.0, -100.0, 100.0, 0.02),
-            axis("Axis", 2),
+            axis("Axis", 1),
         ];
         const BISECT: &[Param] = &[
             axis("Plane faces", 0),
@@ -322,7 +322,6 @@ impl Pick {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub cursor: Vec3,
-    pub zup: bool,
     pub active: Option<Anchor>,
 }
 
@@ -333,17 +332,11 @@ pub enum Anchor {
     Face(usize),
 }
 
-impl Frame {
-    pub fn stored(&self, shown: f32) -> (usize, f32) {
-        let k = (shown.round() as usize).min(2);
-        if self.zup { [(0, 1.0), (2, -1.0), (1, 1.0)][k] } else { (k, 1.0) }
-    }
-    pub fn unit(&self, shown: f32) -> Vec3 {
-        let (k, s) = self.stored(shown);
-        let mut v = Vec3::ZERO;
-        v[k] = s;
-        v
-    }
+fn axis_of(value: f32) -> usize {
+    (value.round() as usize).min(2)
+}
+fn axis_dir(value: f32) -> Vec3 {
+    Vec3::AXES[axis_of(value)]
 }
 
 fn face_edges(f: &Face) -> impl Iterator<Item = Edge> + '_ {
@@ -499,21 +492,20 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let vs = pick.sel_verts(m);
             need_verts(&vs)?;
             let c = middle(m, &vs);
-            let (a, sa) = frame.stored(v(1));
-            let (b, sb) = frame.stored(v(2));
+            let (a, b) = (axis_of(v(1)), axis_of(v(2)));
             if a == b {
                 return Err(anyhow::anyhow!("Shear needs two different axes"));
             }
             for &i in &vs {
-                let d = (m.verts[i as usize][b] - c[b]) * sb;
-                m.verts[i as usize][a] += sa * v(0) * d;
+                let d = m.verts[i as usize][b] - c[b];
+                m.verts[i as usize][a] += v(0) * d;
             }
             pick.clone()
         }
         Plus::Bend => {
             let vs = pick.sel_verts(m);
             need_verts(&vs)?;
-            bend(m, &vs, v(0).to_radians(), frame.unit(v(1)), frame.unit(v(2)), frame.cursor)?;
+            bend(m, &vs, v(0).to_radians(), axis_dir(v(1)), axis_dir(v(2)), frame.cursor)?;
             pick.clone()
         }
         Plus::PushPull => {
@@ -548,7 +540,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
                 m,
                 pick,
                 frame.cursor,
-                frame.unit(v(2)),
+                axis_dir(v(2)),
                 v(1).to_radians() / steps as f32,
                 steps,
                 0.0,
@@ -561,18 +553,18 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let turns = v(1).clamp(0.05, 100.0);
             let steps = ((per as f32 * turns).round() as usize).clamp(1, 4096);
             let each = turns / steps as f32;
-            spin(m, pick, frame.cursor, frame.unit(v(3)), std::f32::consts::TAU * each, steps, v(2) * each, false, false)?
+            spin(m, pick, frame.cursor, axis_dir(v(3)), std::f32::consts::TAU * each, steps, v(2) * each, false, false)?
         }
         Plus::Bisect => {
-            let normal = frame.unit(v(0));
-            let tilt_around = frame.unit((v(0).round() + 1.0) % 3.0);
+            let normal = axis_dir(v(0));
+            let tilt_around = axis_dir((v(0).round() + 1.0) % 3.0);
             let normal = Quat::from_axis_angle(tilt_around, v(2).to_radians()) * normal;
             bisect(m, pick, frame.cursor + normal * v(1), normal, on(3), on(4), on(5))?
         }
         Plus::Symmetrize => {
-            let (k, s) = frame.stored(v(0));
+            let k = axis_of(v(0));
             let dir = if on(1) { -1.0 } else { 1.0 };
-            symmetrize(m, dir * s, k);
+            symmetrize(m, dir, k);
             if !m.has_geometry() {
                 return Err(anyhow::anyhow!("Nothing is on that side"));
             }
@@ -662,7 +654,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
         Plus::SelectMirror => {
             let vs = pick.sel_verts(m);
             need_verts(&vs)?;
-            let (k, _) = frame.stored(v(0));
+            let k = axis_of(v(0));
             let list: Vec<u32> = vs.iter().copied().collect();
             let pairs = mirror_partners(m, &list, k);
             let mut found: HashSet<u32> = pairs.values().copied().collect();

@@ -270,7 +270,7 @@ impl BuildTab {
                 let forward = self.cam.forward();
                 let right = forward.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
                 let up = right.cross(forward);
-                if self.view.zup { [right, -forward, -up] } else { [right, up, -forward] }
+                [right, up, -forward]
             }
             Orient::Cursor => {
                 let q = self.mk.cursor_turn;

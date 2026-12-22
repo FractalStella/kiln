@@ -324,9 +324,7 @@ impl BuildTab {
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("Mirror");
-                let up = super::model_keys::z_up(ui);
-                for shown in 0..3 {
-                    let (k, _, l) = super::model_keys::shown_axis(up, shown);
+                for (k, l) in gizmo::AXIS_NAMES.into_iter().enumerate() {
                     if crate::theme::kit::selectable_label(ui, self.brush.sym[k], l).clicked() {
                         self.brush.sym[k] = !self.brush.sym[k];
                     }
@@ -335,8 +333,7 @@ impl BuildTab {
                 ui.add(crate::theme::drag_value(&mut self.brush.radial).range(1..=64).speed(0.05))
                     .on_hover_text("Repeats the stroke round an axis. 1 is off");
                 if self.brush.radial > 1 {
-                    for shown in 0..3 {
-                        let (k, _, l) = super::model_keys::shown_axis(up, shown);
+                    for (k, l) in gizmo::AXIS_NAMES.into_iter().enumerate() {
                         if crate::theme::kit::selectable_label(ui, self.brush.radial_axis == k, l).clicked() {
                             self.brush.radial_axis = k;
                         }
