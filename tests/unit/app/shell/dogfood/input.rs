@@ -7,7 +7,7 @@ pub(super) struct EnvGuard;
 impl Drop for EnvGuard {
     fn drop(&mut self) {
         unsafe {
-            for k in ["KILN_ENGINE_SHOT", "KILN_ENGINE_SHOT_FILE", "KILN_ENGINE_SHOT_STATION"] {
+            for k in ["KILN_ENGINE_SHOT"] {
                 std::env::remove_var(k);
             }
         }
@@ -25,10 +25,6 @@ struct Played {
 const LOGGER: &str = "extends Node2D\nconst P := \"MARKER\"\nvar st := {}\nvar sz := Vector2()\nfunc w(l):\n\tvar f = FileAccess.open(P, FileAccess.READ_WRITE if FileAccess.file_exists(P) else FileAccess.WRITE)\n\tf.seek_end()\n\tf.store_line(l)\n\tf.close()\nfunc _ready():\n\tw(\"READY\")\n\tw(\"VP %d,%d\" % [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y])\n\tfor a in [\"jump\", \"sprint\"]:\n\t\tInputMap.add_action(a)\n\tvar j := InputEventKey.new()\n\tj.physical_keycode = KEY_SPACE\n\tInputMap.action_add_event(\"jump\", j)\n\tvar s := InputEventKey.new()\n\ts.physical_keycode = KEY_SHIFT\n\tInputMap.action_add_event(\"sprint\", s)\n\tif FileAccess.file_exists(\"res://capture.flag\"):\n\t\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED\n\t\tw(\"MODE %d\" % Input.mouse_mode)\nfunc _input(e):\n\tif e is InputEventKey:\n\t\tw(\"K %d %s %s phys=%d uni=%d shift=%d ctrl=%d\" % [e.keycode, \"dn\" if e.pressed else \"up\", \"echo\" if e.echo else \"new\", e.physical_keycode, e.unicode, int(e.shift_pressed), int(e.ctrl_pressed)])\n\telif e is InputEventMouseButton:\n\t\tw(\"B %d %s %.2f %.0f,%.0f\" % [e.button_index, \"dn\" if e.pressed else \"up\", e.factor, e.position.x, e.position.y])\n\telif e is InputEventMouseMotion:\n\t\tw(\"M %.0f,%.0f rel=%.0f,%.0f\" % [e.position.x, e.position.y, e.relative.x, e.relative.y])\nfunc _process(_d):\n\tvar keys := {\"SPACE\": KEY_SPACE, \"W\": KEY_W, \"A\": KEY_A, \"ONE\": KEY_1, \"SHIFT\": KEY_SHIFT, \"CTRL\": KEY_CTRL}\n\tfor n in keys:\n\t\tvar on: bool = Input.is_key_pressed(keys[n]) or Input.is_physical_key_pressed(keys[n])\n\t\tif on != st.get(n, false):\n\t\t\tst[n] = on\n\t\t\tw(n + (\"+\" if on else \"-\"))\n\tfor n in [\"jump\", \"sprint\"]:\n\t\tvar on2: bool = Input.is_action_pressed(n)\n\t\tif on2 != st.get(n, false):\n\t\t\tst[n] = on2\n\t\t\tw(\"act:\" + n + (\"+\" if on2 else \"-\"))\n\tvar s2 := Vector2(get_window().size)\n\tif s2 != sz:\n\t\tsz = s2\n\t\tw(\"SZ %d,%d\" % [s2.x, s2.y])\n";
 
 fn boot(tag: &str, capture: bool) -> Option<Played> {
-    boot_with(tag, capture, None)
-}
-
-fn boot_with(tag: &str, capture: bool, open: Option<&str>) -> Option<Played> {
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
         return None;
@@ -47,16 +43,6 @@ fn boot_with(tag: &str, capture: bool, open: Option<&str>) -> Option<Played> {
     unsafe {
         std::env::set_var("KILN_ENGINE_SHOT", &proj);
         std::env::set_var("KILN_GODOT", &bin);
-        match open {
-            Some(f) => {
-                std::env::set_var("KILN_ENGINE_SHOT_FILE", proj.join(f));
-                std::env::set_var("KILN_ENGINE_SHOT_STATION", "code");
-            }
-            None => {
-                std::env::remove_var("KILN_ENGINE_SHOT_FILE");
-                std::env::remove_var("KILN_ENGINE_SHOT_STATION");
-            }
-        }
     }
     let mut r = rig();
     r.app.switch_to(suite::module("engine"));
@@ -113,6 +99,11 @@ impl Played {
             }
             assert!(t.elapsed().as_secs() < secs, "timed out waiting for {what}; the game log is {l:?}");
         }
+    }
+    /// Opens a script of the game in Code, as Forge's links do.
+    fn open_code(&mut self, name: &str) {
+        crate::modules::scripting::open_in_code(&self.proj, &self.proj.join(name), None);
+        self.settle(3000);
     }
     fn play(&mut self) {
         self.runs += 1;
@@ -511,8 +502,8 @@ fn e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_ctrl_s_saves_a_script_in_the_code_editor() {
-    let Some(mut p) = boot_with("ctrlscode", false, Some("k.gd")) else { return };
-    p.settle(3000);
+    let Some(mut p) = boot("ctrlscode", false) else { return };
+    p.open_code("k.gd");
     let file = p.proj.join("k.gd");
     let before = std::fs::read_to_string(&file).unwrap();
     p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus();
@@ -580,8 +571,8 @@ fn ctrl_shift_z_is_redo_only_and_a_shortcut_is_taken_once() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
-    let Some(mut p) = boot_with("autoclose", false, Some("k.gd")) else { return };
-    p.settle(3000);
+    let Some(mut p) = boot("autoclose", false) else { return };
+    p.open_code("k.gd");
     let file = p.proj.join("k.gd");
     p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus();
     p.settle(300);
@@ -605,8 +596,8 @@ fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_indents_after_a_colon_and_keeps_indent_on_enter() {
-    let Some(mut p) = boot_with("autoindent", false, Some("k.gd")) else { return };
-    p.settle(3000);
+    let Some(mut p) = boot("autoindent", false) else { return };
+    p.open_code("k.gd");
     let file = p.proj.join("k.gd");
     p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus();
     p.settle(300);
@@ -627,8 +618,8 @@ fn e2e_shell_code_editor_indents_after_a_colon_and_keeps_indent_on_enter() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_completes_names_with_ctrl_space_and_enter() {
-    let Some(mut p) = boot_with("complete", false, Some("k.gd")) else { return };
-    p.settle(3000);
+    let Some(mut p) = boot("complete", false) else { return };
+    p.open_code("k.gd");
     let file = p.proj.join("k.gd");
     p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus();
     p.settle(300);

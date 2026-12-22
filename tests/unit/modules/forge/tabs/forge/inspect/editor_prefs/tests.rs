@@ -12,8 +12,7 @@ fn prefs_persist_and_reload() {
     let path: PathBuf = dir.join("editor_prefs.json");
     let mut prefs: EditorPrefs = EditorPrefs::default();
     prefs.ui_scale = 1.25;
-    prefs.tab_size = 2;
-    prefs.external_editor = "code {file}".into();
+    prefs.new_file_dir = "parts".into();
     prefs.invert_y = true;
     prefs.save_to(&path);
     assert_eq!(EditorPrefs::load_from(&path), prefs);
@@ -27,9 +26,9 @@ fn missing_or_broken_files_give_defaults_and_partial_files_fill_in() {
     assert_eq!(EditorPrefs::load_from(&dir.join("none.json")), EditorPrefs::default());
     std::fs::write(dir.join("bad.json"), "{nope").unwrap();
     assert_eq!(EditorPrefs::load_from(&dir.join("bad.json")), EditorPrefs::default());
-    std::fs::write(dir.join("part.json"), "{\"tab_size\": 99, \"ui_scale\": 9.0}").unwrap();
+    std::fs::write(dir.join("part.json"), "{\"tooltip_delay\": 99.0, \"ui_scale\": 9.0}").unwrap();
     let part: EditorPrefs = EditorPrefs::load_from(&dir.join("part.json"));
-    assert_eq!((part.tab_size, part.ui_scale, part.code_font), (12, 2.5, 13.5));
+    assert_eq!((part.tooltip_delay, part.ui_scale, part.snap_step), (3.0, 2.5, 0.5));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -61,15 +60,7 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
         compact: true,
         accent: 2,
         tooltip_delay: 1.5,
-        code_font: 20.0,
-        tab_size: 2,
-        line_numbers: false,
-        minimap: true,
-        auto_indent: false,
-        trim_whitespace: true,
-        format_on_save: true,
         autosave_minutes: 9,
-        external_editor: "x".into(),
         grid_size: 4.0,
         snap_step: 3.0,
         look_sensitivity: 2.0,
@@ -80,13 +71,8 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
         new_file_dir: "a".into(),
         confirm_discard: false,
         show_known_godot_messages: true,
-        wrap_lines: true,
-        external_on_open: true,
         clear_output_each_run: false,
         restore_scenes: false,
-        code_theme: 2,
-        spell_check: false,
-        undo_pause: 2.5,
     };
     for (_, id, _, _) in ITEMS {
         reset_item(&mut prefs, &defaults, id);
@@ -105,7 +91,7 @@ fn known_godot_messages_are_hidden_by_default_and_the_choice_persists() {
     assert!(!EditorPrefs::default().show_known_godot_messages);
     let dir: PathBuf = temp("known-messages");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("old.json"), "{\"tab_size\": 2}").unwrap();
+    std::fs::write(dir.join("old.json"), "{\"compact\": true}").unwrap();
     assert!(!EditorPrefs::load_from(&dir.join("old.json")).show_known_godot_messages);
     let file: PathBuf = dir.join("p.json");
     EditorPrefs { show_known_godot_messages: true, ..EditorPrefs::default() }.save_to(&file);

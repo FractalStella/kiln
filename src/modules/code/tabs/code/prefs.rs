@@ -1,4 +1,5 @@
 use super::Code;
+use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::ViewPrefs;
 use crate::ui::theme;
@@ -17,6 +18,10 @@ pub struct Settings {
     pub wrap: bool,
     pub theme: u8,
     pub format_on_save: bool,
+    pub trim_on_save: bool,
+    pub spell_check: bool,
+    /// Seconds without typing before the next letters are a new undo step.
+    pub undo_pause: f32,
     pub auto_save: bool,
     pub minimap: bool,
     pub guides: bool,
@@ -35,6 +40,9 @@ impl Default for Settings {
             wrap: false,
             theme: 0,
             format_on_save: false,
+            trim_on_save: false,
+            spell_check: true,
+            undo_pause: 1.0,
             auto_save: false,
             minimap: true,
             guides: true,
@@ -108,6 +116,9 @@ impl Code {
                 ui.label("Tab size");
                 ui.add(crate::theme::kit::Slider::new(&mut s.tab_size, 1..=8));
                 ui.end_row();
+                ui.label("Undo step").on_hover_text("How long a pause in typing starts a new undo step");
+                ui.add(crate::theme::kit::Slider::new(&mut s.undo_pause, 0.2..=5.0).suffix(" s"));
+                ui.end_row();
                 ui.label("Colours");
                 crate::theme::kit::ComboBox::from_id_salt("code_theme")
                     .selected_text(CODE_THEMES[(s.theme as usize).min(CODE_THEMES.len() - 1)])
@@ -132,13 +143,18 @@ impl Code {
                     ("Minimap", &mut s.minimap),
                     ("Indent guides", &mut s.guides),
                     ("Show spaces and tabs", &mut s.whitespace),
+                    ("Check spelling in comments", &mut s.spell_check),
                     ("Format on save", &mut s.format_on_save),
+                    ("Trim spaces at line ends on save", &mut s.trim_on_save),
                     ("Save by itself", &mut s.auto_save),
                 ] {
                     ui.label(label);
                     crate::theme::kit::checkbox(ui, v, "");
                     ui.end_row();
                 }
+                ui.label("Open scripts in").on_hover_text("Where Forge opens a script when you double-click it");
+                ui.vertical(|ui| self.external_picker(ui));
+                ui.end_row();
             });
         });
         if s != self.settings {
@@ -147,6 +163,21 @@ impl Code {
             save(&self.settings);
         }
         self.settings_open = open;
+    }
+
+    fn external_picker(&mut self, ui: &mut egui::Ui) {
+        let mut choice = external::choice();
+        let before = choice.clone();
+        external::picker(ui, &mut choice);
+        if choice.on_open {
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut choice.command).desired_width(230.0))
+                .on_hover_text("The command, with {file} and {line} in it");
+        }
+        if choice != before
+            && let Err(e) = external::choose(choice)
+        {
+            self.say(format!("The choice could not be saved: {e:#}"));
+        }
     }
 
     pub(super) fn auto_save_tick(&mut self, ctx: &egui::Context) {
@@ -335,6 +366,7 @@ pub const PALETTE_EXTRA: &[(&str, &str)] = &[
     ("code_watch", "Run and reload on save (dotnet watch)"),
     ("code_check", "Check everything"),
     ("code_split", "Show the file beside another"),
+    ("code_outline", "Show or hide the outline of a script"),
     ("code_diff", "Compare with the last commit"),
     ("code_history", "Earlier versions of this file"),
 ];

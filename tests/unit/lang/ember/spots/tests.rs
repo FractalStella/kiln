@@ -1,4 +1,6 @@
 use super::*;
+use crate::ember::{self, Style, ide};
+use crate::ui::code::text::{completed, empty_pair};
 #[test]
 fn brackets_stay_in_pairs() {
     assert_eq!(completed("print(", None), ("print()".to_string(), 6));

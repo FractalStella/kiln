@@ -1,4 +1,78 @@
-use super::*;
+//! Another program's code editor: which ones are on this computer, which one the user chose, and starting it on a file.
+
+use crate::ui::theme;
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// The user's choice, the same in every module that opens code.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct External {
+    /// The command, with {file} and {line} in it.
+    pub command: String,
+    /// Open scripts in that program instead of Kiln.
+    pub on_open: bool,
+}
+
+static CHOICE: Mutex<Option<External>> = Mutex::new(None);
+
+fn choice_file() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::shell::data_dir(false).map(|d| d.join("code").join("external_editor.json"))
+}
+
+pub fn choice() -> External {
+    let Ok(mut kept) = CHOICE.lock() else { return External::default() };
+    kept.get_or_insert_with(|| {
+        choice_file().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    })
+    .clone()
+}
+
+pub fn choose(new: External) -> anyhow::Result<()> {
+    if let Some(f) = choice_file() {
+        if let Some(dir) = f.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        crate::util::files::save_file(f, serde_json::to_vec_pretty(&new)?)?;
+    }
+    if let Ok(mut kept) = CHOICE.lock() {
+        *kept = Some(new);
+    }
+    Ok(())
+}
+
+/// The program and arguments for a command template, with `line` counted from 0.
+fn command_for(template: &str, file: &Path, line: usize) -> Option<(String, Vec<String>)> {
+    let mut parts: Vec<String> = template.split_whitespace().map(String::from).collect();
+    if parts.is_empty() {
+        return None;
+    }
+    if !template.contains("{file}") {
+        parts.push("{file}".into());
+    }
+    let program: String = parts.remove(0);
+    let args: Vec<String> =
+        parts.iter().map(|part| part.replace("{file}", &file.display().to_string()).replace("{line}", &(line + 1).to_string())).collect();
+    Some((program, args))
+}
+
+/// Starts the chosen program on a file.
+pub fn open(file: &Path, line: usize) -> anyhow::Result<()> {
+    let Some((program, args)) = command_for(choice().command.trim(), file, line) else { anyhow::bail!("No external editor is chosen") };
+    let found = find_program(&program).unwrap_or_else(|| PathBuf::from(&program));
+    // Not quiet_command: the editor may be a terminal program that needs its console.
+    let mut child =
+        std::process::Command::new(&found).args(args).spawn().map_err(|error| anyhow::anyhow!("Could not start {program}: {error}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
 
 pub const KNOWN: [(&str, &[&str], &str); 11] = [
     ("Visual Studio Code", &["code"], "--goto {file}:{line}"),
@@ -61,7 +135,8 @@ pub fn chosen_name(template: &str) -> &'static str {
     KNOWN.iter().find(|k| k.1.contains(&program)).map_or("Custom command", |k| k.0)
 }
 
-pub fn picker(ui: &mut egui::Ui, template: &mut String, on_open: &mut bool) {
+pub fn picker(ui: &mut egui::Ui, choice: &mut External) {
+    let External { command: template, on_open } = choice;
     let current = if *on_open { chosen_name(template) } else { "Kiln's own editor" };
     crate::theme::kit::ComboBox::from_id_salt("ide_pick").width(230.0).selected_text(current).show_ui(ui, |ui| {
         if crate::theme::kit::selectable_label(ui, current == "Kiln's own editor", "Kiln's own editor").clicked() {
@@ -86,5 +161,5 @@ pub fn picker(ui: &mut egui::Ui, template: &mut String, on_open: &mut bool) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/ide_pick/tests.rs"]
+#[path = "../../../tests/unit/ui/code/external/tests.rs"]
 mod tests;

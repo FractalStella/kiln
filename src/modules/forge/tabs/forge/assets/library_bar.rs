@@ -148,7 +148,7 @@ impl Engine {
             });
             ui.separator();
             if crate::theme::btn(ui, "Search text…").on_hover_text("Find text in every script and scene  Ctrl+Shift+F").clicked() {
-                acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] }));
+                acts.push(Act::FindInFiles);
                 ui.close();
             }
             if crate::theme::btn(ui, "Asset library…")

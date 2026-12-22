@@ -1,4 +1,8 @@
-use super::*;
+use super::carets::{Op, apply_carets};
+use super::text::convert_indent;
+use super::{drag::*, fold::*, refactor::*, spelling::*};
+use eframe::egui::{self, FontId};
+use std::collections::BTreeSet;
 
 #[test]
 fn a_folded_block_hides_its_body() {
@@ -14,7 +18,7 @@ fn folded_rows_take_almost_no_height() {
     let mut heights: Vec<f32> = vec![];
     let mut output = ctx.run_ui(Default::default(), |ui| {
         for folds in [BTreeSet::new(), [0].into_iter().collect()] {
-            let mut job = super::super::ide_ui::highlight(&text, crate::ember::Style::Gd, false, FontId::monospace(13.0));
+            let mut job = super::highlight::highlight(&text, crate::ember::Style::Gd, false, FontId::monospace(13.0));
             hide_lines(&mut job, &hidden_lines(&text, &folds));
             heights.push(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)).size().y);
         }
