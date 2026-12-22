@@ -947,7 +947,7 @@ impl BuildTab {
         let ctrl = m.command || m.ctrl;
         if boning {
             match k {
-                Key::E if !ctrl && !m.alt => {
+                Key::E if m.shift && !ctrl && !m.alt => {
                     self.start_extrude(scene);
                     return true;
                 }
@@ -991,12 +991,11 @@ impl BuildTab {
         }
         if posing {
             let targets = chosen.clone();
-            let what = match k {
-                Key::R if m.alt => Some(Clear::Rotation),
-                Key::G if m.alt => Some(Clear::Location),
-                Key::S if m.alt => Some(Clear::Scale),
-                _ => None,
-            };
+            let what = gizmo::mode_for_key(k).filter(|_| m.alt).map(|mode| match mode {
+                GizmoMode::Translate => Clear::Location,
+                GizmoMode::Rotate => Clear::Rotation,
+                GizmoMode::Scale => Clear::Scale,
+            });
             if let Some(what) = what {
                 let ids = if targets.is_empty() { all_bones(scene) } else { targets };
                 let n = clear_pose(scene, &ids, what);
@@ -1063,7 +1062,7 @@ impl BuildTab {
             .on_hover_text("Changes to one side are repeated on the matching bone of the other side");
         let chosen = bones_in(scene, &self.sel.objs);
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn(ui, "Extrude").on_hover_text("E with the Bone tool: a new bone from the tip").clicked() {
+            if crate::theme::btn(ui, "Extrude").on_hover_text("Shift+E with the Bone tool: a new bone from the tip").clicked() {
                 self.start_extrude(scene);
             }
             if crate::theme::btn(ui, "Duplicate").on_hover_text("Shift+D").clicked() {
@@ -1139,7 +1138,7 @@ impl BuildTab {
             });
         }
         let (h, t) = (head(scene, id), tail(scene, id));
-        let (mut sh, mut st) = (self.shown_point(h), self.shown_point(t));
+        let (mut sh, mut st) = (h.to_array(), t.to_array());
         let mut moved = false;
         for (label, v) in [("Head", &mut sh), ("Tip", &mut st)] {
             ui.horizontal(|ui| {
@@ -1150,7 +1149,7 @@ impl BuildTab {
             });
         }
         if moved {
-            let (h, t) = (self.real_point(sh), self.real_point(st));
+            let (h, t) = (Vec3::from(sh), Vec3::from(st));
             edit_bone(scene, id, h, t, self.rg.x_mirror);
             finish_edit(scene);
             self.rg.dirty = true;
@@ -1217,13 +1216,6 @@ impl BuildTab {
         }
     }
 
-    pub(super) fn shown_point(&self, p: Vec3) -> [f32; 3] {
-        if self.view.zup { [p.x, -p.z, p.y] } else { p.to_array() }
-    }
-    pub(super) fn real_point(&self, p: [f32; 3]) -> Vec3 {
-        if self.view.zup { Vec3::new(p[0], p[2], -p[1]) } else { Vec3::from(p) }
-    }
-
     fn pose_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let chosen = bones_in(scene, &self.sel.objs);
         let scope = if chosen.is_empty() { all_bones(scene) } else { chosen.clone() };
@@ -1231,9 +1223,9 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             for (label, what, tip) in [
                 ("Clear pose", Clear::All, "Back to the rest pose"),
-                ("Rotation", Clear::Rotation, "Alt+R"),
-                ("Location", Clear::Location, "Alt+G"),
-                ("Scale", Clear::Scale, "Alt+S"),
+                ("Rotation", Clear::Rotation, "Alt+E"),
+                ("Location", Clear::Location, "Alt+W"),
+                ("Scale", Clear::Scale, "Alt+R"),
             ] {
                 if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
                     let n = clear_pose(scene, &scope, what);
