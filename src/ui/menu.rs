@@ -123,7 +123,7 @@ pub fn item(ui: &mut Ui, icon: &str, text: &str) -> Response {
 
 /// `item`, greyed when it does not apply now. Its `on_disabled_hover_text` says why.
 pub fn item_if(ui: &mut Ui, applies: bool, icon: &str, text: &str) -> Response {
-    ui.add_enabled_ui(applies, |ui| item(ui, icon, text)).inner
+    ui.add_enabled(applies, |ui: &mut Ui| item(ui, icon, text))
 }
 
 /// A row that stands for a thing (a card, a node, a kind of file): its icon takes the colour of its kind.
@@ -353,11 +353,16 @@ pub(super) fn style(style: &mut egui::Style) {
     style.spacing.button_padding = vec2(SPACE_M, 0.0);
     style.spacing.interact_size.y = size::MENU_ROW;
     style.spacing.item_spacing.y = SPACE_XS;
+    // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
+    style.spacing.scroll.floating = true;
+    style.spacing.scroll.floating_allocated_width = 0.0;
 }
 
 /// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.
 fn body<R>(ui: &mut Ui, id: Id, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let around = egui::Frame::popup(ui.style()).total_margin().sum().y;
+    // egui gives a new popup 400 points at most, whatever room there is.
+    ui.set_max_height((height - around).max(LEAST_H));
     let out = egui::ScrollArea::vertical().id_salt("menu").max_height((height - around).max(LEAST_H)).show(ui, |ui| {
         ui.set_min_width(MIN_W);
         add(ui)

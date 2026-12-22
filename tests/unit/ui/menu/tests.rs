@@ -75,7 +75,9 @@ fn a_tall_menu_stays_in_the_window_and_off_the_top_bar() {
             let r = opened(at, ROWS, beside);
             assert!(r.height() > 200.0, "{at:?}: only {r:?}");
             assert!(r.bottom() <= WINDOW.bottom() && r.right() <= WINDOW.right() && r.left() >= 0.0, "{at:?}: {r:?} leaves the window");
-            assert!(r.top() >= size::TOP_BAR.min(at.bottom()) - 1.0, "{at:?}: {r:?} covers the top bar");
+            // Beside a row, a menu may start level with it; under a button it starts below.
+            let least = size::TOP_BAR.min(if beside { at.top() } else { at.bottom() });
+            assert!(r.top() >= least - 1.0, "{at:?}: {r:?} covers the top bar");
         }
     }
 }
