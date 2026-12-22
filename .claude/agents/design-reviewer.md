@@ -10,7 +10,7 @@ The rules are in docs/design.md. Read it first and judge the change against it; 
 
 ## What to look at
 - The UI code the change touches: `gh pr diff <n>` for a pull request, otherwise `git diff master...HEAD`.
-- Screenshots of the changed screens, rendered without a window (`screenshot_every_module` with `KILN_SHOTS`, `KILN_SHOT_TABS` and `KILN_SHOT_SIZE`; commands in docs/testing.md), at a small and a large size. Render only the changed screens and look at the PNGs. Never open the app's window. If screenshots cannot be made, review the code alone and say so.
+- Screenshots of the changed screens, rendered without a window (`tools/shots.sh`, with `KILN_SHOT_TABS` to limit it; docs/testing.md), at both its sizes. Render only the changed screens and look at the PNGs. Never open the app's window. If screenshots cannot be made, review the code alone and say so.
 - For coherence, the existing screens of the same module and its neighbours.
 
 ## Focus on

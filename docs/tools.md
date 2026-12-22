@@ -19,6 +19,7 @@ One line per tool in tools/.
 - `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot (godot/patches/VERSION) if needed, build with build_engine.sh, and pack the engine as a download.
 - `build_templates.sh`: build Kiln's export templates (Linux, Windows, web, Android and the slim 2D players; KILN_TEMPLATES_PLATFORMS picks some) from the patched engine into dist/templates; fetches Emscripten and the Android SDK into ../toolchains the first time (Android also needs Java 17).
 - `slim_templates.sh [2d|small] [linux|windows]`: build a smaller release template without 3D/VR (2d) or a few modules (small).
+- `shots.sh`: pictures of every window, before and after your branch, built and taken on GitHub (docs/testing.md).
 - `setup.sh`: run once on a new machine before `check.sh` (not in cloud sessions, which use CI): installs the system libraries CI uses (apt), fetches Godot's docs when there is no ../godot-src, and says when the engine for kitcheck/gdcheck is missing.
 - `fetch_godot_docs.sh`: download the class reference of the Godot in godot/patches/VERSION and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.

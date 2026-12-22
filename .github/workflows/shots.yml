@@ -1,0 +1,77 @@
+# tools/shots.sh: the pictures of every window, of the release a branch started from and of the branch, pushed to
+# shots/<branch> (one commit, replaced on every run). Called by tests.yml (which exists on the default branch, so a
+# branch can start it). Forge uses the engine engine_tests.yml cached; it is never built here.
+name: shots
+on:
+  workflow_call:
+    inputs:
+      tabs:
+        description: KILN_SHOT_TABS (empty shoots everything)
+        type: string
+        default: ""
+permissions:
+  contents: write
+  actions: read
+env:
+  CARGO_TERM_COLOR: always
+  KILN_AUDIO: "off"
+  KILN_SHOT_TABS: ${{ inputs.tabs }}
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: System libraries
+        run: |
+          sudo apt-get update || echo "::warning::apt update had errors"
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      # An engine-tests run's artifact, not its cache: a cache is only readable from its own branch and master. The
+      # newest one from release, else the newest from any branch.
+      - name: Engine for Forge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=engine-linux&per_page=50" \
+            --jq '[.artifacts[] | select(.expired | not)] | (map(select(.workflow_run.head_branch == "release")) + .)[0].id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/engine.zip"
+            mkdir "$RUNNER_TEMP/engine" && unzip -q "$RUNNER_TEMP/engine.zip" -d "$RUNNER_TEMP/engine"
+            tar -xzf "$RUNNER_TEMP/engine/kiln-engine-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/engine"
+            sudo apt-get install -y libegl1 libgl1-mesa-dri
+            echo "KILN_GODOT=$(find "$RUNNER_TEMP/engine" -type f -name 'kiln-godot*' | head -1)" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no engine artifact (they last 7 days): Forge with a game open is not shot"
+          fi
+      - name: After (this branch)
+        run: tools/shots.sh here "$RUNNER_TEMP/shots/after"
+      # Also when "after" failed, and failing softly: a release from before tools/shots.sh cannot be shot.
+      - name: Before (the release it started from)
+        if: success() || failure()
+        run: |
+          base=$(git merge-base origin/release HEAD)
+          git worktree add "$RUNNER_TEMP/before" "$base"
+          if [ -x "$RUNNER_TEMP/before/tools/shots.sh" ]; then
+            CARGO_TARGET_DIR="$PWD/target" "$RUNNER_TEMP/before/tools/shots.sh" here "$RUNNER_TEMP/shots/before"
+          else
+            echo "::warning::$base has no tools/shots.sh: no before pictures"
+          fi
+      - name: Hand the pictures back
+        if: success() || failure()
+        env:
+          TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
+          echo "$GITHUB_SHA" > commit
+          git init -q && git add -A
+          git -c user.name=shots -c user.email=shots@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots/$BRANCH"
