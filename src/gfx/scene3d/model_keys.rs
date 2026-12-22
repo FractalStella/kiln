@@ -1125,14 +1125,7 @@ impl BuildTab {
             Cmd::Move => self.pick_gizmo(GizmoMode::Translate),
             Cmd::Rotate => self.pick_gizmo(GizmoMode::Rotate),
             Cmd::Scale => self.pick_gizmo(GizmoMode::Scale),
-            Cmd::MoveFreely => {
-                if self.grab_ready(scene) {
-                    self.set_tool(Tool::Select);
-                    self.move_freely();
-                } else {
-                    self.toast("Select something first");
-                }
-            }
+            Cmd::MoveFreely => self.start_move(scene),
             Cmd::Duplicate => {
                 if edit && self.sel.mode != Mode::Face {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
@@ -1151,7 +1144,7 @@ impl BuildTab {
                     Ok(l) => {
                         self.sel.touch();
                         self.commit(scene, l);
-                        self.start_transform(scene, GizmoMode::Translate);
+                        self.start_move(scene);
                     }
                     Err(e) => self.toast(format!("{e:#}")),
                 }
@@ -1170,7 +1163,7 @@ impl BuildTab {
                         scene.touch();
                         self.sel.touch();
                         self.commit(scene, "linked duplicate");
-                        self.start_transform(scene, GizmoMode::Translate);
+                        self.start_move(scene);
                     }
                     Err(e) => self.toast(format!("{e:#}")),
                 }
@@ -1727,6 +1720,15 @@ impl BuildTab {
         }
     }
 
+    fn start_move(&mut self, scene: &BuildScene) {
+        if self.grab_ready(scene) {
+            self.set_tool(Tool::Select);
+            self.move_freely();
+        } else {
+            self.toast("Select something first");
+        }
+    }
+
     fn extrude_and_move(&mut self, scene: &mut BuildScene) {
         let Some(id) = self.sel.active() else { return };
         match self.sel.mode {
@@ -2099,9 +2101,9 @@ impl BuildTab {
                 menu(self, MenuKind::Extrude);
                 None
             }
-            K::W if alt => Some(Cmd::ClearLocation),
-            K::E if alt => Some(Cmd::ClearRotation),
-            K::R if alt => Some(Cmd::ClearScale),
+            K::W if alt && !ctrl => Some(Cmd::ClearLocation),
+            K::E if alt && !ctrl => Some(Cmd::ClearRotation),
+            K::R if alt && !ctrl => Some(Cmd::ClearScale),
             K::E if shift => Some(Cmd::Extrude),
             K::W if plain => Some(Cmd::Move),
             K::E if plain => Some(Cmd::Rotate),

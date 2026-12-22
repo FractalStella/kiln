@@ -1,4 +1,5 @@
 use crate::gfx::gfx3d::humanoid::clips;
+use crate::gfx::gfx3d::{GizmoMode, gizmo};
 use crate::{
     modules::{
         Level, Tab, TabCtx,
@@ -1108,10 +1109,12 @@ impl Tab for Pose {
                 if i.key_pressed(Key::CloseBracket) {
                     self.todo.push("turn");
                 }
-                for (key, gizmo) in [(Key::W, 0), (Key::E, 1), (Key::R, 3)] {
-                    if i.key_pressed(key) && !i.modifiers.command {
-                        self.gizmo = gizmo;
-                    }
+                if let Some(mode) = gizmo::pressed_mode(i) {
+                    self.gizmo = match mode {
+                        GizmoMode::Translate => 0,
+                        GizmoMode::Rotate => 1,
+                        GizmoMode::Scale => 3,
+                    };
                 }
                 if i.key_pressed(Key::M) {
                     self.todo.push("mirror");
