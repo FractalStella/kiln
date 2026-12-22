@@ -69,8 +69,30 @@ fn a_click_sets_the_value_and_ends_a_drag() {
     h.drop_at(at);
     h.run();
     drop(h);
+    // The app's own panic hook keeps the message out of the test output, so it is printed first.
+    println!("value {v}, drags ended {ends}");
     assert!(v > 0.2 && v < 0.8, "{v}");
     assert_eq!(ends, 1);
+}
+
+/// The brush settings open "Back to default" from a right click on the bar.
+#[test]
+fn a_right_click_opens_a_menu_and_keeps_the_value() {
+    let mut v = 0.25f32;
+    let mut clicks = 0;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 60.0)).build_ui(|ui| {
+        clicks += i32::from(ui.add(BarSlider::new(&mut v, 0.0..=1.0, "Flow")).secondary_clicked());
+    });
+    h.run();
+    let pos = egui::pos2(200.0, 16.0);
+    h.hover_at(pos);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.run();
+    drop(h);
+    println!("value {v}, right clicks {clicks}");
+    assert_eq!((v, clicks), (0.25, 1));
 }
 
 #[test]

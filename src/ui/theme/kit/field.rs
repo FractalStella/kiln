@@ -107,7 +107,7 @@ impl<'t> TextEdit<'t> {
     }
     /// A search or filter field: its icon in front, `hint` while it is empty, and a cross that empties it.
     pub fn search(text: &'t mut dyn TextBuffer, hint: impl IntoAtoms<'static>) -> Self {
-        Self { search: true, ..Self::singleline(text).hint_text(hint) }
+        Self { search: true, ..Self::singleline(text).hint_text(hint) }.margin(Margin::symmetric(0, 2))
     }
     fn with(self, change: impl FnOnce(egui::TextEdit<'t>) -> egui::TextEdit<'t>) -> Self {
         Self { edit: change(self.edit), ..self }
@@ -158,6 +158,12 @@ impl<'t> TextEdit<'t> {
         TextEdit { own_height: false, ..self.with(|e| e.frame(frame)) }
     }
     pub fn margin(self, margin: impl Into<Margin>) -> Self {
+        let mut margin = margin.into();
+        if self.search {
+            // The icon and the cross stand at the ends.
+            margin.left = margin.left.max(SEARCH_PAD);
+            margin.right = margin.right.max(SEARCH_PAD);
+        }
         self.with(|e| e.margin(margin))
     }
     pub fn desired_width(self, desired_width: f32) -> Self {
@@ -196,9 +202,6 @@ impl<'t> TextEdit<'t> {
         if self.own_height {
             // In a rectangle of its own (`ui.put`, `add_sized`) the field never grows past it.
             edit = edit.min_size(vec2(0.0, ui.spacing().interact_size.y.min(ui.available_height())));
-        }
-        if self.search {
-            edit = edit.margin(Margin { left: SEARCH_PAD, right: SEARCH_PAD, top: 2, bottom: 2 });
         }
         let (mut out, text) = look::with_text_selection(ui, |ui| edit.show_returning_text(ui));
         let mut resp = out.response.response.clone();

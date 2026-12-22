@@ -781,10 +781,14 @@ fn one_filled_button_per_screen() {
     let mut wrong = vec![];
     let mut when = 0.0;
     for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && m.id != "engine") {
+        // A panel opens over the current screen, so it is opened over Home and is never the current tab as well.
+        let panel = suite::is_panel(m.id);
+        if panel {
+            app.switch_to(None);
+        }
         app.switch_to(Some(m));
         for t in app.tabs_of(m) {
             let id = app.tabs[t].id();
-            app.cur = t;
             for stage in ["empty", "example"] {
                 if stage == "example" {
                     let g = app.gpu.clone();
@@ -795,7 +799,9 @@ fn one_filled_button_per_screen() {
                 let mut seen = vec![];
                 for _ in 0..3 {
                     when += 0.4;
-                    app.cur = t;
+                    if !panel {
+                        app.cur = t;
+                    }
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
                         time: Some(when),

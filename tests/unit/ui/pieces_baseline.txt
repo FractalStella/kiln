@@ -467,7 +467,6 @@ state-fill src/gfx/scene3d/animate.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
 state-fill src/modules/audio/tabs/music/arrange.rs 2
-state-fill src/modules/audio/tabs/music/roll.rs 1
 state-fill src/modules/board/tabs/board.rs 2
 state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1

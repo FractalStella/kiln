@@ -966,7 +966,7 @@ impl DialogueTab {
             for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }

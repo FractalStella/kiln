@@ -112,7 +112,10 @@ impl Rig2d {
             vsep(ui);
             cluster(ui, "Mode", |ui| {
                 if itb(ui, compact, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                if itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
+                let animate = itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.");
+                // The one mark that keys are being recorded.
+                if self.mode == Mode::Animate { ui.painter().circle_filled(animate.rect.right_top() + vec2(-4.0, 4.0), 3.0, theme::DANGER); }
+                if animate.clicked() { self.set_mode(Mode::Animate); }
             });
             vsep(ui);
             cluster(ui, "View", |ui| {
@@ -256,7 +259,6 @@ impl Rig2d {
                                     [130.0, 30.0],
                                     crate::theme::main_button("Open file…")
                                         .wrap_mode(egui::TextWrapMode::Extend)
-                                        .stroke(Stroke::new(1.0, theme::ACCENT))
                                         .min_size(vec2(130.0, 30.0)),
                                 )
                                 .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")

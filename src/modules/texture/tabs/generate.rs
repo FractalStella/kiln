@@ -443,9 +443,11 @@ pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) ->
     r
 }
 pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info: &str) {
+    // Several views can be on screen: each keeps its own widths.
+    let id = format!("view_bar {:?}", ui.scope_id());
     theme::bar(
         ui,
-        "view_bar",
+        &id,
         theme::size::CONTROL,
         theme::Slots {
             left: Some(Box::new(|ui| {

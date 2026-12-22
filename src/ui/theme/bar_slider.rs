@@ -4,7 +4,9 @@
 //! the keys) to type a number. A range that crosses zero fills from zero.
 
 use super::kit::{PropRow, TextEdit, finish};
-use super::{CONTROL, CONTROL_HOVER, SLIDER_FILL, SPACE_M, TEXT, TEXT_SECONDARY, a, elide, focus_ring, glyph, parse_number, size};
+use super::{
+    CONTROL, CONTROL_HOVER, ROW_RAIL_MIN, SLIDER_FILL, SPACE_M, TEXT, TEXT_SECONDARY, a, elide, focus_ring, glyph, parse_number, size,
+};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Sense, Ui, accesskit, emath::Numeric, pos2, vec2};
 use std::ops::RangeInclusive;
 
@@ -333,6 +335,9 @@ impl<'a> Slider<'a> {
     /// The bar itself, `room` wide, with its name in it when `named`.
     fn bar(mut self, ui: &mut Ui, room: egui::Vec2, named: bool) -> egui::Response {
         let (outer, mut resp) = ui.allocate_exact_size(room, Sense::drag());
+        // Clicks are felt apart from the drag (a right-click menu, `Response::context_menu`): one widget that senses both
+        // would not move until the pointer has travelled.
+        let click = ui.interact(outer, resp.id.with("click"), Sense::click());
         let icon = self.icon.filter(|_| named);
         let bar = if icon.is_some() { Rect::from_min_max(outer.min + vec2(ICON_W, 0.0), outer.max) } else { outer };
         let bar = if self.vertical { bar } else { bar.shrink2(vec2(0.0, ROW_PAD)) };
@@ -381,7 +386,7 @@ impl<'a> Slider<'a> {
         // While the number is typed the field is the slider: callers wait for it to lose the keys.
         let resp = match field {
             Some(field) => field.union(resp),
-            None => resp,
+            None => resp.union(click),
         };
         finish(ui, resp).on_hover_cursor(if self.vertical { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal })
     }
@@ -443,7 +448,9 @@ impl egui::Widget for Slider<'_> {
             return self.bar(ui, vec2(width, height), false);
         }
         if ui.layout().is_horizontal() {
-            let width = self.named_width(ui);
+            // A row that wraps gives a whole new line to what does not fit.
+            let room = if ui.layout().main_wrap() { ui.max_rect().width() } else { ui.available_width() };
+            let width = self.named_width(ui).min(room.max(ROW_RAIL_MIN));
             return self.bar(ui, vec2(width, height), true);
         }
         let label = self.label.clone();
@@ -451,7 +458,9 @@ impl egui::Widget for Slider<'_> {
         if let Some((id, tint)) = self.icon {
             row = row.icon(id, tint);
         }
-        row.show(ui, |ui| self.bar(ui, vec2(ui.available_width(), height), false)).inner
+        let row = row.show(ui, |ui| self.bar(ui, vec2(ui.available_width(), height), false));
+        // With the row, so a tooltip shows over the name too.
+        row.inner.union(row.response)
     }
 }
 
