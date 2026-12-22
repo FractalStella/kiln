@@ -350,14 +350,10 @@ impl Engine {
             ui.label(RichText::new(facts).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add_space(2.0);
             let wide = |ui: &mut egui::Ui, text: &str, tip: &str, primary: bool| -> bool {
-                let rich = RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(if primary {
-                    theme::BACKGROUND
-                } else {
-                    theme::TEXT
-                });
+                let rich = RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT);
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
-                    crate::theme::kit::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
+                    crate::theme::kit::Button::new(rich).fill(if primary { theme::CONTROL } else { theme::DOCK }).truncate(),
                 )
                 .on_hover_text(tip)
                 .clicked()

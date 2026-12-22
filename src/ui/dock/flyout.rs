@@ -86,12 +86,7 @@ pub fn group(
     }
     let p = ui.painter();
     let on = lit.is_some();
-    if on {
-        p.rect_filled(rect, size::GAP_S, theme::a(theme::ACCENT, 30));
-        p.rect_stroke(rect, size::GAP_S, Stroke::new(1.0, theme::a(theme::ACCENT, 110)), StrokeKind::Inside);
-    } else if resp.hovered() || open {
-        p.rect_filled(rect, size::GAP_S, theme::HOVER);
-    }
+    theme::look::choice(p, rect, theme::look::State::row(on, resp.hovered() || open));
     icon(p, at, rect.center(), if on { theme::ACCENT } else { colour });
     if items.len() > 1 {
         let c = rect.right_bottom() - vec2(size::GAP_S, size::GAP_S);
@@ -160,9 +155,7 @@ fn flyout_row(
     let (r, resp) = ui.allocate_exact_size(row_size(keys_w).size(), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, &it.name));
     let p = ui.painter();
-    if resp.hovered() || current {
-        p.rect_filled(r, size::GAP_S, if resp.hovered() { theme::HOVER } else { theme::a(theme::ACCENT, 24) });
-    }
+    theme::look::row(p, r, theme::look::State::of(&resp, current));
     icon(p, pos2(r.left() + size::GAP_M + size::ICON / 2.0, r.center().y), if current { theme::ACCENT } else { colour });
     p.text(
         pos2(r.left() + size::GAP_M * 2.0 + size::ICON, r.center().y),

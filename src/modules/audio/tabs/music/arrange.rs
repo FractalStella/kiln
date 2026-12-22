@@ -432,7 +432,7 @@ impl Music {
         let b2x = |b: f32, s: &ArrUi| lanes.left() + (b - s.sx) * s.ppb;
         let x2b = |x: f32, s: &ArrUi| s.sx + (x - lanes.left()) / s.ppb;
         let p = ui.painter_at(rect);
-        p.rect_filled(ruler, 0.0, FIELD);
+        p.rect_filled(ruler, 0.0, crate::theme::BAR);
         let bars_vis = ((lanes.width() / self.arr.ppb) / bpb).ceil() as i32 + 1;
         let step = if self.arr.ppb * bpb < 30.0 { 4 } else { 1 };
         if loop_.on {
@@ -463,11 +463,7 @@ impl Music {
         p.rect_filled(lanes, 0.0, crate::theme::BACKGROUND);
         let end_x = b2x(beats, &self.arr);
         if end_x < lanes.right() {
-            p.rect_filled(
-                Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()),
-                0.0,
-                crate::theme::a(crate::theme::BACKGROUND, 90),
-            );
+            p.rect_filled(Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()), 0.0, crate::theme::a(crate::theme::SHADOW, 90));
         }
         let bstep = if self.arr.ppb >= 14.0 { 1.0 } else { bpb };
         let mut b = (self.arr.sx / bstep).floor() * bstep;
@@ -609,7 +605,7 @@ impl Music {
             );
             child.painter().line_segment(
                 [hr.left_bottom() + vec2(6.0, -0.5), hr.right_bottom() + vec2(-3.0, -0.5)],
-                egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)),
+                egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 150)),
             );
             let insts: Vec<(String, String)> = self.d.instruments.iter().map(|i| (i.id.clone(), i.name.clone())).collect();
             let rec_on = self.arr.rec.as_ref().is_some_and(|r| r.1 == ti);
@@ -640,7 +636,7 @@ impl Music {
                             } else {
                                 DANGER
                             }))
-                            .fill(if rec_on { DANGER } else { FIELD })
+                            .fill(if rec_on { DANGER } else { crate::theme::FIELD })
                             .small(),
                         )
                         .on_hover_text(

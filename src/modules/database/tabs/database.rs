@@ -970,7 +970,7 @@ impl Database {
                                 }
                                 let (rect, resp) =
                                     crate::theme::kit::hand_drawn(ui, vec2(ch + 6.0, ch), egui::Sense::click(), "Add column");
-                                ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::FIELD });
+                                ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::BAR });
                                 ui.painter().text(
                                     rect.center(),
                                     egui::Align2::CENTER_CENTER,
@@ -987,7 +987,7 @@ impl Database {
                                 let w = nc as f32 * (cw + 1.0) - 1.0;
                                 let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, ch), egui::Sense::click(), "New row");
                                 if resp.hovered() {
-                                    ui.painter().rect_filled(rect, 0.0, theme::FIELD);
+                                    ui.painter().rect_filled(rect, 0.0, theme::BAR);
                                 }
                                 ui.painter().text(
                                     rect.left_center() + vec2(6.0, 0.0),
@@ -1023,16 +1023,11 @@ impl Database {
                                     continue;
                                 }
                                 let text = book.shown(r, c);
-                                ui.painter().rect_filled(
+                                crate::theme::look::tile(
+                                    ui.painter(),
                                     rect,
-                                    0.0,
-                                    if inside(selection, r, c) {
-                                        theme::SELECTED
-                                    } else if resp.hovered() {
-                                        theme::CONTROL
-                                    } else {
-                                        theme::FIELD
-                                    },
+                                    crate::theme::look::State::row(inside(selection, r, c), resp.hovered()),
+                                    theme::BAR,
                                 );
                                 let number = matches!(book.value(r, c), Ok(formula::Val::Num(..)));
                                 let col = if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::ACCENT } else { theme::TEXT };

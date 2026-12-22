@@ -38,7 +38,7 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
         p.rect_filled(rect, SWATCH_ROUND, c32(colour));
         // A thin light edge on dark colours and a dark one on light colours, so the swatch shows on the dark dock (QA-0159).
         let lum = (0.299 * f32::from(colour[0]) + 0.587 * f32::from(colour[1]) + 0.114 * f32::from(colour[2])) / 255.0;
-        let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::BACKGROUND, 110) };
+        let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::SHADOW, 110) };
         p.rect_stroke(rect, SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, edge), egui::StrokeKind::Inside);
     }
 }

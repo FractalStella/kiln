@@ -427,7 +427,7 @@ impl Scribe {
     fn find_bar(&mut self, ui: &mut egui::Ui) {
         let ed = &mut self.ed;
         let n = ed.matches().len();
-        egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let r =
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
@@ -624,7 +624,7 @@ impl Tab for Scribe {
             self.ed.rev += 1;
         }
         egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 2)))
+            .frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2)))
             .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))

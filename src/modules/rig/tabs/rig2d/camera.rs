@@ -109,7 +109,7 @@ impl Rig2d {
                 let mid = pos2((c[0].x + c[2].x) / 2.0, (c[0].y + c[2].y) / 2.0);
                 let o: Vec<Pos2> = c.iter().map(|q| mid + (*q - mid) * 60.0).collect();
                 let mut m = egui::Mesh::default();
-                let col = theme::a(theme::BACKGROUND, 120);
+                let col = theme::a(theme::SHADOW, 120);
                 for q in o.iter().chain(c.iter()) {
                     m.colored_vertex(*q, col);
                 }

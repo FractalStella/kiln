@@ -1085,7 +1085,7 @@ impl Editor {
                 if !pr.expand(20.0).intersects(clip) {
                     continue;
                 }
-                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, crate::theme::a(crate::theme::BACKGROUND, 90));
+                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, crate::theme::a(crate::theme::SHADOW, 90));
                 painter.rect_filled(*pr, 1.0, layout::PAPER);
                 for (_, d) in flow.decos.iter().filter(|d| d.0 == pi) {
                     if let Deco::Fill(r, c) = d {

@@ -81,7 +81,7 @@ pub fn ruler_ticks(lo: f32, hi: f32, origin: f32, scale: f32) -> Vec<(f32, i32)>
 }
 
 pub fn ruler_h_at(p: &Painter, strip: Rect, origin: f32, scale: f32, color: Color32) {
-    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
+    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::SHADOW, 120));
     for (x, v) in ruler_ticks(strip.left(), strip.right(), origin, scale) {
         p.line_segment([pos2(x, strip.bottom() - 6.0), pos2(x, strip.bottom())], Stroke::new(1.0, color));
         p.text(
@@ -95,7 +95,7 @@ pub fn ruler_h_at(p: &Painter, strip: Rect, origin: f32, scale: f32, color: Colo
 }
 
 pub fn ruler_v_at(p: &Painter, strip: Rect, origin: f32, scale: f32, color: Color32) {
-    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
+    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::SHADOW, 120));
     for (y, v) in ruler_ticks(strip.top(), strip.bottom(), origin, scale) {
         p.line_segment([pos2(strip.right() - 6.0, y), pos2(strip.right(), y)], Stroke::new(1.0, color));
         p.text(

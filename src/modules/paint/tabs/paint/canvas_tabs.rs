@@ -120,7 +120,7 @@ impl Paint {
                         p.rect_filled(bar, u / 2.0, crate::theme::ACCENT);
                     }
                     let tr = egui::Rect::from_min_size(pos2(r.min.x + PAD, r.center().y - THUMB / 2.0), vec2(THUMB, THUMB));
-                    p.rect_filled(tr, SPACE_XS, crate::theme::FIELD);
+                    p.rect_filled(tr, SPACE_XS, crate::theme::BAR);
                     if let Some((_, th)) = self.canvases.thumbs.get(&id) {
                         let s = th.size_vec2();
                         let ir = egui::Rect::from_center_size(tr.center(), s * (THUMB / s.x.max(s.y)));

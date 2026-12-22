@@ -187,11 +187,7 @@ impl Rig2d {
                         let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(230.0, 38.0), egui::Sense::click(), "Gravity");
                         if ui.is_rect_visible(rect) {
                             let p = ui.painter_at(rect);
-                            if st == cur {
-                                p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
-                            } else if resp.hovered() {
-                                p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::TEXT, 18));
-                            }
+                            crate::theme::look::row(&p, rect, crate::theme::look::State::row(st == cur, resp.hovered()));
                             style_swatch(&p, egui::Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(76.0, 32.0)), st, col);
                             p.text(
                                 rect.min + vec2(88.0, 19.0),

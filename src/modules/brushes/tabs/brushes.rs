@@ -620,11 +620,7 @@ impl Tab for Brushes {
                         let (r, resp) =
                             crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), egui::Sense::click(), "Brush section");
                         let p = ui.painter();
-                        if sel {
-                            p.rect_filled(r, 5.0, theme::SELECTED);
-                        } else if resp.hovered() && n > 0 {
-                            p.rect_filled(r, 5.0, theme::CONTROL);
-                        }
+                        crate::theme::look::row(p, r, crate::theme::look::State::row(sel, resp.hovered() && n > 0));
                         p.text(
                             pos2(r.left() + 8.0, r.center().y),
                             egui::Align2::LEFT_CENTER,
