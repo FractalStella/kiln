@@ -64,7 +64,12 @@ impl Brush {
         let nums = |b: &Brush| b.vals.n.iter().filter(|(k, _)| find(k).is_some()).count();
         let dyns = |b: &Brush| b.vals.d.iter().filter(|(k, _)| find(k).is_some()).map(|(k, d)| (k.clone(), *d)).collect::<Vec<_>>();
         let close = nums(self) == nums(other)
-            && self.vals.n.iter().filter(|(k, _)| find(k).is_some()).all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
+            && self
+                .vals
+                .n
+                .iter()
+                .filter(|(k, _)| find(k).is_some())
+                .all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
         close
             && dyns(self) == dyns(other)
             && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)

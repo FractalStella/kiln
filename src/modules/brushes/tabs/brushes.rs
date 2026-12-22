@@ -693,9 +693,7 @@ impl Tab for Brushes {
                             let rows = rows_of(self, SECTIONS[self.section], false);
                             if rows.is_empty() {
                                 ui.add_space(crate::theme::size::GAP_L);
-                                ui.label(
-                                    egui::RichText::new("Nothing changed here").color(theme::TEXT_MUTED),
-                                );
+                                ui.label(egui::RichText::new("Nothing changed here").color(theme::TEXT_MUTED));
                             }
                             for s in rows {
                                 crate::gfx::brush::editor::row(ui, &mut self.set[cur], s, "brushes");
@@ -822,9 +820,9 @@ impl Tab for Brushes {
     }
     fn commands(&self) -> Vec<(String, String)> {
         [("Export brush (.kbrush)", "export_kbrush"), ("Save to My brushes", "save_lib"), ("New brush", "new")]
-        .iter()
-        .map(|(l, i)| (l.to_string(), i.to_string()))
-        .collect()
+            .iter()
+            .map(|(l, i)| (l.to_string(), i.to_string()))
+            .collect()
     }
     fn run_command(&mut self, id: &str) {
         self.todo.push(id.to_string());

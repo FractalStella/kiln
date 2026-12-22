@@ -736,11 +736,7 @@ impl Stroke {
         let b = &self.brush;
         let edges = engine::has_edges(b, done);
         let (cw, ch) = c.size();
-        let pad = if edges {
-            (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2
-        } else {
-            0
-        };
+        let pad = if edges { (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2 } else { 0 };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let blur = engine::blur_radius(b);

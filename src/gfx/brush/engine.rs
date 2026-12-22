@@ -706,8 +706,7 @@ impl Planner {
             dry = out.dry;
         }
         if super::engines::kind(b) == super::engines::NORMAL {
-            col =
-                super::engines::normal_colour(b.pick(key::NORMAL_SRC) == 1, b.num(key::NORMAL_FLAT) / 100.0, dir, pt.tilt, pt.az);
+            col = super::engines::normal_colour(b.pick(key::NORMAL_SRC) == 1, b.num(key::NORMAL_FLAT) / 100.0, dir, pt.tilt, pt.az);
         }
         let depth = (b.num(key::GRAIN_DEPTH) / 100.0 * dynf(gd_d, &pt, rng.f(), idx, fade)).max(dry);
         let mut n = b.num(key::COUNT).round().max(1.0) as i32;
@@ -1130,7 +1129,8 @@ pub fn paint<S: Store>(b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Opt
 }
 
 /// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
-pub fn paint_on<S: Store>(b: &Brush,
+pub fn paint_on<S: Store>(
+    b: &Brush,
     pics: &Pics,
     paper: Option<&Paper>,
     buf: &mut S,
@@ -1410,49 +1410,18 @@ pub fn paint_on<S: Store>(b: &Brush,
                 let ink = if colourful { tone(x, y, m) } else { d.col };
                 // Flow: each stamp closes part of the gap to the stroke's strength, so a stroke darkens where it
                 // crosses itself but never past its opacity; full flow paints straight at it.
-                    let flow = d.alpha.clamp(0.01, 1.0);
-                    let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
-                    // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
-                    // below would always show (and Pigment mixing makes even a few percent visible).
-                    let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
-                    if na <= a {
-                        continue;
-                    }
-                    let was = if a > 0.0 { px.c.map(|v| v / a) } else { ink };
-                    let t = (na - a) / na;
-                    px.c = [0, 1, 2].map(|k| (was[k] + (ink[k] - was[k]) * t) * na);
-                    px.a = na;
-                    buf.set(x, y, px);
+                let flow = d.alpha.clamp(0.01, 1.0);
+                let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
+                // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
+                // below would always show (and Pigment mixing makes even a few percent visible).
+                let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
+                if na <= a {
                     continue;
                 }
-                let m = (m * d.alpha).min(1.0);
-                if m <= 0.0 {
-                    continue;
-                }
-                match mode {
-                    1 | 4 => {
-                        let na = a.max(m);
-                        let sc = if a > 0.0 { [0, 1, 2].map(|k| px.c[k] / a) } else { ink };
-                        let t = if mode == 4 { m * 0.5 } else { m };
-                        let col = [0, 1, 2].map(|k| sc[k] + (ink[k] - sc[k]) * t);
-                        px.c = col.map(|v| v * na);
-                        px.a = na;
-                    }
-                    2 | 5 => {
-                        let m = (m * 1.6).min(1.0);
-                        let col = if mode == 5 && a > 0.0 { [0, 1, 2].map(|k| ink[k] * 0.6 + px.c[k] / a * 0.4) } else { ink };
-                        for k in 0..3 {
-                            px.c[k] = col[k] * m + px.c[k] * (1.0 - m);
-                        }
-                        px.a = m + a * (1.0 - m);
-                    }
-                    _ => {
-                        for k in 0..3 {
-                            px.c[k] = ink[k] * m + px.c[k] * (1.0 - m);
-                        }
-                        px.a = m + a * (1.0 - m);
-                    }
-                }
+                let was = if a > 0.0 { px.c.map(|v| v / a) } else { ink };
+                let t = (na - a) / na;
+                px.c = [0, 1, 2].map(|k| (was[k] + (ink[k] - was[k]) * t) * na);
+                px.a = na;
                 buf.set(x, y, px);
             }
         }
@@ -1552,9 +1521,7 @@ const BLUR_MOST: usize = 64;
 /// Whether the brush lays no paint of its own and only moves or blends what is there: a wet brush with no paint
 /// loaded (Blender) or a smearing brush (Smudge, Blur).
 pub fn carries_no_paint(b: &Brush) -> bool {
-    (b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0)
-            || b.num(key::SMEAR) > 0.0
-            || super::engines::Deform::of(b).is_some())
+    (b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0) || b.num(key::SMEAR) > 0.0 || super::engines::Deform::of(b).is_some()
 }
 
 /// The Blur brush's radius in pixels, or None for a brush that is not a pure blur (no paint of its own, no drag).
