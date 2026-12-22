@@ -15,11 +15,20 @@ pub struct FolderSearch {
     pub q: Query,
     pub open: bool,
     pub rows: Vec<Row>,
+    /// The search that found the rows: the fields can say something else by now.
+    pub found: Query,
     /// The rows a replace leaves alone.
     pub skipped: HashSet<usize>,
     /// The text each row was found in: a file that changed since then is not replaced by line number.
     pub texts: HashMap<PathBuf, u64>,
     pub note: String,
+}
+
+impl FolderSearch {
+    /// What a replace does to the rows: their own search, with the text to put there now.
+    fn replacement(&self) -> Query {
+        Query { with: self.q.with.clone(), ..self.found.clone() }
+    }
 }
 
 /// A text file as it is on disk; none for other files and very big ones.
@@ -31,6 +40,16 @@ fn read_text(file: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// How a found line is drawn: without its indent, and not longer than a row can show.
+fn shown(line: &str) -> String {
+    line.trim().chars().take(200).collect()
+}
+
+fn counted(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+/// The lines of `text` with a match. Each row has its whole line.
 pub fn search_text(file: &Path, text: &str, q: &Query) -> Vec<Row> {
     let Ok(re) = pattern(q) else { return vec![] };
     if q.text.is_empty() {
@@ -38,13 +57,7 @@ pub fn search_text(file: &Path, text: &str, q: &Query) -> Vec<Row> {
     }
     let row = |(i, line): (usize, &str)| {
         let m = re.find(line)?;
-        Some(Row {
-            file: file.to_path_buf(),
-            line: i,
-            col: line[..m.start()].chars().count(),
-            text: line.trim().chars().take(200).collect(),
-            warn: false,
-        })
+        Some(Row { file: file.to_path_buf(), line: i, col: line[..m.start()].chars().count(), text: line.to_string(), warn: false })
     };
     text.lines().enumerate().filter_map(row).collect()
 }
@@ -139,6 +152,7 @@ impl Code {
         self.folder.rows.clear();
         self.folder.skipped.clear();
         self.folder.texts.clear();
+        self.folder.found = self.folder.q.clone();
         for file in self.all_files() {
             // Kiln writes these again from their Ember file.
             if self.is_generated(&file) {
@@ -162,8 +176,8 @@ impl Code {
         for (_, row) in self.folder.rows.iter().enumerate().filter(|(i, _)| !self.folder.skipped.contains(i)) {
             files.entry(row.file.clone()).or_default().insert(row.line);
         }
-        let q = self.folder.q.clone();
-        let (mut changed, mut stale) = (0, 0);
+        let q = self.folder.replacement();
+        let (mut changed, mut stale, mut failed, mut saved) = (0, 0, 0, 0);
         for (file, lines) in files {
             let text = self.text_now(&file).filter(|text| self.folder.texts.get(&file) == Some(&hash_of(text)));
             let Some(text) = text else {
@@ -175,14 +189,24 @@ impl Code {
                 d.text = new;
             } else if let Err(e) = self.write_closed(&file, new) {
                 self.output.push(format!("{} was not changed: {e:#}", file.display()));
+                failed += 1;
                 continue;
+            } else {
+                saved += 1;
             }
             changed += n;
         }
-        self.folder.note = match stale {
-            0 => format!("Replaced {changed}"),
-            _ => format!("Replaced {changed}. {stale} files changed since the search and were left alone: find again"),
-        };
+        let mut note = format!("Changed {}", if changed == 1 { "1 match".into() } else { format!("{changed} matches") });
+        if saved > 0 {
+            note += &format!(". {} without a tab saved: the old text is in Earlier versions of this file", counted(saved, "file"));
+        }
+        if stale > 0 {
+            note += &format!(". {} left alone, changed since the search: find again", counted(stale, "file"));
+        }
+        if failed > 0 {
+            note += &format!(". {} could not be written, see Output", counted(failed, "file"));
+        }
+        self.folder.note = note;
         self.folder.rows.clear();
         self.folder.skipped.clear();
     }
@@ -203,8 +227,13 @@ impl Code {
             if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
-            let label = if self.folder.q.with.is_empty() { "Delete in ticked lines" } else { "Replace in ticked lines" };
-            if ui.add_enabled(self.folder.skipped.len() < self.folder.rows.len(), crate::theme::kit::Button::new(label)).clicked() {
+            let ticked = self.folder.rows.len() - self.folder.skipped.len();
+            let label = match (ticked, self.folder.q.with.is_empty()) {
+                (0, _) => "Replace".to_string(),
+                (n, true) => format!("Delete the matches in {}", counted(n, "line")),
+                (n, false) => format!("Replace in {}", counted(n, "line")),
+            };
+            if ui.add_enabled(ticked > 0, crate::theme::kit::Button::new(label)).clicked() {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
@@ -216,7 +245,10 @@ impl Code {
                 self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();
             } else {
                 self.find_in_folder();
-                self.folder.note = format!("{} lines", self.folder.rows.len());
+                self.folder.note = match self.folder.rows.len() {
+                    MOST_ROWS => format!("The first {MOST_ROWS} lines: narrow the search to see the others"),
+                    n => counted(n, "line"),
+                };
             }
         }
         if replace {
@@ -226,17 +258,35 @@ impl Code {
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         egui::ScrollArea::vertical().id_salt("code_folder_search").auto_shrink([false, false]).show(ui, |ui| {
             let replacing = !self.folder.q.with.is_empty();
+            let q = self.folder.replacement();
             for (i, r) in self.folder.rows.iter().enumerate() {
-                let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
+                let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, shown(&r.text));
                 let mut ticked = !self.folder.skipped.contains(&i);
                 let line = ui.horizontal(|ui| {
-                    let tick = crate::theme::kit::checkbox(ui, &mut ticked, "").on_hover_text("Change this line too");
+                    let tick = crate::theme::kit::checkbox(ui, &mut ticked, "").on_hover_ui(|ui| {
+                        ui.label(format!("Change this line too. It becomes:\n{}", shown(&replace_all(&r.text, &q).0)));
+                    });
                     crate::theme::named(tick, "Change this line too");
-                    ui.add(
-                        egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
-                            .sense(egui::Sense::click())
-                            .truncate(),
-                    )
+                    ui.vertical(|ui| {
+                        let found = ui.add(
+                            egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                                .sense(egui::Sense::click())
+                                .truncate(),
+                        );
+                        if replacing {
+                            // The line keeps its place when it is not ticked or out of view, so the rows never jump.
+                            let next = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, crate::theme::text::BODY * 2.0));
+                            let after = match ticked && ui.is_rect_visible(next) {
+                                true => format!("becomes  {}", shown(&replace_all(&r.text, &q).0)),
+                                false => " ".into(),
+                            };
+                            ui.add(
+                                egui::Label::new(RichText::new(after).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED)).truncate(),
+                            );
+                        }
+                        found
+                    })
+                    .inner
                 });
                 if ticked {
                     self.folder.skipped.remove(&i);
@@ -245,10 +295,6 @@ impl Code {
                 }
                 if line.inner.clicked() {
                     jump = Some((r.file.clone(), r.line, r.col));
-                }
-                if replacing && ticked && ui.is_rect_visible(line.response.rect) {
-                    let (after, _) = replace_all(&r.text, &self.folder.q);
-                    ui.label(RichText::new(format!("becomes  {after}")).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
             }
         });

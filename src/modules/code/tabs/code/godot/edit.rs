@@ -169,6 +169,11 @@ impl Code {
             notify(Level::Warn, format!("Open a script in Code first, then drop {} again", node.name));
             return;
         };
+        if project::is_generated(&d.path) {
+            let source = name_of(&d.path.with_extension("kn"));
+            notify(Level::Warn, format!("Kiln writes this file from {source}: open that one and drop {} there", node.name));
+            return;
+        }
         let mut text = node_drop_text(node, &d.path, declare);
         let mut at = d.cursor.min(d.text.chars().count());
         if declare {
