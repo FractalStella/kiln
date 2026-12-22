@@ -22,7 +22,7 @@ pub const PATHS: [Path; 6] = [
                 title: "Write the idea down",
                 text: "A few lines: what the player does, and when they win or lose. Small is good for a first game.",
             },
-            Step { module: "pixel", title: "Draw a character", text: "Start with a 32 × 32 picture. Add a second frame to make it move." },
+            Step { module: "paint", title: "Draw a character", text: "Keep it small and simple, and save it as a picture." },
             Step {
                 module: "tiles",
                 title: "Build a level",
@@ -113,6 +113,18 @@ pub const PATHS: [Path; 6] = [
     },
 ];
 
+impl Path {
+    /// The steps whose module can be opened.
+    pub fn open_steps(&self) -> Vec<&'static Step> {
+        self.steps.iter().filter(|s| suite::reachable(s.module)).collect()
+    }
+}
+
+/// The plans worth offering: one with a single step left is no plan.
+pub fn offered() -> Vec<usize> {
+    (0..PATHS.len()).filter(|&i| PATHS[i].open_steps().len() > 1).collect()
+}
+
 #[derive(Default)]
 pub struct Guide {
     pub open: bool,
@@ -184,7 +196,7 @@ impl Guide {
 }
 
 /// The modules of a plan as a row of coloured icons joined by a line: the plan at a glance.
-fn trail(p: &egui::Painter, left: egui::Pos2, steps: &[Step], size: f32) {
+fn trail(p: &egui::Painter, left: egui::Pos2, steps: &[&Step], size: f32) {
     let gap = size * 0.6;
     let mut prev: Option<egui::Pos2> = None;
     let mut n = 0;
@@ -213,10 +225,11 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
     let n = columns(wide, 300.0);
     let w = (wide - SPACE * (n - 1) as f32) / n as f32;
     let mut picked = None;
-    for row in PATHS.chunks(n).enumerate() {
+    for row in offered().chunks(n) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = SPACE;
-            for (k, path) in row.1.iter().enumerate() {
+            for &i in row {
+                let path = &PATHS[i];
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, PLAN_H), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
                 let p = ui.painter();
@@ -236,9 +249,9 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
                 let under = inner.min + egui::vec2(0.0, title.size().y + 4.0);
                 p.galley(inner.min, title, theme::TEXT);
                 p.galley(under, blurb, theme::TEXT_SECONDARY);
-                trail(p, egui::pos2(inner.left(), inner.bottom() - 14.0), path.steps, 28.0);
+                trail(p, egui::pos2(inner.left(), inner.bottom() - 14.0), &path.open_steps(), 28.0);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    picked = Some(row.0 * n + k);
+                    picked = Some(i);
                 }
             }
         });
@@ -250,7 +263,8 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
 fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     let mut go = None;
     let wide = ui.available_width();
-    let n = path.steps.len().max(1);
+    let shown = path.open_steps();
+    let n = shown.len().max(1);
     let across = wide >= 180.0 * n as f32;
     let w = if across { (wide - SPACE * (n - 1) as f32) / n as f32 } else { wide };
     // The path: one disc per step, joined by a line, numbered, in the step's module colour.
@@ -264,7 +278,7 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                 egui::Stroke::new(2.0, theme::SEPARATOR),
             );
         }
-        for (k, step) in path.steps.iter().enumerate() {
+        for (k, step) in shown.iter().enumerate() {
             let col = hearth::glaze(step.module);
             let c = centre(k);
             p.circle_filled(c, DISC * 0.5, theme::BACKGROUND);
@@ -282,7 +296,7 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         }
         ui.add_space(SPACE * 0.5);
     }
-    let tall_id = egui::Id::unique(("guide_card_h", path.steps.len()));
+    let tall_id = egui::Id::unique(("guide_card_h", n));
     let tallest = if across { ui.ctx().data(|d| d.get_temp::<f32>(tall_id)).unwrap_or(0.0) } else { 0.0 };
     let mut tallest_now = 0.0_f32;
     let mut card = |ui: &mut egui::Ui, k: usize, step: &Step| {
@@ -326,12 +340,12 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     if across {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = SPACE;
-            for (k, step) in path.steps.iter().enumerate() {
+            for (k, step) in shown.iter().enumerate() {
                 card(ui, k, step);
             }
         });
     } else {
-        for (k, step) in path.steps.iter().enumerate() {
+        for (k, step) in shown.iter().enumerate() {
             card(ui, k, step);
             ui.add_space(SPACE * 0.5);
         }
