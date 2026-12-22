@@ -522,7 +522,6 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
 /// PA-01: every filter and adjustment window was a blank card, its title row having taken all the height.
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn every_adjustment_window_shows_its_buttons() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;

@@ -188,7 +188,6 @@ window=(
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
-  modules::paint::tabs::paint::tests::every_adjustment_window_shows_its_buttons
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
 for name in "${window[@]}"; do grep -qxF "$name" <<< "$listed" || { echo "missing test: $name"; exit 1; }; done
