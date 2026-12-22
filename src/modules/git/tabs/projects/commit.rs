@@ -403,11 +403,8 @@ impl Commit {
                                         .on_hover_text("Open it in Code: keep what you want between the <<<<<<< and >>>>>>> lines, delete the marker lines, save")
                                         .clicked()
                                 {
-                                    let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
-                                    {
- crate::modules::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&self.project).display(), (&self.project.join(file)).display()));
- crate::modules::request_tab("code");
- }
+                                    let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0);
+                                    crate::modules::scripting::open_in_code(&self.project, &self.project.join(file), Some((line, 0)));
                                 }
                                 if crate::theme::enabled_group(
                                     ui,
@@ -440,11 +437,9 @@ impl Commit {
 
     /// The commit fields stay pinned at the foot; everything above them scrolls. `narrow` puts the diff there too.
     fn side(&mut self, ui: &mut egui::Ui, narrow: bool, did: &mut Option<anyhow::Result<()>>) {
-        egui::Panel::bottom("commit_foot")
-            .frame(egui::Frame::NONE)
-            .resizable(false)
-            .show_separator_line(false)
-            .show(ui, |ui| self.foot(ui, did));
+        crate::theme::edge_bar(ui, "commit_foot", false, |ui| {
+            egui::Frame::new().inner_margin(crate::theme::SPACE_M).show(ui, |ui| self.foot(ui, did));
+        });
         egui::ScrollArea::vertical().id_salt("commit_side").auto_shrink([false, false]).show(ui, |ui| {
             self.changed_files(ui, narrow);
             if narrow {
@@ -554,7 +549,6 @@ impl Commit {
         let merging = self.merging;
         let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
         let conflicts = self.files.iter().filter(|f| f.conflicted).count();
-        ui.separator();
         let team = crate::team::load();
         self.identity(ui, &team);
         ui.add(

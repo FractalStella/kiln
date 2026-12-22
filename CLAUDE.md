@@ -17,7 +17,7 @@ Rules:
 - Before you start, read the guide for what you are changing: docs/coding.md for how code is written, docs/architecture.md for where code goes (shared engines, modules, folders), docs/design.md for how the interface looks and behaves (including the Forge habit and identity tests).
 - Reasons for odd code go in a short comment next to it.
 - If a change breaks a rule in docs/coding.md, docs/architecture.md or docs/design.md, either fix the change, or ask the user to update the guide, or, if the user wants an exception, leave a short comment in the code saying why.
-- Before building anything, check whether Kiln already has it. Never duplicate.
+- Before building anything, check whether Kiln already has it. Never duplicate. Find the shared piece for the job in docs/architecture.md before building UI.
 - Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
 - Never commit generated files: generate them at build time (the build script in build/ writes to OUT_DIR).
 - Before editing a module, check docs/modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.

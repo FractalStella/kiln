@@ -1,4 +1,4 @@
-use super::{Bottom, Code, run, tree};
+use super::{Bottom, Code, run, tools, tree};
 use crate::ui::code::git::{self, BlameLine};
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
@@ -24,6 +24,8 @@ pub struct Checks {
     pub tests: Vec<TestResult>,
     pub testing: Option<run::Runner>,
     pub test_lines: Vec<String>,
+    /// Why the tests could not run.
+    pub problem: Option<String>,
 }
 
 fn attr(tag: &str, name: &str) -> Option<String> {
@@ -143,6 +145,24 @@ impl Code {
     pub(super) fn run_tests(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
         self.save_all();
+        self.checks.tests.clear();
+        self.checks.problem = None;
+        self.bottom = Bottom::Tests;
+        if self.game().is_some() {
+            let scripts = tools::test_scripts(&root);
+            if !scripts.is_empty() && self.engine_ready() {
+                self.ask_tests(tools::test_runner(&scripts));
+            } else if !scripts.is_empty() {
+                self.checks.problem = Some("Open this game in Forge first: its engine runs the test scripts".into());
+            }
+            if run::find_project(&root).is_none() {
+                if scripts.is_empty() {
+                    self.checks.problem =
+                        Some("No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_".into());
+                }
+                return;
+            }
+        }
         let results = root.join("TestResults");
         let _ = std::fs::remove_file(results.join("kiln.trx"));
         let (program, dotnet) = run::dotnet_program();
@@ -170,7 +190,6 @@ impl Code {
             Ok(r) => {
                 self.checks.testing = Some(r);
                 self.checks.test_lines.clear();
-                self.bottom = Bottom::Tests;
             }
             Err(e) => self.output.push(format!("Could not run the tests: {e}")),
         }
@@ -212,13 +231,13 @@ impl Code {
         if results.is_empty() {
             self.output.extend(self.checks.test_lines.clone());
         }
-        self.checks.tests = results;
+        self.checks.tests.extend(results);
     }
 
     pub(super) fn tests_ui(&mut self, ui: &mut egui::Ui) {
         let mut run = false;
         ui.horizontal(|ui| {
-            if self.checks.testing.is_some() {
+            if self.checks.testing.is_some() || self.testing_scripts() {
                 ui.label(RichText::new("Running tests").color(theme::TEXT_MUTED));
             } else if crate::theme::btn(ui, "Run tests").clicked() {
                 run = true;
@@ -232,6 +251,9 @@ impl Code {
         });
         if run {
             self.run_tests(ui.ctx());
+        }
+        if let Some(problem) = &self.checks.problem {
+            ui.label(RichText::new(problem).color(theme::DANGER));
         }
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize)> = None;
