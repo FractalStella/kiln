@@ -1,5 +1,5 @@
 use super::*;
-use egui::{RichText, Stroke};
+use egui::RichText;
 
 const KEY_CAP_PAD: f32 = crate::theme::SPACE_L;
 const SHORTCUT_GAP: f32 = crate::theme::SPACE_XS;

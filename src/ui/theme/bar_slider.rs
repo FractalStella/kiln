@@ -162,7 +162,8 @@ impl<'a> Slider<'a> {
         (self.get_set)(None)
     }
     fn set(&mut self, value: f64) {
-        (self.get_set)(Some(self.inside(value)));
+        let value = self.inside(value);
+        (self.get_set)(Some(value));
     }
     /// `value` kept in the range. Not `clamp`: a range made from the user's things can be empty or upside down.
     fn inside(&self, value: f64) -> f64 {

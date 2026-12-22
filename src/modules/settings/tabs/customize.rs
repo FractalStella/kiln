@@ -169,7 +169,6 @@ const LAYOUT_TAB: &[crate::ui::dock::PanelTab<'static>] =
     &[crate::ui::dock::PanelTab { glyph: "fit", name: "Layout", colour: theme::GROUP_5 }];
 
 fn layout_slab(ui: &mut egui::Ui) {
-    use crate::forge_ui as f;
     use crate::ui::dock::adaptive::{self, Fit};
     let ctx = ui.ctx().clone();
     let mut fit: Fit = adaptive::fit(&ctx);
