@@ -712,7 +712,8 @@ impl Shell {
                 );
             }
             let m = egui::Modifiers::COMMAND;
-            ko = take_key(ctx, m, egui::Key::O);
+            let claims_open = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_open_key());
+            ko = !claims_open && take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
             let claims_new = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
             if shell_takes_new_key(has_files, claims_new) {

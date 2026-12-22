@@ -118,3 +118,21 @@ fn nodes_dragged_on_top_of_each_other_hide_what_is_under_them() {
     let bad = crate::theme::text_overlaps(&crate::theme::uncovered(h.output(), 80.0, 30.0));
     assert!(bad.is_empty(), "text of a covered node shows through: {bad:?}");
 }
+#[test]
+fn the_sample_and_tidy_leave_no_node_on_another() {
+    let mut d = Dialogue::default();
+    make_sample(&mut d, &mut |_, _| 1);
+    let clear = |g: &Graph| {
+        let r: Vec<Rect> = g.nodes.iter().map(|n| Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)))).collect();
+        for i in 0..r.len() {
+            for j in i + 1..r.len() {
+                assert!(!r[i].expand(4.0).intersects(r[j].expand(4.0)), "{}: {:?} is on {:?}", g.name, g.nodes[i].ty, g.nodes[j].ty);
+            }
+        }
+    };
+    for g in &mut d.graphs {
+        clear(g);
+        auto_layout(g, &|n| (node_w(n.ty), node_h(n)));
+        clear(g);
+    }
+}

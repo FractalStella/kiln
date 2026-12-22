@@ -13,6 +13,11 @@ pub fn ooxml_hex(c: [u8; 3]) -> String {
     format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
 
+/// How bright an encoded colour (0..1) looks, 0 to 1 (Rec. 601 weights).
+pub fn luma([r, g, b]: [f32; 3]) -> f32 {
+    0.299 * r + 0.587 * g + 0.114 * b
+}
+
 /// The sRGB transfer function: an encoded value (0..1) to linear light.
 pub fn srgb_to_linear(v: f32) -> f32 {
     if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }

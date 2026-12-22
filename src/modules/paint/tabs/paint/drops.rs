@@ -6,10 +6,10 @@
 
 use super::tools::Opts;
 use super::{Paint, Tool};
-use crate::gfx::brush::editor::{self, View, flag, num};
+use crate::gfx::brush::editor::{self, flag, num};
 use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{APPS, DIR, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
+use crate::gfx::brush::settings::{DIR, Dyn, RAND, ROUND_TIP, Vals, find};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -151,7 +151,7 @@ impl Paint {
         reset
     }
 
-    /// The stroke sample, the brush's name (and "edited" once changed), "Draws like", Reset and Open in Brushes.
+    /// The stroke sample, the brush's name (and "edited" once changed), Reset and Open in Brushes.
     /// True when Reset was pressed.
     fn brush_drop_header(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
         let ctx = ui.ctx().clone();
@@ -189,31 +189,9 @@ impl Paint {
                     crate::modules::request_tab("brushes");
                 }
                 reset = theme::icon_btn_if(ui, changed, "undo", "Reset the brush to how it is saved").clicked();
-                self.draws_like(ui);
             });
         });
         reset
-    }
-
-    /// "Draws like" as a drop-down: whose rules the brush paints by.
-    fn draws_like(&mut self, ui: &mut egui::Ui) {
-        let app = self.tool_brush().vals.pick(key::PAINT_APP).min(APPS.len() - 1);
-        let name = APPS.iter().find(|a| paint_app_index(a.0) == app).map_or("Kiln Paint", |a| a.1);
-        let mut pick = app;
-        crate::theme::kit::ComboBox::from_id_salt("paint_draws_like").selected_text(format!("Draws like {name}")).show_ui(ui, |ui| {
-            for &(bit, name) in APPS.iter() {
-                let k = paint_app_index(bit);
-                let tip = if k == 0 {
-                    "Paint's own rules: flow builds up to the opacity".to_string()
-                } else {
-                    format!("Paint this brush the way {name} does")
-                };
-                crate::theme::kit::selectable_value(ui, &mut pick, k, name).on_hover_text(tip);
-            }
-        });
-        if pick != app {
-            self.tool_brush_mut().vals.set(key::PAINT_APP, pick as f32);
-        }
     }
 
     /// The rows of section `sec`, and under them the lock for the settings it shows.
@@ -251,7 +229,7 @@ impl Paint {
             return;
         }
         if sec == "Tip shape" && !eraser {
-            editor::pictures::picture(ui, self.kit.brush_for_mut(tool), 0, View::PAINT.owner);
+            editor::pictures::picture(ui, self.kit.brush_for_mut(tool), 0, editor::PAINT);
         }
         let flat = self.tool_brush().vals.num(key::ROUNDNESS) < 99.9;
         // A flat tip or a picture shows its angle; a round computed tip looks the same at every angle.
@@ -364,7 +342,7 @@ fn table(ui: &mut egui::Ui, b: &mut Brush, sec: &str, skip: &[Key]) {
     let mut skip = skip.to_vec();
     skip.extend(super::pressure_panel::TARGETS.iter().map(|t| t.0));
     skip.push(key::TIP);
-    editor::table(ui, b, View::PAINT, sec, &skip);
+    editor::table(ui, b, sec, &skip);
 }
 
 /// The stroke's motion (card 236), in three groups: the tip's angle (following the line, and at random), the stamps'
@@ -380,7 +358,7 @@ fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
             if br.vals.dynm(key::ANGLE_DYN).src & DIR != 0 {
                 for id in [key::ANGLE_LOCK, key::ANGLE_FAN] {
                     if let Some(s) = find(id) {
-                        editor::row(ui, br, s, View::PAINT);
+                        editor::row(ui, br, s, editor::PAINT);
                     }
                 }
             }
@@ -388,7 +366,7 @@ fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
         theme::section(ui, "Scatter");
         for id in [key::SCATTER, key::COUNT, key::COUNT_JITTER] {
             if let Some(s) = find(id) {
-                editor::row(ui, br, s, View::PAINT);
+                editor::row(ui, br, s, editor::PAINT);
             }
         }
     }
@@ -432,7 +410,7 @@ fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
 fn rows(ui: &mut egui::Ui, br: &mut Brush, ids: &[Key]) {
     for id in ids {
         if let Some(s) = find(*id) {
-            editor::row(ui, br, s, View::PAINT);
+            editor::row(ui, br, s, editor::PAINT);
         }
     }
 }

@@ -51,3 +51,11 @@ fn a_location_line_after_plain_output_is_not_glued_to_it() {
     let lines: Vec<String> = ["info line", "   at: f (res://a.gd:9)"].iter().map(|l| l.to_string()).collect();
     assert_eq!(group(&lines).len(), 2);
 }
+
+#[test]
+fn errors_that_alternate_are_one_line_each() {
+    let groups: Vec<Vec<String>> = ["ERROR: a", "ERROR: b", "ERROR: a", "ERROR: b"].iter().map(|l| vec![l.to_string()]).collect();
+    let rows = collapse_groups(later_repeats(groups));
+    let seen: Vec<(&str, usize)> = rows.iter().map(|r| (r.lines[0].as_str(), r.count)).collect();
+    assert_eq!(seen, vec![("ERROR: a", 2), ("ERROR: b", 2)]);
+}

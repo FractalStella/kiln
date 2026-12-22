@@ -132,10 +132,21 @@ fn later_repeats(groups: Vec<Vec<String>>) -> Vec<Row> {
 
 fn collapse_groups(rows: Vec<Row>) -> Vec<Row> {
     let mut out: Vec<Row> = Vec::new();
+    // Errors and warnings fold wherever they repeat, so an engine error that alternates with another is still one line.
+    // Plain messages fold only when they follow each other: their order is what the game printed.
+    let mut seen: HashMap<Vec<String>, usize> = HashMap::new();
     for row in rows {
-        match out.last_mut() {
-            Some(last) if last.lines == row.lines => last.count += row.count,
-            _ => out.push(row),
+        let before = if level_of(&row.lines[0]) == Level::Info {
+            out.len().checked_sub(1).filter(|at| out[*at].lines == row.lines)
+        } else {
+            seen.get(&row.lines).copied()
+        };
+        match before {
+            Some(at) => out[at].count += row.count,
+            None => {
+                seen.insert(row.lines.clone(), out.len());
+                out.push(row);
+            }
         }
     }
     out

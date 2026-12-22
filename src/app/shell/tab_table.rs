@@ -120,7 +120,7 @@ pub(super) const TABS: &[TabDef] = &[
         id: "brushes",
         title: "Brushes",
         needs: None,
-        blurb: "Brush maker for Clip Studio, Photoshop and Procreate",
+        blurb: "Make brushes and use them in Paint",
         make: |_, _| crate::modules::brushes::tabs::brushes::new(),
     },
     TabDef {

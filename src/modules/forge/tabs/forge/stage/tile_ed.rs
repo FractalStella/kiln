@@ -509,7 +509,7 @@ impl Engine {
     }
 
     pub(super) fn poll_handles(&mut self, is3d: bool) {
-        let wanted: bool = is3d && !self.playing && has_handles(&self.sel_class());
+        let wanted: bool = is3d && !self.playing && !self.xf.nav.cinematic && has_handles(&self.sel_class());
         if !wanted {
             if !self.xf.x.handles.list.is_null() {
                 self.xf.x.handles.list = Value::Null;
