@@ -191,15 +191,9 @@ impl Rig2d {
         let mut open = true;
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
-<<<<<<< HEAD
         window::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
-            ui.horizontal(|ui| { ui.label("search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint / Generate / Patterns. Drag one onto the canvas to add it as a layer.");
-=======
-        egui::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| { ui.label("Search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
->>>>>>> origin/release
             let q = self.ext_ui.assets_q.to_lowercase();
             let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
