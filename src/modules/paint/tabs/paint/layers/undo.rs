@@ -439,13 +439,20 @@ impl Stack {
             Some(_) => self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect(),
             None => vec![],
         };
+        let colours = self.colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
             for (part, b) in parts(l) {
                 let Some(b) = b else { continue };
-                let out = f(&b.crop(b.full()));
+                let mut out = f(&b.crop(b.full()));
+                // A smooth resize blends colours a locked canvas does not have.
+                if part == Part::Pixels
+                    && let Some(c) = &colours
+                {
+                    c.snap(&mut out);
+                }
                 let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
                 pics.push(Pic { uid, part, w, h, px });
             }
@@ -462,10 +469,23 @@ impl Stack {
     pub fn repaint(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), colours: Option<Arc<Locked>>, f: impl Fn(&mut Img)) {
         self.track(true);
         let size = (live.w, live.h);
+        let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect();
         let parked = self.park(live);
+        let one = |c: [u8; 4]| {
+            let mut px = Img { w: 1, h: 1, d: c.to_vec() };
+            f(&mut px);
+            [px.d[0], px.d[1], px.d[2], px.d[3]]
+        };
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
+            // Fill and text layers make their pixels again from these, so they change with them.
+            if let Some(fill) = &mut l.fill {
+                (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
+            }
+            if let Some(t) = &mut l.text {
+                t.ink = one(t.ink);
+            }
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
             f(&mut out);
@@ -478,7 +498,7 @@ impl Stack {
         let was = std::mem::replace(&mut self.colours, colours);
         self.lend_colours(live);
         let (glyph, text) = label;
-        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks: vec![], colours: Some(was) })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks, colours: Some(was) })));
         self.resync();
     }
     /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
@@ -600,6 +620,7 @@ impl Stack {
         incoming.dirty = Some(incoming.full());
         *live = incoming;
         self.active = at;
+        self.lend_colours(live);
         self.resync();
     }
     /// Undo (`back`) or redo of a layer list change.

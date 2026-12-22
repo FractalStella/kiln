@@ -39,7 +39,10 @@ impl Paint {
             self.status = format!("The copied picture is {w} × {h}: the largest canvas is {max} on a side");
             return;
         }
-        self.add_tex(cx, "Pasted", w as i32, h as i32, px);
+        // A picture smaller than a canvas may be lies in the middle of the smallest one.
+        let img = Img { w: w as i32, h: h as i32, d: px };
+        let img = ops::crop_pad(&img, img.w.max(new_texture::MIN_SIDE), img.h.max(new_texture::MIN_SIDE), 1, 1);
+        self.add_tex(cx, "Pasted", img.w, img.h, img.d);
     }
     pub(super) fn start_import(&mut self, p: &std::path::Path) {
         self.start_import_as(p, false);

@@ -87,6 +87,42 @@ fn the_lock_is_saved_with_the_layers() {
     assert!(s.flat_keeps_all());
     lock(&mut s, &mut b, Locked::new(&[RED, BLACK], retro::machine("PICO-8")));
     let (meta, pictures) = s.save(&b).unwrap().expect("a locked canvas is more than its picture");
-    let (back, _) = Stack::load(&meta, &pictures, &b.px, b.w, b.h).unwrap();
-    assert_eq!(back.colours, s.colours);
+    let (back, live) = Stack::load(&meta, &pictures, &b.px, b.w, b.h).unwrap();
+    assert_eq!((back.colours, live.colours), (s.colours.clone(), s.colours), "the buffer drawn on keeps to them at once");
+}
+
+#[test]
+fn a_smooth_resize_and_a_new_layer_stay_in_the_colours() {
+    let (mut s, mut b) = canvas([0, 0, 0, 255]);
+    b.px[..4].copy_from_slice(&[255, 0, 0, 255]);
+    lock(&mut s, &mut b, Locked::new(&[RED, BLACK], None));
+    s.reshape(&mut b, ("fit", "Resize"), None, |i| ops::resize_bicubic(i, 150, 9));
+    let known = |b: &PixBuf| b.px.chunks(4).all(|p| p[3] == 0 || p[..3] == RED || p[..3] == BLACK);
+    assert!(known(&b));
+    s.add(&mut b, Some([90, 80, 70, 255].repeat(150 * 9)), None);
+    assert!(known(&b));
+}
+
+#[test]
+fn the_lock_follows_in_and_out_of_a_mask() {
+    let (mut s, mut b) = canvas([255, 0, 0, 255]);
+    lock(&mut s, &mut b, Locked::new(&[RED], None));
+    s.add_mask(&mut b, None);
+    s.edit_mask(&mut b, true);
+    lock(&mut s, &mut b, None);
+    s.edit_mask(&mut b, false);
+    assert!(b.colours.is_none(), "unlocked while on the mask");
+}
+
+#[test]
+fn recolouring_changes_a_fill_layers_own_colours() {
+    let (mut s, mut b) = canvas([0; 4]);
+    let fill = super::super::Fill { kind: super::super::FillKind::Solid, ink: [255, 0, 0, 255], paper: [0; 4], cell: 1, at: [0; 2] };
+    s.add_fill(&mut b, fill);
+    s.resync();
+    s.repaint(&mut b, ("lock", "Change"), None, |i| swap(i, RED, [0, 0, 255]));
+    let ink = |s: &Stack| s.list[s.active].fill.unwrap().ink;
+    assert_eq!((ink(&s), b.get(0, 0)), ([0, 0, 255, 255], [0, 0, 255, 255]));
+    assert!(s.undo(&mut b));
+    assert_eq!((ink(&s), b.get(0, 0)), ([255, 0, 0, 255], [255, 0, 0, 255]));
 }

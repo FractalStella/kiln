@@ -1,5 +1,5 @@
-//! A canvas locked to a palette: its layers hold only these colours. Every way of drawing goes through `PixBuf::end`
-//! or `replace_all`, which snap what changed to them; changing a colour of the list recolours the picture
+//! A canvas locked to a palette: its layers hold only these colours. Drawing ends in `PixBuf::end` or one of its
+//! `replace_*`, which snap what changed to them; `Stack::add` and `reshape` snap whole pictures; changing a colour of the list recolours the picture
 //! (`Stack::repaint`). Masks are not colours and stay as they are. Opacity, blend modes and effects still mix.
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
@@ -72,6 +72,14 @@ impl Stack {
     /// Gives the buffer being drawn on the canvas's colours, so what is drawn there snaps to them; a mask gets none.
     pub fn lend_colours(&self, live: &mut PixBuf) {
         live.colours = if self.editing_mask() { None } else { self.colours.clone() };
+    }
+    /// Pixels made for a new layer, in the canvas's locked colours.
+    pub(super) fn in_colours(&self, w: i32, h: i32, px: Vec<u8>) -> Vec<u8> {
+        let mut img = Img { w, h, d: px };
+        if let Some(c) = &self.colours {
+            c.snap(&mut img);
+        }
+        img.d
     }
     /// The colours for a canvas made for machine `m`: all it has when it is a small fixed set, else the ones the
     /// picture uses most (or `palette` on an empty canvas), merged down to as many as it shows at once.

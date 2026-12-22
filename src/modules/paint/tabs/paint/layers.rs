@@ -726,7 +726,7 @@ impl Stack {
         self.next += 1;
         let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| self.free_name()));
         let px = pixels.filter(|p| p.len() == live.px.len()).unwrap_or_else(|| vec![0u8; live.px.len()]);
-        layer.buf = Some(PixBuf::new(live.w, live.h, px));
+        layer.buf = Some(PixBuf::new(live.w, live.h, self.in_colours(live.w, live.h, px)));
         // Over the current layer, beside it; on a folder that is open, at the top of its contents.
         let current = &self.list[self.active];
         let (at, parent) = if current.folder && current.open { (self.active, current.uid) } else { (self.active + 1, current.parent) };
@@ -1241,8 +1241,9 @@ impl Stack {
         }
         stack.tidy();
         let active = (meta["active"].as_u64().unwrap_or(0) as usize).min(stack.list.len() - 1);
-        let live = stack.list[active].buf.take()?;
+        let mut live = stack.list[active].buf.take()?;
         stack.active = active;
+        stack.lend_colours(&mut live);
         let made = stack.flat(&live);
         // Layers are kept beside the shared texture: if another module changed the texture, the saved layers no longer match and are dropped (the flat picture wins).
         let close = made.len() == flat.len() && made.iter().zip(flat).all(|(a, b)| a.abs_diff(*b) <= 2);

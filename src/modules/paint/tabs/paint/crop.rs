@@ -204,8 +204,11 @@ impl Paint {
 
     /// Cuts the see-through edges off: the canvas becomes as big as what shows on it.
     pub(super) fn trim(&mut self, d: &mut Doc) {
-        let (w, h, px) = (d.buf.w, d.buf.h, d.flat());
-        match PixBuf::new(w, h, px).drawn_area() {
+        // The picture itself, even while the canvas shows a mask in grey.
+        let mask_view = std::mem::take(&mut d.stack.mask_view);
+        let px = d.stack.flat(&d.buf);
+        d.stack.mask_view = mask_view;
+        match PixBuf::new(d.buf.w, d.buf.h, px).drawn_area() {
             None => self.status = "Nothing to trim: the canvas is empty".into(),
             Some(r) if r == d.buf.full() => self.status = "Nothing to trim: the picture reaches every edge".into(),
             Some(r) => self.crop_to(d, r, "Trim"),

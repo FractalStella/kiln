@@ -295,16 +295,23 @@ impl PixBuf {
         self.stroke = Some(s);
         self.guard = guard;
     }
+    /// The picture `px` in the locked colours, or as it is on a canvas that is not locked.
+    fn in_colours(&self, w: i32, h: i32, px: Vec<u8>) -> Vec<u8> {
+        let mut img = super::ops::Img { w, h, d: px };
+        if let Some(c) = &self.colours {
+            c.snap(&mut img);
+        }
+        img.d
+    }
     /// Snaps the tiles the open stroke changed to the locked colours. The rest of each tile already has them.
     fn snap_tiles(&mut self) {
-        let (Some(colours), Some(s)) = (self.colours.clone(), &self.stroke) else { return };
+        let (Some(_), Some(s)) = (&self.colours, &self.stroke) else { return };
         let tiles: Vec<Rect> = s.tiles.iter().map(|(tx, ty, _)| self.tile_rect(*tx, *ty)).collect();
         for r in tiles {
             let was = self.read_region(r);
-            let mut img = super::ops::Img { w: r.w, h: r.h, d: was.clone() };
-            colours.snap(&mut img);
-            if img.d != was {
-                self.write_region(r, &img.d);
+            let new = self.in_colours(r.w, r.h, was.clone());
+            if new != was {
+                self.write_region(r, &new);
                 self.mark(r);
             }
         }
@@ -419,11 +426,7 @@ impl PixBuf {
     }
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end();
-        let mut new = super::ops::Img { w, h, d: px };
-        if let Some(c) = &self.colours {
-            c.snap(&mut new);
-        }
-        let px = new.d;
+        let px = self.in_colours(w, h, px);
         let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
         self.w = w;
         self.h = h;
@@ -440,7 +443,7 @@ impl PixBuf {
     /// and a fill layer's settings while a slider is dragged.
     pub fn replace_quiet(&mut self, px: Vec<u8>) {
         self.end();
-        self.px = px;
+        self.px = self.in_colours(self.w, self.h, px);
         self.dirty = Some(self.full());
         self.px_dirty = Some(self.full());
         self.version += 1;
@@ -452,7 +455,8 @@ impl PixBuf {
         if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
             return;
         }
-        self.write_region(r, d);
+        let px = self.in_colours(r.w, r.h, d.to_vec());
+        self.write_region(r, &px);
         self.mark(r);
     }
     pub fn crop(&self, r: Rect) -> super::ops::Img {
