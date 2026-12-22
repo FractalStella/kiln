@@ -17,9 +17,9 @@ impl Paint {
         self.drag_button = None;
         self.tile_off = (0, 0);
         self.fine = None;
-        self.assist_track = None;
+        self.rules.assist_track = None;
         self.shift_held = false;
-        self.pressure = None;
+        self.pen.pressure = None;
     }
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
@@ -90,11 +90,11 @@ impl Paint {
                         continue;
                     }
                     match key {
-                        K::Enter if self.xform.is_some() => self.xform_commit(doc),
-                        K::Escape if self.xform.is_some() => self.xform_cancel(doc),
-                        K::Enter if !self.outline.is_empty() => self.poly_close(doc),
-                        K::Escape if !self.outline.is_empty() => self.outline.clear(),
-                        K::Backspace if self.xform.is_some() => {}
+                        K::Enter if self.pick.xform.is_some() => self.xform_commit(doc),
+                        K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
+                        K::Enter if !self.pick.outline.is_empty() => self.poly_close(doc),
+                        K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
+                        K::Backspace if self.pick.xform.is_some() => {}
                         K::Backspace => {
                             if !self.assist_remove_picked(doc) {
                                 self.clear_sel(doc);
@@ -120,7 +120,7 @@ impl Paint {
         }
     }
     fn stray(&self, pos: Pos2) -> bool {
-        self.pen_at.is_some_and(|(p, t)| t.elapsed().as_millis() < 400 && p.distance(pos) > 12.0)
+        self.pen.pen_at.is_some_and(|(p, t)| t.elapsed().as_millis() < 400 && p.distance(pos) > 12.0)
     }
     fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
         let (fx, fy) = self.to_texel_f(pos);
@@ -142,7 +142,7 @@ impl Paint {
             self.fit_pending = false;
         } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
             // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
-            if self.fit_state == Some((self.pan, self.zoom)) && self.xform.is_none() {
+            if self.fit_state == Some((self.pan, self.zoom)) && self.pick.xform.is_none() {
                 self.fit(d);
             } else {
                 self.pan += (rect.size() - before.size()) * 0.5;
@@ -177,7 +177,12 @@ impl Paint {
             let mods = ctx.input(|i| i.modifiers);
             let guide_ok = match &e {
                 egui::Event::PointerButton { pos, pressed: true, .. } => {
-                    rect.contains(*pos) && own(*pos) && !self.over_header(*pos) && !space && self.xform.is_none() && self.live.is_none()
+                    rect.contains(*pos)
+                        && own(*pos)
+                        && !self.over_header(*pos)
+                        && !space
+                        && self.pick.xform.is_none()
+                        && self.live.is_none()
                 }
                 _ => true,
             };
@@ -221,11 +226,11 @@ impl Paint {
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
-                    } else if button == egui::PointerButton::Secondary && modifiers.alt && self.xform.is_none() && self.sizes_tip() {
+                    } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
-                        && self.xform.is_none()
+                        && self.pick.xform.is_none()
                         && self.live.is_none()
                     {
                         self.begin_draw(
@@ -304,27 +309,27 @@ impl Paint {
                     }
                 }
                 egui::Event::PointerGone => {
-                    self.pen_at = None;
+                    self.pen.pen_at = None;
                     self.mouse = None;
-                    self.pressure = None;
+                    self.pen.pressure = None;
                 }
                 egui::Event::Touch { phase, force, pos, .. } => {
                     // A lift clears the pen's spot even when its end event carries no force, so the mouse is not
                     // held back after the pen leaves (QA-0153).
                     if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
-                        self.pen_at = None;
+                        self.pen.pen_at = None;
                     } else if force.is_some() {
-                        self.pen_at = Some((pos, std::time::Instant::now()));
+                        self.pen.pen_at = Some((pos, std::time::Instant::now()));
                     }
-                    self.pressure = crate::modules::pen_force(self.pressure, phase, force);
-                    self.pen_seen |= force.is_some();
+                    self.pen.pressure = crate::modules::pen_force(self.pen.pressure, phase, force);
+                    self.pen.pen_seen |= force.is_some();
                 }
                 _ => {}
             }
         }
         // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
         // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
-        let pen_down = self.pen_at.is_some();
+        let pen_down = self.pen.pen_at.is_some();
         if self.drag.is_some() && ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
             self.pointer_up(d);
         }
@@ -382,7 +387,7 @@ impl Paint {
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
         let reach = (page + around * 2.0) * 0.5;
         crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, super::view::inscribed(reach, self.rot) * 2.0).intersect(rect));
-        let sel = self.sel.unwrap_or(d.buf.full());
+        let sel = self.pick.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {
             flags |= canvas::F_TILE;
@@ -428,8 +433,8 @@ impl Paint {
         };
         self.sym_draw(&painter, d, &tp);
         self.assist_draw(&painter, d, &tp);
-        if !self.outline.is_empty() {
-            let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
+        if !self.pick.outline.is_empty() {
+            let line: Vec<Pos2> = self.pick.outline.iter().map(|p| tp(p.0, p.1)).collect();
             if self.opts.lasso_fill {
                 self.lasso_fill_preview(&painter, &line);
             }
@@ -446,7 +451,7 @@ impl Paint {
             painter.add(egui::Shape::closed_line(frame, EStroke::new(1.0, crate::theme::ACCENT)));
         }
         self.xform_draw(&painter);
-        if let Some(s) = self.sel {
+        if let Some(s) = self.pick.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.
             let (c, e) = (tp((s.x + s.w) as f32, s.y as f32), tp(s.x as f32, (s.y + s.h) as f32));
@@ -495,8 +500,8 @@ impl Paint {
                     let vals = &self.tool_brush().vals;
                     // Only a pen that touches (or a stroke under way) sizes the outline by pressure; a hovering pen shows
                     // the brush at its full size, the one a hard press draws. The last reading is kept after a lift.
-                    let touching = self.pen_at.is_some() || self.drag.is_some();
-                    let held = self.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
+                    let touching = self.pen.pen_at.is_some() || self.drag.is_some();
+                    let held = self.pen.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
                             crate::gfx::brush::settings::paint_app(vals),
@@ -539,7 +544,7 @@ impl Paint {
                     &painter,
                     ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
                     rect,
-                    self.c1,
+                    self.col.c1,
                     d.seen(sx, sy),
                 );
             }

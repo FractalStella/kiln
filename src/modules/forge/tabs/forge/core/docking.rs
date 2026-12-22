@@ -260,13 +260,6 @@ impl Layout {
     }
 }
 
-pub const PRESETS: [(&str, &str); 4] = [
-    ("Build", "Everything docked, Library at the bottom"),
-    ("Animate", "The Animation timeline at the bottom"),
-    ("Review", "Nodes and the output, Properties hidden"),
-    ("Focus", "Only the view"),
-];
-
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
 pub const WORKSPACES: [(&str, &str); 8] = [
     ("Home", "Project overview: scenes, changes, builds"),
@@ -283,7 +276,9 @@ pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
 pub const WORKSPACE_ANIM: usize = 7;
 // No Home here: the Forge button at the left of the bar opens the game page (user, 2026-12-10).
-pub const BAR_ORDER: [usize; 3] = [1, WORKSPACE_STORY, 3];
+pub const WORKSPACE_GAME: usize = 4;
+// Scene | Game | Code like Unity's Scene/Game tabs: Play shows the running game on the Game tab (user, 2026-12-21).
+pub const BAR_ORDER: [usize; 4] = [1, WORKSPACE_STORY, WORKSPACE_GAME, 3];
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {
@@ -763,8 +758,8 @@ impl Engine {
                     }
                 }
             }
-            if key == "preset" {
-                self.apply_preset(mode);
+            if key == "panel" {
+                self.open_bottom_panel(mode);
             }
             if key == "load" {
                 if let Some(saved) = self.xf.x.layouts.get(mode).cloned() {
@@ -783,36 +778,12 @@ impl Engine {
             let next: u32 = self.xf.x.layout.salt + 1;
             self.xf.x.layout = Layout { salt: next, ..Layout::default() };
         }
-        if command == "settings" {
-            self.xf.x.settings_open = true;
+        if command == "panel-hide" {
+            self.show_bottom = false;
         }
         if command == "help" {
             self.xf.x.help_open = true;
         }
-    }
-
-    fn apply_preset(&mut self, name: &str) {
-        let salt: u32 = self.xf.x.layout.salt + 1;
-        let mut layout: Layout = Layout { salt, ..Layout::default() };
-        match name {
-            "Animate" => {
-                self.bottom = Bottom::Anim;
-            }
-            "Review" => {
-                layout.traits = Mode::Hidden;
-                self.bottom = Bottom::Output;
-            }
-            "Focus" => {
-                layout.parts = Mode::Hidden;
-                layout.traits = Mode::Hidden;
-                layout.shelf = Mode::Hidden;
-            }
-            _ => {
-                self.bottom = Bottom::Library;
-            }
-        }
-        self.xf.x.layout = layout;
-        self.show_bottom = true;
     }
 }
 
@@ -859,7 +830,7 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
     {
         cmd = Some(DockCmd::Window);
     }
-    if theme::menu_item(ui, "Hide (Layout menu brings it back)").clicked() {
+    if theme::menu_item(ui, "Hide (Editor › Windows brings it back)").clicked() {
         cmd = Some(DockCmd::Hide);
     }
     if cmd.is_some() {
@@ -868,76 +839,54 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
     cmd
 }
 
-pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::collections::BTreeMap<String, Layout>) -> Option<String> {
+/// Editor › Windows (user, 2026-12-21), Unity-like: every panel by name. A hidden one opens as a floating window you
+/// dock by dragging its tab; a shown one hides. Saved layouts and Reset to default stay here.
+pub(super) fn windows_menu(
+    ui: &mut egui::Ui,
+    layout: &Layout,
+    layouts: &std::collections::BTreeMap<String, Layout>,
+    bottom: Option<Bottom>,
+) -> Option<String> {
     let mut command: Option<String> = None;
-    crate::theme::kit::menu_button(ui, "Layout", |ui| {
-        ui.label(egui::RichText::new("Panels").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+    crate::theme::kit::menu_button(ui, "Windows", |ui| {
         for dock in Dock::ALL {
-            ui.horizontal(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new(dock.title()));
-                for mode in [Mode::Docked, Mode::Floating, Mode::Hidden] {
-                    if crate::theme::kit::selectable_label(ui, layout.mode(dock) == mode, mode.name()).clicked() {
-                        command = Some(format!("{}:{}", dock.key(), mode.name()));
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.add_sized(
-                    [110.0, 18.0],
-                    egui::Label::new(egui::RichText::new("   side").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
-                );
-                for side in [Side::Left, Side::Right, Side::Bottom] {
-                    if crate::theme::kit::selectable_label(ui, layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name())
-                        .clicked()
-                    {
-                        command = Some(format!("{}:side-{}", dock.key(), side.name()));
-                    }
-                }
-            });
-        }
-        ui.separator();
-        ui.label(egui::RichText::new("Workspaces").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-        for (name, tip) in PRESETS {
-            if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
-                command = Some(format!("preset:{name}"));
+            let shown: bool = layout.mode(dock) != Mode::Hidden;
+            if crate::theme::kit::selectable_label(ui, shown, dock.title()).clicked() {
+                command = Some(format!("{}:{}", dock.key(), if shown { Mode::Hidden.name() } else { Mode::Floating.name() }));
                 ui.close();
             }
         }
-        if !layouts.is_empty() {
-            ui.separator();
-            for name in layouts.keys() {
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, name).clicked() {
-                        command = Some(format!("load:{name}"));
-                        ui.close();
-                    }
-                    if crate::theme::small(ui, "x").on_hover_text("Forget this layout").clicked() {
-                        command = Some(format!("delete:{name}"));
-                    }
-                });
+        ui.separator();
+        for (key, title, panel) in super::stage_cmds::BOTTOM_PANELS {
+            let shown: bool = bottom == Some(panel);
+            if crate::theme::kit::selectable_label(ui, shown, title).clicked() {
+                command = Some(if shown { "panel-hide".into() } else { format!("panel:{key}") });
+                ui.close();
             }
         }
         ui.separator();
+        for name in layouts.keys() {
+            ui.horizontal(|ui| {
+                if crate::theme::btn_any(ui, name).on_hover_text("Use this saved layout").clicked() {
+                    command = Some(format!("load:{name}"));
+                    ui.close();
+                }
+                if crate::theme::small(ui, "x").on_hover_text("Forget this layout").clicked() {
+                    command = Some(format!("delete:{name}"));
+                }
+            });
+        }
         let name_id: egui::Id = egui::Id::unique("layout_name");
         let mut name: String = ui.data(|data| data.get_temp::<String>(name_id)).unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("name this layout").desired_width(130.0));
-            if theme::menu_item(ui, "Save").clicked() && !name.trim().is_empty() {
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Name this layout").desired_width(130.0));
+            if theme::menu_item(ui, "Save this layout").clicked() && !name.trim().is_empty() {
                 command = Some(format!("save:{}", name.trim()));
             }
         });
         ui.data_mut(|data| data.insert_temp(name_id, name));
-        if theme::menu_item(ui, "Reset the layout").clicked() {
+        if theme::menu_item(ui, "Reset to default").clicked() {
             command = Some("reset".into());
-            ui.close();
-        }
-        ui.separator();
-        if theme::menu_item(ui, "Stage settings...").clicked() {
-            command = Some("settings".into());
-            ui.close();
-        }
-        if theme::menu_item(ui, "Help and shortcuts...").clicked() {
-            command = Some("help".into());
             ui.close();
         }
     });

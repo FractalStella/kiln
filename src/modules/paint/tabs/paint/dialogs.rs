@@ -99,7 +99,7 @@ impl Paint {
             });
         };
         match dlg {
-            Dialog::New(mut form) => match form.window(ctx, self.c1, self.c2, cx.rs.device.limits().max_texture_dimension_2d) {
+            Dialog::New(mut form) => match form.window(ctx, self.col.c1, self.col.c2, cx.rs.device.limits().max_texture_dimension_2d) {
                 new_texture::Outcome::Open => next = Some(Dialog::New(form)),
                 // Cancel and Create close the window: `next` stays empty.
                 new_texture::Outcome::Cancel => {}

@@ -257,9 +257,6 @@ pub struct Ep {
     pub doc_front: bool,
     pub doc_query: String,
     pub doc_for_query: String,
-    pub report_open: bool,
-    pub about_open: bool,
-    pub saved_view: Option<(bool, bool)>,
     pub loaded: bool,
     pub zoom_set: f32,
     pub accent_set: u8,
@@ -279,9 +276,6 @@ impl Default for Ep {
             doc_front: false,
             doc_query: String::new(),
             doc_for_query: String::new(),
-            report_open: false,
-            about_open: false,
-            saved_view: None,
             loaded: false,
             zoom_set: 1.0,
             accent_set: 0,
@@ -291,44 +285,23 @@ impl Default for Ep {
     }
 }
 
-pub fn open_path(target: &str) {
-    let _ = crate::open_target::open_target(target);
-}
-
-pub fn report_text(version: &str, project: &str, status: &str, engine_ready: bool) -> String {
-    format!(
-        "Kiln {version}\nPlatform: {} {}\nProject: {project}\nEngine: {status} (ready: {engine_ready})\n\nWhat I did:\n\nWhat I expected:\n\nWhat happened instead:\n",
-        std::env::consts::OS,
-        std::env::consts::ARCH
-    )
-}
-
 impl Engine {
     pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         ui.separator();
-        let distraction: bool = self.xf.x.ep.saved_view.is_some();
-        if crate::theme::kit::selectable_label(ui, distraction, "Distraction-free mode")
-            .on_hover_text("Hides the bottom panels and fills the window with the view")
+        // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
+        let keys: String = keymap::binding(&self.xf.x.settings, "focus_mode");
+        if ui
+            .add(crate::theme::kit::Button::selectable(self.xf.x.zen, "Focus mode").shortcut_text(keys))
+            .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {
-            self.toggle_distraction();
+            self.xf.x.zen = !self.xf.x.zen;
             ui.close();
         }
+        // Stays until Kiln has a window-wide key for it: F11 is the debugger's Step into (questions.md).
         if crate::theme::btn(ui, "Toggle fullscreen").clicked() {
             let now: bool = ui.ctx().input(|input| input.viewport().fullscreen.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
-            ui.close();
-        }
-        if crate::theme::btn(ui, "Open editor data folder").on_hover_text("Where Kiln keeps its settings and layouts").clicked() {
-            if let Some(dir) = crate::shell::data_dir(false) {
-                let _ = std::fs::create_dir_all(&dir);
-                open_path(&dir.to_string_lossy());
-            }
-            ui.close();
-        }
-        if crate::theme::btn(ui, "Reset editor settings").clicked() {
-            self.xf.x.ep.prefs = EditorPrefs::default();
-            self.save_prefs();
             ui.close();
         }
     }
@@ -341,30 +314,6 @@ impl Engine {
         if crate::theme::btn(ui, "Search help for the word under the cursor").clicked() {
             self.search_help_at_cursor();
             ui.close();
-        }
-        ui.separator();
-        if crate::theme::btn(ui, "Online docs").on_hover_text("Opens the Godot manual in your browser").clicked() {
-            open_path("https://docs.godotengine.org/en/stable/");
-            ui.close();
-        }
-        if crate::theme::btn(ui, "Report a problem...").clicked() {
-            self.xf.x.ep.report_open = true;
-            ui.close();
-        }
-        if crate::theme::btn(ui, "About Kiln").clicked() {
-            self.xf.x.ep.about_open = true;
-            ui.close();
-        }
-    }
-
-    fn toggle_distraction(&mut self) {
-        if let Some((bottom, maximized)) = self.xf.x.ep.saved_view.take() {
-            self.show_bottom = bottom;
-            self.xf.maximized = maximized;
-        } else {
-            self.xf.x.ep.saved_view = Some((self.show_bottom, self.xf.maximized));
-            self.show_bottom = false;
-            self.xf.maximized = true;
         }
     }
 
@@ -418,7 +367,6 @@ impl Engine {
         self.autosave_tick();
         self.prefs_window(ctx);
         self.docs_window(ctx);
-        self.report_windows(ctx);
     }
 
     fn apply_editor_prefs(&mut self, ctx: &egui::Context) {
@@ -469,6 +417,10 @@ impl Engine {
             ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY),
             );
+            // Moved here from the Editor menu (user, 2026-12-21).
+            if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
+                self.xf.x.ep.prefs = EditorPrefs::default();
+            }
             ui.separator();
             let query: String = self.xf.x.ep.query.trim().to_lowercase();
             ui.horizontal_top(|ui| {
@@ -549,48 +501,6 @@ impl Engine {
         }
         if !open {
             self.xf.x.ep.open = false;
-        }
-    }
-
-    fn report_windows(&mut self, ctx: &egui::Context) {
-        if self.xf.x.ep.report_open {
-            let project: String = self.project().map(|path| path.display().to_string()).unwrap_or_default();
-            let mut text: String =
-                report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
-            let mut open: bool = !theme::pressed_outside_windows(ctx);
-            egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
-                theme::dialog_look(ui);
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");
-                ui.add(
-                    crate::theme::kit::TextEdit::multiline(&mut text)
-                        .desired_rows(12)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace),
-                );
-                if crate::theme::btn(ui, "Copy to clipboard").clicked() {
-                    ctx.copy_text(text.clone());
-                }
-            });
-            if !open {
-                self.xf.x.ep.report_open = false;
-            }
-        }
-        if self.xf.x.ep.about_open {
-            let mut open: bool = true;
-            egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| {
-                theme::dialog_look(ui);
-                ui.label(
-                    RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION")))
-                        .strong()
-                        .size(crate::theme::text::HEADING)
-                        .color(theme::ACCENT),
-                );
-                ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-                ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::TEXT_MUTED));
-            });
-            if !open {
-                self.xf.x.ep.about_open = false;
-            }
         }
     }
 }

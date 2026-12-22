@@ -73,7 +73,7 @@ pub fn pixel_of(line: f32, from: Option<i32>) -> i32 {
 
 impl Paint {
     fn guides_of(&self, doc: u32) -> Guides {
-        self.guides.get(&doc).cloned().unwrap_or_default()
+        self.rules.guides.get(&doc).cloned().unwrap_or_default()
     }
     /// The rulers this frame, when they are on and the view is upright: (top strip, left strip).
     pub(super) fn ruler_strips(&self) -> Option<(ERect, ERect)> {
@@ -119,37 +119,37 @@ impl Paint {
                     Some((Axis::V, None, x))
                 } else if self.tool == Tool::Move && self.opts.show_guides && self.drag.is_none() {
                     let reach = crate::theme::size::SNAP_REACH / self.zoom.max(0.01);
-                    self.guides.get(&doc.id).and_then(|g| g.hit((x, y), reach)).map(|(a, i)| (a, Some(i), 0.0))
+                    self.rules.guides.get(&doc.id).and_then(|g| g.hit((x, y), reach)).map(|(a, i)| (a, Some(i), 0.0))
                 } else {
                     None
                 };
                 let Some((axis, at, v)) = grab else { return false };
                 self.edit_aid(doc.id, self.guides_aid(doc.id));
-                let g = self.guides.entry(doc.id).or_default();
+                let g = self.rules.guides.entry(doc.id).or_default();
                 let i = at.unwrap_or_else(|| {
                     g.list_mut(axis).push(v.round());
                     g.list(axis).len() - 1
                 });
                 self.opts.show_guides = true;
-                self.guide_drag = Some((axis, i));
+                self.rules.guide_drag = Some((axis, i));
                 true
             }
-            egui::Event::PointerMoved(pos) if self.guide_drag.is_some() => {
-                let Some((axis, i)) = self.guide_drag else { return false };
+            egui::Event::PointerMoved(pos) if self.rules.guide_drag.is_some() => {
+                let Some((axis, i)) = self.rules.guide_drag else { return false };
                 let (x, y) = self.to_texel_f(*pos);
                 let v = match axis {
                     Axis::V => x,
                     Axis::H => y,
                 };
-                if let Some(g) = self.guides.get_mut(&doc.id).and_then(|g| g.list_mut(axis).get_mut(i)) {
+                if let Some(g) = self.rules.guides.get_mut(&doc.id).and_then(|g| g.list_mut(axis).get_mut(i)) {
                     *g = v.round();
                 }
                 true
             }
-            egui::Event::PointerButton { pos, pressed: false, .. } if self.guide_drag.is_some() => {
-                let Some((axis, i)) = self.guide_drag.take() else { return false };
+            egui::Event::PointerButton { pos, pressed: false, .. } if self.rules.guide_drag.is_some() => {
+                let Some((axis, i)) = self.rules.guide_drag.take() else { return false };
                 if (!rect.contains(*pos) || self.over_ruler(*pos))
-                    && let Some(list) = self.guides.get_mut(&doc.id).map(|g| g.list_mut(axis))
+                    && let Some(list) = self.rules.guides.get_mut(&doc.id).map(|g| g.list_mut(axis))
                     && i < list.len()
                 {
                     list.remove(i);
@@ -267,7 +267,7 @@ impl Paint {
                 }
             });
             ui.separator();
-            let has = self.guides.get(&d.id).is_some_and(|g| !g.is_empty());
+            let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
                 crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, "Clear guides")
                     .on_hover_text("Take every guide off this canvas")
@@ -276,7 +276,7 @@ impl Paint {
             .clicked()
             {
                 self.edit_aid(d.id, self.guides_aid(d.id));
-                self.guides.remove(&d.id);
+                self.rules.guides.remove(&d.id);
                 ui.close();
             }
             self.view_more(ui);

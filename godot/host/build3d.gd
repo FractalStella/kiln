@@ -125,12 +125,15 @@ func _api_mesh_outline(a):
 	var parent: Node = n.get_parent()
 	return _adopt(parent, made)
 
+# a[0] = the .meshlib to write, a[1] = the scene file to read (from the file panel's right-click menu).
 func _api_export_meshlib(a):
-	if scene == null:
-		return _err("Open a scene first")
+	var packed = load(str(a[1]))
+	if not (packed is PackedScene):
+		return _err("That file is not a scene")
+	var root: Node = packed.instantiate()
 	var lib := MeshLibrary.new()
 	var id: int = 0
-	for c in scene.get_children():
+	for c in root.get_children():
 		if c is MeshInstance3D and c.mesh != null:
 			lib.create_item(id)
 			lib.set_item_name(id, str(c.name))
@@ -146,6 +149,7 @@ func _api_export_meshlib(a):
 			if shapes.size() > 0:
 				lib.set_item_shapes(id, shapes)
 			id += 1
+	root.free()
 	if id == 0:
 		return _err("This scene has no MeshInstance3D children to turn into tiles")
 	var err: int = ResourceSaver.save(lib, str(a[0]))

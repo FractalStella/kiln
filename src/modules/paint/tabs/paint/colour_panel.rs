@@ -102,27 +102,28 @@ impl Paint {
     /// transparent.
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
         let n = 1;
-        let cur = self.c1;
+        let cur = self.col.c1;
         // The colour changed elsewhere (picker, palette, popover): follow it, keeping the hue when it is a grey.
-        if colour_wheel::rgb_from_hsv(self.wheel_hsv) != cur {
+        if colour_wheel::rgb_from_hsv(self.col.wheel_hsv) != cur {
             let hsv = colour_wheel::hsv_from_rgb(cur);
-            self.wheel_hsv = if hsv[1] == 0.0 || hsv[2] == 0.0 { [self.wheel_hsv[0], hsv[1], hsv[2]] } else { hsv };
+            self.col.wheel_hsv = if hsv[1] == 0.0 || hsv[2] == 0.0 { [self.col.wheel_hsv[0], hsv[1], hsv[2]] } else { hsv };
         }
         let side = wheel_size(ui.available_width());
         ui.vertical_centered(|ui| {
-            if colour_wheel::wheel(ui, &mut self.wheel_hsv, self.wheel, side) {
-                self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));
+            if colour_wheel::wheel(ui, &mut self.col.wheel_hsv, self.col.wheel, side) {
+                self.set_color(n, colour_wheel::rgb_from_hsv(self.col.wheel_hsv));
             }
         });
         ui.add_space(size::GAP_M);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
+            for (second, c, name) in
+                [(false, self.col.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.col.c2, SECOND_COLOUR_TIP)]
             {
                 let (rect, r) = crate::theme::kit::hand_drawn(ui, egui::vec2(SWATCH, SWATCH), egui::Sense::click(), name);
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
-                swatch(ui.painter(), rect.shrink(RING_INSET), c, self.clear[usize::from(second)]);
+                swatch(ui.painter(), rect.shrink(RING_INSET), c, self.col.clear[usize::from(second)]);
                 let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
                 ui.painter().rect_stroke(
                     rect.shrink(BORDER_WIDTH),
@@ -136,7 +137,7 @@ impl Paint {
             }
             // The hex takes what the two buttons at the right leave.
             let hex_w = (ui.available_width() - (SWATCH + size::GAP_S) * 2.0).max(SWATCH);
-            let hex = &mut self.hex1;
+            let hex = &mut self.col.hex1;
             let r = ui
                 .add_sized(
                     egui::vec2(hex_w, SWATCH),
@@ -150,7 +151,7 @@ impl Paint {
                 let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
                 match hex_commit(hex, cur, enter, escape) {
                     Some(c) => self.set_color(n, c),
-                    None => self.hex1 = ops::rgb2hex(cur),
+                    None => self.col.hex1 = ops::rgb2hex(cur),
                 }
             }
             self.wheel_shape(ui);
@@ -161,18 +162,18 @@ impl Paint {
     /// Typed sliders for the brush colour in HSV and RGB (double-click a bar to type a value), the colours that go with
     /// its hue, and the recent colours (QA-0171, QA-0200).
     pub(super) fn colour_details(&mut self, ui: &mut egui::Ui) {
-        let (h0, s0, v0) = (self.wheel_hsv[0] * 360.0, self.wheel_hsv[1] * 100.0, self.wheel_hsv[2] * 100.0);
+        let (h0, s0, v0) = (self.col.wheel_hsv[0] * 360.0, self.col.wheel_hsv[1] * 100.0, self.col.wheel_hsv[2] * 100.0);
         let (mut h, mut s, mut v) = (h0, s0, v0);
         ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).thin().suffix("°"));
         ui.add(crate::theme::BarSlider::new(&mut s, 0.0..=100.0, "Saturation").icon("fog", GROUP_2).thin().suffix(" %"));
         ui.add(crate::theme::BarSlider::new(&mut v, 0.0..=100.0, "Value").icon("light", GROUP_2).thin().suffix(" %"));
         if (h, s, v) != (h0, s0, v0) {
-            self.wheel_hsv = [h / 360.0, s / 100.0, v / 100.0];
-            let c = colour_wheel::rgb_from_hsv(self.wheel_hsv);
+            self.col.wheel_hsv = [h / 360.0, s / 100.0, v / 100.0];
+            let c = colour_wheel::rgb_from_hsv(self.col.wheel_hsv);
             self.set_color(1, c);
         }
         crate::theme::hairline(ui);
-        let cur = self.c1.map(f32::from);
+        let cur = self.col.c1.map(f32::from);
         let [mut r, mut g, mut b] = cur;
         ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", GROUP_4).thin());
         ui.add(crate::theme::BarSlider::new(&mut g, 0.0..=255.0, "Green").icon("paint", GROUP_4).thin());
@@ -183,7 +184,7 @@ impl Paint {
         }
         crate::theme::hairline(ui);
         ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
-        let mut scheme = self.harmony;
+        let mut scheme = self.col.harmony;
         crate::theme::segmented_icons(
             ui,
             &mut scheme,
@@ -194,22 +195,22 @@ impl Paint {
                 (3, "kaleido", "Split", "Split complement: the two hues beside the opposite"),
             ],
         );
-        self.harmony = scheme;
-        let offsets: &[f32] = match self.harmony {
+        self.col.harmony = scheme;
+        let offsets: &[f32] = match self.col.harmony {
             0 => &[0.5],
             1 => &[-1.0 / 12.0, 1.0 / 12.0],
             2 => &[1.0 / 3.0, 2.0 / 3.0],
             _ => &[5.0 / 12.0, 7.0 / 12.0],
         };
-        let [hue, sat, val] = self.wheel_hsv;
+        let [hue, sat, val] = self.col.wheel_hsv;
         let harmony: Vec<[u8; 3]> = offsets.iter().map(|o| colour_wheel::rgb_from_hsv([(hue + o).rem_euclid(1.0), sat, val])).collect();
         let (pick, _) = Self::swatches(ui, &harmony, false, true, size::CONTROL);
         if let Some((n, c)) = pick {
             self.set_color(n, c);
         }
-        if !self.recent.is_empty() {
+        if !self.col.recent.is_empty() {
             ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
-            let (pick, _) = Self::swatches(ui, &self.recent.clone(), false, true, size::ICON);
+            let (pick, _) = Self::swatches(ui, &self.col.recent.clone(), false, true, size::ICON);
             if let Some((n, c)) = pick {
                 self.set_color(n, c);
             }
@@ -224,7 +225,7 @@ impl Paint {
         let mark = egui::Stroke::new(SHAPE_MARK, crate::theme::TEXT_SECONDARY);
         let c = rect.center();
         let half = size::ICON / 2.0 - SPACE_XS;
-        match self.wheel {
+        match self.col.wheel {
             Shape::Square => {
                 p.rect_stroke(egui::Rect::from_center_size(c, egui::Vec2::splat(half * 2.0)), 0.0, mark, egui::StrokeKind::Inside);
             }
@@ -234,19 +235,19 @@ impl Paint {
                 p.add(egui::Shape::closed_line(pts, mark));
             }
         }
-        let tip = match self.wheel {
+        let tip = match self.col.wheel {
             Shape::Square => "Wheel shape: square inside the hue ring. Click for a triangle",
             Shape::Triangle => "Wheel shape: triangle inside the hue ring. Click for a square",
         };
         if r.on_hover_text(tip).clicked() {
-            self.wheel = if self.wheel == Shape::Square { Shape::Triangle } else { Shape::Square };
+            self.col.wheel = if self.col.wheel == Shape::Square { Shape::Triangle } else { Shape::Square };
         }
     }
 
     /// A checkerboard swatch beside the two colours: it sets the brush colour to transparent, so every brush
     /// and tool erases with it (QA-0045).
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
-        let (n, on) = (1, self.clear[0]);
+        let (n, on) = (1, self.col.clear[0]);
         let (rect, r) = crate::theme::kit::hand_drawn(ui, egui::vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
         swatch(ui.painter(), rect.shrink(RING_INSET), [0; 3], true);
         let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
@@ -258,7 +259,7 @@ impl Paint {
         };
         if r.on_hover_text(tip).clicked() {
             if on {
-                self.clear[0] = false;
+                self.col.clear[0] = false;
             } else {
                 self.set_clear(n);
             }

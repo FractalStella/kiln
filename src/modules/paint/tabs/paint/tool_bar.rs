@@ -88,14 +88,14 @@ impl Paint {
     // Steady are in the bar and again in the brush drop-down's sections, like Procreate.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let (pic, shown) = self.shown_tool();
-        let boxed = self.xform.is_some();
+        let boxed = self.pick.xform.is_some();
         let pending = boxed && self.dialog.is_none();
         let (name, colour, icon) = if boxed {
             ("Free transform", GROUP_5, super::tool_icons::Icon::Tool(Tool::Select))
         } else {
             (shown.as_str(), super::chrome::tool_colour(self.tool), pic)
         };
-        self.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
+        self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
             ui,
@@ -121,7 +121,7 @@ impl Paint {
         drop(me);
         let ctx = ui.ctx().clone();
         self.drops_ui(&ctx);
-        if std::mem::take(&mut self.bar_add_ruler)
+        if std::mem::take(&mut self.rules.bar_add_ruler)
             && let Some(d) = doc.as_mut()
         {
             self.assist_add(d, crate::ui::canvas2d::assist::Kind::Line, 1);
@@ -299,7 +299,7 @@ impl Paint {
             }
             Tool::Select | Tool::Lasso => {
                 self.mode_icons(ui);
-                number(ui, &mut self.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
+                number(ui, &mut self.pick.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
                 if tool == Tool::Select {
                     switch(
                         ui,
@@ -350,8 +350,8 @@ impl Paint {
             (SelMode::Subtract, "minus", "Take away: a new selection is cut out of the old one (hold Alt)"),
             (SelMode::Intersect, "mask", "Intersect: keep only where both meet (hold Shift and Alt)"),
         ] {
-            if crate::theme::icon_text_button(ui, icon, "", self.sel_mode == mode, tip).clicked() {
-                self.sel_mode = mode;
+            if crate::theme::icon_text_button(ui, icon, "", self.pick.sel_mode == mode, tip).clicked() {
+                self.pick.sel_mode = mode;
             }
         }
     }
@@ -399,8 +399,8 @@ impl Paint {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
         if t.freehand() {
-            let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
-            let tip = if !self.bar_rulers {
+            let lit = self.opts.assist && self.rules.bar_rulers && self.pick.xform.is_none();
+            let tip = if !self.rules.bar_rulers {
                 "Drawing rulers: none on this canvas yet. Click to put a line ruler on it (more in View > Drawing rulers)"
             } else if lit {
                 "Drawing rulers are on: strokes started near one run along it. Click to switch them off"
@@ -408,8 +408,8 @@ impl Paint {
                 "Drawing rulers are off. Click to switch them on"
             };
             if crate::theme::icon_text_button(ui, "measure", "", lit, tip).clicked() {
-                if !self.bar_rulers {
-                    self.bar_add_ruler = true;
+                if !self.rules.bar_rulers {
+                    self.rules.bar_add_ruler = true;
                 } else {
                     self.opts.assist = !self.opts.assist;
                 }

@@ -267,7 +267,8 @@ pub(super) enum Act {
     ShowWiring,
     FindReplace,
     ImportOpen(String),
-    MeshLibrary,
+    /// Turn a scene file (res:// path) into a GridMap tile library next to it.
+    MeshLibrary(String),
     ThemeOpen(String),
     ShowProblems,
     IgnoreWarning(PathBuf, u32, String),
@@ -279,6 +280,8 @@ pub(super) enum Act {
     Part(parts_ui::PartCmd),
     Restart,
     ProjectPage(projset::Sub),
+    /// The game's package list (was the Settings page's Packages tab).
+    Packages,
     CloseFile(PathBuf),
     MoveFile(String, String),
     EditAsset(PathBuf),
@@ -311,7 +314,11 @@ pub(super) enum Act {
     FindUses(String),
     NewVariant(PathBuf),
     Ops(scene_ops::Cmd),
-    ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String },
+    ReplaceInFiles {
+        picks: Vec<(PathBuf, u32)>,
+        q: String,
+        repl: String,
+    },
 }
 
 pub(crate) struct Xf {

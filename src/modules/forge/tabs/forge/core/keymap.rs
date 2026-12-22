@@ -1,7 +1,7 @@
 use super::*;
 use eframe::egui::{Key, Modifiers};
 
-pub const COMMANDS: [(&str, &str, &str); 38] = [
+pub const COMMANDS: [(&str, &str, &str); 37] = [
     ("save", "Save", "Ctrl+S"),
     ("save_as", "Save the scene as", "Ctrl+Shift+S"),
     ("save_all", "Save everything", "Ctrl+Alt+S"),
@@ -21,9 +21,7 @@ pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("play", "Play the project", "F5"),
     ("play_scene", "Play this scene", "F6"),
     ("stop", "Stop the game", "F8"),
-    ("quick_open", "Quick open a scene", "Ctrl+Shift+O"),
-    ("quick_script", "Quick open a script", "Ctrl+Alt+O"),
-    ("quick_resource", "Quick open any file", "Shift+Alt+O"),
+    ("quick_open", "Quick open a file", "Ctrl+Shift+O"),
     ("library", "Show the Library", "Ctrl+O"),
     ("drawer", "Library drawer", "Ctrl+Space"),
     ("maximize", "Maximise the view", "Shift+Space"),
@@ -40,6 +38,7 @@ pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("ruler", "Ruler", "M"),
     ("two_views", "Two views", "Ctrl+Alt+2"),
     ("four_views", "Four views", "Ctrl+Alt+4"),
+    ("zoom_100", "Zoom the 2D view to 100%", "Ctrl+1"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -111,8 +110,6 @@ pub fn pressed(settings: &settings::Settings, ctx: &egui::Context) -> Vec<&'stat
             None => {
                 if matches(Combo { ctrl: true, shift: false, alt: false, key: Key::Y }, modifiers, key) {
                     out.push("redo");
-                } else if matches(Combo { ctrl: false, shift: false, alt: true, key: Key::O }, modifiers, key) {
-                    out.push("quick_script");
                 }
             }
         }
@@ -172,19 +169,10 @@ impl Engine {
                 let next: usize = if id == "prev_tab" { (at + count - 1) % count } else { (at + 1) % count };
                 acts.push(Act::OpenScene(self.xf.tabs[next].clone()));
             }
-            "duplicate" if in_scene => {
-                for target in &targets {
-                    acts.push(Act::Call("dup", json!([target]), Rk::Mut));
-                }
-            }
+            "duplicate" if in_scene => self.node_edit(scene_ops::NodeEdit::Duplicate, acts),
             "group" if in_scene && !targets.is_empty() => acts.push(Act::Call("group", json!([targets]), Rk::Mut)),
             "delete" if std::mem::take(&mut self.xf.x.dope.owns_delete) => {}
-            "delete" if in_scene && !targets.is_empty() => {
-                for target in &targets {
-                    acts.push(Act::Call("delete", json!([target]), Rk::Mut));
-                }
-                acts.push(Act::Select(".".into()));
-            }
+            "delete" if in_scene => self.node_edit(scene_ops::NodeEdit::Delete, acts),
             "rename" if in_scene && !self.sel.is_empty() && self.sel != "." => acts.push(Act::StartRename(self.sel.clone())),
             "add_node" if in_scene => acts.push(Act::Dlg(Dlg::AddNode { parent, q: String::new(), name: String::new() })),
             "instance_scene" if in_scene => {
@@ -202,9 +190,8 @@ impl Engine {
                     self.remote = Value::Null;
                 }
             }
-            "quick_open" => self.ops_cmd(scene_ops::Cmd::Quick(0)),
-            "quick_script" => self.ops_cmd(scene_ops::Cmd::Quick(1)),
-            "quick_resource" => self.ops_cmd(scene_ops::Cmd::Quick(2)),
+            "quick_open" => self.ops_cmd(scene_ops::Cmd::Quick),
+            "zoom_100" if in_scene => self.zoom_full_size(),
             "library" => {
                 self.xf.lib_tab = 1;
                 self.bottom = Bottom::Library;
@@ -246,14 +233,9 @@ impl Engine {
                 self.xf.x.arrange.ruler = None;
             }
             "two_views" | "four_views" => {
-                let wanted_four: bool = id == "four_views";
-                let on: bool = if wanted_four { self.xf.nav.quad } else { self.xf.nav.two };
-                self.xf.nav.quad = wanted_four && !on;
-                self.xf.nav.two = !wanted_four && !on;
-                if on {
-                    self.xf.nav.quad_view = 0;
-                }
-                self.sent_size = (0, 0);
+                let wanted: u8 = if id == "four_views" { 4 } else { 2 };
+                let on: bool = if wanted == 4 { self.xf.nav.quad } else { self.xf.nav.two };
+                self.set_split(if on { 1 } else { wanted });
             }
             _ => {}
         }

@@ -59,6 +59,7 @@ mod loads;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
+mod parts;
 mod pen_curve;
 mod pinned;
 mod pressure_panel;
@@ -141,22 +142,22 @@ impl Paint {
     fn saved(&self) -> Saved {
         Saved {
             opts: self.opts.clone(),
-            c1: self.c1,
-            c2: self.c2,
-            clear: self.clear,
-            recent: self.recent.clone(),
-            palette: self.palette.clone(),
+            c1: self.col.c1,
+            c2: self.col.c2,
+            clear: self.col.clear,
+            recent: self.col.recent.clone(),
+            palette: self.col.palette.clone(),
             cur: self.cur,
             tool: self.tool,
-            wheel: self.wheel,
+            wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
             open: self.open.clone(),
-            board_on: self.board_on,
-            board_pos: self.board_pos.clone(),
+            board_on: self.board.board_on,
+            board_pos: self.board.board_pos.clone(),
             refs: self.reference_metas(),
             refs_shown: self.refs_shown,
-            guides: self.guides.clone(),
-            assist: self.old_rulers.clone(),
+            guides: self.rules.guides.clone(),
+            assist: self.rules.old_rulers.clone(),
         }
     }
 }
@@ -362,46 +363,26 @@ pub struct Paint {
     cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     open: Vec<u32>,
-    board_on: bool,
-    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
-    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
-    board_rects: Vec<(u32, ERect)>,
-    board_acc: egui::Vec2,
-    /// The view has been set once on the board, so opening another canvas does not move it.
-    view_set: bool,
+    /// Artboards: every open canvas side by side on one surface (board.rs).
+    board: parts::Board,
     refs: HashMap<u32, Vec<references::Reference>>,
     refs_shown: bool,
     tool: Tool,
     opts: Opts,
-    c1: [u8; 3],
-    c2: [u8; 3],
-    /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
-    /// so picking the colour again in the wheel brings it back.
-    clear: [bool; 2],
+    /// The brush colours, recent colours, the palette and the wheel (colours, palette).
+    col: parts::Colours,
     /// Where the copy of the picture a selection drag began in lies, so it counts as the middle copy (3x3 preview).
     tile_off: (i32, i32),
-    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
-    pen_seen: bool,
-    pen_at: Option<(Pos2, std::time::Instant)>,
+    /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
+    pen: parts::Pen,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
     nav_tex: Option<(u32, u32, usize, egui::TextureHandle)>,
-    /// Timelapse recordings by canvas (QA-0205).
-    timelapse: HashMap<u32, timelapse::Rec>,
-    /// The timelapse Replay window, when open.
-    replay: Option<timelapse::Replay>,
-    /// Timelapse export length: Short (spread frames) or Full.
-    timelapse_short: bool,
-    /// Clear recording was pressed once; the second press clears.
-    timelapse_clear_armed: bool,
-    /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
-    harmony: usize,
-    recent: Vec<[u8; 3]>,
-    palette: Vec<[u8; 3]>,
-    hex1: String,
+    /// Timelapse recordings (QA-0205).
+    lapse: parts::Lapse,
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
@@ -410,79 +391,18 @@ pub struct Paint {
     fit_state: Option<(egui::Vec2, f32)>,
     canvas_rect: ERect,
     drag: Option<Drag>,
-    sel: Option<Rect>,
-    shape: Option<lasso::Shape>,
-    /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
-    sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
-    /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
-    /// end of `ui`): a switch while its owner is out waits for `leave_doc` to finish the stroke first (C12).
-    sel_of: Option<u32>,
-    doc_open: Option<u32>,
-    /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
-    sel_mode: lasso::SelMode,
-    /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
-    cur_mode: lasso::SelMode,
-    sel_base: Option<(Rect, Option<lasso::Shape>)>,
-    /// Pixels for Feather, and for Grow and Shrink, in the selection bar.
-    feather: i32,
-    resize_by: i32,
-    /// The lifted selection that stays floating between drags (see float.rs).
-    float: Option<Float>,
-    /// The free transform box that is up, if any (transform.rs).
-    xform: Option<transform::Xform>,
-    outline: Vec<(f32, f32)>,
-    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
-    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
-    word_size: f32,
-    word_auto: bool,
-    word_font: u8,
-    word_align: layers::Align,
-    word_gap: u32,
-    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
-    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
-    text_edit: Option<u32>,
-    text_synced: Option<u32>,
-    text_dirty: bool,
-    text_fresh: bool,
-    text_focus: bool,
-    text_c1: [u8; 4],
-    clip: Option<Img>,
-    /// What the system clipboard held just after Paint's last copy (its fingerprint; None when it held no picture):
-    /// while it still holds that, Paint's own copy is the newest and is pasted as it is.
-    clip_mark: Option<u64>,
+    /// The selection, its outline, the floating piece and the clipboard (selection.rs, float.rs, lasso.rs).
+    pick: parts::Pick,
+    /// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
+    text: parts::TextTool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-    extract_n: i32,
-    /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
-    palette_before: Option<Vec<[u8; 3]>>,
     /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
     adjust: adjust::Params,
     live: Option<adjust_ui::Live>,
-    /// Guides by canvas (QA-0186), and the one being dragged.
-    guides: std::collections::BTreeMap<u32, guides::Guides>,
-    guide_drag: Option<(guides::Axis, usize)>,
-    /// Aid edits made this frame, each with its canvas and the state before it (`aids.rs`).
-    aid_edits: Vec<(u32, aids::Aid)>,
-    aid_check: aids::AidCheck,
-    /// Drawing rulers saved by canvas before ruler layers (card 229); each canvas's become a ruler layer when it
-    /// loads (`load_doc`).
-    old_rulers: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
-    /// The ruler handle being dragged (ruler layer uid, ruler, point) and what the stroke follows.
-    assist_drag: Option<(u32, usize, usize)>,
-    /// The drawing ruler last pressed on (its canvas, ruler layer uid and place in that layer), which Delete takes away.
-    assist_picked: Option<(u32, u32, usize)>,
-    assist_track: Option<crate::ui::canvas2d::assist::Track>,
-    /// The symmetry handle being dragged (QA-0187).
-    sym_drag: Option<symmetry_ui::Grab>,
-    sym_arm: bool,
-    /// The symmetry being edited this frame: the target ruler layer's, read when the frame starts and written back
-    /// when it ends (`sym_load`, `sym_store`), so the tool bar and its drop-down edit it without the canvas in hand.
-    sym: symmetry::Symmetry,
-    /// What `sym` was when read, and on which canvas.
-    sym_was: Option<(u32, symmetry::Symmetry)>,
-    bar_rulers: bool,
-    bar_add_ruler: bool,
+    /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
+    rules: parts::Rules,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -542,20 +462,12 @@ pub struct Paint {
     status_note: String,
     start: Instant,
     ev_cursor: u64,
-    pressure: Option<f32>,
-    pen_pressure: bool,
-    pen_curve: pen_curve::PenCurve,
-    pen_curve_loaded: bool,
-    pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: String,
     tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
-    /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    wheel: crate::theme::colour_wheel::Shape,
-    wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     /// How fast the hand moves (`ui::pointer::Pointer::speed`), read once per frame for brushes that follow speed.
@@ -717,7 +629,7 @@ impl Tab for Paint {
         self.board_pick(ui);
         let mut doc = self.sync(cx);
         self.sym_load(doc.as_ref());
-        self.doc_open = doc.as_ref().map(|d| d.id);
+        self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
@@ -811,7 +723,7 @@ impl Tab for Paint {
             }
             self.docs.insert(d.id, d);
         }
-        self.doc_open = None;
+        self.pick.doc_open = None;
     }
     fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.
@@ -955,21 +867,21 @@ impl Tab for Paint {
             self.opts = s.opts;
             self.set_color(1, s.c1);
             self.set_color(2, s.c2);
-            self.clear = s.clear;
-            self.recent = s.recent;
-            self.palette = s.palette;
-            self.palette_before = None;
+            self.col.clear = s.clear;
+            self.col.recent = s.recent;
+            self.col.palette = s.palette;
+            self.col.palette_before = None;
             self.cur = s.cur;
             self.tool = s.tool;
-            self.wheel = s.wheel;
+            self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.open = s.open;
-            self.board_on = s.board_on;
-            self.board_pos = s.board_pos;
+            self.board.board_on = s.board_on;
+            self.board.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
-            self.guides = s.guides;
-            self.aid_check.forget();
-            self.old_rulers = s.assist;
+            self.rules.guides = s.guides;
+            self.rules.aid_check.forget();
+            self.rules.old_rulers = s.assist;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {

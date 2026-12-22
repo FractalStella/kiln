@@ -5,15 +5,24 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub(crate) const PROBE: &str = r#"extends RefCounted
+// What the heat follows: the node dropped on the Stage's Heat button for the scene being played (user, 2026-12-21),
+// else a node in the kiln_player or player group. `{follow}` is a JSON object (scene file -> node path), which GDScript
+// reads as a Dictionary literal.
+const PROBE: &str = r#"extends RefCounted
 func run():
 	var tree = Engine.get_main_loop()
-	var found = tree.get_nodes_in_group("kiln_player")
-	if found.is_empty():
-		found = tree.get_nodes_in_group("player")
-	if found.is_empty():
-		return ""
-	var player = found[0]
+	var follow = {follow}
+	var player = null
+	var current = tree.current_scene
+	if current != null and follow.has(current.scene_file_path):
+		player = current.get_node_or_null(NodePath(follow[current.scene_file_path]))
+	if player == null:
+		var found = tree.get_nodes_in_group("kiln_player")
+		if found.is_empty():
+			found = tree.get_nodes_in_group("player")
+		if found.is_empty():
+			return ""
+		player = found[0]
 	var kind = 2 if player is Node2D else (3 if player is Node3D else 0)
 	if kind == 0:
 		return ""
@@ -28,6 +37,11 @@ func run():
 	var gone = 1 if player.get("dead") == true else 0
 	return "%s|%d|%f|%f|%f|%d|%d" % [scene, kind, at.x, at.y, depth, player.get_instance_id(), gone]
 "#;
+
+/// The script that reads where the followed node is in the running game.
+pub(crate) fn probe(follow: &BTreeMap<String, String>) -> String {
+    PROBE.replace("{follow}", &serde_json::to_string(follow).unwrap_or_else(|_| "{}".into()))
+}
 
 const EVERY: Duration = Duration::from_millis(250);
 const KEPT: usize = 20_000;
@@ -79,6 +93,8 @@ fn push_capped(list: &mut Vec<[f32; 3]>, at: [f32; 3], cap: usize) {
 pub(crate) struct PlayHeat {
     pub show: bool,
     pub scenes: BTreeMap<String, SceneHeat>,
+    /// Scene file -> path of the node the heat follows in it.
+    pub follow: BTreeMap<String, String>,
     last: Option<Reading>,
     still: usize,
     anchor: [f32; 3],
@@ -86,6 +102,15 @@ pub(crate) struct PlayHeat {
     asked: Option<Instant>,
     loaded: Option<PathBuf>,
     changed: bool,
+}
+
+/// The heat file on disk: what was recorded and what each scene follows.
+#[derive(Default, Serialize, Deserialize)]
+struct Saved {
+    #[serde(default)]
+    scenes: BTreeMap<String, SceneHeat>,
+    #[serde(default)]
+    follow: BTreeMap<String, String>,
 }
 
 fn file(project: &Path) -> PathBuf {
@@ -137,7 +162,8 @@ impl PlayHeat {
         if self.loaded.as_deref() == Some(project) {
             return;
         }
-        self.scenes = std::fs::read(file(project)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let saved: Saved = std::fs::read(file(project)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        (self.scenes, self.follow) = (saved.scenes, saved.follow);
         self.loaded = Some(project.to_path_buf());
         self.last = None;
         self.waiting = None;
@@ -153,9 +179,16 @@ impl PlayHeat {
         if let Some(folder) = target.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
-        if let Ok(bytes) = serde_json::to_vec(&self.scenes) {
+        if let Ok(bytes) = serde_json::to_vec(&Saved { scenes: self.scenes.clone(), follow: self.follow.clone() }) {
             let _ = std::fs::write(target, bytes);
         }
+    }
+
+    /// Follow this node (a path inside `scene`) from the next reading on.
+    pub(crate) fn set_follow(&mut self, scene: &str, node: &str) {
+        self.follow.insert(scene.to_string(), node.to_string());
+        self.changed = true;
+        self.save();
     }
 
     pub(crate) fn clear(&mut self, scene: &str) {
