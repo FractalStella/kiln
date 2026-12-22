@@ -206,6 +206,17 @@ fn lists_and_wide_rows_count_in_the_size() {
     assert!(rect.contains_rect(place), "{place:?} is outside {rect:?}");
 }
 
+/// A click right after a window opened must land: its size and place are final on the third frame.
+#[test]
+fn an_opening_window_settles_at_once() {
+    let mut screen = Screen::new();
+    let mut seen = Vec::new();
+    for _ in 0..FRAMES {
+        seen.push(screen.draw(SCREEN, vec![], &mut |ui, f| window(crate::theme::dialog_window("A", 340.0), ui, Shown::default(), f)));
+    }
+    assert!(seen[2..].iter().all(|r| *r == seen[FRAMES - 1]), "the first frames: {:?}", &seen[..8]);
+}
+
 #[test]
 fn it_measures_again_when_it_opens_again() {
     let mut screen = Screen::new();

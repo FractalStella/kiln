@@ -60,8 +60,10 @@ impl Held {
     }
 
     /// Takes one measured pass; the size is held once the layout has settled.
-    fn measure(&mut self, size: Vec2) {
+    fn measure(&mut self, ctx: &Context, size: Vec2) {
         self.passes += 1;
+        // Again in this same frame where egui allows it: an opening window must not wobble, nor slip from under a click.
+        ctx.request_discard("measuring a window");
         if self.passes >= SETTLE_PASSES {
             // Whole points: rounded down, content that fits would get a scroll bar.
             self.size = Some(size.ceil());
@@ -71,6 +73,10 @@ impl Held {
     /// Notes the size just drawn. In tests, a size that changed when nobody dragged it or asked for it is a failure.
     fn drawn(&mut self, ctx: &Context, _key: Id, size: Vec2, _wanted: bool) {
         let screen = ctx.content_rect().size();
+        if self.shown.is_none() && self.passes == SETTLE_PASSES {
+            // A centred window learns its place from the pass before.
+            ctx.request_discard("placing a measured window");
+        }
         #[cfg(test)]
         if let Some((before, on)) = self.shown
             && on == screen
@@ -195,7 +201,7 @@ pub fn still<R>(ui: &mut Ui, id: Id, margin: Margin, room: f32, add: impl FnOnce
     if settled {
         held.drawn(&ctx, key, size, false);
     } else if !ui.is_sizing_pass() {
-        held.measure(size + more + vec2(0.0, room));
+        held.measure(&ctx, size + more + vec2(0.0, room));
     }
     ctx.data_mut(|d| d.insert_temp(key, held));
     inner
@@ -382,7 +388,7 @@ impl<'a> Window<'a> {
                     let natural = outer + more;
                     // Wider than `max` when the content is: a cut row is worse than a wide window.
                     let width = natural.x.max(min.x);
-                    held.measure(vec2(width, height.unwrap_or(natural.y + room).max(min.y).min(max.y)));
+                    held.measure(ctx, vec2(width, height.unwrap_or(natural.y + room).max(min.y).min(max.y)));
                 } else if !sizing {
                     if by_hand && held.shown.is_some_and(|(before, _)| before != outer) {
                         held.size = Some(outer);
