@@ -11,7 +11,53 @@ The refactor ships as a breaking release. Kiln is in closed beta with no users y
 UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, row height 28.0...). Define them in docs/design.md, make each a named constant in the theme, and replace the raw numbers (docs/coding.md: no magic numbers). Spacing already has a scale in docs/design.md: round today's gaps to it (6 to 8; 10, 12 and 14 to 16; 18 and 20 to 16 or 24, inside a group or between groups).
 
 ## One UI kit
-Two widget kits live side by side: `src/ui/theme/` and `src/ui/forge_ui.rs` (both have a `card`, sections, tooltips...). Merge them into one kit that follows docs/design.md, and move every screen to it.
+The kit is `src/ui/` (docs/architecture.md, "Shared pieces": which piece for which job). This list says who builds each piece and what it replaces, so that threads working side by side never build the same thing twice. Numbers are the tasks of the UI plan (22 Dec 2026). Delete a line when its piece is in and its old names are gone.
+
+How to work on it:
+- **One owner per file.** A task writes only the files in its "Owns" column. It may delete its own "Replaces" lines anywhere, and change call sites. Need something from another row? Call what is there today; that owner moves your call later.
+- **Move, do not rewrite.** Start from the best version named in the row. Take it out of `theme/widgets.rs`, `theme/buttons.rs`, `forge_ui.rs` or the module into the owned file.
+- **Old names first point at the new piece,** so every screen changes at once. Then move the callers, then delete the old name in the same pull request when it has under about 50 callers, otherwise leave it for the module tasks and keep its line here.
+- **Count it.** Lower tests/unit/ui/pieces_baseline.txt with your change (docs/testing.md). If your piece replaces something not counted yet, add a rule.
+- **Guides.** Your pull request updates your row in "Shared pieces" ("being built" goes).
+
+| Task | Owns | Starts from | Replaces |
+|---|---|---|---|
+| 2.1 Look | `theme/look.rs`, `theme/colours.rs`, the visuals in `theme::apply` | `theme/rows.rs`, `states::focus_ring` | `list_view::backdrop`, `selection.bg_fill` as a row colour, hand-painted hover and selected fills, `theme/rows.rs` |
+| 2.2 Buttons, switches, choices | `theme/kit.rs` (Button, Checkbox, Radio, closed ComboBox), `theme/buttons.rs`, new `theme/kit/switch.rs`, `choice.rs`, `chip.rs`, the control sizes in `theme::size` | `btn`, `primary_button`, `quiet_button`, `danger`, `icon_btn`, `tool_button`, `segmented_icons`, `forge_ui::toggle` | `main_button`, `btn_wide`, `btn_any`, `sbtn`, `sbtn_on`, `small`, `icon_text_button_min`, `tinted_icon_button`, `icon_btn_tinted`, `icon_toggle_tinted`, `chip_toggle`, `segmented_str`; `forge_ui` toggle, chip, chip_color, pick, brick, bricks; Pixel's `tool_btn`, 3D's `transport_btn`, Audio's `studio/kit.rs` buttons |
+| 2.3 Rows, sliders, fields, sections | new `theme/kit/row.rs`, `field.rs`, `section.rs`, `theme/bar_slider.rs`, the TextEdit, DragValue and Slider part of `theme/kit.rs` | `slider_row`, `BarSlider`, `section`, `disclosure` | `bar_row`, `percent_slider`; `forge_ui` field, left_label, value, slab, slab_fold, fold_band, fold_band_with, card, card_marked, group; Rig's `sec` and `card`, texgen's `section`, `vec3` in 3D's `modpanel.rs`, the local `fn row` in Particles, Pose and Rooms, raw `CollapsingHeader`, the search fields written by hand |
+| 2.4 Menu | new `ui/menu.rs` | `menu_item_icon`, `sub_menu`, `kit::settings_menu` | `menu_item`, `editor_entry`, `more_menu`, `icon_menu`, `icon_menu_text`, `menu_text`, `fit_menu`; Rig's `menu_item`, Forge's `list_edit::field_menu`; menus built from `btn` rows; the open list of `kit::ComboBox` |
+| 2.5 Dialog | new `ui/dialog.rs` | `dialog_window` | `dialog_look`, `delete_twice` as a question, own `Window::new` and `Modal::new`, the confirm windows of Library, Studio, Music, Git Tracker, Settings and Forge |
+| 2.6 Docks | `ui/dock.rs`, `ui/dock/` except `popout.rs` | `dock::host`, `tree`, `adaptive`, `workspace` | `dock::movable`, `dock::side_panel`, raw `egui::Panel` sides, `fixed_panel`; Forge's `core/docking.rs` goes in 4.1 |
+| 2.7 Pop-out | new `ui/dock/popout.rs` | `dock::drop_panel`, `dock::card` | floating tool windows (brush settings, filters, UV editor, node editors, history), own `Area::new` |
+| 2.8 Bars | `theme/bars.rs` | `bar`, `edge_bar`, `rail`, Paint's `status_bar.rs` and `zoom_pill` | `theme::top_bar`, `status_item`, the status bars of Model, Rig, Fonts, Scribe and Ref, own tool bars, second ☰ (rows move to `Tab::menus`) |
+| 2.9 Tabs | new `ui/tabs.rs` | the dock host's tabs, Paint's `canvas_tabs` | `theme::tab_bar`, `forge_ui::tab_chip_icon`, Board's `tab_strip`, Forge's scene tabs, `sub_tabs` and dock tabs. Views inside a panel use `segmented` (2.2) |
+| 2.10 Icons | new `theme/icons.rs` (`enum Icon`), `theme/glyphs.rs` | `theme::glyph` | `infer_glyph`, `icon_tip`, `kind_icon`, `forge_ui::icon`, Forge's `kind_glyphs.rs`, `tool_glyph`, `small_glyph`, font symbols. Also "Icons are chosen, not guessed", above |
+| 2.11 Kinds | new `theme/kinds.rs` | `suite::colour_of`, Forge's `file_kinds::tint` | `label_tint`, `glyph_tint`, `insight::colour_of`, `cutscene_ed::colour`, `vshader::port_color`, `lang::ide` `kind_colour`, `adjust_ui::kind_tint`, `bone_color`, `sound_color`, `Tone` for anything but a message |
+| 2.12 Colour | new `ui/colour/` (wheel, button, swatches, hex) | `theme/colour_wheel.rs`, Paint's `colour_panel.rs` | the five `kit::color_edit_button_*`, `color_rgb`, `color_rgba`, stock pickers, the six hex readers, the swatch rows of Board, Texture, Ref, Rig and 3D |
+| 2.13 Gradient, curve | new `ui/gradient.rs`, `ui/curve.rs` | Paint's `gradient.rs`, `adjust_ui::curve_editor` | Forge's `gradient_ed.rs` and `curve_ed.rs`, Paint's `pen_curve::curve_graph`, the brush editor's `curve_graph`, Rig's `curves.rs`, 3D's `animate::curves` (3D's `curveedit.rs` shapes objects: a different job, stays) |
+| 2.14 States, notices | `theme/states.rs`, new `theme/note.rs`, the toasts in `app/shell/windows.rs` | `state_card`, `modules::notify`, `forge_ui::callout` | `forge_ui` empty, callout, git_missing, heat_meter; Rig's two empty screens, both 3D `toast`s, Code's and Forge's banners, raw `ProgressBar` |
+| 2.15 Pattern | `app/backdrop.rs`, `app/wallpaper.rs`, `theme/chrome.rs` heat lines | `wallpaper::solid`, `exclude` | `heat_lines` and `window_heat` in windows and panels |
+| 2.16 Words | new `tests/unit/ui/words.rs`, `util/text.rs`, `util/time.rs` | `size_text`, `ago` | `storage::human`, `debug_more::bytes_text`, number text written by hand |
+| 2.17 Stillness | the scroll settings in `theme::apply`, `scroll_list` | `scroll_list`, `enabled_group` | bold as a selected look, bare `ScrollArea` where a list jumps |
+| 2.18 Tooltip | new `ui/tip.rs` | `steady_tip`, `flyout::tip` | `forge_ui::tip`, `rich_tip`, own `on_hover_ui` cards. `on_hover_text` stays and takes the shared look |
+| 2.19 Actions, help window | `ui/actions.rs`, `ui/keymap.rs`, `ui/shortcuts_window.rs`, new `ui/help.rs` | the same files | Forge's `core/keymap.rs`, `core/help.rs` and Keys tab, the shell's F1 text, `Tab::help`, `commands`, `run_command`, keys read by hand |
+| 2.20 Search | the palette in `app/shell/menus.rs` | the same | Forge's own command list and F3 |
+| 2.21 Export | new `ui/export_card.rs` | `theme::export_window`, Paint's `export_dialog` | the export windows of Story, Studio, Music, Library and Rig |
+| 2.22 Lists, pictures | new `ui/tree_list.rs`, `ui/thumbs.rs` | Paint's `layer_panel.rs` rows and `fresh_thumb` | `eye_toggle`, `lock_toggle`, `radio_eye`, Rig's `lists.rs`, 3D's `outliner` and `outliner_dock`, Forge's two `tree_row`s, the other picture caches |
+| 2.23 Timeline | new `ui/timeline/` | Rig's `timeline.rs` | the timelines of 3D, Forge (animation, cutscene), Cut, Pixel and Audio |
+| 2.24 Nodes | `ui/nodekit.rs` | the same | Story's canvas wires, `nodeui::curve`, Forge's blend tree |
+| 2.25 Help topics | `assets/help/` | the `help()` texts | `Tab::help` text |
+
+Where two tasks meet:
+- **2.2 and 2.4:** 2.2 draws the closed drop-down, 2.4 the list it opens.
+- **2.2 and 2.9:** switching a mode or a view is `segmented`; only panels and documents get tabs.
+- **2.3 and 2.12, 2.13:** 2.3 lays out the row, the colour or curve button inside it comes from the other piece.
+- **2.5 and 2.7:** a dialog asks for an answer and blocks; anything you keep open while working is a pop-out.
+- **2.6, 2.7 and 2.9:** 2.6 owns where a panel sits, 2.7 the step from popup to panel, 2.9 how its tab is drawn.
+- **2.10 and 2.11:** 2.10 owns the shape, 2.11 the colour.
+- **2.19 and 2.25:** 2.19 builds the window with the key list, 2.25 adds the topics.
+- **`forge_ui.rs`:** 2.2, 2.3, 2.9, 2.10, 2.14 and 2.18 each empty their part. The last one deletes the file.
+- **No new `Tab` method is needed:** menus use `Tab::menus`, Export uses `Tab::bar_end`, keys and search use `Tab::actions`.
 
 ## Shared library: everyone reads, changes go through its functions
 Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there, and the shell saves them (`file_entries`, `load_file_entries`, only where the Library is saved). Do it with the shared assets library task (docs/status/tasks.md).
