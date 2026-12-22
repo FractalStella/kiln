@@ -1104,6 +1104,7 @@ pub(super) struct HubState {
     pub cast: Vec<Value>,
     pub moments: Vec<Value>,
     pub fire: Vec<Value>,
+    pub fire_next: Option<usize>,
     pub cast_sel: usize,
     pub mom_sel: usize,
     pub fire_sel: usize,
@@ -1264,6 +1265,7 @@ impl Engine {
             cast: super::cast_data::read(&p),
             moments: read_array(&kd.join("moments.json")),
             fire: read_array(&kd.join("fire.json")),
+            fire_next: None,
             cast_sel: 0,
             mom_sel: 0,
             fire_sel: 0,
@@ -1830,8 +1832,8 @@ impl Engine {
                 }
                 HTab::Fire => {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);
-                    if std::mem::take(&mut self.xf.desk.start_asked) {
-                        self.save_changed_scripts();
+                    if self.xf.desk.start_asked && self.code_saved(ctx) {
+                        self.xf.desk.start_asked = false;
                         if !self.compile_all() {
                             self.fix_errors_first();
                         } else if self.host.as_ref().is_some_and(|h| h.is_ready())
@@ -2179,9 +2181,10 @@ impl Engine {
                         });
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
-                    if fire_idx.is_some() {
-                        self.save_changed_scripts();
-                    }
+                    // A build asked for waits until Code has saved.
+                    hs.fire_next = fire_idx.or(hs.fire_next);
+                    let fire_idx = if hs.fire_next.is_some() && self.code_saved(ctx) { hs.fire_next.take() } else { None };
+                    let fire_idx = fire_idx.filter(|i| *i < hs.fire.len());
                     let fire_idx = if fire_idx.is_some() && !self.compile_all() {
                         self.fix_errors_first();
                         None
@@ -2570,6 +2573,7 @@ fn unreachable_hub() -> HubState {
         cast: vec![],
         moments: vec![],
         fire: vec![],
+        fire_next: None,
         cast_sel: 0,
         mom_sel: 0,
         fire_sel: 0,

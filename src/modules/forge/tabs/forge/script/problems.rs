@@ -67,22 +67,12 @@ pub(super) fn explain(said: &str) -> Option<(String, String)> {
 
 impl Engine {
     pub(super) fn problem_list(&self) -> Vec<Problem> {
-        let mut rows: Vec<(PathBuf, Diag)> = vec![];
-        for file in &self.open_files {
-            for d in &file.diags {
-                rows.push((file.path.clone(), d.clone()));
-            }
-        }
-        for (path, d) in &self.project_diags {
-            if !self.open_files.iter().any(|f| &f.path == path) {
-                rows.push((path.clone(), d.clone()));
-            }
-        }
-        let mut out: Vec<Problem> = rows
-            .into_iter()
+        let mut out: Vec<Problem> = self
+            .project_diags
+            .iter()
             .map(|(path, d)| {
                 let title = d.friendly().unwrap_or_else(|| d.display());
-                Problem { path, line: d.line, col: d.col, warn: d.warn, title, said: d.display(), code: d.code_name() }
+                Problem { path: path.clone(), line: d.line, col: d.col, warn: d.warn, title, said: d.display(), code: d.code_name() }
             })
             .collect();
         let project = self.project().unwrap_or_default();
@@ -105,7 +95,7 @@ impl Engine {
                 return lines.clone();
             }
         }
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let text = crate::modules::scripting::text_of(path).unwrap_or_default();
         let lines: Vec<(u32, String)> = text
             .lines()
             .enumerate()

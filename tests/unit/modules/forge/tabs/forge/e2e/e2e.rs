@@ -1,5 +1,6 @@
 use super::*;
 use crate::modules::Shared;
+use crate::modules::scripting::{ToCode, ToForge};
 use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
@@ -230,6 +231,12 @@ fn project_page(h: &mut H) {
     h.state_mut().eng.apply_workspace(docking::WORKSPACE_PROJECT);
     h.run_steps(5);
 }
+/// Code's message when a breakpoint is set. The line counts from 0.
+fn stop_at(file: &Path, line: u32, condition: &str) {
+    let point = crate::lang::debug::Breakpoint { condition: condition.into(), ..crate::lang::debug::Breakpoint::at(line) };
+    let root = file.parent().unwrap();
+    crate::modules::scripting::tell_forge(root, ToForge::Breakpoints(HashMap::from([(file.to_path_buf(), vec![point])])));
+}
 fn game_screen(h: &mut H) {
     h.state_mut().eng.apply_workspace(4);
     h.run_steps(5);
@@ -239,13 +246,12 @@ fn animation_screen(h: &mut H) {
     h.run_steps(5);
 }
 const STAGE: &str = "Scene";
-const CODE: &str = "Code";
 const PLAY: &str = "Play";
 const BUILD: &str = "Ship";
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_dump_stage_and_code() {
+fn e2e_dump_stations() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;
     }
@@ -257,9 +263,6 @@ fn e2e_dump_stage_and_code() {
     station(&mut h, STAGE);
     h.run_steps(20);
     println!("STAGE {:#?}", labels(&h));
-    station(&mut h, CODE);
-    h.run_steps(10);
-    println!("CODE {:#?}", labels(&h));
     station(&mut h, PLAY);
     h.run_steps(10);
     println!("PLAY {:#?}", labels(&h));
@@ -349,31 +352,6 @@ fn e2e_add_node_undo_and_save() {
     wait_frames(&mut h, 3);
     let undone = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the node:\n{undone}");
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_code_station_new_script() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    let proj = new_game(&mut h, "2D project", "ScriptGame");
-    station(&mut h, CODE);
-    wait_frames(&mut h, 2);
-    let before = labels(&h);
-    click(&mut h, "+ New");
-    wait_frames(&mut h, 1);
-    println!("NEW SCRIPT dialog: {:?}", fresh(&h, &before));
-    let n0 = std::fs::read_dir(&proj).unwrap().count();
-    let any_create = fresh(&h, &before).into_iter().find(|l| l.starts_with("Create") || l == "OK" || l == "Add");
-    if let Some(l) = any_create {
-        click(&mut h, &l);
-        wait_frames(&mut h, 2);
-    }
-    let found = walk(&proj).iter().any(|p| p.extension().is_some_and(|e| e == "gd" || e == "em"));
-    println!("script files after: {found}, entries {n0}");
-    assert!(found, "no script file was created from the Code station; dialog labels were {:?}", fresh(&h, &before));
 }
 
 fn walk(d: &Path) -> Vec<PathBuf> {
@@ -1204,7 +1182,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     click(&mut h, "Pictures");
     assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
     click(&mut h, "Code");
-    assert!(h.state().eng.xf.station == forge::Station::Code);
+    assert!(h.state().eng.xf.station == forge::Station::Stage, "Code opens its own module, Forge stays where it was");
     click(&mut h, "Play");
     assert!(h.state().eng.xf.station == forge::Station::Anvil);
     click(&mut h, "Ship");
@@ -1823,47 +1801,6 @@ fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_the_reference_window_never_overlaps_text() {
-    let _ = crate::ember::docs::blocking();
-    use crate::ember::docs::Target;
-    struct W {
-        eng: Engine,
-    }
-    let pages = [
-        None,
-        Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into())),
-        Some(Target::Class("Node2D".into())),
-        Some(Target::Member("KilnBattle".into(), "run".into())),
-        Some(Target::Class("KilnInventory".into())),
-        Some(Target::Entry("cmd:battle".into())),
-        Some(Target::Class("Vector2".into())),
-    ];
-    for (n, page) in pages.into_iter().enumerate() {
-        let mut eng = make();
-        eng.xf.x.ep.doc_open = true;
-        if let Some(t) = page {
-            eng.xf.docs.go(t);
-        }
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(1100.0, 700.0))
-            .with_context_setup(|ctx| theme::apply(ctx))
-            .allow_missing_glyphs()
-            .with_accessibility_check(false)
-            .build_ui_state(
-                |ui, st: &mut W| {
-                    let c = ui.ctx().clone();
-                    st.eng.docs_window(&c);
-                },
-                W { eng },
-            );
-        h.run_steps(6);
-        let bad = theme::text_overlaps(h.output());
-        assert!(bad.is_empty(), "page {n} of the Reference has overlapping text: {bad:?}");
-    }
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     let dir = tmp("gfxpage");
     std::fs::write(dir.join("game.kgame"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
@@ -2331,16 +2268,7 @@ fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
     h.state_mut().eng.run(Act::Created(vec![proj.join("notes.txt")]));
     std::fs::write(proj.join("hero.gd"), "extends Node\n").unwrap();
     h.state_mut().eng.scan_files();
-    h.state_mut().eng.run(Act::OpenFile(proj.join("hero.gd")));
-    h.run_steps(3);
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == proj.join("hero.gd")).expect("hero.gd did not open");
-        let mut f = eng.open_files.remove(i);
-        f.text = "extends Node\nvar speed = 1\n".into();
-        eng.save_open_file(&mut f);
-        eng.open_files.insert(i, f);
-    }
+    h.state_mut().eng.change_script(&proj.join("hero.gd"), "extends Node\nvar speed = 1\n".into()).unwrap();
     std::fs::write(proj.join("pic.png"), "x").unwrap();
     h.state_mut().eng.scan_files();
     h.state_mut().eng.move_file("res://pic.png", "scenes");
@@ -2724,37 +2652,6 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_convert_to_ember_keeps_the_game_playable() {
-    let dir = tmp("convert");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("game.kgame"), "config_version=5\n").unwrap();
-    let gd = dir.join("hero.gd");
-    let source = "extends Node2D\nvar speed := 3\nfunc _process(delta):\n\tposition.x += speed * delta\n";
-    std::fs::write(&gd, source).unwrap();
-    let mut eng = make();
-    eng.proj = Some(dir.clone());
-    let converted = ember::convert(source, ember::Style::Gd, "Node2D").expect("the sample converts");
-    let mut acts = vec![];
-    eng.convert_gd_file(gd.clone(), &converted, &mut acts);
-    assert!(dir.join("hero.kn").is_file(), "no Ember file was written");
-    assert!(dir.join("hero.gd.bak").is_file(), "the original was not kept");
-    assert_eq!(std::fs::read_to_string(dir.join("hero.gd.bak")).unwrap(), source);
-    assert!(
-        std::fs::read_to_string(&gd).unwrap().contains("kiln-generated-from: hero.kn"),
-        "hero.gd is not the compiled version of hero.kn"
-    );
-    assert!(eng.compile_all(), "Play would be blocked after converting: {:?}", crate::modules::take_notes());
-    assert!(
-        acts.iter().any(|a| matches!(a, Act::CloseFile(p) if *p == gd))
-            && acts.iter().any(|a| matches!(a, Act::OpenFile(p) if *p == dir.join("hero.kn")))
-    );
-    let mut again = vec![];
-    eng.convert_gd_file(dir.join("hero.kn"), &converted, &mut again);
-    assert!(again.is_empty(), "converting twice must not change anything");
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
     if !need_engine() {
         return;
@@ -2811,43 +2708,6 @@ fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
     click(&mut h, "Stop");
     until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
     assert!(has(&h, "Play"), "Play missing after Stop");
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-
-fn e2e_editor_prefs_class_reference_search() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    new_game(&mut h, "2D project", "RefGame");
-    station(&mut h, STAGE);
-    h.state_mut().eng.show_bottom = false;
-    h.run_steps(3);
-    click(&mut h, "Help");
-    click(&mut h, "Reference: Ember, Kiln and Godot... F1");
-    until(&mut h, 30, "the Reference window", |h| {
-        h.state().eng.xf.x.ep.doc_open && h.query_all_by_label_contains("Reference").next().is_some()
-    });
-    let docs = crate::ember::docs::blocking();
-    assert!(docs.classes.len() > 100, "the built-in reference has only {} classes", docs.classes.len());
-    h.state_mut().eng.xf.docs.query = "node2d".into();
-    h.run_steps(4);
-    let hits = docs.search("node2d", 20);
-    assert!(
-        hits.iter().any(|x| x.label == "Node2D"),
-        "searching node2d did not find Node2D: {:?}",
-        hits.iter().map(|x| x.label.clone()).collect::<Vec<_>>()
-    );
-    let chain: Vec<&str> = docs.chain("Node2D").iter().map(|c| c.name.as_str()).collect();
-    assert!(chain.contains(&"CanvasItem") && chain.contains(&"Node"), "{chain:?}");
-    assert!(docs.member("Node2D", "position").is_some() && docs.member("Node2D", "rotate").is_some());
-    let bad: Vec<String> = theme::text_overlaps(h.output())
-        .into_iter()
-        .filter(|line| !["local", "snap"].iter().any(|under| line.starts_with(&format!("\"{under}\""))))
-        .collect();
-    assert!(bad.is_empty(), "the Reference window overlaps text: {bad:?}");
 }
 
 #[test]
@@ -3521,31 +3381,6 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_code_station_script_list_never_overlaps_with_long_paths() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    let proj = new_game(&mut h, "2D project", "LongNames");
-    let deep = proj.join("scripts/controllers/very_long_folder_name_for_testing");
-    std::fs::create_dir_all(&deep).unwrap();
-    for n in ["a_really_long_script_name_that_goes_on_and_on.gd", "short.gd", "memory_girl_controller_with_extra_words.gd"] {
-        std::fs::write(deep.join(n), "extends Node\n").unwrap();
-    }
-    station(&mut h, CODE);
-    wait_frames(&mut h, 3);
-    h.state_mut().eng.run(Act::RefreshFiles);
-    wait_frames(&mut h, 2);
-    for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0)] {
-        h.set_size(egui::vec2(w, hh));
-        h.run_steps(4);
-        let bad = theme::text_overlaps(h.output());
-        assert!(bad.is_empty(), "the script list overlaps at {w}px: {bad:?}");
-    }
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_is_told_when_it_gains_and_loses_focus() {
     if !need_engine() {
         return;
@@ -3908,8 +3743,7 @@ fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
     )
     .unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
-    h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
-    h.state_mut().eng.bp_cond.insert(("res://main.gd".into(), 5), "f >= 12".into());
+    stop_at(&proj.join("main.gd"), 4, "f >= 12");
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
     click(&mut h, "Play");
@@ -4545,17 +4379,10 @@ fn e2e_script_problems_come_from_godots_own_analyzer() {
     let script: PathBuf = proj.join("lint_probe.gd");
     std::fs::write(&script, "extends Node3D\n\nfunc helper(a: int, b: float = 1.0) -> float:\n\treturn a + b\n\nfunc narrowing(n: Node) -> void:\n\tn.layers = 1\n\nfunc problems() -> int:\n\tvar unused_variable: int = 3\n\thelper(1, 2, 3)\n\treturn 1\n\tprint(\"unreachable\")\n").unwrap();
     h.state_mut().eng.scan_files();
-    h.state_mut().eng.run(Act::OpenFile(script.clone()));
-    station(&mut h, CODE);
-    wait_frames(&mut h, 3);
+    until(&mut h, 60, "the engine to be ready", |h| h.state().eng.engine_lint_ready());
+    h.state_mut().eng.run(Act::CheckProject);
     let messages = |h: &H| -> Vec<String> {
-        h.state()
-            .eng
-            .open_files
-            .iter()
-            .find(|f| f.path == script)
-            .map(|f| f.diags.iter().map(|d| d.msg.clone()).collect())
-            .unwrap_or_default()
+        h.state().eng.project_diags.iter().filter(|(path, _)| *path == script).map(|(_, d)| d.msg.clone()).collect()
     };
     until(&mut h, 60, "the engine's answer", |h| messages(h).iter().any(|m| m.contains("(UNUSED_VARIABLE)")));
     let shown = messages(&h);
@@ -4572,21 +4399,7 @@ fn e2e_script_problems_come_from_godots_own_analyzer() {
         !shown.iter().any(|m| m.contains("takes") || m.contains("UNSAFE_PROPERTY_ACCESS") || m.contains("has no member")),
         "Kiln's own wording or an ignored warning is shown: {shown:?}"
     );
-    h.state_mut().eng.run(Act::CheckProject);
-    until(&mut h, 60, "the project check", |h| {
-        h.state().eng.project_lint_pending == 0
-            && h.state().eng.project_diags.iter().any(|(p, d)| *p == script && d.msg.contains("(UNUSED_VARIABLE)"))
-    });
-    let from_project: Vec<String> = h.state().eng.project_diags.iter().filter(|(p, _)| *p == script).map(|(_, d)| d.msg.clone()).collect();
-    assert!(from_project.iter().any(|m| m.contains("Too many arguments for \"helper()\" call")), "{from_project:?}");
-    std::fs::write(&script, "extends Node\nfunc ok() -> void:\n\tpass\n").unwrap();
-    {
-        let eng = &mut h.state_mut().eng;
-        if let Some(f) = eng.open_files.iter_mut().find(|f| f.path == script) {
-            f.text = "extends Node\nfunc ok() -> void:\n\tpass\n".into();
-            f.lint_hash = 0;
-        }
-    }
+    h.state_mut().eng.change_script(&script, "extends Node\nfunc ok() -> void:\n\tpass\n".into()).unwrap();
     until(&mut h, 60, "the diagnostics clear", |h| messages(h).is_empty());
 }
 
@@ -4610,22 +4423,6 @@ fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error(
     wait_frames(&mut h, 1);
     click(&mut h, "Play");
     until(&mut h, 40, "game starts once fixed", |h| h.state().eng.game_host.is_some());
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_code_shows_problems_and_scene_shows_the_library_automatically() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    new_game(&mut h, "2D project", "AutoPanels");
-    station(&mut h, CODE);
-    wait_frames(&mut h, 1);
-    assert!(h.state().eng.bottom == Bottom::Problems && h.state().eng.show_bottom, "Code did not show Problems");
-    station(&mut h, STAGE);
-    wait_frames(&mut h, 1);
-    assert!(h.state().eng.bottom == Bottom::Library, "Scene did not show the Library");
 }
 
 #[test]
@@ -4692,10 +4489,16 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     h.run_steps(4);
     let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());
     assert!(shown, "Home does not list the script problem: {:?}", labels(&h));
+    crate::modules::mailbox::receive::<ToCode>();
     h.query_all_by_label_contains("broken.gd:").next().expect("a listed problem").click();
     h.run_steps(4);
     wait_frames(&mut h, 1);
-    assert_eq!(h.state().eng.xf.station, forge::Station::Code, "clicking the problem did not open the Code station");
+    let sent = crate::modules::mailbox::receive::<ToCode>();
+    let broken = proj.join("broken.gd");
+    assert!(
+        sent.iter().any(|m| matches!(m, ToCode::Open { file: Some(file), .. } if *file == broken)),
+        "clicking the problem did not open the script in Code: {sent:?}"
+    );
 }
 
 fn add_node_via_dialog(h: &mut H, class: &str) {
@@ -4839,126 +4642,23 @@ fn e2e_node_tree_rows_with_long_names_never_overlap_their_icons() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
+fn e2e_csharp_script_plays() {
     if !need_engine() || std::env::var_os("KILN_CSHARP_DATA").is_none() {
         return;
     }
     let mut h = app();
     let root = new_game(&mut h, "2D project", "SharpGame");
     let script = super::csharp_ui::add_script(&root, &root.join("scripts"), "Greeter", 1, "Node").expect("add script");
-    {
-        let eng = &mut h.state_mut().eng;
-        eng.xf.x.cs.looked = None;
-        eng.run(Act::OpenFile(script.clone()));
-    }
+    h.state_mut().eng.xf.x.cs.looked = None;
     until(&mut h, 120, "the C# engine takes over", |h| {
         h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with(if cfg!(windows) { crate::csharp::ENGINE_BINARY } else { "kiln-godot-cs" }))
             && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
     });
-    until(&mut h, 150, "the C# checker is ready", |h| h.state().eng.cs_status() == "C#: ready");
-    click(&mut h, "Code");
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
-        eng.center = i + 1;
-    }
-    until(&mut h, 20, "the C# file is on screen with its tools", |h| has(h, "Quick fix"));
-    fn file<'a>(h: &'a H) -> &'a OpenFile {
-        h.state().eng.open_files.iter().find(|f| f.path.ends_with("scripts/Greeter.cs")).expect("script is open")
-    }
-    fn type_at(h: &mut H, before: &str, insert: &str) {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path.ends_with("scripts/Greeter.cs")).unwrap();
-        let mut f = eng.open_files.remove(i);
-        let at = f.text.find(before).unwrap();
-        let chars = f.text[..at].chars().count();
-        super::ide_ui::splice(&mut f.text, chars, chars, insert);
-        f.cursor = chars + insert.chars().count();
-        eng.cs_ask_completion(&mut f);
-        eng.open_files.insert(i, f);
-    }
-    fn accept(h: &mut H, label: &str) {
-        let name = label.to_string();
-        until(h, 60, &format!("completion offers {label}"), move |h| {
-            file(h).comp.as_ref().is_some_and(|c| c.items.iter().any(|i| i.label == name))
-        });
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path.ends_with("scripts/Greeter.cs")).unwrap();
-        let k = eng.open_files[i].comp.as_ref().unwrap().items.iter().position(|it| it.label == label).unwrap();
-        eng.open_files[i].comp.as_mut().unwrap().sel = k;
-        let mut f = eng.open_files.remove(i);
-        let ctx = egui::Context::default();
-        eng.accept_completion(&ctx, &mut f, egui::Id::unique("t"));
-        eng.open_files.insert(i, f);
-    }
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
-        let f = &mut eng.open_files[i];
-        f.text = f.text.replace(
-            "    public override void _Ready()\n    {\n    }",
-            "    public override void _Ready()\n    {\n        GD.Print(\"hello from csharp\");\n        \n    }",
-        );
-    }
-    wait_frames(&mut h, 5);
-    type_at(&mut h, "\n    }", "GetTr");
-    accept(&mut h, "GetTree");
-    assert!(file(&h).text.contains("        GetTree"), "{}", file(&h).text);
-    {
-        let eng = &mut h.state_mut().eng;
-        let f = eng.open_files.iter_mut().find(|f| f.path == script).unwrap();
-        f.text = f
-            .text
-            .replace("        GetTree()", "        var words = new StringBuilde();\n        GetTree()")
-            .replace("        GetTree\n", "        var words = new StringBuilde\n");
-        if !f.text.contains("StringBuilde") {
-            f.text = f.text.replace("        GetTree", "        var words = new StringBuilde");
-        }
-    }
-    wait_frames(&mut h, 3);
-    type_at(&mut h, "\n    }", "");
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
-        let mut f = eng.open_files.remove(i);
-        let at = f.text.find("new StringBuilde").unwrap() + "new StringBuilde".len();
-        f.cursor = f.text[..at].chars().count();
-        eng.cs_ask_completion(&mut f);
-        eng.open_files.insert(i, f);
-    }
-    accept(&mut h, "StringBuilder");
-    until(&mut h, 60, "accepting an unimported type adds its using line", |h| file(h).text.contains("using System.Text;"));
-    let rewrite = |h: &mut H, body: &str| {
-        let eng = &mut h.state_mut().eng;
-        let f = eng.open_files.iter_mut().find(|f| f.path == script).unwrap();
-        let mut lines: Vec<String> = f.text.lines().map(String::from).collect();
-        let from = lines.iter().position(|l| l.contains("hello from csharp")).unwrap() + 1;
-        let to = from + lines[from..].iter().position(|l| l == "    }").unwrap();
-        lines.splice(from..to, body.lines().map(String::from));
-        f.text = lines.join("\n") + "\n";
-        f.comp = None;
-    };
-    rewrite(&mut h, "        var words = new StringBuilder();\n        words.Appendd(\"x\");\n        GetTree().Quit();");
-    let end = Instant::now() + Duration::from_secs(60);
-    while !file(&h).diags.iter().any(|d| d.msg.starts_with("CS1061") && !d.warn) {
-        assert!(
-            Instant::now() < end,
-            "no CS1061: {:?}\n{}",
-            file(&h).diags.iter().map(|d| (d.line, d.msg.clone())).collect::<Vec<_>>(),
-            file(&h).text
-        );
-        h.run_steps(2);
-        std::thread::sleep(Duration::from_millis(40));
-    }
-    rewrite(&mut h, "        var words = new StringBuilder();\n        words.Append(\"x\");");
-    until(&mut h, 60, "fixing it clears the errors", |h| !file(h).diags.iter().any(|d| !d.warn));
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
-        let mut f = eng.open_files.remove(i);
-        eng.save_open_file(&mut f);
-        eng.open_files.insert(i, f);
-    }
+    let text = std::fs::read_to_string(&script).unwrap().replace(
+        "    public override void _Ready()\n    {\n",
+        "    public override void _Ready()\n    {\n        GD.Print(\"hello from csharp\");\n",
+    );
+    h.state_mut().eng.change_script(&script, text).unwrap();
     std::fs::write(root.join("greet.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/Greeter.cs\" id=\"1\"]\n\n[node name=\"Greeter\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
     h.state_mut().eng.play(Some("res://greet.tscn".into()));
     until(&mut h, 180, "the game prints from C#", |h| h.state().eng.visible_log().iter().any(|l| l.contains("hello from csharp")));
@@ -5192,28 +4892,19 @@ fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
     let root = new_game(&mut h, "2D project", "FieldGame");
     let script = super::csharp_ui::add_script(&root, &root.join("scripts"), "Mover", 1, "Node").expect("add script");
     std::fs::write(root.join("field.tscn"), "[gd_scene format=3]\n\n[node name=\"Field\" type=\"Node\"]\n").unwrap();
-    {
-        let eng = &mut h.state_mut().eng;
-        eng.xf.x.cs.looked = None;
-        eng.run(Act::OpenFile(script.clone()));
-    }
+    h.state_mut().eng.xf.x.cs.looked = None;
     until(&mut h, 150, "the C# engine takes over", |h| {
         h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with(if cfg!(windows) { crate::csharp::ENGINE_BINARY } else { "kiln-godot-cs" }))
             && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
     });
-    until(&mut h, 150, "the C# checker is ready", |h| h.state().eng.cs_status() == "C#: ready");
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     h.state_mut().eng.call("open", json!(["res://field.tscn"]), Rk::Open("res://field.tscn".to_string()));
     wait_frames(&mut h, 3);
     let save_with = |h: &mut H, from: &str, to: &str| {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
-        let mut f = eng.open_files.remove(i);
-        assert!(f.text.contains(from), "{}", f.text);
-        f.text = f.text.replacen(from, to, 1);
-        eng.save_open_file(&mut f);
-        eng.open_files.insert(i, f);
+        let text = std::fs::read_to_string(&script).unwrap();
+        assert!(text.contains(from), "{text}");
+        h.state_mut().eng.change_script(&script, text.replacen(from, to, 1)).unwrap();
     };
     assert!(h.state().eng.search_project("class Mover").iter().any(|hit| hit.0.ends_with("scripts/Mover.cs")), "find in project skips C#");
     let shows = |h: &H, name: &str| h.state().eng.props.iter().any(|p| p.n == name);
@@ -5521,16 +5212,8 @@ fn e2e_a_new_export_shows_in_the_inspector_after_saving_the_script() {
     until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("hero.tscn")));
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "speed is listed", |h| h.state().eng.props.iter().any(|p| p.n == "speed"));
-    h.state_mut().eng.run(Act::OpenFile(proj.join("hero.gd")));
-    h.run_steps(3);
-    {
-        let eng = &mut h.state_mut().eng;
-        let i = eng.open_files.iter().position(|f| f.path == proj.join("hero.gd")).expect("hero.gd did not open");
-        let mut f = eng.open_files.remove(i);
-        f.text = "extends Node2D\n\n@export var speed: float = 3.0\n@export var jump: float = 9.0\n".into();
-        eng.save_open_file(&mut f);
-        eng.open_files.insert(i, f);
-    }
+    let text = "extends Node2D\n\n@export var speed: float = 3.0\n@export var jump: float = 9.0\n";
+    h.state_mut().eng.change_script(&proj.join("hero.gd"), text.into()).unwrap();
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "the new export is listed and speed kept its value", |h| {
         h.state().eng.props.iter().any(|p| p.n == "jump") && h.state().eng.props.iter().any(|p| p.n == "speed" && p.s.starts_with('7'))
@@ -5714,7 +5397,7 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     new_game(&mut h, "2D project", "A project with a rather long name");
     let mut bad = vec![];
     // "Game settings" is the Project menu's page; the others are buttons on the bar.
-    for place in [STAGE, CODE, PLAY, BUILD, "Game settings"] {
+    for place in [STAGE, PLAY, BUILD, "Game settings"] {
         if place == "Game settings" {
             project_page(&mut h);
         } else {
@@ -6334,30 +6017,7 @@ fn e2e_2d_joints_navigation_and_emitters_draw_without_errors() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_two_scripts_can_be_edited_side_by_side() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    let proj = new_game(&mut h, "2D project", "SideBySide");
-    std::fs::write(proj.join("left.gd"), "extends Node\nvar left_only := 1\n").unwrap();
-    std::fs::write(proj.join("right.gd"), "extends Node\nvar right_only := 2\n").unwrap();
-    h.state_mut().eng.scan_files();
-    h.state_mut().eng.run(Act::OpenFile(proj.join("right.gd")));
-    h.state_mut().eng.run(Act::OpenFile(proj.join("left.gd")));
-    station(&mut h, CODE);
-    wait_frames(&mut h, 4);
-    h.state_mut().eng.xf.x.code.split = Some(proj.join("right.gd"));
-    wait_frames(&mut h, 4);
-    let shown: Vec<String> =
-        h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::MultilineTextInput)).filter_map(|n| n.value()).collect();
-    assert!(shown.iter().any(|t| t.contains("left_only")) && shown.iter().any(|t| t.contains("right_only")), "{shown:?}");
-    assert!(h.query_all_by_label("Close the side view").next().is_some() || h.query_all_by_label("×").next().is_some());
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
+fn e2e_paused_values_can_be_opened_and_changed() {
     if !need_engine() {
         return;
     }
@@ -6365,14 +6025,7 @@ fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
     let proj = new_game(&mut h, "2D project", "DebugMore");
     std::fs::write(proj.join("main.gd"), "extends Node2D\nvar hp := 5\nvar bag := [1, [2, 3]]\nvar buddy: Node\nfunc _ready():\n\tbuddy = Node.new()\n\tbuddy.name = \"Buddy\"\n\tadd_child(buddy)\nfunc tick(n):\n\tvar seen = n\n\tprint(\"HP \", hp, \" \", seen)\nfunc _process(_d):\n\ttick(1)\n").unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
-    let path = proj.join("main.gd");
-    h.state_mut().eng.run(Act::OpenFile(path.clone()));
-    wait_frames(&mut h, 3);
-    let opened = h.state().eng.open_files.iter().position(|f| f.path == path).unwrap();
-    let file = h.state_mut().eng.open_files.remove(opened);
-    let place = h.state_mut().eng.stop_in_function(&file, "tick");
-    h.state_mut().eng.open_files.insert(opened, file);
-    assert_eq!(place.as_deref(), Some("main.gd:10"));
+    stop_at(&proj.join("main.gd"), 9, "");
     game_screen(&mut h);
     wait_frames(&mut h, 2);
     click(&mut h, "Play");
@@ -6455,7 +6108,7 @@ fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
         }
     }
     let _end = EndGame(real.to_string_lossy().to_string());
-    h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
+    stop_at(&proj.join("main.gd"), 4, "");
     station(&mut h, STAGE);
     wait_frames(&mut h, 4);
     until(&mut h, 30, "debugger ready", |h| h.state().eng.dbg.is_some());
@@ -6501,6 +6154,7 @@ fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_tests_run_in_the_engine_and_report_failures() {
+    use crate::modules::code::tabs::code::tools;
     if !need_engine() {
         return;
     }
@@ -6513,48 +6167,14 @@ fn e2e_game_tests_run_in_the_engine_and_report_failures() {
     station(&mut h, STAGE);
     wait_frames(&mut h, 4);
     until(&mut h, 40, "engine ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
-    let scripts = crate::modules::forge::tabs::forge::code_tools::test_scripts(&proj);
+    let scripts = tools::test_scripts(&proj);
     assert_eq!(scripts, vec!["res://tests/test_rules.gd".to_string()]);
-    let rx = h.state_mut().eng.host.as_mut().unwrap().eval(&crate::modules::forge::tabs::forge::code_tools::test_runner(&scripts));
+    let rx = h.state_mut().eng.host.as_mut().unwrap().eval(&tools::test_runner(&scripts));
     wait_frames(&mut h, 4);
-    let results = crate::modules::forge::tabs::forge::code_tools::read_test_results(&rx.recv_timeout(Duration::from_secs(30)).unwrap());
+    let results = tools::read_test_results(&rx.recv_timeout(Duration::from_secs(30)).unwrap());
     assert_eq!(results.len(), 2, "{results:?}");
     assert!(results.iter().any(|r| r.test == "test_adds" && r.problems.is_empty()));
     assert!(results.iter().any(|r| r.test == "test_wrong" && r.problems == vec!["doubling: got 4, wanted 5".to_string()]), "{results:?}");
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
-    let _ = crate::ember::docs::blocking();
-    use crate::ember::docs::Target;
-    struct W {
-        eng: Engine,
-    }
-    let mut eng = make();
-    eng.xf.x.ep.doc_open = true;
-    eng.xf.docs.go(Target::Class("KilnInventory".into()));
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(1100.0, 760.0))
-        .with_context_setup(|ctx| theme::apply(ctx))
-        .allow_missing_glyphs()
-        .with_accessibility_check(false)
-        .build_ui_state(
-            |ui, st: &mut W| {
-                st.eng.docs_page(ui);
-            },
-            W { eng },
-        );
-    h.run_steps(4);
-    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnInventory page");
-    row.scroll_to_me();
-    h.run_steps(8);
-    h.query_all_by_label_contains("give(").next().unwrap().click();
-    h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnInventory".into(), "give".into())));
-    h.query_all_by_label_contains("Back").next().expect("a Back button").click();
-    h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnInventory".into())));
 }
 
 /// `tools/shots.sh`: Forge with a game open in the engine, at every size (its start page needs no engine and is
@@ -6585,9 +6205,6 @@ fn shots_forge() {
             });
         };
         shoot(&mut h, "forge_scene");
-        station(&mut h, CODE);
-        wait_frames(&mut h, 4);
-        shoot(&mut h, "forge_code");
         for (name, open) in
             [("forge_project_settings", project_page as fn(&mut H)), ("forge_game", game_screen), ("forge_animation", animation_screen)]
         {
@@ -6611,7 +6228,7 @@ fn e2e_forge_review_screens() {
     }
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = app();
-    let proj = new_game(&mut h, "2D project", "ReviewGame");
+    new_game(&mut h, "2D project", "ReviewGame");
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
     add_node_via_dialog(&mut h, "CharacterBody2D");
@@ -6636,19 +6253,6 @@ fn e2e_forge_review_screens() {
     shoot(&mut h, "forge_flat_in_3d");
     h.state_mut().eng.main_screen(crate::modules::forge::tabs::forge::main_screen::Screen::Flat);
     wait_frames(&mut h, 6);
-    std::fs::create_dir_all(proj.join("scripts")).unwrap();
-    std::fs::write(
-        proj.join("scripts/review.gd"),
-        "extends CharacterBody2D\n\nconst SPEED := 300.0\nvar health: int = 3\n\nfunc _physics_process(delta: float) -> void:\n\tvar dir := Input.get_axis(\"ui_left\", \"ui_right\")\n\tvelocity.x = dir * SPEED\n\tif not is_on_floor():\n\t\tvelocity.y += 980 * delta\n\tmove_and_slide()\n\tprint(helth)\n\tvar unused = 5\n\nfunc take_hit(amount: int) -> void:\n\thealth -= amount\n\tif health <= 0:\n\t\tqueue_free()\n",
-    )
-    .unwrap();
-    station(&mut h, CODE);
-    h.state_mut().eng.run(Act::OpenFile(proj.join("scripts/review.gd")));
-    wait_frames(&mut h, 4);
-    shoot(&mut h, "forge_code");
-    h.state_mut().eng.docs_open_at(crate::ember::docs::Target::Class("CharacterBody2D".into()));
-    wait_frames(&mut h, 2);
-    shoot(&mut h, "forge_docs");
 }
 
 #[test]

@@ -189,14 +189,12 @@ fn reference_window_screenshot() {
         ("ref_kiln", Some(Target::Member("KilnBattle".into(), "run".into()))),
         ("ref_entry", Some(Target::Entry("cmd:battle".into()))),
     ] {
-        let mut engine = engine_in(vec![], None, false);
-        engine.xf.x.ep.doc_open = true;
+        let mut reference = crate::ui::code::reference::Reference::default();
         if let Some(t) = target {
-            engine.xf.docs.go(t);
+            reference.open_at(t);
         }
         png(&rs, &ctx, (1100, 700), &Path::new(&dir).join(format!("{name}.png")), |ui| {
-            let c = ui.ctx().clone();
-            engine.docs_window(&c);
+            reference.page(ui);
         });
     }
 }
@@ -384,7 +382,6 @@ fn stage_station_screenshots() {
         ("stage_audio", forge::Station::Stage, Bottom::Audio),
         ("stage_debug", forge::Station::Stage, Bottom::Debug),
         ("stage_git", forge::Station::Stage, Bottom::Git),
-        ("code", forge::Station::Code, Bottom::Library),
     ] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.xf.station = station;
@@ -446,14 +443,6 @@ fn site_screenshots() {
         frame(ui, &mut |ui| {
             super::web::ui(ui, &mut web, &aw, &c2);
         });
-    });
-    let _ = crate::ember::docs::blocking();
-    let mut eng2 = engine_in(vec![], None, false);
-    eng2.xf.x.ep.doc_open = true;
-    eng2.xf.docs.go(crate::ember::docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into()));
-    png(&rs, &ctx, (1100, 700), &out.join("engine_reference.png"), |ui| {
-        let c = ui.ctx().clone();
-        eng2.docs_window(&c);
     });
     let mut sel: HashSet<&'static str> = HashSet::new();
     for k in ["save", "narration", "events"] {

@@ -17,6 +17,7 @@ tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::r
 - Engine tests need the patched Godot binary: `KILN_GODOT=<path>`.
 - A test file in tests/unit/ is hooked into its module with `#[cfg(test)] #[path = "..."] mod name;`.
 - `cargo test --profile quick --lib <name>`.
+- Shared UI pieces: `tools/pieces.sh` (docs/tools.md); it needs no build.
 - With the engine: `env -u WAYLAND_DISPLAY -u DISPLAY HOME=target/testhome/one KILN_GODOT=../godot-src/bin/godot.linuxbsd.editor.x86_64 KILN_AUDIO=off cargo test --profile quick --lib <name> -- --include-ignored`.
 - The CI tests on a branch, by hand: `gh workflow run tests.yml --ref <branch>`. Inputs: `-f filter=gfx::` runs only tests whose name holds that text, `-f repeat=10` runs them 10 times after one build and stops at the first failure (to catch rare crashes).
 

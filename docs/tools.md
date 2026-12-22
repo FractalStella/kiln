@@ -9,6 +9,7 @@ One line per tool in tools/.
 - `ember_notify.py`: tells Ember a build is live (announce now, "Shipped in" comments on QA cards); used by the beta workflow, never fails it.
 - `install.sh` (run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
+- `pieces.sh [lower]`: counts, in seconds and without building Kiln, what the shared UI pieces replace (docs/architecture.md, Shared pieces); fails when a file has more than its line in tests/unit/ui/pieces_baseline.txt. `lower` writes the new counts after you removed or moved some, and refuses if a job's total went up. check.yml runs it on every push.
 - `check.sh`: quick `cargo check` of both editions (Kiln Studio and Kiln, tests included); prints errors only. Uses one compile job per ~2 GB of free memory (KILN_JOBS overrides it). Cloud sessions do not run it: compiles run on CI (CLAUDE.md).
 - `gdcheck.sh`: check that godot/host/*.gd and godot/tools/*.gd parse; run after editing them.
 - `kitcheck.sh`: check that every game package in godot/addons/ parses; run after editing them.

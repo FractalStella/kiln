@@ -7,12 +7,6 @@ fn common_csharp_methods_work_in_ember() {
     assert!(out.contains(".to_upper()"), "{out}");
 }
 #[test]
-fn nothing_is_suggested_inside_strings_or_comments() {
-    use super::ide_ui::quiet_spot;
-    assert!(quiet_spot("print(\"hel", false) && quiet_spot("var a = 1 # no", false) && quiet_spot("x(); // no", true));
-    assert!(!quiet_spot("print(\"a\", va", false) && !quiet_spot("pri", true));
-}
-#[test]
 fn todo_comments_are_found() {
     use crate::overview::todo_in;
     assert_eq!(todo_in("\t# TODO: fix jump", true), Some(("fix jump".into(), String::new())));
