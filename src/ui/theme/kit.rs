@@ -23,11 +23,31 @@ fn finish(ui: &Ui, resp: Response) -> Response {
     resp
 }
 
+/// What a button is, beside what egui draws: `theme::look` adds the rest.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Plain,
+    Chosen,
+    Main,
+}
+
 #[must_use]
-pub struct Button<'a>(egui::Button<'a>);
+pub struct Button<'a>(egui::Button<'a>, Part);
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
+        use crate::theme::look;
+        if self.1 == Part::Main {
+            let slot = look::row_slot(ui);
+            let resp = Widget::ui(self.0.fill(Color32::TRANSPARENT), ui);
+            ui.painter().set(slot, look::main_shape(resp.rect, look::State::of(&resp, false)));
+            return finish(ui, resp);
+        }
+        // In a column a chosen button is a row of a list, so it has the row's light edge; beside others it is a choice.
+        let row = self.1 == Part::Chosen && ui.layout().is_vertical();
         let resp = Widget::ui(self.0, ui);
+        if row {
+            look::row_edge(ui.painter(), resp.rect);
+        }
         finish(ui, resp)
     }
 }
@@ -54,7 +74,7 @@ impl Widget for RadioButton<'_> {
 pub struct Slider<'a>(egui::Slider<'a>);
 impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }
@@ -63,7 +83,7 @@ impl Widget for Slider<'_> {
 pub struct DragValue<'a>(egui::DragValue<'a>);
 impl Widget for DragValue<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }
@@ -72,7 +92,7 @@ impl Widget for DragValue<'_> {
 pub struct TextEdit<'t>(egui::TextEdit<'t>);
 impl Widget for TextEdit<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }
@@ -80,74 +100,84 @@ impl Widget for TextEdit<'_> {
 #[must_use]
 pub struct ComboBox<'a>(egui::ComboBox<'a>);
 
+impl Part {
+    fn chosen(on: bool) -> Self {
+        if on { Part::Chosen } else { Part::Plain }
+    }
+}
+
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
 // upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::new(atoms))
+        Self(egui::Button::new(atoms), Part::Plain)
+    }
+    /// The one filled button of a screen (`theme::main_button` gives it its label).
+    pub fn main(atoms: impl IntoAtoms<'a>) -> Self {
+        Self(egui::Button::new(atoms), Part::Main)
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::selectable(selected, atoms))
+        Self(egui::Button::selectable(selected, atoms), Part::chosen(selected))
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
-        Self(egui::Button::image(image))
+        Self(egui::Button::image(image), Part::Plain)
     }
     pub fn image_and_text(image: impl Into<Image<'a>>, text: impl Into<WidgetText>) -> Self {
-        Self(egui::Button::image_and_text(image, text))
+        Self(egui::Button::image_and_text(image, text), Part::Plain)
     }
     pub fn opt_image_and_text(image: Option<Image<'a>>, text: Option<WidgetText>) -> Self {
-        Self(egui::Button::opt_image_and_text(image, text))
+        Self(egui::Button::opt_image_and_text(image, text), Part::Plain)
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
-        Self(self.0.wrap_mode(wrap_mode))
+        Self(self.0.wrap_mode(wrap_mode), self.1)
     }
     pub fn wrap(self) -> Self {
-        Self(self.0.wrap())
+        Self(self.0.wrap(), self.1)
     }
     pub fn truncate(self) -> Self {
-        Self(self.0.truncate())
+        Self(self.0.truncate(), self.1)
     }
     pub fn fill(self, fill: impl Into<Color32>) -> Self {
-        Self(self.0.fill(fill))
+        Self(self.0.fill(fill), self.1)
     }
     pub fn stroke(self, stroke: impl Into<Stroke>) -> Self {
-        Self(self.0.stroke(stroke))
+        Self(self.0.stroke(stroke), self.1)
     }
     pub fn small(self) -> Self {
-        Self(self.0.small())
+        Self(self.0.small(), self.1)
     }
     pub fn frame(self, frame: bool) -> Self {
-        Self(self.0.frame(frame))
+        Self(self.0.frame(frame), self.1)
     }
     pub fn frame_when_inactive(self, frame_when_inactive: bool) -> Self {
-        Self(self.0.frame_when_inactive(frame_when_inactive))
+        Self(self.0.frame_when_inactive(frame_when_inactive), self.1)
     }
     pub fn sense(self, sense: Sense) -> Self {
-        Self(self.0.sense(sense))
+        Self(self.0.sense(sense), self.1)
     }
     pub fn min_size(self, min_size: Vec2) -> Self {
-        Self(self.0.min_size(min_size))
+        Self(self.0.min_size(min_size), self.1)
     }
     pub fn corner_radius(self, corner_radius: impl Into<CornerRadius>) -> Self {
-        Self(self.0.corner_radius(corner_radius))
+        Self(self.0.corner_radius(corner_radius), self.1)
     }
     pub fn image_tint_follows_text_color(self, image_tint_follows_text_color: bool) -> Self {
-        Self(self.0.image_tint_follows_text_color(image_tint_follows_text_color))
+        Self(self.0.image_tint_follows_text_color(image_tint_follows_text_color), self.1)
     }
     pub fn shortcut_text(self, shortcut_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.shortcut_text(shortcut_text))
+        Self(self.0.shortcut_text(shortcut_text), self.1)
     }
     pub fn left_text(self, left_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.left_text(left_text))
+        Self(self.0.left_text(left_text), self.1)
     }
     pub fn right_text(self, right_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.right_text(right_text))
+        Self(self.0.right_text(right_text), self.1)
     }
     pub fn selected(self, selected: bool) -> Self {
-        Self(self.0.selected(selected))
+        Self(self.0.selected(selected), Part::chosen(selected))
     }
     pub fn gap(self, gap: f32) -> Self {
-        Self(self.0.gap(gap))
+        Self(self.0.gap(gap), self.1)
     }
 }
 
@@ -459,7 +489,7 @@ impl<'a> ComboBox<'a> {
 
 impl<'t> TextEdit<'t> {
     pub fn show(self, ui: &mut Ui) -> egui::text_edit::TextEditOutput {
-        let mut out = self.0.show(ui);
+        let mut out = crate::theme::look::with_text_selection(ui, |ui| self.0.show(ui));
         out.response.response = finish(ui, out.response.response.clone());
         out
     }

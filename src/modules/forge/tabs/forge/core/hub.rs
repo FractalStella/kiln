@@ -119,7 +119,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
             if let Some(parent) = file.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && crate::project::keep_copy(project, &file).is_err() {
                 return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
             crate::util::files::save_file(file, f.text)?;
@@ -157,7 +157,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
     for f in KIT_FILES.iter() {
         if f.kit == kit {
             let file = dir.join(f.name);
-            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && crate::project::keep_copy(project, &file).is_err() {
                 return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so it was not removed", f.name));
             }
             let _ = std::fs::remove_file(file);
@@ -940,7 +940,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
             "label" | "jump" | "common" | "emit" => show_val(&list[i]["name"]),
             _ => String::new(),
         };
-        egui::Frame::NONE.fill(theme::FIELD).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::BAR).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
                 ui.label(RichText::new(label).color(theme::ACCENT).strong());
                 ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
@@ -2500,7 +2500,7 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(u, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(u, |ui| {
                 crate::wallpaper::draw_here(ui, ui.max_rect());
                 egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
             });

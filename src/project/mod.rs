@@ -14,7 +14,10 @@ pub mod tres;
 pub mod workspace;
 
 use anyhow::Result;
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 static DAMAGE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 pub fn note_damage(what: impl Into<String>) {
@@ -42,6 +45,24 @@ pub fn keep_backup(path: &Path) {
     let bak = path.with_file_name(format!("{}.bak", n.to_string_lossy()));
     let _ = std::fs::remove_file(&bak);
     let _ = std::fs::hard_link(path, &bak);
+}
+/// Copies `file` into the private `.kiln/overwritten` folder under `root`, before something replaces what it holds.
+pub fn keep_copy(root: &Path, file: &Path) -> Result<PathBuf> {
+    set_aside(root, file, |to| Ok(std::fs::copy(file, to).map(|_| ())?))
+}
+/// `keep_copy`, with the copy written by `write`.
+pub fn set_aside(root: &Path, file: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<PathBuf> {
+    let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let private = root.join(".kiln");
+    let folder = private.join("overwritten");
+    std::fs::create_dir_all(&folder)?;
+    if !private.join(".gitignore").exists() {
+        let _ = std::fs::write(private.join(".gitignore"), "*\n");
+    }
+    let kept = folder.join(format!("{stamp}-{name}"));
+    write(&kept)?;
+    Ok(kept)
 }
 /// Saves a document's entries: as text with its data in the project store inside
 /// a Kiln project, as one self-contained file elsewhere (docs/file-formats.md).

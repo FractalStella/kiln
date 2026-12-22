@@ -169,7 +169,7 @@ impl Paint {
                     }
                     let (img, iresp) =
                         crate::theme::kit::hand_drawn(ui, vec2(w, ih), Sense::click(), "Click to pick a colour from this reference");
-                    ui.painter().rect_filled(img, 3.0, crate::theme::FIELD);
+                    ui.painter().rect_filled(img, 3.0, crate::theme::BAR);
                     ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     let iresp =
                         iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");

@@ -32,7 +32,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 |---|---|---|
 | **Look** | | |
 | Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
-| How rest, hover, pressed, selected, off, error and key focus look | `theme::look`, being built (2.1) | `theme::selected_row_*`, `theme::focus_ring` |
+| How rest, hover, pressed, selected, off, error and key focus look | `theme::look` (`row`, `tile`, `choice`, `control`, `main` in a `State`), `theme::focus_ring` | same |
 | An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
 | Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
 | **Controls** | | |

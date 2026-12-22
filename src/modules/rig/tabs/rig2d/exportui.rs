@@ -49,6 +49,7 @@ const LIST: [(&str, &[(u8, &str)]); 5] = [
     ("Animated", &[(3, "play"), (4, "play")]),
     ("Video", &[(5, "play"), (6, "play"), (7, "play")]),
 ];
+const SIZES: [f32; 3] = [0.25, 0.5, 1.0];
 fn fmt_of(k: u8) -> Option<Format> {
     match k {
         3 => Some(Format::Gif),
@@ -106,12 +107,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
     );
     let p = ui.painter();
     let hot = resp.hovered() && enabled;
-    if on {
-        p.rect_filled(rect, 3.0, theme::ACCENT_FILL);
-        p.rect_stroke(rect, 3.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
-    } else if hot {
-        p.rect_filled(rect, 3.0, theme::CONTROL);
-    }
+    theme::look::row(p, rect, theme::look::State::row(on, hot));
     let col = if !enabled {
         theme::TEXT_MUTED
     } else if on || hot {
@@ -158,33 +154,42 @@ impl Rig2d {
             return;
         }
         let mut open = true;
+        // Keep the whole window on screen: a long page scrolls inside it.
+        let room = ctx.content_rect().shrink(crate::theme::size::GAP_L);
         egui::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_pos(ctx.content_rect().center() - vec2(300.0, 230.0))
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(room.center())
+            .constrain_to(room)
             .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(190.0);
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for (g, items) in LIST {
-                            head(ui, g);
-                            for (k, gl) in items.iter() {
-                                let vid_missing = matches!(k, 5..=7) && !fmt_of(*k).is_some_and(Format::video_available_ui);
-                                let label = if vid_missing { format!("{}  ·  needs ffmpeg", name(*k)) } else { name(*k) };
-                                if row(ui, gl, &label, self.ex.s.kind == *k, true).clicked() {
-                                    self.ex.s.kind = *k;
+                // Not the window's own vscroll: that opens at egui's default height instead of the content's.
+                let tallest = room.height() - 48.0; // less the title bar and frame
+                egui::ScrollArea::vertical().max_height(tallest).min_scrolled_height(tallest).auto_shrink([true, true]).show(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(190.0);
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            for (g, items) in LIST {
+                                head(ui, g);
+                                for (k, gl) in items.iter() {
+                                    let vid_missing = matches!(k, 5..=7) && !fmt_of(*k).is_some_and(Format::video_available_ui);
+                                    let label = if vid_missing { format!("{}  ·  needs ffmpeg", name(*k)) } else { name(*k) };
+                                    if row(ui, gl, &label, self.ex.s.kind == *k, true).clicked() {
+                                        self.ex.s.kind = *k;
+                                    }
                                 }
                             }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ui.set_width(380.0);
-                        self.export_options(ui);
-                    });
+                        });
+                        // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
+                        ui.add_space(crate::theme::size::GAP_L);
+                        ui.vertical(|ui| {
+                            ui.set_width(380.0);
+                            self.export_options(ui);
+                        });
+                    })
                 });
             });
         if !open {
@@ -228,20 +233,29 @@ impl Rig2d {
                 let b = self.doc.as_ref().and_then(|d| export::anim_bounds(d, &cur));
                 ui.label("Size").on_hover_text("Output size relative to the document. Smaller = much smaller files and smoother playback");
                 ui.horizontal(|ui| {
-                    ui.add(
-                        crate::theme::drag_value(&mut self.sheet_scale)
-                            .range(0.05..=4.0)
-                            .speed(0.01)
-                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
-                    );
-                    for v in [0.25f32, 0.5, 1.0] {
+                    for v in SIZES {
                         if crate::theme::kit::selectable_label(ui, (self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0))
                             .clicked()
                         {
                             self.sheet_scale = v;
                         }
                     }
+                    // A preset's percentage is on its own button, so the field beside them reads "Other" instead of
+                    // saying it twice. Its width is fixed, so nothing shifts as the text changes.
+                    ui.add_sized(
+                        [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
+                        crate::theme::drag_value(&mut self.sheet_scale)
+                            .range(0.05..=4.0)
+                            .speed(0.01)
+                            .custom_formatter(|v, _| {
+                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) {
+                                    "Other".into()
+                                } else {
+                                    format!("{:.0}%", v * 100.0)
+                                }
+                            })
+                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                    );
                     if let Some((x0, y0, x1, y1)) = b {
                         ui.label(
                             RichText::new(format!(
@@ -411,9 +425,9 @@ impl Rig2d {
             let (st, p, err) = crate::ffmpeg::download_state();
             ui.horizontal(|ui| {
                 if crate::ffmpeg::CAN_DOWNLOAD {
-                    match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
+                    match st { 1 => { ui.add(crate::theme::look::progress(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(crate::theme::kit::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL).stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if crate::theme::btn(ui, "Download ffmpeg").on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -467,7 +481,7 @@ impl Rig2d {
                     ui.label(format!("Encoding {}…", j.label));
                 } else {
                     ui.add(
-                        egui::ProgressBar::new(if t > 0 { d as f32 / t as f32 } else { 0.0 })
+                        crate::theme::look::progress(if t > 0 { d as f32 / t as f32 } else { 0.0 })
                             .desired_width(250.0)
                             .text(format!("Rendering {d} / {t} frames")),
                     );
@@ -508,13 +522,7 @@ impl Rig2d {
             });
         }
         if ui
-            .add_enabled(
-                ok,
-                crate::theme::kit::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(crate::theme::TEXT))
-                    .fill(theme::ACCENT_FILL)
-                    .stroke(Stroke::new(1.0, theme::ACCENT))
-                    .min_size(vec2(200.0, 30.0)),
-            )
+            .add_enabled(ok, crate::theme::main_button(&format!("Export {}…", name(k))).min_size(vec2(200.0, 30.0)))
             .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")
             .clicked()
         {

@@ -49,3 +49,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Forge fullscreen (2026-12-21): Toggle fullscreen was to move to a Kiln-wide F11, but F11 is the debugger's Step into in Code and Forge. Which key for fullscreen? Toggle fullscreen stays in Forge's Editor menu until then.
 - Forge naming (2026-12-21): Ctrl+G "Put the selection in a group node" and the tool column's Group button (clicking a child picks the group) share a name. Rename one? And "Maximise the view" (Shift+Space) is a third cousin of Focus mode: keep, merge or drop?
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
+- Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.

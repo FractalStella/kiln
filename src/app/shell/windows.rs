@@ -353,7 +353,7 @@ impl Shell {
                             offset: [0, 4],
                             blur: 14,
                             spread: 0,
-                            color: crate::theme::a(crate::theme::BACKGROUND, 90),
+                            color: crate::theme::a(crate::theme::SHADOW, 90),
                         })
                         .inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 })
                         .show(ui, |ui| {

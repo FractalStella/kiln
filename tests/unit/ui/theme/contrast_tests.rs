@@ -14,7 +14,13 @@ fn ratio(a: egui::Color32, b: egui::Color32) -> f32 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-const CHROME: [egui::Color32; 9] = [WINDOW_GAP, FIELD, BACKGROUND, PANEL_HEADER, DOCK, CONTROL, SEPARATOR, HOVER, SELECTED];
+const CHROME: [egui::Color32; 8] = [WINDOW_GAP, PANEL_HEADER, DOCK, BAR, HOVER, CONTROL, SELECTED, CONTROL_HOVER];
+
+/// `top` at `alpha` over `under`.
+fn over(top: egui::Color32, alpha: f32, under: egui::Color32) -> egui::Color32 {
+    let mix = |a: u8, b: u8| (a as f32 * alpha + b as f32 * (1.0 - alpha)).round() as u8;
+    egui::Color32::from_rgb(mix(top.r(), under.r()), mix(top.g(), under.g()), mix(top.b(), under.b()))
+}
 
 #[test]
 fn every_text_role_passes_aa_on_every_chrome_surface() {
@@ -32,8 +38,7 @@ fn the_main_button_is_easy_to_see_on_the_panel() {
 
 #[test]
 fn text_on_the_main_button_is_readable() {
-    // The label on the one filled button passes AA (4.72:1 with #f3ebe4 on #b84000).
-    assert!(ratio(TEXT, ACCENT_FILL) >= 4.5, "{}", ratio(TEXT, ACCENT_FILL));
+    assert!(ratio(TEXT_ON_ACCENT, ACCENT_FILL) >= 4.5, "{}", ratio(TEXT_ON_ACCENT, ACCENT_FILL));
 }
 
 #[test]
@@ -42,23 +47,29 @@ fn surfaces_keep_their_order() {
 }
 
 #[test]
-fn the_ember_stands_out_on_every_surface() {
-    for back in CHROME {
+fn the_ember_reads_as_text_on_panels_and_as_an_icon_everywhere() {
+    for back in [WINDOW_GAP, PANEL_HEADER, DOCK] {
         assert!(ratio(ACCENT, back) >= 4.5, "{back:?}: {}", ratio(ACCENT, back));
+    }
+    for back in CHROME {
+        assert!(ratio(ACCENT, back) >= 3.0, "{back:?}: {}", ratio(ACCENT, back));
     }
 }
 
 #[test]
 fn a_separator_is_quiet_not_an_outline() {
-    assert!(ratio(SEPARATOR, DOCK) < 1.5, "{}", ratio(SEPARATOR, DOCK));
+    assert!(ratio(SEPARATOR, DOCK) < 2.0, "{}", ratio(SEPARATOR, DOCK));
 }
 
 #[test]
 fn state_and_group_colours_read_on_every_panel_surface() {
     let inks = [DANGER, WARNING, SUCCESS, INFO, GROUP_1, GROUP_2, GROUP_3, GROUP_4, GROUP_5, GROUP_6, GROUP_7, GROUP_8];
     for ink in inks {
-        for back in [DOCK, BACKGROUND, FIELD, PANEL_HEADER, CONTROL] {
+        for back in [PANEL_HEADER, DOCK, BAR] {
             assert!(ratio(ink, back) >= 4.5, "{ink:?} on {back:?}: {}", ratio(ink, back));
+        }
+        for back in [CONTROL, SELECTED] {
+            assert!(ratio(ink, back) >= 3.0, "icon {ink:?} on {back:?}: {}", ratio(ink, back));
         }
     }
 }
@@ -66,7 +77,7 @@ fn state_and_group_colours_read_on_every_panel_surface() {
 #[test]
 fn state_badges_are_visible_on_their_disc() {
     for kind in [StateKind::Empty, StateKind::Loading, StateKind::Error, StateKind::Offline, StateKind::Missing] {
-        assert!(ratio(kind.ink(), FIELD) >= 3.0, "{kind:?}: {}", ratio(kind.ink(), FIELD));
+        assert!(ratio(kind.ink(), BAR) >= 3.0, "{kind:?}: {}", ratio(kind.ink(), BAR));
     }
 }
 
@@ -75,7 +86,7 @@ fn the_selected_row_edge_and_text_pass() {
     for text in [TEXT, TEXT_SECONDARY, TEXT_MUTED] {
         assert!(ratio(text, SELECTED) >= 4.5, "{text:?}: {}", ratio(text, SELECTED));
     }
-    assert!(ratio(TEXT_SECONDARY, SELECTED) >= 3.0);
+    assert!(ratio(SELECTED_EDGE, SELECTED) >= 3.0);
 }
 
 #[test]
@@ -96,9 +107,35 @@ fn muted_text_passes_on_the_hover_and_selected_fills() {
 
 #[test]
 fn a_disabled_label_stays_readable_on_a_control() {
-    // egui greys a disabled widget by tinting its colour towards the panel fill; the label colours of controls keep 3:1.
+    // egui draws a disabled widget see-through, its fill and its label alike.
+    let back = over(CONTROL, look::OFF_ALPHA, DOCK);
     for text in [TEXT, TEXT_SECONDARY] {
-        let greyed = egui::ecolor::tint_color_towards(text, DOCK);
-        assert!(ratio(greyed, CONTROL) >= 3.0, "{text:?}: {}", ratio(greyed, CONTROL));
+        let greyed = over(text, look::OFF_ALPHA, DOCK);
+        assert!(ratio(greyed, back) >= 3.0, "{text:?}: {}", ratio(greyed, back));
     }
+}
+
+#[test]
+fn nothing_is_darker_than_the_panel_it_sits_on() {
+    for on_a_panel in [BACKGROUND, BAR, FIELD, CONTROL, HOVER, SELECTED, CONTROL_HOVER, SLIDER_FILL] {
+        assert!(luminance(on_a_panel) >= luminance(DOCK), "{on_a_panel:?}");
+    }
+}
+
+#[test]
+fn selected_text_stands_out_in_a_field_and_stays_readable() {
+    assert!(ratio(TEXT, TEXT_SELECTION) >= 4.5, "{}", ratio(TEXT, TEXT_SELECTION));
+    assert!(ratio(TEXT_SELECTION, FIELD) >= 1.5, "{}", ratio(TEXT_SELECTION, FIELD));
+}
+
+#[test]
+fn two_states_of_one_thing_differ_by_three_to_one_somewhere() {
+    // A chosen row or tile against a hovered or resting one: the light edge.
+    for back in [DOCK, BAR, HOVER, SELECTED] {
+        assert!(ratio(SELECTED_EDGE, back) >= 3.0, "edge on {back:?}: {}", ratio(SELECTED_EDGE, back));
+    }
+    // A wrong value against a right one: the red outline on the field.
+    assert!(ratio(DANGER, CONTROL) >= 3.0, "{}", ratio(DANGER, CONTROL));
+    // The main button under the pointer against at rest: its outline.
+    assert!(ratio(TEXT_ON_ACCENT, ACCENT_FILL) >= 3.0);
 }

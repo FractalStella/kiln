@@ -603,7 +603,7 @@ impl PhotoTab {
                 Rect::from_min_max(pos2(area.right(), area.top()), pos2(seen.right(), area.bottom())),
             ] {
                 if shade.is_positive() {
-                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::BACKGROUND, 150));
+                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::SHADOW, 150));
                 }
             }
             p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Middle);

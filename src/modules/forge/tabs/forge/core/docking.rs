@@ -611,7 +611,7 @@ impl Engine {
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
-            painter.rect_filled(rect, 4.0, if dragging { theme::ACCENT_FILL } else { theme::DOCK });
+            painter.rect_filled(rect, 4.0, if dragging { theme::SELECTED } else { theme::DOCK });
         }
         let color: egui::Color32 = if dragging {
             theme::ACCENT
@@ -729,7 +729,7 @@ impl Engine {
                 format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
             let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
             let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
-            painter.rect_filled(at, 8.0, theme::FIELD);
+            painter.rect_filled(at, 8.0, theme::BAR);
             painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
             painter.galley(at.min + vec2(8.0, 5.0), galley, theme::TEXT);
         }

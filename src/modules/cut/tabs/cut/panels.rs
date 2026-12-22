@@ -570,7 +570,7 @@ impl Cut {
                             let (r, resp) =
                                 crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 44.0), egui::Sense::click(), "Media clip");
                             let p = ui.painter();
-                            p.rect_filled(r, 6.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
+                            p.rect_filled(r, 6.0, if resp.hovered() { theme::HOVER } else { theme::BAR });
                             let col = if m.still {
                                 crate::theme::GROUP_2
                             } else if m.video {
@@ -1107,7 +1107,6 @@ impl Cut {
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(40.0, 30.0)),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
@@ -1116,7 +1115,7 @@ impl Cut {
                     self.toggle_play(ui.ctx());
                 }
                 let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover());
-                ui.painter().rect_filled(lr, 6.0, theme::FIELD);
+                ui.painter().rect_filled(lr, 6.0, theme::BAR);
                 ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
                 ui.painter().text(
                     lr.center(),

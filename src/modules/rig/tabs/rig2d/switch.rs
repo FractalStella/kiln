@@ -212,7 +212,7 @@ impl Rig2d {
                 let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
                 let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(sz.x.max(60.0), sz.y), egui::Sense::click(), "Swap set");
                 let p = ui.painter();
-                p.rect_filled(rect, 0.0, if i == cur { theme::CONTROL } else { theme::FIELD });
+                p.rect_filled(rect, 0.0, if i == cur { theme::CONTROL } else { theme::BAR });
                 p.rect_stroke(
                     rect,
                     0.0,

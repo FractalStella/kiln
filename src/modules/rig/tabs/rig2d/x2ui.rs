@@ -1087,7 +1087,7 @@ impl Rig2d {
             (ytop - 44.0).clamp(view.min.y + 4.0, (view.max.y - 40.0).max(view.min.y + 4.0)),
         );
         let mut act: Option<u8> = None;
-        egui::Area::new(egui::Id::unique("rig2d_actbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("rig2d_actbar")).fixed_pos(at).order(egui::Order::Middle).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
                 if has_bones && theme::tool_button(ui, "bones", bound, if bound { "Re-bind to bones" } else { "Bind to bones" }, "", "Skin it to the bones with automatic weights (all bones, or the ones ticked in Mesh & skin). Then the Weights tool (W) refines it.").clicked() { act = Some(0); }
                 if is_layer && theme::tool_button(ui, "mesh", self.tool == Tool::Mesh, "Bend the picture", "M", "Mesh tool: drag the dots to warp it").clicked() { act = Some(1); }
@@ -1153,7 +1153,7 @@ impl Rig2d {
                 let rot = u[1].atan2(u[0]).to_degrees();
                 let poly = super::masks::ellipse_poly(lv.c, p.rx, p.ry, rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::SHADOW, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let into = s([lv.c[0] + lv.n[0] * p.rx.max(18.0), lv.c[1] + lv.n[1] * p.rx.max(18.0)]);
                 painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
@@ -1222,7 +1222,7 @@ impl Rig2d {
             if let Some(p) = &b.portal {
                 let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::SHADOW, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let (sn, c) = p.rot.to_radians().sin_cos();
                 for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] {

@@ -74,7 +74,7 @@ pub fn lane(
         let x = t2x(e.t);
         let nm = name_of(e.sound);
         let c = sound_color(e.sound);
-        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), theme::FIELD);
+        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), theme::SHADOW);
         let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 }));
         p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));
@@ -420,7 +420,7 @@ impl Editor {
             ];
             p.add(egui::Shape::convex_polygon(
                 vec![pos2(t2x(e.start), rect.max.y), pos2(t2x(e.start), rect.min.y), pos2(t2x(e.start + e.fade_in), rect.min.y)],
-                theme::a(theme::BACKGROUND, 0),
+                theme::a(theme::SHADOW, 0),
                 Stroke::new(1.0, theme::DECORATION),
             ));
             p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::DECORATION));
@@ -489,7 +489,7 @@ impl Editor {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(crate::theme::kit::Button::new("Play").fill(theme::ACCENT_FILL)).on_hover_text("Space").clicked()
+            if ui.add(crate::theme::main_button("Play")).on_hover_text("Space").clicked()
                 || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused())
             {
                 self.tag += 1;
@@ -551,11 +551,7 @@ impl Editor {
                 ui.horizontal(|ui| {
                     ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
                     if ui
-                        .add_enabled(
-                            !regions.is_empty(),
-                            crate::theme::kit::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
-                                .fill(theme::ACCENT_FILL),
-                        )
+                        .add_enabled(!regions.is_empty(), crate::theme::main_button(&format!("Create {} sounds", regions.len())))
                         .on_disabled_hover_text("There are no marked parts to split off yet")
                         .clicked()
                     {

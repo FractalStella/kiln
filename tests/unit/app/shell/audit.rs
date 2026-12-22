@@ -757,6 +757,72 @@ fn project_round_trip() {
     println!("ROUNDTRIP DONE");
     let _ = std::fs::remove_dir_all(&dir);
 }
+/// Screens that still fill more than one button, and how many: the module's own task of the UI plan brings it to one.
+/// A count may only go down.
+const MORE_THAN_ONE_MAIN: &[(&str, usize)] = &[];
+
+/// The filled orange buttons in `shape` that show inside `clip`.
+fn main_buttons(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<egui::Rect>) {
+    match shape {
+        egui::Shape::Vec(all) => all.iter().for_each(|s| main_buttons(s, clip, out)),
+        egui::Shape::Rect(r) if r.fill == crate::theme::ACCENT_FILL => {
+            let seen = r.rect.intersect(clip);
+            if seen.width() >= 20.0 && seen.height() >= 16.0 {
+                out.push(r.rect);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn one_filled_button_per_screen() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    let mut wrong = vec![];
+    let mut when = 0.0;
+    for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && m.id != "engine") {
+        // A panel opens over the current screen, so it is opened over Home and is never the current tab as well.
+        let panel = suite::is_panel(m.id);
+        if panel {
+            app.switch_to(None);
+        }
+        app.switch_to(Some(m));
+        for t in app.tabs_of(m) {
+            let id = app.tabs[t].id();
+            for stage in ["empty", "example"] {
+                if stage == "example" {
+                    let g = app.gpu.clone();
+                    let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+                    let tab = &mut app.tabs[t];
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
+                }
+                let mut seen = vec![];
+                for _ in 0..3 {
+                    when += 0.4;
+                    if !panel {
+                        app.cur = t;
+                    }
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
+                        time: Some(when),
+                        ..Default::default()
+                    };
+                    let out = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
+                    seen.clear();
+                    out.shapes.iter().for_each(|c| main_buttons(&c.shape, c.clip_rect, &mut seen));
+                }
+                let max = MORE_THAN_ONE_MAIN.iter().find(|x| x.0 == id).map_or(1, |x| x.1);
+                if seen.len() > max {
+                    wrong.push(format!("{id} ({stage}): {} filled buttons, at {seen:?}", seen.len()));
+                }
+            }
+        }
+    }
+    // The app's own panic hook keeps the message out of the test output, so it is printed first.
+    println!("{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "one filled button per screen (docs/design.md):\n{}", wrong.join("\n"));
+}
+
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn top_bar_and_text_size_hold_on_every_screen() {
@@ -1258,4 +1324,18 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
     assert!(opened > 10, "only {opened} menus or popups opened");
     assert!(tips > 20, "only {tips} tooltips appeared");
     assert!(bad.is_empty(), "{} overlaps in popups", bad.len());
+}
+
+#[test]
+fn a_file_with_a_removed_modules_work_is_copied_before_a_save_can_drop_it() {
+    let (_ctx, _rs, mut app, _frame) = setup();
+    let dir = std::env::temp_dir().join(format!("kiln-removed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("old.kiln");
+    project::save_single(&file, &[("uidesign/doc.json".to_string(), b"{\"screens\":[]}".to_vec())]).unwrap();
+    assert!(app.open_project(&file, true));
+    let kept = std::fs::read_dir(dir.join(".kiln/overwritten")).unwrap().next().unwrap().unwrap().path();
+    assert!(project::load_doc(&kept).unwrap().contains_key("uidesign/doc.json"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

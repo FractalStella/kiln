@@ -69,10 +69,6 @@ impl Engine {
                 let mut want_all = false;
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
                     crate::theme::kit::menu_button(ui, "+ Add", |ui| {
-                        if crate::theme::btn(ui, "Script...").on_hover_text("Write a script and attach it to this node").clicked() {
-                            acts.push(Act::NewScript(Some(attach_to.clone())));
-                            ui.close();
-                        }
                         crate::theme::kit::menu_button(ui, "Child node", |ui| {
                             want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
                         });

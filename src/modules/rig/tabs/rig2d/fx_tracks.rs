@@ -334,7 +334,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let names = keyed(app, id);
     let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
     let rect = resp.rect;
-    painter.rect_filled(rect, 0.0, theme::FIELD);
+    painter.rect_filled(rect, 0.0, theme::BAR);
     if names.is_empty() {
         painter.text(
             rect.center(),
