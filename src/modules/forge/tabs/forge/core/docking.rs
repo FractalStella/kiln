@@ -265,7 +265,7 @@ pub const WORKSPACES: [(&str, &str); 8] = [
     ("Home", "Project overview: scenes, changes, builds"),
     ("Scene", "Nodes, properties and the Library"),
     ("Story", "Cast, moments and the story map"),
-    ("Code", "Scripts, problems and the debugger"),
+    ("Code", "Edit the scripts of this game in Code"),
     ("Game", "Run the game and watch it"),
     ("Ship", "Budget, profiles and builds"),
     ("Settings", "Project settings, input, autoloads and packages"),
@@ -278,7 +278,9 @@ pub const WORKSPACE_ANIM: usize = 7;
 // No Home here: the Forge button at the left of the bar opens the game page (user, 2026-12-10).
 pub const WORKSPACE_GAME: usize = 4;
 // Scene | Game | Code like Unity's Scene/Game tabs: Play shows the running game on the Game tab (user, 2026-12-21).
-pub const BAR_ORDER: [usize; 4] = [1, WORKSPACE_STORY, WORKSPACE_GAME, 3];
+// Code opens the Code module: Forge has no script editor (user, 2026-12-21).
+pub const BAR_ORDER: [usize; 4] = [1, WORKSPACE_STORY, WORKSPACE_GAME, WORKSPACE_CODE];
+pub const WORKSPACE_CODE: usize = 3;
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {
@@ -292,7 +294,6 @@ impl Engine {
                 }
             }
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => WORKSPACE_STORY,
-            forge::Station::Code => 3,
             forge::Station::Anvil => 4,
             forge::Station::Fire => WORKSPACE_SHIP,
             forge::Station::Systems => WORKSPACE_PROJECT,
@@ -300,6 +301,10 @@ impl Engine {
     }
 
     pub(crate) fn apply_workspace(&mut self, index: usize) {
+        if index == WORKSPACE_CODE {
+            self.show_code();
+            return;
+        }
         self.xf.x.anim_view = index == WORKSPACE_ANIM;
         match index {
             WORKSPACE_ANIM => {
@@ -327,14 +332,6 @@ impl Engine {
                     }
                 }
             }
-            3 => {
-                self.xf.station = forge::Station::Code;
-                self.bottom = Bottom::Problems;
-                self.show_bottom = true;
-                if self.center == 0 && !self.open_files.is_empty() {
-                    self.center = 1;
-                }
-            }
             4 => {
                 self.xf.station = forge::Station::Anvil;
             }
@@ -349,7 +346,6 @@ impl Engine {
 
     fn dock_body(&mut self, ui: &mut egui::Ui, dock: Dock, inner_tabs: bool, acts: &mut Vec<Act>) {
         match dock {
-            Dock::Parts if self.xf.station == forge::Station::Code => self.script_list_body(ui, acts),
             Dock::Parts => self.parts_body(ui, acts),
             Dock::Traits => self.traits_body(ui, inner_tabs, acts),
             Dock::Shelf => self.shelf_body(ui, inner_tabs, acts),
@@ -358,7 +354,6 @@ impl Engine {
 
     fn dock_glyph(&self, dock: Dock) -> (&'static str, egui::Color32) {
         match dock {
-            Dock::Parts if self.xf.station == forge::Station::Code => ("text", theme::GROUP_1),
             Dock::Parts => ("nodes", theme::GROUP_6),
             Dock::Traits => ("setup", theme::GROUP_3),
             Dock::Shelf => super::dock_tabs::family_glyph(super::dock_tabs::family_of(self.bottom)),
@@ -375,7 +370,7 @@ impl Engine {
                     .iter()
                     .map(|d| {
                         let (glyph, colour) = self.dock_glyph(*d);
-                        (*d, PanelTab { glyph, name: self.dock_title(*d), colour })
+                        (*d, PanelTab { glyph, name: d.title(), colour })
                     })
                     .collect();
                 (tabs, docks.iter().position(|d| d == front).unwrap_or(0), vec![])
@@ -405,7 +400,7 @@ impl Engine {
                 ),
                 _ => {
                     let (glyph, colour) = self.dock_glyph(dock);
-                    (vec![(dock, PanelTab { glyph, name: self.dock_title(dock), colour })], 0, vec![])
+                    (vec![(dock, PanelTab { glyph, name: dock.title(), colour })], 0, vec![])
                 }
             },
         };
@@ -448,12 +443,11 @@ impl Engine {
         let mode: Mode = if self.xf.x.zen { Mode::Hidden } else { self.xf.x.layout.mode(dock) };
         let side: Side = self.xf.x.layout.side(dock);
         let salt: u32 = self.xf.x.layout.salt;
-        let present: &[Dock] = if self.xf.station == forge::Station::Code { &[Dock::Parts, Dock::Shelf] } else { &Dock::ALL };
-        let tabs = self.xf.x.layout.tabs_for(dock, present);
+        let tabs = self.xf.x.layout.tabs_for(dock, &Dock::ALL);
         if mode == Mode::Docked && tabs.as_ref().is_some_and(|t| t.1 != dock) {
             return;
         }
-        let split = self.xf.x.layout.split_for(dock, present);
+        let split = self.xf.x.layout.split_for(dock, &Dock::ALL);
         if mode == Mode::Docked && split.as_ref().is_some_and(|group| group[0] != dock) {
             return;
         }
@@ -540,7 +534,7 @@ impl Engine {
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                let mut window = egui::Window::new(self.dock_title(dock))
+                let mut window = egui::Window::new(dock.title())
                     .id(egui::Id::unique(("float", dock.id(), salt)))
                     .open(&mut open)
                     .default_size(dock.float_size())
@@ -564,7 +558,7 @@ impl Engine {
                 let id = egui::ViewportId::from_hash_of(("kiln_dock_window", dock.id()));
                 let size = dock.float_size();
                 let builder = egui::ViewportBuilder::default()
-                    .with_title(format!("Kiln: {}", self.dock_title(dock)))
+                    .with_title(format!("Kiln: {}", dock.title()))
                     .with_inner_size([size.x.max(320.0), size.y.max(240.0)]);
                 let mut back = false;
                 ui.ctx().show_viewport_immediate(id, builder, |ctx, _class| {
@@ -583,10 +577,6 @@ impl Engine {
                 }
             }
         }
-    }
-
-    fn dock_title(&self, dock: Dock) -> &'static str {
-        if dock == Dock::Parts && self.xf.station == forge::Station::Code { "Scripts" } else { dock.title() }
     }
 
     fn dock_keys(&mut self, ui: &egui::Ui, dock: Dock, grip: &egui::Response) {

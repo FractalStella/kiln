@@ -88,10 +88,8 @@ impl Shell {
                     self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
                 }
                 home::Act::OpenCode(p, line) => {
-                    if let Some(m) = suite::module("engine") {
-                        self.switch_to(Some(m));
-                        tabs::mailbox::post("engine_code", "open", format!("{line}\n{}", p.display()));
-                    }
+                    let folder = crate::project::godot::game_of(&p).or_else(|| p.parent().map(Path::to_path_buf)).unwrap_or_default();
+                    tabs::scripting::open_in_code(&folder, &p, Some((line.saturating_sub(1) as usize, 0)));
                 }
                 home::Act::OpenFile(m, p) => {
                     self.switch_to(Some(m));

@@ -48,3 +48,10 @@ fn new_cs_files_get_a_class_in_the_folder_namespace() {
     assert!(template_for(&root, &root.join("IShape.cs")).contains("public interface IShape"));
     assert_eq!(template_for(&root, &root.join("a.txt")), "");
 }
+
+#[test]
+fn only_the_ticked_lines_are_replaced() {
+    let with = Query { with: "b".into(), ..q("a") };
+    let (text, n) = replace_in_lines("a a\na\na\n", &HashSet::from([0, 2]), &with);
+    assert_eq!((text.as_str(), n), ("b b\na\nb\n", 3));
+}
