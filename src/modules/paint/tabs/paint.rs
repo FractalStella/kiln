@@ -45,6 +45,7 @@ mod file_formats;
 mod fill;
 mod filter_brush;
 mod float;
+mod frames_ui;
 mod gpu_stack;
 pub mod gradient;
 mod guides;
@@ -432,6 +433,7 @@ pub struct Paint {
     pace: f32,
     line_from: Option<(f32, f32)>,
     game: preview::GamePreview,
+    frames: frames_ui::FramesView,
 }
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
@@ -528,11 +530,22 @@ impl Tab for Paint {
     }
     fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let Some(doc) = self.canvases.cur.and_then(|id| self.canvases.docs.get(&id)) else { return vec![] };
-        let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
+        // An animated canvas goes out as its sprite sheet, whichever frame shows.
+        let moving = doc.stack.animation(&doc.buf);
+        let (w, flat) = match &moving {
+            Some(f) => (f.strip_w(), f.strip()),
+            None => (doc.buf.w as u32, doc.stack.flat(&doc.buf)),
+        };
+        let h = doc.buf.h as u32;
         let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
-        vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
+        let mut out = vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
             crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
-        })]
+        })];
+        out.extend(moving.map(|f| crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), f.json(1).into_bytes())));
+        out
+    }
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
+        self.canvases.docs.values().filter_map(frames_ui::provided).collect()
     }
     fn id(&self) -> &'static str {
         actions::TAB
@@ -646,6 +659,7 @@ impl Tab for Paint {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.frames_upkeep(d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }

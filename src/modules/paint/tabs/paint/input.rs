@@ -208,17 +208,18 @@ impl Paint {
             if guide_ok && (self.sym_event(&e, d) || self.assist_event(&e, d) || self.guide_event(&e, d)) {
                 continue;
             }
-            let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
-            let used = match &e {
-                egui::Event::PointerButton { pos, .. } => self.xform_event(&e, d, inside(*pos), space, mods),
-                _ => self.xform_event(&e, d, false, space, mods),
+            let inside = match &e {
+                egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.over_header(*pos),
+                _ => false,
             };
-            let shift = mods.shift;
-            let used = used
+            if self.frames_event(&e, inside) {
+                continue;
+            }
+            let used = self.xform_event(&e, d, inside, space, mods)
                 || match &e {
-                    egui::Event::PointerButton { pos, .. } => self.crop_event(&e, d, inside(*pos) && !space && !self.stray(*pos), shift),
+                    egui::Event::PointerButton { pos, .. } => self.crop_event(&e, d, inside && !space && !self.stray(*pos), mods.shift),
                     egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
-                    _ => self.crop_event(&e, d, false, shift),
+                    _ => self.crop_event(&e, d, false, mods.shift),
                 };
             if used {
                 continue;
@@ -451,6 +452,7 @@ impl Paint {
             turn: [self.view.rot.cos(), self.view.rot.sin(), 0.0, 0.0],
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view }));
+        self.frames_draw(&painter, d);
         let z = self.view.zoom;
         let w = d.buf.w as f32;
         let flip = self.view.flip_view;

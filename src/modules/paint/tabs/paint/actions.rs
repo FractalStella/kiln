@@ -58,6 +58,14 @@ pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COM
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
 pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 pub(super) const DUPLICATE_LAYER: Action = Action::new("duplicate_layer", "Duplicate layer").keys(M::COMMAND, Key::J);
+pub(super) const NEW_FRAME: Action = Action::new("new_frame", "New empty frame");
+pub(super) const COPY_FRAME: Action = Action::new("copy_frame", "New frame, a copy of this one");
+pub(super) const DELETE_FRAME: Action = Action::new("delete_frame", "Delete frame");
+pub(super) const FRAME_EARLIER: Action = Action::new("frame_earlier", "Move frame earlier");
+pub(super) const FRAME_LATER: Action = Action::new("frame_later", "Move frame later");
+pub(super) const NEXT_FRAME: Action = Action::new("next_frame", "Next frame").repeats();
+pub(super) const PREV_FRAME: Action = Action::new("prev_frame", "Previous frame").repeats();
+pub(super) const PLAY_FRAMES: Action = Action::new("play_frames", "Play or stop the frames");
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
 const OPACITY: [Action; 10] = [
@@ -86,8 +94,8 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 68] {
-    let mut out = [FIT; 68];
+const fn all() -> [Action; 76] {
+    let mut out = [FIT; 76];
     let mut n = 0;
     while n < TOOL_ACTIONS.len() {
         out[n] = TOOL_ACTIONS[n];
@@ -126,6 +134,14 @@ const fn all() -> [Action; 68] {
         HUE_SAT,
         BALANCE,
         DUPLICATE_LAYER,
+        NEW_FRAME,
+        COPY_FRAME,
+        DELETE_FRAME,
+        FRAME_EARLIER,
+        FRAME_LATER,
+        NEXT_FRAME,
+        PREV_FRAME,
+        PLAY_FRAMES,
     ];
     let mut k = 0;
     while k < rest.len() {
@@ -146,7 +162,7 @@ const fn all() -> [Action; 68] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 68] = all();
+pub(super) static ACTIONS: [Action; 76] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -181,6 +197,7 @@ pub(super) fn view_only(id: &str) -> bool {
             "swap_colours"
                 | "grid"
                 | "tile"
+                | "play_frames"
                 | "flip_view"
                 | "rotate_left"
                 | "rotate_right"
@@ -291,6 +308,8 @@ impl Paint {
                     "colour_balance" => self.adjust_open(doc, super::adjust::Kind::Balance),
                     // QA-0265: Ctrl+J, as the layer panel's Duplicate does.
                     "duplicate_layer" => doc.stack.duplicate(&mut doc.buf),
+                    "play_frames" => self.play_frames(doc),
+                    _ if super::frames_ui::run(id, &mut doc.stack, &mut doc.buf) => {}
                     _ => {}
                 }
             }

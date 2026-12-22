@@ -21,8 +21,13 @@ impl Paint {
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {
+                let beside = job.beside();
                 let b = job.encode().map_err(|e| anyhow::anyhow!("Export failed: {e}"))?;
                 std::fs::write(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                if let Some(json) = beside {
+                    let p = p.with_extension("json");
+                    std::fs::write(&p, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                }
                 Ok(format!("Saved {}", p.display()))
             },
         );

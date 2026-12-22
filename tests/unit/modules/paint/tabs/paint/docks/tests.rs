@@ -29,7 +29,7 @@ fn the_default_is_the_mockup() {
     assert!(t.edge(Side::Left).is_none());
     assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "brushes", "layers", "history", "fill", "effects"]);
     assert!(t.floats.is_empty());
-    assert_eq!(t.hidden, ["preview", "navigator", "timelapse", "quick"]);
+    assert_eq!(t.hidden, ["preview", "navigator", "timelapse", "quick", "frames"]);
 }
 
 #[test]
