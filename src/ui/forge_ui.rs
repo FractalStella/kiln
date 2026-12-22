@@ -2,8 +2,7 @@
 //! heat meters, chips, callouts, switches and rich tooltips. They follow the Design system note: soot surfaces, one ember accent,
 //! bevels (lit top edge, dark bottom edge), recessed wells, no flat cards or gradients.
 use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED,
-    TEXT_SECONDARY, a,
+    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
 };
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, epaint::Shadow, pos2, vec2,
@@ -169,7 +168,7 @@ pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
 
 fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     p.add(
-        Shadow { offset: [0, 3], blur: 10, spread: 0, color: crate::theme::a(crate::theme::BACKGROUND, if hot { 120 } else { 90 }) }
+        Shadow { offset: [0, 3], blur: 10, spread: 0, color: crate::theme::a(crate::theme::SHADOW, if hot { 120 } else { 90 }) }
             .as_shape(r, radius as u8),
     );
     p.rect_filled(
@@ -189,13 +188,13 @@ fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     );
     p.line_segment(
         [r.left_bottom() + vec2(radius, -0.5), r.right_bottom() + vec2(-radius, -0.5)],
-        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 150)),
     );
 }
 
 fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
     p.rect_filled(r, 7.0, BACKGROUND);
-    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)), StrokeKind::Inside);
+    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)), StrokeKind::Inside);
     p.line_segment(
         [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
@@ -220,15 +219,15 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
     let p = ui.painter();
     bevel(p, rect, 9.0, hot, down);
     if selected {
-        p.rect_filled(rect.shrink(1.0), 8.0, a(ACCENT, 26));
+        p.rect_filled(rect.shrink(1.0), 8.0, crate::theme::SELECTED);
     }
     p.rect_stroke(
         rect,
         9.0,
         if selected {
-            Stroke::new(1.5, a(ACCENT, 220))
+            Stroke::new(1.5, crate::theme::SELECTED_EDGE)
         } else if hot {
-            Stroke::new(1.5, a(ACCENT, 150))
+            Stroke::new(1.5, crate::theme::CONTROL_HOVER)
         } else {
             Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16))
         },
@@ -287,10 +286,10 @@ pub fn bricks(ui: &mut egui::Ui, min_w: f32, items: &[Brick], selected: Option<u
     hit
 }
 
-/// A panel section: FIELD face, lit edge, a recessed well with an icon and the title in the display face.
+/// A panel section: crate::theme::BAR face, lit edge, a recessed well with an icon and the title in the display face.
 pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let frame = egui::Frame::NONE
-        .fill(FIELD)
+        .fill(crate::theme::BAR)
         .corner_radius(10)
         .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
         .inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 12 })
@@ -312,7 +311,7 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
             let y = ui.cursor().top() + 2.0;
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y), pos2(ui.max_rect().right(), y)],
-                Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)),
             );
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y + 1.0), pos2(ui.max_rect().right(), y + 1.0)],
@@ -358,7 +357,7 @@ pub fn slab_fold<R>(
     ui.add_space(2.0);
     if *open {
         let r = egui::Frame::NONE
-            .fill(FIELD)
+            .fill(crate::theme::BAR)
             .corner_radius(10)
             .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
             .inner_margin(egui::Margin::same(14))
@@ -455,7 +454,7 @@ pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
     p.rect_stroke(
         r,
         5.0,
-        Stroke::new(1.0, if hot { a(ACCENT, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
+        Stroke::new(1.0, if hot { a(ACCENT, 90) } else { crate::theme::a(crate::theme::SHADOW, 140) }),
         StrokeKind::Inside,
     );
     p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, crate::theme::TEXT);
@@ -482,7 +481,7 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
             );
         } else {
             p.rect_filled(c, 2.0, BACKGROUND);
-            p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)), StrokeKind::Inside);
+            p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)), StrokeKind::Inside);
         }
     }
     tip(resp, title, body)
@@ -530,7 +529,7 @@ pub fn card_marked<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let frame = egui::Frame::NONE
-        .fill(FIELD)
+        .fill(crate::theme::BAR)
         .corner_radius(10)
         .stroke(Stroke::new(1.0, if lit { a(ACCENT, 110) } else { crate::theme::a(crate::theme::TEXT, 16) }))
         .inner_margin(egui::Margin { left: 10, right: 12, top: 9, bottom: 10 })
@@ -566,7 +565,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     egui::Frame::NONE
         .fill(BACKGROUND)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 140)))
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
             // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.

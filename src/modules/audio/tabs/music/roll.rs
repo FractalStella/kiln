@@ -479,7 +479,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
 
     let painter = ui.painter_at(avail);
     let c_bg = crate::theme::DOCK;
-    let c_black = crate::theme::FIELD;
+    let c_black = crate::theme::BAR;
     let c_line = crate::theme::DOCK;
     let c_beat = crate::theme::SELECTED;
     let c_bar = crate::theme::SEPARATOR;
@@ -552,7 +552,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 bp.rect_filled(
                     Rect::from_min_size(pos2(x, y + KH - 4.0), vec2((nw - 1.0) * (n.v / 127.0).clamp(0.0, 1.0), 2.0)),
                     0.0,
-                    crate::theme::a(crate::theme::BACKGROUND, 90),
+                    crate::theme::a(crate::theme::SHADOW, 90),
                 );
                 if st.sel.contains(&i) {
                     bp.rect_stroke(nr.shrink(0.5), 0.0, Stroke::new(2.0, crate::theme::ACCENT), StrokeKind::Inside);
@@ -639,7 +639,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         }
     }
     painter.rect_filled(Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)), 0.0, crate::theme::DOCK);
-    painter.rect_filled(vel, 0.0, crate::theme::FIELD);
+    painter.rect_filled(vel, 0.0, crate::theme::BAR);
     painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, crate::theme::DOCK);
     painter.text(
         vel.min + vec2(4.0, 10.0),

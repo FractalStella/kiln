@@ -912,7 +912,7 @@ impl DialogueTab {
                 for (stretch, pts) in curves.iter().enumerate() {
                     painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke));
                     if stretch < joints {
-                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::FIELD, Stroke::new(2.0, stroke.color));
+                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::BAR, Stroke::new(2.0, stroke.color));
                     }
                 }
                 wires += 1;
@@ -1281,7 +1281,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     }
     let pr = 6.0 * z.max(0.5);
     if n.ty.has_input() {
-        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::FIELD, Stroke::new(2.0, crate::theme::SEPARATOR));
+        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::BAR, Stroke::new(2.0, crate::theme::SEPARATOR));
     }
     for i in 0..n.port_count() {
         let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z;

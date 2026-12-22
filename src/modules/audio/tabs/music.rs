@@ -237,7 +237,7 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 }
 
 use crate::modules::audio::tabs::studio::kit;
-use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS};
+use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, INFO, SUCCESS};
 fn accent() -> Color32 {
     ACCENT
 }
@@ -1480,7 +1480,12 @@ impl Music {
                         new_sel = Some(i);
                     }
                     if i == sel_track {
-                        ui.painter().rect_stroke(g.response.rect, 3.0, egui::Stroke::new(1.5, accent()), egui::StrokeKind::Outside);
+                        ui.painter().rect_stroke(
+                            g.response.rect,
+                            3.0,
+                            egui::Stroke::new(theme::size::SELECTED_EDGE, theme::SELECTED_EDGE),
+                            egui::StrokeKind::Outside,
+                        );
                     }
                 }
                 if crate::theme::btn(ui, "+ Track").clicked() {

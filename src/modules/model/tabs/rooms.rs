@@ -1230,7 +1230,7 @@ impl Rooms {
                     let (r, resp) = ui.allocate_exact_size(vec2(tw, th + 20.0), egui::Sense::click_and_drag());
                     let hot = resp.hovered() || self.carry == Some(k as u8);
                     let p = ui.painter();
-                    p.rect_filled(r, 6.0, if hot { theme::CONTROL } else { theme::FIELD });
+                    p.rect_filled(r, 6.0, if hot { theme::CONTROL } else { theme::BAR });
                     let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
                     if let Some(t) = self.thumbs.get(k) {
                         p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
@@ -1471,7 +1471,7 @@ impl Rooms {
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 6.0, theme::FIELD);
+        p.rect_filled(rect, 6.0, theme::BAR);
         let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d);
         let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
@@ -1539,10 +1539,7 @@ impl Rooms {
             p.add(egui::Shape::convex_polygon(
                 pts.clone(),
                 if it.kind == 18 { c.gamma_multiply(0.35) } else { c },
-                egui::Stroke::new(
-                    if on { 2.5 } else { 1.0 },
-                    if on { theme::ACCENT } else { crate::theme::a(crate::theme::BACKGROUND, 140) },
-                ),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { crate::theme::a(crate::theme::SHADOW, 140) }),
             ));
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());

@@ -62,7 +62,7 @@ impl Rig2d {
     fn tag(painter: &egui::Painter, at: Pos2, text: &str, col: Color32) {
         let g = painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
         let r = Rect::from_min_size(at, g.size()).expand2(vec2(6.0, 3.0));
-        painter.rect_filled(r, 3.0, crate::theme::a(crate::theme::BACKGROUND, 225));
+        painter.rect_filled(r, 3.0, crate::theme::a(crate::theme::SHADOW, 225));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, col), egui::StrokeKind::Inside);
         painter.galley(at, g, crate::theme::TEXT);
     }

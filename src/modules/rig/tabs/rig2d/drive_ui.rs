@@ -953,7 +953,7 @@ impl Rig2d {
             } else {
                 theme::TEXT_MUTED
             };
-            painter.rect_filled(chip, 0.0, theme::a(theme::FIELD, 225));
+            painter.rect_filled(chip, 0.0, theme::a(theme::BAR, 225));
             painter.rect_stroke(chip, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             painter.text(
                 chip.left_center() + vec2(5.0, 0.0),
@@ -962,7 +962,7 @@ impl Rig2d {
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::TEXT,
             );
-            painter.rect_filled(body, 0.0, theme::a(theme::FIELD, 200));
+            painter.rect_filled(body, 0.0, theme::a(theme::BAR, 200));
             painter.rect_stroke(body, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 140));
             if d.two_d {
@@ -1000,7 +1000,7 @@ fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32;
     p.rect_stroke(
         rect,
         0.0,
-        Stroke::new(1.0, if resp.hovered() { theme::ACCENT_FILL } else { theme::SEPARATOR }),
+        Stroke::new(1.0, if resp.hovered() { theme::SELECTED_EDGE } else { theme::SEPARATOR }),
         egui::StrokeKind::Inside,
     );
     let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 90));

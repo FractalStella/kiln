@@ -5,7 +5,6 @@ use super::*;
 
 pub const UI_SCALE_MIN: f32 = 0.9;
 pub const UI_SCALE_MAX: f32 = 1.5;
-pub const FOCUS_RING_WIDTH: f32 = 2.0;
 const BADGE: f32 = 52.0;
 const CARD_W: f32 = 460.0;
 const SKELETON_ROW: f32 = 22.0;
@@ -64,7 +63,7 @@ pub fn state_card(
         ui.vertical_centered(|ui| {
             let id = if glyph_id.is_empty() { kind.glyph() } else { glyph_id };
             let (hole, _) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), BADGE / 2.0, FIELD);
+            ui.painter().circle_filled(hole.center(), BADGE / 2.0, BAR);
             glyph(ui.painter(), id, hole.center(), kind.ink());
             ui.add_space(super::size::GAP_M);
             ui.label(egui::RichText::new(title).size(text::HEADING).color(TEXT));
@@ -104,7 +103,7 @@ pub fn state_card(
             }
             if !details.is_empty() {
                 ui.add_space(super::size::GAP_M);
-                egui::Frame::new().fill(FIELD).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
+                egui::Frame::new().fill(BAR).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(egui::RichText::new(details).monospace().size(text::SMALL).color(TEXT_SECONDARY));
                 });
@@ -168,11 +167,4 @@ pub fn loading_state(ui: &mut egui::Ui, title: &str, detail: &str, fraction: Opt
         ui.painter().rect_filled(line, 5.0, CONTROL);
     }
     cancel
-}
-
-/// The key-focus ring around a custom-painted control: two pixels of TEXT outside it, shown only while it has focus.
-pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
-    if resp.has_focus() {
-        ui.painter().rect_stroke(resp.rect.expand(1.0), 6.0, Stroke::new(FOCUS_RING_WIDTH, TEXT), StrokeKind::Outside);
-    }
 }

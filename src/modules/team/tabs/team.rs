@@ -341,7 +341,7 @@ impl Tab for TeamTab {
         let title = self.team.members.get(sel).map_or_else(|| "Team".to_string(), |m| m.name.clone());
         let tabs = person_tab(if title.trim().is_empty() { "New person" } else { &title });
         let has_person = sel < self.team.members.len();
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| {
             let spec =
                 PanelSpec { id: "team_person", tabs: &tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: has_person };
             let parts = dock::Parts { footer: if has_person { Some(&mut remove_footer) } else { None }, ..Default::default() };

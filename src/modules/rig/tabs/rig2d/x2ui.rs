@@ -1153,7 +1153,7 @@ impl Rig2d {
                 let rot = u[1].atan2(u[0]).to_degrees();
                 let poly = super::masks::ellipse_poly(lv.c, p.rx, p.ry, rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::SHADOW, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let into = s([lv.c[0] + lv.n[0] * p.rx.max(18.0), lv.c[1] + lv.n[1] * p.rx.max(18.0)]);
                 painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
@@ -1222,7 +1222,7 @@ impl Rig2d {
             if let Some(p) = &b.portal {
                 let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::SHADOW, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let (sn, c) = p.rot.to_radians().sin_cos();
                 for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] {

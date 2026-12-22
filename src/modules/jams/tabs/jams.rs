@@ -929,7 +929,7 @@ impl Jams {
         let name_w = 170.0f32.min(w * 0.3);
         let (r, _) = ui.allocate_exact_size(vec2(w, 36.0 + rh * list.len() as f32), egui::Sense::hover());
         let p = ui.painter_at(r);
-        p.rect_filled(r, 8.0, theme::FIELD);
+        p.rect_filled(r, 8.0, theme::BAR);
         let x = |s: i64| r.min.x + name_w + (s - lo) as f32 / (hi - lo).max(1) as f32 * (r.width() - name_w - 10.0);
         let first = (lo + offset()).div_euclid(86400) + 1;
         for d in first..=(hi + offset()).div_euclid(86400) {
@@ -1025,14 +1025,14 @@ impl Jams {
         let r = ui
             .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
                 egui::Frame::new()
-                    .fill(if on { theme::SELECTED } else { theme::FIELD })
+                    .fill(if on { theme::SELECTED } else { theme::BAR })
                     .corner_radius(8.0)
                     .stroke(Stroke::new(
                         1.0,
                         if urg >= 3 {
                             theme::DANGER
                         } else if on {
-                            theme::ACCENT_FILL
+                            theme::SELECTED_EDGE
                         } else {
                             theme::CONTROL
                         },
@@ -1443,9 +1443,9 @@ impl Tab for Jams {
                         let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority);
                         let others = live.len() - 1;
                         let r = egui::Frame::new()
-                            .fill(theme::FIELD)
+                            .fill(theme::BAR)
                             .corner_radius(8.0)
-                            .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
+                            .stroke(Stroke::new(1.0, theme::SEPARATOR))
                             .inner_margin(egui::Margin::symmetric(12, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());

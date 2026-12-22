@@ -234,7 +234,7 @@ impl Prof {
 fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
-    painter.rect_filled(rect, 8.0, theme::FIELD);
+    painter.rect_filled(rect, 8.0, theme::BAR);
     painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],
@@ -242,12 +242,12 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     );
     painter.line_segment(
         [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 140)),
     );
     let top: f32 = nice_top(values);
     let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 26.0), rect.max - vec2(8.0, 22.0));
     painter.rect_filled(plot, 4.0, theme::BACKGROUND);
-    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)), egui::StrokeKind::Inside);
+    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 150)), egui::StrokeKind::Inside);
     for fraction in [0.25_f32, 0.5, 0.75] {
         let y: f32 = plot.bottom() - plot.height() * fraction;
         painter.line_segment(

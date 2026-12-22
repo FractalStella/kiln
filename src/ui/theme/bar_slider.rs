@@ -2,7 +2,7 @@
 //! painting apps show brush settings (QA-0126). Press or drag anywhere on it to set the value, hold Shift to move it
 //! slowly, double-click to type a number (Enter keeps it, Escape cancels).
 
-use super::{CONTROL, FIELD, ROW_H, TEXT, TEXT_SECONDARY, a, accent, glyph, parse_number};
+use super::{BAR, CONTROL, CONTROL_HOVER, ROW_H, SLIDER_FILL, TEXT, TEXT_SECONDARY, a, glyph, parse_number};
 use eframe::egui::{self, Color32, FontId, Rect, Sense, vec2};
 use std::ops::RangeInclusive;
 
@@ -12,8 +12,6 @@ const ICON_W: f32 = 22.0;
 const CORNER: f32 = 4.0;
 const TEXT_PAD: f32 = 8.0;
 /// How much of the bar's fill is the accent, at rest and while dragged.
-const FILL_ALPHA: u8 = 70;
-const FILL_ALPHA_HOT: u8 = 110;
 /// With Shift held, dragging the whole bar moves the value by this part of its range.
 const FINE: f32 = 0.1;
 /// The thin form: the track's height, its gap above the row's bottom edge and how strong its fill is at rest.
@@ -156,19 +154,22 @@ impl egui::Widget for BarSlider<'_> {
             let hot = resp.dragged() || resp.is_pointer_button_down_on();
             if self.thin {
                 if over_bar {
-                    p.rect_filled(bar, CORNER, CONTROL);
+                    p.rect_filled(bar, CORNER, BAR);
                 }
                 let track = Rect::from_min_max(
                     egui::pos2(bar.left() + TEXT_PAD, bar.bottom() - TRACK_H - TRACK_GAP),
                     egui::pos2(bar.right() - TEXT_PAD, bar.bottom() - TRACK_GAP),
                 );
-                p.rect_filled(track, TRACK_H / 2.0, FIELD);
+                p.rect_filled(track, TRACK_H / 2.0, CONTROL);
                 let fill = Rect::from_min_max(track.min, egui::pos2(track.left() + track.width() * self.to_t(*self.value), track.bottom()));
                 p.rect_filled(fill, TRACK_H / 2.0, if hot { TEXT_SECONDARY } else { a(TEXT_SECONDARY, THIN_FILL_ALPHA) });
             } else {
-                p.rect_filled(bar, CORNER, if over_bar { CONTROL } else { FIELD });
+                p.rect_filled(bar, CORNER, CONTROL);
                 let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
-                p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));
+                p.rect_filled(fill, CORNER, SLIDER_FILL);
+                if over_bar || hot {
+                    p.rect_stroke(bar, CORNER, egui::Stroke::new(1.0, CONTROL_HOVER), egui::StrokeKind::Inside);
+                }
             }
             if ui.data(|d| d.get_temp::<String>(edit_id)).is_none() {
                 let font = FontId::proportional(super::text::BODY);

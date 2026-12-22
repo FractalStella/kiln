@@ -701,10 +701,8 @@ impl Tab for Pose {
                     let on = hot == Some(k) || active == Some(*a);
                     let c = if on { theme::ACCENT } else { base };
                     let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
-                    painter.add(egui::Shape::line(
-                        pts.clone(),
-                        egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::BACKGROUND, 110)),
-                    ));
+                    painter
+                        .add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::SHADOW, 110))));
                     painter.add(egui::Shape::line(pts.clone(), st));
                     if self.gizmo == 0 {
                         if let Some(tipq) = pts.last() {
@@ -748,11 +746,7 @@ impl Tab for Pose {
                         );
                         let at =
                             pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0));
-                        painter.rect_filled(
-                            Rect::from_min_size(at, g.size()).expand(5.0),
-                            4.0,
-                            crate::theme::a(crate::theme::BACKGROUND, 190),
-                        );
+                        painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, crate::theme::a(crate::theme::SHADOW, 190));
                         painter.galley(at, g, theme::TEXT);
                     }
                 }

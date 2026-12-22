@@ -227,7 +227,7 @@ impl Code {
                 theme::dialog_look(ui);
                 ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
                 ui.horizontal(|ui| {
-                    if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked() {
+                    if ui.add(crate::theme::main_button("Save")).clicked() {
                         choice = Some(0);
                     }
                     if crate::theme::btn_any(ui, theme::danger("Don't save")).clicked() {

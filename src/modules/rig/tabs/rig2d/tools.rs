@@ -627,7 +627,7 @@ impl Rig2d {
                 let poly = masks::ellipse_poly(c, r, r * 0.35, rot.to_degrees(), 40);
                 painter.add(egui::Shape::convex_polygon(
                     poly.iter().map(|q| s(*q)).collect(),
-                    crate::theme::a(crate::theme::BACKGROUND, 170),
+                    crate::theme::a(crate::theme::SHADOW, 170),
                     Stroke::new(2.0, crate::theme::GROUP_8),
                 ));
             }

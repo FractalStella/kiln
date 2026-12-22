@@ -1765,17 +1765,7 @@ impl FontTab {
         let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(size, size), Sense::click(), "Glyph");
         let sel = self.sel == c;
         let p = ui.painter();
-        p.rect_filled(
-            rect,
-            4.0,
-            if sel {
-                theme::SELECTED
-            } else if resp.hovered() {
-                theme::CONTROL
-            } else {
-                theme::DOCK
-            },
-        );
+        crate::theme::look::tile(p, rect, crate::theme::look::State::row(sel, resp.hovered()), theme::DOCK);
         match self.thumbs.get(&c) {
             Some(t) => {
                 let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61);
@@ -1992,7 +1982,7 @@ impl FontTab {
         let panning = self.cam.input(ui, &resp, area);
         let rect = self.cam.content_rect(area, cell);
         let k = self.cam.zoom;
-        p.rect_filled(rect, 8.0, theme::FIELD);
+        p.rect_filled(rect, 8.0, theme::BAR);
         p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
         for (i, gy) in self.guides().iter().enumerate() {
@@ -2110,7 +2100,7 @@ impl FontTab {
                         _ => {
                             ctx.set_cursor_icon(egui::CursorIcon::None);
                             let r = (self.size * 0.5 * k).max(1.5);
-                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
+                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::SHADOW, 160)));
                             p.circle_stroke(q, r + 1.0, Stroke::new(1.0, theme::a(theme::TEXT, 170)));
                         }
                     }

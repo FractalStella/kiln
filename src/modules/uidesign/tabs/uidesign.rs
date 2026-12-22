@@ -1219,7 +1219,7 @@ impl UiDesign {
     }
     fn size_strip(&mut self, ui: &mut egui::Ui, s: &Screen, area: Rect, sizes: &[[f32; 2]]) {
         let p = ui.painter_at(area);
-        p.rect_filled(area, 0.0, theme::FIELD);
+        p.rect_filled(area, 0.0, theme::BAR);
         p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::SEPARATOR));
         let (pad, label_h, gap) = (10.0, 16.0, 14.0);
         let n = sizes.len() as f32;
@@ -1407,7 +1407,7 @@ fn hit(s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, q: Pos2) ->
         .map(|n| n.id)
 }
 fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr: Rect, z: f32) {
-    let shadow = crate::theme::a(crate::theme::BACKGROUND, 150);
+    let shadow = crate::theme::a(crate::theme::SHADOW, 150);
     p.rect_stroke(pr, 0.0, Stroke::new(3.0, shadow), egui::StrokeKind::Middle);
     p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::TEXT_SECONDARY), egui::StrokeKind::Middle);
     let (ax, ay) = anchor_pairs(anchor);
@@ -1440,7 +1440,7 @@ fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr
             let m = if a.distance(b) > 40.0 { a.lerp(b, 0.5) } else { b + vec2(0.0, 14.0) };
             let pill = Rect::from_center_size(m, g.size() + vec2(10.0, 4.0));
             p.rect_filled(pill, 4.0, vis.extreme_bg_color.gamma_multiply(0.94));
-            p.rect_stroke(pill, 4.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
+            p.rect_stroke(pill, 4.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
             p.galley(pill.min + vec2(5.0, 2.0), g, vis.strong_text_color());
         }
     }

@@ -248,7 +248,7 @@ fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color:
     );
     if emblem != "Folder" {
         let at: Rect = Rect::from_center_size(body.center() + vec2(0.0, side * 0.04), vec2(side * 0.42, side * 0.42));
-        painter.circle_filled(at.center(), at.width() * 0.62, crate::theme::a(crate::theme::BACKGROUND, 110));
+        painter.circle_filled(at.center(), at.width() * 0.62, crate::theme::a(crate::theme::SHADOW, 110));
         super::icons::paint(ctx, painter, at, emblem, crate::theme::TEXT);
     }
 }
@@ -368,7 +368,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
             let on: bool = *name == current_icon;
             if on || response.hovered() {
-                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::CONTROL });
+                ui.painter().rect_filled(rect, 6.0, if on { theme::SELECTED } else { theme::HOVER });
             }
             super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
@@ -418,12 +418,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), egui::Sense::click(), "Folder");
     let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
-    if row.current {
-        painter.rect_filled(rect, 5.0, theme::SELECTED);
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
-    } else if response.hovered() || dragging {
-        painter.rect_filled(rect, 5.0, theme::DOCK);
-    }
+    crate::theme::look::row(&painter, rect, crate::theme::look::State::row(row.current, response.hovered() || dragging));
     if dragging {
         painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::ACCENT), StrokeKind::Inside);
     }
@@ -1222,7 +1217,7 @@ impl Engine {
                             };
                             painter.rect_filled(rect, 6.0, fill);
                             if is_selected {
-                                painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Inside);
+                                painter.rect_stroke(rect, 6.0, Stroke::new(theme::size::SELECTED_EDGE, theme::SELECTED_EDGE), StrokeKind::Inside);
                             }
                             if drop_here {
                                 painter.rect_stroke(rect, 6.0, Stroke::new(1.6, theme::ACCENT), StrokeKind::Inside);

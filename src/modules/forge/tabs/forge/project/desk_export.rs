@@ -187,7 +187,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
                     ui.add(egui::ProgressBar::new(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
                 }
                 None => {
-                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true).fill(theme::ACCENT_FILL));
+                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true));
                 }
             }
             ui.label(RichText::new("You can keep working while this runs.").small().color(theme::TEXT_MUTED));

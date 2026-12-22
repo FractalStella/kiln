@@ -15,14 +15,7 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
                     "Keep this part of the picture when cropping",
                 );
                 let on = *anchor == (ax, ay);
-                let fill = if on {
-                    crate::theme::ACCENT
-                } else if resp.hovered() {
-                    crate::theme::a(crate::theme::ACCENT, 80)
-                } else {
-                    crate::theme::CONTROL
-                };
-                ui.painter().rect_filled(rect, CORNER, fill);
+                crate::theme::look::tile(ui.painter(), rect, crate::theme::look::State::row(on, resp.hovered()), crate::theme::CONTROL);
                 if resp.clicked() {
                     *anchor = (ax, ay);
                 }
