@@ -342,7 +342,6 @@ impl Stroke {
     /// Blends in `space` from now on (the canvas's blending setting).
     pub fn blend_in(&mut self, space: BlendSpace) {
         self.space = space;
-        self.planner.blend_in(space);
     }
 
     /// Makes a Clone or Heal brush copy from `source`.

@@ -7,7 +7,6 @@ use super::model::Brush;
 use super::settings::KILN;
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment;
-use crate::util::color::BlendSpace;
 
 /// The colour under a point as (r, g, b over white paper, coverage): what `Planner` is given to look at the picture.
 pub type Under<'a> = dyn Fn(f32, f32) -> [f32; 4] + 'a;
@@ -54,8 +53,6 @@ pub struct Wet {
     soften: f32,
     dry: bool,
     pigment: bool,
-    /// The numbers digital (not pigment) mixing works in.
-    space: BlendSpace,
     carry: Option<Carry>,
     resume: Option<Carry>,
     last: f32,
@@ -90,7 +87,6 @@ impl Wet {
             soften: pc(key::WET_BLUR),
             dry: b.on(app, key::WET_DRY),
             pigment: super::live::pigment_mixing(app, b),
-            space: BlendSpace::default(),
             carry: None,
             resume: None,
             last: 0.0,
@@ -117,10 +113,6 @@ impl Wet {
         self.feed = k.clamp(0.0, 1.0);
     }
 
-    pub fn blend_in(&mut self, space: BlendSpace) {
-        self.space = space;
-    }
-
     /// The paint on the bristles now.
     pub fn carried(&self) -> Option<Carry> {
         self.carry
@@ -130,33 +122,38 @@ impl Wet {
         if self.pigment {
             pigment::mix_srgb(a, b, t)
         } else {
+            // Plain average of the sRGB numbers, as Krita mixes the paint on a brush. Mixing in linear light (the canvas's
+            // blending setting) made yellow meeting blue come out a bright, purple-ish grey instead of a dull green.
             let t = t.clamp(0.0, 1.0);
-            let s = self.space;
-            [0, 1, 2].map(|k| s.encode_f(s.decode_f(a[k]) + (s.decode_f(b[k]) - s.decode_f(a[k])) * t))
+            [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
         }
     }
 
-    /// The colour and coverage around (x, y): the average of a few points inside the tip, or a ring as wide as the
-    /// Soften setting says.
+    /// The colour and coverage under (x, y): that one point, or with Soften also a ring around it as wide as the
+    /// setting says, the middle counting triple.
     fn look(&self, under: &Under, x: f32, y: f32, radius: f32) -> ([f32; 3], f32) {
-        let ring = if self.soften > 0.0 { (0.25 + 0.6 * self.soften) * radius } else { 0.3 * radius };
-        let mut pts = vec![(0.0, 0.0)];
-        let n = if self.soften > 0.0 { 8 } else { 4 };
-        for i in 0..n {
-            let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            pts.push((a.cos() * ring, a.sin() * ring));
+        // The point under the tip counts most. With no Soften only it is read, so the colour the brush drags is the
+        // pure colour it touched, not a grey average of two stripes (Krita's smear reads one point too).
+        let ring = if self.soften > 0.0 { (0.25 + 0.6 * self.soften) * radius } else { 0.0 };
+        let mut pts = vec![(0.0, 0.0, 3.0f32)];
+        if self.soften > 0.0 {
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                pts.push((a.cos() * ring, a.sin() * ring, 1.0));
+            }
         }
-        let (mut sum, mut alpha) = ([0.0f32; 3], 0.0f32);
-        for (dx, dy) in &pts {
+        let (mut sum, mut alpha, mut weight) = ([0.0f32; 3], 0.0f32, 0.0f32);
+        for (dx, dy, wt) in &pts {
             let [r, g, b, a] = under(x + dx, y + dy);
             let a = a.clamp(0.0, 1.0);
             // The pixel was given over white paper: take the paper back out to get the colour itself.
             for (k, v) in [r, g, b].into_iter().enumerate() {
-                sum[k] += ((v - (1.0 - a)) / a.max(1e-4)).clamp(0.0, 1.0) * a;
+                sum[k] += ((v - (1.0 - a)) / a.max(1e-4)).clamp(0.0, 1.0) * a * wt;
             }
-            alpha += a;
+            alpha += a * wt;
+            weight += wt;
         }
-        let cover = alpha / pts.len() as f32;
+        let cover = alpha / weight;
         if alpha <= 0.0 {
             return ([1.0; 3], 0.0);
         }
@@ -174,7 +171,11 @@ impl Wet {
             None => {
                 // A stroke started with a light touch under Paint dynamics starts from the canvas colour, so it
                 // blends from its first stamp; bare canvas gives no colour, so there it starts from the paint.
-                let first = if self.feed >= 1.0 { paint } else { self.mix(seen, paint, 1.0 - (1.0 - self.feed) * seen_cover) };
+                // A brush loaded with less than a full charge also starts tinted by the wet paint it lands in, and
+                // the reservoir brings its own colour back as the stroke goes on (Krita's wet brushes start
+                // from the canvas colour the same way).
+                let charge = self.feed * self.load;
+                let first = if charge >= 1.0 { paint } else { self.mix(seen, paint, 1.0 - (1.0 - charge) * seen_cover) };
                 let c = self.resume.take().unwrap_or(if self.load > 0.0 {
                     Carry { colour: first, cover: 1.0, load: self.load }
                 } else {
@@ -210,7 +211,9 @@ impl Wet {
         }
         let c = self.carry.unwrap_or(Carry { colour: paint, cover: 1.0, load: 0.0 });
         let used = if self.load > 0.0 { (c.load / self.load).clamp(0.0, 1.0) } else { 0.0 };
-        let mut cover = c.cover * (1.0 - 0.6 * self.dilution);
+        // A brush with no paint of its own (Blender) only moves what is there: over bare canvas it lays nothing.
+        let own = if self.load > 0.0 { c.cover } else { c.cover.min(seen_cover) };
+        let mut cover = own * (1.0 - 0.6 * self.dilution);
         let mut dry = 0.0;
         if self.dry {
             cover *= 0.3 + 0.7 * used.max(c.cover.min(1.0) * (1.0 - self.load).max(0.0));

@@ -433,13 +433,6 @@ impl Planner {
         }
     }
 
-    /// Makes a wet brush mix the paint it carries in `space` (the canvas's blending setting).
-    pub fn blend_in(&mut self, space: crate::util::color::BlendSpace) {
-        if let Some(w) = &mut self.wet {
-            w.blend_in(space);
-        }
-    }
-
     /// The paint on a wet brush's bristles now.
     pub fn carried(&self) -> Option<Carry> {
         self.wet.as_ref().and_then(|w| w.carried())
@@ -1595,8 +1588,9 @@ pub fn paint_on<S: Store>(
 /// Lays one stamp of a smearing brush: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`)
 /// moves towards the picture where the last stamp was, by the stamp's strength times the smear. With soften or a
 /// smudge radius it reads an average around that point, so the picture blurs as it is pushed; a dulling smudge pulls
-/// every pixel towards the average colour round the stamp instead. All reads come before any write, so a stamp
-/// moves the picture as it was. `moved` is scratch space kept between stamps.
+/// every pixel towards the average colour round the stamp instead. Without Soften, Dulling or Paint thickness, bare
+/// canvas takes away only a part (`DRAG_EMPTY`) of the paint it is pulled over. All reads come before any write, so a
+/// stamp moves the picture as it was. `moved` is scratch space kept between stamps.
 fn smear_stamp<S: Store>(
     buf: &mut S,
     d: &Dab,
@@ -1645,6 +1639,14 @@ fn smear_stamp<S: Store>(
             };
             let t = m.min(1.0) * strength;
             let mut p: [f32; 4] = smudge.blend(here, src, t);
+            // Bare canvas pulled over paint takes only part of it away, so the colours stay full (Krita's Smear) and
+            // the drag's tail still goes pale. Soften blurs instead: an edge melts into the canvas as a blur should.
+            let drag = dulled.is_none() && smudge.soften <= 0.0 && !smudge.light;
+            if drag && p[3] < here[3] {
+                let kept = here[3] - (here[3] - p[3]) * DRAG_EMPTY;
+                let (from, a) = if p[3] > 1e-4 { (p, p[3]) } else { (here, here[3]) };
+                p = from.map(|v| v * kept / a);
+            }
             if ink_rate > 0.0 {
                 // Colour added to the smear: towards the tip's colour, fully opaque.
                 let add = (m.min(1.0) * d.alpha.min(1.0) * d.cap * ink_rate).clamp(0.0, 1.0);
@@ -1663,6 +1665,9 @@ fn smear_stamp<S: Store>(
         }
     }
 }
+
+/// How much of the paint is lost where a drag pulls barer canvas over it, 0 to 1 (see `smear_stamp`).
+const DRAG_EMPTY: f32 = 0.5;
 
 /// How far the Blur brush reaches, as a fraction of its size at full strength.
 const BLUR_REACH: f32 = 0.25;
