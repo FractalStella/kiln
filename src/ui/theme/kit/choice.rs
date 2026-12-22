@@ -163,7 +163,7 @@ pub fn tiles(ui: &mut egui::Ui, min_w: f32, items: &[Tile], selected: Option<usi
 }
 
 fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Response {
-    let (rect, resp) = super::hand_drawn_selected(ui, vec2(width, TILE_H), egui::Sense::click(), t.title, selected);
+    let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, vec2(width, TILE_H), egui::Sense::click(), t.title, selected);
     let state = look::State::of(&resp, selected);
     let p = ui.painter();
     look::tile(p, rect, state, CONTROL);
