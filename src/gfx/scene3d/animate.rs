@@ -1029,7 +1029,7 @@ impl Animator {
                 icon,
                 self.gizmo_mode == m,
                 l,
-                gizmo::key_name(m),
+                gizmo::mode_key(m).name(),
                 "Gizmo for the selection. With auto-key on, every change is keyed",
             )
             .clicked()

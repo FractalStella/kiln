@@ -1581,7 +1581,7 @@ impl BuildTab {
                 if level && tb(ui, self.tool == Tool::Opening, "hole", "Door / window", "D", "Click a wall to cut a door, window or opening (with the door or glass)") { self.set_tool(Tool::Opening); }
                 if level && tb(ui, self.tool == Tool::Path, "extrude", "Corridor / wall / stairs", "C", "Click points on the floor to lay a corridor, a wall or a flight of stairs") { self.set_tool(Tool::Path); }
                 for (g, icon, l) in [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")] {
-                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::key_name(g), "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
+                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::mode_key(g).name(), "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
             });
             gap(ui);
             grid(ui, &mut |ui| {

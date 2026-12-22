@@ -35,19 +35,15 @@ impl GView<'_> {
 pub const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// The key that picks each gizmo, the same in every 3D view (docs/design.md, Shortcuts).
-const MODE_KEYS: [(GizmoMode, egui::Key); 3] =
-    [(GizmoMode::Translate, egui::Key::W), (GizmoMode::Rotate, egui::Key::E), (GizmoMode::Scale, egui::Key::R)];
-
+pub fn mode_key(mode: GizmoMode) -> egui::Key {
+    match mode {
+        GizmoMode::Translate => egui::Key::W,
+        GizmoMode::Rotate => egui::Key::E,
+        GizmoMode::Scale => egui::Key::R,
+    }
+}
 pub fn mode_for_key(k: egui::Key) -> Option<GizmoMode> {
-    MODE_KEYS.iter().find(|m| m.1 == k).map(|m| m.0)
-}
-/// The gizmo whose key was pressed this frame, without Ctrl.
-pub fn pressed_mode(i: &egui::InputState) -> Option<GizmoMode> {
-    MODE_KEYS.iter().find(|m| !i.modifiers.command && i.key_pressed(m.1)).map(|m| m.0)
-}
-/// The key that picks `mode`, as tooltips show it.
-pub fn key_name(mode: GizmoMode) -> &'static str {
-    MODE_KEYS.iter().find(|m| m.0 == mode).map_or("", |m| m.1.name())
+    [GizmoMode::Translate, GizmoMode::Rotate, GizmoMode::Scale].into_iter().find(|m| mode_key(*m) == k)
 }
 pub fn axis_color(i: usize) -> Color32 {
     [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][i]

@@ -1109,12 +1109,10 @@ impl Tab for Pose {
                 if i.key_pressed(Key::CloseBracket) {
                     self.todo.push("turn");
                 }
-                if let Some(mode) = gizmo::pressed_mode(i) {
-                    self.gizmo = match mode {
-                        GizmoMode::Translate => 0,
-                        GizmoMode::Rotate => 1,
-                        GizmoMode::Scale => 3,
-                    };
+                for (mode, shown) in [(GizmoMode::Translate, 0), (GizmoMode::Rotate, 1), (GizmoMode::Scale, 3)] {
+                    if i.key_pressed(gizmo::mode_key(mode)) && !i.modifiers.command {
+                        self.gizmo = shown;
+                    }
                 }
                 if i.key_pressed(Key::M) {
                     self.todo.push("mirror");
