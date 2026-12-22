@@ -60,6 +60,8 @@ jobs:
           base=$(git merge-base origin/release HEAD)
           git worktree add "$RUNNER_TEMP/before" "$base"
           if [ -x "$RUNNER_TEMP/before/tools/shots.sh" ]; then
+            # The build looks for Godot's docs beside its own sources, and that release may pin another version.
+            (cd "$RUNNER_TEMP/before" && tools/fetch_godot_docs.sh)
             CARGO_TARGET_DIR="$PWD/target" "$RUNNER_TEMP/before/tools/shots.sh" here "$RUNNER_TEMP/shots/before"
           else
             echo "::warning::$base has no tools/shots.sh: no before pictures"
