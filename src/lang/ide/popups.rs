@@ -306,6 +306,23 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
     chosen
 }
 
+/// The call being typed, over the caret line, with the parameter the caret is in picked out.
+pub fn call_hint(ctx: &egui::Context, id: egui::Id, above: egui::Pos2, (before, active, after): (&str, &str, &str)) {
+    let gap = egui::vec2(0.0, theme::size::GAP_S);
+    let area = egui::Area::new(id).order(egui::Order::Foreground).pivot(egui::Align2::LEFT_BOTTOM);
+    area.fixed_pos(above - gap).interactable(false).show(ctx, |ui| {
+        theme::card().inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let part = |text: &str| RichText::new(text).font(egui::FontId::monospace(theme::text::PANEL));
+                ui.label(part(before).color(theme::TEXT_SECONDARY));
+                ui.label(part(active).strong().color(theme::ACCENT));
+                ui.label(part(after).color(theme::TEXT_SECONDARY));
+            });
+        });
+    });
+}
+
 pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &str) {
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
         theme::card().inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| {

@@ -11,14 +11,77 @@ Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
 - Today's shared engines:
-  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code/tabs/code`) and Forge's script editor (`src/modules/forge/tabs/forge/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Its one host is the Code module (`src/modules/code/tabs/code`); Forge edits no code (owner, 2026-12-21). The editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
   - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
-- UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
+- UI comes from one kit, `src/ui/`: find the piece for the job in "Shared pieces" below. `src/ui/forge_ui.rs` is being emptied into it (docs/refactor.md, "One UI kit"): add nothing there.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
 - Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/git/tabs/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
 - Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
+
+## Shared pieces: find yours here before building UI
+One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/` says how things look (roles, sizes, states, icons, bars) and holds the controls (`theme::kit`); the files beside it are the bigger pieces made from those. Nothing outside `src/ui/` draws its own version of a job in this table.
+
+- **Missing something?** Improve the piece here, then use it. A module never gets its own copy, not even "for now".
+- **Habits stay per module, code does not.** A module chooses its default keys, tools and layout; the piece that draws and runs them is shared.
+- **No row fits?** Say so in the pull request, add the piece to `src/ui/` and its row here in the same change.
+- **"Being built (2.x)"** names the task of the UI plan that makes or finishes the piece. Until it lands use what the "Use today" column names, never a stopgap of your own. Who moves what: docs/refactor.md, "One UI kit".
+
+| Job | The one piece | Use today |
+|---|---|---|
+| **Look** | | |
+| Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
+| How rest, hover, pressed, selected, off, error and key focus look | `theme::look`, being built (2.1) | `theme::selected_row_*`, `theme::focus_ring` |
+| An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
+| Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
+| **Controls** | | |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button` (finished by 2.2) | same |
+| On or off | `kit::switch`, being built (2.2) | `forge_ui::toggle`; `icon_toggle` in a bar |
+| Pick one of a few | `theme::segmented`, `segmented_icons` (2.2) | same |
+| Pick one of many | `kit::ComboBox` (closed look 2.2, open list 2.4) | same |
+| Chip or tag | `kit::chip`, being built (2.2) | `forge_ui::chip` |
+| Property row: label, value, unit | `kit::prop_row`, being built (2.3) | `theme::slider_row`, `forge_ui::field` |
+| Position, rotation, scale row | `kit::vec_row`, being built (2.3) | `kit::DragValue` in a row |
+| Slider with its name in it | `theme::BarSlider` (2.3) | same |
+| Text or number field | `kit::TextEdit`, `kit::DragValue` (2.3) | same |
+| Search field inside a panel | `kit::search_field`, being built (2.3) | `kit::TextEdit` with a hint |
+| Section heading, folding group | `theme::section`, `theme::disclosure` (2.3) | same |
+| Colour button and picker, swatches, hex | `ui::colour`, being built (2.12) | `kit::color_edit_button_*`; the wheel is `theme::colour_wheel` |
+| Gradient editor, curve editor | `ui::gradient`, `ui::curve`, being built (2.13) | Paint's `gradient.rs`, `adjust_ui.rs` (do not copy: wait for the move) |
+| **Containers** | | |
+| Menu, submenu, right-click menu | `ui::menu`, being built (2.4) | `theme::menu_item_icon`, `sub_menu`, `more_menu`, `icon_menu` |
+| Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
+| Docked or floating panel | `ui::dock::host` with a `PanelSpec` (2.6) | same; `dock::movable` only where a module already has it |
+| Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
+| Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
+| Panel tab, document tab | `ui::tabs`, being built (2.9) | panel tabs come with the dock host |
+| Tooltip | `ui::tip`, being built (2.18) | `on_hover_text`, `theme::steady_tip` |
+| Scrolling list | `theme::scroll_list` (2.17) | same |
+| **Lists and work areas** | | |
+| Library to pick from (tiles, names) | `ui::list_view` | same |
+| The user's own things in order: layers, tree, outliner | `ui::tree_list`, being built (2.22) | the module's own list, no new one |
+| Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
+| Timeline: ruler, playhead, keys, play buttons | `ui::timeline`, being built (2.23) | the module's own, no new one |
+| Node graph | `ui::nodekit` (2.24) | same |
+| 2D canvas: pan, zoom, grid, rulers, checkerboard | `ui::canvas2d` | same |
+| 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
+| Code editor | `ui::code`, `lang::ide` | same |
+| **Messages and help** | | |
+| Empty, loading, error, offline screens, progress | `theme::empty_state`, `loading_state`, `error_state` (2.14) | same |
+| Message after an action, with Undo | `modules::notify`, shown by the shell (2.14) | same |
+| Note inside a panel | `theme::note`, being built (2.14) | `forge_ui::callout` |
+| What a module can do, its keys, rebinding | `ui::actions` with `ui::keymap`; window `ui::shortcuts_window` (2.19) | same |
+| Help window (F1) | `ui::help`, being built (2.19, topics 2.25) | the shell's F1 window |
+| Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::actions` (2.20) | same |
+| Export card | `ui::export_card`, being built (2.21), opened from `Tab::bar_end` | `theme::export_window` |
+| **Data behind it** | | |
+| Undo steps | `ui::history::Steps` | same |
+| Open and save dialogs, where files go | `ui::files` | same |
+| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16) | same |
+| Pointer, pen, touchpad | `ui::pointer`, `ui::touchpad` | same |
+
+`tests/unit/ui/pieces.rs` counts what these pieces replace (own windows, stock colour pickers, keys read by hand...) per file. A count may only go down, and a new file starts at zero.
 
 ## Kiln's Godot
 Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with stock Godot is not a goal, and games are exported with Kiln's own templates (docs/refactor.md). Where game-side code goes:
@@ -63,7 +126,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 |---|---|
 | `app/` | the shell, home wall, module list, wallpaper and loading screens |
 | `modules/` | the module screens |
-| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names, user-changeable keys (`keymap`, `shortcuts_window`) |
+| `ui/` | the one UI kit (Shared pieces, above): look and controls in `theme/`, the bigger pieces beside it |
 | `project/` | the project file, workspace, team, automatic export |
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures |
@@ -81,7 +144,7 @@ src/
     canvas2d/  the 2D engine
     code/      the editor widget
     timeline/  NEW: ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
-    inspect/   NEW: property rows, vector/colour/gradient fields
+    (the rest of the kit: Shared pieces, above)
     files/     NEW: file tree with git badges, fuzzy file finder
   lang/
     ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
@@ -101,23 +164,16 @@ Moving out of modules, because several modules use them (decided 2026-12-07): fd
 
 ## Module interface `Tab`
 `src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
-- Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
+- Modules never call each other directly: they go through the shell (`modules::request_tab` to switch module, `modules::mailbox` to pass data, `Shared` events to follow the shared library).
+- Messages are typed: `mailbox::send(value)` and `mailbox::receive::<T>()`; the type is the address, and one module receives each type. Two modules that talk share a small file next to them with the message types only.
+- Forge and Code (`src/modules/scripting.rs`): Code owns the text and Forge owns the running Godot. `ToCode` opens a file at a line, writes a file, says where the game stopped and brings the engine's answers; `ToForge` asks the engine (completion, hover, checks, tests, shader picture), sends breakpoints and debugger steps, and says which scripts were saved or renamed. Forge answers while it is hidden too (`script/code_link.rs`); a message to Forge names its game, because Forge can be open twice; Code works with less detail when no engine runs (`code/godot.rs`).
 
 ## Web export pages, next task
 In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
 
 ## Merge list (found 2026-12-05)
-### Code vs Forge (into `lang::ide`)
-| Same job | Code module | Forge |
-|---|---|---|
-| C# language service glue (typed, hover, definition, references, format, fixes, rename) | `code/cs.rs` 304 | `engine/script/csharp_ui.rs` 408 |
-| Find / replace in files | `code/search.rs` 281 | `engine/script/find_replace.rs` 172 |
-| Test runner + results | `code/checks.rs` (parse_trx, run_tests, tests_ui) | `engine/script/code_tools.rs` (test_runner, tests_tab) |
-| Problems list | diagnostics in `code/checks.rs`, `code.rs` | `engine/script/problems.rs` 257 |
-| Fold all, bookmarks, editor menu | `code/nav.rs` | `engine/script/code_extras.rs` |
-| File tree + fuzzy open | `code/files.rs`, `code/tree.rs` | script list in `scripts.rs` |
-| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
-Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
+### Code vs Forge
+Done 2026-12-21: Forge has no editor. Left: Forge keeps a Problems panel for the whole game (`forge/script/problems.rs`) next to Code's, and the debugger panels for a paused game (`forge/debug/*`, Godot's own protocol) next to Code's (`code/debug.rs`, DAP): share the UI behind a trait, keep both back ends.
 
 ### Languages: one `Language` trait
 Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
@@ -145,7 +201,7 @@ enum Build {
 - `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
 - Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
 - **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
-- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
+- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Code `code/godot.rs`, Forge `script/scripts.rs`, `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
 ### Features per language (survey 2026-12-05)
@@ -203,7 +259,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 ### 2D and UI (into `ui`)
 - Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
-- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
+- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `uidesign`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)

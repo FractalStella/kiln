@@ -7,6 +7,7 @@ pub mod godot;
 pub mod kgame;
 pub mod pack;
 pub mod packages;
+pub mod refs;
 pub mod store;
 pub mod team;
 pub mod tres;
