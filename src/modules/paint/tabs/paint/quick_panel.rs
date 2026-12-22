@@ -266,13 +266,13 @@ impl Paint {
         if crate::theme::menu_item_icon(ui, "brush", tint, "Add the brush in use").clicked() {
             act = Some(QuickAct::Add(Entry::Brush(self.kit.brush().uuid.clone())));
         }
-        if crate::theme::enabled_group(ui, !self.clear[0], "The colour is set to transparent", |ui| {
+        if crate::theme::enabled_group(ui, !self.col.clear[0], "The colour is set to transparent", |ui| {
             crate::theme::menu_item_icon(ui, "paint", tint, "Add the colour in use")
         })
         .inner
         .clicked()
         {
-            act = Some(QuickAct::Add(Entry::Colour(self.c1)));
+            act = Some(QuickAct::Add(Entry::Colour(self.col.c1)));
         }
         crate::theme::sub_menu(ui, "Add an action", "plus", |ui| {
             crate::theme::fit_menu(ui, |ui| {
@@ -321,7 +321,7 @@ impl Paint {
                 crate::theme::steady_tip(resp, |ui| flyout_tip(ui, &b.name, "", &b.note))
             }
             Entry::Colour(c) => {
-                let lit = self.c1 == *c && !self.clear[0];
+                let lit = self.col.c1 == *c && !self.col.clear[0];
                 let hex = ops::rgb2hex(*c);
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &hex));

@@ -3,8 +3,8 @@ use super::*;
 
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
-        if self.board_on && !self.board_rects.is_empty() {
-            self.view_set = true;
+        if self.board.board_on && !self.board.board_rects.is_empty() {
+            self.board.view_set = true;
             return self.fit_board();
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };

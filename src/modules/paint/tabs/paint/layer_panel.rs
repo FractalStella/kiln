@@ -1109,7 +1109,7 @@ impl Paint {
     /// with no selection the mask shows everything.
     fn add_mask_from_selection(&mut self, d: &mut Doc) {
         let (w, h) = (d.buf.w, d.buf.h);
-        let shape = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
+        let shape = self.active_shape().or_else(|| self.pick.sel.and_then(lasso::Shape::from_rect));
         let values = shape.map(|s| s.values(w, h));
         if values.is_some() {
             self.deselect();

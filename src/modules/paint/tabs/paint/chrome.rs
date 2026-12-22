@@ -209,9 +209,9 @@ impl Paint {
                 self.swap_colors();
             }
             let p = ui.painter();
-            colour_panel::swatch(p, back, self.c2, self.clear[1]);
+            colour_panel::swatch(p, back, self.col.c2, self.col.clear[1]);
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
-            colour_panel::swatch(p, front, self.c1, self.clear[0]);
+            colour_panel::swatch(p, front, self.col.c1, self.col.clear[0]);
             p.rect_stroke(
                 front,
                 3.0,
@@ -531,10 +531,10 @@ impl Paint {
             self.fit_pending = true;
         }
         let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
-        if menu_item_icon(ui, check(self.board_on, "group"), GROUP_6, "Artboards").on_hover_text(tip).clicked() {
-            self.board_on = !self.board_on;
+        if menu_item_icon(ui, check(self.board.board_on, "group"), GROUP_6, "Artboards").on_hover_text(tip).clicked() {
+            self.board.board_on = !self.board.board_on;
             self.fit_pending = true;
-            self.view_set = false;
+            self.board.view_set = false;
         }
         ui.separator();
         if menu_item_icon(ui, "fit", INFO, &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
@@ -578,11 +578,11 @@ impl Paint {
         crate::theme::sub_menu(ui, "Paint settings", "gear", |ui| {
             crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
                 ui.set_min_width(crate::theme::size::CARD_W);
-                let on = self.pen_pressure;
+                let on = self.pen.pen_pressure;
                 let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
                 let icon = if on { "check" } else { "pressure" };
                 if crate::theme::menu_item_icon(ui, icon, crate::theme::GROUP_5, "Pressure").on_hover_text(tip).clicked() {
-                    self.pen_pressure = !on;
+                    self.pen.pen_pressure = !on;
                 }
                 ui.separator();
                 self.pen_curve_page(ui);
