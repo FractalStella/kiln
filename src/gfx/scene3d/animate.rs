@@ -1,3 +1,4 @@
+#[cfg(test)]
 use crate::gfx::scene3d::emesh::EMesh;
 use crate::gfx::scene3d::world::preview;
 use crate::gfx::scene3d::{
@@ -12,7 +13,6 @@ use crate::gfx::scene3d::{
 };
 use crate::gpu::Gpu;
 use crate::modules::*;
-#[cfg(test)]
 use crate::ui::window::StillPanel as _;
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, Key, Rect, Stroke, pos2, vec2};

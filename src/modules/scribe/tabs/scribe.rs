@@ -2,8 +2,8 @@
 pub mod rich;
 #[path = "scribe/word.rs"]
 mod word;
-use crate::formats::md;
 #[allow(unused_imports)]
+use crate::formats::md;
 use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
