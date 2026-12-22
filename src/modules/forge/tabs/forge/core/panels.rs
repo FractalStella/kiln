@@ -818,13 +818,6 @@ impl Engine {
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
             }
-            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "").clicked() {
-                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
-                    None
-                } else {
-                    Some(this.selected_part_attach())
-                }));
-            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
                     theme::sub_menu(ui, "Add scene", "plus", |ui| {
@@ -2166,8 +2159,8 @@ impl Engine {
                     });
                 });
             }
-            Some(Dlg::NewScript { dir, name, attach, kind, template }) => {
-                if super::scripts::new_script_window(ctx, dir, name, attach, kind, template, &proj, acts) {
+            Some(Dlg::NewScript { dir, name, attach, detached, kind, template }) => {
+                if super::scripts::new_script_window(ctx, dir, name, attach.as_ref(), detached, kind, template, &proj, acts) {
                     close = true;
                 }
             }
