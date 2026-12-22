@@ -159,12 +159,15 @@ func _place_pip():
 
 # An empty frame says nothing: the corner preview shows only with something to draw, a background or a visible thing.
 func _pip_has_picture(camera: Camera3D) -> bool:
-	var env: Environment = camera.environment if camera.environment != null else (cam3.environment if cam3 != null else null)
-	if env != null and env.background_mode != Environment.BG_CLEAR_COLOR:
-		return true
+	var env: Environment = camera.environment
 	for n in _all_nodes():
-		if n is GeometryInstance3D and n.is_visible_in_tree():
+		if (n is GeometryInstance3D or n is GridMap) and n.is_visible_in_tree():
 			return true
+		if env == null and n is WorldEnvironment:
+			env = n.environment
+	# A flat colour (also the editor's own default) is not a picture; a sky is.
+	if env != null and env.background_mode == Environment.BG_SKY:
+		return true
 	return false
 
 func _ensure_quad():
@@ -220,6 +223,7 @@ func _ensure_quad():
 	quadv.add_child(pip_rect)
 	pip_name = Label.new()
 	pip_name.visible = false
+	pip_name.add_theme_font_size_override("font_size", 14)
 	pip_name.add_theme_constant_override("outline_size", 4)
 	pip_name.add_theme_color_override("font_outline_color", Color.BLACK)
 	quadv.add_child(pip_name)

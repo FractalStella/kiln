@@ -751,10 +751,12 @@ impl Engine {
             } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
                 // Stopped: the Game tab shows what the scene's camera sees, with no editor lines (was the camera menu's
                 // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
-                let area = ui.max_rect();
+                // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
+                ui.vertical_centered(|ui| {
+                    let words = "The game shows here while it runs. Press Play (F5).";
+                    ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+                });
                 self.draw_view(ui, acts);
-                let foot = egui::Rect::from_min_max(egui::pos2(area.left(), area.bottom() - 90.0), area.max);
-                ui.scope_builder(egui::UiBuilder::new().max_rect(foot), |ui| self.play_invite(ui));
             } else {
                 ui.add_space((ui.available_height() * 0.42).max(40.0));
                 self.play_invite(ui);

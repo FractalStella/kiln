@@ -848,9 +848,9 @@ impl Engine {
             } else {
                 None
             };
-            let poly_claim: bool = prim && !alt && self.poly_press(vx, vy, k);
+            let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
             let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles;
-            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && self.sel_class() == "GridMap";
+            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
                 if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
@@ -906,7 +906,7 @@ impl Engine {
                 is3d,
             ) {
                 Some(nav_drag)
-            } else if prim {
+            } else if prim && !self.xf.nav.cinematic {
                 if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
                     let (det, ox, oy) = (gt[0] * gt[3] - gt[1] * gt[2], vx - gt[4], vy - gt[5]);
                     let dist = (ox * ox + oy * oy).sqrt();
@@ -1349,7 +1349,7 @@ impl Engine {
         }
         self.arrange_windows(&ctx);
         self.arrange_sync();
-        if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on {
+        if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on && !self.xf.nav.cinematic {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
                 if is3d && gm_paint::painting() && self.sel_class() == "GridMap" {

@@ -365,7 +365,9 @@ impl Commit {
                     }
                 });
                 column(ui, form, &mut |ui| {
-                    egui::ScrollArea::vertical().id_salt("commit_form").auto_shrink([false, false]).show(ui, |ui| self.foot(ui, &mut did));
+                    // The button stays put; only the fields above it scroll.
+                    crate::theme::edge_bar(ui, "commit_button", false, |ui| self.commit_button(ui, &mut did));
+                    egui::ScrollArea::vertical().id_salt("commit_form").auto_shrink([false, false]).show(ui, |ui| self.fields(ui));
                 });
                 let rest = ui.available_width();
                 column(ui, rest, &mut |ui| self.look_at(ui, height));
@@ -577,9 +579,11 @@ impl Commit {
     }
 
     fn foot(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
-        let merging = self.merging;
-        let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
-        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        self.fields(ui);
+        self.commit_button(ui, did);
+    }
+
+    fn fields(&mut self, ui: &mut egui::Ui) {
         let team = crate::team::load();
         self.identity(ui, &team);
         ui.add(
@@ -616,6 +620,13 @@ impl Commit {
                 .on_hover_text("Teammates who also worked on this commit");
             }
         });
+    }
+
+    fn commit_button(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
+        let merging = self.merging;
+        let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
+        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        let team = crate::team::load();
         let why = if conflicts > 0 {
             "Solve the conflicts above first".to_string()
         } else if ticked == 0 {

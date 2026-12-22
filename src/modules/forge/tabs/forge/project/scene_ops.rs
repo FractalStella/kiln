@@ -1058,7 +1058,8 @@ pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Resul
 }
 
 /// `scenes` without the ones that cannot go inside `open`: itself, and any scene that already holds it, directly or
-/// through another (that would nest without end). Binary `.scn` files are only checked by name.
+/// through another (that would nest without end). This only filters the list: the engine host refuses loops itself
+/// (godot/host/tree.gd). Binary `.scn` files are only checked by name.
 pub(super) fn without_loops(project: &Path, open: &str, scenes: Vec<String>) -> Vec<String> {
     fn holds(project: &Path, scene: &str, open: &str, seen: &mut std::collections::HashSet<String>) -> bool {
         if scene == open {
@@ -1068,10 +1069,12 @@ pub(super) fn without_loops(project: &Path, open: &str, scenes: Vec<String>) -> 
             return false;
         }
         let text = std::fs::read_to_string(project.join(scene.trim_start_matches("res://"))).unwrap_or_default();
-        text.lines()
-            .filter(|line| line.starts_with("[ext_resource") && line.contains("\"PackedScene\""))
-            .filter_map(|line| line.split(" path=\"").nth(1).and_then(|rest| rest.split('"').next()))
-            .any(|inner| holds(project, inner, open, seen))
+        super::parts::parse_tscn(&text)
+            .sections
+            .iter()
+            .filter(|s| s.tag == "ext_resource" && s.unquoted("type").as_deref() == Some("PackedScene"))
+            .filter_map(|s| s.unquoted("path"))
+            .any(|inner| holds(project, &inner, open, seen))
     }
     if open.is_empty() {
         return scenes;

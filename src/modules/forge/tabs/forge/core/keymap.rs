@@ -200,6 +200,8 @@ impl Engine {
                         q: String::new(),
                         kind: scene_ops::Pk::Quick,
                     }));
+                } else {
+                    notify(Level::Info, "Open a game first, then Ctrl+O opens its scenes");
                 }
             }
             "zoom_100" if in_scene => self.zoom_full_size(),
