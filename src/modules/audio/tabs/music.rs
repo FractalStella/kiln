@@ -1483,7 +1483,7 @@ impl Music {
                         ui.painter().rect_stroke(
                             g.response.rect,
                             3.0,
-                            egui::Stroke::new(theme::size::SELECTED_EDGE, theme::SELECTED_EDGE),
+                            egui::Stroke::new(crate::theme::size::SELECTED_EDGE, crate::theme::SELECTED_EDGE),
                             egui::StrokeKind::Outside,
                         );
                     }

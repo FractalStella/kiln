@@ -636,7 +636,7 @@ impl Music {
                             } else {
                                 DANGER
                             }))
-                            .fill(if rec_on { DANGER } else { FIELD })
+                            .fill(if rec_on { DANGER } else { crate::theme::FIELD })
                             .small(),
                         )
                         .on_hover_text(
