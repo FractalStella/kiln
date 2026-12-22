@@ -1379,7 +1379,7 @@ impl Engine {
         }
         self.fly(&ctx, is3d);
         // Alt + right-click lists the nodes under the pointer (was the List select tool button, user 2026-12-21).
-        let list_click: bool = resp.secondary_clicked() && ctx.input(|i| i.modifiers.alt);
+        let list_click: bool = resp.secondary_clicked() && ctx.input(|i| i.modifiers.alt) && !self.xf.nav.cinematic;
         if list_click {
             if let Some(pt) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(pt);
@@ -1390,10 +1390,11 @@ impl Engine {
         }
         self.view_overlay(ui, &ctx, &resp, scene3, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
-        if !poly_on && !list_click {
+        if !poly_on && !list_click && !self.xf.nav.cinematic {
             self.view_context(&resp, acts, is3d, menu_at);
         }
-        if !self.playing {
+        // The Game tab only shows the game: nothing is edited from it.
+        if !self.playing && !self.xf.nav.cinematic {
             if let Some(payload) = resp.dnd_release_payload::<String>() {
                 if let Some(pt) = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.latest_pos())) {
                     let (vx, vy) = to_view(pt);
