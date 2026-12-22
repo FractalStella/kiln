@@ -563,23 +563,23 @@ impl Xform {
 impl Paint {
     /// Ctrl+T: lifts the selection (the drawn part of the layer when nothing is selected) into the transform box.
     pub(super) fn start_transform(&mut self, doc: &mut Doc) {
-        if self.xform.is_some() {
+        if self.pick.xform.is_some() {
             self.xform_commit(doc);
         }
         if self.refuse(doc, super::layers::Edit::Transform) {
             return;
         }
         self.sel_edit();
-        if self.sel.is_none() {
+        if self.pick.sel.is_none() {
             let Some(drawn) = doc.buf.drawn_area() else {
                 crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: draw on this layer or select an area first");
                 return;
             };
-            self.shape = None;
-            self.sel = Some(drawn);
+            self.pick.shape = None;
+            self.pick.sel = Some(drawn);
         }
         // Only the part on the canvas is lifted, so the box is centred on that part.
-        let Some(area) = self.sel.map(|r| r.clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty()) else {
+        let Some(area) = self.pick.sel.map(|r| r.clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty()) else {
             crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: the selection is off the canvas");
             return;
         };
@@ -605,7 +605,7 @@ impl Paint {
             self.tool = Tool::Select;
             self.spring = None;
         }
-        self.float = None;
+        self.pick.float = None;
         self.drag = None;
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
@@ -619,7 +619,7 @@ impl Paint {
             };
             px.copy_from_slice(&[255, 255, 255, cover]);
         }
-        self.xform = Some(Xform {
+        self.pick.xform = Some(Xform {
             doc: doc.id,
             layer: doc.stack.active,
             tool: self.tool,
@@ -650,13 +650,13 @@ impl Paint {
             hist: Hist::default(),
             flipped: (false, false),
         });
-        self.sel = None;
+        self.pick.sel = None;
         self.xform_paint(doc);
     }
 
     /// Redraws the layer from the lifted piece when the box changed.
     pub(super) fn xform_paint(&mut self, doc: &mut Doc) {
-        let Some(x) = self.xform.as_mut().filter(|x| x.dirty) else { return };
+        let Some(x) = self.pick.xform.as_mut().filter(|x| x.dirty) else { return };
         x.dirty = false;
         // Liquify moves the pen, not the stroke's tick (the pose's `liq` counts finished strokes).
         let pose = Pose { liq: 0, ..x.pose() };
@@ -718,7 +718,7 @@ impl Paint {
     /// reshaped with the piece.
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
-        let Some(x) = self.xform.take() else { return };
+        let Some(x) = self.pick.xform.take() else { return };
         let wrote = doc.buf.end();
         // The selection as it was before the box opened (its edit, recorded when the box opened): with pixels
         // written it rides on the transform's own step, otherwise it is filed as a selection step.
@@ -732,15 +732,15 @@ impl Paint {
         } else if let Some(before) = pending {
             self.edit_aid(doc.id, super::aids::Aid::Selection(before));
         }
-        self.shape = shape;
-        self.sel = self.shape.as_ref().map(|s| s.area);
+        self.pick.shape = shape;
+        self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
         self.status.clear();
     }
 
     /// Liquify keeps working while the brush is held still (Twirl, Pinch, Bloat, Restore); called every frame.
     pub(super) fn xform_tick(&mut self, ctx: &egui::Context) {
         let (kind, size, strength) = (self.opts.liq_kind, self.opts.liq_size, self.opts.liq_strength);
-        let Some(x) = self.xform.as_mut() else { return };
+        let Some(x) = self.pick.xform.as_mut() else { return };
         if kind == Liq::Push || !matches!(x.held.as_ref().map(|h| h.grab), Some(Grab::Liquify)) {
             return;
         }
@@ -752,7 +752,7 @@ impl Paint {
 
     /// Notes a finished change of the box as an undo step; called every frame.
     pub(super) fn xform_settle(&mut self, pointer_down: bool) {
-        if let Some(x) = self.xform.as_mut() {
+        if let Some(x) = self.pick.xform.as_mut() {
             let busy = pointer_down || x.held.is_some();
             let now = x.pose();
             x.hist.settle(now, busy);
@@ -763,7 +763,7 @@ impl Paint {
     /// Ctrl+Z while the box is up: one change back, or the cancel when nothing is left.
     pub(super) fn xform_undo(&mut self, doc: &mut Doc) {
         self.xform_settle(false);
-        let Some(x) = self.xform.as_mut() else { return };
+        let Some(x) = self.pick.xform.as_mut() else { return };
         x.held = None;
         let now = x.pose();
         match x.hist.back(now) {
@@ -774,7 +774,7 @@ impl Paint {
 
     pub(super) fn xform_redo(&mut self) {
         self.xform_settle(false);
-        let Some(x) = self.xform.as_mut() else { return };
+        let Some(x) = self.pick.xform.as_mut() else { return };
         x.held = None;
         let now = x.pose();
         if let Some(p) = x.hist.forward(now) {
@@ -784,21 +784,21 @@ impl Paint {
 
     /// Puts the layer back as it was before Ctrl+T.
     pub(super) fn xform_cancel(&mut self, doc: &mut Doc) {
-        let Some(x) = self.xform.take() else { return };
+        let Some(x) = self.pick.xform.take() else { return };
         // Cancel, not revert: the open stroke must go, or the next undo is a step that changes nothing.
         doc.buf.cancel();
         // The selection goes back to how it was before the box opened, and so makes no step.
-        (self.sel, self.shape) = self.take_sel_edit(doc.id).unwrap_or((x.area, x.shape));
+        (self.pick.sel, self.pick.shape) = self.take_sel_edit(doc.id).unwrap_or((x.area, x.shape));
         self.status.clear();
     }
 
     /// Ends the transform when the canvas, the layer or the tool changed under it.
     pub(super) fn xform_check(&mut self, doc: Option<&mut Doc>) {
-        let Some(x) = &self.xform else { return };
+        let Some(x) = &self.pick.xform else { return };
         match doc {
             Some(d) if d.id == x.doc && d.stack.active == x.layer && (self.tool == x.tool || x.held.is_some()) => {}
             Some(d) if d.id == x.doc && d.stack.active == x.layer => self.xform_commit(d),
-            Some(d) if d.id == x.doc => self.xform = None,
+            Some(d) if d.id == x.doc => self.pick.xform = None,
             // Its canvas is no longer the one shown: the piece is kept there, as its own undo step.
             _ => {
                 let id = x.doc;
@@ -807,10 +807,10 @@ impl Paint {
                         self.xform_commit(&mut other);
                         self.docs.insert(id, other);
                         // Its selection belongs to that canvas, not to the one shown.
-                        self.sel = None;
-                        self.shape = None;
+                        self.pick.sel = None;
+                        self.pick.shape = None;
                     }
-                    None => self.xform = None,
+                    None => self.pick.xform = None,
                 }
             }
         }
@@ -818,7 +818,7 @@ impl Paint {
 
     /// The pointer the box asks for at screen point `pos`: what a drag there would do, or what the held drag does.
     pub(super) fn xform_cursor(&self, pos: Pos2) -> Option<super::cursor::Look> {
-        let x = self.xform.as_ref()?;
+        let x = self.pick.xform.as_ref()?;
         let grab = match &x.held {
             Some(h) => h.grab,
             None => x.grab_at(self.to_texel_f(pos), self.zoom)?,
@@ -845,16 +845,16 @@ impl Paint {
 
     /// One pointer event while the box is up. True when the box used it.
     pub(super) fn xform_event(&mut self, e: &egui::Event, doc: &mut Doc, inside: bool, space: bool, mods: egui::Modifiers) -> bool {
-        let Some(held) = self.xform.as_ref().map(|x| x.held.is_some()) else { return false };
+        let Some(held) = self.pick.xform.as_ref().map(|x| x.held.is_some()) else { return false };
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if inside && !space => {
                 let at = self.to_texel_f(*pos);
-                let Some(x) = self.xform.as_ref() else { return false };
+                let Some(x) = self.pick.xform.as_ref() else { return false };
                 let grab = x.grab_at(at, self.zoom);
                 let (kind, size, strength) = (self.opts.liq_kind, self.opts.liq_size, self.opts.liq_strength);
                 match grab {
                     Some(grab) => {
-                        let x = self.xform.as_mut().unwrap();
+                        let x = self.pick.xform.as_mut().unwrap();
                         x.held = Some(Held { grab, c: x.c, scale: x.scale, deg: x.deg, quad: x.quad, mesh: x.mesh, at });
                         if matches!(grab, Grab::Liquify) {
                             (x.liq_last, x.liq_rev) = (at, mods.alt);
@@ -871,7 +871,7 @@ impl Paint {
                 let p = self.to_texel_f(*pos);
                 let (alt, shift) = (mods.alt, mods.shift);
                 let (kind, size, strength) = (self.opts.liq_kind, self.opts.liq_size, self.opts.liq_strength);
-                let x = self.xform.as_mut().unwrap();
+                let x = self.pick.xform.as_mut().unwrap();
                 let h = x.held.take().unwrap();
                 if matches!(h.grab, Grab::Liquify) {
                     let step = (size * 0.15).max(1.0);
@@ -894,7 +894,7 @@ impl Paint {
                 true
             }
             egui::Event::PointerButton { pressed: false, .. } if held => {
-                let x = self.xform.as_mut().unwrap();
+                let x = self.pick.xform.as_mut().unwrap();
                 x.held = None;
                 x.liq_end();
                 true
@@ -905,7 +905,7 @@ impl Paint {
 
     /// The box and its handles over the canvas.
     pub(super) fn xform_draw(&self, painter: &egui::Painter) {
-        let Some(x) = &self.xform else { return };
+        let Some(x) = &self.pick.xform else { return };
         let warped = x.has_mesh() || x.mode == Mode::Warp;
         let (grid, side) = if warped { x.mesh_grid(warp::FINE) } else { (Vec::new(), 0) };
         let mut pts: Vec<Pos2> = if warped {
@@ -968,7 +968,7 @@ impl Paint {
 
     /// The tool bar's values while the box is up: where it is, its size in percent and its turn.
     pub(super) fn xform_values(&mut self, ui: &mut egui::Ui) {
-        let Some(x) = self.xform.as_mut() else { return };
+        let Some(x) = self.pick.xform.as_mut() else { return };
         let (w, h) = (x.src.w as f32 * x.scale.0.abs(), x.src.h as f32 * x.scale.1.abs());
         let (mut left, mut top) = (x.c.0 - w / 2.0, x.c.1 - h / 2.0);
         let (mut sw, mut sh) = (x.scale.0 * 100.0, x.scale.1 * 100.0);
@@ -1002,7 +1002,7 @@ impl Paint {
     /// The tool bar's switches while the box is up: flip the piece either way.
     pub(super) fn xform_switches(&mut self, ui: &mut egui::Ui) {
         use crate::theme::GROUP_5;
-        let Some(x) = self.xform.as_mut() else { return };
+        let Some(x) = self.pick.xform.as_mut() else { return };
         if crate::theme::segmented_icons(
             ui,
             &mut x.smooth,

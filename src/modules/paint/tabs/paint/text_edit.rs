@@ -35,20 +35,20 @@ impl Paint {
                 return;
             }
         } else {
-            if self.word_auto {
-                self.word_size = layers::text_default_size(doc.buf.w, doc.buf.h) as f32;
+            if self.text.word_auto {
+                self.text.word_size = layers::text_default_size(doc.buf.w, doc.buf.h) as f32;
             }
             let ink = self.paint_colour(if button == 2 { 2 } else { 1 });
-            let mut t = TextLayer::new(x, y, self.word_size.round().max(1.0) as u32, ink);
-            t.font = self.word_font;
-            t.align = self.word_align;
-            t.gap = self.word_gap;
+            let mut t = TextLayer::new(x, y, self.text.word_size.round().max(1.0) as u32, ink);
+            t.font = self.text.word_font;
+            t.align = self.text.word_align;
+            t.gap = self.text.word_gap;
             doc.stack.add_text(&mut doc.buf, t);
         }
-        self.text_edit = Some(doc.stack.list[doc.stack.active].uid);
-        self.text_synced = None;
-        self.text_fresh = true;
-        self.text_focus = true;
+        self.text.text_edit = Some(doc.stack.list[doc.stack.active].uid);
+        self.text.text_synced = None;
+        self.text.text_fresh = true;
+        self.text.text_focus = true;
         Self::mark_changed(doc);
     }
 
@@ -72,44 +72,44 @@ impl Paint {
     /// puts the typing box on the canvas while one is being edited.
     pub(super) fn text_ui(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
         let Some(d) = doc.as_mut() else {
-            self.text_edit = None;
+            self.text.text_edit = None;
             return;
         };
         let now = d.stack.list[d.stack.active].uid;
-        if let Some(u) = self.text_edit
+        if let Some(u) = self.text.text_edit
             && (self.tool != Tool::Text || u != now)
         {
             Self::text_leave(d, u, now);
-            self.text_edit = None;
+            self.text.text_edit = None;
         }
         if self.tool != Tool::Text {
-            self.text_synced = None;
+            self.text.text_synced = None;
             return;
         }
         let Some(mut t) = d.stack.list[d.stack.active].text.clone() else {
-            self.text_synced = None;
+            self.text.text_synced = None;
             return;
         };
         let before = t.clone();
-        let editing = self.text_edit == Some(now);
-        if self.text_synced != Some(now) {
-            self.word_font = t.font;
-            self.word_size = t.size as f32;
-            self.word_align = t.align;
-            self.word_gap = t.gap;
-            self.word_auto = false;
-            self.text_synced = Some(now);
-            self.text_c1 = self.paint_colour(1);
-        } else if self.text_dirty {
-            t.font = self.word_font;
-            t.size = (self.word_size.round().max(1.0) as u32).min(layers::TEXT_MAX);
-            t.align = self.word_align;
-            t.gap = self.word_gap.clamp(*layers::TEXT_GAP.start(), *layers::TEXT_GAP.end());
+        let editing = self.text.text_edit == Some(now);
+        if self.text.text_synced != Some(now) {
+            self.text.word_font = t.font;
+            self.text.word_size = t.size as f32;
+            self.text.word_align = t.align;
+            self.text.word_gap = t.gap;
+            self.text.word_auto = false;
+            self.text.text_synced = Some(now);
+            self.text.text_c1 = self.paint_colour(1);
+        } else if self.text.text_dirty {
+            t.font = self.text.word_font;
+            t.size = (self.text.word_size.round().max(1.0) as u32).min(layers::TEXT_MAX);
+            t.align = self.text.word_align;
+            t.gap = self.text.word_gap.clamp(*layers::TEXT_GAP.start(), *layers::TEXT_GAP.end());
         }
-        self.text_dirty = false;
+        self.text.text_dirty = false;
         let c1 = self.paint_colour(1);
-        if c1 != self.text_c1 {
-            self.text_c1 = c1;
+        if c1 != self.text.text_c1 {
+            self.text.text_c1 = c1;
             if editing && c1[3] != 0 {
                 t.ink = c1;
             }
@@ -117,13 +117,13 @@ impl Paint {
         if editing {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 Self::text_leave(d, now, now);
-                self.text_edit = None;
+                self.text.text_edit = None;
             } else {
                 self.text_box(ctx, &mut t);
             }
         }
         if t != before && d.stack.list.get(d.stack.active).is_some_and(|l| l.uid == now) {
-            d.stack.retext(&mut d.buf, t, std::mem::take(&mut self.text_fresh));
+            d.stack.retext(&mut d.buf, t, std::mem::take(&mut self.text.text_fresh));
             Self::mark_changed(d);
         }
     }
@@ -149,7 +149,7 @@ impl Paint {
         let ink = if turned { egui::Color32::from_rgb(t.ink[0], t.ink[1], t.ink[2]) } else { egui::Color32::TRANSPARENT };
         let align = halign(t.align);
         let mut words = t.words.clone();
-        let focus = std::mem::take(&mut self.text_focus);
+        let focus = std::mem::take(&mut self.text.text_focus);
         let mut moved = egui::Vec2::ZERO;
         egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
@@ -210,14 +210,14 @@ impl Paint {
         let mut changed = false;
         let (icon, _) = ui.allocate_exact_size(egui::vec2(18.0, size::CONTROL), egui::Sense::hover());
         crate::theme::glyph(ui.painter(), "font", icon.center(), GROUP_7);
-        let name = layers::FONTS[usize::from(self.word_font).min(layers::FONTS.len() - 1)].0;
-        let shown = egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, family(self.word_font)));
+        let name = layers::FONTS[usize::from(self.text.word_font).min(layers::FONTS.len() - 1)].0;
+        let shown = egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, family(self.text.word_font)));
         crate::theme::kit::ComboBox::from_id_salt("paint_text_font").width(150.0).selected_text(shown).show_ui(ui, |ui| {
             for (i, (label, _)) in layers::FONTS.iter().enumerate() {
                 let i = i as u8;
                 let item = egui::RichText::new(*label).font(egui::FontId::new(crate::theme::text::BODY, family(i)));
-                if crate::theme::kit::selectable_label(ui, self.word_font == i, item).clicked() {
-                    self.word_font = i;
+                if crate::theme::kit::selectable_label(ui, self.text.word_font == i, item).clicked() {
+                    self.text.word_font = i;
                     changed = true;
                 }
             }
@@ -225,7 +225,7 @@ impl Paint {
         let size_changed = ui
             .add_sized(
                 [150.0, size::CONTROL],
-                BarSlider::new(&mut self.word_size, 6.0..=layers::TEXT_MAX as f32, "Size")
+                BarSlider::new(&mut self.text.word_size, 6.0..=layers::TEXT_MAX as f32, "Size")
                     .suffix(" px")
                     .logarithmic()
                     .icon("text", GROUP_7),
@@ -233,17 +233,17 @@ impl Paint {
             .on_hover_text("Size of the letters")
             .changed();
         if size_changed {
-            self.word_auto = false;
+            self.text.word_auto = false;
             changed = true;
         }
         for (a, icon) in layers::ALIGNS.iter().zip(["left", "fit", "right"]) {
-            let on = self.word_align == *a;
+            let on = self.text.word_align == *a;
             if crate::theme::icon_text_button(ui, icon, a.name(), on, "How the lines of the text sit against each other").clicked() && !on {
-                self.word_align = *a;
+                self.text.word_align = *a;
                 changed = true;
             }
         }
-        let mut gap = self.word_gap as f32;
+        let mut gap = self.text.word_gap as f32;
         let gap_changed = ui
             .add_sized(
                 [150.0, size::CONTROL],
@@ -254,9 +254,9 @@ impl Paint {
             .on_hover_text("Space between lines")
             .changed();
         if gap_changed {
-            self.word_gap = gap.round() as u32;
+            self.text.word_gap = gap.round() as u32;
             changed = true;
         }
-        self.text_dirty |= changed;
+        self.text.text_dirty |= changed;
     }
 }

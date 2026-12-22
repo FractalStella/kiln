@@ -172,22 +172,22 @@ impl Paint {
                         }
                     }
                 });
-                if let Some(n) = self.palette_before.as_ref().map(Vec::len) {
+                if let Some(n) = self.col.palette_before.as_ref().map(Vec::len) {
                     let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
                     if crate::theme::icon_btn(ui, "undo", &tip).clicked()
-                        && let Some(before) = self.palette_before.take()
+                        && let Some(before) = self.col.palette_before.take()
                     {
-                        self.palette_before = Some(std::mem::replace(&mut self.palette, before));
+                        self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, before));
                     }
                 }
-                if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
                     crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
                 })
                 .inner
                 .clicked()
-                    && !self.palette.contains(&self.c1)
+                    && !self.col.palette.contains(&self.col.c1)
                 {
-                    self.palette.push(self.c1);
+                    self.col.palette.push(self.col.c1);
                 }
             });
         });
@@ -196,7 +196,7 @@ impl Paint {
     }
 
     fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32) {
-        let pal = self.palette.clone();
+        let pal = self.col.palette.clone();
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
@@ -206,7 +206,7 @@ impl Paint {
                     self.set_color(n, c);
                 }
                 if let Some(i) = rem {
-                    self.palette.remove(i);
+                    self.col.palette.remove(i);
                 }
             });
         }
@@ -227,8 +227,8 @@ impl Paint {
 
     /// Replaces the whole palette, keeping the old one for the palette's Undo button.
     fn replace_palette(&mut self, new: Vec<[u8; 3]>) {
-        if new != self.palette {
-            self.palette_before = Some(std::mem::replace(&mut self.palette, new));
+        if new != self.col.palette {
+            self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, new));
         }
     }
 
@@ -241,7 +241,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Export palette…").clicked() {
-                let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
+                let t: String = self.col.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
@@ -251,7 +251,7 @@ impl Paint {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
+                ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64).prefix("Colours "));
                 if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| crate::theme::btn(ui, "Extract from canvas"))
                     .inner
                     .clicked()
@@ -259,7 +259,7 @@ impl Paint {
                     if let Some(d) = doc {
                         // The picture as it shows, every layer, not only the current one.
                         let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                        let p = ops::extract_palette(&seen, self.extract_n as usize);
+                        let p = ops::extract_palette(&seen, self.col.extract_n as usize);
                         if !p.is_empty() {
                             self.replace_palette(p);
                         }

@@ -52,19 +52,19 @@ impl Paint {
         self.set_color(1, [0x5a, 0x8a, 0x2e]);
         stroke(self, d, Tool::Fill, &[(60, 2)], 1);
         stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1);
-        self.sel = Some(Rect::new(8, 12, 15, 13));
+        self.pick.sel = Some(Rect::new(8, 12, 15, 13));
         self.tool = Tool::Select;
         self.begin_draw(d, 12, 16, 1, false, true);
         self.move_draw(d, 40, 22, false);
         self.end_draw(d);
-        self.sel = None;
+        self.pick.sel = None;
         self.opts.tile = true;
         d.stack.edit_rulers(&d.buf, |r| r.sym.x = true);
         self.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
         if crate::dev_env("KILN_PAINT_VARIANT").is_ok() {
             self.opts.tile = false;
             d.stack.edit_rulers(&d.buf, |r| r.sym.x = false);
-            self.sel = Some(Rect::new(10, 10, 30, 24));
+            self.pick.sel = Some(Rect::new(10, 10, 30, 24));
             self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }
         if crate::dev_env("KILN_PAINT_ADJ").is_ok() {

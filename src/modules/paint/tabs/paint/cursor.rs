@@ -254,7 +254,7 @@ impl Paint {
                 None
             };
             let (shift, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
-            look(self.tool, tip, shift, alt, self.sel_mode)
+            look(self.tool, tip, shift, alt, self.pick.sel_mode)
         };
         draw(p, at, look, (self.tool, pic));
         if let Some(t) = self.tool_flash {
