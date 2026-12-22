@@ -708,7 +708,7 @@ impl BuildTab {
         if let Some((org, basis)) = self.gizmo_frame(scene) {
             let view = gizmo::GView { cam: &self.cam, size: Vec2::new(w, h), origin: org, basis };
             let active = self.gdrag.as_ref().map(|g| g.d.handle);
-            gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active, self.view.zup);
+            gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
         }
         if self.tool == Tool::Knife {
             self.knife_draw(scene, &painter, rect);
@@ -1039,23 +1039,10 @@ impl BuildTab {
         let c = rect.right_top() + vec2(-40.0, 40.0);
         let v = self.cam.view_matrix();
         let mut items: Vec<(f32, egui::Vec2, &str, ViewName, Color32, bool)> = vec![];
-        let (x, red, green, blue) =
-            ((Vec3::X, "X", ViewName::Right, ViewName::Left), gizmo::axis_color(0), gizmo::axis_color(1), gizmo::axis_color(2));
-        let axes = if self.view.zup {
-            [
-                (x.0, x.1, x.2, x.3, red),
-                (Vec3::Y, "Z", ViewName::Top, ViewName::Bottom, blue),
-                (Vec3::NEG_Z, "Y", ViewName::Back, ViewName::Front, green),
-            ]
-        } else {
-            [
-                (x.0, x.1, x.2, x.3, red),
-                (Vec3::Y, "Y", ViewName::Top, ViewName::Bottom, green),
-                (Vec3::Z, "Z", ViewName::Front, ViewName::Back, blue),
-            ]
-        };
-        for (a, name, pos, neg, col) in axes {
-            let d = v.transform_vector3(a);
+        let views = [(ViewName::Right, ViewName::Left), (ViewName::Top, ViewName::Bottom), (ViewName::Front, ViewName::Back)];
+        for (k, (pos, neg)) in views.into_iter().enumerate() {
+            let (name, col) = (gizmo::AXIS_NAMES[k], gizmo::axis_color(k));
+            let d = v.transform_vector3(Vec3::AXES[k]);
             items.push((d.z, vec2(d.x, -d.y) * 26.0, name, pos, col, true));
             items.push((-d.z, vec2(-d.x, d.y) * 26.0, "", neg, col, false));
         }
@@ -1101,8 +1088,8 @@ impl BuildTab {
             crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k)).on_disabled_hover_text("Select something first").clicked()
         };
         if edit {
-            if row(ui, n > 0, "Move", "G") {
-                self.grab_req = true;
+            if row(ui, n > 0, "Move freely", "G") {
+                self.move_freely();
                 ui.close();
             }
             if row(ui, n > 0, "Fill", "") {
@@ -1138,13 +1125,13 @@ impl BuildTab {
                 ui.close();
             }
         } else {
-            if row(ui, n > 0, "Move", "G") {
-                self.grab_req = true;
+            if row(ui, n > 0, "Move freely", "G") {
+                self.move_freely();
                 ui.close();
             }
             if row(ui, n > 0, "Duplicate and move", "Shift+D") {
                 self.run(scene, |s, sel| ops::duplicate(s, sel));
-                self.grab_req = true;
+                self.move_freely();
                 ui.close();
             }
             if row(ui, n > 0, "Rename", "F2") {
@@ -1335,7 +1322,7 @@ impl BuildTab {
             Tool::Measure => ("Measure".into(), "Click two points: the distance and its x / y / z parts show in the view.".into()),
             Tool::Poly => ("Poly shape".into(), "Click the outline on the floor (any shape), Enter or a click on the first point raises it to the height above.".into()),
             Tool::Annotate => ("Annotate".into(), "Drag to write or sketch on the model. Notes are saved with the scene and never exported. Ctrl drag rubs out.".into()),
-            Tool::Curve => ("Edit curve".into(), "Click a point or a handle and drag it. E extrudes, Ctrl click adds a point, V changes the handle type, C closes, X deletes, [ ] thickness, Tab leaves.".into()),
+            Tool::Curve => ("Edit curve".into(), "Click a point or a handle and drag it. Shift+E extrudes, Ctrl click adds a point, I adds one between two, V changes the handle type, C closes, X deletes, [ ] thickness, Tab leaves.".into()),
             Tool::Brush => ("Sculpt mesh".into(), "Drag on a mesh. Ctrl reverses the brush, Shift smooths, [ ] changes the size. Turn on Dynamic detail, or Remesh, when there are too few faces.".into()),
             Tool::Sculpt => ("Terrain".into(), "Make a terrain above, then drag over it: Raise, Lower, Smooth, Flatten or Paint. Shift lowers, [ ] brush size.".into()),
             Tool::Scatter => ("Scatter".into(), "Pick what to scatter above (the selected object), then drag over surfaces. Shift erases.".into()),
@@ -1356,15 +1343,15 @@ impl BuildTab {
             Tool::Knife => ("Knife".into(), "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.".into()),
             Tool::Block => ("Block".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
             Tool::Room => ("Room".into(), "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar).".into()),
-            Tool::Bone => ("Bone".into(), "Drag to draw, E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one.".into()),
-            Tool::Pose => ("Pose".into(), "Click a bone, W moves, E rotates. Alt+R and Alt+G clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.".into()),
+            Tool::Bone => ("Bone".into(), "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one.".into()),
+            Tool::Pose => ("Pose".into(), "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.".into()),
             Tool::Light => (format!("Light: {}", self.light_kind), "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.".into()),
             Tool::Camera => ("Camera".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
             Tool::TexPaint => ("Texture brush".into(), "Pick a texture in the Textures shelf below, click faces to paint. Shift = whole object, Alt = pick.".into()),
             Tool::ModelPaint => ("Paint ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab).".into()),
             Tool::Weights => ("Weight paint".into(), "Drag to paint the chosen bone. Shift blurs, Ctrl takes away, Alt+click picks a bone, [ ] size.".into()),
             Tool::VPaint => ("Vertex color".into(), if self.kind == Kind::Model { "Drag to paint the points of a mesh. Brushes and blend modes are above. Shift blurs, Alt paints white, Shift X picks a colour.".into() } else { "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Material > Vertex color.".into() }),
-            Tool::Select => if self.kind == Kind::Model && !o.is_some_and(|o| o.cutter) { let name = if m == Mode::Object { o.map_or_else(|| "Object mode".to_string(), |o| o.name.clone()) } else { format!("{n} {}", m.label()) }; (name, if m == Mode::Object { "G move, R rotate, S scale. Tab edits the mesh. Shift A adds. F3 searches every tool.".to_string() } else { "1 2 3 select mode. E extrude, I inset, Ctrl B bevel, Ctrl R loop cut, K knife. F3 searches every tool.".to_string() }) } else if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the Shapes shelf below. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the Shapes shelf below.".into() }) }
+            Tool::Select => if self.kind == Kind::Model && !o.is_some_and(|o| o.cutter) { let name = if m == Mode::Object { o.map_or_else(|| "Object mode".to_string(), |o| o.name.clone()) } else { format!("{n} {}", m.label()) }; (name, if m == Mode::Object { "W move, E rotate, R scale, G moves freely. Tab edits the mesh. Shift A adds. F3 searches every tool.".to_string() } else { "1 2 3 select mode. Shift E extrude, I inset, Ctrl B bevel, Ctrl R loop cut, K knife. F3 searches every tool.".to_string() }) } else if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the Shapes shelf below. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the Shapes shelf below.".into() }) }
                 else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
                 else if m == Mode::Object { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
                 else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} mode: skinned mesh", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
@@ -1484,16 +1471,15 @@ impl BuildTab {
                         a[k] = 1.0;
                         a
                     });
-                    let mut t = along * v * model_keys::axis_sign(self.view.zup, k);
+                    let mut t = along * v;
                     if let (None, Some(normal)) = (lk, self.mk.axis) {
                         t = normal * v;
                     }
                     self.apply_delta(scene, gizmo::Delta::Translate(t));
                 }
                 (Some(v), GizmoMode::Rotate, lk) => {
-                    let z_up = self.view.zup;
                     let basis = self.gdrag.as_ref().map_or([Vec3::X, Vec3::Y, Vec3::Z], |g| g.d.basis);
-                    let axis = lk.map_or(-self.cam.forward(), |l| basis[l.0] * model_keys::axis_sign(z_up, l.0));
+                    let axis = lk.map_or(-self.cam.forward(), |l| basis[l.0]);
                     self.apply_delta(scene, gizmo::Delta::Rotate { axis, angle: v.to_radians() });
                 }
                 (Some(v), GizmoMode::Scale, lk) => {
@@ -1532,8 +1518,8 @@ impl BuildTab {
             };
             let space = if self.mk.local_axis { "local " } else { "" };
             let lock = match self.modal_lock {
-                Some((k, false)) => format!(" along {space}{}", model_keys::axis_name(self.view.zup, k)),
-                Some((k, true)) => format!(" across {space}{}", model_keys::axis_name(self.view.zup, k)),
+                Some((k, false)) => format!(" along {space}{}", gizmo::AXIS_NAMES[k]),
+                Some((k, true)) => format!(" across {space}{}", gizmo::AXIS_NAMES[k]),
                 None => {
                     if self.mk.axis.is_some() {
                         " along the normal".to_string()
@@ -2371,8 +2357,9 @@ impl BuildTab {
                 && matches!(
                     k,
                     Key::G
+                        | Key::W
+                        | Key::E
                         | Key::R
-                        | Key::S
                         | Key::A
                         | Key::L
                         | Key::X
@@ -2403,31 +2390,20 @@ impl BuildTab {
                     self.exec(model_keys::Cmd::EdgeSlide, scene, cx, ctx);
                     continue;
                 }
-                let switch_to = match k {
-                    Key::G => Some(GizmoMode::Translate),
-                    Key::R => Some(GizmoMode::Rotate),
-                    Key::S => Some(GizmoMode::Scale),
-                    _ => None,
-                };
-                if let Some(next) = switch_to.filter(|n| self.kind == Kind::Model && *n != self.modal_kind && self.gdrag.is_some()) {
+                let switch_to = if k == Key::G { Some(GizmoMode::Translate) } else { gizmo::mode_for_key(k) };
+                if let Some(next) = switch_to.filter(|n| *n != self.modal_kind && self.gdrag.is_some()) {
                     self.modal_next = Some(next);
                     self.modal_confirm = true;
                     continue;
                 }
                 match k {
                     Key::X | Key::Y | Key::Z => {
-                        self.modal_axis = Some((
-                            model_keys::shown_axis(
-                                self.view.zup,
-                                match k {
-                                    Key::X => 0,
-                                    Key::Y => 1,
-                                    _ => 2,
-                                },
-                            )
-                            .0,
-                            m.shift,
-                        ))
+                        let axis = match k {
+                            Key::X => 0,
+                            Key::Y => 1,
+                            _ => 2,
+                        };
+                        self.modal_axis = Some((axis, m.shift))
                     }
                     Key::Num0
                     | Key::Num1
@@ -2531,7 +2507,7 @@ impl BuildTab {
             if m.shift && k == Key::D {
                 self.run(scene, |s, sel| ops::duplicate(s, sel));
                 if self.tool == Tool::Select {
-                    self.grab_req = true;
+                    self.move_freely();
                 }
                 continue;
             }
@@ -2691,6 +2667,10 @@ impl BuildTab {
                 }
                 continue;
             }
+            if let Some(mode) = gizmo::mode_for_key(k) {
+                self.pick_gizmo(mode);
+                continue;
+            }
             let face_sel = self.sel.mode == Mode::Face && !self.sel.faces.is_empty();
             match k {
                 Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 => {
@@ -2706,23 +2686,6 @@ impl BuildTab {
                         let note = self.tool.mode_note();
                         self.toast(note);
                     }
-                }
-                Key::W => {
-                    self.set_tool(Tool::Select);
-                    self.gizmo_mode = GizmoMode::Translate;
-                }
-                Key::E => {
-                    if face_sel && self.tool == Tool::Select && m.shift {
-                        let d = self.extrude_dist;
-                        self.run(scene, |s, sel| ops::extrude(s, sel, d));
-                    } else {
-                        self.set_tool(Tool::Select);
-                        self.gizmo_mode = GizmoMode::Rotate;
-                    }
-                }
-                Key::R => {
-                    self.set_tool(Tool::Select);
-                    self.gizmo_mode = GizmoMode::Scale;
                 }
                 Key::D if self.kind == Kind::Level => self.set_tool(Tool::Opening),
                 Key::C if self.kind == Kind::Level && !m.shift && !m.ctrl => self.set_tool(Tool::Path),
@@ -2765,7 +2728,7 @@ impl BuildTab {
                 Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => {
                     if self.tool == Tool::Select && self.grab_ready(scene) {
-                        self.grab_req = true;
+                        self.move_freely();
                     } else if self.tool != Tool::Select {
                         self.snap = !self.snap;
                     }
@@ -2884,6 +2847,18 @@ impl BuildTab {
             }
             helpers::line(&mut self.transient.lines_top, Vec3::new(x, y, z), Vec3::new(x, y + 0.001, z), col);
         }
+    }
+    /// W, E and R in every 3D view: shows that gizmo. The Pose tool stays on, because it uses the gizmo too.
+    pub(super) fn pick_gizmo(&mut self, mode: GizmoMode) {
+        if self.tool != Tool::Pose {
+            self.set_tool(Tool::Select);
+        }
+        self.gizmo_mode = mode;
+    }
+    /// The selection follows the pointer from the next frame, until a click.
+    pub(super) fn move_freely(&mut self) {
+        self.modal_kind = GizmoMode::Translate;
+        self.grab_req = true;
     }
     fn begin_modal(&mut self, scene: &BuildScene, rect: Rect, p: egui::Pos2) {
         self.modal_num.clear();

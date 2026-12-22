@@ -1,4 +1,5 @@
 use crate::gfx::gfx3d::humanoid::clips;
+use crate::gfx::gfx3d::{GizmoMode, gizmo};
 use crate::{
     modules::{
         Level, Tab, TabCtx,
@@ -354,7 +355,7 @@ impl Tab for Pose {
                     &[
                         (0u8, "Move", "Arrows to slide along an axis (W)"),
                         (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"),
-                        (3, "Size", "Squares to stretch along an axis, the middle one for all of it (S)"),
+                        (3, "Size", "Squares to stretch along an axis, the middle one for all of it (R)"),
                         (2, "No gizmo", "Hide the arrows and rings"),
                     ],
                 );
@@ -1099,19 +1100,16 @@ impl Tab for Pose {
                 if i.key_pressed(Key::Delete) || i.key_pressed(Key::X) {
                     self.todo.push("delete");
                 }
-                if i.modifiers.shift && i.key_pressed(Key::R) {
+                if i.key_pressed(Key::OpenBracket) {
                     self.todo.push("turnback");
-                } else if i.key_pressed(Key::R) {
+                }
+                if i.key_pressed(Key::CloseBracket) {
                     self.todo.push("turn");
                 }
-                if i.key_pressed(Key::W) {
-                    self.gizmo = 0;
-                }
-                if i.key_pressed(Key::E) {
-                    self.gizmo = 1;
-                }
-                if i.key_pressed(Key::S) && !i.modifiers.command {
-                    self.gizmo = 3;
+                for (mode, shown) in [(GizmoMode::Translate, 0), (GizmoMode::Rotate, 1), (GizmoMode::Scale, 3)] {
+                    if i.key_pressed(gizmo::mode_key(mode)) && !i.modifiers.command {
+                        self.gizmo = shown;
+                    }
                 }
                 if i.key_pressed(Key::M) {
                     self.todo.push("mirror");
@@ -1144,7 +1142,7 @@ impl Tab for Pose {
         }
     }
     fn help(&self) -> &'static str {
-        "Scenes (left) each keep a set, props and camera: Posing corner (grid floor and two white walls), Grid floor, White void, Room\nMove: hold the right button to look round and fly with WASD (Q / E down and up, Shift faster, scroll to change speed); drag empty space to orbit, middle-drag to pan, scroll to move in; F frames the picked thing, Home resets the camera\nPose the mannequin: drag a body part to swing it from its joint; drag a hand or foot to reach with the whole arm or leg (Shift swings just that part); Ctrl+drag twists; the dots pick joints, even hidden ones; exact angles on the right\nMove props: drag to slide on the floor, Shift+drag to raise, Ctrl+drag to turn; R / Shift+R turn 15°; Shift+D duplicate, Del delete, M mirror a pose\nPresets: stand, walk, run, sit (feet stay on the floor, so it sits on a chair), kneel, lie down and more\nShaded or Line art (white with black outlines), perspective Guides, Render saves the scene as PNG"
+        "Scenes (left) each keep a set, props and camera: Posing corner (grid floor and two white walls), Grid floor, White void, Room\nMove: hold the right button to look round and fly with WASD (Q / E down and up, Shift faster, scroll to change speed); drag empty space to orbit, middle-drag to pan, scroll to move in; F frames the picked thing, Home resets the camera\nPose the mannequin: drag a body part to swing it from its joint; drag a hand or foot to reach with the whole arm or leg (Shift swings just that part); Ctrl+drag twists; the dots pick joints, even hidden ones; exact angles on the right\nMove props: drag to slide on the floor, Shift+drag to raise, Ctrl+drag to turn; [ and ] turn 15°; W, E and R show the move, turn and size gizmo; Shift+D duplicate, Del delete, M mirror a pose\nPresets: stand, walk, run, sit (feet stay on the floor, so it sits on a chair), kneel, lie down and more\nShaded or Line art (white with black outlines), perspective Guides, Render saves the scene as PNG"
     }
     fn load_example(&mut self, _cx: &mut TabCtx) {
         let mut left = mannequin(-0.55, 0.0);

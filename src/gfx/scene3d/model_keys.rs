@@ -49,6 +49,7 @@ pub(super) enum Cmd {
     Move,
     Rotate,
     Scale,
+    MoveFreely,
     RenderImage,
     WeightPaint,
     Duplicate,
@@ -191,9 +192,10 @@ pub(super) enum Needs {
 }
 
 pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
-    (Cmd::Move, "Move", "G", Needs::Object),
-    (Cmd::Rotate, "Rotate", "R", Needs::Object),
-    (Cmd::Scale, "Scale", "S", Needs::Object),
+    (Cmd::Move, "Move", "W", Needs::Nothing),
+    (Cmd::Rotate, "Rotate", "E", Needs::Nothing),
+    (Cmd::Scale, "Scale", "R", Needs::Nothing),
+    (Cmd::MoveFreely, "Move Freely", "G", Needs::Object),
     (Cmd::Duplicate, "Duplicate", "Shift D", Needs::Object),
     (Cmd::DuplicateLinked, "Duplicate Linked", "Alt D", Needs::Object),
     (Cmd::WeightPaint, "Weight Paint Mode", "", Needs::Mesh),
@@ -217,9 +219,9 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::ApplyRotation, "Apply Rotation", "", Needs::Mesh),
     (Cmd::ApplyScale, "Apply Scale", "", Needs::Mesh),
     (Cmd::ApplyAll, "Apply All Transforms", "", Needs::Mesh),
-    (Cmd::ClearLocation, "Clear Location", "Alt G", Needs::Object),
-    (Cmd::ClearRotation, "Clear Rotation", "Alt R", Needs::Object),
-    (Cmd::ClearScale, "Clear Scale", "Alt S", Needs::Object),
+    (Cmd::ClearLocation, "Clear Location", "Alt W", Needs::Object),
+    (Cmd::ClearRotation, "Clear Rotation", "Alt E", Needs::Object),
+    (Cmd::ClearScale, "Clear Scale", "Alt R", Needs::Object),
     (Cmd::OriginToGeometry, "Set Origin: Origin to Geometry", "", Needs::Mesh),
     (Cmd::OriginToCursor, "Set Origin: Origin to 3D Cursor", "", Needs::Mesh),
     (Cmd::GeometryToOrigin, "Set Origin: Geometry to Origin", "", Needs::Mesh),
@@ -232,7 +234,7 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::MirrorX, "Mirror X", "", Needs::Object),
     (Cmd::MirrorY, "Mirror Y", "", Needs::Object),
     (Cmd::MirrorZ, "Mirror Z", "", Needs::Object),
-    (Cmd::Extrude, "Extrude", "E", Needs::EditSel),
+    (Cmd::Extrude, "Extrude", "Shift E", Needs::EditSel),
     (Cmd::ExtrudeIndividual, "Extrude Individual Faces", "", Needs::EditSel),
     (Cmd::Inset, "Inset Faces", "I", Needs::EditSel),
     (Cmd::Bevel, "Bevel Edges", "Ctrl B", Needs::EditSel),
@@ -282,7 +284,7 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Plus(meshplus::Plus::SelectMirror), "Select Mirror", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::SelectMaterial), "Select Same Material", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::Flatten), "Make Faces Flat", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Crease), "Edge Crease", "Shift E", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Crease), "Edge Crease", "Ctrl Shift E", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::BevelWeight), "Edge Bevel Weight", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::MarkSharp), "Mark Sharp", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::ClearSharp), "Clear Sharp", "", Needs::EditSel),
@@ -388,22 +390,6 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Undo, "Undo", "Ctrl Z", Needs::Nothing),
     (Cmd::Redo, "Redo", "Ctrl Shift Z", Needs::Nothing),
 ];
-
-pub(super) fn shown_axis(z_up: bool, shown: usize) -> (usize, f32, &'static str) {
-    if z_up { [(0, 1.0, "X"), (2, -1.0, "Y"), (1, 1.0, "Z")][shown] } else { [(0, 1.0, "X"), (1, 1.0, "Y"), (2, 1.0, "Z")][shown] }
-}
-pub(super) fn axis_name(z_up: bool, stored: usize) -> &'static str {
-    if z_up { ["X", "Z", "Y"][stored] } else { ["X", "Y", "Z"][stored] }
-}
-pub(super) fn axis_sign(z_up: bool, stored: usize) -> f32 {
-    if z_up && stored == 2 { -1.0 } else { 1.0 }
-}
-pub(super) fn z_up_id() -> egui::Id {
-    egui::Id::unique("model_z_up")
-}
-pub(super) fn z_up(ui: &egui::Ui) -> bool {
-    ui.ctx().data(|d| d.get_temp::<bool>(z_up_id())).unwrap_or(false)
-}
 
 fn favourites_path() -> Option<std::path::PathBuf> {
     let test = cfg!(test) || std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off");
@@ -1128,7 +1114,7 @@ impl BuildTab {
             self.toast(why);
             return;
         }
-        if !matches!(cmd, Cmd::Undo | Cmd::Redo | Cmd::Move | Cmd::Rotate | Cmd::Scale) {
+        if !matches!(cmd, Cmd::Undo | Cmd::Redo | Cmd::Move | Cmd::Rotate | Cmd::Scale | Cmd::MoveFreely) {
             self.mk.last = Some(cmd);
         }
         let objects = self.sel.objs.clone();
@@ -1136,9 +1122,10 @@ impl BuildTab {
         let cursor = self.mk.cursor;
         match cmd {
             Cmd::Menu(_) => {}
-            Cmd::Move => self.start_transform(scene, GizmoMode::Translate),
-            Cmd::Rotate => self.start_transform(scene, GizmoMode::Rotate),
-            Cmd::Scale => self.start_transform(scene, GizmoMode::Scale),
+            Cmd::Move => self.pick_gizmo(GizmoMode::Translate),
+            Cmd::Rotate => self.pick_gizmo(GizmoMode::Rotate),
+            Cmd::Scale => self.pick_gizmo(GizmoMode::Scale),
+            Cmd::MoveFreely => self.start_move(scene),
             Cmd::Duplicate => {
                 if edit && self.sel.mode != Mode::Face {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
@@ -1157,7 +1144,7 @@ impl BuildTab {
                     Ok(l) => {
                         self.sel.touch();
                         self.commit(scene, l);
-                        self.start_transform(scene, GizmoMode::Translate);
+                        self.start_move(scene);
                     }
                     Err(e) => self.toast(format!("{e:#}")),
                 }
@@ -1176,7 +1163,7 @@ impl BuildTab {
                         scene.touch();
                         self.sel.touch();
                         self.commit(scene, "linked duplicate");
-                        self.start_transform(scene, GizmoMode::Translate);
+                        self.start_move(scene);
                     }
                     Err(e) => self.toast(format!("{e:#}")),
                 }
@@ -1425,15 +1412,11 @@ impl BuildTab {
             Cmd::SelectionToCursor => self.run(scene, |s, sel| selection_to(s, sel, cursor)),
             Cmd::SelectionToGrid => self.run(scene, ops::snap_to_grid),
             Cmd::MirrorX | Cmd::MirrorY | Cmd::MirrorZ => {
-                let axis = shown_axis(
-                    self.view.zup,
-                    match cmd {
-                        Cmd::MirrorX => 0,
-                        Cmd::MirrorY => 1,
-                        _ => 2,
-                    },
-                )
-                .0;
+                let axis = match cmd {
+                    Cmd::MirrorX => 0,
+                    Cmd::MirrorY => 1,
+                    _ => 2,
+                };
                 self.run(scene, |s, sel| ops::mirror(s, sel, axis));
             }
             Cmd::Extrude => self.extrude_and_move(scene),
@@ -1737,11 +1720,10 @@ impl BuildTab {
         }
     }
 
-    fn start_transform(&mut self, scene: &BuildScene, kind: GizmoMode) {
+    fn start_move(&mut self, scene: &BuildScene) {
         if self.grab_ready(scene) {
             self.set_tool(Tool::Select);
-            self.modal_kind = kind;
-            self.grab_req = true;
+            self.move_freely();
         } else {
             self.toast("Select something first");
         }
@@ -1764,8 +1746,7 @@ impl BuildTab {
                         self.commit(scene, l);
                         self.set_tool(Tool::Select);
                         self.mk.axis = normal;
-                        self.modal_kind = GizmoMode::Translate;
-                        self.grab_req = true;
+                        self.move_freely();
                     }
                     Err(e) => self.toast(format!("{e:#}")),
                 }
@@ -1783,8 +1764,7 @@ impl BuildTab {
                 self.sel.touch();
                 self.commit(scene, "extrude edges");
                 self.set_tool(Tool::Select);
-                self.modal_kind = GizmoMode::Translate;
-                self.grab_req = true;
+                self.move_freely();
             }
             Mode::Vertex => {
                 let Some(o) = scene.obj(id) else { return };
@@ -1827,8 +1807,7 @@ impl BuildTab {
                 self.sel.touch();
                 self.commit(scene, "extrude vertices");
                 self.set_tool(Tool::Select);
-                self.modal_kind = GizmoMode::Translate;
-                self.grab_req = true;
+                self.move_freely();
             }
             Mode::Object => self.toast("Switch to edit mode (Tab) to extrude"),
         }
@@ -2111,19 +2090,24 @@ impl BuildTab {
             K::C => Some(Cmd::CircleSelect),
             K::D if shift => Some(Cmd::Duplicate),
             K::D if alt => Some(Cmd::DuplicateLinked),
+            K::E if ctrl && shift && !alt && edit => Some(Cmd::Plus(meshplus::Plus::Crease)),
             K::E if ctrl => {
                 if edit {
                     menu(self, MenuKind::EdgeMenu);
                 }
                 None
             }
-            K::E if alt => {
-                if edit {
-                    menu(self, MenuKind::Extrude);
-                }
+            K::E if alt && edit => {
+                menu(self, MenuKind::Extrude);
                 None
             }
-            K::E if plain => Some(Cmd::Extrude),
+            K::W if alt && !ctrl => Some(Cmd::ClearLocation),
+            K::E if alt && !ctrl => Some(Cmd::ClearRotation),
+            K::R if alt && !ctrl => Some(Cmd::ClearScale),
+            K::E if shift => Some(Cmd::Extrude),
+            K::W if plain => Some(Cmd::Move),
+            K::E if plain => Some(Cmd::Rotate),
+            K::R if plain => Some(Cmd::Scale),
             K::F if ctrl => {
                 if edit {
                     menu(self, MenuKind::FaceMenu);
@@ -2131,10 +2115,8 @@ impl BuildTab {
                 None
             }
             K::F if plain => Some(if edit { Cmd::Fill } else { Cmd::FrameSelected }),
-            K::G if alt => Some(Cmd::ClearLocation),
-            K::E if shift && !ctrl && !alt && edit => Some(Cmd::Plus(meshplus::Plus::Crease)),
             K::G if shift && !ctrl && edit => Some(Cmd::Plus(meshplus::Plus::SelectSimilar)),
-            K::G if plain => Some(Cmd::Move),
+            K::G if plain => Some(Cmd::MoveFreely),
             K::H if alt => Some(Cmd::Reveal),
             K::H if shift => Some(Cmd::HideOthers),
             K::H if plain => Some(Cmd::Hide),
@@ -2198,7 +2180,6 @@ impl BuildTab {
                 None
             }
             K::R if ctrl => Some(Cmd::LoopCut),
-            K::R if alt => Some(Cmd::ClearRotation),
             K::R if shift => match self.mk.last {
                 Some(last) => Some(last),
                 None => {
@@ -2206,14 +2187,12 @@ impl BuildTab {
                     None
                 }
             },
-            K::R if plain => Some(Cmd::Rotate),
             K::S if alt && shift && edit => Some(Cmd::Plus(meshplus::Plus::ToSphere)),
-            K::S if alt => Some(if edit { Cmd::ShrinkFatten } else { Cmd::ClearScale }),
+            K::S if alt && edit => Some(Cmd::ShrinkFatten),
             K::S if shift && !ctrl => {
                 menu(self, MenuKind::Snap);
                 None
             }
-            K::S if plain => Some(Cmd::Scale),
             K::T if ctrl => Some(Cmd::Triangulate),
             K::T if plain => Some(Cmd::ToggleToolbar),
             K::U if shift => Some(Cmd::UvEditor),
@@ -2244,10 +2223,6 @@ impl BuildTab {
                 } else {
                     None
                 }
-            }
-            K::W if plain => {
-                self.set_tool(Tool::Select);
-                None
             }
             K::Q if plain => {
                 if self.favourites().is_empty() {

@@ -1776,7 +1776,7 @@ impl Tab for Tiles {
                 }
             }
         }
-        let p = std::env::temp_dir().join("kiln_sample_tiles.png");
+        let p = std::env::temp_dir().join(format!("kiln_sample_tiles-{}.png", std::process::id()));
         if let Ok(b) = crate::imgfmt::png(n * t, t, &px, image::ExtendedColorType::Rgba8) {
             let _ = std::fs::write(&p, b);
             self.add_sheet(&p);

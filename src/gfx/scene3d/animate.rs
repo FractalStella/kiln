@@ -513,13 +513,14 @@ impl Animator {
                     self.rename = self.anim(s).map(|a| a.name.clone());
                 }
                 Key::Delete | Key::Backspace => self.delete_selected_keys(s),
-                Key::W if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Translate,
-                Key::E if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Rotate,
-                Key::R if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Scale,
                 Key::Escape => {
                     self.selkeys.clear();
                 }
-                _ => {}
+                _ => {
+                    if let Some(mode) = gizmo::mode_for_key(k).filter(|_| !ctx.input(|i| i.pointer.secondary_down())) {
+                        self.gizmo_mode = mode;
+                    }
+                }
             }
         }
     }
@@ -725,7 +726,7 @@ impl Animator {
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) {
             let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis };
-            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle), false);
+            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle));
         }
         if let (Some(a), Some(b)) = (self.marq, ptr) {
             multisel::draw_marquee(&painter, a, b);
@@ -1020,17 +1021,15 @@ impl Animator {
         });
         ui.add_space(10.0);
         ui.spacing_mut().item_spacing.x = 2.0;
-        for (m, icon, l, k) in [
-            (GizmoMode::Translate, "move", "Move", "W"),
-            (GizmoMode::Rotate, "rotate", "Rotate", "E"),
-            (GizmoMode::Scale, "scale", "Scale", "R"),
-        ] {
+        for (m, icon, l) in
+            [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")]
+        {
             if crate::theme::tool_button(
                 ui,
                 icon,
                 self.gizmo_mode == m,
                 l,
-                k,
+                gizmo::mode_key(m).name(),
                 "Gizmo for the selection. With auto-key on, every change is keyed",
             )
             .clicked()
