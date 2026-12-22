@@ -20,7 +20,8 @@ pub fn ask(what: &str) {
     }
 }
 
-fn close() {
+/// Takes the ask back. Also lets the screenshots start each screen without the one before it's.
+pub(crate) fn close() {
     if let Ok(mut wanted) = WANTED.lock() {
         *wanted = None;
     }

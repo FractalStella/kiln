@@ -19,6 +19,8 @@ enum Screen {
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
 fn open(screen: &Screen) -> Rig {
+    // Asked for by one screen, the Blender window would cover every screen after it.
+    crate::platform::blender::ui::close();
     let mut r = rig_on(shots::gpu().1);
     r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     let Screen::Tab(id, example) = screen else {
@@ -197,6 +199,7 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
     type Setup = fn(&mut Shell, &Path, &Path);
     let windows: &[(&str, Setup)] = &[
         ("home_project", |_, _, _| {}),
+        ("set_up_blender", |_, _, _| crate::platform::blender::ui::ask("Posing figures")),
         ("home_empty_wall", |a, _, _| {
             a.ws.current = None;
             a.prefs.wall.clear();
