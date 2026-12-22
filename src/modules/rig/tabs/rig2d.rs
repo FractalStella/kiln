@@ -1055,9 +1055,7 @@ impl Rig2d {
         self.multi.tl_hover = false;
         self.multi.scene_hover = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
-        egui::Panel::top("top")
-            .frame(theme::bar_card())
-            .show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("top").frame(theme::bar_card()).show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() {
             egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui));
         }

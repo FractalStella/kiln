@@ -237,7 +237,11 @@ impl Rig2d {
                             .speed(0.01)
                             // A preset's percentage is written on its own button, so the field does not repeat it.
                             .custom_formatter(|v, _| {
-                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) { "Custom".into() } else { format!("{:.0}%", v * 100.0) }
+                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) {
+                                    "Custom".into()
+                                } else {
+                                    format!("{:.0}%", v * 100.0)
+                                }
                             })
                             .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
                     );
