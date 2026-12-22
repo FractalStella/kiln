@@ -222,7 +222,6 @@ impl Paint {
 
     /// The set menu: a new set, renaming and deleting the shown one, and bringing back the one just deleted.
     fn quick_set_menu(&mut self, ui: &mut egui::Ui, shown: Option<&str>) -> Option<QuickAct> {
-        let tint = crate::theme::TEXT_SECONDARY;
         let mut act = None;
         if crate::ui::menu::item(ui, "plus", "New set").clicked() {
             act = Some(QuickAct::NewSet);
@@ -250,7 +249,6 @@ impl Paint {
 
     /// The + menu: the tool, brush and colour in use, and every action that is not a tool.
     fn quick_add_menu(&mut self, ui: &mut egui::Ui) -> Option<QuickAct> {
-        let tint = crate::theme::TEXT_SECONDARY;
         let mut act = None;
         let tool = self.tool.shown().then(|| self.tool.spec().action.id);
         if crate::theme::enabled_group(ui, tool.is_some() && !self.on_pinned_brush(), "The tool in use is a pinned brush", |ui| {

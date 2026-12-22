@@ -2,7 +2,6 @@ use super::Code;
 use crate::ui::code::external;
 use crate::ui::code::text::line_col;
 use crate::ui::code::widget::Lang;
-use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers};
 use std::path::{Path, PathBuf};
 

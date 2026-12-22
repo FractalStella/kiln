@@ -347,7 +347,6 @@ impl BuildTab {
                                     }
                                 }
                             })
-                            .response
                             .on_hover_text("Add an entity by name");
                         });
                     }

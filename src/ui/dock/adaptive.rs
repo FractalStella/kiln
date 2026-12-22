@@ -34,6 +34,14 @@ impl Fit {
             Fit::Strips => "Panels open as cards from icon strips",
         }
     }
+
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Fit::Auto => "fit",
+            Fit::Docks => "docks",
+            Fit::Strips => "rows_compact",
+        }
+    }
 }
 
 /// How one side of the work area shows its panels.

@@ -296,12 +296,14 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 let depth = if path == "." { 0 } else { path.matches('/').count() + 1 };
                 let target = if relative { relative_path(pk.sel, path) } else { path.clone() };
                 let same_kind = class.is_empty() || kind == class;
-                let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_MUTED
+                let text = format!("{}{name}", "   ".repeat(depth));
+                let row = ui.scope(|ui| {
+                    if !same_kind {
+                        ui.multiply_opacity(0.6);
+                    }
+                    crate::ui::menu::choice(ui, target == cur, &text)
                 });
-                if crate::ui::menu::choice(ui, target == cur, &text).on_hover_text(format!("{path}  ({kind})")).clicked() {
+                if row.inner.on_hover_text(format!("{path}  ({kind})")).clicked() {
                     out = Some(Some(target));
                     ui.close();
                 }
@@ -830,6 +832,7 @@ impl Engine {
                     crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
                         crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })
+                    .response
                     .on_hover_text("Make a new scene  Ctrl+N");
                     if crate::ui::menu::item(ui, "down", "Open every branch").clicked() {
                         if let Some(s) = &this.scene {

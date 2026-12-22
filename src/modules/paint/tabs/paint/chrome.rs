@@ -232,14 +232,14 @@ impl Paint {
         crate::ui::menu::sub(ui, "docks", "Docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str, &str); 5] = [
-                ("paint", "Colour", "The colour wheel, the palette and the sliders"),
-                ("brush", "Brushes", "Every brush: search, categories, favourites"),
-                ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
-                ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
-                ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+            let rows: [(&str, &str); 5] = [
+                ("Colour", "The colour wheel, the palette and the sliders"),
+                ("Brushes", "Every brush: search, categories, favourites"),
+                ("Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
+                ("Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
+                ("Quick access", "Sets of the tools, brushes, colours and actions you use most"),
             ];
-            for (k, (icon, name, tip)) in rows.iter().enumerate() {
+            for (k, (name, tip)) in rows.into_iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
                 if crate::ui::menu::choice(ui, on, name).on_hover_text(tip).clicked() {
                     docks::set_family(&ctx, k, !on);
@@ -316,12 +316,11 @@ impl Paint {
                             act = Some(("pick", *id));
                         }
                         crate::ui::menu::right_click(&resp, |ui| {
-                            use crate::theme::{DANGER, GROUP_6};
-                            for (icon, tint, l, a) in [
-                                ("open", GROUP_6, "Open", "open"),
-                                ("text", GROUP_6, "Rename…", "rename"),
-                                ("duplicate", GROUP_6, "Duplicate", "dup"),
-                                ("delete", DANGER, "Delete…", "delete"),
+                            for (icon, l, a) in [
+                                ("open", "Open", "open"),
+                                ("pen", "Rename…", "rename"),
+                                ("duplicate", "Duplicate", "dup"),
+                                ("delete", "Delete…", "delete"),
                             ] {
                                 if crate::ui::menu::item(ui, icon, l).clicked() {
                                     act = Some((a, *id));

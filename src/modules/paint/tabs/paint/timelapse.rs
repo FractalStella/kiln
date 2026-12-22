@@ -231,7 +231,7 @@ impl Paint {
     }
 
     pub(super) fn timelapse_menu(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx) {
-        use crate::theme::{DANGER, INFO, SUCCESS, TEXT_SECONDARY};
+        use crate::theme::TEXT_SECONDARY;
         let id = d.id;
         let on = self.lapse.timelapse.get(&id).is_some_and(|r| r.on);
         let n = self.lapse.timelapse.get(&id).map_or(0, |r| r.frames.len());
@@ -321,6 +321,7 @@ impl Paint {
                 }
             });
         })
+        .response
         .on_hover_text(tip);
     }
 

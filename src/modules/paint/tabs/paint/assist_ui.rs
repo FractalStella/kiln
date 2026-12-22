@@ -176,10 +176,10 @@ impl Paint {
     pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::ui::menu::sub(ui, "measure", "Drawing rulers", |ui| {
             // On only while a ruler is there to follow: switched on over a canvas with none, nothing shows.
-            let icon = if self.assist_on(d) { "check" } else { "measure" };
+            let mut on = self.assist_on(d);
             let tip = "Freehand strokes started near a line, curve or ellipse ruler run along it; with a perspective ruler \
                        they run toward a vanishing point. Drag a handle to move it; click one and press Delete to take its ruler away";
-            if crate::ui::menu::item(ui, icon, &super::actions::menu_label(&super::actions::DRAW_RULERS)).on_hover_text(tip).clicked() {
+            if crate::ui::menu::check(ui, &mut on, &super::actions::menu_label(&super::actions::DRAW_RULERS)).on_hover_text(tip).clicked() {
                 self.opts.assist = !self.opts.assist;
             }
             ui.separator();

@@ -226,21 +226,12 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             f.picks > 1,
             "Ctrl or Shift click layers to pick them",
             "merge",
-            INFO,
             &for_picks("Merge", f.picks.max(2), what),
             Menu::MergePicked,
         );
         item(ui, f.layers > 1, "There is only one layer", "merge", "Merge visible", Menu::MergeVisible);
         ui.separator();
-        item(
-            ui,
-            f.removable,
-            "Something has to stay",
-            "delete",
-            DANGER,
-            &format!("{}   Del", for_picks("Delete", f.picks, what)),
-            Menu::Delete,
-        );
+        item(ui, f.removable, "Something has to stay", "delete", &format!("{}   Del", for_picks("Delete", f.picks, what)), Menu::Delete);
     }
     if iso {
         *out = Some(Menu::Isolate);

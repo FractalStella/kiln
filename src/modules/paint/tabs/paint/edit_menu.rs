@@ -2,7 +2,6 @@
 //! F3). It only calls what Paint already has; their keys work too (the ones in
 //! `actions.rs`, which the user can change).
 use super::{Doc, Paint, actions, lasso};
-use crate::theme::{GROUP_4, GROUP_5, GROUP_6};
 use eframe::egui;
 
 impl Paint {

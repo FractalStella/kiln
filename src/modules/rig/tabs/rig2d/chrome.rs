@@ -102,11 +102,11 @@ impl Rig2d {
                         (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it"),
                         (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag across the opening: moved near it, it bends in and disappears inside"),
                         (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path: a glossy liquid layer that grows, sags and drips"),
-                    ] { if crate::ui::menu::item(ui, "", g).clicked() { self.set_tool(t); } }
+                    ] { if crate::ui::menu::item(ui, g, &format!("{title}  {key}")).on_hover_text(desc).clicked() { self.set_tool(t); } }
                     ui.separator();
-                    if crate::ui::menu::item(ui, "fxlayer", "fxlayer").clicked() { fx_layers::add_effect_layer(self); }
-                    if crate::ui::menu::item(ui, "switch", "switch").clicked() { self.new_switch(self.dr.wrap_sibs); }
-                    if crate::ui::menu::item(ui, "camera", "camera").clicked() { self.add_camera(1920, 1080); }
+                    if crate::ui::menu::item(ui, "fxlayer", "Effect layer").on_hover_text("Applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); }
+                    if crate::ui::menu::item(ui, "switch", "Swap set").on_hover_text("Wraps the selected layer as one of several options of which only one shows (mouths, hands)").clicked() { self.new_switch(self.dr.wrap_sibs); }
+                    if crate::ui::menu::item(ui, "camera", "Camera (1920 x 1080)").on_hover_text("Frames the shot: exports and Camera view render through it").clicked() { self.add_camera(1920, 1080); }
                 });
             });
             if !simple { vsep(ui);

@@ -1905,7 +1905,6 @@ impl BuildTab {
                 ui.close();
             }
         })
-        .response
         .on_hover_text("New material");
     }
 

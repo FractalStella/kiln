@@ -94,6 +94,7 @@ impl Paint {
                 }
             }
         })
+        .response
         .on_hover_text(tip);
     }
 

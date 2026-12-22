@@ -29,7 +29,6 @@ const AUTO_CLIP: f32 = 0.001;
 impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::GROUP_5;
         crate::ui::menu::named(ui, "portrait", "Image", |ui| {
             crate::ui::menu::sub(ui, "curve", "Adjustments", |ui| {
                 for kind in ADJUSTMENTS {
@@ -94,7 +93,6 @@ impl Paint {
 
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::{GROUP_6, GROUP_7};
         crate::ui::menu::named(ui, "filter", "Filter", |ui| {
             for (i, kind) in FILTERS.into_iter().enumerate() {
                 if i > 0 && kind.section() != FILTERS[i - 1].section() {

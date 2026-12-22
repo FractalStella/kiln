@@ -150,7 +150,7 @@ impl Paint {
                         pick = Some(id);
                     }
                     crate::ui::menu::right_click(&resp, |ui| {
-                        if crate::ui::menu::item(ui, "text", "Rename…").clicked() {
+                        if crate::ui::menu::item(ui, "pen", "Rename…").clicked() {
                             rename = Some(id);
                             ui.close();
                         }

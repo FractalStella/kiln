@@ -868,7 +868,7 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     if !bd.labels.is_empty() {
         crate::ui::menu::sub(ui, "text", "Label", |ui| {
             for (k, (n, c)) in bd.labels.iter().enumerate() {
-                if crate::ui::menu::item(ui, "", &n).clicked() {
+                if crate::ui::menu::thing(ui, "text", rgb(*c), n).clicked() {
                     acts.push(Act::Each(Edit::Label(k, true)));
                     ui.close();
                 }
