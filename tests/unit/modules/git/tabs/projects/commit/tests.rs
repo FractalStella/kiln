@@ -283,3 +283,15 @@ fn changed_characters_inside_paired_lines_are_marked() {
     assert_eq!(new.changed, Some((13, 14)));
     assert!(rows.iter().find(|r| r.kind == ' ').unwrap().changed.is_none());
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_reset_window() {
+    crate::test_support::shots::window("git_reset", |_, _| {
+        let mut page = Commit::default();
+        page.ask = Some(Danger::ResetAll);
+        move |ui, _, _| {
+            page.confirm_window(ui.ctx());
+        }
+    });
+}

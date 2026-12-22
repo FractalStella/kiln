@@ -6557,6 +6557,51 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
     assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnInventory".into())));
 }
 
+/// `tools/shots.sh`: Forge with a game open in the engine, at every size (its start page needs no engine and is
+/// shot with the other modules).
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_forge() {
+    use crate::test_support::shots;
+    if std::env::var_os("KILN_SHOTS").is_none() || !need_engine() {
+        return;
+    }
+    for size in shots::SIZES {
+        let Some(dir) = shots::dir(size) else { return };
+        let mut h = app();
+        let project = new_game(&mut h, "2D project", "ShotGame");
+        station(&mut h, STAGE);
+        add_node_via_dialog(&mut h, "CharacterBody2D");
+        add_node_via_dialog(&mut h, "Sprite2D");
+        wait_frames(&mut h, 3);
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let shoot = |h: &mut H, name: &str| {
+            let st = h.state_mut();
+            let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+            shots::png(&rs, &ctx, size, &dir.join(format!("{name}.png")), |ui| {
+                let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+                st.eng.ui(ui, &mut cx);
+            });
+        };
+        shoot(&mut h, "forge_scene");
+        station(&mut h, CODE);
+        wait_frames(&mut h, 4);
+        shoot(&mut h, "forge_code");
+        for (name, open) in
+            [("forge_project_settings", project_page as fn(&mut H)), ("forge_game", game_screen), ("forge_animation", animation_screen)]
+        {
+            open(&mut h);
+            wait_frames(&mut h, 3);
+            shoot(&mut h, name);
+        }
+        station(&mut h, STAGE);
+        let engine = std::mem::replace(&mut h.state_mut().eng, make());
+        let rs = h.state().rs.clone();
+        crate::shell::dogfood::screens::forge(Box::new(engine), &rs, &project, size, &dir);
+    }
+}
+
 #[test]
 #[ignore = "renders Forge screens into KILN_SHOTS for a design review"]
 fn e2e_forge_review_screens() {

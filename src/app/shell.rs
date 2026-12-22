@@ -331,6 +331,9 @@ pub struct Shell {
     links: std::collections::HashMap<&'static str, PathBuf>,
     recover: Vec<PathBuf>,
     unsaved: Option<Act>,
+    /// Tests never ask which Kiln opens a project, except to take that window's picture.
+    #[cfg(test)]
+    ask_pinned_in_test: bool,
     allow_close: bool,
     toasts: Vec<Toast>,
     // Every toast of this session with its full text, and whether the Messages page is open.
@@ -486,6 +489,8 @@ impl Shell {
             title: String::new(),
             recover,
             unsaved: None,
+            #[cfg(test)]
+            ask_pinned_in_test: false,
             allow_close: false,
             toasts: vec![],
             messages: vec![],
@@ -1443,10 +1448,6 @@ fn tabs_that_fit(widths: &[f32], current: Option<usize>, room: f32, more: f32) -
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tab_fit.rs"]
 mod tab_fit;
-
-#[cfg(test)]
-#[path = "../../tests/unit/app/shell/shots.rs"]
-mod shots;
 
 #[cfg(all(test, feature = "m-engine"))]
 #[path = "../../tests/unit/app/shell/dogfood/dogfood.rs"]

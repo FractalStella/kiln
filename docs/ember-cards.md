@@ -115,7 +115,7 @@ attachment links, owner decisions, the rules below, the PR template), so the wor
   helper (no duplicates); `docs/design.md`, `docs/coding.md` and `docs/architecture.md` are read first.
 - After each card: `docs/status/untested.md` (what was not checked), the module note in `docs/modules/` (or
   `docs/modules/old/`), `docs/testing.md` if a screenshot name is added.
-- Windowless screenshots (never open Kiln's window): see `docs/testing.md` (`screenshot_every_module`, `shoot_png_of`).
+- Windowless screenshots (never open Kiln's window): see `docs/testing.md` (`tools/shots.sh`, `test_support::shots`).
 - Push the branch and open the PR to `release` as a **draft**; mark it ready for review when the work is done (CLAUDE.md
   git workflow). While the account billing is unpaid GitHub refuses to start jobs, so every "compile" check fails in 2
   seconds: check the annotation once (`gh run view <id>`); if it says billing, write "CI did not run (billing)" in the

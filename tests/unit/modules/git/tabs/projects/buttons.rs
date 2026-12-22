@@ -80,3 +80,13 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
     assert!(clicked.len() > 15, "only {} buttons were found: {clicked:?}", clicked.len());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_invite_window() {
+    crate::test_support::shots::window("git_invite", |_, _| {
+        let mut page = with_root(std::env::temp_dir());
+        page.invite = Some(String::new());
+        move |ui, _, _| page.invite_window(ui.ctx(), Some("owner/demo-game".into()))
+    });
+}
