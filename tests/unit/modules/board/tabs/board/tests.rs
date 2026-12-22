@@ -126,8 +126,11 @@ fn a_delete_offers_undo_through_the_shell_history() {
     b.run("delete");
     assert!(card(&b.doc.boards[0], id).is_none());
     let d = b.deleted.as_ref().unwrap();
-    assert_eq!((d.what.as_str(), d.b), ("Deleted “keep me”", 0));
-    assert!(d.after == b.doc.boards[0]);
+    assert_eq!(d.what, "Deleted “keep me”");
+    assert!(d.after == b.doc);
+    b.run("board");
+    b.new_card(1, 0, "elsewhere", 0, None);
+    assert!(b.deleted.as_ref().unwrap().after != b.doc, "a change on another board withdraws the offer");
 }
 #[test]
 fn empty_columns_and_archive_say_why() {

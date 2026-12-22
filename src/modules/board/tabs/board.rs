@@ -265,10 +265,9 @@ enum ColOp {
     SortDue,
 }
 
-// The last delete: Undo is offered while its board has not changed since.
+// The last delete. Undo takes the newest step of every board's history, so it is offered only while nothing has changed since.
 struct Deleted {
-    b: usize,
-    after: Bd,
+    after: Doc,
     what: String,
 }
 pub struct Board {
@@ -1174,7 +1173,7 @@ impl Board {
             many => format!("Deleted {} cards", many.len()),
         };
         self.delete_cards(b, ids);
-        self.deleted = Some(Deleted { b, after: self.doc.boards[b].clone(), what });
+        self.deleted = Some(Deleted { after: self.doc.clone(), what });
     }
     // A new card must be seen: it takes the filtered owner, and filters that would still hide it go off.
     fn fit_filter(&mut self, b: usize, id: u32) {
@@ -4048,7 +4047,7 @@ impl Tab for Board {
         } else if let Some((b, id)) = self.focus() {
             self.card_panel(ui, b, id, &today, &mut acts);
         }
-        if self.deleted.as_ref().is_some_and(|d| self.doc.boards.get(d.b) != Some(&d.after)) {
+        if self.deleted.as_ref().is_some_and(|d| d.after != self.doc) {
             self.deleted = None;
         }
         if let Some(d) = &self.deleted {
