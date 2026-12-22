@@ -168,7 +168,7 @@ impl Rig2d {
             .show(ctx, |ui| {
                 // Not the window's own vscroll: that opens at egui's default height instead of the content's.
                 let tallest = room.height() - 48.0; // less the title bar and frame
-                egui::ScrollArea::vertical().max_height(tallest).auto_shrink([true, true]).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(tallest).min_scrolled_height(tallest).auto_shrink([true, true]).show(ui, |ui| {
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(190.0);
@@ -184,7 +184,8 @@ impl Rig2d {
                                 }
                             }
                         });
-                        ui.separator();
+                        // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
+                        ui.add_space(crate::theme::size::GAP_L);
                         ui.vertical(|ui| {
                             ui.set_width(380.0);
                             self.export_options(ui);

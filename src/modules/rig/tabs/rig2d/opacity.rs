@@ -1,6 +1,9 @@
 use super::*;
 use crate::theme;
 
+/// The row's opacity field and the room kept for it while it is hidden, so a hover moves nothing.
+const FIELD_W: f32 = 44.0;
+
 impl Rig2d {
     pub(super) fn node_opacity(&self, id: Id) -> f32 {
         self.pose.as_ref().and_then(|p| p.nodes.get(id)).map_or(1.0, |p| p.xf.alpha)
@@ -47,10 +50,10 @@ impl Rig2d {
         let faded = pct < 99.5;
         let col = if faded { theme::ACCENT } else { theme::TEXT_MUTED };
         if !faded && !selected && !ui.rect_contains_pointer(ui.max_rect()) {
-            ui.add_space(44.0);
+            ui.add_space(FIELD_W);
             return;
         }
-        let r = ui.scope(|ui| { ui.visuals_mut().override_text_color = Some(col); ui.spacing_mut().interact_size.y = 16.0; ui.add(crate::theme::drag_value(&mut pct).range(0.0..=100.0).speed(0.6).fixed_decimals(0).suffix("%")) }).inner
+        let r = ui.scope(|ui| { ui.visuals_mut().override_text_color = Some(col); ui.spacing_mut().interact_size.y = 16.0; ui.spacing_mut().button_padding.x = 2.0; ui.add_sized([FIELD_W, 16.0], crate::theme::drag_value(&mut pct).range(0.0..=100.0).speed(0.6).fixed_decimals(0).suffix("%")) }).inner
             .on_hover_text("Opacity: drag left / right or double-click to type (0-100%). Applies to every selected layer when this row is selected. Keys in Animate mode.");
         if r.changed() {
             let targets: Vec<Id> = if selected && sn.len() > 1 { sn.to_vec() } else { vec![id] };

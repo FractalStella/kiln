@@ -77,7 +77,7 @@ impl Rig2d {
     pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
         let anim = self.mode == Mode::Animate;
         let mut badge = None;
-        egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Middle).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).fill(if anim { ui.style().visuals.window_fill } else { theme::ACCENT.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
                 let (t, tip) = if anim { (format!("ANIMATE  ·  {:.2} s", self.t), "Animate: moving, rotating or scaling records keys at the playhead.\nClick (or Tab) to go back to Setup and edit the rest pose: bones, binding, meshes.") }
                     else { ("SETUP  ·  rest pose".to_string(), "Setup: edits change the rest pose (draw bones, bind layers, shape meshes).\nClick (or Tab) to switch to Animate and record keys.") };
