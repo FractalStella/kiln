@@ -242,23 +242,20 @@ impl Engine {
                 acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
             }
         };
-        // The slot is kept empty when nothing changed, so the value field does not shrink once a value changes.
+        // The slot is the same size with or without the button, so no row grows or narrows once a value changes. The
+        // button goes in a child that does not report back: placed in the row itself it made the row 2 px taller.
         let reset_slot = |ui: &mut egui::Ui| -> bool {
+            let (slot, _) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
             if !changed {
-                ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
                 return false;
             }
-            ui.scope(|ui| {
-                ui.spacing_mut().button_padding.x = 3.0;
-                ui.spacing_mut().interact_size.x = 22.0;
-                ui.add_sized(
-                    [24.0, 24.0],
-                    crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)),
-                )
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+            child.spacing_mut().button_padding.x = 3.0;
+            child.spacing_mut().interact_size.x = 22.0;
+            child
+                .put(slot, crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)))
                 .on_hover_text("Back to the default")
                 .clicked()
-            })
-            .inner
         };
         if too_wide {
             ui.horizontal(|ui| {
