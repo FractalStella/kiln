@@ -286,7 +286,7 @@ pub fn bricks(ui: &mut egui::Ui, min_w: f32, items: &[Brick], selected: Option<u
     hit
 }
 
-/// A panel section: crate::theme::BAR face, lit edge, a recessed well with an icon and the title in the display face.
+/// A panel section: BAR face, lit edge, a recessed well with an icon and the title in the display face.
 pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let frame = egui::Frame::NONE
         .fill(crate::theme::BAR)
@@ -737,7 +737,7 @@ pub fn git_missing(ui: &mut egui::Ui) -> bool {
             }
         }
         State::Downloading(done) => {
-            ui.add(egui::ProgressBar::new(done).text("Downloading git…"));
+            ui.add(crate::theme::look::progress(done).text("Downloading git…"));
         }
         State::Failed(why) => {
             callout(ui, Tone::Rust, &why);

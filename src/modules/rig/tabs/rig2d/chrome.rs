@@ -8,9 +8,8 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), Sense::click(), "Section header");
     let p = ui.painter();
     p.rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
-    p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     let c = pos2(rect.min.x + 14.0, rect.center().y);
-    let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_SECONDARY };
+    let col = if resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
     let tri = if open {
         vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
     } else {
@@ -266,8 +265,6 @@ impl Rig2d {
                 egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, theme::ACCENT);
                         ui.vertical(|ui| {
                             ui.label(
                                 RichText::new("Rig 2D").font(FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT),

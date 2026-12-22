@@ -406,9 +406,9 @@ impl Rig2d {
             let (st, p, err) = crate::ffmpeg::download_state();
             ui.horizontal(|ui| {
                 if crate::ffmpeg::CAN_DOWNLOAD {
-                    match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
+                    match st { 1 => { ui.add(crate::theme::look::progress(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(crate::theme::main_button("Download ffmpeg").stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if crate::theme::btn(ui, "Download ffmpeg").on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -462,7 +462,7 @@ impl Rig2d {
                     ui.label(format!("Encoding {}…", j.label));
                 } else {
                     ui.add(
-                        egui::ProgressBar::new(if t > 0 { d as f32 / t as f32 } else { 0.0 })
+                        crate::theme::look::progress(if t > 0 { d as f32 / t as f32 } else { 0.0 })
                             .desired_width(250.0)
                             .text(format!("Rendering {d} / {t} frames")),
                     );
@@ -503,12 +503,7 @@ impl Rig2d {
             });
         }
         if ui
-            .add_enabled(
-                ok,
-                crate::theme::main_button(&format!("Export {}…", name(k)))
-                    .stroke(Stroke::new(1.0, theme::ACCENT))
-                    .min_size(vec2(200.0, 30.0)),
-            )
+            .add_enabled(ok, crate::theme::main_button(&format!("Export {}…", name(k))).min_size(vec2(200.0, 30.0)))
             .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")
             .clicked()
         {

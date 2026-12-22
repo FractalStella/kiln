@@ -11,7 +11,6 @@ const ICON_W: f32 = 22.0;
 /// The bar's corner and the gap between its edge and its words.
 const CORNER: f32 = 4.0;
 const TEXT_PAD: f32 = 8.0;
-/// How much of the bar's fill is the accent, at rest and while dragged.
 /// With Shift held, dragging the whole bar moves the value by this part of its range.
 const FINE: f32 = 0.1;
 /// The thin form: the track's height, its gap above the row's bottom edge and how strong its fill is at rest.

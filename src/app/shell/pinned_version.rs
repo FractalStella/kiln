@@ -331,9 +331,9 @@ impl Shell {
                     ui.add_space(theme::SPACE_S);
                     ui.horizontal(|ui| {
                         let bar = if total > 0 {
-                            egui::ProgressBar::new(got as f32 / total as f32)
+                            crate::theme::look::progress(got as f32 / total as f32)
                         } else {
-                            egui::ProgressBar::new(0.0).animate(true)
+                            crate::theme::look::progress(0.0).animate(true)
                         };
                         let shown = if total > 0 {
                             format!("{} of {} MB", megabytes(got), megabytes(total))

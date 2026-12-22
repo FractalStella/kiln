@@ -1191,7 +1191,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             }
         }
         State::Downloading { .. } => {
-            ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
         }
         State::Ready { ver } => {
             if ui

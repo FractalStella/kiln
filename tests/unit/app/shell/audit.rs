@@ -812,6 +812,8 @@ fn one_filled_button_per_screen() {
             }
         }
     }
+    // The app's own panic hook keeps the message out of the test output, so it is printed first.
+    println!("{}", wrong.join("\n"));
     assert!(wrong.is_empty(), "one filled button per screen (docs/design.md):\n{}", wrong.join("\n"));
 }
 
