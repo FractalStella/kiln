@@ -304,27 +304,6 @@ impl Engine {
                     }
                 }
             }
-            if let Some(f) = self.open_files.iter_mut().find(|f| &f.path == p) {
-                if let Ok(disk) = std::fs::read_to_string(p) {
-                    if disk != f.text && disk != f.saved {
-                        if f.text == f.saved {
-                            f.text = disk.clone();
-                            f.saved = disk;
-                            f.lint_hash = 0;
-                        } else if self.xf.x.changed_notified.insert(p.clone()) {
-                            notify(
-                                Level::Warn,
-                                format!(
-                                    "{} changed on disk while you have unsaved edits here",
-                                    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                                ),
-                            );
-                        }
-                    } else if disk == f.saved {
-                        self.xf.x.changed_notified.remove(p);
-                    }
-                }
-            }
         }
         if self.game_host.is_none() {
             for p in modified {

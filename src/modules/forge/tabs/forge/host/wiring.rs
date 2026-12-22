@@ -31,18 +31,3 @@ pub(super) fn with_method(text: &str, method: &str, args: &str) -> anyhow::Resul
     }
     Ok(Some(format!("{}\n\n\nfunc {method}({args}) -> void:\n\tpass\n", text.trim_end())))
 }
-
-pub(super) fn add_method(file: &Path, method: &str, args: &str) -> anyhow::Result<bool> {
-    let text: String = std::fs::read_to_string(file)?;
-    if text.contains("# kiln-generated-from:") || method_line(file, method).is_some() {
-        return Ok(false);
-    }
-    let valid: bool =
-        !method.is_empty() && method.chars().all(|c| c.is_alphanumeric() || c == '_') && !method.starts_with(|c: char| c.is_ascii_digit());
-    if !valid {
-        return Err(anyhow::anyhow!("{method} is not a method name"));
-    }
-    let next: String = format!("{}\n\n\nfunc {method}({args}) -> void:\n\tpass\n", text.trim_end());
-    crate::util::files::save_file(file, next)?;
-    Ok(true)
-}

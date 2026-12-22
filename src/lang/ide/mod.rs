@@ -367,12 +367,6 @@ impl Ide {
         self.refresh(ctx, host, &path, &text, ask_tokens);
     }
 
-    pub fn sync_file(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path) {
-        if let Some(text) = host.text_of(path) {
-            self.refresh(ctx, host, path, &text, false);
-        }
-    }
-
     fn refresh(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path, text: &str, tokens: bool) {
         let Some(server) = self.server(ctx, host, path) else { return };
         server.sync(path, text);

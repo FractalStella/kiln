@@ -1,0 +1,191 @@
+use std::path::{Path, PathBuf};
+
+const TEXT_EXTENSIONS: [&str; 15] =
+    ["tscn", "tres", "gd", "kn", "cs", "cfg", "kgame", "json", "kdlg", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, &TEXT_EXTENSIONS), out)
+}
+
+pub fn replace_path_in_text(text: &str, old: &str, new: &str) -> String {
+    let mut out: String = String::with_capacity(text.len());
+    let mut rest: &str = text;
+    while let Some(at) = rest.find(old) {
+        let end: usize = at + old.len();
+        let boundary: bool = rest[end..].chars().next().is_none_or(|next| !(next.is_alphanumeric() || next == '_' || next == '-'));
+        out.push_str(&rest[..at]);
+        out.push_str(if boundary { new } else { old });
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Project files (outside `target`) that mention `target` by its res:// path.
+pub fn users_of(project: &Path, target: &Path) -> Vec<PathBuf> {
+    let Ok(rel) = target.strip_prefix(project) else { return vec![] };
+    let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
+    let folder = target.is_dir();
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    files
+        .into_iter()
+        .filter(|file| !file.starts_with(target) && !file.to_string_lossy().ends_with(".import"))
+        .filter(|file| {
+            let Ok(text) = std::fs::read_to_string(file) else { return false };
+            if folder { text.contains(&format!("{res}/")) } else { replace_path_in_text(&text, &res, "\u{0}") != text }
+        })
+        .collect()
+}
+
+pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let mut changed: usize = 0;
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if !text.contains(old_res) {
+            continue;
+        }
+        let updated: String = replace_path_in_text(&text, old_res, new_res);
+        if updated != text && crate::util::files::save_file(&file, updated).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// Renames `method="old"` only in connections whose target node holds `script_res`.
+pub fn rename_method_for_script(project: &Path, script_res: &str, old: &str, new: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let mut changed: usize = 0;
+    for file in files.into_iter().filter(|path| path.extension().is_some_and(|extension| extension == "tscn")) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if !text.contains(script_res) || !text.contains(&format!("method=\"{old}\"")) {
+            continue;
+        }
+        let owners: Vec<String> = crate::lsp_engine::script_uses_in_scene("", &text, script_res)
+            .into_iter()
+            .map(|u| if u.owner.is_empty() { ".".to_string() } else { u.owner.join("/") })
+            .collect();
+        let mut out: Vec<String> = vec![];
+        let mut touched = false;
+        for line in text.split('\n') {
+            if line.starts_with("[connection ")
+                && line.contains(&format!("method=\"{old}\""))
+                && owners.iter().any(|o| line.contains(&format!(" to=\"{o}\"")))
+            {
+                out.push(line.replace(&format!("method=\"{old}\""), &format!("method=\"{new}\"")));
+                touched = true;
+            } else {
+                out.push(line.to_string());
+            }
+        }
+        if touched && crate::util::files::save_file(&file, out.join("\n")).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
+pub fn rename_method_in_scenes(project: &Path, old: &str, new: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let from: String = format!("method=\"{old}\"");
+    let to: String = format!("method=\"{new}\"");
+    let mut changed: usize = 0;
+    for file in files.into_iter().filter(|path| path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres")) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if text.contains(&from) && crate::util::files::save_file(&file, text.replace(&from, &to)).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// True when the script source declares `old` as an exported variable.
+pub fn exports_var(source: &str, name: &str) -> bool {
+    let mut exported = false;
+    for line in source.lines() {
+        let t = line.trim();
+        let declares = |rest: &str| {
+            let rest = rest.trim_start();
+            rest.strip_prefix(name).is_some_and(|after| after.starts_with([' ', ':', '=']) || after.is_empty())
+        };
+        if t.starts_with("@export") {
+            if let Some(at) = t.find("var ") {
+                if declares(&t[at + 4..]) {
+                    return true;
+                }
+            }
+            exported = true;
+            continue;
+        }
+        if exported && t.strip_prefix("var ").is_some_and(declares) {
+            return true;
+        }
+        exported = false;
+    }
+    false
+}
+
+/// Renames the saved value `old = ...` to `new = ...` on every scene node that uses one of `scripts` (res:// paths).
+pub fn rename_property_in_scenes(project: &Path, scripts: &[String], old: &str, new: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let mut changed = 0;
+    for file in files.into_iter().filter(|p| p.extension().is_some_and(|x| x == "tscn")) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let ids: Vec<String> = text
+            .lines()
+            .filter(|l| l.starts_with("[ext_resource") && scripts.iter().any(|s| l.contains(&format!("path=\"{s}\""))))
+            .filter_map(|l| l.split("id=\"").nth(1).and_then(|r| r.split('"').next()).map(String::from))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let blocks: Vec<&str> = text.split_inclusive('\n').collect();
+        let mut out = String::with_capacity(text.len());
+        let mut in_node = false;
+        let mut uses = false;
+        let mut block: Vec<String> = vec![];
+        let flush = |block: &mut Vec<String>, uses: bool, out: &mut String| {
+            for l in block.drain(..) {
+                if uses && l.starts_with(&format!("{old} = ")) {
+                    out.push_str(&l.replacen(&format!("{old} = "), &format!("{new} = "), 1));
+                } else {
+                    out.push_str(&l);
+                }
+            }
+        };
+        for line in blocks {
+            if line.starts_with('[') {
+                flush(&mut block, in_node && uses, &mut out);
+                in_node = line.starts_with("[node ");
+                uses = false;
+            }
+            if in_node && ids.iter().any(|id| line.trim() == format!("script = ExtResource(\"{id}\")")) {
+                uses = true;
+            }
+            block.push(line.to_string());
+        }
+        flush(&mut block, in_node && uses, &mut out);
+        if out != text && crate::util::files::save_file(&file, out).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
+pub fn ini_get(text: &str, section: &str, key: &str) -> Option<String> {
+    crate::project::kgame::value(text, section, key)
+}
+
+pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
+    crate::project::kgame::set(text, &format!("{section}/{key}"), value)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/project/refs/tests.rs"]
+mod tests;

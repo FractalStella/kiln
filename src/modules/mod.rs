@@ -32,12 +32,12 @@ pub mod refboard;
 pub mod rig;
 pub mod scenes;
 pub mod scribe;
+pub mod scripting;
 pub mod settings;
 pub mod story;
 pub mod team;
 pub mod texture;
 pub mod tiles;
-pub mod translate;
 pub mod uidesign;
 pub mod vector;
 
@@ -404,6 +404,37 @@ pub mod mailbox {
                 true
             }
         });
+        out
+    }
+
+    static TYPED: Mutex<Vec<Box<dyn std::any::Any + Send>>> = Mutex::new(Vec::new());
+    /// Leaves a typed message for whichever module takes messages of type `T`. The type is the address: one module receives each type.
+    pub fn send<T: std::any::Any + Send>(message: T) {
+        if let Ok(mut b) = TYPED.lock() {
+            b.push(Box::new(message));
+        }
+        if let Some(ctx) = crate::ui::files::ctx() {
+            ctx.request_repaint();
+        }
+    }
+    /// Every waiting message of type `T`, oldest first.
+    pub fn receive<T: std::any::Any + Send>() -> Vec<T> {
+        receive_if(|_| true)
+    }
+    /// The waiting messages of type `T` that are for this receiver, oldest first. The others keep waiting: a module can be open twice.
+    pub fn receive_if<T: std::any::Any + Send>(mine: impl Fn(&T) -> bool) -> Vec<T> {
+        let Ok(mut b) = TYPED.lock() else { return vec![] };
+        let mut out = vec![];
+        for message in std::mem::take(&mut *b) {
+            if message.downcast_ref::<T>().is_some_and(|m| !mine(m)) {
+                b.push(message);
+                continue;
+            }
+            match message.downcast::<T>() {
+                Ok(m) => out.push(*m),
+                Err(other) => b.push(other),
+            }
+        }
         out
     }
 }
@@ -840,7 +871,6 @@ pub fn origin_label(id: &str) -> String {
         "engine" => "Forge",
         "code" => "Code",
         "uidesign" => "UI",
-        "translate" => "Translate",
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",

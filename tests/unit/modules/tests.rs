@@ -28,6 +28,20 @@ fn requests() {
 }
 
 #[test]
+fn typed_messages_reach_only_their_own_type() {
+    #[derive(Debug, PartialEq)]
+    struct Hello(u32);
+    #[derive(Debug, PartialEq)]
+    struct Bye(&'static str);
+    mailbox::send(Hello(1));
+    mailbox::send(Bye("now"));
+    mailbox::send(Hello(2));
+    assert_eq!(mailbox::receive::<Hello>(), vec![Hello(1), Hello(2)]);
+    assert!(mailbox::receive::<Hello>().is_empty());
+    assert_eq!(mailbox::receive::<Bye>(), vec![Bye("now")]);
+}
+
+#[test]
 fn work_shows_while_it_runs_and_goes_when_it_ends() {
     let first = working("Exporting for the test");
     let second = std::thread::spawn(|| {

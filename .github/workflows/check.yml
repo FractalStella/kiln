@@ -28,6 +28,8 @@ jobs:
         run: cargo fetch --locked
       - name: Formatting (rustfmt.toml)
         run: cargo fmt --check
+      - name: One UI piece per job (docs/architecture.md, Shared pieces)
+        run: tools/pieces.sh
       - name: Compile (Kiln Studio, with the engine)
         run: cargo check --all-targets
       - name: Compile (Kiln, without the engine)

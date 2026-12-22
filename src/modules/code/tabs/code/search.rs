@@ -1,47 +1,85 @@
 use super::{Bottom, Code, Row, tree};
+use crate::ui::code::text::hash_of;
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[allow(unused_imports)]
 pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
+
+const MOST_ROWS: usize = 2000;
 
 #[derive(Default)]
 pub struct FolderSearch {
     pub q: Query,
     pub open: bool,
     pub rows: Vec<Row>,
+    /// The search that found the rows: the fields can say something else by now.
+    pub found: Query,
+    /// The rows a replace leaves alone.
+    pub skipped: HashSet<usize>,
+    /// The text each row was found in: a file that changed since then is not replaced by line number.
+    pub texts: HashMap<PathBuf, u64>,
     pub note: String,
 }
 
-pub fn search_files(files: &[PathBuf], q: &Query, limit: usize) -> Vec<Row> {
-    let mut rows = Vec::new();
-    let Ok(re) = pattern(q) else { return rows };
+impl FolderSearch {
+    /// What a replace does to the rows: their own search, with the text to put there now.
+    fn replacement(&self) -> Query {
+        Query { with: self.q.with.clone(), ..self.found.clone() }
+    }
+}
+
+/// A text file as it is on disk; none for other files and very big ones.
+fn read_text(file: &Path) -> Option<String> {
+    let bytes = std::fs::read(file).ok()?;
+    if bytes.len() > 4_000_000 || bytes.iter().take(2048).any(|b| *b == 0) {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// How a found line is drawn: without its indent, and not longer than a row can show.
+fn shown(line: &str) -> String {
+    line.trim().chars().take(200).collect()
+}
+
+fn counted(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+/// The lines of `text` with a match. Each row has its whole line.
+pub fn search_text(file: &Path, text: &str, q: &Query) -> Vec<Row> {
+    let Ok(re) = pattern(q) else { return vec![] };
     if q.text.is_empty() {
-        return rows;
+        return vec![];
     }
-    for f in files {
-        let Ok(bytes) = std::fs::read(f) else { continue };
-        if bytes.len() > 4_000_000 || bytes.iter().take(2048).any(|b| *b == 0) {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        for (i, line) in text.lines().enumerate() {
-            if let Some(m) = re.find(line) {
-                rows.push(Row {
-                    file: f.clone(),
-                    line: i,
-                    col: line[..m.start()].chars().count(),
-                    text: line.trim().chars().take(200).collect(),
-                    warn: false,
-                });
-                if rows.len() >= limit {
-                    return rows;
-                }
+    let row = |(i, line): (usize, &str)| {
+        let m = re.find(line)?;
+        Some(Row { file: file.to_path_buf(), line: i, col: line[..m.start()].chars().count(), text: line.to_string(), warn: false })
+    };
+    text.lines().enumerate().filter_map(row).collect()
+}
+
+/// `text` with the matches in these lines replaced, and how many there were.
+pub fn replace_in_lines(text: &str, lines: &HashSet<usize>, q: &Query) -> (String, usize) {
+    let mut count = 0;
+    let out: Vec<String> = text
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            if !lines.contains(&i) {
+                return line.to_string();
             }
-        }
-    }
-    rows
+            // The search does not see the \r of a Windows line ending, and it stays.
+            let (line, end) = line.strip_suffix('\r').map_or((line, ""), |line| (line, "\r"));
+            let (new, n) = replace_all(line, q);
+            count += n;
+            new + end
+        })
+        .collect();
+    (out.join("\n"), count)
 }
 
 pub fn template_for(root: &Path, file: &Path) -> String {
@@ -62,6 +100,7 @@ pub fn template_for(root: &Path, file: &Path) -> String {
             };
             format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
         }
+        "gd" | "kn" => "extends Node\n".into(),
         _ => String::new(),
     }
 }
@@ -86,9 +125,13 @@ impl Code {
             self.folder.open = true;
             self.bottom = Bottom::Search;
         }
-        if kc(Modifiers::COMMAND, Key::H) {
+        if kc(Modifiers::COMMAND, Key::H) || kc(Modifiers::COMMAND, Key::R) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
             self.find = Some(FindBar { q, replacing: true, line_mode: false, focus: true });
+        }
+        // With the bar open, F3 goes to the next match.
+        if self.find.is_none() && (kc(Modifiers::NONE, Key::F3) || kc(Modifiers::SHIFT, Key::F3)) {
+            self.find = Some(FindBar { q: Query::default(), replacing: false, line_mode: false, focus: true });
         }
     }
 
@@ -98,6 +141,74 @@ impl Code {
         if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::unique("code_find_bar")) {
             self.output.push(message);
         }
+    }
+
+    /// The text of an open tab, saved or not, else the file.
+    fn text_now(&self, file: &Path) -> Option<String> {
+        self.docs.iter().find(|d| d.path == file).map(|d| d.text.clone()).or_else(|| read_text(file))
+    }
+
+    pub(super) fn find_in_folder(&mut self) {
+        self.folder.rows.clear();
+        self.folder.skipped.clear();
+        self.folder.texts.clear();
+        self.folder.found = self.folder.q.clone();
+        for file in self.all_files() {
+            // Kiln writes these again from their Ember file.
+            if self.is_generated(&file) {
+                continue;
+            }
+            let Some(text) = self.text_now(&file) else { continue };
+            let rows = search_text(&file, &text, &self.folder.q);
+            if !rows.is_empty() {
+                self.folder.texts.insert(file, hash_of(&text));
+            }
+            self.folder.rows.extend(rows);
+            if self.folder.rows.len() >= MOST_ROWS {
+                self.folder.rows.truncate(MOST_ROWS);
+                break;
+            }
+        }
+    }
+
+    pub(super) fn replace_in_folder(&mut self) {
+        let mut files: BTreeMap<PathBuf, HashSet<usize>> = BTreeMap::new();
+        for (_, row) in self.folder.rows.iter().enumerate().filter(|(i, _)| !self.folder.skipped.contains(i)) {
+            files.entry(row.file.clone()).or_default().insert(row.line);
+        }
+        let q = self.folder.replacement();
+        let (mut changed, mut stale, mut failed, mut saved) = (0, 0, 0, 0);
+        for (file, lines) in files {
+            let text = self.text_now(&file).filter(|text| self.folder.texts.get(&file) == Some(&hash_of(text)));
+            let Some(text) = text else {
+                stale += 1;
+                continue;
+            };
+            let (new, n) = replace_in_lines(&text, &lines, &q);
+            if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
+                d.text = new;
+            } else if let Err(e) = self.write_closed(&file, new) {
+                self.output.push(format!("{} was not changed: {e:#}", file.display()));
+                failed += 1;
+                continue;
+            } else {
+                saved += 1;
+            }
+            changed += n;
+        }
+        let mut note = format!("Changed {}", if changed == 1 { "1 match".into() } else { format!("{changed} matches") });
+        if saved > 0 {
+            note += &format!(". {} without a tab saved: the old text is in Earlier versions of this file", counted(saved, "file"));
+        }
+        if stale > 0 {
+            note += &format!(". {} left alone, changed since the search: find again", counted(stale, "file"));
+        }
+        if failed > 0 {
+            note += &format!(". {} could not be written, see Output", counted(failed, "file"));
+        }
+        self.folder.note = note;
+        self.folder.rows.clear();
+        self.folder.skipped.clear();
     }
 
     pub(super) fn folder_search_ui(&mut self, ui: &mut egui::Ui) {
@@ -116,7 +227,13 @@ impl Code {
             if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
-            if ui.add_enabled(!self.folder.rows.is_empty(), crate::theme::kit::Button::new("Replace in all files")).clicked() {
+            let ticked = self.folder.rows.len() - self.folder.skipped.len();
+            let label = match (ticked, self.folder.q.with.is_empty()) {
+                (0, _) => "Replace".to_string(),
+                (n, true) => format!("Delete the matches in {}", counted(n, "line")),
+                (n, false) => format!("Replace in {}", counted(n, "line")),
+            };
+            if ui.add_enabled(ticked > 0, crate::theme::kit::Button::new(label)).clicked() {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
@@ -127,45 +244,56 @@ impl Code {
             if let Err(e) = pattern(&self.folder.q) {
                 self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();
             } else {
-                let files = self.all_files();
-                self.folder.rows = search_files(&files, &self.folder.q, 2000);
-                self.folder.note = format!("{} lines", self.folder.rows.len());
+                self.find_in_folder();
+                self.folder.note = match self.folder.rows.len() {
+                    MOST_ROWS => format!("The first {MOST_ROWS} lines: narrow the search to see the others"),
+                    n => counted(n, "line"),
+                };
             }
         }
         if replace {
-            let mut files: Vec<PathBuf> = self.folder.rows.iter().map(|r| r.file.clone()).collect();
-            files.dedup();
-            let mut changed = 0;
-            for f in files {
-                if let Some(d) = self.docs.iter_mut().find(|d| d.path == f) {
-                    let (t, n) = replace_all(&d.text, &self.folder.q);
-                    if n > 0 {
-                        d.text = t;
-                        changed += n;
-                    }
-                } else if let Ok(text) = std::fs::read_to_string(&f) {
-                    let (t, n) = replace_all(&text, &self.folder.q);
-                    if n > 0 && crate::util::files::save_file(&f, t.as_bytes()).is_ok() {
-                        changed += n;
-                    }
-                }
-            }
-            self.folder.note = format!("Replaced {changed}");
-            self.folder.rows.clear();
+            self.replace_in_folder();
         }
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         egui::ScrollArea::vertical().id_salt("code_folder_search").auto_shrink([false, false]).show(ui, |ui| {
-            for r in &self.folder.rows {
-                let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
-                if ui
-                    .add(
-                        egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
-                            .sense(egui::Sense::click())
-                            .truncate(),
-                    )
-                    .clicked()
-                {
+            let replacing = !self.folder.q.with.is_empty();
+            let q = self.folder.replacement();
+            for (i, r) in self.folder.rows.iter().enumerate() {
+                let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, shown(&r.text));
+                let mut ticked = !self.folder.skipped.contains(&i);
+                let line = ui.horizontal(|ui| {
+                    let tick = crate::theme::kit::checkbox(ui, &mut ticked, "").on_hover_ui(|ui| {
+                        ui.label(format!("Change this line too. It becomes:\n{}", shown(&replace_all(&r.text, &q).0)));
+                    });
+                    crate::theme::named(tick, "Change this line too");
+                    ui.vertical(|ui| {
+                        let found = ui.add(
+                            egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                                .sense(egui::Sense::click())
+                                .truncate(),
+                        );
+                        if replacing {
+                            // The line keeps its place when it is not ticked or out of view, so the rows never jump.
+                            let next = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, crate::theme::text::BODY * 2.0));
+                            let after = match ticked && ui.is_rect_visible(next) {
+                                true => format!("becomes  {}", shown(&replace_all(&r.text, &q).0)),
+                                false => " ".into(),
+                            };
+                            ui.add(
+                                egui::Label::new(RichText::new(after).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED)).truncate(),
+                            );
+                        }
+                        found
+                    })
+                    .inner
+                });
+                if ticked {
+                    self.folder.skipped.remove(&i);
+                } else {
+                    self.folder.skipped.insert(i);
+                }
+                if line.inner.clicked() {
                     jump = Some((r.file.clone(), r.line, r.col));
                 }
             }
