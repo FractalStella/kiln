@@ -13,7 +13,6 @@ const UNNAMED_ALLOWED: &[(&str, usize)] = &[
     ("src/modules/paint/tabs/paint/colour_panel.rs", 1),
     ("src/modules/playtest/tabs/playtest.rs", 1),
     ("src/modules/rig/tabs/rig2d/assets.rs", 1),
-    ("src/modules/uidesign/tabs/uidesign.rs", 1),
 ];
 
 fn files() -> Vec<PathBuf> {
