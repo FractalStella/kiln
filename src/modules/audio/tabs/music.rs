@@ -1,5 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Rect, Sense, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1811,7 +1812,7 @@ impl Music {
         let mut file = false;
         let mut all = None;
         let mut close = false;
-        let m = egui::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.label(egui::RichText::new("Export").size(crate::theme::text::HEADING).strong());
             ui.add_space(6.0);
@@ -1958,7 +1959,7 @@ impl Music {
         }
         let mut apply_audio = false;
         let mut close = false;
-        let m = egui::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
+        let m = window::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
             ui.label(egui::RichText::new("Audio output").size(crate::theme::text::HEADING).strong()); ui.add_space(6.0);
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
@@ -2000,7 +2001,7 @@ impl Music {
             Confirm::Asset(_) => "Remove this file? Instruments using it will go silent.".into(),
         };
         let mut ans = None;
-        let m = egui::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| {
             ui.set_max_width(360.0);
             ui.label(msg);
             ui.add_space(6.0);

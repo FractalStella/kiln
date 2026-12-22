@@ -5,6 +5,7 @@ use crate::sfx::{
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1859,7 +1860,7 @@ impl Studio {
         }
         let mut go = false;
         let mut close = false;
-        let m = egui::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(TEXT));
             ui.add_space(8.0);
@@ -2017,27 +2018,30 @@ impl Studio {
     fn confirm(&mut self, ctx: &egui::Context) {
         let Some(ids) = self.confirm_del.clone() else { return };
         let mut close = None;
-        egui::Window::new("Delete sounds?").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(format!(
-                "Delete {} sound{} from the project? Clips cut from a deleted take keep working.",
-                ids.len(),
-                if ids.len() == 1 { "" } else { "s" }
-            ));
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
-                    close = Some(true);
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
+        window::Window::new("Delete sounds?").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            ctx,
+            |ui| {
+                ui.label(format!(
+                    "Delete {} sound{} from the project? Clips cut from a deleted take keep working.",
+                    ids.len(),
+                    if ids.len() == 1 { "" } else { "s" }
+                ));
+                ui.horizontal(|ui| {
+                    if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
+                        close = Some(true);
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() {
+                        close = Some(false);
+                    }
+                });
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = Some(false);
                 }
-            });
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                close = Some(false);
-            }
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                close = Some(true);
-            }
-        });
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    close = Some(true);
+                }
+            },
+        );
         if let Some(ok) = close {
             self.confirm_del = None;
             if ok {

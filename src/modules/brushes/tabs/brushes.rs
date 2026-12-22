@@ -10,6 +10,7 @@ use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{self, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
@@ -854,7 +855,7 @@ impl Tab for Brushes {
             },
         );
 
-        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
+        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
             ui,
             |ui| {
                 let sec_name = if self.search.is_empty() { SECTIONS[self.section.min(SECTIONS.len() - 1)] } else { "Search results" };

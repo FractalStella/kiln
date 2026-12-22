@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Rect, Stroke, pos2, vec2};
 
 pub(super) fn open_path(p: &Path) {
@@ -2069,7 +2070,7 @@ impl Engine {
                 }
             }
             Some(Dlg::FixErrors { count, first }) => {
-                egui::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.set_width(380.0);
                     ui.label(
@@ -2095,10 +2096,10 @@ impl Engine {
                 });
             }
             Some(Dlg::ClearCache) => {
-                egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
+                window::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
             }
             Some(Dlg::Instance { parent, q, list }) => {
-                egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let qr = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Search scenes").desired_width(320.0));
                     theme::autofocus(&qr);
@@ -2123,7 +2124,7 @@ impl Engine {
                 });
             }
             Some(Dlg::NewScene { dir, name, root }) => {
-                egui::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
                     theme::autofocus(&nr);
@@ -2170,7 +2171,7 @@ impl Engine {
                 }
             }
             Some(Dlg::NewFolder { dir, name }) => {
-                egui::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(240.0));
                     theme::autofocus(&nr);
@@ -2192,7 +2193,7 @@ impl Engine {
                 });
             }
             Some(Dlg::RenameFile { path, name }) => {
-                egui::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(260.0));
                     theme::autofocus(&nr);
@@ -2224,7 +2225,7 @@ impl Engine {
                 });
             }
             Some(Dlg::DeleteFile(path)) => {
-                egui::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(format!("Delete {}?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
                     let users_id = egui::Id::unique(("delete_users", path.clone()));
@@ -2263,7 +2264,7 @@ impl Engine {
                 });
             }
             Some(Dlg::Unsaved(target)) => {
-                egui::Window::new("Unsaved changes").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Unsaved changes").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label("The open scene has changes.");
                     theme::row(ui, |ui| {
@@ -2282,7 +2283,7 @@ impl Engine {
                 });
             }
             Some(Dlg::Uses { of, results }) => {
-                egui::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
+                window::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
                     ctx,
                     |ui| {
                         theme::dialog_look(ui);

@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{Rect, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -494,7 +496,7 @@ impl Engine {
                                 .resizable(true)
                                 .default_size(room / group.len() as f32)
                                 .size_range(least..=(room - least * place as f32).max(least + 1.0))
-                                .show(ui, |ui| self.dock_frame(ui, *other, None, acts));
+                                .show_still(ui, |ui| self.dock_frame(ui, *other, None, acts));
                         }
                         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_frame(ui, dock, None, acts));
                     }
@@ -534,7 +536,7 @@ impl Engine {
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                let mut window = egui::Window::new(dock.title())
+                let mut window = window::Window::new(dock.title())
                     .id(egui::Id::unique(("float", dock.id(), salt)))
                     .open(&mut open)
                     .default_size(dock.float_size())

@@ -4,6 +4,7 @@
 use super::actions::Action;
 use super::keymap;
 use crate::theme;
+use crate::ui::window;
 use egui::{Key, KeyboardShortcut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -59,7 +60,7 @@ impl ShortcutsWindow {
         // The list grows with the window (QA-0157): the window's room, less the search row and the frame.
         let screen = ctx.content_rect();
         let list_h = (screen.height() - LIST_CHROME_H).max(LIST_MIN_H);
-        egui::Window::new(title)
+        window::Window::new(title)
             .id(egui::Id::unique(("shortcuts_window", tab)))
             .open(&mut open)
             .default_width((screen.width() * 0.4).clamp(WINDOW_W, 900.0))

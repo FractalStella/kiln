@@ -1,5 +1,6 @@
 use crate::modules::{Tab, TabCtx};
 use crate::theme;
+use crate::ui::window::StillPanel as _;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -1079,7 +1080,7 @@ impl Rig2d {
             .min_size(140.0)
             .max_size((h * 0.55).max(160.0))
             .frame(dock_frame(recording, mc))
-            .show(ui, |ui| {
+            .show_still(ui, |ui| {
                 crate::ui::dock::show(ui, &spec("rig_timeline", TIMELINE_TAB), Default::default(), |ui| {
                     egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| self.timeline(ui));
                 });
@@ -1089,7 +1090,7 @@ impl Rig2d {
             .min_size(200.0)
             .max_size((w * 0.32).max(220.0))
             .frame(dock_frame(recording, mc))
-            .show(ui, |ui| {
+            .show_still(ui, |ui| {
                 let id = ui.make_persistent_id("rig_layers_tab");
                 let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
                 let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_layers", LAYERS_TABS) }, Default::default(), |ui| {
@@ -1104,7 +1105,7 @@ impl Rig2d {
             .min_size(INSPECTOR_MIN)
             .max_size((w * 0.34).max(INSPECTOR_MIN))
             .frame(dock_frame(recording, mc))
-            .show(ui, |ui| {
+            .show_still(ui, |ui| {
                 crate::ui::dock::show(ui, &spec("rig_inspector", INSPECTOR_TAB), Default::default(), |ui| {
                     crate::theme::fixed_panel(ui, |ui| {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));

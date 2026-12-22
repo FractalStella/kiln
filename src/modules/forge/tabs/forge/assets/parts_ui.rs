@@ -1,5 +1,6 @@
 use super::parts::{self, Dep, NodeInfo, Part, PullStatus};
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Color32, RichText};
 use std::collections::BTreeSet;
 
@@ -349,7 +350,7 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut saved: Option<Part> = None;
-            egui::Window::new("Save as a reusable asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Save as a reusable asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| { theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Untick anything that only belongs to this game.");
                 if let Some(c) = dlg.candidate.clone() { theme::row(ui, |ui| { if crate::theme::kit::radio(ui, dlg.update_of.is_some(), format!("Update \"{}\" (v{} to v{})", c.name, c.version, c.version + 1)).clicked() { dlg.update_of = Some(c.id.clone()); } if crate::theme::kit::radio(ui, dlg.update_of.is_none(), "Save as a new asset").clicked() { dlg.update_of = None; } }); }
                 theme::row(ui, |ui| { label(ui, "Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.name).desired_width(220.0)); label(ui, "Tags"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.tags).desired_width(180.0).hint_text("player, 3d, movement")); });
@@ -397,7 +398,7 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut applied: Option<usize> = None;
-            egui::Window::new("Update this game's copy").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Update this game's copy").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(RichText::new(format!("\"{}\" is at v{} in your library. Files you have not touched update by themselves. Files changed in both places are combined (scenes node by node, scripts line by line) when they do not clash; otherwise yours is kept unless you pick the library's version. Your old file is saved next to the result as .mine.", dlg.part.name, dlg.part.version)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 egui::ScrollArea::vertical().id_salt("pull_items").max_height(260.0).show(ui, |ui| {
                     for it in dlg.items.clone() { ui.horizontal(|ui| {
@@ -420,7 +421,7 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut pushed: Option<Part> = None;
-            egui::Window::new("Update the saved asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Update the saved asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(RichText::new(format!("Sends this game's improvements back to \"{}\" in your library (v{} to v{}). Other games get them when you press Update there. What you left out stays an empty placeholder.", dlg.part.name, dlg.part.version, dlg.part.version + 1)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 if dlg.items.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing has changed since this game got the asset."); }
                 egui::ScrollArea::vertical().id_salt("push_items").max_height(240.0).show(ui, |ui| { for it in dlg.items.clone() { let mut on = !dlg.skip.contains(&it.rel); ui.horizontal(|ui| { if crate::theme::kit::checkbox(ui, &mut on, RichText::new(&it.rel).size(crate::theme::text::BODY)).changed() { if on { dlg.skip.remove(&it.rel); } else { dlg.skip.insert(it.rel.clone()); } } ui.label(RichText::new(match it.change { "new" => "new file", "removed" => "deleted: will be removed from the asset", _ => "changed" }).size(crate::theme::text::SMALL).color(if it.change == "removed" { amber() } else { theme::TEXT_SECONDARY })); }); } });

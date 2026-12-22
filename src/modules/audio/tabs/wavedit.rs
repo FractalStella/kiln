@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
@@ -1130,7 +1131,7 @@ impl Tab for WaveEdit {
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
+            let window = window::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
                 ui.set_width(340.0);
                 ui.heading(title);
                 ui.label(label);

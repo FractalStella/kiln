@@ -1,4 +1,5 @@
 use super::get::{self, Job};
+use crate::ui::window;
 use crate::{
     modules::{Level, notify},
     theme,
@@ -68,7 +69,7 @@ pub fn window(ctx: &egui::Context) {
     let ready = super::ready_version();
     let mut open = true;
     let mut done = false;
-    egui::Window::new("Set up Blender")
+    window::Window::new("Set up Blender")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

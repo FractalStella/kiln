@@ -1,6 +1,7 @@
 use super::ext::Fill;
 use super::*;
 use crate::modules::SharedTex;
+use crate::ui::window;
 
 #[derive(Clone, Copy)]
 pub struct AssetDrag(pub u32);
@@ -190,7 +191,7 @@ impl Rig2d {
         let mut open = true;
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
-        egui::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
+        window::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| { ui.label("search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint / Generate / Patterns. Drag one onto the canvas to add it as a layer.");
             let q = self.ext_ui.assets_q.to_lowercase();

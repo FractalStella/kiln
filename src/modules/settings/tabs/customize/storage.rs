@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, notify},
     theme,
@@ -221,7 +222,7 @@ impl Storage {
         }
         let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("storage_remove_csharp")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("storage_remove_csharp")).show(ctx, |ui| {
             ui.set_width(420.0); ui.heading("Remove C#?");
             ui.add(egui::Label::new("The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.").wrap());
             ui.horizontal(|ui| { if crate::theme::btn_any(ui, RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
@@ -344,7 +345,7 @@ impl Storage {
         self.csharp_confirm(ui.ctx());
         if let Some(item) = self.asked.clone() {
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::unique("storage_remove")).show(ui.ctx(), |ui| {
+            let window = window::Modal::new(egui::Id::unique("storage_remove")).show(ui.ctx(), |ui| {
                 ui.set_width(420.0);
                 ui.heading("Remove this?");
                 ui.add(

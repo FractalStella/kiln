@@ -1,5 +1,6 @@
 use super::*;
 use super::{chrome, inspector};
+use crate::ui::window;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
@@ -573,7 +574,7 @@ impl Rig2d {
         if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
             act = Some(true);
         }
-        egui::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+        window::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
             ctx,
             |ui| {
                 ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{RichText, vec2};
 use std::io::{Cursor, Read};
 use std::sync::mpsc;
@@ -224,7 +225,7 @@ impl Engine {
         let mut wanted_detail: Option<String> = None;
         let mut wanted_download: Option<(String, String)> = None;
         let mut do_install: bool = false;
-        egui::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| {
+        window::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.label(
                 RichText::new("Community add-ons. Check the licence and code before you trust one.")

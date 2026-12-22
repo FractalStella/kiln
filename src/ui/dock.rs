@@ -548,8 +548,10 @@ pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body:
         .show(ctx, |ui| {
             theme::chrome_scale(ui.style_mut());
             frame.show(ui, |ui| {
-                ui.set_width(width);
-                body(ui);
+                crate::ui::window::still(ui, card_id(id), egui::Margin::ZERO, 0.0, |ui| {
+                    ui.set_width(width);
+                    body(ui);
+                });
             });
         });
     !dismissed(ctx, area.response.rect, anchor)

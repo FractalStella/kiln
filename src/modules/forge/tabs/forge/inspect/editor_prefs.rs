@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::RichText;
 use serde::{Deserialize, Serialize};
 
@@ -291,7 +292,7 @@ impl Engine {
         let mut open: bool = !theme::pressed_outside_windows(ctx);
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let mut stage_keys: bool = false;
-        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
+        window::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY),

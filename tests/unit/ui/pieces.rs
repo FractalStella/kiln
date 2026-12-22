@@ -18,7 +18,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "window",
         marks: &["Window::new(", "Modal::new("],
-        home: &["src/ui/dialog.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
+        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
         instead: "ui::dialog (today theme::dialog_window), or a dock panel",
     },
     Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },

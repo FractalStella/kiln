@@ -1,4 +1,5 @@
 use crate::project::tres::{Tres, color, num, text};
+use crate::ui::window::StillPanel as _;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     rigasset, theme,
@@ -1421,7 +1422,7 @@ impl Tab for Scenes {
             .min_size(100.0)
             .max_size(140.0)
             .frame(theme::card().inner_margin(egui::Margin::same(8)))
-            .show(ui, |ui| self.steps_strip(ui, now));
+            .show_still(ui, |ui| self.steps_strip(ui, now));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.stage(ui, now));

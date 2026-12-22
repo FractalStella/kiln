@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{theme, workspace};
 use eframe::egui::{self, RichText};
 use std::{
@@ -241,7 +242,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     let form = slot.get_or_insert_with(|| Form { name: ask.name.clone(), folder: ask.folder.clone(), focus: true });
     let project = ask.project.file_name().map_or_else(|| ask.project.display().to_string(), |n| n.to_string_lossy().into_owned());
     let mut answer: Option<Answer> = None;
-    egui::Modal::new(egui::Id::unique("kiln_save_into_project")).show(ctx, |ui| {
+    window::Modal::new(egui::Id::unique("kiln_save_into_project")).room(crate::theme::ROW_H).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width((ctx.content_rect().width() - 80.0).clamp(300.0, 480.0));
         let game = ask.game;

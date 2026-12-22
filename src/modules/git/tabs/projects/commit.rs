@@ -1,4 +1,5 @@
 use super::vcs::{self, FileState};
+use crate::ui::window;
 use crate::{
     modules::{Level, notify},
     theme,
@@ -773,7 +774,7 @@ impl Commit {
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("commit_confirm")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("commit_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);

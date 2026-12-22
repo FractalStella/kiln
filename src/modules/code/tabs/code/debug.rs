@@ -3,6 +3,7 @@ use crate::csharp::debugger;
 use crate::lang::dap_client::DapClient;
 use crate::lang::debug::{Breakpoint, Session, State, Var};
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde_json::json;
 use std::collections::HashMap;
@@ -506,45 +507,48 @@ impl Code {
         let mut save = false;
         let mut remove = false;
         let mut close = false;
-        egui::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            ui.label(
-                RichText::new(format!(
-                    "{}  line {}",
-                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                    b.line + 1
-                ))
-                .color(theme::TEXT_SECONDARY),
-            );
-            egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
-                ui.end_row();
-                // Godot's own debugger, which stops in scripts, knows conditions only.
-                if crate::ember::project::is_script(&path) {
-                    return;
-                }
-                ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
-                ui.end_row();
-                ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked()
-                    || ui.input(|i| i.key_pressed(Key::Enter))
-                {
-                    save = true;
-                }
-                if crate::theme::btn(ui, "Remove").clicked() {
-                    remove = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
-        });
+        window::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
+            ctx,
+            |ui| {
+                theme::dialog_look(ui);
+                ui.label(
+                    RichText::new(format!(
+                        "{}  line {}",
+                        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        b.line + 1
+                    ))
+                    .color(theme::TEXT_SECONDARY),
+                );
+                egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                    ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
+                    ui.end_row();
+                    // Godot's own debugger, which stops in scripts, knows conditions only.
+                    if crate::ember::project::is_script(&path) {
+                        return;
+                    }
+                    ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
+                    ui.end_row();
+                    ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
+                    ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked()
+                        || ui.input(|i| i.key_pressed(Key::Enter))
+                    {
+                        save = true;
+                    }
+                    if crate::theme::btn(ui, "Remove").clicked() {
+                        remove = true;
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        close = true;
+                    }
+                });
+            },
+        );
         if save || remove {
             let list = self.dbg.bps.entry(path.clone()).or_default();
             list.retain(|x| x.line != b.line);

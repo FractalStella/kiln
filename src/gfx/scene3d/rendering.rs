@@ -1,6 +1,7 @@
 use super::*;
 use super::{composite::Effects, pathtrace as pt};
 use crate::texgen::animenc::{self, Format};
+use crate::ui::window;
 use glam::Vec2;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -495,7 +496,8 @@ impl BuildTab {
         let mut save = false;
         let mut stop = false;
         let mut animate = false;
-        egui::Window::new("Render image")
+        window::Window::new("Render image")
+            .min_height(crate::theme::size::WINDOW_PICTURE.1)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

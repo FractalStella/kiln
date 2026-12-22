@@ -1,6 +1,7 @@
 use super::*;
 use crate::theme::{self, size, text};
 use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
+use crate::ui::window::StillPanel as _;
 use egui::Align2;
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
@@ -120,26 +121,29 @@ impl BuildTab {
     }
 
     pub(super) fn side_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        egui::Panel::right("build_side").default_size(SIDE_W).size_range(SIDE_MIN_W..=SIDE_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
-            let h = ui.available_height();
-            let ctx = ui.ctx().clone();
-            egui::Panel::top("build_outliner")
-                .frame(theme::flush_dock())
-                .resizable(true)
-                .default_size(h * OUTLINER_SHARE)
-                .size_range(dock::folded_height()..=h)
-                .show(ui, |ui| self.outliner_dock(ui, scene, cx));
-            if self.kind == Kind::Model {
-                let open = size::HEADER + size::ROW * GAME_USE_ROWS;
-                bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
-            }
-            if self.kind == Kind::Level && self.lv.check.open {
-                let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
-                bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
-            }
-            bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
-            egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));
-        });
+        egui::Panel::right("build_side").default_size(SIDE_W).size_range(SIDE_MIN_W..=SIDE_MAX_W).frame(egui::Frame::NONE).show_still(
+            ui,
+            |ui| {
+                let h = ui.available_height();
+                let ctx = ui.ctx().clone();
+                egui::Panel::top("build_outliner")
+                    .frame(theme::flush_dock())
+                    .resizable(true)
+                    .default_size(h * OUTLINER_SHARE)
+                    .size_range(dock::folded_height()..=h)
+                    .show_still(ui, |ui| self.outliner_dock(ui, scene, cx));
+                if self.kind == Kind::Model {
+                    let open = size::HEADER + size::ROW * GAME_USE_ROWS;
+                    bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
+                }
+                if self.kind == Kind::Level && self.lv.check.open {
+                    let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
+                    bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
+                }
+                bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
+                egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));
+            },
+        );
     }
 
     fn outliner_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {

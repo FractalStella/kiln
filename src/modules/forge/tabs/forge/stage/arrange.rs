@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 #[derive(Clone)]
@@ -77,7 +78,7 @@ impl Engine {
     pub(super) fn arrange_windows(&mut self, ctx: &egui::Context) {
         if self.xf.x.arrange.snap_open {
             let mut open: bool = true;
-            egui::Window::new("Snap settings").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
+            window::Window::new("Snap settings").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
                 theme::dialog_look(ui);
                 egui::Grid::new("snap_settings").num_columns(2).show(ui, |ui| {
                     ui.label("Move step");

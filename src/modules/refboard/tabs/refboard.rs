@@ -1,3 +1,4 @@
+use crate::ui::window::StillPanel as _;
 use crate::util::picture_link::{Link, picture_link};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
@@ -498,7 +499,7 @@ impl Tab for RefBoard {
             .default_size(theme::size::CARD_W)
             .size_range(theme::size::CARD_W..=theme::size::CARD_W * 1.5)
             .frame(theme::flush_dock())
-            .show(ui, |ui| self.side_docks(ui));
+            .show_still(ui, |ui| self.side_docks(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas); let p = ui.painter_at(rect); let org = rect.min;
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::CONTROL); x += step; } y += step; } }

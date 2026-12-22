@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use anyhow::Context as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -205,7 +206,7 @@ impl BuildTab {
         let names = pair.as_ref().map(|(low, high)| (scene.obj(*low).map(|o| o.name.clone()).unwrap_or_default(), high.len()));
         let mut open = true;
         let mut start = false;
-        egui::Window::new("Bake normal map").open(&mut open).collapsible(false).resizable(false).default_width(340.0).show(ctx, |ui| {
+        window::Window::new("Bake normal map").open(&mut open).collapsible(false).resizable(false).default_width(340.0).show(ctx, |ui| {
             ui.set_max_width(340.0);
             if found.is_none() {
                 ui.add(egui::Label::new(crate::platform::blender::MISSING).wrap());

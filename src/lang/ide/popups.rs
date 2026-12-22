@@ -1,5 +1,6 @@
 use super::{Host, Ide, Level, Peek};
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
 use std::path::PathBuf;
 
@@ -27,7 +28,7 @@ impl Ide {
         let Some((file, actions)) = self.actions.clone() else { return };
         let mut run: Option<serde_json::Value> = None;
         let mut close = false;
-        egui::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
+        window::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
             ctx,
             |ui| {
                 theme::dialog_look(ui);
@@ -57,7 +58,7 @@ impl Ide {
     fn rename_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
         let Some(mut to) = self.rename.clone() else { return };
         let (mut go, mut close) = (false, false);
-        egui::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
+        window::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
             theme::dialog_look(ui);
             let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut to).desired_width(280.0));
             r.request_focus();
@@ -126,29 +127,34 @@ impl Ide {
         let mut go: Option<(PathBuf, usize)> = None;
         let mut close = false;
         let title = if pk.project { "Symbols in the project" } else { "Symbols in this file" };
-        egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut pk.query).desired_width(480.0));
-            r.request_focus();
-            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                pk.sel = (pk.sel + 1).min(items.len().saturating_sub(1));
-            }
-            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                pk.sel = pk.sel.saturating_sub(1);
-            }
-            if ui.input(|i| i.key_pressed(Key::Escape)) {
-                close = true;
-            }
-            let enter = ui.input(|i| i.key_pressed(Key::Enter));
-            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                for (i, (name, detail, file, line)) in items.iter().take(80).enumerate() {
-                    let text = if detail.is_empty() { name.clone() } else { format!("{name}   {detail}") };
-                    if crate::theme::kit::selectable_label(ui, i == pk.sel, text).clicked() || (enter && i == pk.sel) {
-                        go = Some((file.clone(), *line));
-                    }
+        window::Window::new(title)
+            .min_height(crate::theme::size::CARD_H)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
+            .show(ctx, |ui| {
+                theme::dialog_look(ui);
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut pk.query).desired_width(480.0));
+                r.request_focus();
+                if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+                    pk.sel = (pk.sel + 1).min(items.len().saturating_sub(1));
                 }
+                if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                    pk.sel = pk.sel.saturating_sub(1);
+                }
+                if ui.input(|i| i.key_pressed(Key::Escape)) {
+                    close = true;
+                }
+                let enter = ui.input(|i| i.key_pressed(Key::Enter));
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for (i, (name, detail, file, line)) in items.iter().take(80).enumerate() {
+                        let text = if detail.is_empty() { name.clone() } else { format!("{name}   {detail}") };
+                        if crate::theme::kit::selectable_label(ui, i == pk.sel, text).clicked() || (enter && i == pk.sel) {
+                            go = Some((file.clone(), *line));
+                        }
+                    }
+                });
             });
-        });
         if let Some((file, line)) = go {
             host.jumped();
             if file.as_os_str().is_empty() {
@@ -165,35 +171,38 @@ impl Ide {
         let Some(edits) = self.rename_preview.clone() else { return };
         let (mut apply, mut close) = (false, false);
         let root = host.root();
-        egui::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
-            ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                for (file, list) in &edits {
-                    let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
-                    let lines: Vec<&str> = text.lines().collect();
-                    ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
-                    for e in list.iter().take(30) {
-                        let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
-                        ui.label(
-                            RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
-                                .monospace()
-                                .size(crate::theme::text::BODY)
-                                .color(theme::TEXT_MUTED),
-                        );
+        window::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(
+            ctx,
+            |ui| {
+                theme::dialog_look(ui);
+                let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
+                ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
+                egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                    for (file, list) in &edits {
+                        let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
+                        let lines: Vec<&str> = text.lines().collect();
+                        ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
+                        for e in list.iter().take(30) {
+                            let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
+                            ui.label(
+                                RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
+                                    .monospace()
+                                    .size(crate::theme::text::BODY)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        }
                     }
-                }
-            });
-            ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
-                    apply = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
-        });
+                });
+                ui.horizontal(|ui| {
+                    if ui.add(crate::theme::kit::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
+                        apply = true;
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        close = true;
+                    }
+                });
+            },
+        );
         if apply {
             let n = self.apply_files(host, edits);
             host.say(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));

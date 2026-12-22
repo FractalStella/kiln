@@ -7,6 +7,7 @@ use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, RichText};
 use std::path::{Path, PathBuf};
 
@@ -49,7 +50,7 @@ impl Code {
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.godot.rename.take() else { return };
         let (mut go, mut close) = (false, false);
-        egui::Window::new(format!("Rename {}", ask.old))
+        window::Window::new(format!("Rename {}", ask.old))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])

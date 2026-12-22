@@ -1,5 +1,6 @@
 use super::Code;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
 use std::path::{Path, PathBuf};
 
@@ -213,9 +214,12 @@ impl Code {
         let mut make = false;
         let mut close = false;
         let mut choose = false;
-        egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
+        window::Window::new("New project")
+            .room(crate::theme::ROW_H)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
+            .show(ctx, |ui| {
                 theme::dialog_look(ui);
                 egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
                     ui.label("Name");
@@ -255,8 +259,7 @@ impl Code {
                         close = true;
                     }
                 });
-            },
-        );
+            });
         if choose {
             crate::ui::files::pick_folder("code_new_parent", || {
                 crate::ui::files::Dialog::new().outside_projects().set_title("Where to make the project")

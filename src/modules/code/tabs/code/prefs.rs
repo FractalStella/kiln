@@ -3,6 +3,7 @@ use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::ViewPrefs;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -107,7 +108,7 @@ impl Code {
         }
         let mut s = self.settings.clone();
         let mut open = true;
-        egui::Window::new("Code settings").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        window::Window::new("Code settings").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             theme::dialog_look(ui);
             egui::Grid::new("code_settings").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
                 ui.label("Font size");
@@ -221,7 +222,7 @@ impl Code {
             return;
         }
         let mut choice: Option<u8> = None;
-        egui::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
+        window::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
             ctx,
             |ui| {
                 theme::dialog_look(ui);
@@ -292,7 +293,8 @@ impl Code {
             .collect();
         let mut run: Option<String> = None;
         let mut close = false;
-        egui::Window::new("Commands")
+        window::Window::new("Commands")
+            .min_height(crate::theme::size::CARD_H)
             .title_bar(false)
             .collapsible(false)
             .resizable(false)

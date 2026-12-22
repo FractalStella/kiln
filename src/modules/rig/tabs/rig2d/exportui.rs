@@ -1,5 +1,6 @@
 use super::*;
 use crate::texgen::animenc::{Edge, GifOpts, VideoOpts};
+use crate::ui::window;
 use egui::{Align2, FontId, RichText, Sense};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -154,8 +155,9 @@ impl Rig2d {
             return;
         }
         let mut open = true;
-        egui::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
+        window::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
+            .min_height(crate::theme::size::WINDOW_PICTURE.1)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

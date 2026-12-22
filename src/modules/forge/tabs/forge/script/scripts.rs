@@ -2,6 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
@@ -222,7 +223,7 @@ pub(super) fn new_script_window(
     acts: &mut Vec<Act>,
 ) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
+    window::Window::new("Add a script").min_height(crate::theme::size::WINDOW_PICTURE.1).collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let name_box = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);

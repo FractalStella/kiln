@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -1454,7 +1455,7 @@ impl Tiles {
         }
         let (mut keep, mut make) = (true, false);
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
-        egui::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        window::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.horizontal(|ui| { ui.label("Name"); let name_box = crate::theme::kit::text_edit_singleline(ui, &mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });

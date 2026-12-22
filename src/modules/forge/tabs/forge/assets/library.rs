@@ -1,6 +1,7 @@
 use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::*;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, StrokeKind, TextureId, pos2, vec2};
 use std::collections::BTreeMap;
 
@@ -1108,7 +1109,7 @@ impl Engine {
                 .default_size(180.0)
                 .size_range(120.0..=320.0)
                 .frame(egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(6).inner_margin(egui::Margin::same(4)))
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     self.library_tree(ui, &project, acts, &mut tree_cmd);
                 });
             self.apply_folder_cmd(tree_cmd, acts, ui.ctx());

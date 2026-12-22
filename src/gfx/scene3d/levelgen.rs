@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use glam::{Mat4, Vec3};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -400,7 +401,8 @@ impl BuildTab {
         }
         let mut open = true;
         let mut build = false;
-        egui::Window::new("Generate a level")
+        window::Window::new("Generate a level")
+            .min_height(crate::theme::size::CARD_H)
             .open(&mut open)
             .default_width(crate::theme::size::WINDOW_FORM_W)
             .resizable(true)

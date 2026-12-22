@@ -17,6 +17,8 @@ pub mod tree;
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -980,7 +982,8 @@ impl Code {
         hits.truncate(40);
         let mut pick: Option<PathBuf> = None;
         let mut close = false;
-        egui::Window::new("Go to file")
+        window::Window::new("Go to file")
+            .min_height(crate::theme::size::CARD_H)
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
@@ -1268,8 +1271,11 @@ impl Tab for Code {
             self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
-        egui::Panel::bottom(egui::Id::unique("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
+        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show_still(ui, |ui| self.tree_panel(ui));
+        egui::Panel::bottom(egui::Id::unique("code_bottom_panel"))
+            .resizable(true)
+            .default_size(180.0)
+            .show_still(ui, |ui| self.bottom_ui(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             if self.godot.reference.open {
                 self.reference_page(ui);

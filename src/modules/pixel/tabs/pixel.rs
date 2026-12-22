@@ -1,3 +1,4 @@
+use crate::ui::window::StillPanel as _;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     texgen::animenc,
@@ -1101,7 +1102,7 @@ impl Tab for Pixel {
             .size_range(80.0..=420.0)
             .resizable(true)
             .frame(theme::card().inner_margin(egui::Margin::symmetric(8, 6)))
-            .show(ui, |ui| self.timeline(ui));
+            .show_still(ui, |ui| self.timeline(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             crate::wallpaper::exclude(rect);

@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::git::tabs::projects::{net, remote},
     modules::{Level, notify},
@@ -20,6 +21,9 @@ pub fn client_id(saved: &str) -> String {
 }
 
 pub const TOKEN_PAGE: &str = "https://github.com/settings/tokens/new?scopes=repo&description=Kiln";
+
+/// "Other ways to sign in", unfolded, with a message under it.
+const OTHER_WAYS_H: f32 = 5.0 * theme::ROW_H;
 
 #[derive(Default)]
 struct State {
@@ -206,7 +210,7 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = egui::Modal::new(egui::Id::unique("kiln_github_login")).show(ctx, |ui| {
+    let shown = window::Modal::new(egui::Id::unique("kiln_github_login")).room(OTHER_WAYS_H).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
         ui.heading("Sign in to GitHub");

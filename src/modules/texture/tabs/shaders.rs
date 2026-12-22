@@ -1,5 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window::StillPanel as _;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use serde_json::json;
@@ -723,7 +724,7 @@ impl Tab for ShadersTab {
                 .size_range(100.0..=(h * 0.75).max(120.0))
                 .resizable(true)
                 .frame(theme::card())
-                .show(ui, |ui| self.code_panel(ui));
+                .show_still(ui, |ui| self.code_panel(ui));
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(12, 6)))

@@ -3,6 +3,7 @@
 // Add tester files merges those files into the view (owner, 2026-12-20).
 use super::*;
 use crate::ui::usage::{self, Data, Place};
+use crate::ui::window;
 
 const ASK_TITLE: &str = "Count which features you use?";
 const TITLE: &str = "Feature usage";
@@ -66,7 +67,7 @@ impl Shell {
         let w = theme::fit_width(ctx, theme::MODAL_W);
         // Opens unasked, once, on first start: the owner wants consent asked before anything is counted
         // (2026-12-20), an exception to "nothing happens unasked". Small, in a corner, and it blocks nothing.
-        egui::Window::new(ASK_TITLE)
+        window::Window::new(ASK_TITLE)
             .collapsible(false)
             .resizable(false)
             .default_width(w)
@@ -134,7 +135,7 @@ impl Shell {
         let counting = usage::is_on();
         let mut to_prefs = false;
         let size = [theme::fit_width(ctx, DEFAULT_SIZE[0]), DEFAULT_SIZE[1]];
-        egui::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
+        window::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.horizontal(|ui| {
                 // Status only: Preferences holds the one switch.

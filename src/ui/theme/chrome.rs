@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 pub(super) static HEAT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -128,8 +129,8 @@ pub fn dialog_look(ui: &mut egui::Ui) {
 /// A small question or settings window: centred, not collapsible, `width` wide. Every Paint dialog starts from this
 /// frame, so they match (critique part 3); the body adds its fields and the footer buttons. Only the width is set: a
 /// fixed height of 0 left scroll areas inside (New canvas size list) only the first rows tall.
-pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> egui::Window<'static> {
-    egui::Window::new(title)
+pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> crate::ui::window::Window<'static> {
+    window::Window::new(title)
         .collapsible(false)
         .resizable(false)
         .min_width(width)

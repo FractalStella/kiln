@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -423,7 +424,7 @@ impl Projects {
         let Some(mut name) = self.invite.take() else { return };
         let Some(slug) = slug else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
             ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::TEXT_SECONDARY));
@@ -1344,7 +1345,7 @@ impl Projects {
                 .err()
                 .map(|e| e.to_string())
                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
-            egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            window::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
                     let name_box =
@@ -1401,7 +1402,8 @@ impl Projects {
             let (mut go, mut cancel) = (false, false);
             let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
-            egui::Window::new("Clone a repository")
+            window::Window::new("Clone a repository")
+                .min_height(crate::theme::size::CARD_H)
                 .collapsible(false)
                 .resizable(true)
                 .default_width(480.0)
@@ -1507,7 +1509,7 @@ impl Projects {
         }
         if self.account.is_some() {
             let mut cancel = false;
-            egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            window::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
                     ui.label(format!("Signed in as {}", self.cfg.login));
@@ -1535,9 +1537,11 @@ impl Projects {
         }
         if let Some(k) = &mut self.key_edit {
             let (mut save, mut cancel) = (false, false);
-            egui::Window::new("itch.io API key").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-                &ctx,
-                |ui| {
+            window::Window::new("itch.io API key")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
                     crate::forge_ui::callout(
                         ui,
                         crate::forge_ui::Tone::Teal,
@@ -1555,8 +1559,7 @@ impl Projects {
                             open_url("https://itch.io/user/settings/api-keys");
                         }
                     });
-                },
-            );
+                });
             if save {
                 self.cfg.itch_key = k.trim().to_string();
                 net::save(&self.cfg);

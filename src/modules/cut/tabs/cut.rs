@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -362,7 +363,7 @@ impl Cut {
         let mut close = false;
         let mut go = false;
         let ready = self.doc.clips.iter().any(|c| c.track == 0);
-        let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
             ui.set_width(400.0);
             ui.label(egui::RichText::new("Export video").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);

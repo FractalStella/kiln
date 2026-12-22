@@ -1,5 +1,6 @@
 use super::{history, net, remote, vcs};
 use crate::theme;
+use crate::ui::window;
 use eframe::egui::{self, RichText};
 use std::{
     path::Path,
@@ -212,7 +213,7 @@ impl GitTools {
             ),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);
@@ -343,7 +344,7 @@ impl GitTools {
         if crate::theme::esc(ctx) {
             open = false;
         }
-        egui::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
+        window::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 theme::segmented(ui, &mut self.tab, &PAGES);
                 ui.label(RichText::new(format!("on {branch}")).color(theme::TEXT_MUTED));
