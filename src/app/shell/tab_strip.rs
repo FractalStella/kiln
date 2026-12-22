@@ -749,7 +749,11 @@ impl Shell {
             ui.close();
         }
         if row(ui, "Open…", "Ctrl+O") {
-            self.open_dialog(ctx);
+            match self.tabs.get_mut(self.cur).filter(|t| m.is_some() && t.claims_open_key()) {
+                // Forge's own Open: a scene of this game.
+                Some(tab) => tab.run_command("key:open_scene"),
+                None => self.open_dialog(ctx),
+            }
             ui.close();
         }
         if m.is_some_and(|m| self.example_ids().contains(&suite::base_id(m.id)))

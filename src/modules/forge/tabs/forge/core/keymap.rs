@@ -1,7 +1,7 @@
 use super::*;
 use eframe::egui::{Key, Modifiers};
 
-pub const COMMANDS: [(&str, &str, &str); 37] = [
+pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("save", "Save", "Ctrl+S"),
     ("save_as", "Save the scene as", "Ctrl+Shift+S"),
     ("save_all", "Save everything", "Ctrl+Alt+S"),
@@ -22,7 +22,8 @@ pub const COMMANDS: [(&str, &str, &str); 37] = [
     ("play_scene", "Play this scene", "F6"),
     ("stop", "Stop the game", "F8"),
     ("quick_open", "Quick open a file", "Ctrl+Shift+O"),
-    ("library", "Show the Library", "Ctrl+O"),
+    ("open_scene", "Open a scene", "Ctrl+O"),
+    ("library", "Show the Library", ""),
     ("drawer", "Library drawer", "Ctrl+Space"),
     ("maximize", "Maximise the view", "Shift+Space"),
     ("focus_mode", "Focus mode", "Ctrl+Shift+F11"),
@@ -176,8 +177,8 @@ impl Engine {
             "rename" if in_scene && !self.sel.is_empty() && self.sel != "." => acts.push(Act::StartRename(self.sel.clone())),
             "add_node" if in_scene => acts.push(Act::Dlg(Dlg::AddNode { parent, q: String::new(), name: String::new() })),
             "instance_scene" if in_scene => {
-                let list: Vec<String> =
-                    self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != current).collect();
+                let list: Vec<String> = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
+                let list = self.placeable(list);
                 acts.push(Act::Dlg(Dlg::Instance { parent, q: String::new(), list }));
             }
             "play" => self.play(None),
@@ -191,6 +192,18 @@ impl Engine {
                 }
             }
             "quick_open" => self.ops_cmd(scene_ops::Cmd::Quick),
+            "open_scene" => {
+                if let Some(project) = self.project() {
+                    self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
+                        title: "Open a scene".into(),
+                        items: panels::scenes_in(&project),
+                        q: String::new(),
+                        kind: scene_ops::Pk::Quick,
+                    }));
+                } else {
+                    notify(Level::Info, "Open a game first, then Ctrl+O opens its scenes");
+                }
+            }
             "zoom_100" if in_scene => self.zoom_full_size(),
             "library" => {
                 self.xf.lib_tab = 1;

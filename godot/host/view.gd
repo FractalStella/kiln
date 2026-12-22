@@ -18,6 +18,8 @@ var pip_view: SubViewport
 var pip_cam: Camera3D
 var pip_rect: TextureRect
 var pip_frame: ColorRect
+var pip_name: Label
+var pip_checked := 0
 var cam3: Camera3D
 var sun3: DirectionalLight3D
 var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz": 0.0}
@@ -137,11 +139,14 @@ func _apply_view_size():
 func _place_pip():
 	if pip_rect == null:
 		return
-	var shown: bool = pip_path != "" and pip_view != null
+	var chosen: Node = _node(pip_path) if pip_path != "" and pip_view != null and scene != null else null
+	var shown: bool = chosen is Camera3D and _pip_has_picture(chosen)
 	pip_rect.visible = shown
 	pip_frame.visible = shown
+	pip_name.visible = shown
 	if not shown:
 		return
+	pip_name.text = chosen.name
 	var wide: int = clampi(int(view.size.x * 0.26), 96, 520)
 	var tall: int = maxi(wide * 9 / 16, 54)
 	pip_view.size = Vector2i(wide, tall)
@@ -150,6 +155,20 @@ func _place_pip():
 	pip_rect.size = Vector2(wide, tall)
 	pip_frame.position = at - Vector2(2, 2)
 	pip_frame.size = Vector2(wide + 4, tall + 4)
+	pip_name.position = at + Vector2(8, 4)
+
+# An empty frame says nothing: the corner preview shows only with something to draw, a background or a visible thing.
+func _pip_has_picture(camera: Camera3D) -> bool:
+	var env: Environment = camera.environment
+	for n in _all_nodes():
+		if (n is GeometryInstance3D or n is GridMap) and n.is_visible_in_tree():
+			return true
+		if env == null and n is WorldEnvironment:
+			env = n.environment
+	# A flat colour (also the editor's own default) is not a picture; a sky is.
+	if env != null and env.background_mode == Environment.BG_SKY:
+		return true
+	return false
 
 func _ensure_quad():
 	if quadv != null:
@@ -202,6 +221,12 @@ func _ensure_quad():
 	pip_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	pip_rect.visible = false
 	quadv.add_child(pip_rect)
+	pip_name = Label.new()
+	pip_name.visible = false
+	pip_name.add_theme_font_size_override("font_size", 14)
+	pip_name.add_theme_constant_override("outline_size", 4)
+	pip_name.add_theme_color_override("font_outline_color", Color.BLACK)
+	quadv.add_child(pip_name)
 
 func _set_composite():
 	var on: bool = _composite()
@@ -287,6 +312,10 @@ func _tick_cameras():
 		var chosen = _node(pip_path)
 		if chosen is Camera3D:
 			_copy_camera(chosen, pip_cam, cam3.environment)
+		# What there is to show changes with the scene; looking a few times a second is enough.
+		if Time.get_ticks_msec() - pip_checked > 250:
+			pip_checked = Time.get_ticks_msec()
+			_place_pip()
 	if not cinematic:
 		return
 	var shot: Camera3D = _game_camera()

@@ -338,9 +338,41 @@ impl Commit {
         let mut did: Option<anyhow::Result<()>> = None;
         let full = ui.available_width();
         let room = ui.clip_rect().bottom() - ui.cursor().top() - 6.0;
-        // Never less than the pinned commit area and a few files.
-        let height = room.clamp(300.0, 4000.0);
-        if full >= 660.0 {
+        // Too short to stack the commit fields under the files (Forge's bottom dock): put them side by side.
+        let short = room < 420.0 && full >= 760.0;
+        // Otherwise never less than the pinned commit area and a few files.
+        let height = room.clamp(if short { 180.0 } else { 300.0 }, 4000.0);
+        if short {
+            ui.horizontal_top(|ui| {
+                let (list, form) = ((full * 0.22).clamp(220.0, 320.0), (full * 0.26).clamp(260.0, 360.0));
+                let column = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+                    ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(width);
+                        ui.set_max_height(height);
+                        add(ui);
+                    });
+                    ui.add_space(6.0);
+                };
+                column(ui, list, &mut |ui| {
+                    // The conflict list needs its own scroll; without one the file list is the only scroll.
+                    if self.merging {
+                        egui::ScrollArea::vertical()
+                            .id_salt("commit_side")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.changed_files(ui, true));
+                    } else {
+                        self.changed_files(ui, false);
+                    }
+                });
+                column(ui, form, &mut |ui| {
+                    // The button stays put; only the fields above it scroll.
+                    crate::theme::edge_bar(ui, "commit_button", false, |ui| self.commit_button(ui, &mut did));
+                    egui::ScrollArea::vertical().id_salt("commit_form").auto_shrink([false, false]).show(ui, |ui| self.fields(ui));
+                });
+                let rest = ui.available_width();
+                column(ui, rest, &mut |ui| self.look_at(ui, height));
+            });
+        } else if full >= 660.0 {
             ui.horizontal_top(|ui| {
                 let left = (full * 0.34).clamp(290.0, 400.0);
                 ui.allocate_ui_with_layout(vec2(left, height), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -547,9 +579,11 @@ impl Commit {
     }
 
     fn foot(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
-        let merging = self.merging;
-        let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
-        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        self.fields(ui);
+        self.commit_button(ui, did);
+    }
+
+    fn fields(&mut self, ui: &mut egui::Ui) {
         let team = crate::team::load();
         self.identity(ui, &team);
         ui.add(
@@ -586,6 +620,13 @@ impl Commit {
                 .on_hover_text("Teammates who also worked on this commit");
             }
         });
+    }
+
+    fn commit_button(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
+        let merging = self.merging;
+        let ticked = if merging { self.files.len() } else { self.files.iter().filter(|f| !self.skip.contains(&f.path)).count() };
+        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        let team = crate::team::load();
         let why = if conflicts > 0 {
             "Solve the conflicts above first".to_string()
         } else if ticked == 0 {

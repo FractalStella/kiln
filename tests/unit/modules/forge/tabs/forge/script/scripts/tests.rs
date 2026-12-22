@@ -134,3 +134,11 @@ fn addon_scripts_are_hidden() {
     let shown = user_scripts(&project, vec![mine.clone(), theirs]);
     assert_eq!(shown.iter().map(|e| &e.path).collect::<Vec<_>>(), vec![&mine.path]);
 }
+
+#[test]
+fn new_script_starts_in_the_games_language() {
+    assert_eq!(preferred_language(false, false, 2), 0, "a game with no Ember scripts starts on GDScript");
+    assert_eq!(preferred_language(false, true, 1), 1);
+    assert_eq!(preferred_language(false, true, SHARP), 2);
+    assert_eq!(preferred_language(true, false, 0), SHARP);
+}
