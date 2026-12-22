@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-22 (Git Tracker dead ends: pinned commit area, search with no match, name messages, "Set your name to commit"): built and tested on GitHub runners only, not tried by hand; the Forge Git dock shares the new layout.
 - 2026-12-22 (3D view fixes, UI plan 1.10): game lighting off in the Top, Front and Side views, shelf shape pictures, editing bars hidden while playing, the clip readout gone from the Animate view and the Rooms outline tie were checked by unit tests and headless screenshots at most; not tried by hand in a window (play with a captured mouse, orthographic views while editing).
 - 2026-12-22 (Board fixes BRD-01 to 05, 15, 29, 32, 35, branch claude/project-thread-e3ay7g): compiled and unit-tested on CI only, never seen on screen: settings window placement and column rows, Undo bar after delete, column notes under filters, roadmap opening and overdue count, names column clear of the grid.
 - 2026-12-22 (links to hidden modules, task 1.8): only compiled and tested on CI. Not looked at: the guide with fewer steps and without the "Just draw or make sound" plan, Settings > Look group names, the Preferences preview, Forge's "Edit in" for pictures (Paint) and sounds (none).
