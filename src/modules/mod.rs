@@ -650,6 +650,10 @@ pub trait Tab {
     fn claims_new_key(&self) -> bool {
         false
     }
+    /// True when the tab opens things with Ctrl+O itself (Forge: a scene). The shell then leaves the key to it.
+    fn claims_open_key(&self) -> bool {
+        false
+    }
     /// Called once when the tab stops being shown (switched away, or popped out).
     /// Stop what should not carry on unseen: playback, recording, game input.
     fn on_hide(&mut self, _ctx: &egui::Context) {}

@@ -715,7 +715,7 @@ impl Engine {
         if full && crate::theme::btn(ui, "Instantiate Child Scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Instantiate child scene".into(),
-                items: project_files(&proj, &["tscn", "scn", "glb", "gltf"]),
+                items: self.placeable(project_files(&proj, &["tscn", "scn", "glb", "gltf"])),
                 q: String::new(),
                 kind: Pk::Instance(path.into()),
             })));
@@ -1056,3 +1056,37 @@ pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Resul
     std::fs::write(&target, inherited_scene_text(base_res, &root))?;
     Ok(target)
 }
+
+/// `scenes` without the ones that cannot go inside `open`: itself, and any scene that already holds it, directly or
+/// through another (that would nest without end). Binary `.scn` files are only checked by name.
+pub(super) fn without_loops(project: &Path, open: &str, scenes: Vec<String>) -> Vec<String> {
+    fn holds(project: &Path, scene: &str, open: &str, seen: &mut std::collections::HashSet<String>) -> bool {
+        if scene == open {
+            return true;
+        }
+        if !scene.ends_with(".tscn") || !seen.insert(scene.to_string()) {
+            return false;
+        }
+        let text = std::fs::read_to_string(project.join(scene.trim_start_matches("res://"))).unwrap_or_default();
+        text.lines()
+            .filter(|line| line.starts_with("[ext_resource") && line.contains("\"PackedScene\""))
+            .filter_map(|line| line.split(" path=\"").nth(1).and_then(|rest| rest.split('"').next()))
+            .any(|inner| holds(project, inner, open, seen))
+    }
+    if open.is_empty() {
+        return scenes;
+    }
+    scenes.into_iter().filter(|scene| !holds(project, scene, open, &mut Default::default())).collect()
+}
+
+impl Engine {
+    /// The scenes that may be placed in the open one.
+    pub(super) fn placeable(&self, scenes: Vec<String>) -> Vec<String> {
+        let open = self.scene.as_ref().map(|s| s.path.as_str()).unwrap_or_default();
+        self.project().map_or_else(Vec::new, |project| without_loops(&project, open, scenes))
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/scene_ops/tests.rs"]
+mod tests;

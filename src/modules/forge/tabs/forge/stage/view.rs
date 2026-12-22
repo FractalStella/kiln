@@ -680,7 +680,8 @@ impl Engine {
         let k_info = info["k"].as_str().unwrap_or("").to_string();
         let stale_gizmos: bool = ((live_info.is_none() && self.xf.nav.is_busy()) || want != self.sent_size) && self.view_drag.is_none();
         let wrong_view: bool = k_info == (if is3d { "2d" } else { "3d" }) && (scene3 || is3d);
-        let k_info = if stale_gizmos || wrong_view { String::new() } else { k_info };
+        // The Game tab's camera picture has no editor handles (they would also move nodes from the Game tab).
+        let k_info = if stale_gizmos || wrong_view || self.xf.nav.cinematic { String::new() } else { k_info };
         let f32s =
             |v: &Value| v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>()).unwrap_or_default();
         let (gt, rr) = (f32s(&info["gt"]), f32s(&info["r"]));

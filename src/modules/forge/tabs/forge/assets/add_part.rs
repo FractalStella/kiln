@@ -320,7 +320,7 @@ pub(super) fn window(
                 ui.set_min_height(70.0);
                 if selected.is_empty() {
                     ui.label(
-                        RichText::new("Pick a node on the left or search. Double click to create it.")
+                        RichText::new("Pick a node, or search. Double click to create it.")
                             .color(theme::TEXT_MUTED)
                             .size(crate::theme::text::BODY),
                     );

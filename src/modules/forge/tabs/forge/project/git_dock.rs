@@ -5,6 +5,8 @@ use crate::modules::git::tabs::projects::net;
 pub struct GitView {
     pub new_branch: String,
     pub branches: Vec<(String, bool)>,
+    /// The checked-out branch, also before the first commit (the branch list is empty then). None: detached.
+    pub current: Option<String>,
     pub branches_at: Option<Instant>,
     pub page: crate::modules::git::tabs::projects::commit::Commit,
     pub blame: Option<(String, String)>,
@@ -51,11 +53,13 @@ impl Engine {
         };
         if self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3)) {
             self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
+            self.xf.x.gitv.current = crate::platform::git::branch(&root);
             self.xf.x.gitv.branches_at = Some(Instant::now());
         }
         let branches = self.xf.x.gitv.branches.clone();
         ui.horizontal(|ui| {
-            let current: String = branches.iter().find(|b| b.1).map(|b| b.0.clone()).unwrap_or_else(|| "no branch".into());
+            // "HEAD" for a detached one, as Home says it.
+            let current: String = self.xf.x.gitv.current.clone().unwrap_or_else(|| "HEAD".into());
             crate::theme::kit::menu_button(ui, format!("⎇ {current} ▾"), |ui| {
                 for (name, is_current) in &branches {
                     if crate::theme::kit::selectable_label(ui, *is_current, name).clicked() && !is_current {
@@ -117,7 +121,7 @@ impl Engine {
         self.xf.x.gitv.blame = None;
         let page = &mut self.xf.x.gitv.page;
         page.follow(&root);
-        page.branch = branches.iter().find(|b| b.1).map(|b| b.0.clone()).unwrap_or_default();
+        page.branch = self.xf.x.gitv.current.clone().unwrap_or_default();
         if page.ui(ui) {
             acts.push(Act::RefreshFiles);
         }
