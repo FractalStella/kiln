@@ -106,3 +106,65 @@ fn lanes_set_values() {
     v.sort_by_key(|x| lane_sort(1, x));
     assert_eq!(v, vec!["A", "b", ""]);
 }
+#[test]
+fn a_new_card_shows_under_filters() {
+    let mut b = Board::fresh();
+    b.quick.who = "Ash".into();
+    b.run("card");
+    let id = b.picked[0];
+    assert_eq!(card(&b.doc.boards[0], id).unwrap().who, "Ash");
+    assert_eq!(b.quick.who, "Ash", "the card fits the owner filter");
+    b.filter = "no such text".into();
+    b.run("card");
+    assert!(b.filter.is_empty() && b.quick.who.is_empty(), "filters that would hide it go off");
+}
+#[test]
+fn a_deleted_card_comes_back_until_the_board_changes() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "keep me", 0, None);
+    b.picked = vec![id];
+    b.run("delete");
+    assert!(card(&b.doc.boards[0], id).is_none());
+    assert_eq!(b.deleted.as_ref().unwrap().what, "Deleted “keep me”");
+    b.undo_delete();
+    assert_eq!(card(&b.doc.boards[0], id).unwrap().title, "keep me");
+    b.picked = vec![id];
+    b.run("delete");
+    b.new_card(0, 0, "later", 0, None);
+    b.undo_delete();
+    assert!(card(&b.doc.boards[0], id).is_none(), "undo never throws away later work");
+}
+#[test]
+fn empty_columns_and_archive_say_why() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "art", 0, None);
+    b.filter = "zzz".into();
+    let f = b.flt();
+    let bd = &b.doc.boards[0];
+    assert_eq!(hidden_note(&f, bd, &bd.columns[0], None, &blocked_set(bd)).as_deref(), Some("1 hidden by filters"));
+    card_mut(&mut b.doc.boards[0], id).unwrap().archived = true;
+    let (rows, hidden) = archived_rows(&f, &b.doc.boards[0]);
+    assert_eq!((rows.len(), hidden), (0, 1));
+}
+#[test]
+fn settings_stay_on_screen_and_close_with_esc() {
+    let mut b = Board::fresh();
+    b.settings = Some(0);
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1024.0, 700.0));
+    let frame = |b: &mut Board, events| {
+        let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+        let _ = ctx.run_ui(input, |ui| {
+            crate::theme::apply(ui.ctx());
+            b.settings_window(ui.ctx());
+        });
+    };
+    for _ in 0..4 {
+        frame(&mut b, vec![]);
+    }
+    let window = ctx.memory(|m| m.area_rect(egui::Id::new("Board settings"))).expect("the window is open");
+    assert!(screen.contains_rect(window), "{window:?}");
+    let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    frame(&mut b, vec![esc]);
+    assert_eq!(b.settings, None);
+}
