@@ -292,7 +292,10 @@ impl DialogueTab {
             let r = Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)));
             if r.contains(wp) {
                 // Zoomed out, the x is not drawn, so it must not delete.
-                if z >= TITLE_ZOOM && n.ty != Ty::Start && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp) {
+                if z >= TITLE_ZOOM
+                    && n.ty != Ty::Start
+                    && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp)
+                {
                     return Hit::Close(i);
                 }
                 return Hit::Node(i);
