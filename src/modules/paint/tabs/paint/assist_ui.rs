@@ -35,7 +35,7 @@ impl Paint {
             return (x, y);
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let reach = REACH / self.zoom.max(0.01);
+        let reach = REACH / self.view.zoom.max(0.01);
         let Some((track, p)) = Track::begin(&doc.stack.rulers_shown(), at, reach) else { return (x, y) };
         self.rules.assist_track = Some(track);
         self.fine = Some(p);
@@ -43,7 +43,7 @@ impl Paint {
     }
     /// The pen's point during a stroke, moved onto what the stroke follows.
     pub(super) fn assist_follow(&mut self, at: (i32, i32), fine: (f32, f32)) -> ((i32, i32), (f32, f32)) {
-        let lock = LOCK / self.zoom.max(0.01);
+        let lock = LOCK / self.view.zoom.max(0.01);
         match &mut self.rules.assist_track {
             Some(t) => {
                 let p = t.follow(fine, lock);
@@ -57,9 +57,12 @@ impl Paint {
     pub(super) fn assist_event(&mut self, e: &egui::Event, doc: &mut Doc) -> bool {
         match e {
             egui::Event::PointerButton { pos, button, pressed: true, .. }
-                if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.rules.assist_drag.is_none() && self.assist_on(doc) =>
+                if self.view.canvas_rect.contains(*pos)
+                    && self.drag.is_none()
+                    && self.rules.assist_drag.is_none()
+                    && self.assist_on(doc) =>
             {
-                let reach = GRAB / self.zoom.max(0.01);
+                let reach = GRAB / self.view.zoom.max(0.01);
                 let p = self.to_texel_f(*pos);
                 let Some((k, (r, i))) = Self::ruler_handles(doc).and_then(|(k, rs)| assist::handle_at(rs, p, reach).map(|h| (k, h))) else {
                     self.rules.assist_picked = None;
@@ -105,8 +108,8 @@ impl Paint {
         }
         let rulers = doc.stack.rulers_shown();
         let mut clip = painter.clone();
-        clip.set_clip_rect(self.canvas_rect);
-        let far = (doc.buf.w.max(doc.buf.h) as f32 + self.canvas_rect.size().max_elem() / self.zoom.max(0.01)) * 2.0;
+        clip.set_clip_rect(self.view.canvas_rect);
+        let far = (doc.buf.w.max(doc.buf.h) as f32 + self.view.canvas_rect.size().max_elem() / self.view.zoom.max(0.01)) * 2.0;
         let faint = EStroke::new(1.0, crate::theme::a(TINT, 70));
         let halo = EStroke::new(3.0, crate::theme::a(crate::theme::BACKGROUND, 160));
         let line = EStroke::new(1.5, TINT);

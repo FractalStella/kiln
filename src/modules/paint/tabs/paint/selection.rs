@@ -110,7 +110,7 @@ impl Paint {
     pub(super) fn undo(&mut self, doc: &mut Doc) {
         // Mid-stroke the stroke is not a step yet: undoing under it would tear the history. Same for a guide or ruler drag.
         if self.drag.is_some()
-            || self.fx_drag.is_some()
+            || self.layer_list.fx_drag.is_some()
             || self.rules.guide_drag.is_some()
             || self.rules.assist_drag.is_some()
             || self.rules.sym_drag.is_some()
@@ -192,7 +192,7 @@ impl Paint {
         if (doc.buf.w, doc.buf.h) != size {
             self.drop_selection();
             self.pick.outline.clear();
-            self.fit_pending = true;
+            self.view.fit_pending = true;
         }
         self.pick.sel = self.pick.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
         // The picked ruler's place may have changed with the layers.

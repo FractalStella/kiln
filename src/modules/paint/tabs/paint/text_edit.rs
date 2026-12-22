@@ -133,10 +133,10 @@ impl Paint {
     /// A turned or flipped view cannot lay letters over the layer's own, so the box then shows its letters upright on
     /// a card at the text's top-left corner on screen.
     fn text_box(&mut self, ctx: &egui::Context, t: &mut TextLayer) {
-        let z = self.zoom;
+        let z = self.view.zoom;
         let (w, h) = layers::text_measure(t);
         let w = w.max(t.size as i32);
-        let turned = self.rot != 0.0 || self.flip_w.is_some();
+        let turned = self.view.rot != 0.0 || self.view.flip_w.is_some();
         let at = if turned {
             let corners = [(0, 0), (w, 0), (0, h), (w, h)].map(|(dx, dy)| self.to_screen((t.x + dx) as f32, (t.y + dy) as f32));
             corners.iter().fold(corners[0], |m, p| m.min(*p))

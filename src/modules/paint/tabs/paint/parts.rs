@@ -131,3 +131,101 @@ pub(super) struct Colours {
     pub(super) wheel: crate::theme::colour_wheel::Shape,
     pub(super) wheel_hsv: crate::theme::colour_wheel::Hsv,
 }
+
+/// The canvas view: zoom, pan, turn and flip, and the area it is drawn in (view.rs).
+pub(super) struct View {
+    pub(super) zoom: f32,
+    pub(super) pan: egui::Vec2,
+    pub(super) fit_pending: bool,
+    /// The pan and zoom `fit` last set: while the view still has them, a changed canvas area (a dock resized or
+    /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
+    pub(super) fit_state: Option<(egui::Vec2, f32)>,
+    pub(super) canvas_rect: ERect,
+    /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
+    pub(super) flip_view: bool,
+    /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
+    pub(super) rot: f32,
+    /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
+    pub(super) flip_w: Option<f32>,
+    /// The canvas size in pixels, kept for the view's turning point.
+    pub(super) page_px: egui::Vec2,
+}
+
+/// The brush panels: saved brushes, the library, the drop-down and key recording (brush_panel.rs, brush_library.rs).
+pub(super) struct BrushPanel {
+    /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
+    /// last save error.
+    pub(super) brushes_mine: brush_panel::Mine,
+    /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
+    pub(super) brush_shelf: crate::gfx::brush::library::Shelf,
+    /// The Brushes dock's search, category and tiles-or-list view.
+    pub(super) brush_lib: Option<brush_library::View>,
+    pub(super) brush_previews: brush_panel::Previews,
+    /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
+    pub(super) brush_sample: Option<egui::TextureHandle>,
+    pub(super) brush_name: String,
+    pub(super) brush_error: Option<String>,
+    /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
+    pub(super) brush_pop: Option<&'static str>,
+    /// The pinned brush whose keys are being recorded (pinned.rs).
+    pub(super) pin_recording: Option<String>,
+}
+
+/// The docks and tool bar: the tool column, Quick access, the open drop-down and the panel to show (docks.rs, quick.rs, drops.rs).
+pub(super) struct Docks {
+    /// The tool column's order (card 226, `tool_column.rs`), and the user's order before "Reset the tool order", which
+    /// its menu can bring back (the reset would otherwise lose many drags in one click).
+    pub(super) tool_order: tool_column::Column,
+    pub(super) tool_order_was: Option<tool_column::Column>,
+    /// The Quick access sets (card 227, `quick.rs`), the set name being typed, and the set just deleted, which the
+    /// set menu can bring back.
+    pub(super) quick: quick::Quick,
+    pub(super) quick_renaming: Option<String>,
+    pub(super) quick_deleted: Option<(usize, quick::Set)>,
+    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
+    /// frame (the drop-down closes once it is not).
+    pub(super) drop: Option<(drops::Drop, egui::Rect)>,
+    pub(super) drop_seen: bool,
+    /// A panel to show and bring to the front at the next frame (docks::show_panel).
+    pub(super) want_panel: Option<&'static str>,
+    /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is
+    /// on (`Bodies::shows`).
+    pub(super) effects_for: Option<u32>,
+}
+
+/// What the Layers list keeps between frames: previews, picked and dragged layers (layer_panel.rs).
+pub(super) struct LayerList {
+    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
+    pub(super) layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
+    /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
+    pub(super) layer_marks: std::collections::HashSet<u32>,
+    /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
+    pub(super) layer_marks_doc: Option<u32>,
+    /// The layer being dragged in the Layers list (QA-0137), by uid.
+    pub(super) layer_drag: Option<u32>,
+    /// Layer effects being dragged in the Layer effects tab (layer uid, settings): shown on the canvas when the slider
+    /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
+    /// (canvas id, layer uid, settings): uids repeat across canvases.
+    pub(super) fx_drag: Option<(u32, u32, layers::Effects)>,
+}
+
+/// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+pub(super) struct Canvases {
+    pub(super) docs: HashMap<u32, Doc>,
+    /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
+    pub(super) linked: Option<u32>,
+    pub(super) cur: Option<u32>,
+    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
+    pub(super) open: Vec<u32>,
+    pub(super) refs: HashMap<u32, Vec<references::Reference>>,
+    pub(super) refs_shown: bool,
+    pub(super) anims: HashMap<u32, QuickAnim>,
+    pub(super) thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
+    /// Pictures being read on worker threads (B8).
+    pub(super) loads: loading::Loads,
+    /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
+    pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
+    pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    /// The file type and JPEG quality the Export window opens with: the ones used last.
+    pub(super) export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
+}

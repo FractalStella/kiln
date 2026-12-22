@@ -38,7 +38,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     Paint::publish(&mut doc, &mut cx);
     let flat = cx.shared.texture(id).unwrap().rgba.to_vec();
     assert_eq!(&flat[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[20, 200, 20]);
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
     assert!(saved.contains_key(&format!("layers/{id}.json")) && saved.contains_key(&format!("layers/{id}_1.png")));
     let mut again = Paint::new(&gpu, &rs);
@@ -47,7 +47,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     assert_eq!(back.stack.list.len(), 2);
     back.stack.remove(&mut back.buf);
     assert_eq!(&back.stack.flat(&back.buf)[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[200, 20, 20]);
-    let mut doc = paint.docs.remove(&id).unwrap();
+    let mut doc = paint.canvases.docs.remove(&id).unwrap();
     paint.undo(&mut doc);
     assert_eq!(doc.buf.get(30, 20)[3], 0);
 }
@@ -190,9 +190,9 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     stack.add(&mut live, None, None);
     let mut doc = paint.doc_from(id, 1, stack, live);
     assert!(doc.refresh_view(), "three layers draw through the view");
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let before = paint.revision();
-    let mut doc = paint.docs.remove(&id).unwrap();
+    let mut doc = paint.canvases.docs.remove(&id).unwrap();
     paint.tool = Tool::Brush;
     paint.pick_brush(soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test"));
     paint.set_color(1, [20, 60, 200]);
@@ -209,7 +209,7 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     let compose = t.elapsed();
     assert!(cx.shared.texture(id).unwrap().rgba.as_slice() == full.as_slice(), "the published picture is every layer");
     assert!(publish * 3 < compose, "publishing took {publish:?}, a full composite {compose:?}");
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let t = std::time::Instant::now();
     let after = paint.revision();
     assert!(t.elapsed() < std::time::Duration::from_millis(20), "the revision took {:?}", t.elapsed());

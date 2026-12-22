@@ -57,7 +57,7 @@ const MAX_SIDE: u32 = 4096;
 impl Paint {
     /// The References icon menu of the top bar: add one, show or hide them, take them all off this canvas.
     pub(super) fn references_menu(&mut self, ui: &mut egui::Ui) {
-        let n = self.cur.and_then(|c| self.refs.get(&c)).map_or(0, Vec::len);
+        let n = self.canvases.cur.and_then(|c| self.canvases.refs.get(&c)).map_or(0, Vec::len);
         let tip = if n == 0 {
             "Reference images: pictures kept beside this canvas to look at".to_string()
         } else {
@@ -71,11 +71,11 @@ impl Paint {
                 crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                 ui.close();
             }
-            crate::forge_ui::toggle(ui, &mut self.refs_shown, "Show references", "Show or hide this canvas's reference images");
+            crate::forge_ui::toggle(ui, &mut self.canvases.refs_shown, "Show references", "Show or hide this canvas's reference images");
             crate::theme::enabled_group(ui, n > 0, "This canvas has no reference images", |ui| {
                 if crate::theme::menu_item(ui, "Remove this canvas's references").clicked() {
-                    if let Some(c) = self.cur {
-                        self.refs.remove(&c);
+                    if let Some(c) = self.canvases.cur {
+                        self.canvases.refs.remove(&c);
                     }
                     ui.close();
                 }
@@ -98,18 +98,18 @@ impl Paint {
 
     /// Takes a picked file as a reference of the open canvas.
     pub(super) fn add_reference(&mut self, path: &std::path::Path) {
-        let Some(cur) = self.cur else { return };
+        let Some(cur) = self.canvases.cur else { return };
         let Some(bytes) = std::fs::read(path).ok() else {
             self.status = format!("Could not read {}", path.display());
             return;
         };
-        let list = self.refs.entry(cur).or_default();
+        let list = self.canvases.refs.entry(cur).or_default();
         let at = list.len() as f32 * 24.0 + 16.0;
         let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("reference").to_string();
         match Reference::new(bytes, RefMeta { name, pos: [at, at], width: START_W }) {
             Some(r) => {
                 list.push(r);
-                self.refs_shown = true;
+                self.canvases.refs_shown = true;
             }
             None => self.status = format!("Could not read {}", path.display()),
         }
@@ -117,9 +117,9 @@ impl Paint {
 
     /// Draws the open canvas's references over the canvas area.
     pub(super) fn references_ui(&mut self, ctx: &egui::Context) {
-        let Some(cur) = self.cur.filter(|_| self.refs_shown) else { return };
-        let Some(mut list) = self.refs.remove(&cur) else { return };
-        let area = self.canvas_rect;
+        let Some(cur) = self.canvases.cur.filter(|_| self.canvases.refs_shown) else { return };
+        let Some(mut list) = self.canvases.refs.remove(&cur) else { return };
+        let area = self.view.canvas_rect;
         let mut gone = None;
         let mut picked = None;
         for (k, r) in list.iter_mut().enumerate() {
@@ -197,7 +197,7 @@ impl Paint {
             list.remove(k);
         }
         if !list.is_empty() {
-            self.refs.insert(cur, list);
+            self.canvases.refs.insert(cur, list);
         }
         if let Some(c) = picked {
             self.set_color(1, c);
@@ -207,13 +207,13 @@ impl Paint {
     /// The references as state.json metas and the picture files to save.
     /// Place and size of every reference, by canvas. Cheap: `saved()` runs every frame for the unsaved check.
     pub(super) fn reference_metas(&self) -> std::collections::BTreeMap<u32, Vec<RefMeta>> {
-        self.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+        self.canvases.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
     }
 
     /// The pictures themselves, only when the project is written.
     pub(super) fn reference_files(&self) -> Vec<(String, Vec<u8>)> {
         let mut files = vec![];
-        for (id, list) in &self.refs {
+        for (id, list) in &self.canvases.refs {
             for (k, r) in list.iter().enumerate() {
                 files.push((format!("refs/{id}_{k}.img"), r.bytes.clone()));
             }
@@ -226,7 +226,7 @@ impl Paint {
         metas: std::collections::BTreeMap<u32, Vec<RefMeta>>,
         e: &std::collections::HashMap<String, Vec<u8>>,
     ) {
-        self.refs.clear();
+        self.canvases.refs.clear();
         for (id, list) in metas {
             let made: Vec<Reference> = list
                 .into_iter()
@@ -234,7 +234,7 @@ impl Paint {
                 .filter_map(|(k, m)| Reference::new(e.get(&format!("refs/{id}_{k}.img"))?.clone(), m))
                 .collect();
             if !made.is_empty() {
-                self.refs.insert(id, made);
+                self.canvases.refs.insert(id, made);
             }
         }
     }

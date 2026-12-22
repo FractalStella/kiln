@@ -85,7 +85,7 @@ impl Paint {
     }
     /// Records that the selection is about to change, on the canvas it belongs to.
     pub(super) fn sel_edit(&mut self) {
-        if let Some(doc) = self.pick.sel_of.or(self.cur) {
+        if let Some(doc) = self.pick.sel_of.or(self.canvases.cur) {
             self.edit_aid(doc, Aid::Selection((self.pick.sel, self.pick.shape.clone())));
         }
     }
@@ -113,7 +113,7 @@ impl Paint {
         let sel_held = self.drag.is_some()
             || self.pick.xform.is_some()
             || self.live.is_some()
-            || self.fx_drag.is_some()
+            || self.layer_list.fx_drag.is_some()
             || !self.pick.outline.is_empty();
         let mut edits = Vec::new();
         for (doc, before) in std::mem::take(&mut self.rules.aid_edits) {

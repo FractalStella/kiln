@@ -252,6 +252,8 @@ fn brush_set_sheet() {
         Err(_) => all.iter().collect(),
     };
     let fixed: Option<f32> = std::env::var("KILN_SET_PRESSURE").ok().and_then(|p| p.parse().ok());
+    // `KILN_SET_PRESSURE=ramp`: the wave goes from the lightest touch to a full press, to show pressure blending.
+    let ramp = std::env::var("KILN_SET_PRESSURE").is_ok_and(|p| p == "ramp");
     let cols = if brushes.len() < all.len() { 1 } else { 2 };
     let (cw, ch) = (720i32, 130i32);
     let rows = (brushes.len() as i32 + cols - 1) / cols;
@@ -270,8 +272,8 @@ fn brush_set_sheet() {
     for (i, b) in brushes.iter().enumerate() {
         let (x0, y0) = ((i as i32 % cols * cw) as f32, (i as i32 / cols * ch) as f32);
         println!("{} {} {}", i as i32 / cols, i as i32 % cols, b.name);
-        let blends =
-            engine::carries_no_paint(KILN, b) || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer")));
+        let blends = engine::carries_no_paint(KILN, b)
+            || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer") || b.name == "Blending brush"));
         if blends || b.vals.num(key::PAINTS) >= 2.0 {
             let mut stripe = hard.clone();
             stripe.vals.set(key::SIZE, 34.0);
@@ -288,6 +290,19 @@ fn brush_set_sheet() {
         if std::env::var("KILN_SET_DIGITAL").is_ok() {
             b.vals.set(key::MIXING, 0.0);
         }
+        // `KILN_SET_VALS="Smudge:smear=100,size=20;Blender:wet_blur=40"` tries settings without a rebuild.
+        for part in std::env::var("KILN_SET_VALS").unwrap_or_default().split(';') {
+            let Some((name, vals)) = part.split_once(':') else { continue };
+            if name.trim() != b.name {
+                continue;
+            }
+            for kv in vals.split(',') {
+                if let Some((k, v)) = kv.split_once('=') {
+                    let k: &'static str = Box::leak(k.trim().to_string().into_boxed_str());
+                    b.vals.set(crate::gfx::brush::settings::Key(k), v.trim().parse().unwrap_or(0.0));
+                }
+            }
+        }
         let size = b.vals.num(key::SIZE).min(46.0);
         b.vals.set(key::SIZE, size);
         // A wave over 440 px in 2 px steps, its pressure rising and falling.
@@ -297,7 +312,7 @@ fn brush_set_sheet() {
                 let t = k as f32 / n as f32;
                 (
                     (x0 + 30.0 + t * 420.0, y0 + 65.0 + (t * 7.0).sin() * 28.0),
-                    fixed.unwrap_or((t * std::f32::consts::PI).sin() * 0.85 + 0.15),
+                    if ramp { 0.05 + 0.95 * t } else { fixed.unwrap_or((t * std::f32::consts::PI).sin() * 0.85 + 0.15) },
                 )
             })
             .collect();

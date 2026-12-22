@@ -218,8 +218,11 @@ impl Paint {
                     };
                     let (w, h) = (doc.buf.w, doc.buf.h);
                     // The picks belong to the canvas the layer panel last showed.
-                    let picked: Vec<u32> =
-                        if self.layer_marks_doc == Some(doc.id) { self.layer_marks.iter().copied().collect() } else { vec![] };
+                    let picked: Vec<u32> = if self.layer_list.layer_marks_doc == Some(doc.id) {
+                        self.layer_list.layer_marks.iter().copied().collect()
+                    } else {
+                        vec![]
+                    };
                     let src = doc.sampled(from, &picked);
                     let spans = if !range {
                         super::fill::region(&src, w, h, x, y, eo.tol, None, eo.fill_gap, 0)
@@ -409,7 +412,7 @@ impl Paint {
         if d.path.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.5) {
             d.path.push(fine);
         }
-        if (d.rest_at.0 - fine.0).hypot(d.rest_at.1 - fine.1) * self.zoom > HOLD_SLOP {
+        if (d.rest_at.0 - fine.0).hypot(d.rest_at.1 - fine.1) * self.view.zoom > HOLD_SLOP {
             d.rest_at = fine;
             d.rest_since = std::time::Instant::now();
         }
@@ -592,8 +595,8 @@ impl Paint {
                         stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
                     // Wet paper belongs to one canvas: another canvas starts dry.
-                    if self.damp.0 != self.cur {
-                        self.damp = (self.cur, Default::default());
+                    if self.damp.0 != self.canvases.cur {
+                        self.damp = (self.canvases.cur, Default::default());
                     }
                     let now = self.start.elapsed().as_secs_f64();
                     for (_, _, stroke) in &mut d.soft {
