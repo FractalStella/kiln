@@ -12,4 +12,5 @@
 
 ## Other Claude
 
-Nothing started yet.
+- 8.3 first half, part 1 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes): PR #283, draft, CI running.
+- 8.3 first half, part 2 (frames, onion skin, GIF, sprite sheets): next.
