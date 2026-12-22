@@ -178,61 +178,6 @@ pub fn rename_property_in_scenes(project: &Path, scripts: &[String], old: &str, 
     changed
 }
 
-pub fn replace_all_ci(text: &str, find: &str, with: &str) -> String {
-    if find.is_empty() {
-        return text.to_string();
-    }
-    let lower_text: String = text.to_lowercase();
-    let lower_find: String = find.to_lowercase();
-    if lower_text.len() != text.len() {
-        return text.replace(find, with);
-    }
-    let mut out: String = String::new();
-    let mut cursor: usize = 0;
-    while let Some(found) = lower_text[cursor..].find(&lower_find) {
-        let start: usize = cursor + found;
-        out.push_str(&text[cursor..start]);
-        out.push_str(with);
-        cursor = start + find.len();
-    }
-    out.push_str(&text[cursor..]);
-    out
-}
-
-pub fn replace_in_line(text: &str, line: usize, find: &str, with: &str) -> Option<String> {
-    let mut lines: Vec<String> = text.split('\n').map(|piece| piece.to_string()).collect();
-    let target: &mut String = lines.get_mut(line)?;
-    let updated: String = replace_all_ci(target, find, with);
-    if updated == *target {
-        return None;
-    }
-    *target = updated;
-    Some(lines.join("\n"))
-}
-
-pub fn replace_picks(picks: &[(PathBuf, u32)], find: &str, with: &str) -> (usize, usize) {
-    let mut files: Vec<PathBuf> = picks.iter().map(|pick| pick.0.clone()).collect();
-    files.sort();
-    files.dedup();
-    let (mut files_changed, mut lines_changed): (usize, usize) = (0, 0);
-    for file in files {
-        let Ok(mut text) = std::fs::read_to_string(&file) else { continue };
-        let mut touched: bool = false;
-        for (path, line) in picks.iter().filter(|pick| pick.0 == file) {
-            let _ = path;
-            if let Some(next) = replace_in_line(&text, *line as usize, find, with) {
-                text = next;
-                touched = true;
-                lines_changed += 1;
-            }
-        }
-        if touched && crate::util::files::save_file(&file, text).is_ok() {
-            files_changed += 1;
-        }
-    }
-    (files_changed, lines_changed)
-}
-
 pub fn ini_get(text: &str, section: &str, key: &str) -> Option<String> {
     crate::project::kgame::value(text, section, key)
 }
@@ -242,5 +187,5 @@ pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/refs/tests.rs"]
+#[path = "../../tests/unit/project/refs/tests.rs"]
 mod tests;

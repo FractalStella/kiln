@@ -1,4 +1,4 @@
-use crate::ember::{ide::LintOptions, warnings::Levels};
+use super::{ide::LintOptions, warnings::Levels};
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
@@ -27,12 +27,12 @@ fn project_levels(project: &Path) -> Levels {
     levels
 }
 
-pub(super) fn options_for(project: Option<&Path>, file: &Path) -> LintOptions {
+pub fn options_for(project: Option<&Path>, file: &Path) -> LintOptions {
     let levels: Levels = project.map(project_levels).unwrap_or_default();
-    let resource_path: Option<String> = project.map(|root| super::res_path(root, file));
+    let resource_path: Option<String> = project.map(|root| super::project::res_path(root, file));
     LintOptions { levels, resource_path, style_hints: false }
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/lint_settings/tests.rs"]
+#[path = "../../../tests/unit/lang/ember/lint_settings/tests.rs"]
 mod tests;

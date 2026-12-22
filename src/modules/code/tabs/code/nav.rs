@@ -1,4 +1,5 @@
 use super::Code;
+use crate::ui::code::external;
 use crate::ui::code::text::line_col;
 use crate::ui::code::widget::Lang;
 use crate::ui::theme;
@@ -136,6 +137,8 @@ impl Code {
                 "rename" => "pen",
                 "usings" | "format" => "text",
                 "bp" | "bp_if" => "stop",
+                "mark" | "mark_next" | "mark_back" => "star",
+                "tabs" | "spaces" | "trim" => "text",
                 "runto" => "play",
                 "cut" | "copy" | "paste" => "duplicate",
                 "fold_toggle" | "fold_all" => "minus",
@@ -148,7 +151,9 @@ impl Code {
                 ui.close();
             }
         }
-        let cs = self.cs_active();
+        let script = self.script_here();
+        let served = self.cs_active();
+        let cs = served || script;
         let csharp = self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs);
         let debugging = self.dbg.session.is_some();
         let has_bp = self.docs.get(self.cur).is_some_and(|d| {
@@ -159,16 +164,19 @@ impl Code {
         ui.set_min_width(280.0);
         entry(ui, &mut pick, "def", "Go To Definition", "F12", cs);
         entry(ui, &mut pick, "impl", "Go To Implementation", "Ctrl+F12", cs);
-        entry(ui, &mut pick, "peek", "Peek Definition", "Alt+F12", cs);
-        entry(ui, &mut pick, "base", "Go To Base", "", cs);
-        entry(ui, &mut pick, "derived", "Go To Derived Types", "", cs);
+        entry(ui, &mut pick, "peek", "Peek Definition", "Alt+F12", served);
+        entry(ui, &mut pick, "base", "Go To Base", "", served);
+        entry(ui, &mut pick, "derived", "Go To Derived Types", "", served);
         entry(ui, &mut pick, "refs", "Find All References", "Shift+F12", cs);
         entry(ui, &mut pick, "calls", "View Call Hierarchy", "Ctrl+Shift+H", cs);
         ui.separator();
-        entry(ui, &mut pick, "fixes", "Quick Actions and Refactorings...", "Ctrl+.", cs);
+        entry(ui, &mut pick, "fixes", "Quick Actions and Refactorings...", "Ctrl+.", served);
         entry(ui, &mut pick, "rename", "Rename...", "F2", cs);
         entry(ui, &mut pick, "usings", "Remove and Sort Usings", "", csharp);
         entry(ui, &mut pick, "format", "Format Document", "Alt+Shift+F", cs);
+        if script {
+            self.script_menu(ui);
+        }
         ui.separator();
         crate::theme::kit::menu_button(ui, "Breakpoint", |ui| {
             entry(ui, &mut pick, "bp", if has_bp { "Delete Breakpoint" } else { "Insert Breakpoint" }, "F9", true);
@@ -185,12 +193,24 @@ impl Code {
             entry(ui, &mut pick, "fold_all", "Collapse to Definitions", "", true);
             entry(ui, &mut pick, "unfold_all", "Expand All Outlining", "", true);
         });
+        crate::theme::kit::menu_button(ui, "Whitespace", |ui| {
+            entry(ui, &mut pick, "tabs", "Indent with Tabs", "", true);
+            entry(ui, &mut pick, "spaces", "Indent with Spaces", "", true);
+            entry(ui, &mut pick, "trim", "Trim Spaces at Line Ends", "", true);
+        });
+        crate::theme::kit::menu_button(ui, "Bookmarks", |ui| {
+            entry(ui, &mut pick, "mark", "Mark This Line", "Ctrl+Alt+B", true);
+            entry(ui, &mut pick, "mark_next", "Next Bookmark", "Ctrl+B", true);
+            entry(ui, &mut pick, "mark_back", "Previous Bookmark", "Ctrl+Shift+B", true);
+        });
         crate::theme::kit::menu_button(ui, "Git", |ui| {
             entry(ui, &mut pick, "diff", "Compare with Last Commit", "", true);
             entry(ui, &mut pick, "blame", "Show Who Changed Each Line", "", true);
             entry(ui, &mut pick, "history", "Earlier Versions of This File", "", true);
         });
         entry(ui, &mut pick, "symbols", "Go To Symbol in File...", "Ctrl+Shift+O", true);
+        let outside = !external::choice().command.trim().is_empty();
+        entry(ui, &mut pick, "outside", "Open in the External Editor", "", outside);
         let Some(id) = pick else { return };
         let cursor = self.docs.get(self.cur).map(|d| d.cursor).unwrap_or(0);
         match id {
@@ -208,6 +228,13 @@ impl Code {
             "fixes" => self.quick_fixes(),
             "usings" => self.organize_usings(),
             "format" => self.format(),
+            "tabs" => self.indent_with(true),
+            "spaces" => self.indent_with(false),
+            "trim" => self.trim_line_ends(),
+            "mark" => self.toggle_bookmark(),
+            "mark_next" => self.go_bookmark(true),
+            "mark_back" => self.go_bookmark(false),
+            "outside" => self.open_outside(),
             "symbols" => self.ide.open_symbols(false),
             "runto" => self.run_to_cursor(),
             "bp" | "bp_if" => {
@@ -237,6 +264,13 @@ impl Code {
                 self.views.history_sel = 0;
             }
             _ => {}
+        }
+    }
+
+    fn open_outside(&mut self) {
+        let Some((path, line)) = self.current().map(|d| (d.path.clone(), line_col(&d.text, d.cursor).0)) else { return };
+        if let Err(e) = external::open(&path, line) {
+            self.say(format!("{e:#}"));
         }
     }
 

@@ -12,6 +12,13 @@ impl Engine {
             self.call("save", json!([]), Rk::SavedPlay(path));
             return;
         }
+        if !self.save_code_then_play(&path) {
+            self.play_saved(path);
+        }
+    }
+
+    /// Plays once the scene and the scripts are on disk.
+    pub(super) fn play_saved(&mut self, path: Option<String>) {
         let just_imported = std::mem::take(&mut self.just_imported);
         let t_play = Instant::now();
         let trace = std::env::var("KILN_TRACE_PLAY").is_ok();
@@ -40,19 +47,11 @@ impl Engine {
             return;
         }
         self.xf.x.game.host_used = true;
-        for i in 0..self.open_files.len() {
-            if self.open_files[i].text != self.open_files[i].saved {
-                let mut f = self.open_files.remove(i);
-                self.save_open_file(&mut f);
-                self.open_files.insert(i, f);
-            }
-        }
         let Some(p) = path.or_else(|| self.main_scene()) else {
             self.xf.x.main_prompt = true;
             return;
         };
         if !just_imported {
-            self.save_changed_scripts();
             self.xf.x.cs.looked = None;
             self.cs_refresh();
             if self.xf.x.cs.is_cs && !self.xf.x.cs.ready {
@@ -78,7 +77,7 @@ impl Engine {
                         let _working = crate::modules::working("Getting the game ready");
                         let imported = if import { host::import_project(&bin, &project, true) } else { Ok(()) };
                         let _ = tx.send(imported.map(|()| {
-                            let mut errors = ide_ui::check_script_files(&bin, &project, &scripts);
+                            let mut errors = project_check::check_script_files(&bin, &project, &scripts);
                             if let Some(setup) = sharp {
                                 let result = crate::csharp::build(&setup, &project);
                                 errors.extend(csharp_ui::build_lines(&project, &result));
@@ -201,6 +200,7 @@ impl Engine {
     }
 
     pub(super) fn pump(&mut self, ctx: &egui::Context) {
+        self.hear_code();
         if self.playing {
             pad::ensure(ctx);
         }
@@ -385,8 +385,9 @@ impl Engine {
         }
         self.pump_debug();
         if let Some((f, l)) = self.pending_locate.take() {
-            self.locate_and_open(&f, l);
+            self.show_stop(&f, l);
         }
+        self.tell_code(ctx);
     }
 }
 

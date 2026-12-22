@@ -1,5 +1,4 @@
 use super::*;
-use crate::ember::ide as eide;
 use eframe::egui::{Rect, Stroke, pos2, vec2};
 
 pub(super) fn open_path(p: &Path) {
@@ -1114,10 +1113,11 @@ impl Engine {
         let sel = self.sel == path || self.xf.multi.contains(&path);
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), egui::Sense::click_and_drag());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, format!("{name}, {}", super::kinds::label(&class))));
+        // A node with a unique name is reached by it from anywhere in the scene.
+        let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
         if resp.drag_started() {
-            let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
             resp.dnd_set_drag_payload(super::types::NodeDrop {
-                path: shown_path,
+                path: shown_path.clone(),
                 name: name.clone(),
                 class: class.clone(),
                 from: path.clone(),
@@ -1438,6 +1438,14 @@ impl Engine {
             }
             if crate::theme::btn(ui, "Copy this node's path").clicked() {
                 ui.ctx().copy_text(path.clone());
+                ui.close();
+            }
+            if crate::theme::btn(ui, "Use in the open script")
+                .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
+                .clicked()
+            {
+                let node = NodeDrop { path: shown_path.clone(), name: name.clone(), class: class.clone(), from: path.clone() };
+                acts.push(Act::UseInScript(node));
                 ui.close();
             }
         });
@@ -2054,9 +2062,6 @@ impl Engine {
         let sel_class =
             self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
         let mut unsaved: Option<(String, u8)> = None;
-        let mut rename_req: Option<(PathBuf, String, String, bool, Option<u32>)> = None;
-        let mut goto_req: Option<u32> = None;
-        let mut search_req: Option<String> = None;
         let anchor = egui::Align2::CENTER_CENTER;
         let enter: bool = theme::enter_ctx(ctx);
         let esc: bool = theme::esc_pressed(ctx) && self.dlg.is_some();
@@ -2284,171 +2289,31 @@ impl Engine {
                     });
                 });
             }
-            Some(Dlg::Refs(title, rows)) => {
-                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(520.0).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
-                        if rows.is_empty() {
-                            ui.label("Nothing found.");
-                        }
-                        for (p, l, c, t) in rows.iter() {
-                            theme::row(ui, |ui| {
-                                if crate::theme::kit::link(
-                                    ui,
-                                    format!("{}:{}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), l + 1),
-                                )
-                                .clicked()
-                                {
-                                    acts.push(Act::OpenAt(p.clone(), *l, *c));
-                                    close = true;
-                                }
-                                ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
-                            });
-                        }
-                    });
-                    if crate::theme::btn(ui, "Close").clicked() {
-                        close = true;
-                    }
-                });
-            }
-            Some(Dlg::Rename { path, old, new, project, local_line }) => {
-                egui::Window::new(format!("Rename {old}")).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(new).desired_width(260.0));
-                    if !r.has_focus() && !r.lost_focus() {
-                        r.request_focus();
-                    }
-                    if super::csharp_ui::is_cs_path(path) {
-                        ui.label(
-                            egui::RichText::new("Every use in your C# code is renamed.")
-                                .color(theme::TEXT_MUTED)
-                                .size(crate::theme::text::BODY),
-                        );
-                    } else if local_line.is_none() {
-                        crate::theme::kit::checkbox(ui, project, "Also in the other scripts of the project (text match)");
-                    } else {
-                        ui.label(
-                            egui::RichText::new("A local name: only this function changes.")
-                                .color(theme::TEXT_MUTED)
-                                .size(crate::theme::text::BODY),
-                        );
-                    }
-                    let ok = !new.trim().is_empty() && *new != *old && new.chars().all(|c| c.is_alphanumeric() || c == '_');
-                    theme::row(ui, |ui| {
-                        crate::theme::enabled_group(ui, ok, "Type a new name that is free and allowed", |ui| {
-                            if theme::primary_button(ui, "", "Rename", "Enter").clicked()
-                                || (ok && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                            {
-                                rename_req = Some((path.clone(), old.clone(), new.trim().to_string(), *project, *local_line));
-                                close = true;
+            Some(Dlg::Uses { of, results }) => {
+                egui::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
+                    ctx,
+                    |ui| {
+                        theme::dialog_look(ui);
+                        egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
+                            if results.is_empty() {
+                                ui.label("Nothing found.");
                             }
-                        });
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            }
-            Some(Dlg::GotoLine(t)) => {
-                egui::Window::new("Go to line").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(t).desired_width(120.0));
-                    if !r.has_focus() && !r.lost_focus() {
-                        r.request_focus();
-                    }
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        if let Ok(n) = t.trim().parse::<u32>() {
-                            goto_req = Some(n.saturating_sub(1));
-                        }
-                        close = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            }
-            Some(Dlg::FindFiles { q, results }) => {
-                egui::Window::new("Find in files").collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let r = ui.add(
-                        crate::theme::kit::TextEdit::singleline(q)
-                            .hint_text("Text to find in the project's scripts and scenes")
-                            .desired_width(f32::INFINITY),
-                    );
-                    if !r.has_focus() && results.is_empty() && q.is_empty() {
-                        r.request_focus();
-                    }
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !q.is_empty() {
-                        search_req = Some(q.clone());
-                    }
-                    {
-                        let rid = egui::Id::unique("find_replace");
-                        let pid = egui::Id::unique("find_pick");
-                        let mut repl: String = ui.data(|d| d.get_temp::<String>(rid)).unwrap_or_default();
-                        let mut picked: Vec<bool> = ui.data(|d| d.get_temp::<Vec<bool>>(pid)).unwrap_or_default();
-                        if picked.len() != results.len() {
-                            picked = vec![true; results.len()];
-                        }
-                        theme::row(ui, |ui| {
-                            ui.label("Replace with");
-                            ui.add(
-                                crate::theme::kit::TextEdit::singleline(&mut repl)
-                                    .hint_text("leave empty to only search")
-                                    .desired_width(260.0),
-                            );
-                        });
-                        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                            for (i, (p, l, t)) in results.iter().enumerate() {
+                            for (p, l, t) in results.iter() {
                                 theme::row(ui, |ui| {
-                                    if !repl.is_empty() {
-                                        crate::forge_ui::toggle(ui, &mut picked[i], "", "");
-                                    }
-                                    if crate::theme::kit::link(
-                                        ui,
-                                        format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1),
-                                    )
-                                    .clicked()
-                                    {
+                                    let place = format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1);
+                                    if crate::theme::kit::link(ui, place).clicked() {
                                         acts.push(Act::OpenAt(p.clone(), *l, 0));
                                         close = true;
                                     }
                                     ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
                                 });
-                                if !repl.is_empty() && picked[i] {
-                                    ui.label(
-                                        egui::RichText::new(format!("      becomes: {}", super::refs::replace_all_ci(t, q, &repl)))
-                                            .monospace()
-                                            .size(crate::theme::text::SMALL)
-                                            .color(theme::ACCENT),
-                                    );
-                                }
                             }
                         });
-                        theme::row(ui, |ui| {
-                            let count = picked.iter().filter(|x| **x).count();
-                            if !repl.is_empty() && crate::theme::btn_any(ui, format!("Replace in {count} place(s)")).clicked() {
-                                acts.push(Act::ReplaceInFiles {
-                                    picks: results
-                                        .iter()
-                                        .zip(picked.iter())
-                                        .filter(|(_, on)| **on)
-                                        .map(|((p, l, _), _)| (p.clone(), *l))
-                                        .collect(),
-                                    q: q.clone(),
-                                    repl: repl.clone(),
-                                });
-                                close = true;
-                            }
-                            if crate::theme::btn(ui, "Close").clicked() {
-                                close = true;
-                            }
-                        });
-                        ui.data_mut(|d| {
-                            d.insert_temp(rid, repl);
-                            d.insert_temp(pid, picked);
-                        });
-                    }
-                });
+                        if crate::theme::btn(ui, "Close").clicked() {
+                            close = true;
+                        }
+                    },
+                );
             }
         }
         if esc {
@@ -2476,22 +2341,6 @@ impl Engine {
                 }
             }
         }
-        if let Some((p, old, new, project, local)) = rename_req {
-            self.apply_rename(&p, &old, &new, project, local);
-        }
-        if let Some(l) = goto_req {
-            if self.center > 0 {
-                if let Some(f) = self.open_files.get_mut(self.center - 1) {
-                    f.goto = Some((l as usize, 0));
-                }
-            }
-        }
-        if let Some(q) = search_req {
-            let res = self.search_project(&q);
-            if let Some(Dlg::FindFiles { results, .. }) = &mut self.dlg {
-                *results = res;
-            }
-        }
         if let Some(class) = new_recent {
             self.xf.x.recent_nodes.retain(|c| *c != class);
             self.xf.x.recent_nodes.insert(0, class);
@@ -2508,93 +2357,6 @@ impl Engine {
 }
 
 impl Engine {
-    fn apply_rename(&mut self, path: &Path, old: &str, new: &str, project: bool, local: Option<u32>) {
-        if super::csharp_ui::is_cs_path(path) {
-            self.cs_rename(path, old, new);
-            return;
-        }
-        let apply = |text: &str, style: crate::ember::Style, range: Option<(u32, u32)>| -> String {
-            let mut refs = eide::references(text, style, old, range);
-            refs.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
-            let mut lines: Vec<Vec<char>> = text.split('\n').map(|l| l.chars().collect()).collect();
-            for (l, c, n) in refs {
-                if let Some(line) = lines.get_mut(l as usize) {
-                    let (c, n) = (c as usize, n as usize);
-                    if c + n <= line.len() {
-                        line.splice(c..c + n, new.chars());
-                    }
-                }
-            }
-            lines.into_iter().map(|l| l.into_iter().collect::<String>()).collect::<Vec<_>>().join("\n")
-        };
-        if local.is_none()
-            && let Some(f) = self.open_files.iter().find(|f| f.path == path)
-            && super::refs::exports_var(&f.text, old)
-        {
-            let runtime = if path.extension().is_some_and(|e| e == "kn") { path.with_extension("gd") } else { path.to_path_buf() };
-            let res = self.res_of(&runtime);
-            self.call("rename_export", json!([old, new, res]), Rk::Quiet);
-        }
-        if let Some(f) = self.open_files.iter_mut().find(|f| f.path == path) {
-            let st = Self::style_of(f);
-            let range = local.and_then(|l| eide::function_range(&f.text, st, l));
-            f.text = apply(&f.text, st, range);
-        }
-        if project && local.is_none() {
-            let rows = self.project_refs(old, path, crate::ember::Style::Gd);
-            let mut files: Vec<PathBuf> = rows.into_iter().map(|r| r.0).collect();
-            files.sort();
-            files.dedup();
-            if let Some(root) = self.project() {
-                let defining: Vec<String> = files
-                    .iter()
-                    .filter(|p| std::fs::read_to_string(p).is_ok_and(|t| super::refs::exports_var(&t, old)))
-                    .map(|p| format!("res://{}", p.strip_prefix(&root).unwrap_or(p).to_string_lossy().replace('\\', "/")))
-                    .collect();
-                if !defining.is_empty() {
-                    let n = super::refs::rename_property_in_scenes(&root, &defining, old, new);
-                    if n > 0 {
-                        notify(Level::Info, format!("Renamed the saved {old} values in {n} scene(s)"));
-                    }
-                }
-            }
-            for p in files {
-                if let Ok(t) = std::fs::read_to_string(&p) {
-                    let st = if p.extension().is_some_and(|x| x == "kn") { crate::ember::detect(&t) } else { crate::ember::Style::Gd };
-                    let nt = apply(&t, st, None);
-                    if nt != t {
-                        if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) {
-                            f.text = nt.clone();
-                            f.saved = nt.clone();
-                        }
-                        let _ = crate::util::files::save_file(&p, nt);
-                    }
-                }
-            }
-        }
-        if !project
-            && local.is_none()
-            && let Some(root) = self.project()
-        {
-            let runtime = if path.extension().is_some_and(|e| e == "kn") { path.with_extension("gd") } else { path.to_path_buf() };
-            let res = format!("res://{}", runtime.strip_prefix(&root).unwrap_or(&runtime).to_string_lossy().replace('\\', "/"));
-            let scenes = super::refs::rename_method_for_script(&root, &res, old, new);
-            self.call("rename_connections", json!([old, new, res]), Rk::Quiet);
-            if scenes > 0 {
-                notify(Level::Info, format!("Updated signal connections in {scenes} scene(s)"));
-            }
-        }
-        if project && local.is_none() {
-            if let Some(root) = self.project() {
-                let scenes = super::refs::rename_method_in_scenes(&root, old, new);
-                self.call("rename_connections", json!([old, new, ""]), Rk::Quiet);
-                if scenes > 0 {
-                    notify(Level::Info, format!("Updated signal connections in {scenes} scene(s)"));
-                }
-            }
-        }
-        notify(Level::Success, format!("Renamed {old} to {new}"));
-    }
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
         let ql = q.to_lowercase();

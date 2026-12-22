@@ -1,11 +1,14 @@
-use super::*;
+//! The reference browser: the Ember guide, Kiln plugins and Godot's classes. Code shows it as a page, Forge as a window.
+
 use crate::ember::docs::{self, Block, Docs, Kind, Origin, Span, Target};
-use eframe::egui::{Color32, RichText};
+use crate::ui::theme;
+use eframe::egui::{self, Color32, RichText};
 
 const GROUPS: &[&str] = &["Guide", "Language", "Annotations", "Types", "C# style", "Event commands"];
 
 #[derive(Default)]
-pub(crate) struct DocsUi {
+pub struct Reference {
+    pub open: bool,
     pub query: String,
     pub cur: Option<Target>,
     back: Vec<Target>,
@@ -14,7 +17,21 @@ pub(crate) struct DocsUi {
     top: bool,
 }
 
-impl DocsUi {
+impl Reference {
+    /// Shows a page, opening the browser when it is closed.
+    pub fn open_at(&mut self, t: Target) {
+        docs::warm();
+        self.open = true;
+        self.go(t);
+    }
+    /// Shows the best match for a word, with the other matches in the list.
+    pub fn open_for(&mut self, word: &str) {
+        self.open = true;
+        self.query = word.to_string();
+        if let Some(hit) = docs::blocking().search(word, 1).into_iter().next() {
+            self.go(hit.target);
+        }
+    }
     pub fn go(&mut self, t: Target) {
         if self.cur.as_ref() == Some(&t) {
             return;
@@ -54,7 +71,7 @@ fn is_rich(s: &str) -> bool {
     s.contains("```")
 }
 
-pub(super) fn blocks_for(text: &str, ctx: &str) -> Vec<Block> {
+fn blocks_for(text: &str, ctx: &str) -> Vec<Block> {
     if is_rich(text) { docs::blocks_md(text) } else { docs::blocks_bbcode(text, ctx) }
 }
 
@@ -409,7 +426,9 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
     ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT));
-    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+    ui.label(
+        RichText::new("Shift+F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
+    );
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [
         ("Guide", "book"),
@@ -501,44 +520,16 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     let _ = Tone::Plain;
 }
 
-impl Engine {
-    pub(super) fn docs_open_at(&mut self, t: Target) {
-        docs::warm();
-        self.xf.docs.go(t);
-        self.xf.x.ep.doc_open = true;
-    }
-
-    pub(super) fn docs_window(&mut self, ctx: &egui::Context) {
-        if !self.xf.x.ep.doc_open {
-            self.xf.x.ep.doc_seen = false;
-            return;
-        }
-        docs::warm();
-        if self.xf.x.ep.doc_query != self.xf.x.ep.doc_for_query {
-            self.xf.x.ep.doc_for_query = self.xf.x.ep.doc_query.clone();
-            self.xf.docs.query = self.xf.x.ep.doc_query.clone();
-            if let Some(d) = docs::get() {
-                if let Some(h) = d.search(&self.xf.docs.query, 1).into_iter().next() {
-                    self.xf.docs.go(h.target);
-                }
-            }
-        }
-        if !self.xf.x.ep.doc_seen {
-            self.xf.x.ep.doc_seen = true;
-            self.xf.x.ep.doc_front = true;
-            self.xf.station = super::forge::Station::Code;
-        }
-        let _ = ctx;
-    }
-
-    pub(super) fn docs_page(&mut self, ui: &mut egui::Ui) {
+impl Reference {
+    pub fn page(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut nav: Option<Target> = None;
         let mut step = 0;
+        docs::warm();
         let d = docs::get();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::TEXT_MUTED)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
-            let st = &mut self.xf.docs;
+            let st = &mut *self;
             ui.horizontal(|ui| {
                 if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
                 if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
@@ -598,13 +589,17 @@ impl Engine {
             });
         });
         if step != 0 {
-            self.xf.docs.step(step);
+            self.step(step);
         }
         if let Some(t) = nav {
             match t {
                 Target::Url(u) => ctx.open_url(egui::OpenUrl::new_tab(u.replace("$DOCS_URL", "https://docs.godotengine.org/en/stable"))),
-                other => self.xf.docs.go(other),
+                other => self.go(other),
             }
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/reference/tests.rs"]
+mod tests;

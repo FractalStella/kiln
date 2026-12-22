@@ -171,9 +171,7 @@ impl Engine {
                 | Rk::Shape
                 | Rk::Watch(_)
                 | Rk::Lint(_)
-                | Rk::Complete(_)
-                | Rk::Hint(_)
-                | Rk::Lookup(_)
+                | Rk::ForCode { .. }
         ) {
             self.xf.nav.touch();
         }
@@ -273,7 +271,6 @@ impl Engine {
         self.xf.x.game.blank_since = None;
         crate::ui::files::set_game_project(None);
         self.paused = None;
-        self.exec = None;
         self.dbg = None;
         self.dbg_connected = false;
         self.requested.clear();
@@ -282,6 +279,7 @@ impl Engine {
         self.tex = None;
         self.playing = false;
         self.scene = None;
+        self.drop_questions();
         self.pending.clear();
         self.status.clear();
         self.frame_size = (0, 0);
@@ -407,13 +405,20 @@ impl Engine {
         self.center = 0;
     }
 
+    /// Stops the running game.
+    pub(super) fn stop_playing(&mut self) {
+        self.game_host = None;
+        self.call("stop", Value::Null, Rk::Quiet);
+        self.playing = false;
+        self.paused = None;
+        self.remote = Value::Null;
+    }
+
     pub(super) fn start_game_process(&mut self, scene: &str) {
         self.game_host = None;
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let native: (u32, u32) = game_view::native_game_size(&project);
         let want: (u32, u32) = if self.xf.x.game.want.0 > 0 { self.xf.x.game.want } else { native };
-        let wants_debugger: bool = self.breakpoints.values().any(|set| !set.is_empty()) || run_debug::opts().break_on_errors;
-        let _ = wants_debugger;
         let port: Option<u16> = if std::env::var("KILN_NO_DEBUGGER").is_ok() || run_debug::opts().no_debugger {
             None
         } else {

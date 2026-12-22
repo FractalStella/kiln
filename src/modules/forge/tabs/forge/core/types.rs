@@ -15,7 +15,6 @@ pub(super) enum Rk {
     VsClasses,
     ShaderPreview,
     Locales,
-    Evaluated(PathBuf, usize, usize),
     NewResFile,
     Connected(String),
     PickList,
@@ -47,9 +46,11 @@ pub(super) enum Rk {
     Quiet,
     ClassInfo(String),
     Lint(engine_lint::LintTarget),
-    Complete(engine_complete::CompleteTarget),
-    Hint(engine_complete::HintTarget),
-    Lookup(engine_complete::LookupTarget),
+    /// The answer to a question Code asked.
+    ForCode {
+        id: u64,
+        shader: bool,
+    },
     Boxed,
     TileInfo,
     FramesInfo,
@@ -113,124 +114,7 @@ pub(super) struct Pause {
     pub(super) editing: Option<(String, String)>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum FKind {
-    Gd,
-    Kn,
-    Cs,
-    Plain,
-}
-
-pub(super) struct Comp {
-    pub items: Vec<eide::Item2>,
-    pub sel: usize,
-    pub start: usize,
-    pub at: usize,
-}
-
-pub(super) use crate::ui::code::find::FindBar;
-
-#[derive(Clone)]
-pub(crate) struct NodeDrop {
-    pub path: String,
-    pub name: String,
-    pub class: String,
-    pub from: String,
-}
-
-pub(super) fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) -> String {
-    let path = if drop.path.is_empty() { ".".to_string() } else { drop.path.clone() };
-    let csharp = file.extension().is_some_and(|e| e == "cs");
-    let plain = path.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '/' || c == '%');
-    let fetch = if csharp {
-        format!("GetNode<{}>(\"{path}\")", if drop.class.is_empty() { "Node" } else { &drop.class })
-    } else if path.starts_with('%') && plain {
-        path.clone()
-    } else if plain {
-        format!("${path}")
-    } else {
-        format!("$\"{path}\"")
-    };
-    if !declare {
-        return fetch;
-    }
-    let chars: Vec<char> = drop.name.chars().collect();
-    let mut var = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        let prev = if i > 0 { Some(chars[i - 1]) } else { None };
-        let next = chars.get(i + 1).copied();
-        if !c.is_alphanumeric() {
-            if !var.ends_with('_') {
-                var.push('_');
-            }
-            continue;
-        }
-        let gap = match prev {
-            Some(p) if c.is_uppercase() => p.is_lowercase() || (p.is_uppercase() && next.is_some_and(|n| n.is_lowercase())),
-            Some(p) if c.is_ascii_digit() => p.is_alphabetic(),
-            _ => false,
-        };
-        if gap && !var.ends_with('_') {
-            var.push('_');
-        }
-        var.extend(c.to_lowercase());
-    }
-    let var = var.trim_matches('_').to_string();
-    let var = if var.is_empty() || var.starts_with(|c: char| c.is_ascii_digit()) { format!("node_{var}") } else { var };
-    if csharp {
-        format!("{} {} => {fetch};", if drop.class.is_empty() { "Node" } else { &drop.class }, var)
-    } else if drop.class.is_empty() {
-        format!("@onready var {var} = {fetch}")
-    } else {
-        format!("@onready var {var}: {} = {fetch}", drop.class)
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum EditorAct {
-    Definition,
-    Docs,
-    References,
-    Rename,
-    Find(bool),
-    FindNext(bool),
-    Format,
-    Save,
-    GotoLine,
-    Breakpoint,
-    Callers,
-    Implementations,
-    StopInFunction,
-    TrimSpaces,
-    IndentTabs,
-    IndentSpaces,
-    Peek,
-    SymbolsFile,
-    SymbolsProject,
-    FormatSave,
-}
-
-pub(super) struct OpenFile {
-    pub path: PathBuf,
-    pub text: String,
-    pub saved: String,
-    pub kind: FKind,
-    pub diags: Vec<Diag>,
-    pub lint_hash: u64,
-    pub lint_at: Instant,
-    pub map: Vec<u32>,
-    pub comp: Option<Comp>,
-    pub comp_shut: Option<(u64, usize)>,
-    pub read_only: bool,
-    pub goto: Option<(usize, usize)>,
-    pub find: Option<FindBar>,
-    pub outline: bool,
-    pub cursor: usize,
-    pub hover: (u64, usize, Option<String>),
-    pub check_msg: Option<String>,
-    pub tokens: Vec<(usize, usize, egui::Color32)>,
-    pub tokens_hash: u64,
-}
+pub(crate) use crate::modules::scripting::NodeDrop;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Bottom {
@@ -254,27 +138,58 @@ pub(super) enum InspTab {
 }
 
 pub(super) enum Dlg {
-    FixErrors { count: usize, first: String },
+    FixErrors {
+        count: usize,
+        first: String,
+    },
     ClearCache,
-    AddNode { parent: String, q: String, name: String },
-    Instance { parent: String, q: String, list: Vec<String> },
-    NewScene { dir: PathBuf, name: String, root: usize },
-    NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 },
-    NewFolder { dir: PathBuf, name: String },
-    RenameFile { path: PathBuf, name: String },
+    AddNode {
+        parent: String,
+        q: String,
+        name: String,
+    },
+    Instance {
+        parent: String,
+        q: String,
+        list: Vec<String>,
+    },
+    NewScene {
+        dir: PathBuf,
+        name: String,
+        root: usize,
+    },
+    NewScript {
+        dir: PathBuf,
+        name: String,
+        attach: Option<(String, String)>,
+        kind: u8,
+        template: u8,
+    },
+    NewFolder {
+        dir: PathBuf,
+        name: String,
+    },
+    RenameFile {
+        path: PathBuf,
+        name: String,
+    },
     DeleteFile(PathBuf),
     Unsaved(String),
-    Refs(String, Vec<(PathBuf, u32, u32, String)>),
-    Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> },
-    GotoLine(String),
-    FindFiles { q: String, results: Vec<(PathBuf, u32, String)> },
+    /// Where the project names a file.
+    Uses {
+        of: String,
+        results: Vec<(PathBuf, u32, String)>,
+    },
 }
 
 pub(super) enum Act {
     PickLink(Option<(String, String)>),
     PathAdding(bool),
     ShowWiring,
-    FindReplace,
+    /// Search and replace in the project's files, in Code.
+    FindInFiles,
+    /// Write the code that reaches a node in the script open in Code.
+    UseInScript(NodeDrop),
     ImportOpen(String),
     /// Turn a scene file (res:// path) into a GridMap tile library next to it.
     MeshLibrary(String),
@@ -291,7 +206,6 @@ pub(super) enum Act {
     ProjectPage(projset::Sub),
     /// The game's package list (was the Settings page's Packages tab).
     Packages,
-    CloseFile(PathBuf),
     MoveFile(String, String),
     EditAsset(PathBuf),
     EditAssetIn(PathBuf, &'static str),
@@ -323,11 +237,6 @@ pub(super) enum Act {
     FindUses(String),
     NewVariant(PathBuf),
     Ops(scene_ops::Cmd),
-    ReplaceInFiles {
-        picks: Vec<(PathBuf, u32)>,
-        q: String,
-        repl: String,
-    },
 }
 
 pub(crate) struct Xf {
@@ -361,7 +270,6 @@ pub(crate) struct Xf {
     pub heat: forge::Heat,
     pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>,
     pub flow_open: Option<PathBuf>,
-    pub docs: docs_ui::DocsUi,
     pub parts: parts_ui::PartsUi,
     pub web: web::WebUi,
     pub desk: desk_export::DeskUi,
@@ -421,7 +329,6 @@ impl Default for Xf {
             station: forge::Station::Forge,
             heat: Default::default(),
             flow: None,
-            docs: docs_ui::DocsUi::default(),
             parts: parts_ui::PartsUi::default(),
             web: web::WebUi::default(),
             desk: desk_export::DeskUi::default(),
