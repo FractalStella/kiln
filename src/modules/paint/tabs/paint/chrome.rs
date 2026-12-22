@@ -80,7 +80,7 @@ impl Paint {
             "paint_tools",
             COLOUR_BLOCK_H,
             |ui, columns| {
-                let order = me.borrow().tool_order.clone();
+                let order = me.borrow().docks.tool_order.clone();
                 // Each button's rect by group, and the drag hovering or dropped on a button, settled after the loop
                 // because a group drag's line spans the target's whole group.
                 let mut rects: Vec<Vec<egui::Rect>> = Vec::new();
