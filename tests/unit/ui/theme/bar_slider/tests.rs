@@ -59,7 +59,7 @@ fn a_click_sets_the_value_and_ends_a_drag() {
     let mut ends = 0;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 60.0)).build_ui(|ui| {
         ui.spacing_mut().slider_width = 200.0;
-        ends += i32::from(ui.add(Slider::new(&mut v, 0.0..=1.0)).drag_stopped());
+        ends += i32::from(ui.add(Slider::new(&mut v, 0.0..=1.0).named("Flow")).drag_stopped());
     });
     h.run();
     let at = egui::pos2(110.0, 20.0);

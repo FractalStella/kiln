@@ -336,8 +336,8 @@ impl<'a> Slider<'a> {
     fn bar(mut self, ui: &mut Ui, room: egui::Vec2, named: bool) -> egui::Response {
         let (outer, mut resp) = ui.allocate_exact_size(room, Sense::drag());
         // Clicks are felt apart from the drag (a right-click menu, `Response::context_menu`): one widget that senses both
-        // would not move until the pointer has travelled.
-        let click = ui.interact(outer, resp.id.with("click"), Sense::click());
+        // would not move until the pointer has travelled. No stop of its own for the Tab key: the slider has the name.
+        let click = ui.interact(outer, resp.id.with("click"), Sense::CLICK);
         let icon = self.icon.filter(|_| named);
         let bar = if icon.is_some() { Rect::from_min_max(outer.min + vec2(ICON_W, 0.0), outer.max) } else { outer };
         let bar = if self.vertical { bar } else { bar.shrink2(vec2(0.0, ROW_PAD)) };
