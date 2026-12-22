@@ -145,8 +145,13 @@ impl Paint {
             let pasted = self.dialog.is_none()
                 && !ui.ctx().text_edit_focused()
                 && ui.input(|i| {
-                    let key = i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::V);
-                    key || i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))
+                    i.events.iter().any(|e| match e {
+                        egui::Event::Paste(_) => true,
+                        egui::Event::Key { key: egui::Key::V, pressed: true, repeat: false, modifiers, .. } => {
+                            modifiers.command && !modifiers.shift
+                        }
+                        _ => false,
+                    })
                 });
             let picked = crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import", "Paste picture"]);
             return picked.or(pasted.then_some(START_PASTE));
