@@ -137,7 +137,7 @@ impl Board {
                     g.rect_filled(
                         Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)),
                         0.0,
-                        theme::FIELD.gamma_multiply(0.7),
+                        theme::BAR.gamma_multiply(0.7),
                     );
                 }
                 if (d + 3).rem_euclid(7) == 0 {

@@ -204,7 +204,7 @@ fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galle
 fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, offset: f32, content: f32, view: f32) -> Option<f32> {
     let (rect, resp) = ui.allocate_exact_size(vec2(MAP_W, height), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, crate::theme::a(crate::theme::BACKGROUND, 40));
+    painter.rect_filled(rect, 0.0, crate::theme::a(crate::theme::SHADOW, 40));
     let lines: Vec<&str> = doc.text.split('\n').collect();
     let n = lines.len().max(1);
     let line_h = (rect.height() / n as f32).min(2.0);
@@ -546,7 +546,7 @@ pub fn code_view(
             if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
-                p.rect_filled(band, 0.0, crate::theme::FIELD.gamma_multiply(0.96));
+                p.rect_filled(band, 0.0, crate::theme::BAR.gamma_multiply(0.96));
                 p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
                 p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
                 p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::SEPARATOR));

@@ -145,12 +145,8 @@ impl RefBoard {
 
 fn item_row(ui: &mut egui::Ui, it: &Item, selected: bool) -> bool {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), size::ROW), Sense::click(), "Reference");
-    if selected {
-        let slot = theme::selected_row_slot(ui);
-        theme::selected_row_paint(ui, slot, rect);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, size::SPLIT, theme::CONTROL);
-    }
+    let slot = theme::look::row_slot(ui);
+    theme::look::row_in_slot(ui, slot, rect, theme::look::State::row(selected, resp.hovered()));
     let p = ui.painter();
     let icon = if it.w == 0 { "text" } else { "paint" };
     let tone = if it.w == 0 { theme::GROUP_2 } else { theme::GROUP_6 };

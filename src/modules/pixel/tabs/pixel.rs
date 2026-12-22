@@ -698,7 +698,7 @@ impl Pixel {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(CELL_W, 16.0), egui::Sense::click(), "Layer cell");
                         let on = f == self.frame;
                         if on {
-                            ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
+                            theme::look::choice(ui.painter(), r, theme::look::State::Selected);
                         }
                         ui.painter().text(
                             r.center(),
@@ -760,7 +760,7 @@ impl Pixel {
                                 } else if resp.hovered() {
                                     theme::DOCK
                                 } else {
-                                    theme::FIELD
+                                    theme::BAR
                                 },
                             );
                             if cur {
@@ -808,12 +808,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), title);
     let p = ui.painter();
     let hot = resp.hovered();
-    if selected {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if hot {
-        p.rect_filled(rect, 6.0, theme::CONTROL);
-    }
+    theme::look::choice(p, rect, theme::look::State::row(selected, hot));
     tool_icon(
         p,
         t,
@@ -1132,7 +1127,7 @@ impl Tab for Pixel {
                     self.meta.w as u32,
                     self.meta.h as u32,
                     8.0,
-                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 46)),
+                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 46)),
                 );
             }
             p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);

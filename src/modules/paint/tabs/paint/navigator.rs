@@ -52,7 +52,7 @@ impl Paint {
             .collect();
         // Outline only, with a dark line under it to stay visible on any colour: a tinted fill changed how the picture looked.
         let painter = ui.painter().with_clip_rect(pic);
-        painter.add(egui::Shape::closed_line(outline.clone(), egui::Stroke::new(3.0, crate::theme::a(crate::theme::BACKGROUND, 140))));
+        painter.add(egui::Shape::closed_line(outline.clone(), egui::Stroke::new(3.0, crate::theme::a(crate::theme::SHADOW, 140))));
         painter.add(egui::Shape::closed_line(outline, egui::Stroke::new(1.5, crate::theme::ACCENT)));
         if resp.dragged() || resp.clicked() {
             if let Some(p) = resp.interact_pointer_pos() {

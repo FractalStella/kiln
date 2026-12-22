@@ -429,12 +429,12 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open == Some(i), tab.name));
         let p = ui.painter();
         if open == Some(i) {
-            p.rect_filled(*r, size::GAP_S, theme::SELECTED);
+            theme::look::choice(p, *r, theme::look::State::Selected);
             let edge =
                 Rect::from_min_max(pos2(r.left(), r.top() + size::GAP_S), pos2(r.left() + size::SELECTED_EDGE, r.bottom() - size::GAP_S));
             p.rect_filled(edge, 0.0, theme::ACCENT);
         } else if resp.hovered() {
-            p.rect_filled(*r, size::GAP_S, theme::HOVER);
+            theme::look::choice(p, *r, theme::look::State::Hover);
         }
         theme::glyph(p, tab.glyph, r.center(), tab.colour);
         if resp.has_focus() {

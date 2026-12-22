@@ -18,11 +18,11 @@ mod plate;
 pub use plate::note_plate;
 mod states;
 pub use states::{
-    FOCUS_RING_WIDTH, StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, focus_ring, loading_state, missing_file_state,
-    offline_state, state_card,
+    StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, loading_state, missing_file_state, offline_state, state_card,
 };
-mod rows;
-pub use rows::{DropEdge, drop_line, selected_row_paint, selected_row_rects, selected_row_slot};
+/// How rest, hovered, pressed, selected, greyed, wrong and focused look.
+pub mod look;
+pub use look::{DropEdge, FOCUS_RING_WIDTH, drop_line, focus_ring};
 mod buttons;
 pub mod kit;
 pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
@@ -105,10 +105,18 @@ pub fn dev() -> bool {
 pub fn toggle_dev() -> bool {
     !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed)
 }
+/// The whole screen is empty: its first button is the main action.
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    empty_card(ui, rect, StateKind::Empty, title, body, buttons)
+}
+/// One part of a screen is empty and the screen's main action is elsewhere, so no button is filled.
+pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    empty_card(ui, rect, StateKind::EmptyPart, title, body, buttons)
+}
+fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
     let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
-    state_card(ui, rect, StateKind::Empty, badge, title, body, buttons, "", "")
+    state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -121,7 +129,7 @@ pub fn display() -> FontFamily {
 }
 pub fn card() -> egui::Frame {
     egui::Frame::new()
-        .fill(FIELD)
+        .fill(DOCK)
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
@@ -130,10 +138,10 @@ pub fn card() -> egui::Frame {
 }
 /// The shadow under a card or a floating dock.
 pub fn card_shadow() -> Shadow {
-    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) }
+    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(SHADOW, 100) }
 }
 pub fn bar_card() -> egui::Frame {
-    card().inner_margin(egui::Margin::symmetric(10, 6))
+    card().fill(BAR).inner_margin(egui::Margin::symmetric(10, 6))
 }
 /// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
 /// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
@@ -256,57 +264,12 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.override_text_color = None;
-    v.panel_fill = DOCK;
-    v.window_fill = DOCK;
-    v.extreme_bg_color = FIELD;
-    v.faint_bg_color = PANEL_HEADER;
-    v.code_bg_color = FIELD;
-    v.window_stroke = Stroke::new(1.0, SEPARATOR);
-    v.hyperlink_color = INFO;
-    v.warn_fg_color = WARNING;
-    v.error_fg_color = DANGER;
+    look::visuals(v);
     v.window_corner_radius = CornerRadius::same(4);
     v.menu_corner_radius = CornerRadius::same(3);
-    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
-    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
-    v.selection.bg_fill = ACCENT_FILL;
-    v.selection.stroke = Stroke::new(FOCUS_RING_WIDTH, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
-    v.weak_text_color = Some(TEXT_MUTED);
     v.striped = false;
-    v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    let r = CornerRadius::same(3);
-    let w = &mut v.widgets;
-    w.noninteractive.bg_fill = DOCK;
-    w.noninteractive.weak_bg_fill = DOCK;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, SEPARATOR);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
-    w.noninteractive.corner_radius = r;
-    w.inactive.bg_fill = CONTROL;
-    w.inactive.weak_bg_fill = CONTROL;
-    // Quiet chrome: a control is found by its fill, not an outline (Redesign system; replaces QA-0018's outlines).
-    w.inactive.bg_stroke = Stroke::NONE;
-    w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    w.inactive.corner_radius = r;
-    w.hovered.bg_fill = HOVER;
-    w.hovered.weak_bg_fill = HOVER;
-    w.hovered.bg_stroke = Stroke::NONE;
-    w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
-    w.hovered.corner_radius = r;
-    w.hovered.expansion = 0.0;
-    w.active.bg_fill = SELECTED;
-    w.active.weak_bg_fill = SELECTED;
-    // Pressed and key focus share egui's active look; the edge keeps focus visible without the ember.
-    w.active.bg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
-    w.active.fg_stroke = Stroke::new(1.5, TEXT);
-    w.active.corner_radius = r;
-    w.active.expansion = 0.0;
-    w.open.bg_fill = SELECTED;
-    w.open.weak_bg_fill = SELECTED;
-    w.open.bg_stroke = Stroke::NONE;
-    w.open.fg_stroke = Stroke::new(1.0, TEXT);
-    w.open.corner_radius = r;
     style.interaction.selectable_labels = false;
     let style: std::sync::Arc<egui::Style> = style.into();
     ctx.set_style_of(egui::Theme::Dark, style.clone());
@@ -400,8 +363,8 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 mod glyph_tests;
 
 #[cfg(test)]
-#[path = "../../tests/unit/ui/theme/row_tests.rs"]
-mod row_tests;
+#[path = "../../tests/unit/ui/theme/look_tests.rs"]
+mod look_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/overlap_tests.rs"]

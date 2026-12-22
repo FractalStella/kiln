@@ -899,7 +899,7 @@ fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { theme::size::HEADER } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();
-    p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::FIELD });
+    p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::BAR });
     if resp.has_focus() {
         p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::TEXT), egui::StrokeKind::Inside);
     }

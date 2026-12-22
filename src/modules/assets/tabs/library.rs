@@ -31,7 +31,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Library::new(gpu, rs))
 }
 
-use crate::theme::{ACCENT, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, SELECTED};
+use crate::theme::{ACCENT, BACKGROUND, DANGER, DECORATION, DOCK};
 fn accent() -> Color32 {
     ACCENT
 }
@@ -329,7 +329,7 @@ impl Library {
                 p.image(self.atlas.id, rect, Atlas::uv(s), crate::theme::NO_TINT);
             }
             None => {
-                p.rect_filled(rect, 2.0, FIELD);
+                p.rect_filled(rect, 2.0, crate::theme::BAR);
             }
         }
     }
@@ -861,24 +861,14 @@ impl Library {
         let p = ui.painter_at(rect);
         let sel = self.sel.contains(&key);
         let hov = resp.hovered();
-        p.rect_filled(
-            rect,
-            4.0,
-            if sel {
-                SELECTED
-            } else if hov {
-                CONTROL
-            } else {
-                DOCK
-            },
-        );
+        crate::theme::look::tile(&p, rect, crate::theme::look::State::row(sel, hov), crate::theme::DOCK);
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
         self.paint_thumb(&p, tr, idx, shared);
         let it = &self.items[idx];
         let tint = insight::colour_of(it.kind);
         p.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 1.5, tint);
         let badge = Rect::from_min_size(pos2(tr.left() + 2.0, tr.bottom() - 15.0), vec2(30.0, 13.0));
-        p.rect_filled(badge, 3.0, crate::theme::a(crate::theme::BACKGROUND, 170));
+        p.rect_filled(badge, 3.0, crate::theme::a(crate::theme::SHADOW, 170));
         p.rect_filled(Rect::from_min_size(badge.min, vec2(3.0, badge.height())), 1.0, tint);
         let tag = it.kind.tag();
         p.text(
@@ -925,14 +915,11 @@ impl Library {
         }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov {
-            p.rect_filled(chk, 3.0, if sel { accent() } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
+            p.rect_filled(chk, 3.0, if sel { accent() } else { crate::theme::a(crate::theme::SHADOW, 150) });
             p.rect_stroke(chk, 3.0, Stroke::new(1.0, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
             if sel {
                 p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), crate::theme::BACKGROUND);
             }
-        }
-        if sel {
-            p.rect_stroke(rect, 4.0, Stroke::new(1.5, accent()), StrokeKind::Inside);
         }
         if resp.clicked() {
             let on_chk = resp.interact_pointer_pos().is_some_and(|q| chk.contains(q));
@@ -1622,7 +1609,7 @@ impl Library {
 }
 
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
-    p.rect_filled(r, 2.0, FIELD);
+    p.rect_filled(r, 2.0, crate::theme::BAR);
     let s = Stroke::new(3.0, DECORATION);
     let c = r.center();
     let u = r.width() / 96.0;
@@ -1741,11 +1728,13 @@ impl Tab for Library {
             }
             if let Some(j) = &self.job {
                 let d = j.progress.load(Ordering::Relaxed);
-                ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total)));
+                ui.add(
+                    crate::theme::look::progress(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total)),
+                );
                 ctx.request_repaint();
             } else if let Some(j) = &self.import {
                 let (d, t) = (j.progress.load(Ordering::Relaxed), j.total.load(Ordering::Relaxed));
-                ui.add(egui::ProgressBar::new(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 {
+                ui.add(crate::theme::look::progress(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 {
                     "Scanning folders…".to_string()
                 } else {
                     format!("Importing {d}/{t}")

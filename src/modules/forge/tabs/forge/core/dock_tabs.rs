@@ -175,7 +175,7 @@ impl Engine {
                     painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::DOCK);
                     painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 6.0, theme::FIELD);
+                    painter.rect_filled(rect, 6.0, theme::BAR);
                 }
                 let colour = if on {
                     theme::TEXT

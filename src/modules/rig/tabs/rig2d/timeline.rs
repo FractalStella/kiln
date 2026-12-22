@@ -599,7 +599,7 @@ impl Rig2d {
         }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::FIELD);
+        painter.rect_filled(rect, 0.0, theme::BAR);
         resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx {
             190.0
@@ -714,7 +714,7 @@ impl Rig2d {
                 kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::TEXT_MUTED));
             }
         }
-        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::BACKGROUND, 90));
+        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::SHADOW, 90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![];
         let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![];
@@ -761,7 +761,7 @@ impl Rig2d {
                 if row.head {
                     theme::CONTROL
                 } else if r % 2 == 1 {
-                    theme::FIELD
+                    theme::BAR
                 } else {
                     theme::DOCK
                 },

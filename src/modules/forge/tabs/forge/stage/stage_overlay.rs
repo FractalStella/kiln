@@ -90,7 +90,7 @@ impl Engine {
 
     fn mode_pill(&mut self, ui: &mut egui::Ui, area: Rect) {
         let painter: egui::Painter = ui.painter().clone();
-        let background: Color32 = theme::BACKGROUND.gamma_multiply(0.86);
+        let background: Color32 = theme::SHADOW.gamma_multiply(0.86);
         let pill: Rect = Rect::from_center_size(pos2(area.center().x - 40.0, area.top() + 24.0), vec2(120.0, 30.0));
         painter.rect_filled(pill, 15.0, background);
         painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
@@ -100,7 +100,7 @@ impl Engine {
                 crate::theme::kit::name(ui, ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click()), "View mode");
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
-                painter.rect_filled(button, 12.0, theme::ACCENT_FILL);
+                painter.rect_filled(button, 12.0, theme::SELECTED);
             }
             painter.text(
                 button.center(),
@@ -679,11 +679,7 @@ impl Engine {
                 tip,
             );
             let p: &egui::Painter = ui.painter();
-            if on {
-                p.rect_filled(rect, 7.0, theme::ACCENT_FILL);
-            } else if response.hovered() && enabled {
-                p.rect_filled(rect, 7.0, theme::DOCK);
-            }
+            crate::theme::look::choice(p, rect, crate::theme::look::State::row(on, response.hovered() && enabled));
             let col: Color32 = if !enabled {
                 theme::TEXT_MUTED.gamma_multiply(0.5)
             } else if on {
@@ -699,11 +695,7 @@ impl Engine {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             let response: egui::Response =
                 crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click()), "Stage tool");
-            if active {
-                painter.rect_filled(rect, 7.0, theme::ACCENT_FILL);
-            } else if response.hovered() {
-                painter.rect_filled(rect, 7.0, theme::DOCK);
-            }
+            crate::theme::look::choice(&painter, rect, crate::theme::look::State::row(active, response.hovered()));
             let key: &str = ["select", "move", "rotate", "scale", "rect"][index];
             tool_glyph(&painter, rect.center(), index, if active { tint(key) } else { tint(key).gamma_multiply(0.75) });
             // Screen readers and the UI tests see which tool is on.
@@ -880,7 +872,7 @@ impl Engine {
                         for (col, (value, tip)) in line.iter().enumerate() {
                             let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0, 30.0), egui::Sense::click(), "Anchor preset");
                             let p = ui.painter();
-                            p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::FIELD });
+                            p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::BAR });
                             p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);
                             let dot = pos2(rect.left() + 7.0 + col as f32 * 13.0, rect.top() + 7.0 + row as f32 * 8.0);
                             p.circle_filled(dot, 3.0, blue);
@@ -933,7 +925,7 @@ impl Engine {
                                 } else if resp.hovered() {
                                     theme::a(col, 36)
                                 } else {
-                                    theme::FIELD
+                                    theme::BAR
                                 },
                             );
                             p.rect_stroke(rect, 13.0, Stroke::new(1.0, theme::a(col, if on { 220 } else { 80 })), egui::StrokeKind::Inside);

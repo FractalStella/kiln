@@ -62,7 +62,7 @@ impl Engine {
                     painter.rect_stroke(
                         rect,
                         10.0,
-                        Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
+                        Stroke::new(1.0, if response.hovered() { theme::SELECTED_EDGE } else { theme::CONTROL }),
                         StrokeKind::Inside,
                     );
                     kind_glyphs::paint(&painter, rect.left_center() + vec2(26.0, 0.0), *glyph, theme::ACCENT);

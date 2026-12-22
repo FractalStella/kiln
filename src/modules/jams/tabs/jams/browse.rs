@@ -434,7 +434,7 @@ impl Browse {
                 let (_, m, dd) = crate::util::time::civil(day);
                 let weekend = (day + 3).rem_euclid(7) >= 5;
                 if weekend {
-                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::FIELD);
+                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::BAR);
                 }
                 p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(0.5)));
                 let _ = (m, dd);
@@ -593,7 +593,7 @@ impl Browse {
                             self.queue_one.clear();
                         }
                         ui.add(
-                            egui::ProgressBar::new(self.checking.0 as f32 / self.checking.1.max(1) as f32)
+                            crate::theme::look::progress(self.checking.0 as f32 / self.checking.1.max(1) as f32)
                                 .desired_width(110.0)
                                 .text(format!("Checking {}/{}", self.checking.0, self.checking.1)),
                         );
@@ -664,13 +664,7 @@ impl Browse {
                                 if have {
                                     ui.add_enabled(false, crate::theme::kit::Button::new("In My jams ✓"))
                                         .on_disabled_hover_text("It is already in My jams");
-                                } else if ui
-                                    .add(
-                                        crate::theme::kit::Button::new(egui::RichText::new("Add to My jams").color(crate::theme::TEXT))
-                                            .fill(theme::ACCENT_FILL),
-                                    )
-                                    .clicked()
-                                {
+                                } else if crate::theme::btn(ui, "Add to My jams").clicked() {
                                     pick = Some(Pick {
                                         banner: self.thumbs.get(&u).map(|m| (m.w, m.h, m.rgba.clone(), m.png.clone())),
                                         info: info.clone(),
@@ -803,17 +797,7 @@ impl Browse {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, rh - 6.0), egui::Sense::click(), "Jam");
                         let on = self.sel.as_deref() == Some(&l.url);
                         let p = ui.painter_at(r);
-                        p.rect_filled(
-                            r,
-                            8.0,
-                            if on {
-                                theme::SELECTED
-                            } else if resp.hovered() {
-                                theme::DOCK
-                            } else {
-                                theme::FIELD
-                            },
-                        );
+                        crate::theme::look::tile(&p, r, crate::theme::look::State::row(on, resp.hovered()), theme::BAR);
                         p.rect_filled(
                             Rect::from_min_size(r.min, vec2(4.0, r.height())),
                             egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 },

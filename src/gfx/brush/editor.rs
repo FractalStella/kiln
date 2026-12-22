@@ -183,7 +183,7 @@ const GRADED: u32 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), CURVE_H), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(r, size::GAP_S, theme::FIELD);
+    p.rect_filled(r, size::GAP_S, theme::BAR);
     let pts: Vec<egui::Pos2> = (0..=32)
         .map(|i| {
             let x = i as f32 / 32.0;
