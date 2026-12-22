@@ -14,10 +14,13 @@ The rules are in docs/design.md. Read it first and judge the change against it; 
 - For coherence, the existing screens of the same module and its neighbours.
 
 ## Focus on
-1. Colours.
-2. Amount of text on screen.
-3. Coherence between the new parts and the existing ones.
-4. Infractions of Design.md.
+1. Does this already exist? Each control, menu, dialog, panel, tab, list and picker on the screen is the shared piece for its job (docs/architecture.md, "Shared pieces") and behaves as it does in Paint. A look-alike is CHANGES NEEDED. So is a second way to the same action on one screen, unless it is a menu row, a key or Search.
+2. "The rules that come first" in docs/design.md, one by one: one filled button, one selected look, orange only where listed, nothing darker than its panel, nothing that moves or resizes by itself.
+3. The accepted picture of the module, when the brief gives one: list what differs. No feature may be missing.
+4. Colours.
+5. Amount of text on screen.
+6. Coherence between the new parts and the existing ones.
+7. Infractions of Design.md.
 
 ## Report
 Start with one line: `PASS` or `CHANGES NEEDED`.
