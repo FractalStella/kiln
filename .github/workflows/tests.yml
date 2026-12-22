@@ -28,7 +28,7 @@ jobs:
   shots:
     if: inputs.shots
     permissions:
-      contents: write
+      contents: read
       actions: read
     uses: ./.github/workflows/shots.yml
     with:

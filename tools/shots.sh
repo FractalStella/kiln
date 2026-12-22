@@ -27,9 +27,12 @@ echo "started on GitHub, waiting (about half an hour)…"
 while id=$(newest) && [ "$id" = "$old" ]; do sleep 10; done
 while [ "$(gh api "repos/$repo/actions/runs/$id" --jq .status)" != completed ]; do sleep 60; done
 result=$(gh api "repos/$repo/actions/runs/$id" --jq .conclusion)
-# The pictures come back on a branch of their own, replaced on every run (this environment cannot download artifacts).
-git fetch -q --depth 1 origin "shots/$branch" || { echo "no pictures: run $id ended '$result'" >&2; exit 1; }
-rm -rf target/shots && mkdir -p target/shots && git archive FETCH_HEAD | tar -x -C target/shots
-[ "$(cat target/shots/commit)" = "$sha" ] || { echo "the pictures are of another commit: run $id ended '$result'" >&2; exit 1; }
+# GitHub deletes the upload after 3 days. Artifacts come from *.blob.core.windows.net: a cloud session must allow it.
+id_of="repos/$repo/actions/runs/$id/artifacts?name=shots"
+artifact=$(gh api "$id_of" --jq '.artifacts[0].id // empty')
+[ -n "$artifact" ] || { echo "no pictures: run $id ended '$result'" >&2; exit 1; }
+rm -rf target/shots && mkdir -p target/shots || exit 1
+zip=$(mktemp) && gh api "repos/$repo/actions/artifacts/$artifact/zip" >"$zip" && unzip -q "$zip" -d target/shots && rm -f "$zip" \
+  || { echo "could not download the pictures of run $id" >&2; exit 1; }
 echo "pictures in target/shots (run $id: $result)"
 [ "$result" = success ]
