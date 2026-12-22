@@ -303,7 +303,10 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
                 r.request_focus();
-                let before = p.sel;
+                if r.changed() {
+                    p.sel = 0;
+                }
+                let before = if r.changed() { usize::MAX } else { p.sel };
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
                 }

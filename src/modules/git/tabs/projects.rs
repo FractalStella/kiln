@@ -1405,6 +1405,7 @@ impl Projects {
             let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
             window::Window::new("Clone a repository")
+                .room(theme::ROW_H)
                 // Room for the list of repositories, which only comes when signed in.
                 .min_height(if self.cfg.token.is_empty() { 0.0 } else { crate::theme::size::CARD_H })
                 .collapsible(false)
@@ -1474,29 +1475,30 @@ impl Projects {
                                 .map(|e| e.to_string())
                                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()))
                         };
-                        if let Some(e) = &err {
-                            if !f.url.is_empty() {
-                                ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
-                            }
-                        }
                         if err.is_none() && !busy && (theme::submitted(ui, &url_box) || theme::submitted(ui, &name_box)) {
                             go = true;
                         }
-                        window::footer(ui, |ui| {
-                            crate::theme::enabled_group(
-                                ui,
-                                err.is_none() && !busy,
-                                "Fix the problem shown above, or wait for the running task",
-                                |ui| {
-                                    if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder").clicked()
-                                    {
-                                        go = true;
-                                    }
-                                },
-                            );
-                            if crate::theme::btn(ui, "Cancel").clicked() {
-                                cancel = true;
+                        window::footer_block(ui, |ui| {
+                            if let Some(e) = err.as_ref().filter(|_| !f.url.is_empty()) {
+                                ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
                             }
+                            ui.horizontal(|ui| {
+                                crate::theme::enabled_group(
+                                    ui,
+                                    err.is_none() && !busy,
+                                    "Fix the problem shown above, or wait for the running task",
+                                    |ui| {
+                                        if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder")
+                                            .clicked()
+                                        {
+                                            go = true;
+                                        }
+                                    },
+                                );
+                                if crate::theme::btn(ui, "Cancel").clicked() {
+                                    cancel = true;
+                                }
+                            });
                         });
                     }
                 });

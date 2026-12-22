@@ -992,7 +992,10 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
                 r.request_focus();
-                let before = sel;
+                if r.changed() {
+                    sel = 0;
+                }
+                let before = if r.changed() { usize::MAX } else { sel };
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     sel = (sel + 1).min(hits.len().saturating_sub(1));
                 }

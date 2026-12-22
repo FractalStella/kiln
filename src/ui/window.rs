@@ -124,7 +124,8 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnc
 }
 
 /// The row of main buttons at the end of a window: always in view at its bottom edge, also when the content above it
-/// grew and scrolls. Outside a window it is an ordinary row.
+/// grew and scrolls. Nothing may follow it. A message about what the buttons did goes in it, so it is always seen.
+/// Outside a window it is an ordinary row.
 pub fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     footer_block(ui, |ui| ui.horizontal(add).inner)
 }
@@ -134,6 +135,8 @@ pub fn footer_block<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let ctx = ui.ctx().clone();
     let key = ui.scope_id().with("kiln_footer_height");
     let seen = ctx.data(|d| d.get_temp::<Option<Seen>>(seen_key())).flatten().filter(|s| s.held);
+    // One taller than half the window would leave no room for the content: it scrolls along instead.
+    let seen = seen.filter(|s| ctx.data(|d| d.get_temp::<f32>(key)).is_none_or(|h| h <= s.rect.height() / 2.0));
     let (Some(seen), Some(height)) = (seen, ctx.data(|d| d.get_temp::<f32>(key))) else {
         let out = ui.scope(add);
         ctx.data_mut(|d| d.insert_temp(key, out.response.rect.height()));

@@ -433,28 +433,6 @@ impl GitTools {
                             }
                         });
                     }
-                    window::footer_block(ui, |ui| {
-                        ui.add(
-                            crate::theme::kit::TextEdit::multiline(&mut self.msg)
-                                .desired_rows(2)
-                                .desired_width(f32::INFINITY)
-                                .hint_text("Commit message"),
-                        );
-                        ui.horizontal(|ui| {
-                            crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
-                            if self.amend && self.msg.is_empty() {
-                                self.msg = vcs::amend_message(path);
-                            }
-                            if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
-                                let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
-                                if r.is_ok() {
-                                    self.msg.clear();
-                                    self.amend = false;
-                                }
-                                self.run(path, r);
-                            }
-                        });
-                    });
                 }
                 TTab::Branches => {
                     for (b, cur) in self.snap.branches.clone() {
@@ -840,13 +818,41 @@ impl GitTools {
                     });
                 }
             }
-            if !self.out.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new(&self.out).size(crate::theme::text::BODY).color(if self.out.starts_with('▲') {
-                    crate::theme::DANGER
-                } else {
-                    theme::TEXT
-                }));
+            if matches!(self.tab, TTab::Files) || !self.out.is_empty() {
+                window::footer_block(ui, |ui| {
+                    if matches!(self.tab, TTab::Files) {
+                        // A long message scrolls: the block must not cover the files.
+                        egui::ScrollArea::vertical().id_salt("gt_message").max_height(4.0 * theme::ROW_H).show(ui, |ui| {
+                            ui.add(
+                                crate::theme::kit::TextEdit::multiline(&mut self.msg)
+                                    .desired_rows(2)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text("Commit message"),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
+                            if self.amend && self.msg.is_empty() {
+                                self.msg = vcs::amend_message(path);
+                            }
+                            if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
+                                let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
+                                if r.is_ok() {
+                                    self.msg.clear();
+                                    self.amend = false;
+                                }
+                                self.run(path, r);
+                            }
+                        });
+                    }
+                    if !self.out.is_empty() {
+                        ui.label(RichText::new(&self.out).size(crate::theme::text::BODY).color(if self.out.starts_with('▲') {
+                            crate::theme::DANGER
+                        } else {
+                            theme::TEXT
+                        }));
+                    }
+                });
             }
         });
         self.confirm(ctx, path);

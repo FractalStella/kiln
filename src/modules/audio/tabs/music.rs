@@ -1812,7 +1812,7 @@ impl Music {
         let mut file = false;
         let mut all = None;
         let mut close = false;
-        let m = window::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("mus_export_modal")).room(crate::theme::ROW_H).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.label(egui::RichText::new("Export").size(crate::theme::text::HEADING).strong());
             ui.add_space(6.0);
@@ -1893,12 +1893,6 @@ impl Music {
                     sfx_file = true;
                 }
             });
-            if let Some(j) = &self.job {
-                ui.add_space(6.0);
-                let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
-                ui.ctx().request_repaint_after(Duration::from_millis(50));
-            }
             ui.add_space(6.0);
             crate::forge_ui::callout(
                 ui,
@@ -1906,10 +1900,19 @@ impl Music {
                 "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.",
             );
             ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::theme::quiet_button(ui, "Close", "").clicked() {
-                    close = true;
+            window::footer_block(ui, |ui| {
+                if let Some(j) = &self.job {
+                    let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
+                    ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
+                    ui.ctx().request_repaint_after(Duration::from_millis(50));
                 }
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::theme::quiet_button(ui, "Close", "").clicked() {
+                            close = true;
+                        }
+                    });
+                });
             });
         });
         if m.should_close() || close {

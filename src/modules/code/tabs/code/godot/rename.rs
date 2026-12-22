@@ -51,6 +51,8 @@ impl Code {
         let Some(mut ask) = self.godot.rename.take() else { return };
         let (mut go, mut close) = (false, false);
         window::Window::new(format!("Rename {}", ask.old))
+            // For the scripts that "In every script" lists; a longer list scrolls.
+            .room(if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 })
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
