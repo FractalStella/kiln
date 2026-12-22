@@ -156,11 +156,7 @@ impl Code {
         let before = std::fs::read_to_string(file)?;
         super::super::history::keep(file, &before);
         crate::util::files::save_file(file, &text)?;
-        if file.extension().is_some_and(|e| e == "kn") {
-            project::compile_to_disk(file, &text).map_err(|e| anyhow::anyhow!("line {}: {}", e.line + 1, e.msg))?;
-        }
-        self.classes_changed();
-        self.tell_forge(ToForge::Saved { file: file.to_path_buf(), before, after: text, undo: false });
+        self.script_written(file.to_path_buf(), before, text);
         Ok(())
     }
 }

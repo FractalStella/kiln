@@ -252,11 +252,13 @@ impl Engine {
         let now = self.paused.as_ref().filter(|p| p.cond.is_none()).zip(self.xf.x.code.stopped.as_ref()).map(|(p, (file, line))| {
             // They arrive one message each: tell them together.
             let vars = if p.vars.len() < p.want_vars { vec![] } else { p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect() };
-            Paused { root: self.project().unwrap_or_default(), file: file.clone(), line: *line, vars, error: p.error.clone() }
+            Paused { file: file.clone(), line: *line, vars, error: p.error.clone() }
         });
         if now != self.xf.x.code.shown {
             self.xf.x.code.shown = now.clone();
-            mailbox::send(ToCode::Paused(now));
+            if let Some(root) = self.project() {
+                mailbox::send(ToCode::Paused { root, at: now });
+            }
         }
     }
 
@@ -351,7 +353,7 @@ impl Engine {
             return;
         }
         let added = wiring::with_method(&text, method, args).and_then(|next| match next {
-            Some(next) => self.write_script(&file, &next).map(|()| Some(next)),
+            Some(next) => self.change_script(&file, next.clone()).map(|()| Some(next)),
             None => Ok(None),
         });
         let now = match added {

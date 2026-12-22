@@ -43,7 +43,7 @@ pub struct Godot {
     /// The text being saved undoes a step of Forge.
     undoing: bool,
     /// Which files Kiln wrote from Ember, read once until a file changes.
-    generated: RefCell<HashMap<PathBuf, bool>>,
+    pub(super) generated: RefCell<HashMap<PathBuf, bool>>,
     sent_unsaved: u64,
     pub reference: Reference,
     pub rename: Option<rename::RenameAsk>,
@@ -133,8 +133,8 @@ impl Code {
                 if let Some(i) = self.docs.iter().position(|d| d.path == file) {
                     self.docs[i].text = text;
                     self.save_or_tell(i);
-                } else if let Err(e) = crate::util::files::save_file(&file, &text) {
-                    self.say(format!("Could not save {}: {e}", file.display()));
+                } else if let Err(e) = self.write_closed(&file, text) {
+                    self.say(format!("Could not save {}: {e:#}", file.display()));
                 }
                 self.godot.undoing = false;
             }
@@ -147,13 +147,17 @@ impl Code {
             }
             ToCode::Reference(Some(page)) => self.godot.reference.open_at(page),
             ToCode::Reference(None) => self.godot.reference.open = true,
-            ToCode::Paused(at) => {
-                // The values can come a moment after the place: only a new place moves the caret.
-                let place = |p: &Paused| (p.file.clone(), p.line);
-                if let Some(p) = at.as_ref().filter(|p| self.godot.paused.as_ref().map(place) != Some(place(p))) {
-                    self.open_asked(p.root.clone(), Some(p.file.clone()), Some((p.line as usize, 0)));
+            ToCode::Paused { root, at: None } => {
+                if self.root.as_ref() == Some(&root) {
+                    self.godot.paused = None;
                 }
-                self.godot.paused = at;
+            }
+            ToCode::Paused { root, at: Some(at) } => {
+                // The values can come a moment after the place: only a new place moves the caret.
+                if self.godot.paused.as_ref().is_none_or(|old| (&old.file, old.line) != (&at.file, at.line)) {
+                    self.open_asked(root, Some(at.file.clone()), Some((at.line as usize, 0)));
+                }
+                self.godot.paused = Some(at);
             }
             ToCode::Answer { id, reply } => self.take_answer(id, &reply),
         }
@@ -208,14 +212,22 @@ impl Code {
     /// Sends the breakpoints when they changed, and all of them to a Forge that just opened the project.
     fn tell_breakpoints(&mut self) {
         if !self.forge_has_this() {
+            // The Forge that ran the paused game is gone.
+            self.godot.paused = None;
             self.godot.sent_breakpoints = None;
             return;
         }
-        let scripts: HashMap<_, _> =
-            self.dbg.bps.iter().filter(|(p, _)| project::is_script(p)).map(|(p, b)| (p.clone(), b.clone())).collect();
+        let root = self.root.clone().unwrap_or_default();
+        let scripts: HashMap<_, _> = self
+            .dbg
+            .bps
+            .iter()
+            .filter(|(p, _)| project::is_script(p) && p.starts_with(&root))
+            .map(|(p, b)| (p.clone(), b.clone()))
+            .collect();
         let mut sorted: Vec<_> = scripts.iter().collect();
         sorted.sort_by_key(|(p, _)| p.as_path());
-        let now = self.root.clone().map(|root| (root, hash_of(&format!("{sorted:?}"))));
+        let now = Some((root, hash_of(&format!("{sorted:?}"))));
         if now != self.godot.sent_breakpoints {
             self.godot.sent_breakpoints = now;
             self.tell_forge(ToForge::Breakpoints(scripts));
@@ -225,7 +237,7 @@ impl Code {
     /// Reads the project's classes again before the next use.
     pub(super) fn classes_changed(&mut self) {
         self.godot.read_for = None;
-        self.godot.generated.borrow_mut().clear();
+        self.godot.generated.get_mut().clear();
     }
 
     fn read_classes(&mut self) {
@@ -287,19 +299,31 @@ impl Code {
     /// After a file is written: the GDScript of an Ember file, the classes, and the engine's copy.
     pub(super) fn script_saved(&mut self, i: usize, before: String) {
         let (path, after) = (self.docs[i].path.clone(), self.docs[i].text.clone());
-        if self.game().is_none() {
-            return;
-        }
-        if path.extension().is_some_and(|e| e == "kn")
-            && let Err(d) = project::compile_to_disk(&path, &after)
-        {
-            self.say(format!("Saved, but line {} stops it from running: {}", d.line + 1, d.msg));
+        if let Some(d) = self.script_written(path, before, after) {
             self.docs[i].diags = vec![d];
         }
-        if project::is_script(&path) {
+    }
+
+    /// What follows from a file written by Code, with or without a tab. The game is the file's own: it can be another one than the open folder.
+    pub(super) fn script_written(&mut self, file: PathBuf, before: String, after: String) -> Option<Diag> {
+        let running = scripting::game_of(&file);
+        if running.is_none() && self.game().is_none() {
+            return None;
+        }
+        let mut problem = None;
+        if file.extension().is_some_and(|e| e == "kn")
+            && let Err(d) = project::compile_to_disk(&file, &after)
+        {
+            self.say(format!("Saved {}, but line {} stops it from running: {}", edit::name_of(&file), d.line + 1, d.msg));
+            problem = Some(d);
+        }
+        if project::is_script(&file) {
             self.classes_changed();
         }
-        self.tell_forge(ToForge::Saved { file: path, before, after, undo: self.godot.undoing });
+        if let Some(root) = running {
+            scripting::tell_forge(&root, ToForge::Saved { file, before, after, undo: self.godot.undoing });
+        }
+        problem
     }
 
     /// Written by Kiln from an Ember file: shown, never edited.

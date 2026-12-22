@@ -37,7 +37,10 @@ pub enum ToCode {
     /// Open the class reference, at a page when there is one.
     Reference(Option<crate::ember::docs::Target>),
     /// The game stopped at a line, or runs again.
-    Paused(Option<Paused>),
+    Paused {
+        root: PathBuf,
+        at: Option<Paused>,
+    },
     /// The engine's reply to the question with this number.
     Answer {
         id: u64,
@@ -125,8 +128,6 @@ pub enum Question {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paused {
-    /// The game that stopped.
-    pub root: PathBuf,
     pub file: PathBuf,
     /// Counted from 0.
     pub line: u32,
@@ -167,6 +168,11 @@ impl Drop for OpenGame {
         }
         for_forge(&self.root);
     }
+}
+/// The game open in a Forge that this file belongs to. Code can still hold files of a game it showed before.
+pub fn game_of(file: &Path) -> Option<PathBuf> {
+    let all = ENGINES.lock().ok()?;
+    all.iter().map(|(root, _)| root).filter(|root| file.starts_with(root)).max_by_key(|root| root.components().count()).cloned()
 }
 /// The engine of the Forge that has this game open, or none when no Forge has.
 pub fn engine(root: &Path) -> Option<EngineState> {

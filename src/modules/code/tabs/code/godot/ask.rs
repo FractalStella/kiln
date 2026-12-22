@@ -189,7 +189,7 @@ impl Code {
                     self.godot.checked.clear();
                 }
                 // An engine that stopped is asked again. One that does not know the class would only repeat it.
-                None if !ok => drop(self.godot.asks.classes.remove(&name)),
+                None if !self.engine_ready() => drop(self.godot.asks.classes.remove(&name)),
                 None => {}
             },
             Want::Evaluate { spot, from, to } => match reply["result"].as_str() {

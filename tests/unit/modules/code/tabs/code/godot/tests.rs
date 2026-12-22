@@ -54,13 +54,14 @@ fn a_moved_script_keeps_its_tab_and_breakpoints_and_a_deleted_one_with_changes_s
 #[test]
 fn a_paused_game_shows_its_line_and_values() {
     let (mut code, root, file) = game("pause", "extends Node\nfunc a():\n\tpass\n");
-    let paused =
-        Paused { root: root.clone(), file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], error: String::new() };
-    code.take_message(ToCode::Paused(Some(paused)));
+    let paused = Paused { file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], error: String::new() };
+    code.take_message(ToCode::Paused { root: root.clone(), at: Some(paused) });
     assert_eq!(code.exec_line(&file), Some(2));
     assert_eq!(code.paused_value("speed").as_deref(), Some("speed = 4"));
     assert_eq!(code.paused_value("other"), None);
-    code.take_message(ToCode::Paused(None));
+    code.take_message(ToCode::Paused { root: root.join("other"), at: None });
+    assert_eq!(code.exec_line(&file), Some(2), "another game going on does not clear this one");
+    code.take_message(ToCode::Paused { root: root.clone(), at: None });
     assert_eq!(code.exec_line(&file), None);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -123,5 +124,47 @@ fn a_gdscript_file_becomes_an_ember_one_and_the_original_is_kept() {
     assert_eq!(code.current().unwrap().path, root.join("player.kn"));
     assert_eq!(std::fs::read_to_string(root.join("player.gd.bak")).unwrap(), source);
     assert!(std::fs::read_to_string(&file).unwrap().contains("kiln-generated-from: player.kn"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_save_is_told_to_the_forge_of_its_own_game() {
+    let (mut code, first, file) = game("first", "extends Node\n");
+    let (_, second, _) = game("second", "extends Node\n");
+    let opened = [&first, &second].map(|root| scripting::OpenGame { root: root.clone() });
+    for game in &opened {
+        game.publish(EngineState::default());
+    }
+    code.docs[0].text.push_str("# more\n");
+    code.take_message(ToCode::Open { root: second.clone(), file: None, at: None });
+    assert!(code.docs[0].dirty(), "text that is not saved keeps its tab");
+    code.save(0).unwrap();
+    let saved = |root: &Path| scripting::for_forge(root).into_iter().filter(|m| matches!(m, ToForge::Saved { .. })).count();
+    assert_eq!((saved(&second), saved(&first)), (0, 1));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "extends Node\n# more\n");
+    drop(opened);
+    assert!(scripting::engine(&first).is_none());
+    let _ = std::fs::remove_dir_all(first);
+    let _ = std::fs::remove_dir_all(second);
+}
+
+#[test]
+fn replace_in_files_leaves_files_that_changed_since_the_search() {
+    let (mut code, root, file) = game("replace", "var a = 1\nvar a = 2\n");
+    let other = root.join("other.gd");
+    std::fs::write(&other, "var a = 3\r\n").unwrap();
+    code.refresh_tree();
+    code.folder.q = crate::ui::code::find::Query { text: "a =".into(), with: "b =".into(), ..Default::default() };
+    code.find_in_folder();
+    assert_eq!(code.folder.rows.len(), 3);
+    let first = code.folder.rows.iter().position(|r| r.file == file && r.line == 0).unwrap();
+    code.folder.skipped.insert(first);
+    code.replace_in_folder();
+    assert_eq!(code.docs[0].text, "var a = 1\nvar b = 2\n");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "var b = 3\r\n");
+    code.find_in_folder();
+    code.docs[0].text.insert_str(0, "# new line\n");
+    code.replace_in_folder();
+    assert_eq!(code.docs[0].text, "# new line\nvar a = 1\nvar b = 2\n");
     let _ = std::fs::remove_dir_all(root);
 }

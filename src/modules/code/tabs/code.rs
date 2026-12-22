@@ -207,6 +207,7 @@ impl Code {
     }
 
     pub fn refresh_tree(&mut self) {
+        self.godot.generated.get_mut().clear();
         self.tree = self.root.as_deref().map(|r| tree::scan(r, 6)).unwrap_or_default();
         self.tree_at = Some(Instant::now());
     }
