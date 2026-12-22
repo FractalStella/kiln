@@ -6,6 +6,12 @@ use std::collections::HashMap;
 pub const HDR: f32 = 24.0;
 pub const ROW: f32 = 22.0;
 pub const PAD: f32 = 6.0;
+/// Kiln never zooms out further than this on its own: node text gets too small to read. The Fit button still shows everything.
+pub const READ_ZOOM: f32 = 0.75;
+/// Below this zoom a node shows only its name, at a fixed text size.
+const TITLE_ZOOM: f32 = 0.6;
+/// The furthest out the Fit button goes.
+pub const FIT_ALL_ZOOM: f32 = 0.2;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -232,7 +238,7 @@ impl Default for Cv {
 }
 
 impl DialogueTab {
-    pub(super) fn fit(&mut self, gi: usize, size: Vec2) {
+    pub(super) fn fit(&mut self, gi: usize, size: Vec2, min: f32) {
         let g = &self.d.graphs[gi];
         if g.nodes.is_empty() {
             return;
@@ -241,9 +247,20 @@ impl DialogueTab {
         for n in &g.nodes {
             r = r.union(Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n))));
         }
-        let z = ((size.x - 60.0) / r.width().max(1.0)).min((size.y - 60.0) / r.height().max(1.0)).clamp(0.2, 1.0);
+        let z = ((size.x - 60.0) / r.width().max(1.0)).min((size.y - 60.0) / r.height().max(1.0)).clamp(min, 1.0);
         self.cv.zoom = z;
-        self.cv.pan = (size - r.size() * z) * 0.5 - r.min.to_vec2() * z;
+        let mut pan = (size - r.size() * z) * 0.5 - r.min.to_vec2() * z;
+        // Too big to show at a readable size: open where the conversation starts.
+        if let Some(s) = g.node(&g.start) {
+            if r.width() * z > size.x - 60.0 {
+                pan.x = 30.0 - s.x * z;
+            }
+            if r.height() * z > size.y - 60.0 {
+                let mid = size.y * 0.5 - (s.y + node_h(s) / 2.0) * z;
+                pan.y = mid.max(size.y - 30.0 - r.max.y * z).min(30.0 - r.min.y * z);
+            }
+        }
+        self.cv.pan = pan;
     }
     fn find(&self, g: &Graph, id: &str) -> Option<usize> {
         if let Some(&i) = self.cv.idx.get(id) {
@@ -274,7 +291,11 @@ impl DialogueTab {
             let n = &g.nodes[i];
             let r = Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)));
             if r.contains(wp) {
-                if n.ty != Ty::Start && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp) {
+                // Zoomed out, the x is not drawn, so it must not delete.
+                if z >= TITLE_ZOOM
+                    && n.ty != Ty::Start
+                    && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp)
+                {
                     return Hit::Close(i);
                 }
                 return Hit::Node(i);
@@ -517,7 +538,7 @@ impl DialogueTab {
             return;
         };
         if self.cv.fit_next {
-            self.fit(gi, rect.size());
+            self.fit(gi, rect.size(), READ_ZOOM);
             self.cv.fit_next = false;
         }
         {
@@ -1000,7 +1021,10 @@ impl DialogueTab {
             }
         }
         self.inline_editor(ui, rect, origin, z);
+        // The tab's pictures are lent to the canvas; the opened node draws the portrait from them too.
+        std::mem::swap(&mut self.images, images);
         self.node_card(ui, rect, origin, z);
+        std::mem::swap(&mut self.images, images);
     }
 }
 
@@ -1268,7 +1292,22 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
             Stroke::new(2.0, crate::theme::SEPARATOR),
         );
     }
-    if z < 0.35 {
+    if z < TITLE_ZOOM {
+        let name = match n.ty {
+            Ty::Line => d.character(&n.speaker).map_or("Narrator", |c| c.name.as_str()),
+            _ => n.ty.label(),
+        };
+        crate::theme::text_fit(
+            painter,
+            // Under the header band, where the light text reads.
+            pos2(r.center().x, ((hdr.bottom() + r.bottom()) / 2.0).max(hdr.bottom() + crate::theme::text::SMALL * 0.6)),
+            Align2::CENTER_CENTER,
+            name,
+            FontId::new(crate::theme::text::SMALL, crate::theme::semibold()),
+            if comment { crate::theme::BACKGROUND } else { crate::theme::TEXT },
+            r.width() - 4.0,
+            false,
+        );
         return;
     }
     let txt = painter.with_clip_rect(r.intersect(painter.clip_rect()));

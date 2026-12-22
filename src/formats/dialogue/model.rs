@@ -733,44 +733,45 @@ pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) ->
         }
     };
     let s = g.nodes[0].id.clone();
-    let l1 = add(&mut g, Ty::Line, 300.0, 40.0, line(&bid, "angry", "Halt! None pass the gate without a [b]pass[/b]."));
-    let ch = add(&mut g, Ty::Choice, 600.0, 40.0, |n| {
+    g.nodes[0].y = 240.0;
+    let l1 = add(&mut g, Ty::Line, 330.0, 240.0, line(&bid, "angry", "Halt! None pass the gate without a [b]pass[/b]."));
+    let ch = add(&mut g, Ty::Choice, 620.0, 240.0, |n| {
         n.options = [("Show the pass", "has_pass"), ("Bribe him ({gold} gold)", "gold >= 5"), ("Sweet-talk him", ""), ("Leave", "")]
             .iter()
             .map(|(t, c)| Opt { text: t.to_string(), cond: c.to_string(), next: String::new(), once: false })
             .collect()
     });
-    let show_l = add(&mut g, Ty::Line, 920.0, -60.0, line(&bid, "happy", "Ah, a proper pass. Welcome to the city!"));
-    let bribe = add(&mut g, Ty::Set, 920.0, 90.0, |n| {
+    let show_l = add(&mut g, Ty::Line, 940.0, 40.0, line(&bid, "happy", "Ah, a proper pass. Welcome to the city!"));
+    let bribe = add(&mut g, Ty::Set, 940.0, 240.0, |n| {
         n.variable = "gold".into();
         n.op = "-=".into();
         n.value = "5".into();
     });
-    let snd = add(&mut g, Ty::Call, 1160.0, 90.0, |n| {
+    let snd = add(&mut g, Ty::Call, 1230.0, 240.0, |n| {
         n.func = "play_sound".into();
         n.args = vec!["\"coins\"".into()];
     });
-    let bribe_l = add(&mut g, Ty::Line, 1400.0, 90.0, line(&bid, "neutral", "I saw nothing. You have {gold} gold left. Go on."));
-    let rnd = add(&mut g, Ty::Random, 920.0, 290.0, |n| {
+    let bribe_l = add(&mut g, Ty::Line, 1520.0, 240.0, line(&bid, "neutral", "I saw nothing. You have {gold} gold left. Go on."));
+    let rnd = add(&mut g, Ty::Random, 940.0, 440.0, |n| {
         n.outs = vec![Out { weight: 1.0, next: String::new() }, Out { weight: 2.0, next: String::new() }]
     });
-    let charm = add(&mut g, Ty::Line, 1160.0, 260.0, line(&bid, "happy", "Ha! You have a silver tongue. [shake]Fine[/shake], in you go."));
-    let trust = add(&mut g, Ty::Set, 1400.0, 260.0, |n| {
+    let charm = add(&mut g, Ty::Line, 1230.0, 440.0, line(&bid, "happy", "Ha! You have a silver tongue. [shake]Fine[/shake], in you go."));
+    let trust = add(&mut g, Ty::Set, 1520.0, 440.0, |n| {
         n.variable = "trust".into();
         n.op = "+=".into();
         n.value = "1".into();
     });
-    let rude = add(&mut g, Ty::Line, 1160.0, 400.0, line(&bid, "angry", "Flattery gets you nowhere!"));
-    let cond = add(&mut g, Ty::Condition, 1640.0, 150.0, |n| n.expr = "trust >= 1 or gold < 5".into());
-    let give = add(&mut g, Ty::Call, 1880.0, 60.0, |n| {
+    let rude = add(&mut g, Ty::Line, 1230.0, 640.0, line(&bid, "angry", "Flattery gets you nowhere!"));
+    let cond = add(&mut g, Ty::Condition, 1810.0, 340.0, |n| n.expr = "trust >= 1 or gold < 5".into());
+    let give = add(&mut g, Ty::Call, 2100.0, 40.0, |n| {
         n.func = "give_item".into();
         n.args = vec!["\"city_map\"".into()];
     });
     let mid_graph = m.id.clone();
-    let to_m = add(&mut g, Ty::Jump, 2120.0, 60.0, |n| n.graph = mid_graph);
-    let bye = add(&mut g, Ty::Line, 1640.0, 420.0, line(&bid, "neutral", "Move along, then."));
-    let end = add(&mut g, Ty::End, 1880.0, 420.0, |_| {});
-    add(&mut g, Ty::Comment, 300.0, 220.0, |n| {
+    let to_m = add(&mut g, Ty::Jump, 2390.0, 40.0, |n| n.graph = mid_graph);
+    let bye = add(&mut g, Ty::Line, 2100.0, 640.0, line(&bid, "neutral", "Move along, then."));
+    let end = add(&mut g, Ty::End, 2390.0, 640.0, |_| {});
+    add(&mut g, Ty::Comment, 330.0, 440.0, |n| {
         n.text = "Branches: show pass / bribe / sweet-talk (random) / leave.\nConditions use variables: gold, has_pass, trust.".into()
     });
     let w = |g: &mut Graph, id: &str, port: &str, to: &str| g.node_mut(id).unwrap().set_port(port, to);
@@ -873,7 +874,10 @@ pub fn asked_by<'a>(d: &'a Dialogue, g: &'a Graph, id: &str) -> Option<(Option<&
     None
 }
 
-pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
+/// Lays the conversation out in columns by distance from Start, with a gap between every node (`size_of` is width, height).
+pub fn auto_layout(g: &mut Graph, size_of: &dyn Fn(&Node) -> (f32, f32)) {
+    const GAP_X: f32 = 46.0;
+    const GAP_Y: f32 = 28.0;
     let mut depth: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
     let mut q = std::collections::VecDeque::new();
     depth.insert(g.start.clone(), 0);
@@ -892,7 +896,8 @@ pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
     let mut max_d = depth.values().copied().max().unwrap_or(0).max(0);
     let mut cols: BTreeMap<i32, Vec<usize>> = BTreeMap::new();
     for (i, n) in g.nodes.iter().enumerate() {
-        if n.ty == Ty::Comment {
+        // Docked nodes move with the node above them, not into a column of their own.
+        if n.ty == Ty::Comment || !n.parent.is_empty() {
             continue;
         }
         let d = depth.get(&n.id).copied().unwrap_or_else(|| {
@@ -901,20 +906,31 @@ pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
         });
         cols.entry(d).or_default().push(i);
     }
-    for (d, ns) in cols {
-        let mut y = 40.0;
+    let (mut x, mut bottom) = (40.0f32, 40.0f32);
+    for ns in cols.into_values() {
+        let (mut y, mut wide) = (40.0f32, 0.0f32);
         for i in ns {
-            let h = height_of(&g.nodes[i]);
-            g.nodes[i].x = 40.0 + d as f32 * 290.0;
-            g.nodes[i].y = y;
-            y += h + 28.0;
+            let (w, h) = size_of(&g.nodes[i]);
+            (g.nodes[i].x, g.nodes[i].y) = (x, y);
+            wide = wide.max(w);
+            y += h;
+            for child in children(g, &g.nodes[i].id) {
+                if let Some(c) = g.node_mut(&child) {
+                    let (w, h) = size_of(c);
+                    (c.x, c.y) = (x, y + DOCK_GAP);
+                    wide = wide.max(w);
+                    y += DOCK_GAP + h;
+                }
+            }
+            bottom = bottom.max(y);
+            y += GAP_Y;
         }
+        x += wide + GAP_X;
     }
-    let mut cy = 40.0;
-    for n in g.nodes.iter_mut().filter(|n| n.ty == Ty::Comment) {
-        n.x = 40.0;
-        n.y = 520.0 + cy;
-        cy += 90.0;
+    let mut y = bottom + GAP_Y;
+    for n in g.nodes.iter_mut().filter(|n| n.ty == Ty::Comment && n.parent.is_empty()) {
+        (n.x, n.y) = (40.0, y);
+        y += size_of(n).1 + GAP_Y;
     }
 }
 
