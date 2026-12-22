@@ -132,7 +132,7 @@ pub fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// `footer` for more than one row.
 pub fn footer_block<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let ctx = ui.ctx().clone();
-    let key = ui.id().with("kiln_footer_height");
+    let key = ui.scope_id().with("kiln_footer_height");
     let seen = ctx.data(|d| d.get_temp::<Option<Seen>>(seen_key())).flatten().filter(|s| s.held);
     let (Some(seen), Some(height)) = (seen, ctx.data(|d| d.get_temp::<f32>(key))) else {
         let out = ui.scope(add);
