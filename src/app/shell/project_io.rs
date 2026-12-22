@@ -225,7 +225,18 @@ impl Shell {
         }
     }
 
+    pub(super) fn told_removed_type(p: &Path) -> bool {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let Some((_, module)) = suite::REMOVED_TYPES.iter().find(|t| t.0.eq_ignore_ascii_case(ext)) else { return false };
+        let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        notify(Level::Warn, format!("Kiln no longer has {module}, so it can't open {name}. The file is unchanged"));
+        true
+    }
+
     pub fn open_path(&mut self, p: PathBuf) {
+        if Self::told_removed_type(&p) {
+            return;
+        }
         if let Some(m) = self.module {
             self.links.remove(m.id);
         }

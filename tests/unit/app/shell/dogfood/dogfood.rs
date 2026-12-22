@@ -1334,7 +1334,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     let mut r = rig();
     let mut report: Vec<String> = Vec::new();
     let mut tiny: Vec<String> = Vec::new();
-    const SCALED_PREVIEWS: [&str; 5] = ["dialogue", "mind", "present", "scenes", "uidesign"];
+    const SCALED_PREVIEWS: [&str; 4] = ["dialogue", "mind", "present", "scenes"];
     let mut frame = eframe::Frame::_new_kittest();
     let draw = |r: &mut Rig, frame: &mut eframe::Frame, w: f32, h: f32, tiny: &mut Vec<String>| -> Vec<String> {
         let mut out = None;

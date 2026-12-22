@@ -2655,9 +2655,9 @@ impl Board {
                         ui.label(head("DESCRIPTION"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let mut tab = editing;
-                            let preview =
-                                ui.add_enabled_ui(!empty, |ui| crate::theme::kit::selectable_value(ui, &mut tab, false, "Preview"));
-                            preview.response.on_disabled_hover_text("Nothing to preview yet");
+                            let preview = crate::theme::enabled_group(ui, !empty, "Nothing to preview yet", |ui| {
+                                crate::theme::kit::selectable_value(ui, &mut tab, false, "Preview")
+                            });
                             let edit = crate::theme::kit::selectable_value(ui, &mut tab, true, "Edit");
                             if preview.inner.clicked() || edit.clicked() {
                                 self.edit_md = tab;
