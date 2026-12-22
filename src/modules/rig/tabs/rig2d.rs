@@ -173,11 +173,6 @@ fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'stat
     PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
 }
 
-fn dock_frame(recording: bool, col: Color32) -> egui::Frame {
-    let f = theme::flush_dock();
-    if recording { f.stroke(egui::Stroke::new(1.5, col.gamma_multiply(0.75))) } else { f }
-}
-
 fn accent() -> Color32 {
     theme::ACCENT
 }
@@ -1061,25 +1056,17 @@ impl Rig2d {
         self.multi.tl_hover = false;
         self.multi.scene_hover = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
-        egui::Panel::top("top")
-            .frame(if self.mode == Mode::Animate {
-                theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))
-            } else {
-                theme::bar_card()
-            })
-            .show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("top").frame(theme::bar_card()).show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() {
             egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui));
         }
         self.status_bar(ui);
         let (w, h) = (ui.available_width(), ui.available_height());
-        let mc = self.mode_col();
-        let recording = self.mode == Mode::Animate;
         egui::Panel::bottom("timeline")
             .default_size((h * 0.3).clamp(170.0, 360.0))
             .min_size(140.0)
             .max_size((h * 0.55).max(160.0))
-            .frame(dock_frame(recording, mc))
+            .frame(theme::flush_dock())
             .show_still(ui, |ui| {
                 crate::ui::dock::show(ui, &spec("rig_timeline", TIMELINE_TAB), Default::default(), |ui| {
                     egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| self.timeline(ui));
@@ -1089,7 +1076,7 @@ impl Rig2d {
             .default_size((w * 0.24).clamp(230.0, 360.0))
             .min_size(200.0)
             .max_size((w * 0.32).max(220.0))
-            .frame(dock_frame(recording, mc))
+            .frame(theme::flush_dock())
             .show_still(ui, |ui| {
                 let id = ui.make_persistent_id("rig_layers_tab");
                 let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
@@ -1104,7 +1091,7 @@ impl Rig2d {
             .default_size((w * 0.24).clamp(INSPECTOR_MIN, INSPECTOR_WIDE))
             .min_size(INSPECTOR_MIN)
             .max_size((w * 0.34).max(INSPECTOR_MIN))
-            .frame(dock_frame(recording, mc))
+            .frame(theme::flush_dock())
             .show_still(ui, |ui| {
                 crate::ui::dock::show(ui, &spec("rig_inspector", INSPECTOR_TAB), Default::default(), |ui| {
                     crate::theme::fixed_panel(ui, |ui| {
@@ -1371,9 +1358,6 @@ impl Rig2d {
         self.x.ksel.clear();
         self.dirty = true;
         self.refresh_pose();
-    }
-    pub(super) fn mode_col(&self) -> egui::Color32 {
-        if self.mode == Mode::Animate { theme::DANGER } else { theme::ACCENT }
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {

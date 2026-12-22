@@ -50,6 +50,7 @@ const LIST: [(&str, &[(u8, &str)]); 5] = [
     ("Animated", &[(3, "play"), (4, "play")]),
     ("Video", &[(5, "play"), (6, "play"), (7, "play")]),
 ];
+const SIZES: [f32; 3] = [0.25, 0.5, 1.0];
 fn fmt_of(k: u8) -> Option<Format> {
     match k {
         3 => Some(Format::Gif),
@@ -159,12 +160,15 @@ impl Rig2d {
             return;
         }
         let mut open = true;
+        let room = ctx.content_rect().shrink(crate::theme::size::GAP_L);
         window::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_pos(ctx.content_rect().center() - vec2(300.0, 230.0))
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(room.center())
+            .constrain_to(room)
             .show(ctx, |ui| {
                 let mut ready = false;
                 ui.horizontal_top(|ui| {
@@ -182,7 +186,8 @@ impl Rig2d {
                             }
                         }
                     });
-                    ui.separator();
+                    // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
+                    ui.add_space(crate::theme::size::GAP_L);
                     ui.vertical(|ui| {
                         ui.set_width(380.0);
                         ready = self.export_options(ui);
@@ -235,20 +240,29 @@ impl Rig2d {
                 let b = self.doc.as_ref().and_then(|d| export::anim_bounds(d, &cur));
                 ui.label("Size").on_hover_text("Output size relative to the document. Smaller = much smaller files and smoother playback");
                 ui.horizontal(|ui| {
-                    ui.add(
-                        crate::theme::drag_value(&mut self.sheet_scale)
-                            .range(0.05..=4.0)
-                            .speed(0.01)
-                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
-                    );
-                    for v in [0.25f32, 0.5, 1.0] {
+                    for v in SIZES {
                         if crate::theme::kit::selectable_label(ui, (self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0))
                             .clicked()
                         {
                             self.sheet_scale = v;
                         }
                     }
+                    // A preset's percentage is on its own button, so the field beside them reads "Other" instead of
+                    // saying it twice. Its width is fixed, so nothing shifts as the text changes.
+                    ui.add_sized(
+                        [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
+                        crate::theme::drag_value(&mut self.sheet_scale)
+                            .range(0.05..=4.0)
+                            .speed(0.01)
+                            .custom_formatter(|v, _| {
+                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) {
+                                    "Other".into()
+                                } else {
+                                    format!("{:.0}%", v * 100.0)
+                                }
+                            })
+                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+                    );
                     if let Some((x0, y0, x1, y1)) = b {
                         ui.label(
                             RichText::new(format!(

@@ -1649,6 +1649,7 @@ Double-click to open. Drop files on it to move them in.",
                                                     dir: path.clone(),
                                                     name: "new_script".into(),
                                                     attach: None,
+                                                    detached: false,
                                                     kind: self.project_language(),
                                                     template: 0,
                                                 }));

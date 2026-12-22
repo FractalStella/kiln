@@ -265,6 +265,10 @@ impl<'a> Window<'a> {
         self.with(|w| w.pivot(pivot))
     }
 
+    pub fn constrain_to(self, room: Rect) -> Self {
+        self.with(|w| w.constrain_to(room))
+    }
+
     pub fn default_pos(self, pos: impl Into<Pos2>) -> Self {
         self.with(|w| w.default_pos(pos))
     }
