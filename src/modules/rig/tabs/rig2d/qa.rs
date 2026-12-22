@@ -75,15 +75,10 @@ impl Rig2d {
     }
 
     pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
-        let painter = ui.painter_at(rect);
         let anim = self.mode == Mode::Animate;
-        let red = theme::DANGER;
-        if anim {
-            painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(3.0, red.gamma_multiply(0.85)), egui::StrokeKind::Inside);
-        }
         let mut badge = None;
-        egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).fill(if anim { red.gamma_multiply(0.9) } else { theme::ACCENT.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
+        egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Middle).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).fill(if anim { ui.style().visuals.window_fill } else { theme::ACCENT.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
                 let (t, tip) = if anim { (format!("ANIMATE  ·  {:.2} s", self.t), "Animate: moving, rotating or scaling records keys at the playhead.\nClick (or Tab) to go back to Setup and edit the rest pose: bones, binding, meshes.") }
                     else { ("SETUP  ·  rest pose".to_string(), "Setup: edits change the rest pose (draw bones, bind layers, shape meshes).\nClick (or Tab) to switch to Animate and record keys.") };
                 if ui.add(egui::Label::new(egui::RichText::new(t).strong().color(theme::TEXT)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { badge = Some(if anim { Mode::Setup } else { Mode::Animate }); }

@@ -1259,3 +1259,17 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
     assert!(tips > 20, "only {tips} tooltips appeared");
     assert!(bad.is_empty(), "{} overlaps in popups", bad.len());
 }
+
+#[test]
+fn a_file_with_a_removed_modules_work_is_copied_before_a_save_can_drop_it() {
+    let (_ctx, _rs, mut app, _frame) = setup();
+    let dir = std::env::temp_dir().join(format!("kiln-removed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("old.kiln");
+    project::save_single(&file, &[("uidesign/doc.json".to_string(), b"{\"screens\":[]}".to_vec())]).unwrap();
+    assert!(app.open_project(&file, true));
+    let kept = std::fs::read_dir(dir.join(".kiln/overwritten")).unwrap().next().unwrap().unwrap().path();
+    assert!(project::load_doc(&kept).unwrap().contains_key("uidesign/doc.json"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -119,7 +119,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
             if let Some(parent) = file.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && crate::project::keep_copy(project, &file).is_err() {
                 return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
             crate::util::files::save_file(file, f.text)?;
@@ -157,7 +157,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
     for f in KIT_FILES.iter() {
         if f.kit == kit {
             let file = dir.join(f.name);
-            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && crate::project::keep_copy(project, &file).is_err() {
                 return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so it was not removed", f.name));
             }
             let _ = std::fs::remove_file(file);
