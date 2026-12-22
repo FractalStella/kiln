@@ -230,7 +230,11 @@ impl Shell {
         let now = crate::update::VERSION;
         let asks = asks_first(&project);
         let stamp_only = !asks && pinned != now;
-        if !(asks || stamp_only) || self.data_dir.is_none() || cfg!(test) {
+        #[cfg(test)]
+        let quiet = !self.ask_pinned_in_test;
+        #[cfg(not(test))]
+        let quiet = false;
+        if !(asks || stamp_only) || self.data_dir.is_none() || quiet {
             return;
         }
         let mut keep = stamp_only;

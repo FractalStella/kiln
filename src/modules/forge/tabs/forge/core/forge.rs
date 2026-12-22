@@ -752,33 +752,41 @@ impl Engine {
             } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
                 // Stopped: the Game tab shows what the scene's camera sees, with no editor lines (was the camera menu's
                 // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
+                // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
+                ui.vertical_centered(|ui| {
+                    let words = "The game shows here while it runs. Press Play (F5).";
+                    ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+                });
                 self.draw_view(ui, acts);
             } else {
-                let mut start: bool = false;
-                ui.vertical_centered(|ui| {
-                    ui.add_space((ui.available_height() * 0.42).max(40.0));
-                    ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                    ui.add_space(10.0);
-                    if ui
-                        .add_sized(
-                            [170.0, 34.0],
-                            crate::theme::kit::Button::new(
-                                RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT),
-                            )
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .fill(theme::PLAY)
-                            .min_size(vec2(170.0, 34.0)),
-                        )
-                        .on_hover_text("Run the game (F5)")
-                        .clicked()
-                    {
-                        start = true;
-                    }
-                });
-                if start {
-                    self.play(None);
-                }
+                ui.add_space((ui.available_height() * 0.42).max(40.0));
+                self.play_invite(ui);
             }
         });
+    }
+
+    /// What the Game tab says while nothing runs.
+    fn play_invite(&mut self, ui: &mut egui::Ui) {
+        let mut start: bool = false;
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+            ui.add_space(10.0);
+            if ui
+                .add_sized(
+                    [170.0, 34.0],
+                    crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .fill(theme::PLAY)
+                        .min_size(vec2(170.0, 34.0)),
+                )
+                .on_hover_text("Run the game (F5)")
+                .clicked()
+            {
+                start = true;
+            }
+        });
+        if start {
+            self.play(None);
+        }
     }
 }

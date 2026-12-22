@@ -814,7 +814,7 @@ impl Engine {
             if theme::tinted_icon_button(ui, "linked", crate::theme::INFO, "Instantiate a scene as a child", "").clicked() {
                 acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                     title: "Instantiate child scene".into(),
-                    items: super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"]),
+                    items: this.placeable(super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"])),
                     q: String::new(),
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
@@ -1385,9 +1385,7 @@ impl Engine {
                 ui.close();
             }
             if crate::theme::btn(ui, "Place a scene inside…").clicked() {
-                let here: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
-                let list: Vec<String> =
-                    self.project().map(|p| scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != here).collect();
+                let list = self.placeable(self.project().map(|p| scenes_in(&p)).unwrap_or_default());
                 acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
                 ui.close();
             }

@@ -166,3 +166,19 @@ fn settings_stay_on_screen_and_close_with_esc() {
     frame(&mut b, vec![esc]);
     assert_eq!(b.settings, None);
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_picture_window() {
+    crate::test_support::shots::window("board_picture", |_, _| {
+        let mut board = Board::fresh();
+        let rgba: Vec<u8> = [90, 120, 160, 255].repeat(320 * 200);
+        board.imgs.insert(1, Img { png: Default::default(), rgba: std::sync::Arc::new(rgba), w: 320, h: 200, tex: None });
+        board.pic = Some(1);
+        let mut shared = crate::modules::Shared::default();
+        move |ui, gpu, rs| {
+            board.tex(ui.ctx(), 1);
+            board.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+        }
+    });
+}

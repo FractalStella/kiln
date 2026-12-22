@@ -332,6 +332,9 @@ pub struct Shell {
     links: std::collections::HashMap<&'static str, PathBuf>,
     recover: Vec<PathBuf>,
     unsaved: Option<Act>,
+    /// Tests never ask which Kiln opens a project, except to take that window's picture.
+    #[cfg(test)]
+    ask_pinned_in_test: bool,
     allow_close: bool,
     toasts: Vec<Toast>,
     // Every toast of this session with its full text, and whether the Messages page is open.
@@ -487,6 +490,8 @@ impl Shell {
             title: String::new(),
             recover,
             unsaved: None,
+            #[cfg(test)]
+            ask_pinned_in_test: false,
             allow_close: false,
             toasts: vec![],
             messages: vec![],
@@ -713,7 +718,8 @@ impl Shell {
                 );
             }
             let m = egui::Modifiers::COMMAND;
-            ko = take_key(ctx, m, egui::Key::O);
+            let claims_open = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_open_key());
+            ko = !claims_open && take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
             let claims_new = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
             if shell_takes_new_key(has_files, claims_new) {
@@ -1444,10 +1450,6 @@ fn tabs_that_fit(widths: &[f32], current: Option<usize>, room: f32, more: f32) -
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tab_fit.rs"]
 mod tab_fit;
-
-#[cfg(test)]
-#[path = "../../tests/unit/app/shell/shots.rs"]
-mod shots;
 
 #[cfg(all(test, feature = "m-engine"))]
 #[path = "../../tests/unit/app/shell/dogfood/dogfood.rs"]

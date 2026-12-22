@@ -206,6 +206,14 @@ fn language_file() -> Option<PathBuf> {
 pub(super) fn last_language() -> u8 {
     language_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| t.trim().parse().ok()).filter(|k| *k <= SHARP).unwrap_or(2)
 }
+pub(super) fn preferred_language(is_cs: bool, has_ember: bool, last: u8) -> u8 {
+    match (is_cs, has_ember) {
+        (true, _) => SHARP,
+        (false, true) if last != SHARP => last,
+        (false, true) => 2,
+        (false, false) => 0,
+    }
+}
 fn remember_language(kind: u8) {
     if let Some(f) = language_file() {
         let _ = std::fs::write(f, kind.to_string());
@@ -330,7 +338,12 @@ impl Engine {
             })
             .unwrap_or_else(|| "new_script".into());
         let template: u8 = if attach.is_some() { 1 } else { 0 };
-        self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: last_language(), template });
+        self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: self.project_language(), template });
+    }
+
+    /// The language New script starts on: the one the game already uses, as the top bar shows it.
+    pub(super) fn project_language(&self) -> u8 {
+        preferred_language(self.xf.x.cs.is_cs, self.xf.x.cs.has_ember, last_language())
     }
 
     pub(super) fn selected_part_attach(&self) -> (String, String) {

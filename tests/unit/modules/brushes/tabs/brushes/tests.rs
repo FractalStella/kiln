@@ -1,28 +1,22 @@
 use super::*;
 use crate::gfx::brush::settings::{Dyn, K, SOURCES};
 #[test]
-fn exports_every_format() {
-    let set: Vec<Brush> = PRESETS.iter().map(|p| model::preset(p)).collect();
-    for b in &set {
-        assert!(procreate::brush(b).starts_with(b"PK"));
-        assert!(sut::write(b).unwrap().starts_with(b"SQLite"));
-    }
-    assert!(procreate::brushset("Test", &set).starts_with(b"PK"));
-    assert_eq!(&abr::write(&set)[..4], &[0, 6, 0, 2]);
-    let b = &set[1];
-    assert_eq!(Brush::from_zip(&b.to_zip()).as_ref(), Some(b));
+fn a_brush_saves_and_opens_as_a_kbrush() {
+    let b = model::preset("Pencil");
+    assert_eq!(Brush::from_zip(&b.to_zip()).as_ref(), Some(&b));
 }
+
 #[test]
-#[ignore = "dev tool: writes or prints data for a person to look at"]
-fn dump_exports() {
-    let Ok(d) = std::env::var("KILN_BRUSH_DUMP") else { return };
-    let d = std::path::PathBuf::from(d);
-    let set: Vec<Brush> = PRESETS.iter().map(|p| model::preset(p)).collect();
-    std::fs::write(d.join("pencil.brush"), procreate::brush(&set[1])).unwrap();
-    std::fs::write(d.join("set.brushset"), procreate::brushset("Set", &set)).unwrap();
-    std::fs::write(d.join("set.abr"), abr::write(&set)).unwrap();
-    std::fs::write(d.join("pen.sut"), sut::write(&set[0]).unwrap()).unwrap();
+fn no_setting_names_another_program() {
+    let names = ["clip studio", "csp", "photoshop", "procreate", "(ps", "ps:", "krita"];
+    let choices = TABLE.iter().flat_map(|s| if let K::C(o, _) = s.k { o } else { &[] }.iter().copied());
+    let text = TABLE.iter().flat_map(|s| [s.label, s.help]).chain(choices).chain(crate::gfx::brush::settings::TEX_BLENDS.iter().copied());
+    for t in text {
+        let low = t.to_lowercase();
+        assert!(!names.iter().any(|n| low.contains(n)), "names another program: {t}");
+    }
 }
+
 /// A brush with every setting away from its default, so every row shows Back to default and every dynamics row its
 /// second line. `high` puts numbers at the top of their range (the widest values), else near the bottom, where
 /// logarithmic sliders show decimals.

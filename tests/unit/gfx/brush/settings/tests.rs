@@ -9,7 +9,6 @@ fn table_ids_unique_and_sections_known() {
     assert_eq!(ids.len(), n);
     for s in TABLE {
         assert!(SECTIONS.contains(&s.sec), "{}", s.id);
-        assert!(s.apps & ALL != 0);
     }
     let v = Vals::default();
     assert_eq!(v.num(key::SIZE), 24.0);

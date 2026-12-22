@@ -1,8 +1,8 @@
 use super::*;
 mod input;
+pub(crate) mod screens;
 use crate::formats::dialogue::model::*;
 use crate::modules::{particles::tabs::particles, story::tabs::dialogue::addon};
-use eframe::wgpu;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -228,7 +228,10 @@ struct Rig {
 }
 pub(crate) use crate::test_support::gpu::headless as headless_rs;
 fn rig() -> Rig {
-    let (_, rs) = crate::test_support::gpu::headless();
+    rig_on(crate::test_support::gpu::headless().1)
+}
+/// The app on a GPU that something else already draws with.
+fn rig_on(rs: egui_wgpu::RenderState) -> Rig {
     let ctx = egui::Context::default();
     let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
     cc.wgpu_render_state = Some(rs.clone());
@@ -1407,236 +1410,6 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     println!("TEXT OVERLAPS ({}):\n{}", report.len(), report.join("\n"));
     println!("TINY OR LONG TEXT ({}):\n{}", tiny.len(), tiny.join("\n"));
     assert!(report.is_empty() && tiny.is_empty(), "{} text overlaps, {} texts under 10 pt or over 110 letters", report.len(), tiny.len());
-}
-
-fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {
-    shoot_png_of(r, w, h, dir, id, |app, ui| eframe::App::ui(app, ui, frame));
-}
-
-/// Like `shoot_png`, drawing what `draw` draws instead of the whole app (a window on its own, for example).
-fn shoot_png_of(r: &mut Rig, w: u32, h: u32, dir: &str, id: &str, mut draw: impl FnMut(&mut Shell, &mut egui::Ui)) {
-    let mut out = None;
-    for f in 0..8 {
-        let _ = tabs::take_notes();
-        r.app.toasts.clear();
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))),
-            time: Some(f as f64 * 0.033),
-            ..Default::default()
-        };
-        let mut result = r.ctx.run_ui(input, |ui| draw(&mut r.app, ui));
-        {
-            let mut rend = r.rs.renderer.write();
-            for (tid, deltas) in &result.textures_delta.set {
-                for d in deltas.iter() {
-                    rend.update_texture(&r.rs.device, &r.rs.queue, *tid, d);
-                }
-            }
-        }
-        result.textures_delta.clear();
-        out = Some(result);
-    }
-    let output = out.unwrap();
-    let primitives = r.ctx.tessellate(output.shapes, 1.0);
-    let desc = egui_wgpu::ScreenDescriptor { size_in_pixels: [w, h], pixels_per_point: 1.0 };
-    let tex = r.rs.device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Bgra8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = tex.create_view(&Default::default());
-    let mut enc = r.rs.device.create_command_encoder(&Default::default());
-    {
-        let mut rend = r.rs.renderer.write();
-        rend.update_buffers(&r.rs.device, &r.rs.queue, &mut enc, &primitives, &desc);
-        let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        rend.render(&mut pass.forget_lifetime(), &primitives, &desc);
-    }
-    let stride = (w * 4 + 255) & !255;
-    let buf = r.rs.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (stride * h) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    enc.copy_texture_to_buffer(
-        tex.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buf,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
-        },
-        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-    );
-    r.rs.queue.submit([enc.finish()]);
-    let slice = buf.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |_| {});
-    let _ = r.rs.device.poll(wgpu::PollType::wait_indefinitely());
-    let data = slice.get_mapped_range().unwrap();
-    let mut px: Vec<u8> = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        let row = &data[(y * stride) as usize..(y * stride + w * 4) as usize];
-        for c in row.chunks(4) {
-            px.extend_from_slice(&[c[2], c[1], c[0], 255]);
-        }
-    }
-    image::save_buffer(std::path::Path::new(&dir).join(format!("{id}.png")), &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
-}
-
-#[test]
-#[ignore = "screenshots: run by hand and look at the pictures"]
-fn screenshot_every_module() {
-    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut r = rig();
-    let mut frame = eframe::Frame::_new_kittest();
-    let only = std::env::var("KILN_SHOT_TABS").ok();
-    let (w, h) = std::env::var("KILN_SHOT_SIZE")
-        .ok()
-        .and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))))
-        .unwrap_or((1280u32, 760u32));
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall")) {
-        r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
-        r.app.switch_to(None);
-        shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
-    }
-    // Home inside a project: the wall with the overview column beside it.
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall_project")) {
-        let root = std::env::temp_dir().join(format!("kiln-shot-project-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
-        r.app.ws.save_root = Some(root.clone());
-        let folder = r.app.ws.create("Shot project", &root, false).unwrap();
-        let ctx = r.ctx.clone();
-        r.app.request(Act::Project(Some(folder)), &ctx);
-        r.app.switch_to(None);
-        shoot_png(&mut r, &mut frame, w, h, &dir, "wall_project");
-        r.app.request(Act::Project(None), &ctx);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
-        r.app.switch_to(None);
-        for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {
-            r.app.home.guide.show_at(plan);
-            shoot_png(&mut r, &mut frame, w, h, &dir, name);
-        }
-        r.app.home.guide.open = false;
-    }
-    // Preferences with its preview pane (QA-0054), over the wall.
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "prefs")) {
-        r.app.switch_to(None);
-        r.app.show_prefs = true;
-        shoot_png(&mut r, &mut frame, w, h, &dir, "prefs");
-        r.app.show_prefs = false;
-    }
-    // Paint's New canvas window on its own.
-    // Paint's built-in workspace templates, each on a canvas with the example picture (needs the dev feature).
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_templates")) {
-        let paint = suite::module("paint").unwrap();
-        r.app.switch_to(Some(paint));
-        let i = r.idx("paint");
-        {
-            let g = r.app.gpu.clone();
-            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            r.app.tabs[i].test_scenario(&mut cx);
-        }
-        for name in ["Painting", "Pixel art", "Focus", "Inking", "Review", "Canvas only"] {
-            // SAFETY: the test is single threaded while it sets the variable.
-            unsafe { std::env::set_var("KILN_PAINT_TEMPLATE", name) };
-            shoot_png(&mut r, &mut frame, w, h, &dir, &format!("paint_template_{}", name.to_lowercase().replace(' ', "_")));
-        }
-        unsafe { std::env::remove_var("KILN_PAINT_TEMPLATE") };
-    }
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
-        use crate::modules::paint::tabs::paint::new_texture;
-        let mut form = new_texture::Form::new("texture_1".into(), Default::default());
-        for (name, size) in [
-            ("paint_new", None),
-            ("paint_new_a4", Some(new_texture::PRINT[1].size(300))),
-            ("paint_new_landscape", Some(new_texture::PRINT[5].size(300).turned())),
-        ] {
-            if let Some(size) = size {
-                form.size = size;
-            }
-            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
-                let _ = form.window(ui.ctx(), [232, 222, 196], [37, 31, 25], new_texture::MAX_SIDE as u32);
-            });
-        }
-    }
-    // The colour wheel with each shape inside the ring (QA-0128).
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
-        use crate::theme::colour_wheel::{self, Shape};
-        for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
-            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
-                let mut hsv = [0.6, 0.7, 0.8];
-                let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
-            });
-        }
-    }
-    // Paint's gradient presets and preview strip on their own, one shot per preset.
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
-        use crate::modules::paint::tabs::paint::gradient::{self, Fade};
-        for (name, mut mode) in
-            [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
-        {
-            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
-                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46, 255], [40, 90, 200, 255]));
-            });
-        }
-    }
-    // The colour wheel alone, both shapes.
-    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
-        use crate::theme::colour_wheel::{self, Shape};
-        let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
-        shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
-            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
-            ui.horizontal(|ui| {
-                for shape in [Shape::Square, Shape::Triangle] {
-                    colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
-                }
-            });
-        });
-    }
-    for i in 0..r.app.tabs.len() {
-        let id = r.app.tabs[i].id().to_string();
-        if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) {
-            continue;
-        }
-        if r.app.tabs[i].placeholder() {
-            let g = r.app.gpu.clone();
-            r.app.tabs[i] = make_tab(i, &g, &r.rs);
-        }
-        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id.as_str())) {
-            r.app.switch_to(Some(m));
-        }
-        r.app.cur = i;
-        {
-            let g = r.app.gpu.clone();
-            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
-        }
-        shoot_png(&mut r, &mut frame, w, h, &dir, &id);
-    }
 }
 
 #[test]

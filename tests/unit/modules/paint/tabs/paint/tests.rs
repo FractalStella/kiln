@@ -519,3 +519,24 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_templates() {
+    for preset in docks::presets() {
+        let name = format!("paint_template_{}", crate::test_support::shots::slug(&preset.name));
+        crate::test_support::shots::window(&name, |gpu, rs| {
+            let mut paint = Paint::new(gpu, rs);
+            let mut shared = Shared::default();
+            paint.add_tex(&mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, "t", 256, 256, vec![200; 256 * 256 * 4]);
+            let layout = preset.layout.clone();
+            let mut applied = false;
+            move |ui, gpu, rs| {
+                if !std::mem::replace(&mut applied, true) {
+                    paint.apply_layout(ui.ctx(), &layout);
+                }
+                paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            }
+        });
+    }
+}

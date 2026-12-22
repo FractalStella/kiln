@@ -328,3 +328,15 @@ fn commit_stays_on_screen_in_a_small_window() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_reset_window() {
+    crate::test_support::shots::window("git_reset", |_, _| {
+        let mut page = Commit::default();
+        page.ask = Some(Danger::ResetAll);
+        move |ui, _, _| {
+            page.confirm_window(ui.ctx());
+        }
+    });
+}
