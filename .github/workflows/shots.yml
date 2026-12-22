@@ -1,5 +1,5 @@
-# tools/shots.sh: the pictures of every window, of the release a branch started from and of the branch, uploaded as
-# the run's "shots" artifact, kept 3 days. Called by tests.yml (which exists on the default branch, so a
+# tools/shots.sh: the pictures of every window, of the release a branch started from and of the branch, pushed to
+# shots/<branch> (one commit, replaced on every run). Called by tests.yml (which exists on the default branch, so a
 # branch can start it). Forge uses the engine engine_tests.yml cached; it is never built here.
 name: shots
 on:
@@ -10,7 +10,7 @@ on:
         type: string
         default: ""
 permissions:
-  contents: read
+  contents: write
   actions: read
 env:
   CARGO_TERM_COLOR: always
@@ -64,10 +64,14 @@ jobs:
           else
             echo "::warning::$base has no tools/shots.sh: no before pictures"
           fi
-      # Never committed to the repository: the upload deletes itself (owner 2026-12-22: no screenshots are kept).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand the pictures back
         if: success() || failure()
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shots/
-          retention-days: 3
+        env:
+          TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
+          echo "$GITHUB_SHA" > commit
+          git init -q && git add -A
+          git -c user.name=shots -c user.email=shots@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots/$BRANCH"
