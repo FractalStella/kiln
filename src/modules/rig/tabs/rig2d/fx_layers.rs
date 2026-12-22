@@ -568,7 +568,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
         }
         let (_, stacks) = screenfx::published_stacks();
         if !stacks.is_empty() {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Screen FX stacks (Shaders tab)");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Screen FX stacks");
         }
         for s in stacks.iter() {
             if crate::theme::kit::selectable_label(ui, false, &s.name).clicked() {

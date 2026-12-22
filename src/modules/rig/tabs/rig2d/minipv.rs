@@ -146,7 +146,7 @@ impl Rig2d {
                     if crate::forge_ui::toggle(
                         ui,
                         &mut follow,
-                        "follow playhead",
+                        "Follow playhead",
                         "Show the frame at the timeline's playhead instead of the preview's own loop",
                     ) && follow
                     {
