@@ -12,7 +12,7 @@ use super::*;
 
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 /// The corner of a control or a tile.
-const ROUND: f32 = 4.0;
+pub const ROUND: f32 = 4.0;
 /// The corner of a row: rows touch each other and the panel's edges.
 const ROW_ROUND: f32 = 2.0;
 /// How much of a greyed control's own colour is left: enough to still read its label (contrast_tests.rs).

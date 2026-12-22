@@ -1608,11 +1608,7 @@ impl PatternsTab {
             view_bar(
                 ui,
                 |ui| {
-                    if ui
-                        .add(crate::theme::kit::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
-                        .on_hover_text("Fit the tile in view (F)")
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::new("Recentre")).on_hover_text("Fit the tile in view (F)").clicked() {
                         self.d.view.request_fit();
                     }
                     toggle(ui, &mut self.d.grid, "Grid", "Pixel grid and tile edges (H)");
@@ -2066,10 +2062,7 @@ impl PatternsTab {
                                 for (i, f) in defs::FILTERS.iter().enumerate() {
                                     if ui
                                         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                            ui.add(
-                                                crate::theme::kit::Button::selectable(self.g.sel == np + i, f.name)
-                                                    .min_size(egui::vec2(0.0, 24.0)),
-                                            )
+                                            ui.add(crate::theme::kit::Button::selectable(self.g.sel == np + i, f.name))
                                         })
                                         .inner
                                         .clicked()

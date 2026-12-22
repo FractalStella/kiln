@@ -436,7 +436,7 @@ pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::TEXT).family(theme::semibold()));
 }
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(crate::theme::kit::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);
+    let r = ui.add(crate::theme::kit::Button::selectable(*on, text)).on_hover_text(tip);
     if r.clicked() {
         *on = !*on;
     }

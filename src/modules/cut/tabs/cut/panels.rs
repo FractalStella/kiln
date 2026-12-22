@@ -558,7 +558,7 @@ impl Cut {
                                 .color(theme::TEXT_SECONDARY),
                             );
                             ui.add_space(6.0);
-                            if ui.add(crate::theme::kit::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
+                            if ui.add(crate::theme::kit::Button::new("Add media…")).clicked() {
                                 self.todo.push("import");
                             }
                             return;
@@ -1055,10 +1055,7 @@ impl Cut {
                     (Tool::Pick, "Pick key colour", "Click the colour to turn see-through"),
                 ] {
                     if ui
-                        .add_enabled(
-                            en || t == Tool::Off,
-                            crate::theme::kit::Button::new(l).selected(self.tool == t).min_size(vec2(0.0, 24.0)),
-                        )
+                        .add_enabled(en || t == Tool::Off, crate::theme::kit::Button::new(l).selected(self.tool == t))
                         .on_disabled_hover_text("Pick a clip or title first")
                         .on_hover_text(tip)
                         .clicked()
@@ -1088,7 +1085,7 @@ impl Cut {
                 let b = |ui: &mut egui::Ui, t: &str, tip: &str| {
                     ui.add_sized(
                         [32.0, 28.0],
-                        crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 28.0)),
+                        crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 0.0)),
                     )
                     .on_hover_text(tip)
                     .clicked()
@@ -1107,7 +1104,7 @@ impl Cut {
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(vec2(40.0, 30.0)),
+                        .min_size(vec2(40.0, 0.0)),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
                     .clicked()

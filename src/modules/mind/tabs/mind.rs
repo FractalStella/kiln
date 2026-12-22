@@ -354,7 +354,7 @@ impl Mind {
                             crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
-                                .min_size(vec2(38.0, 34.0)),
+                                .min_size(vec2(38.0, 0.0)),
                         )
                         .on_hover_text(tip)
                         .clicked()
@@ -374,7 +374,7 @@ impl Mind {
                         crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .selected(shape_on)
-                            .min_size(vec2(38.0, 34.0)),
+                            .min_size(vec2(38.0, 0.0)),
                     )
                     .on_hover_text("Shapes (S)");
                 if r.clicked() {
@@ -412,7 +412,7 @@ impl Mind {
                         [38.0, 34.0],
                         crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
-                            .min_size(vec2(38.0, 34.0)),
+                            .min_size(vec2(38.0, 0.0)),
                     )
                     .on_hover_text("Picture (or drop / paste one)");
                 if r.clicked() {
@@ -424,7 +424,7 @@ impl Mind {
                         [38.0, 34.0],
                         crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
-                            .min_size(vec2(38.0, 34.0)),
+                            .min_size(vec2(38.0, 0.0)),
                     )
                     .on_hover_text("Templates");
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
@@ -445,7 +445,7 @@ impl Mind {
                             crate::theme::kit::Button::new("")
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(draw::c32(col))
-                                .min_size(vec2(38.0, 22.0)),
+                                .min_size(vec2(38.0, 0.0)),
                         )
                         .on_hover_text("Colour");
                     egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
@@ -458,7 +458,7 @@ impl Mind {
                                         crate::theme::kit::Button::new("")
                                             .wrap_mode(egui::TextWrapMode::Extend)
                                             .fill(draw::c32(*c))
-                                            .min_size(vec2(24.0, 24.0)),
+                                            .min_size(vec2(24.0, 0.0)),
                                     )
                                     .on_hover_text(*n)
                                     .clicked()
@@ -589,7 +589,7 @@ impl Mind {
                                             crate::theme::kit::Button::new(if *c == NONE { "∅" } else { "" })
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .fill(draw::c32(*c))
-                                                .min_size(vec2(24.0, 24.0)),
+                                                .min_size(vec2(24.0, 0.0)),
                                         )
                                         .on_hover_text(*n)
                                         .clicked()
@@ -630,7 +630,7 @@ impl Mind {
                                     crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(c.color))
-                                        .min_size(vec2(22.0, 22.0)),
+                                        .min_size(vec2(22.0, 0.0)),
                                 )
                                 .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {
@@ -662,7 +662,7 @@ impl Mind {
                                     crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill }))
-                                        .min_size(vec2(22.0, 22.0)),
+                                        .min_size(vec2(22.0, 0.0)),
                                 )
                                 .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {

@@ -595,7 +595,7 @@ impl Present {
                         crate::theme::kit::Button::new("")
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(c32(c.rgba(th)))
-                            .min_size(vec2(22.0, 22.0))
+                            .min_size(vec2(22.0, 0.0))
                             .selected(cur == c),
                     )
                     .on_hover_text(SLOTS[i as usize])
@@ -626,7 +626,7 @@ impl Present {
                         crate::theme::kit::Button::new("")
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(Color32::from_rgb(c[0], c[1], c[2]))
-                            .min_size(vec2(22.0, 22.0)),
+                            .min_size(vec2(22.0, 0.0)),
                     )
                     .clicked()
                 {
@@ -1667,7 +1667,7 @@ impl Tab for Present {
                     self.tool = Some(Kind::Text);
                 }
                 let shape_on = self.tool.is_some_and(|k| k != Kind::Text);
-                crate::theme::kit::menu_button(ui, if shape_on { "◆ Shape ▾ (placing)" } else { "◆ Shape ▾" }, |ui| {
+                crate::theme::kit::menu_button(ui, if shape_on { "◆ Shape (placing) ▾" } else { "◆ Shape ▾" }, |ui| {
                     for (k, n) in SHAPES {
                         if crate::theme::btn_any(ui, n).clicked() {
                             self.tool = Some(k);

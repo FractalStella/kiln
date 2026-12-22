@@ -446,7 +446,7 @@ impl Rig2d {
         inspector::card(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
-                inspector::chip(ui, "Selection");
+                crate::theme::kit::chip(ui, "Selection", theme::ACCENT);
                 ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });
             ui.horizontal(|ui| {

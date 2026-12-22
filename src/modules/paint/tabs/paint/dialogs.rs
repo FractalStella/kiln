@@ -248,7 +248,7 @@ impl Paint {
                                     });
                             }
                             if fmt.has_deep() {
-                                crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
+                                crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
                             }
                         });
                     }

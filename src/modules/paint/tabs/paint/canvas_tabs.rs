@@ -89,7 +89,7 @@ impl Paint {
                     let ng = ui.painter().layout_no_wrap(
                         name.clone(),
                         egui::FontId::new(
-                            crate::theme::text::PANEL,
+                            crate::theme::text::BODY,
                             if sel { crate::theme::semibold() } else { egui::FontFamily::Proportional },
                         ),
                         if sel { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },

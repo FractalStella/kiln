@@ -190,7 +190,7 @@ impl Paint {
                 let name = &self.kit.brush().name;
                 ("brush", format!("{name} settings"), format!("Brush settings: {name}. Click for all of them"))
             } else {
-                let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                let font = egui::FontId::proportional(crate::theme::text::BODY);
                 let name = &self.kit.brush().name;
                 (
                     "brush",

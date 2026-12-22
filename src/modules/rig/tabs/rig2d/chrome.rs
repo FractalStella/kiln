@@ -282,14 +282,7 @@ impl Rig2d {
                         });
                     } else {
                         ui.horizontal(|ui| {
-                            if ui
-                                .add_sized(
-                                    [130.0, 30.0],
-                                    crate::theme::main_button("Open file…")
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .stroke(Stroke::new(1.0, theme::ACCENT))
-                                        .min_size(vec2(130.0, 30.0)),
-                                )
+                            if crate::theme::primary_button(ui, "", "Open file…", "")
                                 .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")
                                 .clicked()
                             {

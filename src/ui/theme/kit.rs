@@ -23,6 +23,43 @@ fn finish(ui: &Ui, resp: Response) -> Response {
     resp
 }
 
+mod chip;
+mod choice;
+mod switch;
+pub use chip::{chip, chip_at, chip_size};
+pub use choice::{Tile, segmented, segmented_icons, segmented_rows, segmented_str, tiles};
+pub use switch::{Mark, switch, tick};
+
+/// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label
+/// ends in "▾". Beside a styled label, give it as its own part: `(RichText::new(name).strong(), kit::arrow())`.
+pub fn arrow() -> Atom<'static> {
+    let side = crate::theme::size::BADGE;
+    Atom::paint(Vec2::splat(side), move |ui, args| {
+        crate::theme::glyph_sized(ui.painter(), "down", args.rect.center(), args.fallback_text_color, side);
+    })
+}
+
+/// The arrow of a closed drop-down.
+fn closed_arrow(ui: &Ui, rect: Rect, look: &WidgetVisuals, _open: bool) {
+    crate::theme::glyph_sized(ui.painter(), "down", rect.center(), look.fg_stroke.color, crate::theme::size::BADGE);
+}
+
+/// `atoms` with a "▾" typed at the end of a plain label drawn as `arrow`.
+fn with_arrow<'a>(atoms: impl IntoAtoms<'a>) -> Atoms<'a> {
+    let mut atoms = Atoms::new(atoms);
+    let mut found = false;
+    if let Some(WidgetText::Text(label)) = atoms.iter_texts_mut().last()
+        && let (name, true) = crate::theme::split_arrow(label)
+    {
+        *label = name.to_owned();
+        found = true;
+    }
+    if found {
+        atoms.push_right(arrow());
+    }
+    atoms
+}
+
 #[must_use]
 pub struct Button<'a>(egui::Button<'a>, bool);
 impl Widget for Button<'_> {
@@ -38,19 +75,34 @@ impl Widget for Button<'_> {
 }
 
 #[must_use]
-pub struct Checkbox<'a>(egui::Checkbox<'a>);
+pub struct Checkbox<'a> {
+    checked: &'a mut bool,
+    atoms: Atoms<'a>,
+    some: bool,
+}
 impl Widget for Checkbox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let Self { checked, atoms, some } = self;
+        let resp = switch::marked(ui, switch::Label { atoms, name: "", cut: false }, false, |r| {
+            if r.clicked() {
+                *checked = !*checked;
+                r.mark_changed();
+            }
+            if some { Mark::Some } else { (*checked).into() }
+        });
         finish(ui, resp)
     }
 }
 
 #[must_use]
-pub struct RadioButton<'a>(egui::RadioButton<'a>);
+pub struct RadioButton<'a> {
+    checked: bool,
+    atoms: Atoms<'a>,
+}
 impl Widget for RadioButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let Self { checked, atoms } = self;
+        let resp = switch::marked(ui, switch::Label { atoms, name: "", cut: false }, true, |_| checked.into());
         finish(ui, resp)
     }
 }
@@ -89,10 +141,10 @@ pub struct ComboBox<'a>(egui::ComboBox<'a>);
 // upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::new(atoms), false)
+        Self(egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), false)
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::selectable(selected, atoms), selected)
+        Self(egui::Button::selectable(selected, with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), selected)
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
         Self(egui::Button::image(image), false)
@@ -158,19 +210,19 @@ impl<'a> Button<'a> {
 
 impl<'a> Checkbox<'a> {
     pub fn new(checked: &'a mut bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Checkbox::new(checked, atoms))
+        Self { checked, atoms: Atoms::new(atoms), some: false }
     }
     pub fn without_text(checked: &'a mut bool) -> Self {
-        Self(egui::Checkbox::without_text(checked))
+        Self { checked, atoms: Atoms::default(), some: false }
     }
-    pub fn indeterminate(self, indeterminate: bool) -> Self {
-        Self(self.0.indeterminate(indeterminate))
+    pub fn indeterminate(self, some: bool) -> Self {
+        Self { some, ..self }
     }
 }
 
 impl<'a> RadioButton<'a> {
     pub fn new(checked: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::RadioButton::new(checked, atoms))
+        Self { checked, atoms: Atoms::new(atoms) }
     }
 }
 
@@ -425,13 +477,13 @@ impl<'t> TextEdit<'t> {
 
 impl<'a> ComboBox<'a> {
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::new(id_salt, label))
+        Self(egui::ComboBox::new(id_salt, label).icon(closed_arrow))
     }
     pub fn from_label(label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::from_label(label))
+        Self(egui::ComboBox::from_label(label).icon(closed_arrow))
     }
     pub fn from_id_salt(id_salt: impl AsIdSalt) -> Self {
-        Self(egui::ComboBox::from_id_salt(id_salt))
+        Self(egui::ComboBox::from_id_salt(id_salt).icon(closed_arrow))
     }
     pub fn width(self, width: f32) -> Self {
         Self(self.0.width(width))
@@ -441,9 +493,6 @@ impl<'a> ComboBox<'a> {
     }
     pub fn selected_text(self, selected_text: impl IntoAtoms<'a>) -> Self {
         Self(self.0.selected_text(selected_text))
-    }
-    pub fn icon(self, icon_fn: impl FnOnce(&Ui, Rect, &WidgetVisuals, bool) + 'static) -> Self {
-        Self(self.0.icon(icon_fn))
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
         Self(self.0.wrap_mode(wrap_mode))
@@ -565,7 +614,7 @@ pub fn color_edit_button_srgba_unmultiplied(ui: &mut Ui, srgba: &mut [u8; 4]) ->
 }
 
 pub fn menu_button<'a, R>(ui: &mut Ui, atoms: impl IntoAtoms<'a>, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-    let mut out = ui.menu_button(atoms, add_contents);
+    let mut out = ui.menu_button(with_arrow(atoms), add_contents);
     out.response = finish(ui, out.response);
     out
 }
@@ -589,7 +638,7 @@ pub struct MenuButton<'a>(egui::containers::menu::MenuButton<'a>);
 
 impl<'a> MenuButton<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::containers::menu::MenuButton::new(atoms))
+        Self(egui::containers::menu::MenuButton::new(with_arrow(atoms)))
     }
 
     pub fn from_button(button: Button<'a>) -> Self {
@@ -630,3 +679,7 @@ pub fn name(ui: &Ui, resp: Response, name: &str) -> Response {
 #[cfg(test)]
 #[path = "../../../tests/unit/ui/theme/kit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/theme/controls_tests.rs"]
+mod controls_tests;

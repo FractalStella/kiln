@@ -776,7 +776,7 @@ impl Engine {
                     crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::PLAY)
-                        .min_size(vec2(170.0, 34.0)),
+                        .min_size(vec2(170.0, 0.0)),
                 )
                 .on_hover_text("Run the game (F5)")
                 .clicked()

@@ -129,14 +129,7 @@ impl Paint {
                                 .color(crate::theme::TEXT_SECONDARY);
                             ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
                             // Always drawn, greyed while upright, so the buttons to its right stay put.
-                            if crate::theme::icon_btn_tinted(
-                                ui,
-                                self.view.rot != 0.0,
-                                "undo",
-                                crate::theme::GROUP_5,
-                                &actions::tip(&actions::ROTATE_RESET),
-                            )
-                            .clicked()
+                            if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked()
                             {
                                 self.view.rot = 0.0;
                             }

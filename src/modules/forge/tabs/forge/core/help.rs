@@ -109,7 +109,7 @@ impl Engine {
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {
-                                crate::forge_ui::chip(ui, known.name, crate::forge_ui::Tone::Ember);
+                                crate::theme::kit::chip(ui, known.name, crate::forge_ui::Tone::Ember);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(known.blurb).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),

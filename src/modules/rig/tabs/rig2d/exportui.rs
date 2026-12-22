@@ -408,7 +408,7 @@ impl Rig2d {
                 if crate::ffmpeg::CAN_DOWNLOAD {
                     match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(crate::theme::main_button("Download ffmpeg").stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if crate::theme::primary_button(ui, "", "Download ffmpeg", "").on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -502,13 +502,7 @@ impl Rig2d {
                 }
             });
         }
-        if ui
-            .add_enabled(
-                ok,
-                crate::theme::main_button(&format!("Export {}…", name(k)))
-                    .stroke(Stroke::new(1.0, theme::ACCENT))
-                    .min_size(vec2(200.0, 30.0)),
-            )
+        if crate::theme::primary_button_if(ui, ok, "", &format!("Export {}…", name(k)))
             .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")
             .clicked()
         {

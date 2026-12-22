@@ -1056,7 +1056,7 @@ impl Tab for WaveEdit {
                             crate::theme::kit::Button::new(label)
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(on)
-                                .min_size(vec2(54.0, 30.0)),
+                                .min_size(vec2(54.0, 0.0)),
                         )
                         .on_hover_text(tip)
                         .clicked()

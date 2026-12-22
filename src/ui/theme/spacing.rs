@@ -17,7 +17,8 @@ pub const SPACE_XL: f32 = 24.0;
 /// The one border width (docs/design.md, Spacing).
 pub const BORDER_WIDTH: f32 = 1.0;
 
-pub const ROW_H: f32 = 28.0;
+/// A row of a form: as tall as the control on it.
+pub const ROW_H: f32 = size::CONTROL;
 
 /// Chrome sizes of the redesign (docs/design.md, Redesign system): every panel, row and control takes its size from
 /// here, never from a written number.
@@ -25,21 +26,30 @@ pub mod size {
     /// A panel header: tabs, menu and fold.
     pub const HEADER: f32 = 28.0;
     /// A bar docked at a window edge (module bar, tool bar, status bar): one line of `CONTROL` items, centred.
-    pub const BAR: f32 = 34.0;
+    pub const BAR: f32 = 28.0;
+    /// Kiln's own bar at the top of the window.
+    pub const TOP_BAR: f32 = 32.0;
     /// A status bar: one line of small print.
     pub const STATUS: f32 = 24.0;
     /// A body row in a panel list (layers, brushes, files).
-    pub const ROW: f32 = 30.0;
+    pub const ROW: f32 = 24.0;
+    /// An entry of a menu.
+    pub const MENU_ROW: f32 = 22.0;
     /// A tall body row, with a thumbnail.
     pub const ROW_TALL: f32 = 34.0;
     /// A control row and the controls on it (dropdown, bar slider, icon toggle).
     pub const CONTROL: f32 = 22.0;
+    /// A text or number field in a property row.
+    pub const FIELD_H: f32 = 20.0;
     /// An icon.
     pub const ICON: f32 = 16.0;
     /// A small icon in a corner of a thumbnail (a layer's kind): `theme::corner_badge`.
     pub const BADGE: f32 = 12.0;
-    /// A tool button in a tool column or strip.
-    pub const TOOL_BUTTON: f32 = 32.0;
+    /// The width of a button that is only an icon; it is as tall as every control.
+    pub const ICON_BUTTON: f32 = 24.0;
+    /// A tool button in a tool column or strip, and its height.
+    pub const TOOL_BUTTON: f32 = 30.0;
+    pub const TOOL_BUTTON_H: f32 = 28.0;
     /// A panel footer: create actions left, Delete right.
     pub const FOOTER: f32 = 30.0;
     /// Room between a panel's edge and its content.
@@ -123,7 +133,7 @@ pub fn hit_rules(style: &mut egui::Style) {
     style.interaction.interact_radius = 8.0;
     style.interaction.resize_grab_radius_side = 8.0;
     style.interaction.resize_grab_radius_corner = 14.0;
-    style.spacing.icon_width = 18.0;
+    style.spacing.icon_width = 15.0;
     style.spacing.icon_width_inner = 10.0;
     style.spacing.scroll.handle_min_length = 24.0;
 }
@@ -149,11 +159,11 @@ pub fn set_density(ctx: &egui::Context, kind: u8) {
 
 pub fn spacing_rules(style: &mut egui::Style) {
     let (gap, pad, row) = match density() {
-        1 => (GAP * 0.65, vec2(8.0, 2.0), ROW_H - 4.0),
-        2 => (GAP * 1.35, vec2(14.0, 7.0), ROW_H + 4.0),
-        _ => (GAP, vec2(12.0, 5.0), ROW_H),
+        1 => (vec2(6.0, 3.0), vec2(6.0, 2.0), size::CONTROL - 2.0),
+        2 => (vec2(10.0, 6.0), vec2(10.0, 5.0), size::CONTROL + 4.0),
+        _ => (vec2(size::GAP_M, size::GAP_S), vec2(size::GAP_M, 3.0), size::CONTROL),
     };
-    style.spacing.item_spacing = vec2(gap, gap);
+    style.spacing.item_spacing = gap;
     style.spacing.button_padding = pad;
     style.spacing.interact_size = vec2(32.0, row);
     style.spacing.combo_height = 320.0;
@@ -162,7 +172,6 @@ pub fn spacing_rules(style: &mut egui::Style) {
 pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
-        ui.spacing_mut().button_padding = vec2(12.0, 5.0);
         ui.set_min_height(ROW_H);
         add(ui)
     })
@@ -175,14 +184,6 @@ pub fn grid(id: impl std::hash::Hash + std::fmt::Debug) -> egui::Grid {
 
 pub fn cell_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response {
     ui.add(egui::Label::new(text.into().color(TEXT_SECONDARY)).truncate())
-}
-
-pub fn sbtn(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
-    ui.add(crate::theme::kit::Button::new(text).min_size(vec2(0.0, 24.0)))
-}
-
-pub fn sbtn_on(ui: &mut egui::Ui, on: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
-    ui.add_enabled(on, crate::theme::kit::Button::new(text).min_size(vec2(0.0, 24.0)))
 }
 
 pub fn enter_pressed(ui: &egui::Ui) -> bool {

@@ -71,7 +71,7 @@ impl Paint {
                     (Scale::Two, "2×", "Two screen pixels per picture pixel"),
                 ],
             );
-            crate::theme::chip_toggle(ui, &mut self.game.tiled, "Tiled")
+            crate::theme::kit::switch(ui, &mut self.game.tiled, "Tiled", "")
                 .on_hover_text("Repeat the picture to check that its edges meet, like a tiling background");
         });
         ui.add_space(size::GAP_M);

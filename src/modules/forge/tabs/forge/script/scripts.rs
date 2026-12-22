@@ -242,9 +242,9 @@ pub(super) fn new_script_window(
         else if *kind == SHARP { *kind = LANGUAGES[0].0; }
         let last = last_language();
         languages.sort_by_key(|l| l.0 != last);
-        let items: Vec<crate::forge_ui::Brick> = languages.iter().map(|(_, label, blurb)| crate::forge_ui::Brick { title: label, tagline: "", icon: "text", glaze: theme::ACCENT, tip_title: label, tip_body: blurb }).collect();
+        let items: Vec<crate::theme::kit::Tile> = languages.iter().map(|(_, label, blurb)| crate::theme::kit::Tile { title: label, about: "", icon: "text", ink: theme::ACCENT,  tip: blurb }).collect();
         let current: Option<usize> = languages.iter().position(|(value, _, _)| value == kind);
-        if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = languages[i].0; }
+        if let Some(i) = crate::theme::kit::tiles(ui, 190.0, &items, current) { *kind = languages[i].0; }
         if *kind == SHARP && !matches!(*template, 0 | 1 | 3) { *template = 1; }
         if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::TEXT_MUTED).size(crate::theme::text::BODY)); }
         ui.add_space(6.0);

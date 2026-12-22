@@ -281,7 +281,7 @@ impl Scribe {
                             crate::theme::kit::Button::new("")
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(rich::layout::rgb(c))
-                                .min_size(vec2(22.0, 22.0)),
+                                .min_size(vec2(22.0, 0.0)),
                         )
                         .clicked()
                     {
@@ -316,7 +316,7 @@ impl Scribe {
                             crate::theme::kit::Button::new("")
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(rich::layout::rgb(c))
-                                .min_size(vec2(22.0, 22.0)),
+                                .min_size(vec2(22.0, 0.0)),
                         )
                         .clicked()
                     {

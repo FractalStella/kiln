@@ -1908,7 +1908,7 @@ impl Board {
                 let add = ui
                     .add_sized(
                         [32.0, 32.0],
-                        crate::theme::kit::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 32.0)),
+                        crate::theme::kit::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 0.0)),
                     )
                     .on_hover_text("Add a column");
                 add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "+ Column"));
@@ -3058,7 +3058,7 @@ impl Board {
                                     crate::theme::kit::Button::new("    ")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .selected(on)
-                                        .min_size(vec2(26.0, 22.0)),
+                                        .min_size(vec2(26.0, 0.0)),
                                 )
                                 .on_hover_text(pn[k as usize].as_str());
                             paint_prio(ui.painter(), r.rect, k);
@@ -3077,7 +3077,7 @@ impl Board {
                                     crate::theme::kit::Button::new("    ")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .selected(on)
-                                        .min_size(vec2(26.0, 22.0)),
+                                        .min_size(vec2(26.0, 0.0)),
                                 )
                                 .on_hover_text(t.as_str());
                             paint_kind(ui.painter(), Rect::from_center_size(r.rect.center(), vec2(15.0, 15.0)), k as u8);
@@ -4009,10 +4009,7 @@ impl Tab for Board {
                 });
                 let on = self.split.is_some();
                 if ui
-                    .add_enabled(
-                        can_split,
-                        crate::theme::kit::Button::new("Split").selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0)),
-                    )
+                    .add_enabled(can_split, crate::theme::kit::Button::new("Split").selected(on).frame_when_inactive(false))
                     .on_disabled_hover_text("Open a second board to split the view")
                     .on_hover_text("Show two open boards side by side; drag cards between them")
                     .on_disabled_hover_text("Open a second board first")

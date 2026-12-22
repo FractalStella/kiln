@@ -842,14 +842,14 @@ impl DialogueTab {
                     }
                 });
                 if ui
-                    .add(crate::theme::kit::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Ink text").selected(ink_open))
                     .on_hover_text("Write the whole story as ink, and bring it back into the graph")
                     .clicked()
                 {
                     act = Some("inktext");
                 }
                 if ui
-                    .add(crate::theme::kit::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Characters").selected(self.side == 1))
                     .on_hover_text("Names, colours and portraits")
                     .clicked()
                 {
@@ -1269,7 +1269,7 @@ impl DialogueTab {
         let n = &mut self.d.graphs[gi].nodes[ni];
         let ty = n.ty;
         ui.horizontal_wrapped(|ui| {
-            crate::forge_ui::chip_color(ui, ty.label(), canvas::ty_colour(ty));
+            crate::theme::kit::chip(ui, ty.label(), canvas::ty_colour(ty));
             ui.label(RichText::new(ty.desc()).size(crate::theme::text::BODY).color(DIM));
         });
         match ty {
@@ -1608,7 +1608,7 @@ impl DialogueTab {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add(crate::theme::main_button("Start")).clicked() {
+            if crate::theme::primary_button(ui, "", "Start", "").clicked() {
                 act = Some(2);
             }
             if crate::theme::btn(ui, "From selected").clicked() {
@@ -1730,7 +1730,7 @@ impl DialogueTab {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.add(crate::theme::main_button("Export…")).clicked() {
+                    if crate::theme::primary_button(ui, "", "Export…", "").clicked() {
                         run = Some(1);
                     }
                     if crate::theme::btn(ui, "Save .zip…").clicked() {
