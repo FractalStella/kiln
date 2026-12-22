@@ -50,13 +50,6 @@ impl SelKind {
     }
 }
 
-pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        add(ui);
-    });
-    ui.add_space(4.0);
-}
 pub fn chip(ui: &mut egui::Ui, text: &str) {
     let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), theme::ACCENT);
     let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
@@ -97,8 +90,7 @@ impl Rig2d {
     }
     pub(super) fn chan_field(&mut self, ui: &mut egui::Ui, t: Target, c: Chan, speed: f32) {
         let mut v = self.cur_val(t, c);
-        ui.horizontal(|ui| {
-            ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new(chrome::chan_name(c)).small())).on_hover_text(chrome::chan_help(c));
+        crate::theme::kit::prop_row(ui, chrome::chan_name(c), chrome::chan_help(c), |ui| {
             let r = ui.add(crate::theme::drag_value(&mut v).speed(speed).max_decimals(2));
             if r.changed() {
                 self.set_chan(t, c, v);
@@ -149,7 +141,7 @@ impl Rig2d {
             }
         }
         let (w, h, nb, na) = (d.width, d.height, d.bones.len(), d.anims.len());
-        card(ui, |ui| {
+        crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 chip(ui, "Document");
@@ -203,7 +195,7 @@ impl Rig2d {
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(keys, 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                         ui.set_min_width(keys);
-                        crate::forge_ui::value(ui, k, true)
+                        crate::theme::kit::shown_value(ui, k, true)
                     });
                     ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
                 });
@@ -220,7 +212,7 @@ impl Rig2d {
         let gp0 = d.ext.groups.get(&id).copied().unwrap_or_default();
         let visible = self.own_visible(id);
         let keyed = self.has_vis_keys(id);
-        card(ui, |ui| {
+        crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, kind.glyph(), theme::ACCENT);
                 chip(ui, kind.label());
@@ -269,16 +261,18 @@ impl Rig2d {
             self.opacity_slider(ui, &[id]);
             if let Some(b0) = layer_blend.filter(|_| kind != SelKind::Effect && !self.qa.simple) {
                 let mut b = b0;
-                ui.horizontal(|ui| {
-                    ui.add_sized([62.0, 18.0], egui::Label::new("Blend")).on_hover_text(
-                        "How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.",
-                    );
-                    crate::theme::kit::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
-                        for x in Blend::ALL {
-                            crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
-                        }
-                    });
-                });
+                crate::theme::kit::prop_row(
+                    ui,
+                    "Blend",
+                    "How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.",
+                    |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
+                            for x in Blend::ALL {
+                                crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
+                            }
+                        });
+                    },
+                );
                 if b != b0 {
                     if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) {
                         l.blend = b;
@@ -291,9 +285,21 @@ impl Rig2d {
             if matches!(kind, SelKind::Group | SelKind::Switch) && !self.qa.simple {
                 let mut gp = gp0;
                 let mut b = gp.blend();
-                ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
-                    crate::theme::enabled_group(ui, gp.isolated, "Turn Isolate on to give the group a blend mode", |ui| { crate::theme::kit::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { crate::theme::kit::selectable_value(ui, &mut b, x, x.label()); } }); });
-                    crate::forge_ui::toggle(ui, &mut gp.isolated, "Isolate", "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
+                crate::theme::kit::prop_row(ui, "Blend", "", |ui| {
+                    crate::theme::enabled_group(ui, gp.isolated, "Turn Isolate on to give the group a blend mode", |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| {
+                            for x in Blend::ALL {
+                                crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
+                            }
+                        });
+                    });
+                    crate::forge_ui::toggle(
+                        ui,
+                        &mut gp.isolated,
+                        "Isolate",
+                        "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through).",
+                    );
+                });
                 gp.blend = b.index();
                 if gp != gp0 {
                     if let Some(d) = self.doc.as_mut() {
@@ -323,7 +329,7 @@ impl Rig2d {
             SelKind::Fill => self.fill_card(ui, id),
             SelKind::Switch => self.swap_set_card(ui, id),
             SelKind::Effect => {
-                if chrome::sec(ui, "fxstack", "Effect stack", true) {
+                if crate::theme::kit::fold(ui, "fxstack", "Effect stack", true) {
                     fx_layers::effect_inspector(self, ui, id);
                 }
             }
@@ -347,11 +353,11 @@ impl Rig2d {
             self.mask_section(ui, id, is_layer);
         }
         if kind == SelKind::Text {
-            egui::CollapsingHeader::new(RichText::new("Advanced: mesh").color(theme::TEXT_SECONDARY))
+            crate::theme::kit::Fold::new(RichText::new("Advanced: mesh").color(theme::TEXT_SECONDARY))
                 .id_salt(("text_mesh", id))
                 .show(ui, |ui| self.mesh_section(ui, id));
         }
-        if !matches!(kind, SelKind::Effect | SelKind::Camera) && self.has_bend(id) && chrome::sec(ui, "hole", "Hole", true) {
+        if !matches!(kind, SelKind::Effect | SelKind::Camera) && self.has_bend(id) && crate::theme::kit::fold(ui, "hole", "Hole", true) {
             self.bend_inspector(ui, id);
         }
     }
@@ -364,7 +370,7 @@ impl Rig2d {
         })
     }
     fn transform_section(&mut self, ui: &mut egui::Ui, id: Id, pivot: bool) {
-        if !chrome::sec(ui, "xf", "Transform", false) {
+        if !crate::theme::kit::fold(ui, "xf", "Transform", false) {
             return;
         }
         let t = Target::Node(id);
@@ -399,7 +405,7 @@ impl Rig2d {
         let n_fx0 = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(0, |l| l.fx.len());
         let has_stack = self.doc.as_ref().is_some_and(|d| d.fx.layer_stacks.contains_key(&id));
         let n = n_fx0 + has_stack as usize;
-        if !chrome::sec(ui, "lfx", &if n > 0 { format!("Effects  ·  {n}") } else { "Effects".to_string() }, n > 0) {
+        if !crate::theme::kit::fold(ui, "lfx", &if n > 0 { format!("Effects  ·  {n}") } else { "Effects".to_string() }, n > 0) {
             return;
         }
         let mut shader_added = false;
@@ -448,7 +454,7 @@ impl Rig2d {
             let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break };
             let fx = &mut l.fx[i];
             let Some(def) = fx_def(&fx.ty) else { continue };
-            crate::theme::group().show(ui, |ui| {
+            crate::theme::group_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let on = crate::forge_ui::toggle_resp(ui, &mut fx.on, "", "");
                     changed |= on.changed();
@@ -497,7 +503,7 @@ impl Rig2d {
                     }
                 }
                 let r1 = ui.add(crate::theme::slider(&mut fx.amount, 0.0..=3.0).text("amount"));
-                egui::CollapsingHeader::new("Timing").id_salt(("fxtime", id, i)).show(ui, |ui| {
+                crate::theme::kit::Fold::new("Timing").id_salt(("fxtime", id, i)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r2 =
                             ui.add(crate::theme::drag_value(&mut fx.start).speed(0.05).range(0.0..=600.0).prefix("from ").suffix(" s"));
@@ -530,7 +536,7 @@ impl Rig2d {
     fn bone_inspector(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
         let locked = self.bone_locked(b);
-        card(ui, |ui| {
+        crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "bone", theme::ACCENT);
                 chip(ui, "Bone");
@@ -559,7 +565,7 @@ impl Rig2d {
                 ui.label(RichText::new(format!("Mirror-linked with {}", self.bone_name(o))).small().color(theme::TEXT_MUTED));
             }
         });
-        if chrome::sec(ui, "bxf", "Transform", false) {
+        if crate::theme::kit::fold(ui, "bxf", "Transform", false) {
             let t = Target::Bone(b);
             for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] {
                 self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 });

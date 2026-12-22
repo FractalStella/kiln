@@ -232,8 +232,7 @@ pub(super) fn window(
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 let qr = ui.add(
-                    crate::theme::kit::TextEdit::singleline(query)
-                        .hint_text("Search nodes: sprite, light, button, timer...")
+                    crate::theme::kit::TextEdit::search(query, "Search nodes: sprite, light, button, timer...")
                         .desired_width(f32::INFINITY),
                 );
                 theme::autofocus(&qr);

@@ -468,7 +468,7 @@ impl Engine {
         }
         let advanced: &'static [Param] = advanced_for(&path);
         if !advanced.is_empty() {
-            ui.collapsing("Advanced", |ui| {
+            crate::theme::kit::Fold::new("Advanced").show(ui, |ui| {
                 for param in advanced {
                     param_row(ui, param, &text, &mut updated);
                 }

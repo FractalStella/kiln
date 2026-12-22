@@ -164,9 +164,9 @@ impl Paint {
     pub(super) fn colour_details(&mut self, ui: &mut egui::Ui) {
         let (h0, s0, v0) = (self.col.wheel_hsv[0] * 360.0, self.col.wheel_hsv[1] * 100.0, self.col.wheel_hsv[2] * 100.0);
         let (mut h, mut s, mut v) = (h0, s0, v0);
-        ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).thin().suffix("°"));
-        ui.add(crate::theme::BarSlider::new(&mut s, 0.0..=100.0, "Saturation").icon("fog", GROUP_2).thin().suffix(" %"));
-        ui.add(crate::theme::BarSlider::new(&mut v, 0.0..=100.0, "Value").icon("light", GROUP_2).thin().suffix(" %"));
+        ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).in_row().suffix("°"));
+        ui.add(crate::theme::BarSlider::new(&mut s, 0.0..=100.0, "Saturation").icon("fog", GROUP_2).in_row().suffix(" %"));
+        ui.add(crate::theme::BarSlider::new(&mut v, 0.0..=100.0, "Value").icon("light", GROUP_2).in_row().suffix(" %"));
         if (h, s, v) != (h0, s0, v0) {
             self.col.wheel_hsv = [h / 360.0, s / 100.0, v / 100.0];
             let c = colour_wheel::rgb_from_hsv(self.col.wheel_hsv);
@@ -175,9 +175,9 @@ impl Paint {
         crate::theme::hairline(ui);
         let cur = self.col.c1.map(f32::from);
         let [mut r, mut g, mut b] = cur;
-        ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", GROUP_4).thin());
-        ui.add(crate::theme::BarSlider::new(&mut g, 0.0..=255.0, "Green").icon("paint", GROUP_4).thin());
-        ui.add(crate::theme::BarSlider::new(&mut b, 0.0..=255.0, "Blue").icon("paint", GROUP_4).thin());
+        ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", GROUP_4).in_row());
+        ui.add(crate::theme::BarSlider::new(&mut g, 0.0..=255.0, "Green").icon("paint", GROUP_4).in_row());
+        ui.add(crate::theme::BarSlider::new(&mut b, 0.0..=255.0, "Blue").icon("paint", GROUP_4).in_row());
         if [r, g, b] != cur {
             let to_byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
             self.set_color(1, [to_byte(r), to_byte(g), to_byte(b)]);

@@ -1264,12 +1264,12 @@ impl Studio {
             let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
             let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", TEXT_MUTED) } else { level_words(pk, clipped) };
             if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
-            theme::bar_row(ui, "st_meter", |ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); }, |ui| { ui.spacing_mut().slider_width = 100.0;
+            theme::bar(ui, "st_meter", theme::size::CONTROL, theme::Slots { left: Some(Box::new(|ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); })), centre: None, right: Some(Box::new(|ui| { ui.spacing_mut().slider_width = 100.0;
                     let learned = self.s.noise.len() == fx::BINS;
                     if ui.add_enabled(!self.recording(), crate::theme::kit::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
-            });
+            })) });
             if let Some(e) = &self.rec_err { ui.colored_label(DANGER, format!("Microphone: {e}")).on_hover_text("Pick another device at the top, or check that no other program holds the mic exclusively"); }
         });
     }
@@ -1542,7 +1542,7 @@ impl Studio {
                             for (k, p) in f.kind.params().iter().enumerate() {
                                 ui.horizontal(|ui| {
                                     kit::label_w(ui, 86.0, RichText::new(p.name).small().color(TEXT_SECONDARY));
-                                    ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0);
+                                    ui.spacing_mut().slider_width = ui.available_width();
                                     ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() {
                                         String::new()
                                     } else {
@@ -1768,7 +1768,7 @@ impl Studio {
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(DOCK).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
-            ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Search name, tag or line text").desired_width(240.0));
+            ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Search name, tag or line text").desired_width(240.0));
                 ui.label(RichText::new(format!("{} clips", ids.len())).color(TEXT_MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
             });

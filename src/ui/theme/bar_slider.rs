@@ -1,190 +1,493 @@
-//! A slider drawn as one bar filled up to its value, its name on the left and the value on the right, the way
-//! painting apps show brush settings (QA-0126). Press or drag anywhere on it to set the value, hold Shift to move it
-//! slowly, double-click to type a number (Enter keeps it, Escape cancels).
+//! The one slider: a bar filled up to its value with the number in it, the way painting apps show brush settings
+//! (QA-0126). In a panel it is a property row, its name in the label column; in a tool bar the name stands inside the
+//! bar. Press or drag anywhere on it to set the value, hold Shift to move it slowly, double-click (or Enter while it has
+//! the keys) to type a number. A range that crosses zero fills from zero.
 
-use super::{BAR, CONTROL, CONTROL_HOVER, ROW_H, SLIDER_FILL, TEXT, TEXT_SECONDARY, a, glyph, parse_number};
-use eframe::egui::{self, Color32, FontId, Rect, Sense, vec2};
+use super::kit::{PropRow, TextEdit, finish};
+use super::{CONTROL, CONTROL_HOVER, SLIDER_FILL, SPACE_M, TEXT, TEXT_SECONDARY, a, elide, focus_ring, glyph, parse_number, size};
+use eframe::egui::{self, Align2, Color32, Key, Rect, Sense, Ui, accesskit, emath::Numeric, pos2, vec2};
 use std::ops::RangeInclusive;
 
 /// Room for the icon in front of the bar.
 const ICON_W: f32 = 22.0;
 /// The bar's corner and the gap between its edge and its words.
 const CORNER: f32 = 4.0;
-const TEXT_PAD: f32 = 8.0;
-/// How much of the bar's fill is the accent, at rest and while dragged.
+const TEXT_PAD: f32 = SPACE_M;
+/// The air above and below the bar in its row.
+const ROW_PAD: f32 = 2.0;
 /// With Shift held, dragging the whole bar moves the value by this part of its range.
 const FINE: f32 = 0.1;
-/// The thin form: the track's height, its gap above the row's bottom edge and how strong its fill is at rest.
-const TRACK_H: f32 = 3.0;
-const TRACK_GAP: f32 = super::SPACE_XS;
-const THIN_FILL_ALPHA: u8 = 200;
+/// Two presses within this many seconds are a double click: the value goes back to what it was before the first.
+const DOUBLE_CLICK: f64 = 0.5;
+/// How see-through the words and the icon of a greyed bar are.
+const OFF_TEXT: u8 = 110;
+/// About how many steps a bar without its own step has, which decides its decimals (0 to 1 gets two).
+const STEPS: f64 = 100.0;
+/// Extra decimals shown for a value that was typed finer than the bar's own steps.
+const TYPED_DECIMALS: usize = 2;
 
-pub struct BarSlider<'a> {
-    value: &'a mut f32,
-    range: RangeInclusive<f32>,
-    label: &'a str,
-    icon: Option<(&'a str, Color32)>,
-    suffix: &'a str,
-    decimals: usize,
-    log: bool,
-    thin: bool,
+type Formatter<'a> = Box<dyn 'a + Fn(f64, RangeInclusive<usize>) -> String>;
+type Parser<'a> = Box<dyn 'a + Fn(&str) -> Option<f64>>;
+
+/// Where the name stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Name {
+    /// In the label column of a property row; inside the bar where things stand side by side.
+    Column,
+    Inside,
+    /// Somewhere else already: only screen readers and feature usage need it.
+    Given,
 }
 
-impl<'a> BarSlider<'a> {
-    pub fn new(value: &'a mut f32, range: RangeInclusive<f32>, label: &'a str) -> Self {
-        BarSlider { value, range, label, icon: None, suffix: "", decimals: 0, log: false, thin: false }
+#[must_use]
+pub struct Slider<'a> {
+    get_set: Box<dyn 'a + FnMut(Option<f64>) -> f64>,
+    range: RangeInclusive<f64>,
+    label: String,
+    name: Name,
+    icon: Option<(&'a str, Color32)>,
+    suffix: String,
+    /// The fewest and the most decimals; None leaves it to the range.
+    decimals: (Option<usize>, Option<usize>),
+    integer: bool,
+    step: Option<f64>,
+    log: bool,
+    vertical: bool,
+    show_value: bool,
+    formatter: Option<Formatter<'a>>,
+    parser: Parser<'a>,
+}
+
+impl<'a> Slider<'a> {
+    pub fn new<Num: Numeric>(value: &'a mut Num, range: impl Into<RangeInclusive<Num>>) -> Self {
+        let range = range.into();
+        let ends = range.start().to_f64()..=range.end().to_f64();
+        let slider = Self::from_get_set(ends, move |new| {
+            if let Some(new) = new {
+                *value = Num::from_f64(new);
+            }
+            value.to_f64()
+        });
+        if Num::INTEGRAL { slider.integer() } else { slider }
     }
-    /// An icon in front of the bar, in its group's colour.
+    /// For a value that is not a plain number: called with `None` to read it and `Some` to set it.
+    pub fn from_get_set(range: RangeInclusive<f64>, get_set: impl 'a + FnMut(Option<f64>) -> f64) -> Self {
+        Slider {
+            get_set: Box::new(get_set),
+            range,
+            label: String::new(),
+            name: Name::Column,
+            icon: None,
+            suffix: String::new(),
+            decimals: (None, None),
+            integer: false,
+            step: None,
+            log: false,
+            vertical: false,
+            show_value: true,
+            formatter: None,
+            parser: Box::new(parse_number),
+        }
+    }
+    /// What it sets.
+    pub fn text(mut self, text: impl Into<egui::WidgetText>) -> Self {
+        self.label = text.into().text().to_string();
+        self
+    }
+    /// What it sets, when its name already stands beside it.
+    pub fn named(mut self, text: &str) -> Self {
+        self.label = text.to_string();
+        self.name = Name::Given;
+        self
+    }
+    /// An icon in front of the name, in its group's colour.
     pub fn icon(mut self, id: &'a str, tint: Color32) -> Self {
         self.icon = Some((id, tint));
         self
     }
     /// The unit after the value (" px", " %").
-    pub fn suffix(mut self, suffix: &'a str) -> Self {
-        self.suffix = suffix;
+    pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
+        self.suffix = suffix.into();
         self
     }
-    pub fn decimals(mut self, decimals: usize) -> Self {
-        self.decimals = decimals;
+    /// Whole numbers only.
+    pub fn integer(mut self) -> Self {
+        self.integer = true;
+        self
+    }
+    /// The value moves in steps of this size, counted from the start of the range.
+    pub fn step_by(mut self, step: f64) -> Self {
+        self.step = (step > 0.0).then_some(step);
         self
     }
     /// Spreads small values over more of the bar (sizes from 1 to 500 px). Needs a range above zero.
-    pub fn logarithmic(mut self) -> Self {
-        self.log = *self.range.start() > 0.0;
+    pub fn logarithmic(mut self, on: bool) -> Self {
+        self.log = on && *self.range.start() > 0.0;
+        self
+    }
+    /// Stands upright and fills from the bottom, without its number (a mixer's fader).
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
+        self
+    }
+    /// Whether the number shows in the bar.
+    pub fn show_value(mut self, show: bool) -> Self {
+        self.show_value = show;
+        self
+    }
+    pub fn max_decimals(mut self, most: usize) -> Self {
+        self.decimals.1 = Some(most);
+        self
+    }
+    pub fn fixed_decimals(mut self, decimals: usize) -> Self {
+        self.decimals = (Some(decimals), Some(decimals));
+        self
+    }
+    /// Shows a value from 0 to 1 as a percentage (0.35 reads "35 %") and reads what is typed the same way.
+    pub fn percent(self) -> Self {
+        self.fixed_decimals(2)
+            .custom_formatter(|v, _| format!("{:.0} %", v * 100.0))
+            .custom_parser(|text| parse_number(text.trim().trim_end_matches('%')).map(|v| v / 100.0))
+    }
+    pub fn custom_formatter(mut self, formatter: impl 'a + Fn(f64, RangeInclusive<usize>) -> String) -> Self {
+        self.formatter = Some(Box::new(formatter));
+        self
+    }
+    pub fn custom_parser(mut self, parser: impl 'a + Fn(&str) -> Option<f64>) -> Self {
+        self.parser = Box::new(parser);
         self
     }
 
-    /// The quiet form for docks (Clip Studio style): the name and value on the row, a thin track under them, no filled bar.
-    pub fn thin(mut self) -> Self {
-        self.thin = true;
-        self
+    fn get(&mut self) -> f64 {
+        (self.get_set)(None)
     }
-
-    fn to_t(&self, v: f32) -> f32 {
+    fn set(&mut self, value: f64) {
+        (self.get_set)(Some(self.inside(value)));
+    }
+    /// `value` kept in the range. Not `clamp`: a range made from the user's things can be empty or upside down.
+    fn inside(&self, value: f64) -> f64 {
+        value.min(*self.range.end()).max(*self.range.start())
+    }
+    fn to_t(&self, v: f64) -> f32 {
         let (lo, hi) = (*self.range.start(), *self.range.end());
         if hi <= lo {
             return 0.0;
         }
+        let v = self.inside(v);
         let t = if self.log { (v / lo).ln() / (hi / lo).ln() } else { (v - lo) / (hi - lo) };
-        t.max(0.0).min(1.0)
+        t.max(0.0).min(1.0) as f32
     }
-    fn from_t(&self, t: f32) -> f32 {
+    fn from_t(&self, t: f32) -> f64 {
         let (lo, hi) = (*self.range.start(), *self.range.end());
-        let t = t.max(0.0).min(1.0);
+        let t = f64::from(t.max(0.0).min(1.0));
         let v = if self.log { lo * (hi / lo).powf(t) } else { lo + (hi - lo) * t };
-        let step = 10f32.powi(-(self.decimals as i32));
-        ((v / step).round() * step).max(lo).min(hi)
+        self.rounded(v)
+    }
+    /// `v` on the nearest step, inside the range.
+    fn rounded(&self, v: f64) -> f64 {
+        let (from, step) = match self.step {
+            Some(step) => (*self.range.start(), step),
+            None => (0.0, self.nudge()),
+        };
+        self.inside(from + ((v - from) / step).round() * step)
+    }
+    /// What one press of an arrow key moves the value by.
+    fn nudge(&self) -> f64 {
+        self.step.unwrap_or_else(|| 10f64.powi(-(self.own_decimals() as i32)))
+    }
+    fn own_decimals(&self) -> usize {
+        if self.integer {
+            return 0;
+        }
+        // A logarithmic bar is finest at its low end.
+        let reach = if self.log { *self.range.start() * STEPS / 10.0 } else { self.range.end() - self.range.start() };
+        // A little under a whole decimal is not worth another digit: 0 to 0.9 reads like 0 to 1.
+        let auto = if reach > 0.0 { ((STEPS / reach).log10() - 0.2).ceil().max(0.0).min(6.0) as usize } else { 0 };
+        let auto = auto.max(self.decimals.0.unwrap_or(0));
+        self.decimals.1.map_or(auto, |most| auto.min(most))
+    }
+    fn number(&self, ui: &Ui, value: f64) -> String {
+        let fewest = self.own_decimals();
+        let most = if self.integer { 0 } else { self.decimals.1.unwrap_or(fewest + TYPED_DECIMALS).max(fewest) };
+        match &self.formatter {
+            Some(show) => show(value, fewest..=most),
+            None => ui.style().number_formatter.format(value, fewest..=most),
+        }
+    }
+
+    fn font(ui: &Ui) -> egui::FontId {
+        egui::TextStyle::Body.resolve(ui.style())
+    }
+
+    /// The number typed into the bar: shows the field while it is open. Returns its response, for focus.
+    fn typing(&mut self, ui: &mut Ui, bar: Rect, id: egui::Id) -> Option<egui::Response> {
+        let mut text: String = ui.data(|d| d.get_temp(id))?;
+        let edit =
+            ui.put(bar, TextEdit::singleline(&mut text).id(id.with("box")).align(Align2::RIGHT_CENTER).margin(vec2(TEXT_PAD, ROW_PAD)));
+        let (enter, escape) = ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+        if !escape && (enter || edit.lost_focus()) {
+            let unit = self.suffix.trim();
+            let bare = if unit.is_empty() { text.trim() } else { text.trim().trim_end_matches(unit) };
+            if let Some(v) = (self.parser)(bare) {
+                self.set(if self.integer { v.round() } else { v });
+            }
+        }
+        if escape || enter || edit.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(id));
+        } else {
+            ui.data_mut(|d| d.insert_temp(id, text));
+        }
+        Some(edit)
+    }
+
+    fn start_typing(&mut self, ui: &Ui, id: egui::Id) {
+        let value = self.get();
+        let shown = self.number(ui, value);
+        let field = id.with("box");
+        let mut state = egui::text_edit::TextEditState::default();
+        let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(shown.chars().count()));
+        state.cursor.set_char_range(Some(all));
+        state.store(ui.ctx(), field);
+        ui.memory_mut(|m| m.request_focus(field));
+        ui.data_mut(|d| d.insert_temp(id, shown));
+    }
+
+    /// Follows the pointer: the value under it, or with Shift a slow move from where it was.
+    fn drag(&mut self, ui: &Ui, resp: &egui::Response, bar: Rect, id: egui::Id) {
+        let Some(at) = resp.interact_pointer_pos().filter(|_| resp.dragged_by(egui::PointerButton::Primary)) else { return };
+        let (before, place) = (id.with("before"), id.with("place"));
+        if resp.drag_started() {
+            let now = ui.input(|i| i.time);
+            let first: Option<(f64, f64)> = ui.data(|d| d.get_temp(before));
+            if first.is_none_or(|(_, when)| now - when > DOUBLE_CLICK) {
+                let value = self.get();
+                ui.data_mut(|d| d.insert_temp(before, (value, now)));
+            }
+            ui.data_mut(|d| d.remove::<f32>(place));
+        }
+        let (at, length, moved) = if self.vertical {
+            (bar.bottom() - at.y, bar.height(), -resp.drag_delta().y)
+        } else {
+            (at.x - bar.left(), bar.width(), resp.drag_delta().x)
+        };
+        let length = length.max(1.0);
+        let t = if ui.input(|i| i.modifiers.shift) {
+            // Kept apart from the value: a slow move is smaller than one step of it.
+            let from = ui.data(|d| d.get_temp::<f32>(place)).unwrap_or_else(|| {
+                let value = self.get();
+                self.to_t(value)
+            });
+            let t = (from + moved / length * FINE).max(0.0).min(1.0);
+            ui.data_mut(|d| d.insert_temp(place, t));
+            t
+        } else {
+            ui.data_mut(|d| d.remove::<f32>(place));
+            at / length
+        };
+        self.set(self.from_t(t));
+    }
+
+    /// The arrow keys step the bar that has the keys, or the one under the pointer while nothing else has them (Shift:
+    /// ten steps). The keys are taken, so a tool or canvas shortcut does not also act.
+    fn keys(&mut self, ui: &Ui, resp: &egui::Response, id: egui::Id) {
+        let focused = resp.has_focus();
+        let mut steps = 0.0;
+        if focused {
+            let filter = egui::EventFilter { horizontal_arrows: true, vertical_arrows: self.vertical, ..Default::default() };
+            ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, filter));
+        }
+        if focused || (resp.hovered() && !resp.dragged() && ui.memory(|m| m.focused()).is_none()) {
+            let (less, more) = if self.vertical { (Key::ArrowDown, Key::ArrowUp) } else { (Key::ArrowLeft, Key::ArrowRight) };
+            for (mods, size) in [(egui::Modifiers::SHIFT, 10.0), (egui::Modifiers::NONE, 1.0)] {
+                for (key, sign) in [(less, -1.0), (more, 1.0)] {
+                    steps += ui.input_mut(|i| i.count_and_consume_key(mods, key)) as f64 * sign * size;
+                }
+            }
+        }
+        // What a screen reader asks for.
+        steps += ui.input(|i| {
+            i.num_accesskit_action_requests(resp.id, accesskit::Action::Increment) as f64
+                - i.num_accesskit_action_requests(resp.id, accesskit::Action::Decrement) as f64
+        });
+        if steps != 0.0 {
+            let value = self.get();
+            self.set(value + steps * self.nudge());
+        }
+        let asked = ui.input(|i| {
+            i.accesskit_action_requests(resp.id, accesskit::Action::SetValue)
+                .filter_map(|r| match r.data {
+                    Some(accesskit::ActionData::NumericValue(v)) => Some(v),
+                    _ => None,
+                })
+                .last()
+        });
+        if let Some(v) = asked {
+            self.set(self.rounded(v));
+        }
+        if focused && !self.vertical && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter)) {
+            self.start_typing(ui, id);
+        }
+    }
+
+    /// The bar itself, `room` wide, with its name in it when `named`.
+    fn bar(mut self, ui: &mut Ui, room: egui::Vec2, named: bool) -> egui::Response {
+        let (outer, mut resp) = ui.allocate_exact_size(room, Sense::drag());
+        let icon = self.icon.filter(|_| named);
+        let bar = if icon.is_some() { Rect::from_min_max(outer.min + vec2(ICON_W, 0.0), outer.max) } else { outer };
+        let bar = if self.vertical { bar } else { bar.shrink2(vec2(0.0, ROW_PAD)) };
+        let id = resp.id.with("typing");
+        let old = self.get();
+        if self.inside(old) != old {
+            self.set(old);
+        }
+        let field = self.typing(ui, bar, id);
+        if field.is_none() {
+            let twice = ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary)) && resp.contains_pointer();
+            if twice && !self.vertical && ui.is_enabled() {
+                // The first press of the double click moved the value: put it back before typing.
+                if let Some((first, _)) = ui.data(|d| d.get_temp::<(f64, f64)>(id.with("before"))) {
+                    self.set(first);
+                }
+                self.start_typing(ui, id);
+            } else {
+                self.drag(ui, &resp, bar, id);
+                self.keys(ui, &resp, id);
+            }
+        }
+        let value = self.get();
+        if value != old {
+            resp.mark_changed();
+        }
+        resp.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), value, &self.label));
+        let (lo, hi, nudge) = (*self.range.start(), *self.range.end(), self.nudge());
+        ui.ctx().accesskit_node_builder(resp.id, |node| {
+            node.set_min_numeric_value(lo);
+            node.set_max_numeric_value(hi);
+            node.set_numeric_value_step(nudge);
+            node.add_action(accesskit::Action::SetValue);
+            node.add_action(accesskit::Action::Increment);
+            node.add_action(accesskit::Action::Decrement);
+        });
+        if ui.is_rect_visible(outer) {
+            if let Some((id, tint)) = icon {
+                let at = pos2(outer.left() + size::ICON / 2.0, outer.center().y);
+                glyph(ui.painter(), id, at, if ui.is_enabled() { tint } else { a(tint, OFF_TEXT) });
+            }
+            if field.is_none() {
+                self.paint(ui, &resp, bar, named);
+            }
+        }
+        // While the number is typed the field is the slider: callers wait for it to lose the keys.
+        let resp = match field {
+            Some(field) => field.union(resp),
+            None => resp,
+        };
+        finish(ui, resp).on_hover_cursor(if self.vertical { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal })
+    }
+
+    fn paint(&mut self, ui: &Ui, resp: &egui::Response, bar: Rect, named: bool) {
+        let value = self.get();
+        let p = ui.painter();
+        let zero = if *self.range.start() < 0.0 { self.to_t(0.0) } else { 0.0 };
+        let (from, to) = (zero.min(self.to_t(value)), zero.max(self.to_t(value)));
+        let fill = if self.vertical {
+            Rect::from_x_y_ranges(bar.x_range(), bar.bottom() - bar.height() * to..=bar.bottom() - bar.height() * from)
+        } else {
+            Rect::from_x_y_ranges(bar.left() + bar.width() * from..=bar.left() + bar.width() * to, bar.y_range())
+        };
+        p.rect_filled(bar, CORNER, CONTROL);
+        p.rect_filled(fill, CORNER, SLIDER_FILL);
+        if resp.hovered() || resp.dragged() {
+            p.rect_stroke(bar, CORNER, egui::Stroke::new(super::BORDER_WIDTH, CONTROL_HOVER), egui::StrokeKind::Inside);
+        }
+        focus_ring(ui, resp);
+        if self.vertical {
+            return;
+        }
+        let ink = |colour: Color32| if ui.is_enabled() { colour } else { a(colour, OFF_TEXT) };
+        let font = Self::font(ui);
+        let mut room = bar.shrink2(vec2(TEXT_PAD, 0.0));
+        if self.show_value {
+            let shown = p.layout_no_wrap(self.number(ui, value) + &self.suffix, font.clone(), ink(TEXT));
+            let at = pos2(room.right() - shown.size().x, room.center().y - shown.size().y / 2.0);
+            room.max.x = at.x - TEXT_PAD;
+            p.with_clip_rect(bar.intersect(ui.clip_rect())).galley(at, shown, TEXT);
+        }
+        if named {
+            // The name gives way to the value in a narrow place.
+            let name = elide(p, &self.label, &font, room.width().max(0.0), false);
+            p.text(room.left_center(), Align2::LEFT_CENTER, name, font, ink(TEXT_SECONDARY));
+        }
+    }
+
+    /// The width of a bar that holds its name as well as its number.
+    fn named_width(&self, ui: &Ui) -> f32 {
+        let wide = |text: String| ui.painter().layout_no_wrap(text, Self::font(ui), TEXT).size().x;
+        let number = if self.show_value { wide(self.number(ui, *self.range.end()) + &self.suffix) + TEXT_PAD } else { 0.0 };
+        let icon = if self.icon.is_some() { ICON_W } else { 0.0 };
+        (wide(self.label.clone()) + number + 2.0 * TEXT_PAD + icon).max(ui.spacing().slider_width)
+    }
+}
+
+impl egui::Widget for Slider<'_> {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let (width, height) = (ui.spacing().slider_width, ui.spacing().interact_size.y);
+        if self.vertical {
+            return self.bar(ui, vec2(size::CONTROL, width), false);
+        }
+        if self.name == Name::Inside {
+            return self.bar(ui, vec2(ui.available_width(), height), true);
+        }
+        if self.label.is_empty() || self.name == Name::Given {
+            return self.bar(ui, vec2(width, height), false);
+        }
+        if ui.layout().is_horizontal() {
+            let width = self.named_width(ui);
+            return self.bar(ui, vec2(width, height), true);
+        }
+        let label = self.label.clone();
+        let mut row = PropRow::new(&label);
+        if let Some((id, tint)) = self.icon {
+            row = row.icon(id, tint);
+        }
+        row.show(ui, |ui| self.bar(ui, vec2(ui.available_width(), height), false)).inner
+    }
+}
+
+/// The slider with its name inside the bar, as wide as the room it is given: for tool bars and narrow docks.
+#[must_use]
+pub struct BarSlider<'a>(Slider<'a>);
+
+impl<'a> BarSlider<'a> {
+    pub fn new(value: &'a mut f32, range: RangeInclusive<f32>, label: &'a str) -> Self {
+        let mut slider = Slider::new(value, range).fixed_decimals(0).text(label);
+        slider.name = Name::Inside;
+        BarSlider(slider)
+    }
+    /// An icon in front of the bar, in its group's colour.
+    pub fn icon(self, id: &'a str, tint: Color32) -> Self {
+        BarSlider(self.0.icon(id, tint))
+    }
+    /// The unit after the value (" px", " %").
+    pub fn suffix(self, suffix: &str) -> Self {
+        BarSlider(self.0.suffix(suffix))
+    }
+    pub fn decimals(self, decimals: usize) -> Self {
+        BarSlider(self.0.fixed_decimals(decimals))
+    }
+    /// Spreads small values over more of the bar (sizes from 1 to 500 px). Needs a range above zero.
+    pub fn logarithmic(self) -> Self {
+        BarSlider(self.0.logarithmic(true))
+    }
+    /// The form for panels: a property row, its name in the label column.
+    pub fn in_row(self) -> Self {
+        BarSlider(Slider { name: Name::Column, ..self.0 })
     }
 }
 
 impl egui::Widget for BarSlider<'_> {
-    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let width = ui.available_width();
-        let (outer, mut resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::click_and_drag());
-        let bar = if self.icon.is_some() { Rect::from_min_max(outer.min + vec2(ICON_W, 0.0), outer.max) } else { outer };
-        let bar = bar.shrink2(vec2(0.0, 2.0));
-        let edit_id = resp.id.with("typing");
-        let typing: Option<String> = ui.data(|d| d.get_temp(edit_id));
-        let before = *self.value;
-        if let Some(mut text) = typing {
-            let edit = ui.put(
-                bar,
-                crate::theme::kit::TextEdit::singleline(&mut text)
-                    .id(edit_id.with("box"))
-                    .align(egui::Align2::RIGHT_CENTER)
-                    .margin(vec2(TEXT_PAD, 2.0)),
-            );
-            let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
-            if escape {
-                ui.data_mut(|d| d.remove::<String>(edit_id));
-            } else if enter || edit.lost_focus() {
-                if let Some(v) = parse_number(&text) {
-                    *self.value = (v as f32).max(*self.range.start()).min(*self.range.end());
-                }
-                ui.data_mut(|d| d.remove::<String>(edit_id));
-            } else {
-                ui.data_mut(|d| d.insert_temp(edit_id, text));
-            }
-        } else if resp.double_clicked() {
-            // The first press of the double click moved the value: put it back before typing.
-            if let Some(old) = ui.data(|d| d.get_temp::<f32>(edit_id.with("old"))) {
-                *self.value = old;
-            }
-            ui.memory_mut(|m| m.request_focus(edit_id.with("box")));
-            let shown = format!("{:.*}", self.decimals, *self.value);
-            ui.data_mut(|d| d.insert_temp(edit_id, shown));
-        } else if let Some(at) = resp.interact_pointer_pos().filter(|_| resp.is_pointer_button_down_on()) {
-            if resp.is_pointer_button_down_on() && !resp.dragged() {
-                let old = *self.value;
-                ui.data_mut(|d| d.insert_temp(edit_id.with("old"), old));
-            }
-            let fine = ui.input(|i| i.modifiers.shift);
-            let t = if fine {
-                self.to_t(*self.value) + resp.drag_delta().x / bar.width().max(1.0) * FINE
-            } else {
-                (at.x - bar.left()) / bar.width().max(1.0)
-            };
-            *self.value = self.from_t(t);
-        }
-        // The stepper: Left and Right nudge the value by one step (Shift: ten) while the pointer is on the bar and no
-        // number is being typed. The keys are taken, so a tool or canvas shortcut does not also act.
-        let typing = ui.data(|d| d.get_temp::<String>(edit_id)).is_some();
-        if resp.hovered() && !resp.dragged() && !typing {
-            let shift = ui.input(|i| i.modifiers.shift);
-            let step = 10f32.powi(-(self.decimals as i32)) * if shift { 10.0 } else { 1.0 };
-            let mods = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
-            for (key, sign) in [(egui::Key::ArrowLeft, -1.0), (egui::Key::ArrowRight, 1.0)] {
-                if ui.input_mut(|i| i.consume_key(mods, key)) {
-                    *self.value = (*self.value + sign * step).max(*self.range.start()).min(*self.range.end());
-                }
-            }
-        }
-        if *self.value != before {
-            resp.mark_changed();
-        }
-        let shown = format!("{:.*}{}", self.decimals, *self.value, self.suffix);
-        resp.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*self.value), format!("{} {shown}", self.label)));
-        if ui.is_rect_visible(outer) {
-            let p = ui.painter();
-            let enabled = ui.is_enabled();
-            if let Some((id, tint)) = self.icon {
-                glyph(p, id, egui::pos2(outer.left() + ICON_W / 2.0 - 1.0, outer.center().y), if enabled { tint } else { a(tint, 90) });
-            }
-            let over_bar = resp.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|at| bar.contains(at));
-            let hot = resp.dragged() || resp.is_pointer_button_down_on();
-            if self.thin {
-                if over_bar {
-                    p.rect_filled(bar, CORNER, BAR);
-                }
-                let track = Rect::from_min_max(
-                    egui::pos2(bar.left() + TEXT_PAD, bar.bottom() - TRACK_H - TRACK_GAP),
-                    egui::pos2(bar.right() - TEXT_PAD, bar.bottom() - TRACK_GAP),
-                );
-                p.rect_filled(track, TRACK_H / 2.0, CONTROL);
-                let fill = Rect::from_min_max(track.min, egui::pos2(track.left() + track.width() * self.to_t(*self.value), track.bottom()));
-                p.rect_filled(fill, TRACK_H / 2.0, if hot { TEXT_SECONDARY } else { a(TEXT_SECONDARY, THIN_FILL_ALPHA) });
-            } else {
-                p.rect_filled(bar, CORNER, CONTROL);
-                let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
-                p.rect_filled(fill, CORNER, SLIDER_FILL);
-                if over_bar || hot {
-                    p.rect_stroke(bar, CORNER, egui::Stroke::new(1.0, CONTROL_HOVER), egui::StrokeKind::Inside);
-                }
-            }
-            if ui.data(|d| d.get_temp::<String>(edit_id)).is_none() {
-                let font = FontId::proportional(super::text::BODY);
-                let words = if enabled { TEXT_SECONDARY } else { a(TEXT_SECONDARY, 110) };
-                let text_y = if self.thin { bar.center().y - (TRACK_H + TRACK_GAP) / 2.0 } else { bar.center().y };
-                let left = egui::pos2(bar.left() + TEXT_PAD, text_y);
-                let right = egui::pos2(bar.right() - TEXT_PAD, text_y);
-                let value_w = p.layout_no_wrap(shown.clone(), font.clone(), TEXT).size().x;
-                // The name gives way to the value in a narrow dock.
-                let room = Rect::from_min_max(bar.min, egui::pos2(right.x - value_w - TEXT_PAD, bar.bottom()));
-                p.with_clip_rect(room).text(left, egui::Align2::LEFT_CENTER, self.label, font.clone(), words);
-                p.text(right, egui::Align2::RIGHT_CENTER, &shown, font, if enabled { TEXT } else { a(TEXT, 110) });
-            }
-        }
-        resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        ui.add(self.0)
     }
 }
 

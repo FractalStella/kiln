@@ -1600,7 +1600,7 @@ impl PatternsTab {
             if d.vary >= 3 { ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Reroll").on_hover_text("Another random arrangement").clicked() { d.seed = d.seed.wrapping_add(1).max(1); d.rebake(); } ui.weak(format!("seed {}", d.seed)); }); }
             if d.layout != lay || d.vary != vary { d.rebake(); }
             ui.add_space(6.0);
-            ui::section(ui, "Animation", false, |ui| { anim_ui(ui, &mut self.anim_d); });
+            theme::kit::Fold::new("Animation").default_open(false).show(ui, |ui| { anim_ui(ui, &mut self.anim_d); });
         }); }));
         egui::CentralPanel::default().frame(stage_frame()).show(ui, |ui| {
             let n = self.d.n;
@@ -2182,7 +2182,7 @@ impl PatternsTab {
                         self.g.dirty |= ch.changed;
                         released |= ch.released;
                         ui.add_space(6.0);
-                        ui::section(ui, "Animation", false, |ui| {
+                        theme::kit::Fold::new("Animation").default_open(false).show(ui, |ui| {
                             anim_ui(ui, &mut self.anim_g);
                         });
                         if released && self.g.auto_update && self.g.linked.is_some() {

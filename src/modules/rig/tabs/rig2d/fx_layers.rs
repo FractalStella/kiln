@@ -500,7 +500,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
 
 pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     ui.separator();
-    egui::CollapsingHeader::new(egui::RichText::new("Shader / FX (this layer only)").strong())
+    crate::theme::kit::Fold::new(egui::RichText::new("Shader / FX (this layer only)").strong())
         .id_salt(("fxl", id))
         .default_open(app.doc.as_ref().is_some_and(|d| d.fx.layer_stacks.contains_key(&id)))
         .show(ui, |ui| {

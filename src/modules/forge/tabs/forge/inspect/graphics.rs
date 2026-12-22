@@ -331,7 +331,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     }
     let cur = read_current(proj);
     let detected = detect(proj);
-    f::slab(ui, "Graphics", "How good the game looks, and how hard it works the graphics card", "gauge", |ui| {
+    crate::theme::kit::section_card(ui, "Graphics", "How good the game looks, and how hard it works the graphics card", "gauge", |ui| {
         ui.horizontal(|ui| match detected {
             Some((i, s)) => {
                 f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss);
@@ -379,7 +379,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         return;
     };
     let changing = ROWS.iter().filter(|(full, _, _, v)| !v[p].is_empty() && !cur.get(*full).is_some_and(|c| same(c, v[p]))).count();
-    f::slab(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
+    crate::theme::kit::section_card(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
         ui.horizontal(|ui| {
             f::heat_meter(ui, LOOK[p].2, 8, "Cost to the graphics card", "How hard this preset works the machine, from 1 (light) to 8 (everything on). Pick a lower one if the game stutters on weaker computers.");
             ui.label(RichText::new("GPU cost").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
@@ -399,11 +399,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                         let now = cur.get(*full).cloned();
                         let diff = !now.as_deref().is_some_and(|c| same(c, values[p]));
                         ui.horizontal(|ui| {
-                            let l = f::left_label(ui, label, 230.0, 24.0, theme::TEXT);
+                            let l = crate::theme::kit::row_label(ui, label, 230.0);
                             if !tip.is_empty() {
                                 f::tip(l, label, tip);
                             }
-                            f::value(ui, now.as_deref().map(|n| n.trim_matches('"')).unwrap_or("default"), false);
+                            crate::theme::kit::shown_value(ui, now.as_deref().map(|n| n.trim_matches('"')).unwrap_or("default"), false);
                             theme::glyph(
                                 ui.painter(),
                                 "right",
@@ -411,15 +411,15 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                                 if diff { theme::ACCENT } else { theme::TEXT_MUTED },
                             );
                             ui.add_space(14.0);
-                            f::value(ui, values[p].trim_matches('"'), diff);
+                            crate::theme::kit::shown_value(ui, values[p].trim_matches('"'), diff);
                         });
                     }
                     for (_, label, on) in ENV_ROWS {
                         ui.horizontal(|ui| {
-                            f::left_label(ui, label, 230.0, 24.0, theme::TEXT);
-                            f::value(ui, "scene's choice", false);
+                            crate::theme::kit::row_label(ui, label, 230.0);
+                            crate::theme::kit::shown_value(ui, "scene's choice", false);
                             ui.add_space(20.0);
-                            f::value(ui, if on[p] { "scene's choice" } else { "off in the game" }, !on[p]);
+                            crate::theme::kit::shown_value(ui, if on[p] { "scene's choice" } else { "off in the game" }, !on[p]);
                         });
                     }
                 },

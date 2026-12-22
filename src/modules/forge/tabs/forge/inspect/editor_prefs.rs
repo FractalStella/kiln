@@ -293,9 +293,7 @@ impl Engine {
         let mut stage_keys: bool = false;
         egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
             theme::dialog_look(ui);
-            ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY),
-            );
+            ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
             // Moved here from the Editor menu (user, 2026-12-21).
             if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
                 self.xf.x.ep.prefs = EditorPrefs::default();
@@ -334,9 +332,9 @@ impl Engine {
                                 continue;
                             }
                             shown += rows.len();
-                            crate::forge_ui::slab(ui, name, "", "setup", |ui| {
+                            crate::theme::kit::section_card(ui, name, "", "setup", |ui| {
                                 for (_, id, label, tip) in rows {
-                                    crate::forge_ui::field(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
+                                    crate::theme::kit::form_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
                                 }
                             });
                         }

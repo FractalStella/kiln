@@ -531,7 +531,7 @@ impl Browse {
         let rows = self.shown(t, mine);
         egui::Panel::top("browse_top").frame(theme::bar_card()).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.q).hint_text("Search titles, themes, hosts").desired_width(220.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.q, "Search titles, themes, hosts").desired_width(220.0));
                 let combo = |ui: &mut egui::Ui, id: &str, v: &mut u8, opts: &[&str], w: f32| {
                     crate::theme::kit::ComboBox::from_id_salt(id).selected_text(opts[*v as usize % opts.len()]).width(w).show_ui(
                         ui,
@@ -735,7 +735,7 @@ impl Browse {
                                     self.cache.info.remove(&u);
                                 }
                                 if !i.rules.is_empty() {
-                                    egui::CollapsingHeader::new(head("Rules from the jam page"))
+                                    crate::theme::kit::Fold::new(head("Rules from the jam page"))
                                         .id_salt("br_rules")
                                         .default_open(true)
                                         .show(ui, |ui| {

@@ -84,7 +84,7 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
         }
     }
     if let Some(f) = filter.as_mut() {
-        egui::CollapsingHeader::new("filter settings").id_salt(("vfilter_set", salt)).show(ui, |ui| {
+        crate::theme::kit::Fold::new("filter settings").id_salt(("vfilter_set", salt)).show(ui, |ui| {
             let mut sl = None;
             let (c, _) = stack_editor(ui, f, salt, &mut NoAnim, &mut sl);
             changed |= c;

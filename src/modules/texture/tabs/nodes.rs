@@ -716,7 +716,7 @@ impl Tab for NodesTab {
                         });
                         if let Some(g) = &graph {
                             ui.add_space(4.0);
-                            ui::section(ui, "Output values", false, |ui| {
+                            theme::kit::Fold::new("Output values").default_open(false).show(ui, |ui| {
                                 let o = g.eval(self.t).as_array();
                                 egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| {
                                     for (i, n) in OUT_PORTS.iter().enumerate() {

@@ -623,11 +623,7 @@ impl Tab for Notes {
                         });
                     });
                     theme::fixed_panel(ui, |ui| {
-                        ui.add(
-                            crate::theme::kit::TextEdit::singleline(&mut self.search)
-                                .hint_text("Search notes")
-                                .desired_width(f32::INFINITY),
-                        );
+                        ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Search notes").desired_width(f32::INFINITY));
                         let mut all: BTreeMap<String, usize> = BTreeMap::new();
                         for n in &self.doc.notes {
                             for t in tags(&n.text) {
@@ -696,7 +692,7 @@ impl Tab for Notes {
                                 if inside.is_empty() && filtering {
                                     continue;
                                 }
-                                let head = egui::CollapsingHeader::new(
+                                let head = crate::theme::kit::Fold::new(
                                     egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::TEXT_SECONDARY),
                                 )
                                 .id_salt(("notes_folder", &folder))

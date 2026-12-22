@@ -298,15 +298,14 @@ impl Rig2d {
     pub(super) fn bone_section(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(doc) = &self.doc else { return };
         let Some(bone) = doc.bones.iter().find(|x| x.id == b).cloned() else { return };
-        if !chrome::sec(ui, "bone", "Bone", true) {
+        if !crate::theme::kit::fold(ui, "bone", "Bone", true) {
             return;
         }
         let banned: Vec<u32> = doc.bone_descendants(b).into_iter().map(|(i, _)| i).chain(std::iter::once(b)).collect();
         let cands: Vec<(u32, String)> = doc.bones.iter().filter(|x| !banned.contains(&x.id)).map(|x| (x.id, x.name.clone())).collect();
         let cur = bone.parent.and_then(|p| doc.bones.iter().find(|x| x.id == p)).map_or("(none)".to_string(), |x| x.name.clone());
         let mut len = bone.len;
-        ui.horizontal(|ui| {
-            ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Length").small()));
+        crate::theme::kit::prop_row(ui, "Length", "", |ui| {
             let r = ui.add(crate::theme::drag_value(&mut len).speed(1.0).range(1.0..=10000.0).suffix(" px"));
             if r.changed() {
                 if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) {
@@ -321,8 +320,7 @@ impl Rig2d {
             }
         });
         let mut pick: Option<Option<u32>> = None;
-        ui.horizontal(|ui| {
-            ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Parent").small()));
+        crate::theme::kit::prop_row(ui, "Parent", "", |ui| {
             crate::theme::kit::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| {
                 if crate::theme::kit::selectable_label(ui, bone.parent.is_none(), "(none)").clicked() {
                     pick = Some(None);
@@ -354,7 +352,7 @@ impl Rig2d {
     }
     pub(super) fn bone_physics(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
-        if !chrome::sec(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) {
+        if !crate::theme::kit::fold(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) {
             return;
         }
         let mut ph = bone.phys.clone();
@@ -389,7 +387,7 @@ impl Rig2d {
             }
         });
         if ph.on {
-            egui::CollapsingHeader::new("Advanced").id_salt(("phys_adv", b)).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Advanced").id_salt(("phys_adv", b)).show(ui, |ui| {
                 macro_rules! sl {
                     ($v:expr, $r:expr, $t:expr, $tip:expr) => {{
                         let r = ui.add(crate::theme::slider(&mut $v, $r).text($t)).on_hover_text($tip);

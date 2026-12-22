@@ -1342,12 +1342,6 @@ impl Rooms {
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
-        fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
-            ui.horizontal(|ui| {
-                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
-                f(ui);
-            });
-        }
         match self.sel {
             Some(k) => {
                 let (w, d) = (self.doc.w, self.doc.d);
@@ -1368,12 +1362,12 @@ impl Rooms {
                 let it = &mut self.doc.items[k];
                 let wall = is_wall(it);
                 theme::section(ui, "Place");
-                row(ui, "Position", |ui| {
+                theme::kit::prop_row(ui, "Position", "", |ui| {
                     ui.add(theme::drag_value(&mut it.x).range(0.0..=w).speed(0.01).suffix(" m"));
                     ui.add(theme::drag_value(&mut it.z).range(0.0..=d).speed(0.01).suffix(" m"));
                 });
                 if !wall {
-                    row(ui, "Turn", |ui| {
+                    theme::kit::prop_row(ui, "Turn", "", |ui| {
                         if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+R)").clicked() {
                             it.rot = (it.rot - 90.0).rem_euclid(360.0);
                         }
@@ -1384,7 +1378,7 @@ impl Rooms {
                     });
                 }
                 let hmax = self.doc.h;
-                row(ui, "Raise", |ui| {
+                theme::kit::prop_row(ui, "Raise", "", |ui| {
                     ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m"))
                         .on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it");
                     if crate::theme::small(ui, "Floor").clicked() {
@@ -1393,16 +1387,16 @@ impl Rooms {
                 });
                 theme::section(ui, "Size");
                 if it.mesh.is_some() {
-                    row(ui, "Size", |ui| {
+                    theme::kit::prop_row(ui, "Size", "", |ui| {
                         ui.add(theme::drag_value(&mut it.scale).range(0.05..=20.0).speed(0.005))
                             .on_hover_text("1 = its size when imported");
                     });
                 } else {
-                    row(ui, "Size", |ui| {
+                    theme::kit::prop_row(ui, "Size", "", |ui| {
                         ui.add(theme::slider(&mut it.scale, 0.5..=2.0).show_value(false));
                     });
                 }
-                row(ui, "Height", |ui| {
+                theme::kit::prop_row(ui, "Height", "", |ui| {
                     ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
                         .on_hover_text("Stretch it taller or shorter (100% = as designed)");
                     if crate::theme::small(ui, "Reset").clicked() {
@@ -1411,11 +1405,11 @@ impl Rooms {
                 });
                 theme::section(ui, "Look");
                 if it.mesh.is_some() {
-                    row(ui, "Tint", |ui| {
+                    theme::kit::prop_row(ui, "Tint", "", |ui| {
                         crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
                     });
                 } else {
-                    row(ui, "Colours", |ui| {
+                    theme::kit::prop_row(ui, "Colours", "", |ui| {
                         crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("Main colour");
                         crate::theme::kit::color_edit_button_srgb(ui, &mut it.color2).on_hover_text("Second colour");
                     });
@@ -1435,17 +1429,17 @@ impl Rooms {
                 crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
                 let d = &mut self.doc;
                 theme::section(ui, "Size");
-                row(ui, "Floor", |ui| {
+                theme::kit::prop_row(ui, "Floor", "", |ui| {
                     ui.add(theme::drag_value(&mut d.w).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Width");
                     ui.label(egui::RichText::new("x").color(theme::TEXT_MUTED));
                     ui.add(theme::drag_value(&mut d.d).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Depth");
                 });
-                row(ui, "Height", |ui| {
+                theme::kit::prop_row(ui, "Height", "", |ui| {
                     ui.add(theme::drag_value(&mut d.h).range(2.2..=5.0).speed(0.01).suffix(" m"));
                 });
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] {
-                    row(ui, l, |ui| {
+                    theme::kit::prop_row(ui, l, "", |ui| {
                         crate::theme::kit::color_edit_button_srgb(ui, &mut s.color);
                         crate::theme::kit::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(
                             ui,

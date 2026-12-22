@@ -535,7 +535,7 @@ impl Editor {
                 .on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });
         if self.split {
-            crate::theme::group().show(ui, |ui| {
+            crate::theme::group_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     crate::theme::kit::selectable_value(ui, &mut self.use_slices, false, "At silences");
                     crate::theme::kit::selectable_value(ui, &mut self.use_slices, true, "Equal slices");

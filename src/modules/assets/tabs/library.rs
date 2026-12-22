@@ -675,7 +675,7 @@ impl Library {
             ui,
             "library",
             |ui| {
-                if ui.add(crate::theme::kit::TextEdit::singleline(&mut filter.q).hint_text("Search…").desired_width(180.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::search(&mut filter.q, "Search…").desired_width(180.0)).changed() {
                     refilter = true;
                 }
                 ui.add_space(6.0);
@@ -1206,7 +1206,7 @@ impl Library {
             crate::theme::section(ui, "Format");
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
-            egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
                 crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
                 crate::theme::kit::checkbox(ui, &mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
                 crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
@@ -1458,7 +1458,7 @@ impl Library {
                 return false;
             }
             let mut ch = false;
-            egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| {
+            crate::theme::kit::Fold::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (k, n) in list {
                         let on = cur.as_deref() == Some(k.as_str());

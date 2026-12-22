@@ -586,7 +586,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::forge_ui::{Tone, card_marked, chip, tip};
+    use crate::forge_ui::{Tone, chip, tip};
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
@@ -618,55 +618,64 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             _ => Tone::Plain,
         };
         let not_reworked = crate::project::packages::package(id).is_some_and(|p| !p.reworked);
-        card_marked(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), not_reworked, |ui| {
-            theme::row(ui, |ui| {
-                let mut on = sel.contains(id);
-                if tip(crate::theme::kit::checkbox(ui, &mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
-                    if on {
-                        sel.insert(id);
-                    } else {
-                        sel.remove(id);
+        crate::theme::kit::item_card(
+            ui,
+            "plug",
+            if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED },
+            sel.contains(id),
+            not_reworked,
+            |ui| {
+                theme::row(ui, |ui| {
+                    let mut on = sel.contains(id);
+                    if tip(crate::theme::kit::checkbox(ui, &mut on, ""), "Select", "Tick it, then press Install / update selected.")
+                        .changed()
+                    {
+                        if on {
+                            sel.insert(id);
+                        } else {
+                            sel.remove(id);
+                        }
                     }
-                }
-                ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
-                tip(
-                    chip(ui, st, tone),
-                    st,
-                    match st {
-                        "Installed" => "The package is in this project and registered.",
-                        "Update available" => "This project has an older copy. Install / update selected brings it up to date.",
-                        "Incomplete" => "Some of the package's files are missing. Install / update selected repairs it.",
-                        _ => "Not in this project. Tick it and press Install / update selected.",
-                    },
-                );
-                if unused.contains(id) {
+                    ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                     tip(
-                        chip(ui, "Not used yet", Tone::Gold),
-                        "Not used yet",
-                        "No script, scene or event in this project uses this package, and no other package in use needs it. Use it or remove it.",
+                        chip(ui, st, tone),
+                        st,
+                        match st {
+                            "Installed" => "The package is in this project and registered.",
+                            "Update available" => "This project has an older copy. Install / update selected brings it up to date.",
+                            "Incomplete" => "Some of the package's files are missing. Install / update selected repairs it.",
+                            _ => "Not in this project. Tick it and press Install / update selected.",
+                        },
                     );
-                }
-                if st != "Not installed"
-                    && tip(
-                        theme::sbtn(ui, "Remove"),
-                        "Remove this package",
-                        "Deletes its files and unregisters it. Packages that need it stop working until you add it again.",
-                    )
-                    .clicked()
-                {
-                    *remove = Some(id);
-                }
-            });
-            ui.add(egui::Label::new(RichText::new(*desc).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)).wrap());
-            if !deps.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Needs").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                    for d in deps.iter() {
-                        chip(ui, d, Tone::Teal);
+                    if unused.contains(id) {
+                        tip(
+                            chip(ui, "Not used yet", Tone::Gold),
+                            "Not used yet",
+                            "No script, scene or event in this project uses this package, and no other package in use needs it. Use it or remove it.",
+                        );
+                    }
+                    if st != "Not installed"
+                        && tip(
+                            theme::sbtn(ui, "Remove"),
+                            "Remove this package",
+                            "Deletes its files and unregisters it. Packages that need it stop working until you add it again.",
+                        )
+                        .clicked()
+                    {
+                        *remove = Some(id);
                     }
                 });
-            }
-        });
+                ui.add(egui::Label::new(RichText::new(*desc).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)).wrap());
+                if !deps.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Needs").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
+                        for d in deps.iter() {
+                            chip(ui, d, Tone::Teal);
+                        }
+                    });
+                }
+            },
+        );
     }
 }
 
@@ -693,7 +702,7 @@ fn show_val(v: &Value) -> String {
 
 fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
     theme::row(ui, |ui| {
-        crate::forge_ui::left_label(ui, fd.label, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+        crate::theme::kit::row_label(ui, fd.label, 150.0);
         match fd.kind {
             K::Bool => {
                 let mut b = obj[fd.key].as_bool().unwrap_or(true);
@@ -1505,7 +1514,7 @@ impl Engine {
                                     ("notes", "Notes"),
                                 ] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, l, 150.0);
                                         let mut s = show_val(&c[k]);
                                         if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() {
                                             c[k] = json!(s);
@@ -1514,7 +1523,7 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Name colour", 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                    crate::theme::kit::row_label(ui, "Name colour", 150.0);
                                     let hex = show_val(&c["color"]);
                                     let col = Color32::from_hex(&hex).unwrap_or(theme::ACCENT);
                                     let mut rgba = col.to_array();
@@ -1601,7 +1610,7 @@ impl Engine {
                 }
                 HTab::Moments => {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a moment on the left. Events unlock it by its id.");
-                    egui::CollapsingHeader::new("Pictures: optimise, thumbnails, atlas").default_open(false).show(ui, |ui| {
+                    crate::theme::kit::Fold::new("Pictures: optimise, thumbnails, atlas").default_open(false).show(ui, |ui| {
                         super::pictures::ui(ui, &mut self.xf.pics, &proj);
                     });
                     theme::row(ui, |ui| {
@@ -1616,7 +1625,7 @@ impl Engine {
                                 let mut ch = false;
                                 for (k, l) in [("id", "Id (used by Unlock commands)"), ("title", "Title"), ("rarity", "Rarity")] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, l, 180.0);
                                         let mut s = show_val(&m[k]);
                                         if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0)).changed() {
                                             m[k] = json!(s);
@@ -1625,7 +1634,7 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Kind", 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                    crate::theme::kit::row_label(ui, "Kind", 180.0);
                                     let cur = show_val(&m["kind"]);
                                     crate::theme::kit::ComboBox::from_id_salt("mom_kind")
                                         .selected_text(if cur.is_empty() { "scene".into() } else { cur.clone() })
@@ -1644,7 +1653,7 @@ impl Engine {
                                     ("graph", "Dialogue graph (dialogue only)"),
                                 ] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, l, 180.0);
                                         let mut s = show_val(&m[k]);
                                         if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(300.0)).changed() {
                                             m[k] = json!(s);
@@ -1664,7 +1673,7 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Content tags (comma)", 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                    crate::theme::kit::row_label(ui, "Content tags (comma)", 180.0);
                                     let mut s = m["tags"]
                                         .as_array()
                                         .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
@@ -1770,7 +1779,7 @@ impl Engine {
                                 hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0);
                         }
                         ui.add_space(6.0);
-                        egui::CollapsingHeader::new("The list and its problems").default_open(false).show(ui, |ui| {
+                        crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
                             ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
                             for p in &hs.ledger_problems {
                                 ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARNING).size(crate::theme::text::BODY));
@@ -1866,7 +1875,7 @@ impl Engine {
                     };
                     let fold = ui.scope_id().with("fold_profiles");
                     let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
-                    crate::forge_ui::slab_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
+                    crate::theme::kit::section_card_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
                         theme::row(ui, |ui| {
                             ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
                             ui.separator();
@@ -1877,7 +1886,7 @@ impl Engine {
                                     let mut ch = false;
                                     for (k, l) in [("name", "Profile name")] {
                                         theme::row(ui, |ui| {
-                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                            crate::theme::kit::row_label(ui, l, 170.0);
                                             let mut s = show_val(&p[k]);
                                             if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
@@ -1886,7 +1895,7 @@ impl Engine {
                                         });
                                     }
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Export preset", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, "Export preset", 170.0);
                                         let cur = show_val(&p["preset"]);
                                         crate::theme::kit::ComboBox::from_id_salt("fire_preset")
                                             .selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() })
@@ -1906,7 +1915,7 @@ impl Engine {
                                             });
                                     });
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Censor mode", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, "Censor mode", 170.0);
                                         let cur = show_val(&p["censor"]);
                                         crate::theme::kit::ComboBox::from_id_salt("fire_censor")
                                             .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
@@ -1920,7 +1929,7 @@ impl Engine {
                                             });
                                     });
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Languages (comma)", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, "Languages (comma)", 170.0);
                                         let mut s = p["languages"]
                                             .as_array()
                                             .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
@@ -1939,7 +1948,7 @@ impl Engine {
                                         ("steam_depot", "Steam depot id"),
                                     ] {
                                         theme::row(ui, |ui| {
-                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                            crate::theme::kit::row_label(ui, l, 170.0);
                                             let mut s = show_val(&p[k]);
                                             if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
@@ -2041,7 +2050,7 @@ impl Engine {
                                             });
                                         }
                                     });
-                                    ui.collapsing("Store art and history", |ui| {
+                                    crate::theme::kit::Fold::new("Store art and history").show(ui, |ui| {
                                         super::store::checks_ui(ui, &proj, "Steam store art (in store/steam)", super::store::STEAM);
                                         super::store::checks_ui(ui, &proj, "itch.io page art (in store/itch)", super::store::ITCH);
                                         theme::section(ui, "Build history");
@@ -2161,24 +2170,38 @@ impl Engine {
                     {
                         let id = ui.scope_id().with("fold_web");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                        crate::forge_ui::slab_fold(ui, &mut open, "Web hosting", "Page, website and hosting files", "globe", |ui| {
-                            super::web::ui(ui, &mut self.xf.web, &proj, ctx);
-                        });
+                        crate::theme::kit::section_card_fold(
+                            ui,
+                            &mut open,
+                            "Web hosting",
+                            "Page, website and hosting files",
+                            "globe",
+                            |ui| {
+                                super::web::ui(ui, &mut self.xf.web, &proj, ctx);
+                            },
+                        );
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
                     {
                         let id = ui.scope_id().with("fold_presets");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                        crate::forge_ui::slab_fold(ui, &mut open, "Export presets", "One for each platform you ship to", "export", |ui| {
-                            if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
-                                for p in hs.fire.iter_mut() {
-                                    if p["preset"].as_str() == Some(old.as_str()) {
-                                        p["preset"] = json!(new);
+                        crate::theme::kit::section_card_fold(
+                            ui,
+                            &mut open,
+                            "Export presets",
+                            "One for each platform you ship to",
+                            "export",
+                            |ui| {
+                                if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
+                                    for p in hs.fire.iter_mut() {
+                                        if p["preset"].as_str() == Some(old.as_str()) {
+                                            p["preset"] = json!(new);
+                                        }
                                     }
+                                    hs.dirty = true;
                                 }
-                                hs.dirty = true;
-                            }
-                        });
+                            },
+                        );
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
                     // A build asked for waits until Code has saved.
@@ -2280,12 +2303,12 @@ impl Engine {
                             self.xf.flow = Some((n, e, Instant::now()));
                         }
                         if let Some((n, e, _)) = self.xf.flow.clone() {
-                            egui::CollapsingHeader::new("Story map").default_open(true).show(ui, |ui| {
+                            crate::theme::kit::Fold::new("Story map").default_open(true).show(ui, |ui| {
                                 egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
                                     super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
                                 });
                             });
-                            egui::CollapsingHeader::new("Story coverage").default_open(false).show(ui, |ui| {
+                            crate::theme::kit::Fold::new("Story coverage").default_open(false).show(ui, |ui| {
                                 super::forge::coverage_ui(ui, &proj);
                             });
                         }
@@ -2309,7 +2332,7 @@ impl Engine {
                                 }
                             }
                             if let Some((rows, probs, _)) = self.xf.flags.clone() {
-                                egui::CollapsingHeader::new(format!(
+                                crate::theme::kit::Fold::new(format!(
                                     "Variables and search ({} names, {} problems)",
                                     rows.len(),
                                     probs.len()

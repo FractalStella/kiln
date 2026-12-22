@@ -19,8 +19,13 @@ const UNNAMED_ALLOWED: &[(&str, usize)] = &[
 fn files() -> Vec<PathBuf> {
     let mut out = Vec::new();
     crate::ui::theme::type_scale_tests::walk(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut out);
-    out.retain(|f| !f.ends_with("ui/theme/kit.rs"));
+    out.retain(|f| !f.ends_with("ui/theme/kit.rs") && !f.starts_with(kit_dir()));
     out
+}
+
+/// The kit's own parts: rows, fields, sections.
+fn kit_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui/theme/kit")
 }
 
 fn rel(f: &Path) -> String {

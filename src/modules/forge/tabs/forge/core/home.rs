@@ -459,7 +459,7 @@ impl Engine {
                                     .color(theme::TEXT_MUTED),
                                 );
                                 if !heat.hot.is_empty() {
-                                    egui::CollapsingHeader::new(
+                                    crate::theme::kit::Fold::new(
                                         RichText::new("Show the files").size(crate::theme::text::BODY).color(theme::ACCENT),
                                     )
                                     .id_salt("home_hot")

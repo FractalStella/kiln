@@ -2607,9 +2607,8 @@ impl BuildTab {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_width(330.0);
                         let field = ui.add(
-                            crate::theme::kit::TextEdit::singleline(&mut search.text)
+                            crate::theme::kit::TextEdit::search(&mut search.text, "Search")
                                 .id(egui::Id::unique("model_search_text"))
-                                .hint_text("Search")
                                 .desired_width(f32::INFINITY),
                         );
                         field.request_focus();

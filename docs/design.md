@@ -157,7 +157,9 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
-- Slider: one bar with its name at the left, its value and unit at the right, filled in SLIDER_FILL, its text in TEXT or TEXT_SECONDARY (`theme::BarSlider`), in tool bars and panels alike. Left and Right step the bar under the pointer. The thin slider in docks goes with task 2.3.
+- Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number.
+- Property row (`kit::prop_row`): the name at the left in a column of 36% of the panel (150 at most), the value in the column beside it, the row 480 at most; everything on one middle line. A row of x, y and z joins its fields 2 apart, each with a 2 px edge in its axis colour, and shows its unit once, after the name.
+- Section heading: a BAR band across the panel with the title semibold; one that folds has its arrow at the left. A fold inside another is a quiet row, its body set in by 16.
 
 ## Sizes (theme::size, Redesign system)
 - One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (new), BAR 28 (34 now), STATUS 24, ROW 24 (30 now; ROW_TALL 34 with a picture), MENU_ROW 22 (new), CONTROL 22, FIELD_H 20 (new), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 30 (32 now) in a 36 wide column, FOOTER 30. Values in the accepted pictures; task 2.2 puts in the ones that differ.

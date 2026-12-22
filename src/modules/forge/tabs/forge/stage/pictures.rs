@@ -408,107 +408,138 @@ impl Default for PicState {
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
     use crate::forge_ui::{self as f, Tone};
     f::callout(ui, Tone::Teal, "Your original pictures are never changed.");
-    f::slab(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
-        f::field(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| {
+    crate::theme::kit::section_card(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
+        crate::theme::kit::form_row(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg"));
         });
         let exists = proj.join(st.folder.trim()).is_dir();
         f::chip(ui, if exists { "Folder found" } else { "No such folder in this project" }, if exists { Tone::Moss } else { Tone::Rust });
     });
     let folder = proj.join(st.folder.trim());
-    f::slab(ui, "1. Make smaller copies", "Shrinks every picture in the folder into a new folder next to it", "export", |ui| {
-        f::field(
-            ui,
-            "Biggest side (pixels)",
-            "Pictures larger than this are scaled down so their longest side is this long. Smaller ones are left alone.",
-            |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.max_edge).desired_width(70.0).hint_text("2048"));
-            },
-        );
-        f::field(ui, "JPEG quality (1-100)", "Higher looks better and makes bigger files. 85 to 90 is a good balance.", |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.quality).desired_width(70.0).hint_text("88"));
-        });
-        f::toggle(
-            ui,
-            &mut st.to_jpeg,
-            "Turn pictures without transparency into JPEG",
-            "Smaller files. Pictures with see-through parts stay PNG.",
-        );
-        f::toggle(ui, &mut st.webp, "Lossy WebP for the rest", "Much smaller than PNG; uses the JPEG quality above. Made by the engine.");
-        ui.add_space(4.0);
-        let job = JOB.lock().ok().and_then(|j| j.clone());
-        if let Some((done, total, result)) = &job {
-            if let Some(text) = result {
-                st.msg = text.clone();
-                if let Ok(mut j) = JOB.lock() {
-                    *j = None;
-                }
-            } else {
-                ui.add(
-                    egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32).text(format!("{done} of {total}")).desired_width(260.0),
-                );
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
-            }
-        }
-        ui.horizontal(|ui| {
-            let running = job.as_ref().is_some_and(|j| j.2.is_none());
-            if crate::theme::btn_if(ui, !running, "Make smaller copies")
-                .on_hover_text("Writes the copies, leaves the originals where they are")
-                .clicked()
-            {
-                let opts = Opts {
-                    max_edge: st.max_edge.trim().parse().unwrap_or(2048),
-                    jpeg_quality: st.quality.trim().parse().unwrap_or(88),
-                    opaque_to_jpeg: st.to_jpeg,
-                    lossy_webp: st.webp,
-                };
-                let out = proj.join(format!("{}_optimised", st.folder.trim()));
-                let src = folder.clone();
-                progress(0, 1);
-                std::thread::spawn(move || {
-                    let r = optimise(&src, &out, opts);
-                    let text = format!(
-                        "{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}",
-                        r.files,
-                        r.before as f64 / 1e6,
-                        r.after as f64 / 1e6,
-                        out.display(),
-                        if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) }
-                    );
-                    if let Ok(mut j) = JOB.lock() {
-                        *j = Some((1, 1, Some(text)));
-                    }
-                });
-            }
-            ui.label(
-                RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+    crate::theme::kit::section_card(
+        ui,
+        "1. Make smaller copies",
+        "Shrinks every picture in the folder into a new folder next to it",
+        "export",
+        |ui| {
+            crate::theme::kit::form_row(
+                ui,
+                "Biggest side (pixels)",
+                "Pictures larger than this are scaled down so their longest side is this long. Smaller ones are left alone.",
+                |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.max_edge).desired_width(70.0).hint_text("2048"));
+                },
             );
-        });
-    });
-    f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.")
-                    .size(crate::theme::text::BODY)
-                    .color(theme::TEXT_SECONDARY),
-            )
-            .wrap(),
-        );
-        if theme::primary_button(ui, "", "Make thumbnails", "Writes kiln/thumbs/<id>.png and sets it on each moment").clicked() {
-            let (n, notes) = thumbnails(proj, 320, 200, false);
-            st.msg = format!("{n} thumbnail(s) made{}", notes.first().map(|x| format!(" ({x})")).unwrap_or_default());
-        }
-    });
-    f::slab(
+            crate::theme::kit::form_row(
+                ui,
+                "JPEG quality (1-100)",
+                "Higher looks better and makes bigger files. 85 to 90 is a good balance.",
+                |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.quality).desired_width(70.0).hint_text("88"));
+                },
+            );
+            f::toggle(
+                ui,
+                &mut st.to_jpeg,
+                "Turn pictures without transparency into JPEG",
+                "Smaller files. Pictures with see-through parts stay PNG.",
+            );
+            f::toggle(
+                ui,
+                &mut st.webp,
+                "Lossy WebP for the rest",
+                "Much smaller than PNG; uses the JPEG quality above. Made by the engine.",
+            );
+            ui.add_space(4.0);
+            let job = JOB.lock().ok().and_then(|j| j.clone());
+            if let Some((done, total, result)) = &job {
+                if let Some(text) = result {
+                    st.msg = text.clone();
+                    if let Ok(mut j) = JOB.lock() {
+                        *j = None;
+                    }
+                } else {
+                    ui.add(
+                        egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32)
+                            .text(format!("{done} of {total}"))
+                            .desired_width(260.0),
+                    );
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+                }
+            }
+            ui.horizontal(|ui| {
+                let running = job.as_ref().is_some_and(|j| j.2.is_none());
+                if crate::theme::btn_if(ui, !running, "Make smaller copies")
+                    .on_hover_text("Writes the copies, leaves the originals where they are")
+                    .clicked()
+                {
+                    let opts = Opts {
+                        max_edge: st.max_edge.trim().parse().unwrap_or(2048),
+                        jpeg_quality: st.quality.trim().parse().unwrap_or(88),
+                        opaque_to_jpeg: st.to_jpeg,
+                        lossy_webp: st.webp,
+                    };
+                    let out = proj.join(format!("{}_optimised", st.folder.trim()));
+                    let src = folder.clone();
+                    progress(0, 1);
+                    std::thread::spawn(move || {
+                        let r = optimise(&src, &out, opts);
+                        let text = format!(
+                            "{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}",
+                            r.files,
+                            r.before as f64 / 1e6,
+                            r.after as f64 / 1e6,
+                            out.display(),
+                            if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) }
+                        );
+                        if let Ok(mut j) = JOB.lock() {
+                            *j = Some((1, 1, Some(text)));
+                        }
+                    });
+                }
+                ui.label(
+                    RichText::new(format!("Result: {}_optimised", st.folder.trim()))
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_MUTED),
+                );
+            });
+        },
+    );
+    crate::theme::kit::section_card(
+        ui,
+        "2. Thumbnails for the gallery",
+        "Gives every gallery picture that has no thumbnail a small one",
+        "grid",
+        |ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.")
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_SECONDARY),
+                )
+                .wrap(),
+            );
+            if theme::primary_button(ui, "", "Make thumbnails", "Writes kiln/thumbs/<id>.png and sets it on each moment").clicked() {
+                let (n, notes) = thumbnails(proj, 320, 200, false);
+                st.msg = format!("{n} thumbnail(s) made{}", notes.first().map(|x| format!(" ({x})")).unwrap_or_default());
+            }
+        },
+    );
+    crate::theme::kit::section_card(
         ui,
         "3. Pack into one atlas",
         "Joins the folder's small pictures into a few big sheets so the game draws them faster",
         "box",
         |ui| {
-            f::field(ui, "Atlas name", "The sheets are called <name>_0.png, <name>_1.png and so on, inside the atlas folder.", |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites"));
-            });
-            f::field(ui, "Padding (pixels)", "Space around each picture on the sheet.", |ui| {
+            crate::theme::kit::form_row(
+                ui,
+                "Atlas name",
+                "The sheets are called <name>_0.png, <name>_1.png and so on, inside the atlas folder.",
+                |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites"));
+                },
+            );
+            crate::theme::kit::form_row(ui, "Padding (pixels)", "Space around each picture on the sheet.", |ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut st.pad).desired_width(50.0).hint_text("2"));
             });
             f::toggle(
@@ -532,32 +563,38 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             }
         },
     );
-    f::slab(ui, "4. Change an import setting on all of them", "For pictures Kiln has already imported. Advanced", "setup", |ui| {
-        f::field(ui, "Setting", "The name of the import option. compress/mode is the usual one.", |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode"));
-        });
-        f::field(
-            ui,
-            "New value",
-            "For compress/mode: 0 is lossless, 1 is lossy, 2 is VRAM compressed (fast on the graphics card).",
-            |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.value).desired_width(70.0).hint_text("2"));
-            },
-        );
-        ui.add(
-            egui::Label::new(
-                RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.")
-                    .size(crate::theme::text::SMALL)
-                    .color(theme::TEXT_MUTED),
-            )
-            .wrap(),
-        );
-        if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() {
-            let n = batch_import_value(&folder, st.key.trim(), st.value.trim());
-            st.msg = format!("Changed {n} import file(s). The engine imports them again.");
-        }
-    });
-    f::slab(
+    crate::theme::kit::section_card(
+        ui,
+        "4. Change an import setting on all of them",
+        "For pictures Kiln has already imported. Advanced",
+        "setup",
+        |ui| {
+            crate::theme::kit::form_row(ui, "Setting", "The name of the import option. compress/mode is the usual one.", |ui| {
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode"));
+            });
+            crate::theme::kit::form_row(
+                ui,
+                "New value",
+                "For compress/mode: 0 is lossless, 1 is lossy, 2 is VRAM compressed (fast on the graphics card).",
+                |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.value).desired_width(70.0).hint_text("2"));
+                },
+            );
+            ui.add(
+                egui::Label::new(
+                    RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.")
+                        .size(crate::theme::text::SMALL)
+                        .color(theme::TEXT_MUTED),
+                )
+                .wrap(),
+            );
+            if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() {
+                let n = batch_import_value(&folder, st.key.trim(), st.value.trim());
+                st.msg = format!("Changed {n} import file(s). The engine imports them again.");
+            }
+        },
+    );
+    crate::theme::kit::section_card(
         ui,
         "5. Compression for a platform",
         "Sets the folder's import compression and the project switches for where the game runs",

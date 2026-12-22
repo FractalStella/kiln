@@ -393,12 +393,12 @@ impl Engine {
         if self.debug_pages(ui) {
             return;
         }
-        egui::CollapsingHeader::new("Script functions").id_salt("script_functions").show(ui, |ui| self.functions_panel(ui));
+        crate::theme::kit::Fold::new("Script functions").id_salt("script_functions").show(ui, |ui| self.functions_panel(ui));
         if let (Some(scene), Some(project)) = (self.scene.as_ref().map(|s| s.path.clone()), self.project()) {
             let file = project.join(scene.trim_start_matches("res://"));
             if let Ok(text) = std::fs::read_to_string(&file) {
                 let cost = scene_cost(&text);
-                egui::CollapsingHeader::new(format!("Scene cost: {} ({})", cost.score, scene.rsplit('/').next().unwrap_or("")))
+                crate::theme::kit::Fold::new(format!("Scene cost: {} ({})", cost.score, scene.rsplit('/').next().unwrap_or("")))
                     .id_salt("scene_cost")
                     .show(ui, |ui| {
                         ui.label(
@@ -680,10 +680,10 @@ impl Engine {
         let mut toggled: Option<(String, bool)> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
-                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                crate::theme::kit::row_label(ui, expression, 240.0);
                 match self.xf.x.prof.results.get(expression) {
                     Some((true, value)) => {
-                        crate::forge_ui::value(ui, value, false);
+                        crate::theme::kit::shown_value(ui, value, false);
                     }
                     Some((false, error)) => {
                         ui.add(egui::Label::new(RichText::new(error).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());

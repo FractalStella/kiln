@@ -483,8 +483,7 @@ impl BuildTab {
         crate::theme::section(ui, "Curve");
         let before = c.clone();
         let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str| {
-            ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(label));
+            crate::theme::kit::prop_row(ui, label, "", |ui| {
                 ui.add(widget).on_hover_text(tip);
             });
         };

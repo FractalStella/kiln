@@ -26,9 +26,8 @@ impl Home {
                     return;
                 }
                 let find = ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.add_find)
+                    crate::theme::kit::TextEdit::search(&mut self.add_find, "Find modules, e.g. paint")
                         .id(egui::Id::unique("home_add_find"))
-                        .hint_text("Find modules, e.g. paint")
                         .desired_width(wide.min(560.0))
                         .margin(egui::Margin::symmetric(10, 7)),
                 );

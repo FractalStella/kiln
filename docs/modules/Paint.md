@@ -240,7 +240,7 @@ With GPU drawing on (View › Paint settings; on by default, owner 2026-12-16) a
 - Undo and redo are ignored mid-stroke; History jumps first cancel an adjustment and transform; switching canvas finishes the stroke or transform on the old one (`leave_doc`).
 
 ## Sliders
-Docks use the quiet slider `BarSlider::thin()` (Colour sliders, Layers opacity, Navigator zoom): name and value on the row, a 3 px track under them, icons in their group colour. The tool bar keeps the filled bar. Both forms: drag, Shift for fine, double-click to type, and Left/Right (Shift: ten) steps the bar under the pointer. The Colour dock separates its groups with `theme::hairline`. Dialogs (Rename, Resize, Delete, New canvas) open from `theme::dialog_window`. `theme::literal_tests` keeps Paint's count of written layout sizes (vec2, add_space, set_width... with a number) at or under `literal_baseline.txt`: lower it when you remove some.
+Docks use the slider as a property row, `BarSlider::in_row()` (Colour sliders, Layers opacity, Navigator zoom): icon and name in the label column, the filled bar with its value beside it. The tool bar keeps the name inside the bar. Both forms: drag, Shift for fine, double-click to type, and Left/Right (Shift: ten) steps the bar under the pointer. The Colour dock separates its groups with `theme::hairline`. Dialogs (Rename, Resize, Delete, New canvas) open from `theme::dialog_window`. `theme::literal_tests` keeps Paint's count of written layout sizes (vec2, add_space, set_width... with a number) at or under `literal_baseline.txt`: lower it when you remove some.
 
 ## Audit follow-ups (owner answers, 2026-12-17)
 - B13: Layer effects settings wait in `LayerList::fx_drag` while a slider or colour is held and reach the layer on release, since each change makes the effects again over the whole canvas.
@@ -266,7 +266,7 @@ Smooth shapes (soft.rs smooth_shape): Line and hollow Rect work out only the pix
 - Navigator view outline is a line only, no tinted fill (QA-0233). New canvas columns clip their own section lines (QA-0243).
 
 - Rotate view tool (QA-0244, key H, tool column next to the picker): primary drag turns the view round the canvas centre (`Drag::Turn`, the same as Space+Shift), Shift snaps to 15°, double-click turns it upright. Only the view turns; to turn a layer use Transform.
-- Slider rows (`theme::slider_row`) give the value box 76 px so "100.0 %" and "2000.0 px" stay inside the panel (QA-0242).
+- Slider rows (`theme::slider_row`) keep the value column at least 124 px wide so "100.0 %" and "2000.0 px" stay inside the panel (QA-0242).
 
 - `blurs.rs` (2026-12-18): Lens blur (sunflower taps over a disc or n-blade iris, highlight boost), Motion blur (line taps, bilinear), Radial blur (Spin or Zoom, `Kind::whole` so the centre is the layer's). All gather from a premultiplied f32 copy. Params: `lens`, `motion`, `radial`, `radial_amt`; `adjust::reach` covers Lens and Motion. The effects card header lays the Preview chip out first so the layer name truncates.
 - `effects.rs` (2026-12-18): Pixelate (blocks aligned to the canvas), Emboss, Find edges, Glow, High pass, Vignette and Colour fringes (the last two `Kind::whole`: the centre is the layer's). The Filter menu is grouped by `Kind::section` (blur, sharpen/noise, stylize, colour reduction, offset), stylize tinted GROUP_5.

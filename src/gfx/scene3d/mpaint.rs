@@ -211,7 +211,7 @@ impl BuildTab {
 
     pub(super) fn paint_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.separator();
-        ui.collapsing("Paint on model (3D)", |ui| {
+        crate::theme::kit::Fold::new("Paint on model (3D)").show(ui, |ui| {
             ui.small("1. Select parts  2. Make paintable (unique UVs, one texture)  3. press M and drag on the model.");
             ui.horizontal(|ui| {
                 ui.label("size");

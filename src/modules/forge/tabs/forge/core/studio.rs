@@ -406,7 +406,7 @@ impl Studio {
 
 fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     theme::row(ui, |ui| {
-        crate::forge_ui::left_label(ui, label, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+        crate::theme::kit::row_label(ui, label, 150.0);
         add(ui);
     });
 }

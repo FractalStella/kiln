@@ -375,39 +375,36 @@ fn plus_rows(ui: &mut egui::Ui, tool: meshplus::Plus, values: &mut Vec<f32>) {
     let params = tool.params();
     values.resize(params.len(), 0.0);
     for (i, (param, value)) in params.iter().zip(values.iter_mut()).enumerate() {
-        ui.horizontal(|ui| {
-            ui.add_sized([100.0, 20.0], egui::Label::new(param.label).truncate());
-            match param.kind {
-                K::Num { min, max, speed } => {
-                    ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(value).range(min..=max).speed(speed).max_decimals(3));
+        crate::theme::kit::prop_row(ui, param.label, "", |ui| match param.kind {
+            K::Num { min, max, speed } => {
+                ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(value).range(min..=max).speed(speed).max_decimals(3));
+            }
+            K::Whole { min, max } => {
+                let mut n = value.round() as i32;
+                if ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(&mut n).range(min..=max).speed(0.1)).changed() {
+                    *value = n as f32;
                 }
-                K::Whole { min, max } => {
-                    let mut n = value.round() as i32;
-                    if ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(&mut n).range(min..=max).speed(0.1)).changed() {
-                        *value = n as f32;
-                    }
+            }
+            K::Flag => {
+                let mut on = *value > 0.5;
+                if crate::theme::kit::checkbox(ui, &mut on, "").changed() {
+                    *value = if on { 1.0 } else { 0.0 };
                 }
-                K::Flag => {
-                    let mut on = *value > 0.5;
-                    if crate::theme::kit::checkbox(ui, &mut on, "").changed() {
-                        *value = if on { 1.0 } else { 0.0 };
-                    }
-                }
-                K::Choice(of) => {
-                    let at = (value.round() as usize).min(of.len() - 1);
-                    crate::theme::kit::ComboBox::from_id_salt(("plus", i)).width(110.0).selected_text(of[at]).show_ui(ui, |ui| {
-                        for (k, name) in of.iter().enumerate() {
-                            if crate::theme::kit::selectable_label(ui, k == at, *name).clicked() {
-                                *value = k as f32;
-                            }
-                        }
-                    });
-                }
-                K::Axis => {
-                    for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
-                        if crate::theme::kit::selectable_label(ui, value.round() as usize == k, *name).clicked() {
+            }
+            K::Choice(of) => {
+                let at = (value.round() as usize).min(of.len() - 1);
+                crate::theme::kit::ComboBox::from_id_salt(("plus", i)).width(110.0).selected_text(of[at]).show_ui(ui, |ui| {
+                    for (k, name) in of.iter().enumerate() {
+                        if crate::theme::kit::selectable_label(ui, k == at, *name).clicked() {
                             *value = k as f32;
                         }
+                    }
+                });
+            }
+            K::Axis => {
+                for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
+                    if crate::theme::kit::selectable_label(ui, value.round() as usize == k, *name).clicked() {
+                        *value = k as f32;
                     }
                 }
             }
@@ -698,10 +695,9 @@ impl BuildTab {
                     if !last.open {
                         return;
                     }
-                    ui.set_width(220.0);
+                    ui.set_width(crate::theme::size::DOCK_MEDIUM.default);
                     let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>| {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([90.0, 20.0], egui::Label::new(label));
+                        crate::theme::kit::prop_row(ui, label, "", |ui| {
                             ui.add_sized([110.0, 20.0], widget);
                         });
                     };

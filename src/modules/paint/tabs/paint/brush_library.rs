@@ -253,13 +253,10 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
             view.query.clear();
         }
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
-            crate::theme::glyph(ui.painter(), "search", icon.center(), crate::theme::TEXT_MUTED);
             ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut view.query)
-                    .id(egui::Id::unique("paint_library_search"))
+                crate::theme::kit::TextEdit::search(&mut view.query, "Search")
                     // Short so it fits beside the category drop-down in a narrow dock; the tip says the rest.
-                    .hint_text("Search")
+                    .id(egui::Id::unique("paint_library_search"))
                     .desired_width(ui.available_width()),
             )
             .on_hover_text(format!(

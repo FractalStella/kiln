@@ -798,7 +798,7 @@ impl Rig2d {
                         moved = true;
                     }
                     done |= r.drag_stopped();
-                    egui::CollapsingHeader::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| {
+                    crate::theme::kit::Fold::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| {
                         sa!(ui, p.push_r, 10.0..=800.0, "give radius", "");
                         sa!(ui, p.ripple, 0.0..=40.0, "ripple", "");
                         sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", "");
@@ -881,7 +881,7 @@ impl Rig2d {
                     }
                     done |= r.drag_stopped();
                 });
-                egui::CollapsingHeader::new("Fine tuning").id_salt(("bendfine", b.id)).show(ui, |ui| {
+                crate::theme::kit::Fold::new("Fine tuning").id_salt(("bendfine", b.id)).show(ui, |ui| {
                     sl!(ui, p.feather, 0.0..=80.0, "rim softness");
                     sl!(ui, p.rx, 4.0..=600.0, "hole width");
                     sl!(ui, p.ry, 3.0..=600.0, "hole depth");
@@ -937,7 +937,7 @@ impl Rig2d {
                 moved = true;
                 done = true;
             }
-            egui::CollapsingHeader::new("Shape & motion").id_salt(("bendshape", b.id)).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Shape & motion").id_salt(("bendshape", b.id)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let mut v = b.bulge;
                     let r = ui.add(crate::theme::slider(&mut v, -0.8..=2.0).text("swelling"));

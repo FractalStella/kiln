@@ -906,12 +906,12 @@ pub(crate) struct WebUi {
 }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool {
-    crate::forge_ui::field(ui, label, tip, |ui| {
+    crate::theme::kit::form_row(ui, label, tip, |ui| {
         ui.add(crate::theme::kit::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed()
     })
 }
 fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool {
-    crate::forge_ui::field(ui, label, tip, |ui| {
+    crate::theme::kit::form_row(ui, label, tip, |ui| {
         let mut c = false;
         let mut rgb = {
             let h = color(value, "#808080");
@@ -929,7 +929,7 @@ fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> b
     })
 }
 fn choice(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, items: &[(&str, &str, &str)]) {
-    crate::forge_ui::field(ui, label, tip, |ui| {
+    crate::theme::kit::form_row(ui, label, tip, |ui| {
         crate::forge_ui::pick(ui, value, items);
     });
 }
@@ -953,31 +953,37 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             _ => 4,
         }
     };
-    f::slab(ui, "Web export", "Put the game online: a page, a whole website, or an upload for itch.io", "globe", |ui| {
-        let looks: [(&str, Color32, &str); 5] = [
-            ("play", theme::ACCENT, "Game fills the window"),
-            ("frame", theme::INFO, "Framed on a background"),
-            ("globe", theme::DECORATION, "Title, play button, screenshots"),
-            ("export", theme::SUCCESS, "A zip ready to upload"),
-            ("link", theme::INFO, "Paste into your own page"),
-        ];
-        let items: Vec<Brick> = INTENTS
-            .iter()
-            .enumerate()
-            .map(|(i, (_, label, hint))| Brick {
-                title: label,
-                tagline: looks[i].2,
-                icon: looks[i].0,
-                glaze: looks[i].1,
-                tip_title: label,
-                tip_body: hint,
-            })
-            .collect();
-        if let Some(i) = f::bricks(ui, 250.0, &items, Some(intent_of(&o))) {
-            apply_intent(&mut o, INTENTS[i].0);
-        }
-    });
-    f::slab(ui, "Size and scaling", "How the game fits whatever window it is opened in", "fit", |ui| {
+    crate::theme::kit::section_card(
+        ui,
+        "Web export",
+        "Put the game online: a page, a whole website, or an upload for itch.io",
+        "globe",
+        |ui| {
+            let looks: [(&str, Color32, &str); 5] = [
+                ("play", theme::ACCENT, "Game fills the window"),
+                ("frame", theme::INFO, "Framed on a background"),
+                ("globe", theme::DECORATION, "Title, play button, screenshots"),
+                ("export", theme::SUCCESS, "A zip ready to upload"),
+                ("link", theme::INFO, "Paste into your own page"),
+            ];
+            let items: Vec<Brick> = INTENTS
+                .iter()
+                .enumerate()
+                .map(|(i, (_, label, hint))| Brick {
+                    title: label,
+                    tagline: looks[i].2,
+                    icon: looks[i].0,
+                    glaze: looks[i].1,
+                    tip_title: label,
+                    tip_body: hint,
+                })
+                .collect();
+            if let Some(i) = f::bricks(ui, 250.0, &items, Some(intent_of(&o))) {
+                apply_intent(&mut o, INTENTS[i].0);
+            }
+        },
+    );
+    crate::theme::kit::section_card(ui, "Size and scaling", "How the game fits whatever window it is opened in", "fit", |ui| {
         if site {
             f::callout(ui, Tone::Teal, "On a website the game fills its box and the box scales with the page.");
         } else {
@@ -1021,7 +1027,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             }
             ui.add_space(4.0);
         }
-        f::field(ui, "Game size", "The size your game is designed for. The page keeps this shape.", |ui| {
+        crate::theme::kit::form_row(ui, "Game size", "The size your game is designed for. The page keeps this shape.", |ui| {
             let mut w = o.width as i32;
             let mut h = o.height as i32;
             ui.add(crate::theme::kit::DragValue::new(&mut w).range(160..=7680).suffix(" px"));
@@ -1045,21 +1051,21 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             &[("auto", "Balanced", "Up to 2x the page size"), ("low", "Light", "1x, fastest"), ("native", "Full", "Every device pixel")],
         );
     });
-    if f::slab_fold(ui, &mut folds[0], "Look", "Colours, loading screen and logo", "paint3d", |ui| {
+    if crate::theme::kit::section_card_fold(ui, &mut folds[0], "Look", "Colours, loading screen and logo", "paint3d", |ui| {
         text_row(ui, "Title", "The name on the page and in the browser tab.", &mut o.title, 260.0, "Name of the page"); if site { text_row(ui, "Tagline", "One line under the title.", &mut o.tagline, 340.0, "One line under the title"); }
         choice(ui, "Background", "What shows around the game and behind the loading screen.", &mut o.bg_mode, &[("color", "Colour", "One colour"), ("gradient", "Gradient", "Two colours"), ("image", "Picture", "A picture from your project")]);
         color_row(ui, "Colour", "The background colour.", &mut o.bg); if o.bg_mode == "gradient" { color_row(ui, "Second colour", "The colour the gradient fades to.", &mut o.bg2); } if o.bg_mode == "image" { text_row(ui, "Picture file", "A picture inside your project, such as res://art/background.png.", &mut o.bg_image, 260.0, "res://art/background.png"); }
         color_row(ui, "Accent colour", "Buttons and the loading bar.", &mut o.accent);
         choice(ui, "Text", "Light text on a dark page, or dark text on a light one.", &mut o.theme, &[("dark", "Light on dark", ""), ("light", "Dark on light", "")]);
         choice(ui, "Loading screen", "What the player sees while the game downloads.", &mut o.loader, &[("bar", "Bar", "A progress bar"), ("ring", "Spinner", "A spinning ring"), ("none", "Nothing", "Just the logo")]);
-        f::field(ui, "Progress text", "Show the percentage and the megabytes loaded under the bar.", |ui| { f::toggle(ui, &mut o.show_percent, "Show percent and size", "Shows how much has downloaded, so a slow connection does not look frozen."); });
+        crate::theme::kit::form_row(ui, "Progress text", "Show the percentage and the megabytes loaded under the bar.", |ui| { f::toggle(ui, &mut o.show_percent, "Show percent and size", "Shows how much has downloaded, so a slow connection does not look frozen."); });
         choice(ui, "Logo", "The picture on the loading and play screens. Needs a project icon.", &mut o.logo, &[("icon", "Project icon", ""), ("splash", "Boot splash", ""), ("none", "None", "")]);
         text_row(ui, "Loading text", "The line shown while loading.", &mut o.loading_text, 200.0, "Loading");
-        if !site { f::field(ui, "Play button", "Ask the player to press Play before anything downloads. Needed for sound on some browsers and saves data until the player is ready.", |ui| { f::toggle(ui, &mut o.gate, "Ask the player to press Play first", "Saves data and makes sure sound can start."); if o.gate { ui.add(crate::theme::kit::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
+        if !site { crate::theme::kit::form_row(ui, "Play button", "Ask the player to press Play before anything downloads. Needed for sound on some browsers and saves data until the player is ready.", |ui| { f::toggle(ui, &mut o.gate, "Ask the player to press Play first", "Saves data and makes sure sound can start."); if o.gate { ui.add(crate::theme::kit::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
         else { text_row(ui, "Play button text", "The words on the Play button.", &mut o.gate_text, 160.0, "Play"); }
     }).is_some() {}
     if o.template == "landing" {
-        f::slab(ui, "Website content", "What the landing page says", "text", |ui| {
+        crate::theme::kit::section_card(ui, "Website content", "What the landing page says", "text", |ui| {
             ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add(crate::theme::kit::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
             ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
@@ -1087,7 +1093,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         });
     }
     if site {
-        f::slab(ui, "Links", "Shown in the page header and footer", "link", |ui| {
+        crate::theme::kit::section_card(ui, "Links", "Shown in the page header and footer", "link", |ui| {
             let mut del: Option<usize> = None;
             for (i, l) in o.links.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
@@ -1114,7 +1120,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             });
         });
     }
-    f::slab_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "setup", |ui| {
+    crate::theme::kit::section_card_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "setup", |ui| {
         if !site {
             f::toggle(
                 ui,
@@ -1173,7 +1179,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         );
         ui.add(crate::theme::kit::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
-    f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
+    crate::theme::kit::section_card_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
         ui.horizontal_wrapped(|ui| {
             for (id, label, tip) in [
                 ("itch", "itch.io", "Upload the zip as an HTML5 game."),
@@ -1198,7 +1204,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         f::toggle(ui, &mut o.zip, "Also make a .zip of the whole export", "One file to upload anywhere.");
     });
     folds[3] = true;
-    f::slab(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
+    crate::theme::kit::section_card(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
         let building = st.job.is_some();
         ui.horizontal(|ui| {
             crate::theme::enabled_group(ui, !building, "A build is running", |ui| {

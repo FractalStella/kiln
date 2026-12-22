@@ -9,16 +9,27 @@
 use eframe::egui::{
     self,
     containers::*,
-    style::{HandleShape, StyleModifier, WidgetVisuals},
+    style::{StyleModifier, WidgetVisuals},
     widgets::*,
     *,
 };
-use std::ops::RangeInclusive;
-use std::sync::Arc;
+
+mod field;
+mod row;
+mod section;
+pub use super::bar_slider::Slider;
+pub use field::{DragValue, TextEdit};
+pub use row::{
+    PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, shown_value, slider_row,
+};
+pub use section::{
+    Fold, FoldResponse, MENU_SECTION_MAX_W, disclosure, fold, group, group_frame, item_card, section, section_card, section_card_fold,
+    section_row, section_title,
+};
 
 /// Every control's response passes here once it is drawn: the seam for behaviour all controls share. Feature usage
 /// (`ui::usage`) needs nothing more than the control's name, which egui already reports.
-fn finish(ui: &Ui, resp: Response) -> Response {
+pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
     crate::ui::usage::note(ui.ctx(), &resp);
     resp
 }
@@ -51,33 +62,6 @@ pub struct RadioButton<'a>(egui::RadioButton<'a>);
 impl Widget for RadioButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let resp = Widget::ui(self.0, ui);
-        finish(ui, resp)
-    }
-}
-
-#[must_use]
-pub struct Slider<'a>(egui::Slider<'a>);
-impl Widget for Slider<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
-        finish(ui, resp)
-    }
-}
-
-#[must_use]
-pub struct DragValue<'a>(egui::DragValue<'a>);
-impl Widget for DragValue<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
-        finish(ui, resp)
-    }
-}
-
-#[must_use]
-pub struct TextEdit<'t>(egui::TextEdit<'t>);
-impl Widget for TextEdit<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }
@@ -174,255 +158,6 @@ impl<'a> RadioButton<'a> {
     }
 }
 
-impl<'a> Slider<'a> {
-    pub fn new<Num: emath::Numeric>(value: &'a mut Num, range: impl Into<RangeInclusive<Num>>) -> Self {
-        Self(egui::Slider::new(value, range))
-    }
-    pub fn from_get_set(range: RangeInclusive<f64>, get_set_value: impl 'a + FnMut(Option<f64>) -> f64) -> Self {
-        Self(egui::Slider::from_get_set(range, get_set_value))
-    }
-    pub fn integer(self) -> Self {
-        Self(self.0.integer())
-    }
-    pub fn text(self, text: impl Into<WidgetText>) -> Self {
-        Self(self.0.text(text))
-    }
-    pub fn text_color(self, text_color: Color32) -> Self {
-        Self(self.0.text_color(text_color))
-    }
-    pub fn orientation(self, orientation: SliderOrientation) -> Self {
-        Self(self.0.orientation(orientation))
-    }
-    pub fn vertical(self) -> Self {
-        Self(self.0.vertical())
-    }
-    pub fn clamping(self, clamping: SliderClamping) -> Self {
-        Self(self.0.clamping(clamping))
-    }
-    pub fn smart_aim(self, smart_aim: bool) -> Self {
-        Self(self.0.smart_aim(smart_aim))
-    }
-    pub fn step_by(self, step: f64) -> Self {
-        Self(self.0.step_by(step))
-    }
-    pub fn handle_shape(self, handle_shape: HandleShape) -> Self {
-        Self(self.0.handle_shape(handle_shape))
-    }
-    pub fn trailing_fill(self, trailing_fill: bool) -> Self {
-        Self(self.0.trailing_fill(trailing_fill))
-    }
-    pub fn spec(self, spec: SliderSpec) -> Self {
-        Self(self.0.spec(spec))
-    }
-    pub fn logarithmic(self, logarithmic: bool) -> Self {
-        Self(self.0.logarithmic(logarithmic))
-    }
-    pub fn smallest_positive(self, smallest_positive: f64) -> Self {
-        Self(self.0.smallest_positive(smallest_positive))
-    }
-    pub fn largest_finite(self, largest_finite: f64) -> Self {
-        Self(self.0.largest_finite(largest_finite))
-    }
-    pub fn drag_value(self, drag_value: DragValueSettings<'a>) -> Self {
-        Self(self.0.drag_value(drag_value))
-    }
-    pub fn show_value(self, show_value: bool) -> Self {
-        Self(self.0.show_value(show_value))
-    }
-    pub fn drag_value_speed(self, drag_value_speed: f64) -> Self {
-        Self(self.0.drag_value_speed(drag_value_speed))
-    }
-    pub fn format(self, format: ValueFormat<'a>) -> Self {
-        Self(self.0.format(format))
-    }
-    pub fn prefix(self, prefix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.prefix(prefix))
-    }
-    pub fn suffix(self, suffix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.suffix(suffix))
-    }
-    pub fn min_decimals(self, min_decimals: usize) -> Self {
-        Self(self.0.min_decimals(min_decimals))
-    }
-    pub fn max_decimals(self, max_decimals: usize) -> Self {
-        Self(self.0.max_decimals(max_decimals))
-    }
-    pub fn max_decimals_opt(self, max_decimals: Option<usize>) -> Self {
-        Self(self.0.max_decimals_opt(max_decimals))
-    }
-    pub fn fixed_decimals(self, num_decimals: usize) -> Self {
-        Self(self.0.fixed_decimals(num_decimals))
-    }
-    pub fn custom_formatter(self, formatter: impl 'a + Fn(f64, RangeInclusive<usize>) -> String) -> Self {
-        Self(self.0.custom_formatter(formatter))
-    }
-    pub fn custom_parser(self, parser: impl 'a + Fn(&str) -> Option<f64>) -> Self {
-        Self(self.0.custom_parser(parser))
-    }
-    pub fn binary(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.binary(min_width, twos_complement))
-    }
-    pub fn octal(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.octal(min_width, twos_complement))
-    }
-    pub fn hexadecimal(self, min_width: usize, twos_complement: bool, upper: bool) -> Self {
-        Self(self.0.hexadecimal(min_width, twos_complement, upper))
-    }
-    pub fn update_while_editing(self, update: bool) -> Self {
-        Self(self.0.update_while_editing(update))
-    }
-}
-
-impl<'a> DragValue<'a> {
-    pub fn new<Num: emath::Numeric>(value: &'a mut Num) -> Self {
-        Self(egui::DragValue::new(value))
-    }
-    pub fn from_get_set(get_set_value: impl 'a + FnMut(Option<f64>) -> f64) -> Self {
-        Self(egui::DragValue::from_get_set(get_set_value))
-    }
-    pub fn min_size(self, min_size: Vec2) -> Self {
-        Self(self.0.min_size(min_size))
-    }
-    pub fn speed(self, speed: impl Into<f64>) -> Self {
-        Self(self.0.speed(speed))
-    }
-    pub fn range<Num: emath::Numeric>(self, range: RangeInclusive<Num>) -> Self {
-        Self(self.0.range(range))
-    }
-    pub fn clamp_existing_to_range(self, clamp_existing_to_range: bool) -> Self {
-        Self(self.0.clamp_existing_to_range(clamp_existing_to_range))
-    }
-    pub fn format(self, format: ValueFormat<'a>) -> Self {
-        Self(self.0.format(format))
-    }
-    pub fn prefix(self, prefix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.prefix(prefix))
-    }
-    pub fn suffix(self, suffix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.suffix(suffix))
-    }
-    pub fn min_decimals(self, min_decimals: usize) -> Self {
-        Self(self.0.min_decimals(min_decimals))
-    }
-    pub fn max_decimals(self, max_decimals: usize) -> Self {
-        Self(self.0.max_decimals(max_decimals))
-    }
-    pub fn max_decimals_opt(self, max_decimals: Option<usize>) -> Self {
-        Self(self.0.max_decimals_opt(max_decimals))
-    }
-    pub fn fixed_decimals(self, num_decimals: usize) -> Self {
-        Self(self.0.fixed_decimals(num_decimals))
-    }
-    pub fn custom_formatter(self, formatter: impl 'a + Fn(f64, RangeInclusive<usize>) -> String) -> Self {
-        Self(self.0.custom_formatter(formatter))
-    }
-    pub fn custom_parser(self, parser: impl 'a + Fn(&str) -> Option<f64>) -> Self {
-        Self(self.0.custom_parser(parser))
-    }
-    pub fn binary(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.binary(min_width, twos_complement))
-    }
-    pub fn octal(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.octal(min_width, twos_complement))
-    }
-    pub fn hexadecimal(self, min_width: usize, twos_complement: bool, upper: bool) -> Self {
-        Self(self.0.hexadecimal(min_width, twos_complement, upper))
-    }
-    pub fn update_while_editing(self, update: bool) -> Self {
-        Self(self.0.update_while_editing(update))
-    }
-    pub fn clip_text(self, clip_text: bool) -> Self {
-        Self(self.0.clip_text(clip_text))
-    }
-}
-
-impl<'t> TextEdit<'t> {
-    pub fn singleline(text: &'t mut dyn TextBuffer) -> Self {
-        Self(egui::TextEdit::singleline(text))
-    }
-    pub fn multiline(text: &'t mut dyn TextBuffer) -> Self {
-        Self(egui::TextEdit::multiline(text))
-    }
-    pub fn code_editor(self) -> Self {
-        Self(self.0.code_editor())
-    }
-    pub fn id(self, id: Id) -> Self {
-        Self(self.0.id(id))
-    }
-    pub fn id_source(self, id_salt: impl AsIdSalt) -> Self {
-        Self(self.0.id_source(id_salt))
-    }
-    pub fn id_salt(self, id_salt: impl AsIdSalt) -> Self {
-        Self(self.0.id_salt(id_salt))
-    }
-    pub fn hint_text(self, hint_text: impl IntoAtoms<'static>) -> Self {
-        Self(self.0.hint_text(hint_text))
-    }
-    pub fn prefix(self, prefix: impl IntoAtoms<'static>) -> Self {
-        Self(self.0.prefix(prefix))
-    }
-    pub fn suffix(self, suffix: impl IntoAtoms<'static>) -> Self {
-        Self(self.0.suffix(suffix))
-    }
-    pub fn background_color(self, color: Color32) -> Self {
-        Self(self.0.background_color(color))
-    }
-    pub fn password(self, password: bool) -> Self {
-        Self(self.0.password(password))
-    }
-    pub fn font(self, font_selection: impl Into<FontSelection>) -> Self {
-        Self(self.0.font(font_selection))
-    }
-    pub fn text_color(self, text_color: Color32) -> Self {
-        Self(self.0.text_color(text_color))
-    }
-    pub fn text_color_opt(self, text_color: Option<Color32>) -> Self {
-        Self(self.0.text_color_opt(text_color))
-    }
-    pub fn layouter(self, layouter: &'t mut dyn FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<Galley>) -> Self {
-        Self(self.0.layouter(layouter))
-    }
-    pub fn interactive(self, interactive: bool) -> Self {
-        Self(self.0.interactive(interactive))
-    }
-    pub fn frame(self, frame: Frame) -> Self {
-        Self(self.0.frame(frame))
-    }
-    pub fn margin(self, margin: impl Into<Margin>) -> Self {
-        Self(self.0.margin(margin))
-    }
-    pub fn desired_width(self, desired_width: f32) -> Self {
-        Self(self.0.desired_width(desired_width))
-    }
-    pub fn desired_rows(self, desired_height_rows: usize) -> Self {
-        Self(self.0.desired_rows(desired_height_rows))
-    }
-    pub fn lock_focus(self, tab_will_indent: bool) -> Self {
-        Self(self.0.lock_focus(tab_will_indent))
-    }
-    pub fn event_filter(self, event_filter: EventFilter) -> Self {
-        Self(self.0.event_filter(event_filter))
-    }
-    pub fn cursor_at_end(self, b: bool) -> Self {
-        Self(self.0.cursor_at_end(b))
-    }
-    pub fn clip_text(self, b: bool) -> Self {
-        Self(self.0.clip_text(b))
-    }
-    pub fn char_limit(self, limit: usize) -> Self {
-        Self(self.0.char_limit(limit))
-    }
-    pub fn align(self, align: Align2) -> Self {
-        Self(self.0.align(align))
-    }
-    pub fn min_size(self, min_size: Vec2) -> Self {
-        Self(self.0.min_size(min_size))
-    }
-    pub fn return_key(self, return_key: impl Into<Option<KeyboardShortcut>>) -> Self {
-        Self(self.0.return_key(return_key))
-    }
-}
-
 impl<'a> ComboBox<'a> {
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
         Self(egui::ComboBox::new(id_salt, label))
@@ -459,14 +194,6 @@ impl<'a> ComboBox<'a> {
     }
     pub fn popup_style(self, popup_style: StyleModifier) -> Self {
         Self(self.0.popup_style(popup_style))
-    }
-}
-
-impl<'t> TextEdit<'t> {
-    pub fn show(self, ui: &mut Ui) -> egui::text_edit::TextEditOutput {
-        let mut out = crate::theme::look::with_text_selection(ui, |ui| self.0.show(ui));
-        out.response.response = finish(ui, out.response.response.clone());
-        out
     }
 }
 

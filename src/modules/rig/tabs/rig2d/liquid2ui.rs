@@ -215,7 +215,7 @@ impl Rig2d {
             sl!(ui, lq.v2.stretch, 0.3..=3.0, "drip length stretch");
         }
         if lq.v2.mode == Mode::Jet {
-            egui::CollapsingHeader::new("Jet").default_open(true).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Jet").default_open(true).show(ui, |ui| {
                 let j = &mut lq.v2.jet;
                 sl!(ui, j.travel, 0.1..=4.0, "travel time s (source -> target)");
                 sl!(ui, j.duration, 0.1..=12.0, "duration s");
@@ -234,7 +234,7 @@ impl Rig2d {
                 sl!(ui, j.breakup, 0.0..=1.0, "break into droplets");
                 sl!(ui, lq.thickness, 2.0..=160.0, "stream thickness px");
             });
-            egui::CollapsingHeader::new("Splatter").default_open(true).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Splatter").default_open(true).show(ui, |ui| {
                 let s = &mut lq.v2.splat;
                 ck!(ui, s.on, "splash at the target");
                 {
@@ -281,7 +281,7 @@ impl Rig2d {
                 sl!(ui, j.ambient_speed, 0.0..=400.0, "ambient sideways speed");
             });
         }
-        egui::CollapsingHeader::new("Look").default_open(true).show(ui, |ui| {
+        crate::theme::kit::Fold::new("Look").default_open(true).show(ui, |ui| {
             let st = lq.v2.look.style;
             let mut c = false;
             ui.label(egui::RichText::new("Colours").strong());

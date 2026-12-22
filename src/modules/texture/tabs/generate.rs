@@ -349,12 +349,12 @@ impl GenerateTab {
                             ui::hint(ui, "Overlay: Export > Overlay onto… lays it over a texture instead of replacing it.");
                         }
                         ui.add_space(6.0);
-                        ui::section(ui, "Post effects", self.show_post, |ui| {
+                        theme::kit::Fold::new("Post effects").default_open(self.show_post).show(ui, |ui| {
                             let ch = self.post.ui(ui);
                             self.dirty |= ch.changed;
                             released |= ch.released;
                         });
-                        ui::section(ui, "Animation", false, |ui| {
+                        theme::kit::Fold::new("Animation").default_open(false).show(ui, |ui| {
                             anim_ui(ui, &mut self.anim);
                         });
                     });
@@ -443,16 +443,20 @@ pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) ->
     r
 }
 pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info: &str) {
-    theme::bar_row(
+    theme::bar(
         ui,
         "view_bar",
-        |ui| {
-            ui.set_height(28.0);
-            ui.spacing_mut().item_spacing.x = 4.0;
-            left(ui);
-        },
-        |ui| {
-            ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+        theme::size::CONTROL,
+        theme::Slots {
+            left: Some(Box::new(|ui| {
+                ui.set_height(28.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                left(ui);
+            })),
+            centre: None,
+            right: Some(Box::new(|ui| {
+                ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+            })),
         },
     );
     ui.add_space(4.0);

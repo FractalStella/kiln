@@ -90,7 +90,7 @@ pub fn stack_editor(
         let it = &mut stack.items[idx];
         let Some(t) = it.template() else { continue };
         let uid = it.uid;
-        crate::theme::group().show(ui, |ui| {
+        crate::theme::group_frame().show(ui, |ui| {
             ui.horizontal(|ui| {
                 if crate::theme::kit::checkbox(ui, &mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
                     changed = true;
@@ -198,7 +198,7 @@ pub fn stack_editor(
                             }
                         }
                     }
-                    egui::CollapsingHeader::new(RichText::new("Animation").small().strong())
+                    crate::theme::kit::Fold::new(RichText::new("Animation").small().strong())
                         .id_salt((salt, uid, "anim"))
                         .default_open(false)
                         .show(ui, |ui| {

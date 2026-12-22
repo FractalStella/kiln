@@ -320,7 +320,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     }
     if own.len() > 8 {
         ui.add_space(6.0);
-        ui.add(crate::theme::kit::TextEdit::singleline(filter).hint_text("Filter members").desired_width(240.0));
+        ui.add(crate::theme::kit::TextEdit::search(filter, "Filter members").desired_width(240.0));
     }
     let q = filter.trim().to_lowercase();
     let jump: Option<usize> = ui.data(|d| d.get_temp(jump_id));
@@ -443,7 +443,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         if list.is_empty() {
             continue;
         }
-        f::slab(ui, g, &format!("{} page{}", list.len(), if list.len() == 1 { "" } else { "s" }), ic, |ui| {
+        crate::theme::kit::section_card(ui, g, &format!("{} page{}", list.len(), if list.len() == 1 { "" } else { "s" }), ic, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for e in list.iter().take(70) {
                     let r = ui
@@ -462,7 +462,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     }
     let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect();
     kiln.sort_by(|a, b| a.name.cmp(&b.name));
-    f::slab(ui, "Kiln plugins", &format!("{} plugins you can switch on", kiln.len()), "plug", |ui| {
+    crate::theme::kit::section_card(ui, "Kiln plugins", &format!("{} plugins you can switch on", kiln.len()), "plug", |ui| {
         ui.horizontal_wrapped(|ui| {
             for c in kiln {
                 let r = ui
@@ -479,7 +479,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         });
     });
     let godot = d.classes.values().filter(|c| c.origin == Origin::Godot).count();
-    f::slab(ui, "Godot classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
+    crate::theme::kit::section_card(ui, "Godot classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
         ui.horizontal_wrapped(|ui| {
             for n in [
                 "Node",
@@ -534,7 +534,7 @@ impl Reference {
                 if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
                 if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
                 if crate::forge_ui::tip(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
-                let r = crate::forge_ui::tip(ui.add(crate::theme::kit::TextEdit::singleline(&mut st.query).hint_text("Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
+                let r = crate::forge_ui::tip(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();
             let full = ui.available_size(); let list_w = 300.0; let h = full.y.max(300.0);
@@ -543,9 +543,9 @@ impl Reference {
                 egui::ScrollArea::vertical().id_salt("docs_list").auto_shrink([false, false]).show(ui, |ui| {
                     ui.set_width(list_w - 14.0);
                     if st.query.trim().is_empty() {
-                        for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } egui::CollapsingHeader::new(*g).default_open(*g == "Guide").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if crate::theme::kit::selectable_label(ui, on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
+                        for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } crate::theme::kit::Fold::new(*g).default_open(*g == "Guide").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if crate::theme::kit::selectable_label(ui, on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
                         let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect(); kiln.sort_by(|a, b| a.name.cmp(&b.name));
-                        egui::CollapsingHeader::new(format!("Kiln plugins ({})", kiln.len())).show(ui, |ui| { for c in kiln { let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name); if crate::theme::kit::selectable_label(ui, on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); } } });
+                        crate::theme::kit::Fold::new(format!("Kiln plugins ({})", kiln.len())).show(ui, |ui| { for c in kiln { let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name); if crate::theme::kit::selectable_label(ui, on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); } } });
                         let family = |name: &str| -> &'static str {
                             let chain: Vec<String> = d.chain(name).iter().map(|x| x.name.clone()).collect();
                             let has = |n: &str| chain.iter().any(|x| x == n);
@@ -556,7 +556,7 @@ impl Reference {
                         for fam in ["2D nodes", "3D nodes", "Interface (Control)", "Other nodes", "Resources", "Everything else"] {
                             let list: Vec<&&docs::ClassDoc> = godot.iter().filter(|c| family(&c.name) == fam).collect();
                             if list.is_empty() { continue; }
-                            egui::CollapsingHeader::new(format!("Godot: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
+                            crate::theme::kit::Fold::new(format!("Godot: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
                                 for c in list {
                                     let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name);
                                     if crate::theme::kit::selectable_label(ui, on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); }

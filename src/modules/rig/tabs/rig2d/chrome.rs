@@ -2,35 +2,6 @@ use super::*;
 use crate::theme;
 use egui::{Align2, FontId, RichText, Sense};
 
-pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool {
-    let key = ui.make_persistent_id(("rig2d_sec", id));
-    let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), Sense::click(), "Section header");
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
-    p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
-    let c = pos2(rect.min.x + 14.0, rect.center().y);
-    let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_SECONDARY };
-    let tri = if open {
-        vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
-    } else {
-        vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
-    };
-    p.add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
-    p.text(
-        pos2(rect.min.x + 24.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::new(crate::theme::text::BODY, theme::semibold()),
-        theme::TEXT,
-    );
-    if resp.clicked() {
-        open = !open;
-        ui.data_mut(|d| d.insert_persisted(key, open));
-    }
-    ui.add_space(2.0);
-    open
-}
 pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
     theme::glyph(ui.painter(), id, r.center(), col);

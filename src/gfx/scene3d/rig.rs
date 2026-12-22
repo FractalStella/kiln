@@ -1031,22 +1031,22 @@ impl BuildTab {
         }
         let bone = is_bone(scene, id);
         if bone {
-            egui::CollapsingHeader::new("Skeleton")
+            crate::theme::kit::Fold::new("Skeleton")
                 .id_salt("rig_skeleton")
                 .default_open(self.tool == Tool::Bone)
                 .show(ui, |ui| self.skeleton_ui(ui, scene, id));
         }
         if bone || matches!(self.tool, Tool::Pose) {
-            egui::CollapsingHeader::new("Pose")
+            crate::theme::kit::Fold::new("Pose")
                 .id_salt("rig_pose")
                 .default_open(self.tool == Tool::Pose)
                 .show(ui, |ui| self.pose_ui(ui, scene));
         }
         let has = scene.obj(id).and_then(|o| o.rig.as_ref()).is_some_and(|r| !r.constraints.is_empty());
         let title = if has { format!("Constraints ({})", data(scene, id).constraints.len()) } else { "Constraints".to_string() };
-        egui::CollapsingHeader::new(title).id_salt("rig_constraints").show(ui, |ui| self.constraint_ui(ui, scene, id));
+        crate::theme::kit::Fold::new(title).id_salt("rig_constraints").show(ui, |ui| self.constraint_ui(ui, scene, id));
         if bone {
-            egui::CollapsingHeader::new("Bone group and shape").id_salt("rig_groups").show(ui, |ui| self.group_ui(ui, scene, id));
+            crate::theme::kit::Fold::new("Bone group and shape").id_salt("rig_groups").show(ui, |ui| self.group_ui(ui, scene, id));
         }
     }
 
@@ -1142,12 +1142,7 @@ impl BuildTab {
         let (mut sh, mut st) = (self.shown_point(h), self.shown_point(t));
         let mut moved = false;
         for (label, v) in [("Head", &mut sh), ("Tip", &mut st)] {
-            ui.horizontal(|ui| {
-                ui.add_sized([34.0, 18.0], egui::Label::new(label));
-                for (k, a) in ["x ", "y ", "z "].iter().enumerate() {
-                    moved |= ui.add(crate::theme::kit::DragValue::new(&mut v[k]).speed(0.01).prefix(*a).max_decimals(3)).changed();
-                }
-            });
+            moved |= crate::theme::kit::VecRow::new(label, v).show(ui).changed;
         }
         if moved {
             let (h, t) = (self.real_point(sh), self.real_point(st));
@@ -1304,8 +1299,7 @@ impl BuildTab {
                 });
                 let pick = |ui: &mut egui::Ui, salt: &str, label: &str, value: &mut Option<ObjId>| -> bool {
                     let mut changed = false;
-                    ui.horizontal(|ui| {
-                        ui.add_sized([60.0, 18.0], egui::Label::new(label));
+                    crate::theme::kit::prop_row(ui, label, "", |ui| {
                         let now = value.and_then(|v| names.iter().find(|x| x.0 == v)).map_or("None", |x| x.1.as_str());
                         crate::theme::kit::ComboBox::from_id_salt(salt).selected_text(now).height(240.0).show_ui(ui, |ui| {
                             if crate::theme::kit::selectable_label(ui, value.is_none(), "None").clicked() {
@@ -1334,14 +1328,12 @@ impl BuildTab {
                 ui.add(crate::theme::kit::Slider::new(&mut c.influence, 0.0..=1.0).text("influence"));
                 match c.kind {
                     cons::Kind::Ik => {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([60.0, 18.0], egui::Label::new("Chain"));
+                        crate::theme::kit::prop_row(ui, "Chain", "", |ui| {
                             ui.add(crate::theme::kit::DragValue::new(&mut c.chain).range(1..=16).speed(0.05).suffix(" bones"));
                         });
                         commit |= pick(ui, "pole", "Pole", &mut c.pole);
                         if c.pole.is_some() {
-                            ui.horizontal(|ui| {
-                                ui.add_sized([60.0, 18.0], egui::Label::new("Pole turn"));
+                            crate::theme::kit::prop_row(ui, "Pole turn", "", |ui| {
                                 ui.add(crate::theme::kit::DragValue::new(&mut c.pole_angle).speed(1.0).suffix("°"));
                             });
                         }
@@ -1391,8 +1383,7 @@ impl BuildTab {
                         });
                     }
                     cons::Kind::StretchTo => {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([60.0, 18.0], egui::Label::new("Rest"));
+                        crate::theme::kit::prop_row(ui, "Rest", "", |ui| {
                             ui.add(crate::theme::kit::DragValue::new(&mut c.rest_length).range(0.0..=1000.0).speed(0.01).suffix(" m"))
                                 .on_hover_text("The distance at which it is not stretched");
                         });
@@ -1538,8 +1529,7 @@ impl BuildTab {
         let now = data(scene, id);
         let mut shape = now.shape;
         let mut custom = now.custom;
-        ui.horizontal(|ui| {
-            ui.add_sized([60.0, 18.0], egui::Label::new("Shape"));
+        crate::theme::kit::prop_row(ui, "Shape", "", |ui| {
             crate::theme::kit::ComboBox::from_id_salt("bone_shape").selected_text(SHAPES[(shape as usize).min(5)]).show_ui(ui, |ui| {
                 for (k, l) in SHAPES.iter().enumerate() {
                     if crate::theme::kit::selectable_label(ui, shape as usize == k, *l).clicked() {
@@ -1550,8 +1540,7 @@ impl BuildTab {
         });
         if shape == 5 {
             let meshes: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| (o.id, o.name.clone())).collect();
-            ui.horizontal(|ui| {
-                ui.add_sized([60.0, 18.0], egui::Label::new("Object"));
+            crate::theme::kit::prop_row(ui, "Object", "", |ui| {
                 let now = custom.and_then(|v| meshes.iter().find(|x| x.0 == v)).map_or("Choose a mesh", |x| x.1.as_str());
                 crate::theme::kit::ComboBox::from_id_salt("bone_custom").selected_text(now).show_ui(ui, |ui| {
                     for (v, n) in &meshes {
