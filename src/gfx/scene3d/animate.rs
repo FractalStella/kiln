@@ -726,7 +726,7 @@ impl Animator {
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) {
             let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis };
-            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle), false);
+            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle));
         }
         if let (Some(a), Some(b)) = (self.marq, ptr) {
             multisel::draw_marquee(&painter, a, b);
