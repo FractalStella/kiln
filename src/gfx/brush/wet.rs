@@ -203,7 +203,9 @@ impl Wet {
         }
         let c = self.carry.unwrap_or(Carry { colour: paint, cover: 1.0, load: 0.0 });
         let used = if self.load > 0.0 { (c.load / self.load).clamp(0.0, 1.0) } else { 0.0 };
-        let mut cover = c.cover * (1.0 - 0.6 * self.dilution);
+        // A brush with no paint of its own (Blender) only moves what is there: over bare canvas it lays nothing.
+        let own = if self.load > 0.0 { c.cover } else { c.cover.min(seen_cover) };
+        let mut cover = own * (1.0 - 0.6 * self.dilution);
         let mut dry = 0.0;
         if self.dry {
             cover *= 0.3 + 0.7 * used.max(c.cover.min(1.0) * (1.0 - self.load).max(0.0));

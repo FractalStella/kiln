@@ -271,7 +271,7 @@ fn brush_set_sheet() {
         let (x0, y0) = ((i as i32 % cols * cw) as f32, (i as i32 / cols * ch) as f32);
         println!("{} {} {}", i as i32 / cols, i as i32 % cols, b.name);
         let blends =
-            engine::carries_no_paint(KILN, b) || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer")));
+            engine::carries_no_paint(KILN, b) || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer") || b.name == "Blending brush"));
         if blends || b.vals.num(key::PAINTS) >= 2.0 {
             let mut stripe = hard.clone();
             stripe.vals.set(key::SIZE, 34.0);

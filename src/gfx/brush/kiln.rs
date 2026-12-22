@@ -379,10 +379,10 @@ const DEFS: &[Def] = &[
         name: "Blending brush",
         group: "Wet and blend",
         note: "Press for solid colour, ease off to blend",
-        soft: Soft { size: 26.0, hardness: 0.5, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 55.0), (key::WET_ENDLESS, 1.0)],
-        // A full press picks up nothing: even a little of the canvas mixed in like pigment dulls the brush colour.
-        dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.0, 2.2, false)), (key::WET_DYN, dy(PRESS, 0.25, 1.0, true))],
+        soft: Soft { size: 26.0, hardness: 0.15, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 70.0)],
+        // Even a full press (a mouse) picks up some of the canvas, and the paint thins out along the stroke, as Krita's does.
+        dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false)), (key::WET_DYN, dy(PRESS, 0.5, 1.0, true))],
         ..BASE
     },
     Def {
