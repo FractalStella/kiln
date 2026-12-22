@@ -328,6 +328,14 @@ pub fn texture_origin(id: u32) -> Option<String> {
     TEX_ORIGIN.lock().ok()?.as_ref()?.get(&id).cloned()
 }
 static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
+static UNDO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// An on-screen Undo button: the shell takes its undo step, as for Ctrl+Z.
+pub fn request_undo() {
+    UNDO.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn take_undo_request() -> bool {
+    UNDO.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
 pub fn request_tab(id: &str) {
     if let Ok(mut n) = TAB_REQ.lock() {
         *n = Some(id.to_string());

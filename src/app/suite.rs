@@ -507,6 +507,11 @@ pub fn built(id: &str) -> bool {
         id => MODULES.iter().any(|m| m.id == id),
     }
 }
+/// Whether a link to a module or one of its tabs may be shown: every button, menu item and sentence that
+/// leads somewhere asks this, so nothing visible leads to a hidden module.
+pub fn reachable(id: &str) -> bool {
+    !hidden(id) && module(id).is_some_and(|m| built(m.id))
+}
 // A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
 /// Built modules that open files of type `ext`, in catalogue order.
 pub fn opening(ext: &str) -> Vec<&'static Module> {
@@ -583,6 +588,9 @@ pub fn own_asset() -> String {
     if cfg!(windows) { "kiln-windows-x86_64.exe".into() } else { "kiln-linux-x86_64".into() }
 }
 
+#[cfg(test)]
+#[path = "../../tests/unit/app/links.rs"]
+mod link_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/app/suite/tests.rs"]
 mod tests;

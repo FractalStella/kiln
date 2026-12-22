@@ -41,7 +41,11 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
     let cur = filter.as_ref().map_or("None".to_string(), |f| f.name.clone());
     ui.label(egui::RichText::new("Filter").small().strong());
     if stack_on.is_some() {
-        ui.weak("Preview only (not exported). To use it in your game, add it in Shaders > Screen FX and export the Godot shader.");
+        ui.weak(if crate::suite::reachable("shaders") {
+            "Preview only (not exported). To use it in your game, add it in Shaders > Screen FX and export the Godot shader."
+        } else {
+            "Preview only (not exported)."
+        });
     }
     ui.horizontal_wrapped(|ui| {
         if crate::theme::kit::selectable_label(ui, filter.is_none(), "None").clicked() && filter.is_some() {

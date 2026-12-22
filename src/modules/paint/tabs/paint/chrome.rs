@@ -488,12 +488,15 @@ impl Paint {
                 self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                 ui.close();
             }
-            if menu_item_icon(ui, "generate", GROUP_8, "Open in Generate").on_hover_text("Open this canvas in Generate").clicked() {
+            if crate::suite::reachable("generate")
+                && menu_item_icon(ui, "generate", GROUP_8, "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
+            {
                 mailbox::post("generate", "texture", id.to_string());
                 request_tab("generate");
                 ui.close();
             }
-            if let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
+            if crate::suite::reachable("nodes")
+                && let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
                 && menu_item_icon(ui, "nodes", GROUP_8, "Open animation in Anim nodes")
                     .on_hover_text("Open this canvas's saved animation in Anim nodes")
                     .clicked()

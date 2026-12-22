@@ -157,7 +157,12 @@ impl Rig2d {
             });
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::TEXT_SECONDARY),
+                    RichText::new(
+                        [(layers, "layer"), (groups, "group"), (nb, "bone"), (na, "clip")]
+                            .map(|(n, w)| format!("{n} {w}{}", if n == 1 { "" } else { "s" }))
+                            .join(" · "),
+                    )
+                    .color(theme::TEXT_SECONDARY),
                 )
                 .wrap(),
             );
