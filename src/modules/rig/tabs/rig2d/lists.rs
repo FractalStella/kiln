@@ -48,6 +48,7 @@ impl Rig2d {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if in_switch || !selected || sn.len() <= 1 { self.tree_eye(ui, id); } else if theme::eye_toggle(ui, !hidden).clicked() { self.selection_set_hidden(sn, !hidden); }
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
+                self.tree_opacity(ui, id, selected, sn);
                 ui.add_space(depth as f32 * 12.0);
                 if is_group { let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(12.0, 18.0), egui::Sense::click(), "Fold"); let c = r.center(); let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
                     let tri = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
@@ -66,12 +67,11 @@ impl Rig2d {
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::ACCENT) } else { text };
-                    // The row's other controls sit at its right end and are placed first, so the name gets all the rest.
+                    // The row's marks sit at its right end and are placed first, so the name gets all the rest.
                     ui.allocate_ui_with_layout(vec2(ui.available_width(), 20.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if blended { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "blend", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text("Uses a blend mode"); }
                         if let Some(b) = &pinned { let col = doc_pin.map_or(tint, images::bone_color); let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), col); h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)")); }
                         if !is_group { self.bound_icon(ui, id, tint); }
-                        self.tree_opacity(ui, id, selected, sn);
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             let r = ui.add(crate::theme::kit::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag()).min_size(vec2(0.0, 20.0)))
                                 .on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
