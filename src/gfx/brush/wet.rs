@@ -171,7 +171,11 @@ impl Wet {
             None => {
                 // A stroke started with a light touch under Paint dynamics starts from the canvas colour, so it
                 // blends from its first stamp; bare canvas gives no colour, so there it starts from the paint.
-                let first = if self.feed >= 1.0 { paint } else { self.mix(seen, paint, 1.0 - (1.0 - self.feed) * seen_cover) };
+                // A brush loaded with less than a full charge also starts tinted by the wet paint it lands in, and
+                // the reservoir brings its own colour back as the stroke goes on (Krita's wet brushes start
+                // from the canvas colour the same way).
+                let charge = self.feed * self.load;
+                let first = if charge >= 1.0 { paint } else { self.mix(seen, paint, 1.0 - (1.0 - charge) * seen_cover) };
                 let c = self.resume.take().unwrap_or(if self.load > 0.0 {
                     Carry { colour: first, cover: 1.0, load: self.load }
                 } else {

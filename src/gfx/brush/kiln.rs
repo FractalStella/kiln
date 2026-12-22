@@ -330,22 +330,28 @@ const DEFS: &[Def] = &[
         name: "Oil brush",
         group: "Paint",
         note: "Thick, flat bristles that blend into wet paint",
-        soft: Soft { size: 32.0, hardness: 0.75, flow: 0.8, roundness: 0.6, angle: 90.0, steady: 0.25, ..ROUND },
+        // Hard and flat with many fine hairs, so the stroke is a solid band of paint with streaks in it; the pooled
+        // edge gives it the darker rim of thick paint, as Krita's thick paint brushes have.
+        soft: Soft { size: 28.0, hardness: 0.95, flow: 0.8, roundness: 0.4, angle: 90.0, steady: 0.25, ..ROUND },
         grain: "Canvas",
         set: &[
             (key::WET_ON, 1.0),
             (key::WET_LOAD, 100.0),
             (key::WET_DRAG, 92.0),
             (key::WET_ENDLESS, 1.0),
-            (key::IMPASTO, 45.0),
-            (key::GRAIN_DEPTH, 30.0),
+            (key::IMPASTO, 40.0),
+            (key::GRAIN_DEPTH, 50.0),
             (key::GRAIN_SCALE, 140.0),
+            (key::EDGE_ROUGH, 20.0),
             (key::BRISTLES_ON, 1.0),
-            (key::BRISTLE_COUNT, 60.0),
-            (key::BRISTLE_SIZE, 12.0),
-            (key::BRISTLE_JIT, 50.0),
-            // Each hair mixes the paint it passes, so the stroke streaks instead of laying one flat colour.
-            (key::BRISTLE_PICKUP, 4.0),
+            (key::BRISTLE_COUNT, 120.0),
+            (key::BRISTLE_SIZE, 8.0),
+            (key::BRISTLE_JIT, 30.0),
+            (key::WC_ON, 1.0),
+            (key::WC_DARK, 60.0),
+            (key::WC_OPACITY, 0.0),
+            (key::WC_RANGE, 2.0),
+            (key::WC_BLUR, 0.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.25, 1.0, false))],
         ..BASE
@@ -371,36 +377,40 @@ const DEFS: &[Def] = &[
         name: "Wet round",
         group: "Wet and blend",
         note: "Carries its colour and drags a little of what it passes over",
-        soft: Soft { size: 24.0, hardness: 0.7, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 80.0), (key::WET_DRAG, 90.0), (key::WET_ENDLESS, 1.0)],
+        soft: Soft { size: 24.0, hardness: 0.9, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 60.0), (key::WET_DRAG, 97.0), (key::WET_ENDLESS, 1.0)],
         ..BASE
     },
     Def {
         name: "Blending brush",
         group: "Wet and blend",
-        note: "Press for solid colour, ease off to blend",
-        soft: Soft { size: 26.0, hardness: 0.15, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 70.0)],
-        // Even a full press (a mouse) picks up some of the canvas, and the paint thins out along the stroke, as Krita's does.
-        dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false)), (key::WET_DYN, dy(PRESS, 0.5, 1.0, true))],
+        note: "Press hard for solid colour, ease off to blend",
+        // Pressure swaps paint for pickup and leaves the width alone, so a light touch blends as wide an area.
+        soft: Soft { size: 30.0, hardness: 0.2, flow: 0.8, spacing: 0.06, steady: 0.2, pressure_size: false, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 70.0), (key::WET_DRAG, 60.0)],
+        // A light touch gives no paint and takes up the most canvas; a full press gives all its paint and takes up
+        // next to nothing.
+        dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.0, 1.5, false)), (key::WET_DYN, dy(PRESS, 0.03, 1.0, true))],
         ..BASE
     },
     Def {
         name: "Mixer brush",
         group: "Wet and blend",
         note: "Bristles that streak the colours together",
-        soft: Soft { size: 34.0, hardness: 0.8, flow: 0.85, roundness: 0.45, angle: 90.0, steady: 0.2, ..ROUND },
+        // Upright and flat, not turning with the stroke: wide across a sideways stroke, narrow up and down.
+        soft: Soft { size: 32.0, hardness: 0.8, flow: 0.85, roundness: 0.65, angle: 90.0, steady: 0.2, ..ROUND },
+        // Many even hairs give a solid body of paint; only the rough edge frays, like Krita's wet bristles.
         set: &[
             (key::WET_ON, 1.0),
             (key::WET_LOAD, 100.0),
-            (key::WET_DRAG, 90.0),
+            (key::WET_DRAG, 97.0),
             (key::BRISTLES_ON, 1.0),
-            (key::BRISTLE_COUNT, 70.0),
-            (key::BRISTLE_SIZE, 16.0),
-            (key::BRISTLE_JIT, 50.0),
-            (key::BRISTLE_PICKUP, 8.0),
+            (key::BRISTLE_COUNT, 200.0),
+            (key::BRISTLE_SIZE, 5.0),
+            (key::BRISTLE_JIT, 0.0),
+            (key::EDGE_ROUGH, 60.0),
         ],
-        dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
+        dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
         ..BASE
     },
     Def {
@@ -425,8 +435,9 @@ const DEFS: &[Def] = &[
         name: "Blender",
         group: "Wet and blend",
         note: "Empty brush that blends the colours it passes",
-        soft: Soft { size: 30.0, hardness: 0.5, flow: 1.0, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 94.0), (key::WET_BLUR, 10.0)],
+        // Reads one point, so it drags clean colours instead of greying them; thin, so the picture shows through.
+        soft: Soft { size: 34.0, hardness: 0.0, flow: 0.35, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 90.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
@@ -434,8 +445,9 @@ const DEFS: &[Def] = &[
         name: "Smudge",
         group: "Wet and blend",
         note: "Pushes the paint along, like a finger",
-        soft: Soft { size: 18.0, hardness: 0.6, flow: 0.9, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 96.0)],
+        // Moves the pixels themselves (no paint of its own), so the colours stay full and streak like Krita's smear.
+        soft: Soft { size: 22.0, hardness: 0.7, flow: 0.7, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::SMEAR, 97.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
@@ -443,8 +455,8 @@ const DEFS: &[Def] = &[
         name: "Blur",
         group: "Wet and blend",
         note: "Softens what the brush passes over, pulling it a little along the stroke",
-        soft: Soft { size: 24.0, hardness: 0.2, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::SMEAR, 60.0), (key::WET_BLUR, 100.0)],
+        soft: Soft { size: 32.0, hardness: 0.2, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::SMEAR, 45.0), (key::WET_BLUR, 60.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },

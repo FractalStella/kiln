@@ -1637,7 +1637,14 @@ fn smear_stamp<S: Store>(
                 bilinear(buf, sx, sy).unwrap_or(here)
             };
             let t = m.min(1.0) * strength;
-            let mut p: [f32; 4] = smudge.blend(here, src, t);
+            // A drag lays the picture from behind over this pixel, so empty canvas pulled along carries nothing and
+            // the colours stay full (Krita's Smear and Blender). Soften blurs instead: it lets emptiness in too, so an
+            // edge melts into the canvas as a blur should.
+            let drag = dulled.is_none() && smudge.soften <= 0.0 && !smudge.light;
+            // Some emptiness still comes along, so the drag's tail goes pale where it leaves the paint.
+            let thin = t * (src[3] + (1.0 - src[3]) * DRAG_EMPTY);
+            let mut p: [f32; 4] =
+                if drag { std::array::from_fn(|k| src[k] * t + here[k] * (1.0 - thin)) } else { smudge.blend(here, src, t) };
             if ink_rate > 0.0 {
                 // Colour added to the smear: towards the tip's colour, fully opaque.
                 let add = (m.min(1.0) * d.alpha.min(1.0) * d.cap * ink_rate).clamp(0.0, 1.0);
@@ -1656,6 +1663,9 @@ fn smear_stamp<S: Store>(
         }
     }
 }
+
+/// How much of the empty canvas a drag carries along with the paint, 0 to 1 (see `smear_stamp`).
+const DRAG_EMPTY: f32 = 0.5;
 
 /// How far the Blur brush reaches, as a fraction of its size at full strength.
 const BLUR_REACH: f32 = 0.25;
