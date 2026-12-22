@@ -18,6 +18,15 @@ use std::{
 pub const WIDGETS: [(&str, &str); 6] =
     [("jam", "Jam deadline"), ("mine", "Mine"), ("tasks", "Tasks"), ("git", "Latest changes"), ("bugs", "Playtest bugs"), ("team", "Team")];
 
+/// The boxes that belong to one module go with it when it is hidden.
+pub fn widget_shown(id: &str) -> bool {
+    match id {
+        "jam" => crate::suite::reachable("jams"),
+        "bugs" => crate::suite::reachable("playtest"),
+        _ => true,
+    }
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct Commit {
     pub summary: String,
@@ -481,7 +490,7 @@ impl Overview {
         ui.horizontal(|ui| {
             ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
             crate::theme::kit::menu_button(ui, RichText::new("Show ▾").small(), |ui| {
-                for (id, title) in WIDGETS {
+                for (id, title) in WIDGETS.into_iter().filter(|w| widget_shown(w.0)) {
                     let mut on = !hidden.iter().any(|h| h == id);
                     if crate::theme::kit::checkbox(ui, &mut on, title).changed() {
                         let mut next = hidden.to_vec();
@@ -675,13 +684,13 @@ impl Overview {
                         .color(if left < 86_400 { theme::WARNING } else { theme::TEXT }),
                     );
                     quiet(ui, title);
-                    if crate::theme::btn(ui, "Open Jams").clicked() {
+                    if crate::suite::reachable("jams") && crate::theme::btn(ui, "Open Jams").clicked() {
                         open(acts, "jams");
                     }
                 }),
             ));
         }
-        cards.retain(|c| !hidden.iter().any(|h| h == c.0));
+        cards.retain(|c| !hidden.iter().any(|h| h == c.0) && widget_shown(c.0));
         cards.sort_by_key(|c| WIDGETS.iter().position(|w| w.0 == c.0));
         let columns = ((width / 300.0).floor() as usize).clamp(1, 4);
         let each = (width - 10.0 * (columns as f32 - 1.0)) / columns as f32;

@@ -774,7 +774,9 @@ fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> 
                     let inv = w0 * iz[0] + w1 * iz[1] + w2 * iz[2];
                     let z = 1.0 / inv;
                     let i = y * w + x;
-                    if z >= zbuf[i] {
+                    // A tie keeps what is there: two pieces with faces in one plane would otherwise swap
+                    // pixel by pixel, and the selection outline turned that into orange speckle.
+                    if z >= zbuf[i] * (1.0 - 1e-4) {
                         continue;
                     }
                     zbuf[i] = z;
