@@ -67,7 +67,7 @@ pub(super) fn main_salt(salt: &str) -> String {
     format!("{salt} main")
 }
 
-/// True while the user is in the middle of an edit: a button held, a drag, a field inside `area` with the keyboard,
+/// True while the user is in the middle of an edit: a press that started in `area`, any drag, a field inside `area` with the keyboard,
 /// or an open dropdown or colour picker. The edit ends on release, focus lost (Enter, Tab out, Esc, a click elsewhere).
 pub(super) fn editing(ctx: &egui::Context, area: egui::Rect) -> bool {
     let typing = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|r| area.intersects(r.rect));
