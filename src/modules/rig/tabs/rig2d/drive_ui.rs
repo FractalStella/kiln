@@ -255,7 +255,7 @@ impl Rig2d {
         let selected = self.dr.sel == Some(id);
         let v = self.drive_value(id);
         crate::theme::group_frame()
-            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::ACCENT } else { theme::SEPARATOR }))
+            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::SELECTED_EDGE } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });

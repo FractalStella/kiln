@@ -496,7 +496,7 @@ pub fn git_missing(ui: &mut egui::Ui) -> bool {
             }
         }
         State::Downloading(done) => {
-            ui.add(egui::ProgressBar::new(done).text("Downloading git…"));
+            ui.add(crate::theme::look::progress(done).text("Downloading git…"));
         }
         State::Failed(why) => {
             callout(ui, Tone::Rust, &why);

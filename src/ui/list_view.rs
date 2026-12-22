@@ -155,6 +155,14 @@ pub fn parts(mode: ListMode, rect: Rect) -> Parts {
     }
 }
 
+/// The ground of a cell: a tile in the grid, a row in the lists.
+pub fn ground(p: &egui::Painter, mode: ListMode, rect: Rect, state: theme::look::State) {
+    match mode {
+        ListMode::Tiles => theme::look::tile(p, rect, state, egui::Color32::TRANSPARENT),
+        ListMode::Names | ListMode::Strokes => theme::look::row(p, rect, state),
+    }
+}
+
 /// `picture` shrunk to fit `well`, its shape kept; a picture smaller than the well keeps its size. Pure.
 pub fn fitted(picture: egui::Vec2, well: egui::Vec2) -> egui::Vec2 {
     picture * (well.x / picture.x.max(1.0)).min(well.y / picture.y.max(1.0)).min(1.0)

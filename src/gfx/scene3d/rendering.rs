@@ -716,7 +716,7 @@ impl BuildTab {
                             }
                         }
                         ui.add(
-                            egui::ProgressBar::new(t.passes as f32 / t.total.max(1) as f32)
+                            crate::theme::look::progress(t.passes as f32 / t.total.max(1) as f32)
                                 .text(format!("{} of {} samples", t.passes, t.total)),
                         );
                         if let Some(picture) = &t.picture {

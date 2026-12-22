@@ -183,7 +183,7 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 pub fn main_button(text: &str) -> crate::theme::kit::Button<'static> {
-    crate::theme::kit::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT_ON_ACCENT)).fill(ACCENT_FILL)
+    crate::theme::kit::Button::main(egui::RichText::new(text.to_string()).strong().color(TEXT_ON_ACCENT))
 }
 
 /// The icon a button label asks for, so plain text buttons still get one.

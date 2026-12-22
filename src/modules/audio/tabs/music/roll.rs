@@ -478,9 +478,9 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     }
 
     let painter = ui.painter_at(avail);
-    let c_bg = crate::theme::DOCK;
-    let c_black = crate::theme::BAR;
-    let c_line = crate::theme::DOCK;
+    let c_bg = crate::theme::BAR;
+    let c_black = crate::theme::DOCK;
+    let c_line = crate::theme::HOVER;
     let c_beat = crate::theme::SELECTED;
     let c_bar = crate::theme::SEPARATOR;
     painter.rect_filled(canvas, 0.0, c_bg);

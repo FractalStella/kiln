@@ -2242,7 +2242,7 @@ impl Board {
                         ui.label("");
                     } else {
                         let d = c.checks.iter().filter(|k| k.0).count();
-                        ui.add(egui::ProgressBar::new(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
+                        ui.add(crate::theme::look::progress(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
                     }
                     ui.label(egui::RichText::new(roadmap::waits_for(bd, c.id).unwrap_or_default()).color(theme::DANGER));
                     ui.end_row();
@@ -2644,9 +2644,9 @@ impl Board {
                         ui.label(head("DESCRIPTION"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let mut tab = editing;
-                            let preview =
-                                ui.add_enabled_ui(!empty, |ui| crate::theme::kit::selectable_value(ui, &mut tab, false, "Preview"));
-                            preview.response.on_disabled_hover_text("Nothing to preview yet");
+                            let preview = crate::theme::enabled_group(ui, !empty, "Nothing to preview yet", |ui| {
+                                crate::theme::kit::selectable_value(ui, &mut tab, false, "Preview")
+                            });
                             let edit = crate::theme::kit::selectable_value(ui, &mut tab, true, "Edit");
                             if preview.inner.clicked() || edit.clicked() {
                                 self.edit_md = tab;
@@ -2723,7 +2723,7 @@ impl Board {
                     let dn = c.checks.iter().filter(|k| k.0).count();
                     ui.label(head("CHECKLIST"));
                     if !c.checks.is_empty() {
-                        ui.add(egui::ProgressBar::new(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
+                        ui.add(crate::theme::look::progress(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
                     }
                     let mut drop = None;
                     let mut shuffle: Option<(usize, usize)> = None;

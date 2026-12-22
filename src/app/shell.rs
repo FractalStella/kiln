@@ -920,6 +920,8 @@ impl Shell {
                 // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
+            } else {
+                Self::told_removed_type(&path);
             }
         }
         if let Some((id, path)) = tabs::take_new_tab() {
@@ -1191,7 +1193,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             }
         }
         State::Downloading { .. } => {
-            ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
         }
         State::Ready { ver } => {
             if ui

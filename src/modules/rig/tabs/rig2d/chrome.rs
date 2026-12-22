@@ -237,8 +237,6 @@ impl Rig2d {
                 egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, theme::ACCENT);
                         ui.vertical(|ui| {
                             ui.label(
                                 RichText::new("Rig 2D").font(FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT),
