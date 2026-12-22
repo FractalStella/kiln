@@ -1286,7 +1286,7 @@ impl Animator {
         let ctx = ui.ctx().clone();
         painter.rect_filled(rect, 0.0, crate::theme::BAR);
         let Some(a) = self.anim(real).cloned() else {
-            if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
+            if crate::theme::empty_part(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
                 self.new_anim(real, &n);
             }

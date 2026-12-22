@@ -23,15 +23,30 @@ fn finish(ui: &Ui, resp: Response) -> Response {
     resp
 }
 
+/// What a button is, beside what egui draws: `theme::look` adds the rest.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Plain,
+    Chosen,
+    Main,
+}
+
 #[must_use]
-pub struct Button<'a>(egui::Button<'a>, bool);
+pub struct Button<'a>(egui::Button<'a>, Part);
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
+        use crate::theme::look;
+        if self.1 == Part::Main {
+            let slot = look::row_slot(ui);
+            let resp = Widget::ui(self.0.fill(Color32::TRANSPARENT), ui);
+            ui.painter().set(slot, look::main_shape(resp.rect, look::State::of(&resp, false)));
+            return finish(ui, resp);
+        }
         // In a column a chosen button is a row of a list, so it has the row's light edge; beside others it is a choice.
-        let row = self.1 && ui.layout().is_vertical();
+        let row = self.1 == Part::Chosen && ui.layout().is_vertical();
         let resp = Widget::ui(self.0, ui);
         if row {
-            crate::theme::look::row_edge(ui.painter(), resp.rect);
+            look::row_edge(ui.painter(), resp.rect);
         }
         finish(ui, resp)
     }
@@ -59,7 +74,7 @@ impl Widget for RadioButton<'_> {
 pub struct Slider<'a>(egui::Slider<'a>);
 impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = Widget::ui(self.0, ui);
+        let resp = crate::theme::look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
         finish(ui, resp)
     }
 }
@@ -85,23 +100,33 @@ impl Widget for TextEdit<'_> {
 #[must_use]
 pub struct ComboBox<'a>(egui::ComboBox<'a>);
 
+impl Part {
+    fn chosen(on: bool) -> Self {
+        if on { Part::Chosen } else { Part::Plain }
+    }
+}
+
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
 // upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::new(atoms), false)
+        Self(egui::Button::new(atoms), Part::Plain)
+    }
+    /// The one filled button of a screen (`theme::main_button` gives it its label).
+    pub fn main(atoms: impl IntoAtoms<'a>) -> Self {
+        Self(egui::Button::new(atoms), Part::Main)
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::selectable(selected, atoms), selected)
+        Self(egui::Button::selectable(selected, atoms), Part::chosen(selected))
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
-        Self(egui::Button::image(image), false)
+        Self(egui::Button::image(image), Part::Plain)
     }
     pub fn image_and_text(image: impl Into<Image<'a>>, text: impl Into<WidgetText>) -> Self {
-        Self(egui::Button::image_and_text(image, text), false)
+        Self(egui::Button::image_and_text(image, text), Part::Plain)
     }
     pub fn opt_image_and_text(image: Option<Image<'a>>, text: Option<WidgetText>) -> Self {
-        Self(egui::Button::opt_image_and_text(image, text), false)
+        Self(egui::Button::opt_image_and_text(image, text), Part::Plain)
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
         Self(self.0.wrap_mode(wrap_mode), self.1)
@@ -149,7 +174,7 @@ impl<'a> Button<'a> {
         Self(self.0.right_text(right_text), self.1)
     }
     pub fn selected(self, selected: bool) -> Self {
-        Self(self.0.selected(selected), selected)
+        Self(self.0.selected(selected), Part::chosen(selected))
     }
     pub fn gap(self, gap: f32) -> Self {
         Self(self.0.gap(gap), self.1)

@@ -2231,7 +2231,7 @@ impl Board {
                         ui.label("");
                     } else {
                         let d = c.checks.iter().filter(|k| k.0).count();
-                        ui.add(egui::ProgressBar::new(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
+                        ui.add(crate::theme::look::progress(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
                     }
                     ui.label(egui::RichText::new(roadmap::waits_for(bd, c.id).unwrap_or_default()).color(theme::DANGER));
                     ui.end_row();
@@ -2708,7 +2708,7 @@ impl Board {
                     let dn = c.checks.iter().filter(|k| k.0).count();
                     ui.label(head("CHECKLIST"));
                     if !c.checks.is_empty() {
-                        ui.add(egui::ProgressBar::new(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
+                        ui.add(crate::theme::look::progress(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::SUCCESS));
                     }
                     let mut drop = None;
                     let mut shuffle: Option<(usize, usize)> = None;

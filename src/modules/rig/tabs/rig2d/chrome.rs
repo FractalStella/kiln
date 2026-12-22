@@ -8,9 +8,8 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), Sense::click(), "Section header");
     let p = ui.painter();
     p.rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
-    p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     let c = pos2(rect.min.x + 14.0, rect.center().y);
-    let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_SECONDARY };
+    let col = if resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
     let tri = if open {
         vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
     } else {
@@ -126,7 +125,10 @@ impl Rig2d {
             vsep(ui);
             cluster(ui, "Mode", |ui| {
                 if itb(ui, compact, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                if itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
+                let animate = itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.");
+                // The one mark that keys are being recorded.
+                if self.mode == Mode::Animate { ui.painter().circle_filled(animate.rect.right_top() + vec2(-4.0, 4.0), 3.0, theme::DANGER); }
+                if animate.clicked() { self.set_mode(Mode::Animate); }
             });
             vsep(ui);
             cluster(ui, "View", |ui| {
@@ -251,8 +253,6 @@ impl Rig2d {
                 egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, theme::ACCENT);
                         ui.vertical(|ui| {
                             ui.label(
                                 RichText::new("Rig 2D").font(FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT),
@@ -272,7 +272,6 @@ impl Rig2d {
                                     [130.0, 30.0],
                                     crate::theme::main_button("Open file…")
                                         .wrap_mode(egui::TextWrapMode::Extend)
-                                        .stroke(Stroke::new(1.0, theme::ACCENT))
                                         .min_size(vec2(130.0, 30.0)),
                                 )
                                 .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")

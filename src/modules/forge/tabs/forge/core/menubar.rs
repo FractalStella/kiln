@@ -218,7 +218,7 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         let base = if glyph == "play" { theme::PLAY } else { theme::STOP };
         if resp.hovered() { base.gamma_multiply(1.25) } else { base }
     } else if primary {
-        if resp.hovered() { theme::ACCENT } else { theme::ACCENT_FILL }
+        theme::look::State::of(&resp, false).control_fill()
     } else if resp.hovered() {
         theme::CONTROL
     } else {

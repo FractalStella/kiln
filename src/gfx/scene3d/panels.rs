@@ -2114,8 +2114,9 @@ impl BuildTab {
                                     }
                                     ui.separator();
                                     if ui
-                                        .add_enabled_ui(c.role() != 0, |ui| crate::ui::menu::choice(ui, c.convex(), "Convex shape"))
-                                        .inner
+                                        .add_enabled(c.role() != 0, |ui: &mut egui::Ui| {
+                                            crate::ui::menu::tick(ui, c.convex(), "Convex shape")
+                                        })
                                         .on_disabled_hover_text("Give it a collider first")
                                         .clicked()
                                     {

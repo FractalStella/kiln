@@ -1199,7 +1199,7 @@ impl BuildTab {
             });
         });
         if let Some(job) = &self.phys.job {
-            ui.add(egui::ProgressBar::new(job.share.load(Ordering::Relaxed) as f32 / 1000.0).show_percentage());
+            ui.add(crate::theme::look::progress(job.share.load(Ordering::Relaxed) as f32 / 1000.0).show_percentage());
             if crate::theme::btn(ui, "Stop").clicked() {
                 self.phys.job = None;
                 self.phys.status = "Stopped".into();

@@ -10,9 +10,6 @@ use egui::{Key, KeyboardShortcut, StrokeKind};
 
 /// Stands in for every pinned brush when its keys are matched (`Action::pressed_with`).
 const PIN_KEYS: Action = Action::new("pinned_brush", "Pinned brush");
-/// Alphas of a lit pinned button's fill and edge, as the grouped tool buttons draw them.
-const LIT_FILL: u8 = 30;
-const LIT_EDGE: u8 = 110;
 /// Alpha of the column's outline while a brush tile is over it.
 const DROP_ALPHA: u8 = 160;
 /// Lifts a pinned button's key caps off the button's bottom edge.
@@ -70,12 +67,7 @@ pub(super) fn with_tool_pins(mut shelf: crate::gfx::brush::library::Shelf) -> cr
 
 /// The back of a pinned or Quick access button: lit like the grouped tool buttons, or the hover fill.
 pub(super) fn button_back(p: &egui::Painter, rect: ERect, lit: bool, hovered: bool) {
-    if lit {
-        p.rect_filled(rect, size::GAP_S, crate::theme::a(crate::theme::ACCENT, LIT_FILL));
-        p.rect_stroke(rect, size::GAP_S, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, LIT_EDGE)), StrokeKind::Inside);
-    } else if hovered {
-        p.rect_filled(rect, size::GAP_S, crate::theme::HOVER);
-    }
+    crate::theme::look::choice(p, rect, crate::theme::look::State::row(lit, hovered));
 }
 
 /// The outline of an area that takes a dragged brush or tool (the tool column, Quick access) while one is over it,

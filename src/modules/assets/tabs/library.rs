@@ -1718,11 +1718,13 @@ impl Tab for Library {
             }
             if let Some(j) = &self.job {
                 let d = j.progress.load(Ordering::Relaxed);
-                ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total)));
+                ui.add(
+                    crate::theme::look::progress(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total)),
+                );
                 ctx.request_repaint();
             } else if let Some(j) = &self.import {
                 let (d, t) = (j.progress.load(Ordering::Relaxed), j.total.load(Ordering::Relaxed));
-                ui.add(egui::ProgressBar::new(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 {
+                ui.add(crate::theme::look::progress(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 {
                     "Scanning folders…".to_string()
                 } else {
                     format!("Importing {d}/{t}")

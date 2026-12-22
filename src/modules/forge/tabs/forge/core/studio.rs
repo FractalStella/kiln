@@ -605,7 +605,9 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let total = st.source.len().max(1);
     theme::row(ui, |ui| {
         ui.add(
-            egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())),
+            crate::theme::look::progress(done as f32 / total as f32)
+                .desired_width(200.0)
+                .text(format!("{done}/{} translated", st.source.len())),
         );
         if crate::theme::btn(ui, "Export CSV").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang));

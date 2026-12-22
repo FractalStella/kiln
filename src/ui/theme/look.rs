@@ -154,15 +154,21 @@ pub fn control(p: &Painter, rect: Rect, state: State) {
 /// The one filled button of a screen. Its label is TEXT_ON_ACCENT in every state: hovered it gains an outline and
 /// pressed it darkens, because a lighter orange would swallow the label.
 pub fn main(p: &Painter, rect: Rect, state: State) {
+    p.add(main_shape(rect, state));
+}
+
+/// What `main` paints, for a button whose size is only known once its label is laid out (`kit::Button::main`).
+pub fn main_shape(rect: Rect, state: State) -> Shape {
     let fill = match state {
         State::Off => a(ACCENT_FILL, 90),
         State::Pressed => ACCENT_FILL.lerp_to_gamma(SHADOW, 0.3),
         _ => ACCENT_FILL,
     };
-    p.rect_filled(rect, ROUND, fill);
+    let mut shapes = vec![Shape::rect_filled(rect, ROUND, fill)];
     if state == State::Hover {
-        p.rect_stroke(rect, ROUND, Stroke::new(BORDER_WIDTH, TEXT_ON_ACCENT), StrokeKind::Inside);
+        shapes.push(Shape::rect_stroke(rect, ROUND, Stroke::new(BORDER_WIDTH, TEXT_ON_ACCENT), StrokeKind::Inside));
     }
+    Shape::Vec(shapes)
 }
 
 /// The key-focus ring around a hand-drawn control: two pixels of TEXT outside it, shown only while it has focus.
@@ -172,13 +178,18 @@ pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
     }
 }
 
-/// Runs `add` with the colour of selected text. egui has one setting for chosen rows and for selected text; the theme
-/// gives it to the rows, so a field that can hold a text selection is drawn through this.
+/// Runs `add` with the colour of selected text. egui has one setting for chosen rows, selected text and the filled part
+/// of a slider; the theme gives it to the rows, so fields and sliders are drawn through this.
 pub fn with_text_selection<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let rows = std::mem::replace(&mut ui.visuals_mut().selection.bg_fill, TEXT_SELECTION);
     let out = add(ui);
     ui.visuals_mut().selection.bg_fill = rows;
     out
+}
+
+/// A progress bar, `done` from 0 to 1, with a fill that shows on every surface and still carries a label.
+pub fn progress(done: f32) -> egui::ProgressBar {
+    egui::ProgressBar::new(done).fill(TEXT_SELECTION)
 }
 
 /// egui's own controls in the same states (`theme::apply`).

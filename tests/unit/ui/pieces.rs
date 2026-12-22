@@ -89,7 +89,12 @@ const RULES: &[Rule] = &[
         instead: "theme::section and theme::disclosure",
     },
     Rule { job: "tooltip-card", marks: &["on_hover_ui("], home: &["src/ui/tip.rs", "src/ui/theme/"], instead: "ui::tip" },
-    Rule { job: "progress", marks: &["ProgressBar::new("], home: &["src/ui/theme/states.rs"], instead: "theme::loading_state" },
+    Rule {
+        job: "progress",
+        marks: &["ProgressBar::new("],
+        home: &["src/ui/theme/"],
+        instead: "theme::look::progress, or theme::loading_state",
+    },
     Rule {
         job: "state-fill",
         marks: &["theme::SELECTED)", "theme::SELECTED }", "theme::HOVER", "ACCENT_FILL", "selection.bg_fill"],

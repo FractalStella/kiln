@@ -367,9 +367,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
         for (name, label) in super::icons::FOLDER_ICONS {
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
             let on: bool = *name == current_icon;
-            if on || response.hovered() {
-                ui.painter().rect_filled(rect, 6.0, if on { theme::SELECTED } else { theme::HOVER });
-            }
+            theme::look::tile(ui.painter(), rect, theme::look::State::of(&response, on), Color32::TRANSPARENT);
             super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
             if response.on_hover_text(*label).clicked() {

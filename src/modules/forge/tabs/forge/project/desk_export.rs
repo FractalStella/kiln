@@ -184,10 +184,10 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             });
             match st.progress {
                 Some(p) => {
-                    ui.add(egui::ProgressBar::new(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
+                    ui.add(crate::theme::look::progress(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
                 }
                 None => {
-                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true));
+                    ui.add(crate::theme::look::progress(1.0).desired_width(ui.available_width()).animate(true));
                 }
             }
             ui.label(RichText::new("You can keep working while this runs.").small().color(theme::TEXT_MUTED));

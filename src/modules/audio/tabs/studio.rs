@@ -1098,7 +1098,7 @@ impl Studio {
             return;
         }
         let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count();
-        ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).desired_height(6.0));
+        ui.add(crate::theme::look::progress(done as f32 / self.s.lines.len() as f32).desired_height(6.0));
         ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(TEXT_MUTED));
         let mut pick = None;
         let cur = self.s.cur;

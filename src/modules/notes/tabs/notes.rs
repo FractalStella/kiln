@@ -783,7 +783,7 @@ impl Tab for Notes {
         if self.doc.notes.is_empty() {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();
-                match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &["Import a folder…"]) {
+                match theme::empty_part(ui, r, "No notes yet", "Link notes with [[Note name]].", &["Import a folder…"]) {
                     Some(_) => self.todo.push("import"),
                     None => {}
                 }
