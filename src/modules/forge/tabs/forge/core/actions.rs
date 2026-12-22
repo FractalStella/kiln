@@ -257,9 +257,8 @@ impl Engine {
             Act::ShowProblems => {
                 self.bottom = Bottom::Problems;
                 self.show_bottom = true;
-                if self.xf.station == forge::Station::Anvil {
-                    self.xf.station = forge::Station::Stage;
-                }
+                // Only this page has the bottom panel.
+                self.xf.station = forge::Station::Stage;
             }
             Act::CheckProject => {
                 self.project_lint_notify = true;
