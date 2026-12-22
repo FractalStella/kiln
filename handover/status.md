@@ -12,6 +12,6 @@
 
 ## Other Claude
 
-- 8.3 first half, part 1 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes): PR #283, ready, compiles, tests running.
-- 8.3 first half, part 2 (frames, onion skin, GIF, sprite sheets): written and reviewed, PR follows once #283 is merged.
+- 8.3 first half, part 1 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes): merged, #283.
+- 8.3 first half, part 2 (frames, onion skin, GIF, sprite sheets): PR #285, draft, checks running.
 - For whoever works in Forge: `write_back` in `src/modules/forge/tabs/forge/host/embed.rs` takes a PNG from `tab.assets()` before `asset_bytes`. It must be the other way round before Paint can give its animations to the Library (needed before Pixel is removed, 8.3 second half).
