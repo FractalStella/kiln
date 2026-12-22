@@ -89,6 +89,15 @@ pub(crate) struct PropItem {
     pub(super) d: String,
     pub(super) rp: String,
     pub(super) r: bool,
+    /// `r` as it was when the running edit began: where the row sits, while `r` stays live (inspector_pages::hold_rows).
+    pub(super) held_r: Option<bool>,
+}
+
+impl PropItem {
+    /// Whether the inspector places this row as a changed one.
+    pub(super) fn listed(&self) -> bool {
+        self.held_r.unwrap_or(self.r)
+    }
 }
 
 #[derive(Default, Clone)]

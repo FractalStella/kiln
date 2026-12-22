@@ -182,15 +182,16 @@ fn layout_slab(ui: &mut egui::Ui) {
     });
 }
 
+// Group names, not module names: a list of names goes stale and names hidden modules.
 const WHERE: [(&str, &str, &str); 9] = [
     ("home", "Home screen", "The module wall you start on"),
-    ("game", "Forge, UI and Scenes", "The game engine, its settings and ship pages"),
-    ("writing", "Story, Scribe and Present", "The writing tools"),
-    ("planning", "Board, Notes, Mind, Database and Jams", "The planning tools"),
-    ("sound", "Music, Foley and Cut", "The sound tools"),
-    ("art", "Art tools", "Paint, Pixel, Fonts, Particles, Brushes and Ref. Off by default so you can judge colours"),
-    ("3d", "3D tools", "Model, Rooms, Pose and Assets. Off by default so you can judge colours"),
-    ("levels", "Level and tile editors", "Level and Tiles. Off by default so you can judge colours"),
+    ("game", "Game tools", "The game engine, its settings and ship pages"),
+    ("writing", "Writing tools", "Stories and dialogue"),
+    ("planning", "Planning tools", "Boards and notes"),
+    ("sound", "Sound tools", "The sound tools"),
+    ("art", "Art tools", "Off by default so you can judge colours"),
+    ("3d", "3D tools", "Off by default so you can judge colours"),
+    ("levels", "Level editors", "Off by default so you can judge colours"),
     ("kiln", "This page", "Settings"),
 ];
 
@@ -390,6 +391,7 @@ impl Tab for Customize {
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
+                        if !matches!(key, "home" | "kiln") && modules_in(key).is_empty() { continue; }
                         let modules = modules_in(key); let ids: Vec<&str> = modules.iter().map(|m| m.0).collect();
                         let mut all: bool = !cfg.builtin_off.iter().any(|g| g == key || ids.iter().any(|i| i == g));
                         ui.horizontal(|ui| {

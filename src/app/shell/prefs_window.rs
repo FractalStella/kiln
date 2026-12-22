@@ -181,7 +181,7 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
     let strip = egui::Rect::from_min_size(rect.min, vec2(rect.width(), row + 2.0 * gap));
     p.rect_filled(strip, 0.0, theme::DOCK);
     let mut x = strip.left() + gap;
-    for (name, on) in [("Paint", true), ("Code", false)] {
+    for (name, on) in [("Paint", true), ("Model", false)] {
         let g = p.layout_no_wrap(name.to_string(), body.clone(), if on { theme::TEXT } else { theme::TEXT_SECONDARY });
         let r = egui::Rect::from_min_size(egui::pos2(x, strip.top() + gap), vec2(g.size().x + 2.0 * pad.x, row));
         p.rect_filled(r, theme::SPACE_S * s, if on { theme::SELECTED } else { theme::CONTROL });
