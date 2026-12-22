@@ -485,13 +485,7 @@ impl Tab for Brushes {
                     theme::section(ui, "This set");
                     for i in 0..self.set.len() {
                         let n = self.set[i].name.clone();
-                        if ui
-                            .add(
-                                crate::theme::kit::Button::selectable(i == self.info.cur, n)
-                                    .min_size(egui::vec2(ui.available_width(), 0.0)),
-                            )
-                            .clicked()
-                        {
+                        if ui.add(crate::theme::kit::Button::selectable(i == self.info.cur, n).wide(ui.available_width())).clicked() {
                             self.info.cur = i;
                         }
                     }

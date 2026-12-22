@@ -11,6 +11,7 @@ const SHEET: &[Row] = &[
     ("normal, icon", |ui| theme::btn(ui, "Save")),
     ("normal, keys", |ui| theme::btn(ui, "Save  Ctrl+S")),
     ("normal, arrow", |ui| ui.add(Button::new("Sort ▾"))),
+    ("normal, wide", |ui| ui.add(Button::new("Quack").wide(200.0))),
     ("danger", |ui| theme::btn(ui, "Delete")),
     ("main", |ui| theme::primary_button(ui, "", "Export", "")),
     ("quiet", |ui| theme::quiet_button(ui, "Cancel", "")),
@@ -63,6 +64,14 @@ fn every_control_is_one_height_with_its_label_on_the_middle_line() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_wide_button_has_its_label_in_the_middle() {
+    let (rect, shapes) = drawn(|ui| ui.add(Button::new("Quack").wide(200.0)), true);
+    let label = shapes.iter().find_map(|s| if let egui::Shape::Text(t) = s { Some(t) } else { None }).unwrap();
+    assert_eq!(rect.width(), 200.0);
+    assert!((label.pos.x + label.galley.size().x / 2.0 - rect.center().x).abs() <= 1.0);
 }
 
 #[test]

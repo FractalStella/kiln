@@ -923,10 +923,7 @@ impl Cut {
                                         let each = ((ui.available_width() - 12.0) / 5.0).floor().max(24.0);
                                         for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] {
                                             let on = (c.speed - v).abs() < 0.001;
-                                            if ui
-                                                .add(crate::theme::kit::Button::selectable(on, l).min_size(egui::vec2(each, 0.0)))
-                                                .clicked()
-                                            {
+                                            if ui.add(crate::theme::kit::Button::selectable(on, l).wide(each)).clicked() {
                                                 c.speed = v;
                                             }
                                         }
@@ -1085,9 +1082,7 @@ impl Cut {
                 let cw = 5.0 * 36.0 + 200.0;
                 ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
                 let b = |ui: &mut egui::Ui, t: &str, tip: &str| {
-                    ui.add(crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(32.0, 0.0)))
-                        .on_hover_text(tip)
-                        .clicked()
+                    ui.add(crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).wide(32.0)).on_hover_text(tip).clicked()
                 };
                 if b(ui, "|◀", "Home - to the start") {
                     self.head = 0.0;
@@ -1102,7 +1097,7 @@ impl Cut {
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(egui::vec2(40.0, 0.0)),
+                        .wide(40.0),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
                     .clicked()

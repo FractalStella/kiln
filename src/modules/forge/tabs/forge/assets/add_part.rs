@@ -347,9 +347,7 @@ pub(super) fn window(
             {
                 created = Some(selected.clone());
             }
-            if ui
-                .add(crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(96.0, 0.0)))
-                .clicked()
+            if ui.add(crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).wide(96.0)).clicked()
                 || theme::esc_pressed(ctx)
             {
                 close = true;

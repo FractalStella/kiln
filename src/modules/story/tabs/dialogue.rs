@@ -1579,7 +1579,7 @@ impl DialogueTab {
         ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
             let label = RichText::new(format!("{}   {}", i + 1, c)).size(crate::theme::text::BODY);
-            if ui.add(crate::theme::kit::Button::new(label).corner_radius(6.0).min_size(egui::vec2(ui.available_width(), 0.0))).clicked() {
+            if ui.add(crate::theme::kit::Button::new(label).corner_radius(6.0).wide(ui.available_width())).clicked() {
                 choose = Some(i);
             }
             ui.add_space(4.0);

@@ -655,7 +655,7 @@ impl Shell {
                                         .add(
                                             crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                                .min_size(egui::vec2(150.0, 0.0)),
+                                                .wide(150.0),
                                         )
                                         .on_hover_text(m.blurb)
                                         .clicked()

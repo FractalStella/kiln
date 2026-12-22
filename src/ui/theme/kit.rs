@@ -61,12 +61,19 @@ fn with_arrow<'a>(atoms: impl IntoAtoms<'a>) -> Atoms<'a> {
 }
 
 #[must_use]
-pub struct Button<'a>(egui::Button<'a>, bool);
+pub struct Button<'a> {
+    inner: egui::Button<'a>,
+    chosen: bool,
+    width: Option<f32>,
+}
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         // In a column a chosen button is a row of a list, so it has the row's light edge; beside others it is a choice.
-        let row = self.1 && ui.layout().is_vertical();
-        let resp = Widget::ui(self.0, ui);
+        let row = self.chosen && ui.layout().is_vertical();
+        let resp = match self.width {
+            Some(width) => ui.add_sized([width, ui.spacing().interact_size.y], self.inner),
+            None => ui.add(self.inner),
+        };
         if row {
             crate::theme::look::row_edge(ui.painter(), resp.rect);
         }
@@ -140,71 +147,80 @@ pub struct ComboBox<'a>(egui::ComboBox<'a>);
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
 // upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
+    /// Exactly this wide with its label in the middle; the kit gives the height. (`min_size` leaves the label at the
+    /// side the layout starts from.)
+    pub fn wide(self, width: f32) -> Self {
+        Self { width: Some(width), ..self }
+    }
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), false)
+        Self { inner: egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), chosen: false, width: None }
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::Button::selectable(selected, with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), selected)
+        Self {
+            inner: egui::Button::selectable(selected, with_arrow(atoms)).corner_radius(crate::theme::look::ROUND),
+            chosen: selected,
+            width: None,
+        }
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
-        Self(egui::Button::image(image), false)
+        Self { inner: egui::Button::image(image), chosen: false, width: None }
     }
     pub fn image_and_text(image: impl Into<Image<'a>>, text: impl Into<WidgetText>) -> Self {
-        Self(egui::Button::image_and_text(image, text), false)
+        Self { inner: egui::Button::image_and_text(image, text), chosen: false, width: None }
     }
     pub fn opt_image_and_text(image: Option<Image<'a>>, text: Option<WidgetText>) -> Self {
-        Self(egui::Button::opt_image_and_text(image, text), false)
+        Self { inner: egui::Button::opt_image_and_text(image, text), chosen: false, width: None }
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
-        Self(self.0.wrap_mode(wrap_mode), self.1)
+        Self { inner: self.inner.wrap_mode(wrap_mode), ..self }
     }
     pub fn wrap(self) -> Self {
-        Self(self.0.wrap(), self.1)
+        Self { inner: self.inner.wrap(), ..self }
     }
     pub fn truncate(self) -> Self {
-        Self(self.0.truncate(), self.1)
+        Self { inner: self.inner.truncate(), ..self }
     }
     pub fn fill(self, fill: impl Into<Color32>) -> Self {
-        Self(self.0.fill(fill), self.1)
+        Self { inner: self.inner.fill(fill), ..self }
     }
     pub fn stroke(self, stroke: impl Into<Stroke>) -> Self {
-        Self(self.0.stroke(stroke), self.1)
+        Self { inner: self.inner.stroke(stroke), ..self }
     }
     pub fn small(self) -> Self {
-        Self(self.0.small(), self.1)
+        Self { inner: self.inner.small(), ..self }
     }
     pub fn frame(self, frame: bool) -> Self {
-        Self(self.0.frame(frame), self.1)
+        Self { inner: self.inner.frame(frame), ..self }
     }
     pub fn frame_when_inactive(self, frame_when_inactive: bool) -> Self {
-        Self(self.0.frame_when_inactive(frame_when_inactive), self.1)
+        Self { inner: self.inner.frame_when_inactive(frame_when_inactive), ..self }
     }
     pub fn sense(self, sense: Sense) -> Self {
-        Self(self.0.sense(sense), self.1)
+        Self { inner: self.inner.sense(sense), ..self }
     }
     pub fn min_size(self, min_size: Vec2) -> Self {
-        Self(self.0.min_size(min_size), self.1)
+        Self { inner: self.inner.min_size(min_size), ..self }
     }
     pub fn corner_radius(self, corner_radius: impl Into<CornerRadius>) -> Self {
-        Self(self.0.corner_radius(corner_radius), self.1)
+        Self { inner: self.inner.corner_radius(corner_radius), ..self }
     }
     pub fn image_tint_follows_text_color(self, image_tint_follows_text_color: bool) -> Self {
-        Self(self.0.image_tint_follows_text_color(image_tint_follows_text_color), self.1)
+        Self { inner: self.inner.image_tint_follows_text_color(image_tint_follows_text_color), ..self }
     }
     pub fn shortcut_text(self, shortcut_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.shortcut_text(shortcut_text), self.1)
+        Self { inner: self.inner.shortcut_text(shortcut_text), ..self }
     }
     pub fn left_text(self, left_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.left_text(left_text), self.1)
+        Self { inner: self.inner.left_text(left_text), ..self }
     }
     pub fn right_text(self, right_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.right_text(right_text), self.1)
+        Self { inner: self.inner.right_text(right_text), ..self }
     }
     pub fn selected(self, selected: bool) -> Self {
-        Self(self.0.selected(selected), selected)
+        Self { inner: self.inner.selected(selected), chosen: selected, ..self }
     }
     pub fn gap(self, gap: f32) -> Self {
-        Self(self.0.gap(gap), self.1)
+        Self { inner: self.inner.gap(gap), ..self }
     }
 }
 

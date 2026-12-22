@@ -656,7 +656,7 @@ impl Foley {
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
-                        .min_size(egui::vec2(22.0, 0.0)),
+                        .wide(22.0),
                     )
                     .clicked()
                 {

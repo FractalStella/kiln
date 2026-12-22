@@ -466,12 +466,7 @@ impl Scribe {
                     ui.set_max_width(240.0);
                     ui.horizontal_wrapped(|ui| {
                         for s in SYMBOLS {
-                            if ui
-                                .add(
-                                    crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(28.0, 0.0)),
-                                )
-                                .clicked()
-                            {
+                            if ui.add(crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).wide(28.0)).clicked() {
                                 self.ed.insert_text(s);
                                 ui.close();
                             }

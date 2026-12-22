@@ -533,13 +533,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
                 .iter()
                 .enumerate()
                 {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(*ch)
-                                .selected(a.o.dir_x == *dx && a.o.dir_y == *dy)
-                                .min_size(egui::vec2(30.0, 0.0)),
-                        )
-                        .clicked()
+                    if ui.add(crate::theme::kit::Button::new(*ch).selected(a.o.dir_x == *dx && a.o.dir_y == *dy).wide(30.0)).clicked()
                         && (*dx != 0 || *dy != 0)
                     {
                         a.o.dir_x = *dx;

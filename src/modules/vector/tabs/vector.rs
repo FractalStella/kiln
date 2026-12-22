@@ -889,7 +889,7 @@ impl Vector {
             for (row, labels) in [["Left", "Middle ↔", "Right"], ["Top", "Middle ↕", "Bottom"]].iter().enumerate() {
                 ui.horizontal(|ui| {
                     for (k, label) in labels.iter().enumerate() {
-                        if ui.add(crate::theme::kit::Button::new(*label).min_size(egui::vec2(each, 0.0))).clicked() {
+                        if ui.add(crate::theme::kit::Button::new(*label).wide(each)).clicked() {
                             let ids = self.sel.clone();
                             self.art.align(&ids, (row * 3 + k) as u8);
                         }

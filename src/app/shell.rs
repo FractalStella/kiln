@@ -1276,18 +1276,14 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
                 out = 1;
             }
             if ui
-                .add(
-                    crate::theme::kit::Button::new("Reset this workspace")
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(egui::vec2(160.0, 0.0)),
-                )
+                .add(crate::theme::kit::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).wide(160.0))
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
             {
                 out = 2;
             }
             if ui
-                .add(crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(110.0, 0.0)))
+                .add(crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).wide(110.0))
                 .on_hover_text("For a bug report")
                 .clicked()
             {
@@ -1318,7 +1314,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
                 out = 1;
             }
             if ui
-                .add(crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(120.0, 0.0)))
+                .add(crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).wide(120.0))
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {

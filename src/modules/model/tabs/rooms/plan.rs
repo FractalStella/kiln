@@ -783,10 +783,7 @@ impl Rooms {
             (Tool::Link, "Connect rooms", "L", "Drag from one room to another: stairs, teleports, story order"),
         ] {
             if ui
-                .add(
-                    crate::theme::kit::Button::selectable(self.pu.tool == tool, format!("{name}   ({key})"))
-                        .min_size(egui::vec2(ui.available_width(), 0.0)),
-                )
+                .add(crate::theme::kit::Button::selectable(self.pu.tool == tool, format!("{name}   ({key})")).wide(ui.available_width()))
                 .on_hover_text(tip)
                 .clicked()
             {
@@ -1424,16 +1421,13 @@ impl Rooms {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(egui::RichText::new("Start your floor plan").size(crate::theme::text::HEADING).strong());
-                        if ui.add(crate::theme::kit::Button::new("Draw a square room (drag)").min_size(egui::vec2(240.0, 0.0))).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Draw a square room (drag)").wide(240.0)).clicked() {
                             self.pu.tool = Tool::Rect;
                         }
-                        if ui
-                            .add(crate::theme::kit::Button::new("Draw any shape (corner by corner)").min_size(egui::vec2(240.0, 0.0)))
-                            .clicked()
-                        {
+                        if ui.add(crate::theme::kit::Button::new("Draw any shape (corner by corner)").wide(240.0)).clicked() {
                             self.pu.tool = Tool::Shape;
                         }
-                        if ui.add(crate::theme::kit::Button::new("Show me an example level").min_size(egui::vec2(240.0, 0.0))).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Show me an example level").wide(240.0)).clicked() {
                             self.doc.plan = example();
                         }
                     });

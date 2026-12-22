@@ -1263,7 +1263,7 @@ impl Tiles {
                             }))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .frame(false)
-                            .min_size(egui::vec2(22.0, 0.0)),
+                            .wide(22.0),
                         )
                         .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                         .clicked()

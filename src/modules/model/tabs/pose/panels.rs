@@ -219,10 +219,7 @@ impl Pose {
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
                             if ui
-                                .add(
-                                    crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY))
-                                        .min_size(egui::vec2(bw, 0.0)),
-                                )
+                                .add(crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY)).wide(bw))
                                 .clicked()
                             {
                                 preset_i = Some(i);

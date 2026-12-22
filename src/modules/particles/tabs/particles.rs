@@ -968,7 +968,7 @@ impl Tab for Particles {
                                     }))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
-                                    .min_size(egui::vec2(22.0, 0.0)),
+                                    .wide(22.0),
                                 )
                                 .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                                 .clicked()
@@ -1054,7 +1054,7 @@ impl Tab for Particles {
                     if ui
                         .add(
                             crate::theme::kit::Button::new(egui::RichText::new("Make one from scratch").strong())
-                                .min_size(egui::vec2(ui.available_width(), 0.0)),
+                                .wide(ui.available_width()),
                         )
                         .on_hover_text("Five guided steps from plain dots. Your current effect can be restored")
                         .clicked()
@@ -1304,7 +1304,7 @@ impl Tab for Particles {
                         .add(
                             crate::theme::kit::Button::new(if self.playing { "Pause" } else { "Play" })
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .min_size(egui::vec2(64.0, 0.0)),
+                                .wide(64.0),
                         )
                         .on_hover_text("Space")
                         .clicked()

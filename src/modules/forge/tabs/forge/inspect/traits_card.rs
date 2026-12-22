@@ -226,10 +226,7 @@ impl Engine {
         let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
             if keyable
                 && ui
-                    .add(
-                        crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT))
-                            .min_size(egui::vec2(24.0, 0.0)),
-                    )
+                    .add(crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT)).wide(24.0))
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
                     .clicked()
             {

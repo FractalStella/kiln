@@ -355,7 +355,7 @@ impl Engine {
                     crate::theme::kit::Button::new(rich)
                         .fill(if primary { theme::CONTROL } else { theme::DOCK })
                         .truncate()
-                        .min_size(egui::vec2(ui.available_width(), 0.0)),
+                        .wide(ui.available_width()),
                 )
                 .on_hover_text(tip)
                 .clicked()

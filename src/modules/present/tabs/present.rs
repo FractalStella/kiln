@@ -595,7 +595,7 @@ impl Present {
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(c32(c.rgba(th)))
                             .selected(cur == c)
-                            .min_size(egui::vec2(22.0, 0.0)),
+                            .wide(22.0),
                     )
                     .on_hover_text(SLOTS[i as usize])
                     .clicked()
@@ -624,7 +624,7 @@ impl Present {
                         crate::theme::kit::Button::new("")
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(Color32::from_rgb(c[0], c[1], c[2]))
-                            .min_size(egui::vec2(22.0, 0.0)),
+                            .wide(22.0),
                     )
                     .clicked()
                 {
@@ -1247,7 +1247,7 @@ impl Present {
                         self.run(a, &ctx);
                     }
                     ui.add_space(6.0);
-                    if ui.add(crate::theme::kit::Button::new("+ New slide").min_size(egui::vec2(ui.available_width(), 0.0))).clicked() {
+                    if ui.add(crate::theme::kit::Button::new("+ New slide").wide(ui.available_width())).clicked() {
                         self.run("new", &ctx);
                     }
                 });
