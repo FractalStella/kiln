@@ -29,6 +29,7 @@ jobs:
     if: inputs.shots
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/shots.yml
     with:
       tabs: ${{ inputs.tabs }}

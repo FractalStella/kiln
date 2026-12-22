@@ -11,6 +11,7 @@ on:
         default: ""
 permissions:
   contents: write
+  actions: read
 env:
   CARGO_TERM_COLOR: always
   KILN_AUDIO: "off"
@@ -33,22 +34,22 @@ jobs:
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         run: cargo fetch --locked
-      # The key of engine_tests.yml's engine-linux job; keep the two the same.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            dist/kiln-engine-linux-x86_64.tar.gz
-            dist/templates
-          key: built-engine-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_engine_linux.sh', 'tools/build_templates.sh', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg', '.github/workflows/engine_tests.yml') }}
+      # An engine-tests run's artifact, not its cache: a cache is only readable from its own branch and master. The
+      # newest one from release, else the newest from any branch.
       - name: Engine for Forge
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -f dist/kiln-engine-linux-x86_64.tar.gz ]; then
-            mkdir "$RUNNER_TEMP/engine" && tar -xzf dist/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=engine-linux&per_page=50" \
+            --jq '[.artifacts[] | select(.expired | not)] | (map(select(.workflow_run.head_branch == "release")) + .)[0].id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/engine.zip"
+            mkdir "$RUNNER_TEMP/engine" && unzip -q "$RUNNER_TEMP/engine.zip" -d "$RUNNER_TEMP/engine"
+            tar -xzf "$RUNNER_TEMP/engine/kiln-engine-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/engine"
             sudo apt-get install -y libegl1 libgl1-mesa-dri
-            engine=$(find "$RUNNER_TEMP/engine" -type f -name 'kiln-godot*' | head -1)
-            echo "KILN_GODOT=$engine" >> "$GITHUB_ENV"
+            echo "KILN_GODOT=$(find "$RUNNER_TEMP/engine" -type f -name 'kiln-godot*' | head -1)" >> "$GITHUB_ENV"
           else
-            echo "::warning::no cached engine: Forge with a game open is not shot (run the engine tests workflow on release)"
+            echo "::warning::no engine artifact (they last 7 days): Forge with a game open is not shot"
           fi
       - name: After (this branch)
         run: tools/shots.sh here "$RUNNER_TEMP/shots/after"

@@ -30,6 +30,12 @@ fn open(screen: &Screen) -> Rig {
         r.app.switch_to(Some(m));
     }
     r.app.cur = i;
+    // The app builds no tab of a hidden module, which left those pages blank.
+    if r.app.tabs[i].placeholder()
+        && let Some(def) = crate::app::shell::tab_table::find(id)
+    {
+        r.app.tabs[i] = (def.make)(&r.app.gpu, &r.rs);
+    }
     if *example {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
