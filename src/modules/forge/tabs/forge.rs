@@ -616,6 +616,9 @@ impl Tab for Engine {
     fn id(&self) -> &'static str {
         "engine"
     }
+    fn claims_open_key(&self) -> bool {
+        true
+    }
     fn commands(&self) -> Vec<(String, String)> {
         stage_cmds::list(&self.xf.x.settings)
     }

@@ -6,7 +6,7 @@
 //! paint a carried-paint brush lays, so a light touch only blends (QA-0267).
 
 use crate::gfx::brush::editor::set_source;
-use crate::gfx::brush::settings::{DIR, KILN, PRESS, SOURCES, SPEED, TILT, Vals, find, paint_app};
+use crate::gfx::brush::settings::{DIR, PRESS, SPEED, TILT, Vals};
 use crate::gfx::brush::settings::{Key, key};
 use eframe::egui;
 
@@ -46,8 +46,7 @@ const WET_MIN: f32 = 0.0;
 const ROUND_MIN: f32 = 0.25;
 const GRAIN_MIN: f32 = 0.0;
 
-/// The pressure rows for the brush `v`: an icon toggle per setting, and its lowest value while on. A setting the
-/// brush's "Draws like" app does not have is greyed, with why in the tooltip.
+/// The pressure rows for the brush `v`: an icon toggle per setting, and its lowest value while on.
 pub fn rows(ui: &mut egui::Ui, v: &mut Vals) {
     let all = TARGETS.map(|t| t.0);
     rows_for(ui, v, &all);
@@ -83,43 +82,29 @@ fn words(src: u32) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// Whether the dynamic `id` has anything to change for a brush drawing like `app`, and the switch that makes it so:
-/// Wetness needs paint picked up from the canvas, which Kiln Paint's own brushes do with Carry paint and the
-/// others with Color mixing.
-pub fn wet_ready(v: &Vals, id: Key, app: u8) -> (bool, &'static str) {
+/// Whether the dynamic `id` has anything to change for the brush, and the switch that makes it so: Wetness needs
+/// paint picked up from the canvas.
+pub fn wet_ready(v: &Vals, id: Key) -> (bool, &'static str) {
     if id == key::WET_LOAD_DYN {
-        // Fresh paint comes only from the paint a Kiln brush carries.
+        // Fresh paint comes only from the paint a brush carries.
         return (v.on(key::WET_ON), "Carry paint in Paint mixing");
     }
     if id != key::WET_DYN {
         return (true, "");
     }
-    if app == KILN {
-        (v.on(key::WET_ON) || v.on(key::MIX_ON), "Carry paint in Paint mixing")
-    } else {
-        (v.on(key::MIX_ON), "Color mixing in Brush settings")
-    }
+    (v.on(key::WET_ON) || v.on(key::MIX_ON), "Carry paint in Paint mixing")
 }
 
 fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(Key, &str, &str, &str, f32)], src: u32, ids: &[Key]) {
-    let app = paint_app(v);
-    let (what, what_cap, lowest_tip) = words(src);
-    let source_has = SOURCES.iter().any(|s| s.0 == src && s.3 & app != 0);
+    let (_, what_cap, lowest_tip) = words(src);
     for &(id, label, glyph, tip, first_min) in table.iter().filter(|t| ids.contains(&t.0)) {
-        let has = source_has && find(id).is_some_and(|s| s.apps & app != 0);
-        let (mixing, mix_switch) = wet_ready(v, id, app);
-        let off = if !has {
-            format!("The app this brush draws like cannot change {} with {what}", label.to_lowercase())
-        } else {
-            format!("Turn on {mix_switch} first")
-        };
-        crate::theme::enabled_group(ui, has && mixing, &off, |ui| {
+        let (mixing, mix_switch) = wet_ready(v, id);
+        let off = format!("Turn on {mix_switch} first");
+        crate::theme::enabled_group(ui, mixing, &off, |ui| {
             ui.horizontal(|ui| {
                 let mut d = v.dynm(id);
                 let mut on = d.src & src != 0;
-                let why = if !has {
-                    format!("{label}: the app this brush draws like cannot change it with {what}")
-                } else if !mixing {
+                let why = if !mixing {
                     format!("{label}: turn on {mix_switch} first")
                 } else {
                     format!("{what_cap} changes {}: {tip}", label.to_lowercase())

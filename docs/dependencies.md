@@ -34,7 +34,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
-| rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut) |
+| rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), Clip Studio files (.clip) |
 | rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | HTTPS for testing web exports on phones (Forge web export: Also over HTTPS) |
 | serde | 1.0 | MIT/Apache-2.0 | serialisation framework | saving and loading |
 | serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also the build script) |

@@ -4,7 +4,6 @@
 //! that paints with a brush (QA-0165).
 
 use super::model::Brush;
-use super::settings::KILN;
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment;
 
@@ -75,24 +74,24 @@ const USE_UP: f32 = 0.02;
 
 impl Wet {
     /// The wet model of `b`, or None when the brush is not a wet brush.
-    pub fn of(app: u8, b: &Brush) -> Option<Wet> {
-        if app != KILN || !b.on(app, key::WET_ON) {
+    pub fn of(b: &Brush) -> Option<Wet> {
+        if !b.on(key::WET_ON) {
             return None;
         }
-        let pc = |id: super::settings::Key| (b.num(app, id) / 100.0).clamp(0.0, 1.0);
+        let pc = |id: super::settings::Key| (b.num(id) / 100.0).clamp(0.0, 1.0);
         Some(Wet {
             load: pc(key::WET_LOAD),
             drag: pc(key::WET_DRAG).min(MAX_DRAG),
             dilution: pc(key::WET_DILUTION),
             soften: pc(key::WET_BLUR),
-            dry: b.on(app, key::WET_DRY),
-            pigment: super::live::pigment_mixing(app, b),
+            dry: b.on(key::WET_DRY),
+            pigment: super::live::pigment_mixing(b),
             carry: None,
             resume: None,
             last: 0.0,
             pickup: 1.0,
             feed: 1.0,
-            endless: b.on(app, key::WET_ENDLESS),
+            endless: b.on(key::WET_ENDLESS),
         })
     }
 

@@ -10,7 +10,7 @@ pub mod stroke;
 
 use super::engine::{Dab, Store};
 use super::model::Brush;
-use super::settings::{KILN, key};
+use super::settings::key;
 
 /// The "engine" setting's choices; 0 is the plain pixel brush.
 pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal", "Particles", "Sketch"];
@@ -56,9 +56,9 @@ pub const FILTER_NAMES: &[&str] = &[
 pub const DEFORMS: &[&str] =
     &["Off", "Grow", "Shrink", "Swirl clockwise", "Swirl counter-clockwise", "Move", "Lens zoom in", "Lens zoom out", "Colour deformation"];
 
-/// Which engine the brush uses (Kiln Paint only).
-pub fn kind(app: u8, b: &Brush) -> usize {
-    if app == KILN { b.pick(app, key::ENGINE) } else { 0 }
+/// Which engine the brush uses.
+pub fn kind(b: &Brush) -> usize {
+    b.pick(key::ENGINE)
 }
 
 /// A number 0..1 that depends only on its inputs, so a pattern is the same every time a stamp is laid.
@@ -87,15 +87,15 @@ pub struct Hatch {
 }
 
 impl Hatch {
-    pub fn of(app: u8, b: &Brush) -> Option<Hatch> {
-        (kind(app, b) == HATCHING).then(|| Hatch {
+    pub fn of(b: &Brush) -> Option<Hatch> {
+        (kind(b) == HATCHING).then(|| Hatch {
             dirs: {
-                let a = b.num(app, key::HATCH_ANGLE).to_radians();
+                let a = b.num(key::HATCH_ANGLE).to_radians();
                 [a.sin_cos(), (a + std::f32::consts::FRAC_PI_2).sin_cos()]
             },
-            gap: b.num(app, key::HATCH_GAP) / 100.0,
-            thick: b.num(app, key::HATCH_THICK) / 100.0,
-            cross: b.on(app, key::HATCH_CROSS),
+            gap: b.num(key::HATCH_GAP) / 100.0,
+            thick: b.num(key::HATCH_THICK) / 100.0,
+            cross: b.on(key::HATCH_CROSS),
         })
     }
 
@@ -124,12 +124,12 @@ pub struct Grid {
 }
 
 impl Grid {
-    pub fn of(app: u8, b: &Brush) -> Option<Grid> {
-        (kind(app, b) == GRID).then(|| Grid {
-            cells: b.num(app, key::GRID_CELLS).max(1.0),
-            dot: b.num(app, key::GRID_DOT) / 100.0,
-            jitter: b.num(app, key::GRID_JITTER) / 100.0,
-            rand_op: b.num(app, key::GRID_RAND_OP) / 100.0,
+    pub fn of(b: &Brush) -> Option<Grid> {
+        (kind(b) == GRID).then(|| Grid {
+            cells: b.num(key::GRID_CELLS).max(1.0),
+            dot: b.num(key::GRID_DOT) / 100.0,
+            jitter: b.num(key::GRID_JITTER) / 100.0,
+            rand_op: b.num(key::GRID_RAND_OP) / 100.0,
         })
     }
 
@@ -164,12 +164,12 @@ pub struct CurveLines {
 }
 
 impl CurveLines {
-    pub fn of(app: u8, b: &Brush) -> Option<CurveLines> {
-        (kind(app, b) == CURVE).then(|| CurveLines {
-            width: b.num(app, key::CURVE_WIDTH),
-            reach: b.num(app, key::CURVE_REACH) / 100.0,
-            history: b.num(app, key::CURVE_HISTORY).round().max(2.0) as usize,
-            opacity: b.num(app, key::CURVE_OPACITY) / 100.0,
+    pub fn of(b: &Brush) -> Option<CurveLines> {
+        (kind(b) == CURVE).then(|| CurveLines {
+            width: b.num(key::CURVE_WIDTH),
+            reach: b.num(key::CURVE_REACH) / 100.0,
+            history: b.num(key::CURVE_HISTORY).round().max(2.0) as usize,
+            opacity: b.num(key::CURVE_OPACITY) / 100.0,
         })
     }
 
@@ -234,14 +234,13 @@ pub struct Smudge {
 }
 
 impl Smudge {
-    pub fn of(app: u8, b: &Brush) -> Smudge {
-        let kiln = app == KILN;
+    pub fn of(b: &Brush) -> Smudge {
         Smudge {
-            amount: if kiln { b.num(app, key::SMEAR) / 100.0 } else { 0.0 },
-            soften: b.num(app, key::WET_BLUR) / 100.0,
-            dull: kiln && b.pick(app, key::SMEAR_MODE) == 1,
-            radius: if kiln { b.num(app, key::SMEAR_RADIUS) / 100.0 } else { 0.0 },
-            light: kiln && b.on(app, key::SMEAR_LIGHT),
+            amount: b.num(key::SMEAR) / 100.0,
+            soften: b.num(key::WET_BLUR) / 100.0,
+            dull: b.pick(key::SMEAR_MODE) == 1,
+            radius: b.num(key::SMEAR_RADIUS) / 100.0,
+            light: b.on(key::SMEAR_LIGHT),
         }
     }
 
@@ -289,12 +288,9 @@ pub struct Deform {
 }
 
 impl Deform {
-    pub fn of(app: u8, b: &Brush) -> Option<Deform> {
-        if app != KILN {
-            return None;
-        }
-        let mode = b.pick(app, key::DEFORM);
-        (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(app, key::DEFORM_AMOUNT) / 100.0 })
+    pub fn of(b: &Brush) -> Option<Deform> {
+        let mode = b.pick(key::DEFORM);
+        (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(key::DEFORM_AMOUNT) / 100.0 })
     }
 
     /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`, negative
