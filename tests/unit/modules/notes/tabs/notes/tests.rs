@@ -36,7 +36,8 @@ fn heading_cycles_the_line_and_never_adds_a_second_marker() {
     assert_eq!(h("", 0), ("# ".into(), (2, 2)));
     assert_eq!(h("Mira", 4), ("# Mira".into(), (6, 6)));
     assert_eq!(h("# Mira", 6), ("## Mira".into(), (7, 7)));
-    assert_eq!(h("## Mira", 0), ("### Mira".into(), (0, 0)));
+    // A caret at the line's start lands after the marker, as on an empty line.
+    assert_eq!(h("## Mira", 0), ("### Mira".into(), (4, 4)));
     assert_eq!(h("### Mira", 8), ("Mira".into(), (4, 4)));
     assert_eq!(h("#### Mira", 9).0, "Mira");
     assert_eq!(h("one\n\ntwo", 4).0, "one\n# \ntwo");
