@@ -1,6 +1,5 @@
 //! One brush for every module: the stored brush (`.kbrush`), its settings, tips and grains, the stroke engine that
 //! draws it, and the shared brush library. The Brushes module edits brushes; Paint paints with them.
-pub mod badge;
 pub mod editor;
 pub mod engine;
 pub mod engines;

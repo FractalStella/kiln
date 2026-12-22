@@ -128,18 +128,15 @@ fn a_big_hard_brush_keeps_a_crisp_edge() {
 
 #[test]
 fn a_textured_library_brush_paints_in_paint() {
-    // F21: every brush in the library draws in Paint, here with a picture tip, grain and the Clip Studio rules.
-    for app in 0..4 {
-        let mut brush = crate::gfx::brush::model::preset("Pencil");
-        brush.vals.set(key::PAINT_APP, app as f32);
-        brush.vals.set(key::STABILIZE, 0.0);
-        let mut b = buf();
-        let mut s = stroke(&brush, (8.0, 32.0), [0, 0, 0], false, false);
-        s.dab(&mut b, (8.0, 32.0), 1.0, None);
-        s.move_to(&mut b, (56.0, 32.0), 1.0, None, false);
-        s.finish(&mut b, None);
-        assert!(alphas(&b).iter().any(|a| *a > 0), "app {app} drew nothing");
-    }
+    // F21: every brush in the library draws in Paint, here with a picture tip and grain.
+    let mut brush = crate::gfx::brush::model::preset("Pencil");
+    brush.vals.set(key::STABILIZE, 0.0);
+    let mut b = buf();
+    let mut s = stroke(&brush, (8.0, 32.0), [0, 0, 0], false, false);
+    s.dab(&mut b, (8.0, 32.0), 1.0, None);
+    s.move_to(&mut b, (56.0, 32.0), 1.0, None, false);
+    s.finish(&mut b, None);
+    assert!(alphas(&b).iter().any(|a| *a > 0), "drew nothing");
 }
 
 /// QA-0037: Square tip and Round tip change how a rectangle's corners and a line's ends look.

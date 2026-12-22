@@ -6,26 +6,24 @@ fn a_hand_drawn_stroke_paints_where_it_was_drawn() {
     let b = super::super::model::preset("Inking pen");
     let stroke: Vec<Pt> =
         (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 20.0, p: 0.8, tilt: 0.0, az: 0.0, speed: 0.4, ..Pt::default() }).collect();
-    let dabs = plan_strokes(CSP, &b, 160.0, 80.0, 0.4, &look, &[stroke]);
+    let dabs = plan_strokes(&b, 160.0, 80.0, 0.4, &look, &[stroke]);
     assert_eq!(dabs.len(), 1);
     assert!(!dabs[0].is_empty());
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(160, 80);
-    paint(CSP, &b, &pics, &mut buf, &dabs[0]);
-    let px = compose(CSP, &b, std::slice::from_ref(&buf), &look, &[true], 0.4);
+    paint(&b, &pics, &mut buf, &dabs[0]);
+    let px = compose(&b, std::slice::from_ref(&buf), &look, &[true], 0.4);
     let dark = |x: usize, y: usize| px[(y * 160 + x) * 4] < 150;
     assert!(dark(60, 20) && !dark(60, 60));
 }
 #[test]
-fn every_preset_paints_in_every_app() {
+fn every_preset_paints() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for n in super::super::model::PRESETS {
         let b = super::super::model::preset(n);
-        for app in [CSP, PS, PC, KILN] {
-            let px = render(app, &b, 160, 80, &look);
-            assert_eq!(px.len(), 160 * 80 * 4);
-            assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{n} drew nothing in app {app}");
-        }
+        let px = render(&b, 160, 80, &look);
+        assert_eq!(px.len(), 160 * 80 * 4);
+        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{n} drew nothing");
     }
 }
 
@@ -56,11 +54,11 @@ fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for b in super::super::kiln::builtins() {
         // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
-        if carries_no_paint(KILN, b) {
+        if carries_no_paint(b) {
             continue;
         }
-        let px = render(KILN, b, 160, 80, &look);
-        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing in Kiln Paint", b.name);
+        let px = render(b, 160, 80, &look);
+        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing", b.name);
     }
 }
 
@@ -96,12 +94,12 @@ fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
     let b = super::super::model::preset("Inking pen");
     let stroke: Vec<Pt> =
         (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.4, ..Pt::default() }).collect();
-    let dabs = plan_strokes(KILN, &b, 160.0, 80.0, 1.0, &look, &[stroke]);
+    let dabs = plan_strokes(&b, 160.0, 80.0, 1.0, &look, &[stroke]);
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let paper = Paper::builtin("Rough", 0.5, 1.0);
     let (mut plain, mut on) = (Buf::new(160, 80), Buf::new(160, 80));
-    paint(KILN, &b, &pics, &mut plain, &dabs[0]);
-    paint_on(KILN, &b, &pics, Some(&paper), &mut on, &dabs[0]);
+    paint(&b, &pics, &mut plain, &dabs[0]);
+    paint_on(&b, &pics, Some(&paper), &mut on, &dabs[0]);
     let sum = |b: &Buf| b.a.iter().sum::<f32>();
     assert!(sum(&on) < sum(&plain) * 0.95, "paper should take paint out of the valleys");
     assert!(on.a.iter().zip(&plain.a).all(|(o, p)| *o <= *p + 1e-5));
@@ -111,11 +109,10 @@ fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
 #[test]
 fn impasto_lights_the_side_facing_the_light() {
     let mut b = Brush::default();
-    assert!(Relief::new(KILN, &b).is_none(), "no impasto by default");
+    assert!(Relief::new(&b).is_none(), "no impasto by default");
     b.vals.set(key::IMPASTO, 100.0);
     b.vals.set(key::IMPASTO_LIGHT, 90.0);
-    assert!(Relief::new(CSP, &b).is_none(), "Kiln Paint's own setting");
-    let r = Relief::new(KILN, &b).expect("impasto");
+    let r = Relief::new(&b).expect("impasto");
     // A band of paint across rows 4 to 11 of a 16 × 16 block; the light is at the top.
     let (w, h) = (16, 16);
     let a: Vec<f32> = (0..w * h).map(|i| if (4..12).contains(&(i / w)) { 1.0 } else { 0.0 }).collect();
@@ -135,8 +132,7 @@ fn granulation_settles_in_the_valleys() {
     assert_eq!(settle(0.5, 0.0, 1.0), 0.5, "no granulation, no change");
     let mut b = Brush::default();
     b.vals.set(key::GRANULATE, 50.0);
-    assert_eq!(granulation(KILN, &b), 0.5);
-    assert_eq!(granulation(PS, &b), 0.0);
+    assert_eq!(granulation(&b), 0.5);
 }
 
 #[test]
@@ -188,7 +184,7 @@ fn speed_turns_the_tip() {
     let angle = |speed: f32| {
         let stroke: Vec<Pt> =
             (0..20).map(|i| Pt { x: 10.0 + i as f32 * 3.0, y: 20.0, p: 1.0, tilt: 0.0, az: 0.0, speed, ..Pt::default() }).collect();
-        plan_strokes(KILN, &b, 120.0, 40.0, 1.0, &look, &[stroke])[0][5].angle
+        plan_strokes(&b, 120.0, 40.0, 1.0, &look, &[stroke])[0][5].angle
     };
     let (slow, fast) = (angle(0.0), angle(1.0));
     assert!((fast - slow - std::f32::consts::PI).abs() < 1e-3, "a full-speed stroke turns the tip half a turn: {slow} {fast}");
@@ -199,11 +195,11 @@ fn speed_turns_the_tip() {
 fn a_reversed_dynamic_runs_the_other_way() {
     let d = Dyn { src: PRESS, min: 0.2, ..Dyn::default() };
     let r = Dyn { reverse: true, ..d };
-    assert!((pressure_size_factor(KILN, d, 1.0) - 1.0).abs() < 1e-6 && (pressure_size_factor(KILN, d, 0.0) - 0.2).abs() < 1e-6);
-    assert!((pressure_size_factor(KILN, r, 1.0) - 0.2).abs() < 1e-6 && (pressure_size_factor(KILN, r, 0.0) - 1.0).abs() < 1e-6);
+    assert!((pressure_size_factor(d, 1.0) - 1.0).abs() < 1e-6 && (pressure_size_factor(d, 0.0) - 0.2).abs() < 1e-6);
+    assert!((pressure_size_factor(r, 1.0) - 0.2).abs() < 1e-6 && (pressure_size_factor(r, 0.0) - 1.0).abs() < 1e-6);
 }
 
-/// A Kiln Paint round brush for the tip tests below, with `set` on top.
+/// A round brush for the tip tests below, with `set` on top.
 fn kiln_round(set: &[(super::super::settings::Key, f32)]) -> Brush {
     let mut b = super::super::kiln::Soft { size: 40.0, hardness: 1.0, flow: 1.0, ..Default::default() }.brush("t");
     for &(k, v) in set {
@@ -240,12 +236,12 @@ fn stamp_on(b: &Brush, pics: &Pics, hard: f32, seed: u32, depth: f32) -> Buf {
         hard,
         seed,
         back: (0.0, 0.0),
-        sharp: b.num(KILN, key::SHARPNESS) / 100.0,
+        sharp: b.num(key::SHARPNESS) / 100.0,
         soft: 0.0,
         frame: 0,
     };
     let mut buf = Buf::new(64, 64);
-    paint(KILN, b, pics, &mut buf, &[dab]);
+    paint(b, pics, &mut buf, &[dab]);
     buf
 }
 
@@ -294,7 +290,7 @@ fn the_hardness_dynamic_softens_a_light_touch() {
     let hard_at = |p: f32| {
         let pt = Pt { x: 30.0, y: 30.0, p, tilt: 0.0, az: 0.0, speed: 0.0, ..Pt::default() };
         let mut out = vec![];
-        Planner::new(KILN, &b, 1.0, 1, None, 100).walk(&b, &look, pt, pt, &|_, _| [1.0; 4], &mut out);
+        Planner::new(&b, 1.0, 1, None, 100).walk(&b, &look, pt, pt, &|_, _| [1.0; 4], &mut out);
         out[0].hard
     };
     assert!(hard_at(1.0) > 0.99 && hard_at(0.2) < 0.3);
@@ -305,10 +301,10 @@ fn across_stroke(b: &Brush, x: usize) -> Vec<f32> {
     let look = Look { main: [0.0; 3], second: [0.0; 3], bg: 0 };
     let stroke: Vec<Pt> =
         (0..=60).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0, ..Pt::default() }).collect();
-    let dabs = plan_strokes(KILN, b, 340.0, 80.0, 1.0, &look, &[stroke]);
+    let dabs = plan_strokes(b, 340.0, 80.0, 1.0, &look, &[stroke]);
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(340, 80);
-    paint(KILN, b, &pics, &mut buf, &dabs[0]);
+    paint(b, &pics, &mut buf, &dabs[0]);
     (10..70).map(|y| buf.get(x, y).map_or(0.0, |p| p.a)).collect()
 }
 
@@ -330,7 +326,7 @@ fn bristles_leave_separate_streaks_and_can_run_dry() {
 /// How many stamps a straight 200 px line of `b` gets.
 fn stamps(b: &Brush, pts: &[Pt]) -> Vec<Dab> {
     let look = Look { main: [0.0; 3], second: [1.0; 3], bg: 0 };
-    plan_strokes(KILN, b, 300.0, 100.0, 1.0, &look, &[pts.to_vec()]).remove(0)
+    plan_strokes(b, 300.0, 100.0, 1.0, &look, &[pts.to_vec()]).remove(0)
 }
 fn line(n: usize, p: f32) -> Vec<Pt> {
     (0..n).map(|i| Pt { x: 20.0 + i as f32 * 4.0, y: 50.0, p, ..Pt::default() }).collect()
@@ -365,7 +361,7 @@ fn a_thin_tip_drawn_across_its_width_is_spaced_closer_unless_isotropic() {
 fn the_new_sensors_read_the_stroke() {
     let k = |x: f32| Dyn { src: x as u32, min: 0.0, ..Dyn::default() };
     let at = |pin: f32, dist: f32, time: f32| Pt { p: 0.1, pin, dist, time, fuzz: 0.5, ..Pt::default() };
-    let f = |src: u32, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
+    let f = |src: u32, pt: &Pt| dynf(k(src as f32), pt, 0.5, 0, 10.0);
     use crate::gfx::brush::settings::{DIST, FUZZ_STROKE, PRESS_IN, TIME};
     assert!(f(PRESS_IN, &at(0.9, 0.0, 0.0)) > f(PRESS_IN, &at(0.2, 0.0, 0.0)));
     assert!(f(DIST, &at(0.0, 0.1, 0.0)) > f(DIST, &at(0.0, 0.9, 0.0)));
@@ -416,7 +412,7 @@ fn darken_takes_the_colour_towards_black() {
     let mut b = kiln_round(&[]);
     let look = Look { main: [0.8, 0.6, 0.4], second: [1.0; 3], bg: 0 };
     let pts = line(5, 1.0);
-    let first = |b: &Brush| plan_strokes(KILN, b, 300.0, 100.0, 1.0, &look, &[pts.clone()])[0][0].col;
+    let first = |b: &Brush| plan_strokes(b, 300.0, 100.0, 1.0, &look, &[pts.clone()])[0][0].col;
     let plain = first(&b);
     b.vals.set(key::DARKEN, 100.0);
     let dark = first(&b);
@@ -438,7 +434,7 @@ fn build_up_lets_a_stroke_cover_more_than_its_opacity() {
 fn the_photoshop_height_modes_are_in_the_list_after_the_old_ones() {
     use crate::gfx::brush::settings::TEX_BLENDS;
     assert_eq!(TEX_BLENDS[12], "Hard mix softer");
-    assert_eq!(&TEX_BLENDS[13..15], ["Height (PS)", "Linear height (PS)"]);
+    assert_eq!(&TEX_BLENDS[13..15], ["Height (strong)", "Linear height (strong)"]);
     assert_eq!(&TEX_BLENDS[15..], ["Lightness map", "Gradient map"]);
 }
 
@@ -600,7 +596,7 @@ fn soft_texturing_smooths_the_texture() {
 #[test]
 fn the_tilt_sensors_split_the_lean() {
     use crate::gfx::brush::settings::{ELEV, TILT_DIR, TILT_X, TILT_Y};
-    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    let f = |src: u32, pt: &Pt| dynf(Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
     let lean = |tilt: f32, az: f32| Pt { tilt, az, ..Pt::default() };
     // Leaning right (az 0) is high on X and middling on Y; leaning towards the user (az a quarter turn) is the reverse.
     assert!(f(TILT_X, &lean(0.8, 0.0)) > f(TILT_X, &lean(0.8, std::f32::consts::PI)));
@@ -613,7 +609,7 @@ fn the_tilt_sensors_split_the_lean() {
 #[test]
 fn the_pen_wheel_and_rotation_are_full_without_a_reading() {
     use crate::gfx::brush::settings::{PERSP, ROT, TANG};
-    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    let f = |src: u32, pt: &Pt| dynf(Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
     assert!((f(TANG, &Pt::default()) - 1.0).abs() < 1e-6);
     assert!((f(PERSP, &Pt::default()) - 1.0).abs() < 1e-6);
     assert!(f(TANG, &Pt { tang: 0.2, ..Pt::default() }) < 0.3);
@@ -626,7 +622,7 @@ fn inputs_combine_by_the_dynamics_mode_and_each_has_its_own_curve() {
     let pt = Pt { p: 0.5, speed: 0.5, ..Pt::default() };
     let with = |mix: u8| Dyn { src: PRESS | SPEED, min: 0.0, mix, ..Dyn::default() };
     let one = Dyn { src: PRESS, min: 0.0, ..Dyn::default() };
-    let at = |d: Dyn| dynf(KILN, d, &pt, 0.5, 0, 10.0);
+    let at = |d: Dyn| dynf(d, &pt, 0.5, 0, 10.0);
     assert!((at(with(0)) - 0.25).abs() < 1e-5, "multiply");
     assert!((at(with(1)) - 1.0).abs() < 1e-5, "add, held at 1");
     assert!((at(with(2)) - 0.5).abs() < 1e-5, "highest");

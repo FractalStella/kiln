@@ -41,10 +41,9 @@ fn stroke(pic: &mut Pic, brush: &Brush, from: (f32, f32), to: (f32, f32)) -> Str
 #[test]
 fn only_wet_brushes_have_a_wet_model() {
     let mut b = Brush::default();
-    assert!(Wet::of(KILN, &b).is_none());
+    assert!(Wet::of(&b).is_none());
     b.vals.set(key::WET_ON, 1.0);
-    assert!(Wet::of(KILN, &b).is_some());
-    assert!(Wet::of(super::super::settings::CSP, &b).is_none());
+    assert!(Wet::of(&b).is_some());
 }
 
 #[test]
@@ -89,7 +88,7 @@ fn paint_runs_out_with_distance() {
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 100.0);
     b.vals.set(key::WET_DRAG, 90.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let first = w.step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0);
     let mut last = first;
@@ -106,7 +105,7 @@ fn a_dry_brush_breaks_up_as_paint_runs_low() {
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 30.0);
     b.vals.set(key::WET_DRY, 1.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let fresh = w.step([0.0; 3], &under, (0.0, 0.0), 5.0, 0.0);
     let mut late = fresh;
@@ -120,7 +119,7 @@ fn a_dry_brush_breaks_up_as_paint_runs_low() {
 fn a_brush_that_is_not_cleaned_resumes_the_old_paint() {
     let mut b = Brush::default();
     b.vals.set(key::WET_ON, 1.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let old = Carry { colour: [0.0, 1.0, 0.0], cover: 1.0, load: 0.4 };
     w.resume(old);
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
@@ -133,7 +132,7 @@ fn a_brush_over_bare_canvas_has_nothing_to_carry() {
     let mut b = Brush::default();
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 0.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     assert_eq!(w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0).cover, 0.0);
 }
@@ -143,7 +142,7 @@ fn a_loaded_brush_keeps_covering_bare_canvas() {
     let mut b = Brush::default();
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 100.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     let mut out = w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0);
     for i in 1..100 {
@@ -157,7 +156,7 @@ fn an_empty_brush_over_bare_canvas_still_fades() {
     let mut b = Brush::default();
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 0.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let paper = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     w.step([1.0, 0.0, 0.0], &paper, (0.0, 0.0), 5.0, 0.0);
@@ -252,7 +251,7 @@ fn a_light_touch_picks_up_less_of_the_picture() {
     let red = |_: f32, _: f32| [1.0, 0.0, 0.0, 1.0];
     let blue = |_: f32, _: f32| [0.0, 0.0, 1.0, 1.0];
     let run = |pickup: f32| {
-        let mut w = Wet::of(KILN, &b).unwrap();
+        let mut w = Wet::of(&b).unwrap();
         w.set_pickup(pickup);
         w.step([0.0; 3], &red, (0.0, 0.0), 5.0, 0.0);
         w.step([0.0; 3], &blue, (10.0, 0.0), 5.0, 10.0).colour
@@ -272,7 +271,7 @@ fn a_stamp_without_fresh_paint_only_blends() {
     b.vals.set(key::WET_DRAG, 50.0);
     let red = |_: f32, _: f32| [1.0, 0.0, 0.0, 1.0];
     let run = |feed: f32| {
-        let mut w = Wet::of(KILN, &b).unwrap();
+        let mut w = Wet::of(&b).unwrap();
         w.set_feed(feed);
         let mut out = w.step([0.0, 0.0, 1.0], &red, (0.0, 0.0), 5.0, 0.0);
         for i in 1..20 {
@@ -291,7 +290,7 @@ fn a_brush_that_never_runs_out_keeps_its_load() {
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 100.0);
     b.vals.set(key::WET_ENDLESS, 1.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     for i in 0..200 {
         w.step([1.0, 0.0, 0.0], &under, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
@@ -323,7 +322,7 @@ fn the_blending_brush_covers_when_pressed_and_blends_when_light() {
 fn digital_mixing_is_a_plain_average_of_the_srgb_numbers() {
     let mut b = built_in("kiln-builtin-blender");
     b.vals.set(key::MIXING, 0.0);
-    let w = Wet::of(crate::gfx::brush::settings::KILN, &b).unwrap();
+    let w = Wet::of(&b).unwrap();
     let (yellow, blue) = ([230.0 / 255.0, 190.0 / 255.0, 40.0 / 255.0], [40.0 / 255.0, 90.0 / 255.0, 170.0 / 255.0]);
     let m = w.mix(yellow, blue, 0.5).map(|v| (v * 255.0).round() as i32);
     assert_eq!(m, [135, 140, 105], "yellow meeting blue is a dull green, as in Krita");
@@ -366,7 +365,7 @@ fn an_empty_brush_that_picked_up_paint_lays_nothing_on_bare_canvas() {
     b.vals.set(key::WET_ON, 1.0);
     b.vals.set(key::WET_LOAD, 0.0);
     b.vals.set(key::WET_DRAG, 95.0);
-    let mut w = Wet::of(KILN, &b).unwrap();
+    let mut w = Wet::of(&b).unwrap();
     let under = |x: f32, _: f32| if x < 10.0 { [1.0, 0.0, 0.0, 1.0] } else { [1.0, 1.0, 1.0, 0.0] };
     assert!(w.step([0.0; 3], &under, (0.0, 0.0), 5.0, 0.0).cover > 0.9, "it blends over paint");
     let out = w.step([0.0; 3], &under, (12.0, 0.0), 5.0, 12.0);
@@ -382,7 +381,7 @@ fn a_part_loaded_brush_starts_tinted_by_the_canvas() {
         b.vals.set(key::WET_LOAD, load);
         b.vals.set(key::MIXING, 0.0);
         let under = move |_: f32, _: f32| [1.0 - cover, 1.0 - cover, 1.0, cover];
-        Wet::of(KILN, &b).unwrap().step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0).colour
+        Wet::of(&b).unwrap().step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0).colour
     };
     assert_eq!(first(100.0, 1.0), [1.0, 0.0, 0.0], "a full load is the brush colour");
     let part = first(60.0, 1.0);

@@ -505,13 +505,7 @@ impl Paint {
                     // the brush at its full size, the one a hard press draws. The last reading is kept after a lift.
                     let touching = self.pen.pen_at.is_some() || self.drag.is_some();
                     let held = self.pen.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
-                    let factor = held.map_or(1.0, |p| {
-                        crate::gfx::brush::engine::pressure_size_factor(
-                            crate::gfx::brush::settings::paint_app(vals),
-                            vals.dynm(key::SIZE_DYN),
-                            p,
-                        )
-                    });
+                    let factor = held.map_or(1.0, |p| crate::gfx::brush::engine::pressure_size_factor(vals.dynm(key::SIZE_DYN), p));
                     Some(vals.num(key::SIZE) * factor)
                 } else {
                     None

@@ -4,7 +4,7 @@
 //! laying one flat colour through every hair.
 use crate::gfx::brush::engine::{Dab, Under, hsv_jitter};
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{KILN, key};
+use crate::gfx::brush::settings::key;
 
 /// How far, in brush sizes, the hairs carry paint at Runs dry 1 % (100 % runs dry in about 2).
 const HAIR_REACH: f32 = 60.0;
@@ -51,13 +51,13 @@ pub struct Stamp {
 
 impl Hairs {
     /// Spread evenly over the tip (a sunflower spiral) and moved about by Unevenness; `rnd` gives random numbers.
-    pub fn new(app: u8, b: &Brush, rnd: &mut dyn FnMut() -> f32) -> Hairs {
+    pub fn new(b: &Brush, rnd: &mut dyn FnMut() -> f32) -> Hairs {
         let none = Hairs { list: vec![], last_at: 0.0 };
-        if app != KILN || !b.on(app, key::BRISTLES_ON) || b.on(app, key::SPRAY_ON) {
+        if !b.on(key::BRISTLES_ON) || b.on(key::SPRAY_ON) {
             return none;
         }
-        let n = b.num(app, key::BRISTLE_COUNT).round().clamp(2.0, 200.0) as usize;
-        let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
+        let n = b.num(key::BRISTLE_COUNT).round().clamp(2.0, 200.0) as usize;
+        let jit = b.num(key::BRISTLE_JIT) / 100.0;
         let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());
         let list = (0..n)
             .map(|i| {
@@ -81,23 +81,22 @@ impl Hairs {
     /// The hairs' stamps for one stamp of the tip. `dab` makes a stamp of the brush (centre, radius, angle) that
     /// each hair then gives its own colour and strength.
     pub fn lay(&mut self, b: &Brush, st: &Stamp, under: &Under, dab: &mut dyn FnMut(f32, f32, f32, f32) -> Dab, out: &mut Vec<Dab>) {
-        let app = KILN;
         let step = (st.at - self.last_at).max(0.0);
         self.last_at = st.at;
         let (sin, cos) = st.ang.sin_cos();
-        let (r, wide) = (st.s * 0.5, st.s * b.num(app, key::BRISTLE_SIZE) / 100.0 * 0.5);
-        let dry = b.num(app, key::BRISTLE_DRY) / 100.0;
+        let (r, wide) = (st.s * 0.5, st.s * b.num(key::BRISTLE_SIZE) / 100.0 * 0.5);
+        let dry = b.num(key::BRISTLE_DRY) / 100.0;
         let reach = st.size * (2.0 + HAIR_REACH * (1.0 - dry) * (1.0 - dry));
         // Pressure uses paint: a firm press empties the hairs faster, a light one slower.
-        let spend = (1.0 + b.num(app, key::BRISTLE_PRESS_INK) / 100.0 * (st.p * 2.0 - 1.0)).max(0.0);
-        let (fades, greys) = (b.on(app, key::BRISTLE_FADES), b.on(app, key::BRISTLE_GREYS));
-        let soak = b.on(app, key::BRISTLE_SOAK);
-        let pickup = b.num(app, key::BRISTLE_PICKUP) / 100.0;
+        let spend = (1.0 + b.num(key::BRISTLE_PRESS_INK) / 100.0 * (st.p * 2.0 - 1.0)).max(0.0);
+        let (fades, greys) = (b.on(key::BRISTLE_FADES), b.on(key::BRISTLE_GREYS));
+        let soak = b.on(key::BRISTLE_SOAK);
+        let pickup = b.num(key::BRISTLE_PICKUP) / 100.0;
         let own = soak || pickup > 0.0;
         let feed = 1.0 - (-step / (st.size * FEED_SPAN).max(0.5)).exp();
         let pick = pickup * (1.0 - (-step / (st.size * PICK_SPAN).max(0.5)).exp());
-        let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
-        let hsv = [b.num(app, key::HUE_JIT) / 100.0, b.num(app, key::SAT_JIT) / 50.0, b.num(app, key::BRI_JIT) / 50.0];
+        let jit = b.num(key::BRISTLE_JIT) / 100.0;
+        let hsv = [b.num(key::HUE_JIT) / 100.0, b.num(key::SAT_JIT) / 50.0, b.num(key::BRI_JIT) / 50.0];
         for h in &mut self.list {
             h.used += step * spend;
             // Paint left on this hair: each runs out at its own pace, so the stroke breaks into streaks. Squared, so
