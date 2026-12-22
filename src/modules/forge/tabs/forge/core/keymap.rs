@@ -1,7 +1,7 @@
 use super::*;
 use eframe::egui::{Key, Modifiers};
 
-pub const COMMANDS: [(&str, &str, &str); 37] = [
+pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("save", "Save", "Ctrl+S"),
     ("save_as", "Save the scene as", "Ctrl+Shift+S"),
     ("save_all", "Save everything", "Ctrl+Alt+S"),
