@@ -74,3 +74,12 @@ fn odd_turns_meshes_line_art_guides() {
     assert_eq!(png.len(), 320 * 180 * 4);
     assert!(png.chunks(4).filter(|p| p[3] == 0).count() > 320 * 180 / 2);
 }
+// RMS-07: two pieces with faces in one plane must not swap pixel by pixel (the outline speckled).
+#[test]
+fn pieces_in_the_same_place_do_not_fight_for_pixels() {
+    let bed = Item { kind: 0, x: 2.5, z: 2.0, ..Item::default() };
+    let doc = Doc { items: vec![bed.clone(), bed], ..Doc::default() };
+    let (_, ids) = render(&doc, &[], 320, 180);
+    assert!(ids.contains(&1));
+    assert!(!ids.contains(&2), "the second bed showed through the first");
+}

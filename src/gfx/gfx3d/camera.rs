@@ -119,6 +119,10 @@ impl Cam {
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
         self.proj_matrix(aspect) * self.view_matrix()
     }
+    /// Top, Front, Side and their opposites, as opposed to the free view or a scene camera.
+    pub fn is_axis_view(&self) -> bool {
+        self.view != ViewName::Persp && self.through.is_none()
+    }
     pub fn is_ortho(&self) -> bool {
         (self.view != ViewName::Persp || self.flat) && self.through.is_none()
     }

@@ -28,23 +28,6 @@ fn thumb_area(p: &[egui::Pos2]) -> f32 {
         .abs()
         * 0.5
 }
-fn thumb_convex(p: &[egui::Pos2]) -> bool {
-    let n = p.len();
-    let mut sg = 0.0f32;
-    for i in 0..n {
-        let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]);
-        let cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
-        if cr.abs() < 1e-6 {
-            continue;
-        }
-        if sg == 0.0 {
-            sg = cr.signum();
-        } else if cr.signum() != sg {
-            return false;
-        }
-    }
-    true
-}
 fn shape_thumb(key: &'static str) -> ShapeThumb {
     SHAPES.with(|c| {
         c.borrow_mut()
@@ -98,6 +81,27 @@ fn shape_thumb(key: &'static str) -> ShapeThumb {
             })
             .clone()
     })
+}
+
+/// A shelf picture of a shape around `c`. The faces are a bare mesh and every edge its own line: egui's
+/// feathered fills and closed outlines shoot long spikes out of the thin faces a turned shape has.
+fn thumb_shapes(key: &'static str, c: egui::Pos2) -> Vec<egui::Shape> {
+    let edge = egui::Stroke::new(0.8, crate::theme::DOCK);
+    let mut out = vec![];
+    for (poly, l) in shape_thumb(key) {
+        let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
+        let fill = crate::theme::TEXT_MUTED.lerp_to_gamma(crate::theme::TEXT, l.clamp(0.0, 1.0));
+        let mut mesh = egui::Mesh::default();
+        for q in &pts {
+            mesh.colored_vertex(*q, fill);
+        }
+        for i in 1..pts.len() as u32 - 1 {
+            mesh.add_triangle(0, i, i + 1);
+        }
+        out.push(egui::Shape::mesh(mesh));
+        out.extend((0..pts.len()).map(|i| egui::Shape::line_segment([pts[i], pts[(i + 1) % pts.len()]], edge)));
+    }
+    out
 }
 
 pub(super) fn ask_import_dialog() {
@@ -1999,21 +2003,7 @@ impl BuildTab {
             p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::CONTROL } else { crate::theme::DOCK });
             let c = rect.center() - vec2(0.0, 6.0);
             if let Some(k) = prim {
-                for (poly, l) in shape_thumb(k) {
-                    let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
-                    let (fill, st) = (
-                        crate::theme::TEXT_MUTED.lerp_to_gamma(crate::theme::TEXT, l.clamp(0.0, 1.0)),
-                        egui::Stroke::new(0.8, crate::theme::DOCK),
-                    );
-                    if thumb_convex(&pts) {
-                        p.add(egui::Shape::convex_polygon(pts, fill, st));
-                    } else {
-                        for i in 1..pts.len() - 1 {
-                            p.add(egui::Shape::convex_polygon(vec![pts[0], pts[i], pts[i + 1]], fill, egui::Stroke::NONE));
-                        }
-                        p.add(egui::Shape::closed_line(pts, st));
-                    }
-                }
+                p.extend(thumb_shapes(k, c));
             } else if let Some(icon) = ent.and_then(|e| match e {
                 "shape" => Some("cube"),
                 "decal" => Some("decal"),
@@ -3162,17 +3152,25 @@ impl Tab for BuildTab {
         if let Some(c) = self.pending.take() {
             self.run_named(&c, scene);
         }
-        self.top_bar(ui, scene, cx);
-        self.status_bar(ui, scene);
+        if self.lv.play.is_none() {
+            self.top_bar(ui, scene, cx);
+        }
+        // Playing shows the game alone: play already hides the side column and the tools.
+        let editing = self.lv.play.is_none();
+        if editing {
+            self.status_bar(ui, scene);
+        }
         if !self.hide_tools {
             self.tool_column(ui, scene);
         }
         if !self.hide_side {
             self.side_column(ui, scene, cx);
         }
-        self.shelf_dock(ui, scene, cx);
+        if editing {
+            self.shelf_dock(ui, scene, cx);
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            if self.has_options(scene) {
+            if editing && self.has_options(scene) {
                 self.tool_bar_row(ui, scene);
             }
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
@@ -3390,3 +3388,7 @@ impl Tab for BuildTab {
         self.scenario(cx);
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/scene3d/panels/tests.rs"]
+mod tests;
