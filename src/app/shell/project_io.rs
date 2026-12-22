@@ -466,27 +466,9 @@ impl Shell {
         );
     }
 
-    /// Writes a copy of the file at `path` into the project's private `.kiln/overwritten` folder and says where.
-    fn set_aside(&self, path: &Path, write: impl FnOnce(&Path) -> anyhow::Result<()>) -> anyhow::Result<PathBuf> {
-        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let folder = self
-            .ws
-            .current
-            .clone()
-            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
-            .join(".kiln")
-            .join("overwritten");
-        let kept = folder.join(format!("{stamp}-{name}"));
-        if let Some(private) = folder.parent() {
-            let _ = std::fs::create_dir_all(private);
-            if !private.join(".gitignore").exists() {
-                let _ = std::fs::write(private.join(".gitignore"), "*\n");
-            }
-        }
-        std::fs::create_dir_all(&folder)?;
-        write(&kept)?;
-        Ok(kept)
+    /// Where copies set aside from `path` go: the open project, or the file's own folder.
+    fn copy_root(&self, path: &Path) -> PathBuf {
+        self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
     }
 
     // The next save writes only what Kiln can load, so a removed module's part is kept in a copy of the whole file.
@@ -498,7 +480,7 @@ impl Shell {
         }
         let gone = gone.join(", ");
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        match self.set_aside(path, |kept| project::pack::export_single(path, kept)) {
+        match project::set_aside(&self.copy_root(path), path, |to| project::pack::export_single(path, to)) {
             Ok(kept) => notify(
                 Level::Warn,
                 format!("{name} holds {gone} work, which Kiln no longer has. A copy of the whole file is kept in {}", kept.display()),
@@ -525,7 +507,7 @@ impl Shell {
             && known != now
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            match self.set_aside(&path, |kept| Ok(std::fs::copy(&path, kept).map(|_| ())?)) {
+            match project::keep_copy(&self.copy_root(&path), &path) {
                 Ok(kept) => notify(
                     Level::Warn,
                     format!(

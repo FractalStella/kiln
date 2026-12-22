@@ -288,8 +288,8 @@ impl Engine {
                         if *dirty {
                             if self.xf.x.changed_notified.insert(p.clone()) {
                                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                let kept = keep_their_version(root, p).map_or_else(
-                                    || "Do not save until you have copied it".to_string(),
+                                let kept = crate::project::keep_copy(root, p).map_or_else(
+                                    |_| "Do not save until you have copied it".to_string(),
                                     |at| format!("A copy of the new one is in {}", at.display()),
                                 );
                                 notify(
@@ -366,12 +366,3 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/watch/tests.rs"]
 mod tests;
-
-pub(crate) fn keep_their_version(root: &Path, file: &Path) -> Option<PathBuf> {
-    let folder = root.join(".kiln").join("overwritten");
-    std::fs::create_dir_all(&folder).ok()?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let to = folder.join(format!("{stamp}-{}", file.file_name()?.to_string_lossy()));
-    std::fs::copy(file, &to).ok()?;
-    Some(to)
-}
