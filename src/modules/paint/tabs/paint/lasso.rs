@@ -26,7 +26,7 @@ impl Shape {
         Shape {
             area: Rect::new(x, y, self.area.w, self.area.h),
             bits: self.bits.clone(),
-            outline: self.pick.outline.clone(),
+            outline: self.outline.clone(),
             edges: self.edges.clone(),
         }
     }

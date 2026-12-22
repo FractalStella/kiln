@@ -109,13 +109,13 @@ impl Default for Effects {
 
 impl Effects {
     pub fn any(&self) -> bool {
-        self.pick.outline.on || self.shadow.on || self.glow.on
+        self.outline.on || self.shadow.on || self.glow.on
     }
     /// How far past the layer's paint the effects reach, in pixels.
     pub fn reach(&self) -> i32 {
         let mut r = 0;
-        if self.pick.outline.on {
-            r = r.max(self.pick.outline.width() as i32 + 1);
+        if self.outline.on {
+            r = r.max(self.outline.width() as i32 + 1);
         }
         if self.glow.on {
             r = r.max(self.glow.size as i32 + 1);
@@ -127,7 +127,7 @@ impl Effects {
         r
     }
     pub fn json(&self) -> serde_json::Value {
-        let (o, s, g) = (&self.pick.outline, &self.shadow, &self.glow);
+        let (o, s, g) = (&self.outline, &self.shadow, &self.glow);
         serde_json::json!({
             // The first ring also as "colour" and "size", the format from before rings (older Kiln reads those).
             "outline": { "on": o.on, "colour": o.used()[0].colour, "size": o.used()[0].size,

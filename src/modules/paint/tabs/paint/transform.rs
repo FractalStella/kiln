@@ -434,7 +434,7 @@ impl Xform {
             self.c == middle && self.scale == (1.0, 1.0) && self.deg == 0.0 && self.is_plain() && !self.has_mesh() && self.liq.is_none();
         // A flip changes the piece itself, so compare it with what it was lifted from.
         still && {
-            let now = lasso::crop(buf, area, self.pick.shape.as_ref());
+            let now = lasso::crop(buf, area, self.shape.as_ref());
             (now.w, now.h) == (self.src.w, self.src.h) && now.d == self.src.d
         }
     }
