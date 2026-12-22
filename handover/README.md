@@ -22,7 +22,7 @@ Later, each once what it waits for has merged:
 | 5.2 | Paint: menus | 2.4, 2.8 |
 | 5.3 | Paint: tool bar and column | 2.2, 2.11 |
 | 5.4 | Paint: docks and layers | 2.6, 2.22 |
-| 8.3 | Second half: retire Photo and Pixel | your 5.4 |
+| 8.3 | Second half: retire Photo and Pixel | your 5.4. Remove all Photo and Pixel code |
 | 5.5 | One brush editor | 2.3, 2.6, your 5.1 |
 | 5.7 | Fonts | 2.6, 2.21 |
 | 5.8 | Ref | 2.4, 2.8 |

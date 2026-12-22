@@ -11,3 +11,4 @@ Read `CLAUDE.md` on `release` first, then `docs/design.md`, `docs/architecture.m
 - **Compile on GitHub CI,** not in the cloud machine. Take screenshots in your cloud machine, never on the user's computer. Prefer cloud sessions.
 - **Screenshots are not kept:** none committed; the final clean-up deletes them all.
 - **Models:** Sonnet 5.6 (`claude-sonnet-5-6`) for most work and for reviews, Opus 5.6 (`claude-opus-5-6`) for hard tasks as marked in the plan, Haiku for trivial ones. Never max effort. Keep context small; one fresh session per task.
+- **Nothing old stays:** when something is removed or replaced, delete all code for its old or deprecated parts in the same pull request. Nothing is kept "just in case" (git history has it). This matters most for 8.3: retiring Photo and Pixel removes all their code.
