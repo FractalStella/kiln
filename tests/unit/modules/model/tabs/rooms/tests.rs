@@ -78,7 +78,9 @@ fn odd_turns_meshes_line_art_guides() {
 #[test]
 fn pieces_in_the_same_place_do_not_fight_for_pixels() {
     let bed = Item { kind: 0, x: 2.5, z: 2.0, ..Item::default() };
-    let doc = Doc { items: vec![bed.clone(), bed], ..Doc::default() };
+    // A hair higher, so nearer: inside the tie, the first still wins.
+    let high = Item { lift: 0.0001, ..bed.clone() };
+    let doc = Doc { items: vec![bed, high], ..Doc::default() };
     let (_, ids) = render(&doc, &[], 320, 180);
     assert!(ids.contains(&1));
     assert!(!ids.contains(&2), "the second bed showed through the first");

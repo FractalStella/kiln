@@ -268,7 +268,7 @@ impl BuildTab {
                 crate::theme::icon_menu_text(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
                 if this.kind == Kind::Level
                     && crate::theme::kit::selectable_label(ui, this.view.game, "Game look")
-                        .on_hover_text("The level with its own sun, fog and sky, as in the game. Set them under Scene > Environment")
+                        .on_hover_text("The level with its own sun, fog and sky, as in the game. Set them under Scene > Environment. Top, Front and Side stay evenly lit")
                         .clicked()
                 {
                     this.view.game = !this.view.game;
