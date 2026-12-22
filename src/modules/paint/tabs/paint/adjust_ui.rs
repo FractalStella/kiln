@@ -345,7 +345,8 @@ impl Paint {
                     .on_hover_text("Show the change on the canvas while the window is open");
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
+                let at = pos2(ui.cursor().min.x + 8.0, ui.max_rect().center().y);
+                crate::theme::glyph(ui.painter(), kind.icon(), at, kind_tint(kind));
                 ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
                 ui.add(
                     egui::Label::new(
