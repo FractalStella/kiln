@@ -302,6 +302,15 @@ impl Paint {
         frame: Option<((f32, f32), (i32, i32))>,
         f: impl Fn(&Img) -> Img,
     ) {
+        self.settle(doc);
+        doc.stack.reshape(&mut doc.buf, label, frame, f);
+        self.drop_selection();
+        self.pick.outline.clear();
+        self.view.fit_pending = true;
+        Self::mark_changed(doc);
+    }
+    /// Finishes what is open on the canvas (an adjustment, a transform, a stroke) before a step that changes all of it.
+    pub(super) fn settle(&mut self, doc: &mut Doc) {
         self.adjust_cancel(doc);
         if self.pick.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
             self.xform_commit(doc);
@@ -311,10 +320,5 @@ impl Paint {
         }
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        doc.stack.reshape(&mut doc.buf, label, frame, f);
-        self.drop_selection();
-        self.pick.outline.clear();
-        self.view.fit_pending = true;
-        Self::mark_changed(doc);
     }
 }

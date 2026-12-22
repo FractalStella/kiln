@@ -80,8 +80,8 @@ pub(super) fn tool_colour(t: Tool) -> Color32 {
 
 pub(super) fn coach_keys(kind: Kind, tool: Tool, mode: Mode) -> &'static [(&'static str, &'static str)] {
     match (kind, tool) {
-        (Kind::Model, Tool::Select) if mode == Mode::Object => &[("G", "move"), ("R", "rotate"), ("S", "scale"), ("Tab", "edit")],
-        (Kind::Model, Tool::Select) => &[("G", "move"), ("E", "extrude"), ("Ctrl R", "loop cut")],
+        (Kind::Model, Tool::Select) if mode == Mode::Object => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Tab", "edit")],
+        (Kind::Model, Tool::Select) => &[("W", "move"), ("Shift E", "extrude"), ("Ctrl R", "loop cut")],
         (Kind::Level, Tool::Select) => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Shift D", "duplicate")],
         (_, Tool::Knife) => &[("Enter", "cut"), ("Esc", "cancel")],
         (_, Tool::Clip) => &[("Tab", "side"), ("Enter", "cut")],

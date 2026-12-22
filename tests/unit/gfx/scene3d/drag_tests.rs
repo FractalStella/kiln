@@ -168,7 +168,8 @@ fn individual_origins_scale_each_chosen_face_about_itself() {
     h.frames(2);
     let c = h.screen(Vec3::ZERO);
     h.mv(c + egui::vec2(160.0, 0.0));
-    h.key(egui::Key::S);
+    h.key(egui::Key::G);
+    h.key(egui::Key::R);
     h.key(egui::Key::Num0);
     h.key(egui::Key::Period);
     h.key(egui::Key::Num5);
@@ -318,14 +319,14 @@ fn the_uv_editor_moves_scales_and_picks_islands_with_the_model_keys() {
     assert!(!h.tab.grab, "the 3D view did not also start a move");
     let shift = (after[0][0] - before[0][0], after[0][1] - before[0][1]);
     assert!((shift.0 - 0.25).abs() < 1e-4 && shift.1.abs() < 1e-4, "G X 0.25 moves along U only: {shift:?}");
-    h.key(egui::Key::S);
+    h.key(egui::Key::R);
     for k in [egui::Key::Num0, egui::Key::Period, egui::Key::Num5, egui::Key::Enter] {
         h.key(k);
     }
     let small = uvs(&h);
     let wide = |v: &[[f32; 2]]| v.iter().map(|u| u[0]).fold(f32::MIN, f32::max) - v.iter().map(|u| u[0]).fold(f32::MAX, f32::min);
     assert!((wide(&small) - wide(&after) * 0.5).abs() < 1e-4);
-    h.key(egui::Key::R);
+    h.key(egui::Key::E);
     h.mv(canvas.center() + egui::vec2(80.0, 60.0));
     h.key(egui::Key::Escape);
     assert_eq!(uvs(&h), small, "Escape gives the layout back");
@@ -626,8 +627,8 @@ fn model_extrude_follows_the_face_normal_until_clicked() {
     let (_, p, c, n) = h.pick_front_face();
     let before = h.mesh();
     let to = h.screen(c + n * 0.8);
-    h.key(egui::Key::E);
-    assert!(h.tab.grab, "E extrudes and starts moving");
+    h.press(egui::Key::E, egui::Modifiers::SHIFT);
+    assert!(h.tab.grab, "Shift E extrudes and starts moving");
     assert_eq!(h.faces(), before.faces.len() + 4);
     h.mv(p.lerp(to, 0.5));
     h.mv(to);
@@ -780,22 +781,42 @@ fn model_axis_keys_cycle_global_local_free() {
     assert!((g.objects[0].pos[1] - 2.0).abs() < 1e-3, "typed 2 on Y: {:?}", g.objects[0].pos);
 }
 #[test]
-fn model_z_is_up_in_model() {
-    let mut h = H::new();
-    h.tab.view.zup = true;
-    h.frames(1);
-    let p = h.tab.vp_rect.center();
-    h.mv(p);
-    for (key, amount) in [(egui::Key::Z, egui::Key::Num2), (egui::Key::Y, egui::Key::Num3)] {
-        h.key(egui::Key::G);
-        h.key(key);
-        h.key(amount);
-        h.key(egui::Key::Enter);
+fn y_is_up_in_model_and_level() {
+    for kind in [Kind::Model, Kind::Level] {
+        let mut h = H::new();
+        h.tab.kind = kind;
+        h.frames(1);
+        let p = h.tab.vp_rect.center();
+        h.mv(p);
+        for (key, amount) in [(egui::Key::Y, egui::Key::Num2), (egui::Key::Z, egui::Key::Num3)] {
+            h.key(egui::Key::G);
+            h.key(key);
+            h.key(amount);
+            h.key(egui::Key::Enter);
+        }
+        let at = h.tab.handle.read().unwrap().objects[0].pos;
+        assert!((at[1] - 2.0).abs() < 1e-3, "{kind:?}: G Y 2 goes up: {at:?}");
+        assert!((at[2] - 3.0).abs() < 1e-3, "{kind:?}: G Z 3 comes towards the front view: {at:?}");
     }
-    let at = h.tab.handle.read().unwrap().objects[0].pos;
-    assert!((at[1] - 2.0).abs() < 1e-3, "G Z 2 goes up: {at:?}");
-    assert!((at[2] + 3.0).abs() < 1e-3, "G Y 3 goes away from the front view: {at:?}");
-    assert_eq!([model_keys::shown_axis(true, 2).2, model_keys::axis_name(true, 1)], ["Z", "Z"]);
+}
+#[test]
+fn w_e_r_pick_the_gizmo_in_model_and_level() {
+    for kind in [Kind::Model, Kind::Level] {
+        let mut h = H::new();
+        h.tab.kind = kind;
+        h.frames(1);
+        let p = h.tab.vp_rect.center();
+        h.mv(p);
+        for (key, mode) in [(egui::Key::E, GizmoMode::Rotate), (egui::Key::R, GizmoMode::Scale), (egui::Key::W, GizmoMode::Translate)] {
+            h.key(key);
+            assert!(h.tab.gizmo_mode == mode && !h.tab.grab, "{kind:?}: {key:?} shows its gizmo and moves nothing");
+        }
+        if kind.allows(Tool::Pose) {
+            h.tab.set_tool(Tool::Pose);
+            h.key(egui::Key::W);
+            assert!(h.tab.tool == Tool::Pose && h.tab.gizmo_mode == GizmoMode::Translate, "{kind:?}: posing goes on");
+        }
+    }
 }
 #[test]
 fn model_wheel_adds_bevel_segments() {
@@ -974,7 +995,8 @@ fn model_individual_origins_scale_each_object_in_place() {
     h.tab.mk.pivot = model_ops::Pivot::Individual;
     let p = h.tab.vp_rect.center() + egui::vec2(200.0, 0.0);
     h.mv(p);
-    h.key(egui::Key::S);
+    h.key(egui::Key::G);
+    h.key(egui::Key::R);
     h.key(egui::Key::Num3);
     h.key(egui::Key::Enter);
     let g = hd.read().unwrap();

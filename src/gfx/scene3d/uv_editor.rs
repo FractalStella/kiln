@@ -62,7 +62,7 @@ impl Default for UvState {
 
 #[derive(Clone)]
 pub struct UvModal {
-    pub kind: egui::Key,
+    pub kind: GizmoMode,
     pub from: Pos2,
     pub start: Vec<(Corner, [f32; 2])>,
     pub axis: Option<usize>,
@@ -80,7 +80,7 @@ pub fn transformed(modal: &UvModal, moved: [f32; 2], turned: f32, grown: f32, si
         .iter()
         .map(|(corner, u)| {
             let next = match modal.kind {
-                egui::Key::G => {
+                GizmoMode::Translate => {
                     let mut d = moved;
                     if let Some(v) = typed {
                         d = match modal.axis {
@@ -93,13 +93,13 @@ pub fn transformed(modal: &UvModal, moved: [f32; 2], turned: f32, grown: f32, si
                     }
                     [u[0] + d[0], u[1] + d[1]]
                 }
-                egui::Key::R => {
+                GizmoMode::Rotate => {
                     let angle = typed.map_or(turned, f32::to_radians);
                     let (s, c) = angle.sin_cos();
                     let d = [(u[0] - middle[0]) * w, (u[1] - middle[1]) * h];
                     [middle[0] + (d[0] * c - d[1] * s) / w, middle[1] + (d[0] * s + d[1] * c) / h]
                 }
-                _ => {
+                GizmoMode::Scale => {
                     let by = typed.unwrap_or(grown);
                     let each = match modal.axis {
                         Some(0) => [by, 1.0],
@@ -583,7 +583,7 @@ impl BuildTab {
             ui.label("2D cursor");
             ui.add(crate::theme::drag_value(&mut self.uv.cursor[0]).speed(0.005).max_decimals(3));
             ui.add(crate::theme::drag_value(&mut self.uv.cursor[1]).speed(0.005).max_decimals(3));
-            crate::forge_ui::toggle(ui, &mut self.uv.at_cursor, "Turn and scale about it", "R and S use the 2D cursor as their centre");
+            crate::forge_ui::toggle(ui, &mut self.uv.at_cursor, "Turn and scale about it", "E and R use the 2D cursor as their centre");
             for (o, l) in [(UvOp::ToCursor, "Selection to cursor"), (UvOp::CursorToSelected, "Cursor to selection")] {
                 if ui
                     .add_enabled(!self.uv.sel.is_empty(), crate::theme::kit::Button::new(l))
@@ -718,25 +718,28 @@ impl BuildTab {
         }
         let Some(p) = ptr else { return false };
         for k in keys {
-            match k {
-                egui::Key::G | egui::Key::R | egui::Key::S if !mods.ctrl && !mods.command && !mods.alt => {
-                    let start: Vec<(Corner, [f32; 2])> = self
-                        .uv
-                        .sel
-                        .iter()
-                        .filter(|c| c.0 < m.faces.len() && c.1 < m.faces[c.0].uv.len())
-                        .map(|c| (*c, m.faces[c.0].uv[c.1]))
-                        .collect();
-                    if start.is_empty() {
-                        self.toast("Select something in the layout first");
-                    } else {
-                        let about = self.uv.at_cursor.then_some(self.uv.cursor);
-                        self.uv.modal = Some(UvModal { kind: k, from: p, start, axis: None, typed: String::new(), about });
-                        self.uv.drag = None;
-                        self.uv.boxing = None;
-                        return true;
-                    }
+            // The layout has no gizmo to pick, so W, E and R start at once. G moves too, as in the 3D view.
+            let mode = if k == egui::Key::G { Some(GizmoMode::Translate) } else { gizmo::mode_for_key(k) };
+            if let Some(kind) = mode.filter(|_| !mods.ctrl && !mods.command && !mods.alt) {
+                let start: Vec<(Corner, [f32; 2])> = self
+                    .uv
+                    .sel
+                    .iter()
+                    .filter(|c| c.0 < m.faces.len() && c.1 < m.faces[c.0].uv.len())
+                    .map(|c| (*c, m.faces[c.0].uv[c.1]))
+                    .collect();
+                if start.is_empty() {
+                    self.toast("Select something in the layout first");
+                } else {
+                    let about = self.uv.at_cursor.then_some(self.uv.cursor);
+                    self.uv.modal = Some(UvModal { kind, from: p, start, axis: None, typed: String::new(), about });
+                    self.uv.drag = None;
+                    self.uv.boxing = None;
+                    return true;
                 }
+                continue;
+            }
+            match k {
                 egui::Key::P if !mods.ctrl && !mods.command => {
                     self.uv_do(scene, id, faces, size, if mods.alt { UvOp::Unpin } else { UvOp::Pin });
                 }
@@ -971,7 +974,7 @@ impl BuildTab {
             self.commit(scene, "uv transform");
         }
         self.uv_extra_rows(ui, scene, id, &faces, size);
-        ui.small(format!("{} faces on {}x{}. G R S move, turn, scale (X Y lock). A all, L island, P pin, Alt P unpin, V stitch, M weld. Shift right click puts the 2D cursor.", faces.len(), size.0, size.1));
+        ui.small(format!("{} faces on {}x{}. W E R move, turn, scale (X Y lock). A all, L island, P pin, Alt P unpin, V stitch, M weld. Shift right click puts the 2D cursor.", faces.len(), size.0, size.1));
         let avail = ui.available_size().max(vec2(200.0, 200.0));
         let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
         self.uv.canvas = rect;

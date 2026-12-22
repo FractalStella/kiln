@@ -10,13 +10,14 @@ impl Paint {
         quality: u8,
         tags: crate::modules::PictureTags,
         colour: file_formats::ExportColour,
+        times: u32,
     ) {
         let n = format!("{name}.{}", fmt.ext());
         let (label, ext) = (fmt.label(), fmt.ext());
         // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
         // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
         let flat = doc.flat();
-        let job = fmt.prepare(&doc.stack, &doc.buf, flat, tags, quality, colour);
+        let job = fmt.prepare(&doc.stack, &doc.buf, flat, tags, quality, colour).enlarged(times);
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {
@@ -25,6 +26,23 @@ impl Paint {
                 Ok(format!("Saved {}", p.display()))
             },
         );
+    }
+    /// A new canvas from the picture on the clipboard (a screenshot, say).
+    pub(super) fn canvas_from_clipboard(&mut self, cx: &mut TabCtx) {
+        let Some((w, h, px)) = crate::platform::clipboard::paste_image().filter(|(w, h, d)| *w > 0 && *h > 0 && d.len() == w * h * 4)
+        else {
+            self.status = "There is no picture on the clipboard".into();
+            return;
+        };
+        let max = self.max_side();
+        if w.max(h) > max as usize {
+            self.status = format!("The copied picture is {w} × {h}: the largest canvas is {max} on a side");
+            return;
+        }
+        // A picture smaller than a canvas may be lies in the middle of the smallest one.
+        let img = Img { w: w as i32, h: h as i32, d: px };
+        let img = ops::crop_pad(&img, img.w.max(new_texture::MIN_SIDE), img.h.max(new_texture::MIN_SIDE), 1, 1);
+        self.add_tex(cx, "Pasted", img.w, img.h, img.d);
     }
     pub(super) fn start_import(&mut self, p: &std::path::Path) {
         self.start_import_as(p, false);

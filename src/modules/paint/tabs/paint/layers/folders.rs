@@ -329,6 +329,7 @@ impl Stack {
         }
         let run = self.block(f);
         let px = self.composed(live, &self.level_nodes(self.list[f].uid), None);
+        let px = self.in_colours(live.w, live.h, px);
         self.next += 1;
         let l = &self.list[f];
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };

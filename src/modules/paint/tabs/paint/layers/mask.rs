@@ -91,6 +91,7 @@ impl Stack {
             self.mask_view = false;
         }
         self.mask_edit = on;
+        self.lend_colours(live);
         true
     }
     /// Gives the current layer a mask (`values`, one per pixel; None shows everything) and paints on it next.

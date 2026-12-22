@@ -9,9 +9,24 @@ cd "$(dirname "$0")/.." || exit 1
 if [ "$1" = here ]; then
   [ -n "$2" ] || { echo "usage: tools/shots.sh here <dir>" >&2; exit 2; }
   mkdir -p "$2" || exit 1
-  # Every ignored test whose name holds "shot": the sweep, the modules' own windows and Forge's review screens.
-  KILN_SHOTS="$(cd "$2" && pwd)" KILN_AUDIO=off exec env -u WAYLAND_DISPLAY -u DISPLAY \
-    cargo test --profile quick --lib shot -- --ignored --test-threads=1
+  export KILN_SHOTS="$(cd "$2" && pwd)" KILN_AUDIO=off
+  cargo test --profile quick --lib --no-run || exit 1
+  # Every ignored test whose name holds "shot": the sweep of all screens, split into parts that run side by side, and
+  # beside them the modules' own windows and Forge's review screens.
+  shoot() { env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib "$@" --ignored --test-threads=1; }
+  parts=${KILN_SHOT_PARTS:-$(nproc 2>/dev/null || echo 2)}
+  [ "$parts" -gt 4 ] && parts=4
+  pids=
+  i=0
+  while [ "$i" -lt "$parts" ]; do
+    KILN_SHOT_PART="$i/$parts" shoot shots_every_window -- &
+    pids="$pids $!"
+    i=$((i + 1))
+  done
+  shoot shot -- --skip shots_every_window &
+  status=0
+  for pid in $pids $!; do wait "$pid" || status=1; done
+  exit $status
 fi
 
 branch=$(git rev-parse --abbrev-ref HEAD)
@@ -23,7 +38,7 @@ newest() { gh api "$runs" --jq '.workflow_runs[0].id // 0'; }
 old=$(newest)
 gh api -X POST "repos/$repo/actions/workflows/tests.yml/dispatches" -f ref="$branch" -f "inputs[shots]=true" \
   -f "inputs[tabs]=${KILN_SHOT_TABS:-}" || exit 1
-echo "started on GitHub, waiting (about half an hour)…"
+echo "started on GitHub, waiting…"
 while id=$(newest) && [ "$id" = "$old" ]; do sleep 10; done
 while [ "$(gh api "repos/$repo/actions/runs/$id" --jq .status)" != completed ]; do sleep 60; done
 result=$(gh api "repos/$repo/actions/runs/$id" --jq .conclusion)
