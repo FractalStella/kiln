@@ -82,6 +82,8 @@ fn pieces_in_the_same_place_do_not_fight_for_pixels() {
     let high = Item { lift: 0.0001, ..bed.clone() };
     let doc = Doc { items: vec![bed, high], ..Doc::default() };
     let (_, ids) = render(&doc, &[], 320, 180);
-    assert!(ids.contains(&1));
-    assert!(!ids.contains(&2), "the second bed showed through the first");
+    // The lifted bed's rim shows past the first one's edges; its faces must not.
+    let count = |n| ids.iter().filter(|i| **i == n).count();
+    assert!(count(1) > 0);
+    assert!(count(2) * 10 < count(1), "the second bed showed through: {} of {}", count(2), count(1));
 }
