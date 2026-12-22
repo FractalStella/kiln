@@ -242,6 +242,12 @@ impl Projects {
             }
         });
     }
+    fn clear_search(&mut self, clear: bool) {
+        if clear {
+            self.search.clear();
+            self.filter = Filter::All;
+        }
+    }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
     }
@@ -677,6 +683,13 @@ impl Tab for Projects {
         let mut pick: Option<PathBuf> = None;
         let mut pick_cloud: Option<String> = None;
         let list_has_cloud: bool = matches!(f, Filter::All | Filter::Cloud) || !self.cloud_matches().is_empty();
+        let no_match =
+            (!self.list.is_empty() && shown.is_empty() && self.cloud_matches().is_empty() && (!q.is_empty() || f != Filter::All)).then(
+                || if q.is_empty() { "No project in this filter".to_string() } else { format!("No project matches “{}”", self.search) },
+            );
+        // With nothing selected the middle of the screen says it, so the list stays quiet.
+        let note = no_match.as_ref().filter(|_| self.current().is_some());
+        let mut clear = false;
         if let Some(all) = show_all {
             self.everything = all;
             self.shown = None;
@@ -700,6 +713,10 @@ impl Tab for Projects {
                     );
                     if self.rx.is_some() {
                         ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
+                    }
+                    if let Some(note) = note {
+                        ui.label(egui::RichText::new(note).color(theme::TEXT_SECONDARY));
+                        clear = theme::btn(ui, "Clear").clicked();
                     }
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         for &i in &shown {
@@ -801,6 +818,8 @@ impl Tab for Projects {
                 ui.centered_and_justified(|ui| {
                     ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
+            } else if let Some(note) = &no_match {
+                clear |= theme::empty_state(ui, r, note, "", &["Clear"]).is_some();
             } else if let Some(k) =
                 theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project", "Clone from GitHub…"])
             {
@@ -811,9 +830,11 @@ impl Tab for Projects {
                     self.load_repos();
                 }
             }
+            self.clear_search(clear);
             self.windows(ui);
             return;
         };
+        self.clear_search(clear);
         let key = Self::key(&p.path);
         let mut pc = self.pcfg(&p.path);
         let before = serde_json::to_string(&pc).unwrap_or_default();

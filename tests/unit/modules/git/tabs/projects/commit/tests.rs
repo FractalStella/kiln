@@ -283,3 +283,48 @@ fn changed_characters_inside_paired_lines_are_marked() {
     assert_eq!(new.changed, Some((13, 14)));
     assert!(rows.iter().find(|r| r.kind == ' ').unwrap().changed.is_none());
 }
+#[test]
+fn the_message_after_a_commit_names_a_button_that_exists() {
+    assert_eq!(committed("abc", false, 0, false), "Committed abc. Press Publish to GitHub to share it");
+    assert_eq!(committed("abc", true, 1, false), "Committed abc. Press Push to share it");
+    assert_eq!(committed("abc", true, 1, true), "Committed abc. Press Push in Git Tracker to share it");
+    assert_eq!(committed("abc", true, 0, false), "Committed abc");
+}
+#[test]
+fn a_bad_project_name_says_what_is_wrong() {
+    use crate::modules::git::tabs::projects::core::valid_name;
+    let why = |name: &str| valid_name(name).unwrap_err().to_string();
+    assert_eq!(why("Demo game"), "Spaces can't be in a folder name. Try Demo-game");
+    assert_eq!(why("a/b"), "“/” can't be in a folder name. Use letters, digits, . _ -");
+    assert!(valid_name("Demo-game").is_ok());
+}
+#[test]
+fn commit_stays_on_screen_in_a_small_window() {
+    let d = repo("small");
+    for i in 0..60 {
+        std::fs::write(d.join(format!("file{i}.txt")), "x").unwrap();
+    }
+    let mut c = Commit::default();
+    c.open(&d);
+    // Wide and narrow layouts, at about the room a 1024 x 700 window leaves.
+    for size in [vec2(690.0, 430.0), vec2(560.0, 430.0)] {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let mut seen = None;
+        for _ in 0..4 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let out = ctx.run_ui(input, |ui| {
+                c.ui(ui);
+            });
+            seen = out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text().contains("Commit 60 files") => {
+                    Some(t.visual_bounding_rect().intersect(s.clip_rect))
+                }
+                _ => None,
+            });
+        }
+        let button = seen.expect("the Commit button is drawn");
+        assert!(button.height() > 0.0 && screen.contains_rect(button), "{size}: {button}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

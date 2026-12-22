@@ -325,8 +325,16 @@ pub fn valid_name(name: &str) -> anyhow::Result<()> {
         Some(f) if !f.is_ascii_alphanumeric() => return Err(anyhow::anyhow!("Start with a letter or digit")),
         _ => {}
     }
-    if name.len() > 100 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
-        return Err(anyhow::anyhow!("Use letters, digits, . _ -"));
+    if name.chars().any(char::is_whitespace) {
+        let joined = name.split_whitespace().collect::<Vec<_>>().join("-");
+        let instead = if valid_name(&joined).is_ok() { format!(". Try {joined}") } else { String::new() };
+        return Err(anyhow::anyhow!("Spaces can't be in a folder name{instead}"));
+    }
+    if let Some(bad) = name.chars().find(|c| !(c.is_ascii_alphanumeric() || "._-".contains(*c))) {
+        return Err(anyhow::anyhow!("“{bad}” can't be in a folder name. Use letters, digits, . _ -"));
+    }
+    if name.len() > 100 {
+        return Err(anyhow::anyhow!("Use 100 characters or fewer"));
     }
     Ok(())
 }
