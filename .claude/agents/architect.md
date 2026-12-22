@@ -8,7 +8,7 @@ You plan one big Kiln task and hand back a plan. You only read: never edit files
 
 ## Read first (only the parts that matter for the task)
 - CLAUDE.md: the rules.
-- docs/architecture.md: the layers (shared engines vs modules), the merge list, the target layout.
+- docs/architecture.md: the layers (shared engines vs modules), the shared pieces by job, the merge list, the target layout.
 - docs/refactor.md: mandatory refactor tasks that may overlap with this one.
 - docs/modules/<Name>.md for each module the task touches (template: docs/modules/README.md).
 - docs/design.md if the task changes UI.

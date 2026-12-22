@@ -38,7 +38,6 @@ pub mod story;
 pub mod team;
 pub mod texture;
 pub mod tiles;
-pub mod translate;
 pub mod uidesign;
 pub mod vector;
 
@@ -872,7 +871,6 @@ pub fn origin_label(id: &str) -> String {
         "engine" => "Forge",
         "code" => "Code",
         "uidesign" => "UI",
-        "translate" => "Translate",
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
