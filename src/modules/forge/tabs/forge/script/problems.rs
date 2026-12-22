@@ -144,12 +144,7 @@ impl Engine {
                 let on = index == self.xf.x.problem_pick;
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &problem.title));
                 let painter = ui.painter();
-                if on {
-                    painter.rect_filled(rect, 0.0, theme::SELECTED);
-                    painter.rect_filled(Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 0.0, theme::ACCENT);
-                } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::DOCK);
-                }
+                crate::theme::look::row(painter, rect, crate::theme::look::State::row(on, response.hovered()));
                 painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::SEPARATOR, 140)));
                 let c = egui::pos2(rect.left() + 17.0, rect.top() + 14.0);
                 if problem.warn {

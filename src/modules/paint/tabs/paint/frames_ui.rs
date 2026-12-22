@@ -3,7 +3,7 @@
 //! rules as its keys (an open transform is kept first, an open adjustment blocks them).
 use super::*;
 use crate::gfx::sprite_sheet::{MS, MS_RANGE};
-use crate::theme::size;
+use crate::theme::{look, size};
 
 /// The dock's name in the dock tree (`docks::PANELS`).
 pub(super) const PANEL: &str = "frames";
@@ -235,19 +235,13 @@ impl Paint {
             let uv = ERect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
             p.image(t.id(), ERect::from_center_size(r.center(), fit), uv, crate::theme::NO_TINT);
         }
-        let ink = if current { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY };
+        let state = look::State::of(&resp, current);
+        let ink = state.ink();
         let number = p.layout_no_wrap((n + 1).to_string(), egui::FontId::proportional(crate::theme::text::SMALL), ink);
         let tag = ERect::from_min_size(r.left_top(), number.size() + vec2(size::GAP_S, 0.0));
         p.rect_filled(tag, 0.0, crate::theme::DOCK);
         p.galley(tag.min + vec2(size::GAP_S / 2.0, 0.0), number, ink);
-        let edge = if current {
-            crate::theme::ACCENT
-        } else if resp.hovered() {
-            crate::theme::TEXT_MUTED
-        } else {
-            crate::theme::CONTROL
-        };
-        p.rect_stroke(r, 0.0, EStroke::new(1.0, edge), egui::StrokeKind::Inside);
+        look::tile_edge(ui.painter(), r, state);
         resp.on_hover_text(format!("{name}, {} ms", d.stack.list[k].frame.unwrap_or(MS)))
     }
 }

@@ -70,7 +70,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 
 ## Shortcuts
-Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R for move, rotate and scale, and Y up (task 6.1).
+Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
 Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
 The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
@@ -100,33 +100,37 @@ Every colour in Kiln is one of these roles; code uses the role's name, never a r
 
 Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (tests/unit/ui/theme/contrast_tests.rs). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill.
 
-Surfaces, darkest to lightest. "Now" is what the code draws; the accepted pictures use "Target", which task 2.1 puts in (then the Now column goes). New roles are marked.
+Surfaces, darkest to lightest:
 
-| Role | Now | Target | For |
-|---|---|---|---|
-| WINDOW_GAP | #080606 | #191512 | the thin seam between panels; never an outline |
-| PANEL_HEADER | #151110 | #211c19 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #1a1614 | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas (#120f0e now), becomes this same colour |
-| BAR (new) | #1a1614 | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the picture part of a tile (its name strip is CONTROL) |
-| HOVER | #2e2622 | #403731 | a hovered row |
-| CONTROL | #241e1b | #4b4038 | a field, drop-down, slider or button at rest. FIELD (#0f0c0b now) becomes this same colour |
-| SELECTED | #2f2723 | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
-| CONTROL_HOVER (new) | #2e2622 | #5a4d45 | a hovered control; also thin lines on BAR (SEPARATOR, #2a221e now) |
-| SLIDER_FILL (new) | #c9bbb0 | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
-| SELECTED_EDGE (new) | #c9bbb0 | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
+| Role | Colour | For |
+|---|---|---|
+| WINDOW_GAP | #191512 | the thin seam between panels; never an outline |
+| PANEL_HEADER | #211c19 | the top bar, tab strips, panel headers, the status bar |
+| DOCK | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| HOVER | #403731 | a hovered row |
+| CONTROL | #4b4038 | a field, drop-down, slider or button at rest. FIELD is this same colour |
+| SELECTED | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
+| CONTROL_HOVER | #5a4d45 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
+| SLIDER_FILL | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
+| TEXT_SELECTION | #7a675a | behind selected text in a field |
+| SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
+| SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
+
+States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
 - TEXT #f3ebe4: main text
-- TEXT_SECONDARY #c9bbb0, target #e0d3c8: secondary text
-- TEXT_MUTED #a39385, target #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
+- TEXT_SECONDARY #e0d3c8: secondary text
+- TEXT_MUTED #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
 
 Accents:
 - ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.3:1 on SELECTED)
-- ACCENT_FILL #b84000, target #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT (new, #fff7f0; TEXT is only 4.2:1 on the target)
+- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is only 4.2:1 on it)
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
-- DANGER #f14d4c: errors (task 2.1 makes it lighter: on the target panels it is only 4.2:1)
+- DANGER #ff7b76: errors
 - WARNING #f0b840: warnings
 - SUCCESS #88c868: done
 - INFO #3fc4b2: information

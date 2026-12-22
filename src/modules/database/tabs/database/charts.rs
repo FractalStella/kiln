@@ -238,7 +238,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         let p = ui.painter().with_clip_rect(clip);
-        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, theme::a(theme::BACKGROUND, 90));
+        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, theme::a(theme::SHADOW, 90));
         p.rect_filled(rect, 8.0, theme::BACKGROUND);
         p.rect_stroke(
             rect,

@@ -1,4 +1,4 @@
-use crate::theme::{self, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
+use crate::theme::{self, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2};
 
 pub fn bar3(
@@ -114,12 +114,7 @@ pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painte
 pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> egui::Response {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), Sense::click(), tip);
     let hot = resp.hovered() && ui.is_enabled();
-    if on {
-        ui.painter().rect_filled(rect, 6.0, theme::ACCENT.gamma_multiply(0.12));
-        ui.painter().rect_stroke(rect, 6.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.45)), StrokeKind::Inside);
-    } else if hot {
-        ui.painter().rect_filled(rect, 6.0, CONTROL);
-    }
+    theme::look::choice(ui.painter(), rect, theme::look::State::row(on, hot));
     draw(
         ui.painter(),
         rect.shrink(8.0),
@@ -185,7 +180,7 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
 
 pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
     let (rc, _) = ui.allocate_exact_size(vec2(w, 5.0), Sense::hover());
-    ui.painter().rect_filled(rc, 1.0, FIELD);
+    ui.painter().rect_filled(rc, 1.0, crate::theme::BAR);
     let fw = peak.clamp(0.0, 1.0).sqrt() * rc.width();
     ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(fw, rc.height())), 1.0, if peak > 0.98 { DANGER } else { SUCCESS });
 }

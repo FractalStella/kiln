@@ -27,11 +27,7 @@ fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Respons
         resp.mark_changed();
     }
     let p = ui.painter();
-    if *on {
-        p.rect_filled(rect, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
-    } else if resp.hovered() {
-        p.rect_filled(rect, 5.0, crate::theme::CONTROL);
-    }
+    crate::theme::look::choice(p, rect, crate::theme::look::State::row(*on, resp.hovered()));
     let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(TINT_SWATCH, TINT_SWATCH));
     let fill = if *on { egui::Color32::from_rgb(tint[0], tint[1], tint[2]) } else { crate::theme::TEXT_MUTED };
     p.rect_filled(swatch, 2.0, fill);
@@ -358,18 +354,15 @@ impl Paint {
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
-                    let slot = crate::theme::selected_row_slot(ui);
+                    let slot = crate::theme::look::row_slot(ui);
                     // Registered before the row's own widgets, so buttons keep their clicks and the name field its
                     // text selection; a click anywhere else picks the layer, a drag picks it up (QA-0137).
                     let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW_H));
                     let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::click_and_drag());
-                    if k == active {
-                        crate::theme::selected_row_paint(ui, slot, row);
-                    } else if marked {
-                        ui.painter().set(slot, egui::Shape::rect_filled(row, size::GAP_S, crate::theme::SELECTED));
-                    } else if grab.hovered() {
-                        ui.painter().set(slot, egui::Shape::rect_filled(row, size::GAP_S, crate::theme::HOVER));
-                    }
+                    use crate::theme::look::State;
+                    // A marked layer has the chosen fill; only the one being painted on has the edge.
+                    let state = if marked && k != active { State::Pressed } else { State::row(k == active, grab.hovered()) };
+                    crate::theme::look::row_in_slot(ui, slot, row, state);
                     row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
                         self.layer_list.layer_drag = Some(l.uid);

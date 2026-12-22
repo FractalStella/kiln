@@ -29,16 +29,11 @@ impl Engine {
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(theme::FIELD)
-                    .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
+                    .fill(theme::BAR)
+                    .stroke(Stroke::new(1.0, theme::SEPARATOR))
                     .corner_radius(12)
                     .inner_margin(Margin::same(12))
-                    .shadow(egui::epaint::Shadow {
-                        offset: [0, 6],
-                        blur: 24,
-                        spread: 2,
-                        color: crate::theme::a(crate::theme::BACKGROUND, 160),
-                    })
+                    .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 2, color: crate::theme::a(crate::theme::SHADOW, 160) })
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.set_height(height);

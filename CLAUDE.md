@@ -24,7 +24,7 @@ Rules:
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
 - Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to release or master. Until the test split in docs/status/tasks.md is done, CI only compiles. Commands for a single test: docs/testing.md.
-- Don't open Kiln's window unless the user asks: it appears on their desktop. To see a screen, use the windowless screenshots (the `screenshot_every_module` test). Do not run tools/install.sh: the user installs by hand.
+- Don't open Kiln's window unless the user asks: it appears on their desktop. To see a screen, use the windowless screenshots (`tools/shots.sh`). Do not run tools/install.sh: the user installs by hand.
 - Git workflow:
   1. Never work on master or release: make your own branch. Commit when a piece of work is finished, not after every small edit.
   2. When done, push the branch and open a pull request to release (the beta) as a draft. When the work is ready, mark it ready for review; that runs the tests on Linux and Windows. Check that CI passes.

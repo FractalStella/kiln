@@ -532,9 +532,7 @@ impl Code {
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked()
-                    || ui.input(|i| i.key_pressed(Key::Enter))
-                {
+                if ui.add(crate::theme::main_button("Save")).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                     save = true;
                 }
                 if crate::theme::btn(ui, "Remove").clicked() {
