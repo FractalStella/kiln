@@ -265,12 +265,10 @@ enum ColOp {
     SortDue,
 }
 
-// The last delete, offered back while its board has not changed since.
+// The last delete: Undo is offered while its board has not changed since.
 struct Deleted {
     b: usize,
-    before: Bd,
     after: Bd,
-    imgs: Vec<(u32, Img)>,
     what: String,
 }
 pub struct Board {
@@ -448,6 +446,9 @@ fn hidden_note(f: &Flt, bd: &Bd, col: &Column, lane: Option<(u8, &str)>, blocked
     let (shown, hidden) = here.fold((0, 0), |(s, h), c| if shows(f, bd, col, c, blocked) { (s + 1, h) } else { (s, h + 1) });
     if shown > 0 || hidden == 0 {
         return None;
+    }
+    if lane.is_some() {
+        return Some(format!("{hidden} hidden"));
     }
     let mine = crate::team::load().mine().is_some_and(|m| m.name.eq_ignore_ascii_case(&f.q.who));
     Some(if mine { format!("None of yours ({hidden} hidden)") } else { format!("{hidden} hidden by filters") })
@@ -1164,24 +1165,16 @@ impl Board {
             self.picked.clear();
         }
     }
-    fn delete_with_undo(&mut self, b: usize, ids: &[u32]) {
-        let Some(before) = self.doc.boards.get(b).cloned() else { return };
-        let gone: Vec<&Card> = ids.iter().filter_map(|id| card(&before, *id)).collect();
+    fn delete_and_offer_undo(&mut self, b: usize, ids: &[u32]) {
+        let Some(bd) = self.doc.boards.get(b) else { return };
+        let gone: Vec<&Card> = ids.iter().filter_map(|id| card(bd, *id)).collect();
         let what = match gone.as_slice() {
             [] => return,
             [c] => format!("Deleted “{}”", c.title),
             many => format!("Deleted {} cards", many.len()),
         };
-        let imgs = self.delete_cards(b, ids);
-        let after = self.doc.boards[b].clone();
-        self.deleted = Some(Deleted { b, before, after, imgs, what });
-    }
-    fn undo_delete(&mut self) {
-        let Some(d) = self.deleted.take() else { return };
-        if self.doc.boards.get(d.b) == Some(&d.after) {
-            self.doc.boards[d.b] = d.before;
-            self.imgs.extend(d.imgs);
-        }
+        self.delete_cards(b, ids);
+        self.deleted = Some(Deleted { b, after: self.doc.boards[b].clone(), what });
     }
     // A new card must be seen: it takes the filtered owner, and filters that would still hide it go off.
     fn fit_filter(&mut self, b: usize, id: u32) {
@@ -1201,15 +1194,14 @@ impl Board {
             notify(Level::Info, "Filters cleared so the new card shows");
         }
     }
-    fn delete_cards(&mut self, b: usize, ids: &[u32]) -> Vec<(u32, Img)> {
-        let mut imgs = vec![];
-        let Some(bd) = self.doc.boards.get_mut(b) else { return imgs };
+    fn delete_cards(&mut self, b: usize, ids: &[u32]) {
+        let Some(bd) = self.doc.boards.get_mut(b) else { return };
         for col in &mut bd.columns {
             col.cards.retain(|c| {
                 let gone = ids.contains(&c.id);
                 gone.then(|| {
                     for i in &c.images {
-                        imgs.extend(self.imgs.remove(i).map(|m| (*i, m)));
+                        self.imgs.remove(i);
                     }
                 });
                 !gone
@@ -1222,7 +1214,6 @@ impl Board {
             }
         }
         self.picked.retain(|x| !ids.contains(x));
-        imgs
     }
     fn duplicate(&mut self) {
         let b = self.pb;
@@ -1583,7 +1574,7 @@ impl Board {
             "settings" => self.settings = Some(b),
             "delete" => {
                 let ids = self.picked_ids();
-                self.delete_with_undo(self.pb, &ids);
+                self.delete_and_offer_undo(self.pb, &ids);
             }
             "dup" => self.duplicate(),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
@@ -3223,7 +3214,7 @@ impl Board {
             .default_pos(screen.center());
         window.show(ctx, |ui| {
             egui::ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).show(ui, |ui| {
-                ui.set_width(470.0);
+                ui.set_width(theme::fit_width(ui.ctx(), 470.0));
                 let bd = &mut self.doc.boards[k];
                 egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name");
@@ -4059,19 +4050,19 @@ impl Tab for Board {
         if self.deleted.as_ref().is_some_and(|d| self.doc.boards.get(d.b) != Some(&d.after)) {
             self.deleted = None;
         }
-        let mut undo = false;
         if let Some(d) = &self.deleted {
             egui::Panel::bottom("board_deleted")
                 .frame(egui::Frame::new().fill(theme::DOCK).inner_margin(egui::Margin::symmetric(10, 6)))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(&d.what);
-                        undo = crate::theme::btn(ui, "Undo").clicked();
+                        // The button first, so a long title can't push it off the window.
+                        if crate::theme::btn(ui, "Undo delete").on_hover_text("Bring back what was deleted (Ctrl+Z)").clicked() {
+                            crate::modules::request_undo();
+                            ui.ctx().request_repaint();
+                        }
+                        ui.add(egui::Label::new(&d.what).truncate());
                     });
                 });
-        }
-        if undo {
-            self.undo_delete();
         }
         let mut zones = vec![];
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(10))).show(

@@ -119,20 +119,15 @@ fn a_new_card_shows_under_filters() {
     assert!(b.filter.is_empty() && b.quick.who.is_empty(), "filters that would hide it go off");
 }
 #[test]
-fn a_deleted_card_comes_back_until_the_board_changes() {
+fn a_delete_offers_undo_through_the_shell_history() {
     let mut b = Board::fresh();
     let id = b.new_card(0, 0, "keep me", 0, None);
     b.picked = vec![id];
     b.run("delete");
     assert!(card(&b.doc.boards[0], id).is_none());
-    assert_eq!(b.deleted.as_ref().unwrap().what, "Deleted “keep me”");
-    b.undo_delete();
-    assert_eq!(card(&b.doc.boards[0], id).unwrap().title, "keep me");
-    b.picked = vec![id];
-    b.run("delete");
-    b.new_card(0, 0, "later", 0, None);
-    b.undo_delete();
-    assert!(card(&b.doc.boards[0], id).is_none(), "undo never throws away later work");
+    let d = b.deleted.as_ref().unwrap();
+    assert_eq!((d.what.as_str(), d.b), ("Deleted “keep me”", 0));
+    assert!(d.after == b.doc.boards[0]);
 }
 #[test]
 fn empty_columns_and_archive_say_why() {

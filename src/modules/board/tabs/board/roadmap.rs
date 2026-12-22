@@ -27,10 +27,12 @@ pub(super) struct Roadmap {
     pub centred: bool,
     /// Overdue cards scrolled out of sight, as counted by the last frame.
     pub late_unseen: usize,
+    /// The Today button was pressed.
+    pub to_today: bool,
 }
 impl Default for Roadmap {
     fn default() -> Self {
-        Roadmap { day: 24.0, held: None, centred: false, late_unseen: 0 }
+        Roadmap { day: 24.0, held: None, centred: false, late_unseen: 0, to_today: false }
     }
 }
 pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
@@ -82,6 +84,9 @@ impl Board {
             self.roadmap.day = day;
             open_on = Some(from);
         }
+        if std::mem::take(&mut self.roadmap.to_today) {
+            open_on = Some(today - 5);
+        }
         let late_unseen = self.roadmap.late_unseen;
         ui.horizontal(|ui| {
             if late_unseen > 0 {
@@ -90,7 +95,8 @@ impl Board {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if crate::theme::btn(ui, "Today").clicked() {
-                    self.roadmap.centred = false;
+                    self.roadmap.to_today = true;
+                    ui.ctx().request_repaint();
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(crate::theme::kit::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
@@ -217,7 +223,8 @@ impl Board {
                 let late = !done && *z < today;
                 let picked = self.pb == b && self.picked.contains(id);
                 let fill = rgb(col.color).gamma_multiply(if done { 0.35 } else { 0.8 });
-                if late && (bar.right() < grid.left() || bar.left() > grid.right()) {
+                let below_head = grid.with_min_y(grid.top() + HEAD);
+                if late && !below_head.intersects(bar) {
                     unseen += 1;
                 }
                 g.rect_filled(bar, 5.0, fill);

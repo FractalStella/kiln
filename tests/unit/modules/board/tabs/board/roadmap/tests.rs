@@ -91,5 +91,12 @@ fn the_roadmap_opens_on_the_dated_cards() {
         assert!(bar.left() > LABEL && bar.right() < 1024.0, "{id}: {bar:?}");
     }
     assert_eq!(h.state().roadmap.late_unseen, 0);
+    let zoom = h.state().roadmap.day;
+    h.state_mut().roadmap.to_today = true;
+    h.run_steps(4);
+    assert_eq!(h.state().roadmap.day, zoom, "Today keeps the zoom");
+    let first = h.ctx.read_response(egui::Id::unique(("roadmap_bar", 0usize, 0usize, 900u32))).expect("a bar").rect;
+    assert!(first.right() < LABEL, "Today scrolls past the old cards: {first:?}");
+    assert!(h.state().roadmap.late_unseen > 0);
     assert_eq!(opening(Some((0, 4000)), 100, 24.0, 700.0), (95, 24.0), "too long to fit: open on today");
 }
