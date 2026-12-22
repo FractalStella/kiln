@@ -17,7 +17,7 @@ How to work on it:
 - **One owner per file.** A task writes only the files in its "Owns" column. It may delete its own "Replaces" lines anywhere, and change call sites. Need something from another row? Call what is there today; that owner moves your call later.
 - **Move, do not rewrite.** Start from the best version named in the row. Take it out of `theme/widgets.rs`, `theme/buttons.rs`, `forge_ui.rs` or the module into the owned file.
 - **Old names first point at the new piece,** so every screen changes at once. Then move the callers, then delete the old name in the same pull request when it has under about 50 callers, otherwise leave it for the module tasks and keep its line here.
-- **Count it.** Lower tests/unit/ui/pieces_baseline.txt with your change (docs/testing.md). If your piece replaces something not counted yet, add a rule.
+- **Count it.** Run `tools/pieces.sh lower` with your change. If your piece replaces something not counted yet, add a rule.
 - **Guides.** Your pull request updates your row in "Shared pieces" ("being built" goes).
 
 | Task | Owns | Starts from | Replaces |

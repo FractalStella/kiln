@@ -171,8 +171,12 @@ Every gap comes from this scale, by name; nothing in between.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
 
 ## Redesign system (Fractal, 2026-12-14; all kept modules)
+<<<<<<< HEAD
 Where this part and "The rules that come first" differ, those win.
 Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Settings. The others are hidden from users for now.
+=======
+Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Code (shown since 2026-12-21, when Forge lost its own editor); Settings. The others are hidden from users for now.
+>>>>>>> origin/release
 
 ### Look
 - Quiet warm charcoal chrome, its colours and sizes as listed above. Thin seams split docks, never outlines.

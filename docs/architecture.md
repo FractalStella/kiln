@@ -11,7 +11,7 @@ Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
 - Today's shared engines:
-  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code/tabs/code`) and Forge's script editor (`src/modules/forge/tabs/forge/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Its one host is the Code module (`src/modules/code/tabs/code`); Forge edits no code (owner, 2026-12-21). The editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
   - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
@@ -164,23 +164,16 @@ Moving out of modules, because several modules use them (decided 2026-12-07): fd
 
 ## Module interface `Tab`
 `src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
-- Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
+- Modules never call each other directly: they go through the shell (`modules::request_tab` to switch module, `modules::mailbox` to pass data, `Shared` events to follow the shared library).
+- Messages are typed: `mailbox::send(value)` and `mailbox::receive::<T>()`; the type is the address, and one module receives each type. Two modules that talk share a small file next to them with the message types only.
+- Forge and Code (`src/modules/scripting.rs`): Code owns the text and Forge owns the running Godot. `ToCode` opens a file at a line, writes a file, says where the game stopped and brings the engine's answers; `ToForge` asks the engine (completion, hover, checks, tests, shader picture), sends breakpoints and debugger steps, and says which scripts were saved or renamed. Forge answers while it is hidden too (`script/code_link.rs`); a message to Forge names its game, because Forge can be open twice; Code works with less detail when no engine runs (`code/godot.rs`).
 
 ## Web export pages, next task
 In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
 
 ## Merge list (found 2026-12-05)
-### Code vs Forge (into `lang::ide`)
-| Same job | Code module | Forge |
-|---|---|---|
-| C# language service glue (typed, hover, definition, references, format, fixes, rename) | `code/cs.rs` 304 | `engine/script/csharp_ui.rs` 408 |
-| Find / replace in files | `code/search.rs` 281 | `engine/script/find_replace.rs` 172 |
-| Test runner + results | `code/checks.rs` (parse_trx, run_tests, tests_ui) | `engine/script/code_tools.rs` (test_runner, tests_tab) |
-| Problems list | diagnostics in `code/checks.rs`, `code.rs` | `engine/script/problems.rs` 257 |
-| Fold all, bookmarks, editor menu | `code/nav.rs` | `engine/script/code_extras.rs` |
-| File tree + fuzzy open | `code/files.rs`, `code/tree.rs` | script list in `scripts.rs` |
-| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
-Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
+### Code vs Forge
+Done 2026-12-21: Forge has no editor. Left: Forge keeps a Problems panel for the whole game (`forge/script/problems.rs`) next to Code's, and the debugger panels for a paused game (`forge/debug/*`, Godot's own protocol) next to Code's (`code/debug.rs`, DAP): share the UI behind a trait, keep both back ends.
 
 ### Languages: one `Language` trait
 Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
@@ -208,7 +201,7 @@ enum Build {
 - `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
 - Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
 - **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
-- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
+- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Code `code/godot.rs`, Forge `script/scripts.rs`, `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
 ### Features per language (survey 2026-12-05)

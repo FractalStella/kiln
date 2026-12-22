@@ -1,4 +1,5 @@
 use super::*;
+use crate::modules::{mailbox, scripting::ToCode};
 
 /// Edits are announced by the host (`KILN CHANGED`), so these polls only catch what changes without an edit, such
 /// as a running tool script.
@@ -179,18 +180,13 @@ impl Engine {
                     self.xf.x.anim_stale = true;
                 }
             }
-            Act::OpenScene(p) => {
-                if self.xf.station == forge::Station::Code {
-                    self.xf.station = forge::Station::Stage;
-                }
-                self.open_scene(p)
-            }
+            Act::OpenScene(p) => self.open_scene(p),
             Act::SetMainScene(p) => self.set_main_scene(&p),
             Act::PlayPath(p) => self.play(Some(p)),
             Act::NewScript(attach) => self.open_new_script(attach),
             Act::FindUses(resource) => {
                 let results = self.search_project(&resource);
-                self.dlg = Some(Dlg::FindFiles { q: resource, results });
+                self.dlg = Some(Dlg::Uses { of: resource, results });
             }
             Act::NewVariant(base) => {
                 if let Some(root) = self.project() {
@@ -208,19 +204,6 @@ impl Engine {
             Act::TogglePolyEdit => {
                 self.xf.x.poly.on = !self.xf.x.poly.on;
                 self.xf.x.poly.for_sel.clear();
-            }
-            Act::ReplaceInFiles { picks, q, repl } => {
-                let (files, lines) = refs::replace_picks(&picks, &q, &repl);
-                for f in self.open_files.iter_mut() {
-                    if picks.iter().any(|pick| pick.0 == f.path) {
-                        if let Ok(t) = std::fs::read_to_string(&f.path) {
-                            f.text = t.clone();
-                            f.saved = t;
-                        }
-                    }
-                }
-                self.files_at = Instant::now() - Duration::from_secs(60);
-                notify(Level::Success, format!("Replaced {lines} place(s) in {files} file(s)"));
             }
             Act::Restart => {
                 self.crash = Crash::default();
@@ -246,8 +229,13 @@ impl Engine {
                 self.open_asset_in(p, Some(tab));
             }
             Act::ThemeOpen(res) => self.open_theme_editor(res),
-            Act::FindReplace => {
-                self.xf.x.find_replace.open = true;
+            Act::FindInFiles => {
+                self.show_code();
+                mailbox::send(ToCode::FindInFiles);
+            }
+            Act::UseInScript(node) => {
+                self.show_code();
+                mailbox::send(ToCode::DropNode(node));
             }
             Act::ImportOpen(res) => self.open_import_editor(res),
             Act::MeshLibrary(scene) => {
@@ -257,50 +245,9 @@ impl Engine {
             Act::OpenFile(p) if file_kinds::module_of(&p).is_some() => {
                 crate::modules::request_open_file(&p);
             }
-            Act::OpenFile(p)
-                if p.extension().is_some_and(|e| e == "gd")
-                    && p.with_extension("kn").is_file()
-                    && std::fs::read_to_string(&p).is_ok_and(|t| {
-                        t.trim_end().ends_with(&format!(
-                            "# kiln-generated-from: {}",
-                            p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                        ))
-                    }) =>
-            {
-                if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
-                    self.center = i + 1;
-                } else if let Ok(t) = std::fs::read_to_string(&p) {
-                    let mut f = self.new_open_file(p, t);
-                    f.read_only = true;
-                    self.open_files.push(f);
-                    self.center = self.open_files.len();
-                }
-                if self.xf.station != forge::Station::Code {
-                    self.xf.station = forge::Station::Code;
-                }
-            }
-            Act::OpenFile(p) => {
-                let outside: bool = self.xf.x.ep.prefs.external_on_open
-                    && (p.extension().is_some_and(|e| e == "gd" || e == "kn" || e == "gdshader" || e == "cs") || file_kinds::is_text(&p))
-                    && self.open_external(&p, 0);
-                if outside {
-                } else if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
-                    self.center = i + 1;
-                } else if let Ok(t) = std::fs::read_to_string(&p) {
-                    let f = self.new_open_file(p, t);
-                    self.open_files.push(f);
-                    self.center = self.open_files.len();
-                } else {
-                    notify(Level::Warn, "That file is not text, so the editor cannot show it");
-                }
-            }
+            Act::OpenFile(p) => self.open_text(&p, None),
             Act::IgnoreWarning(path, line, code) => self.ignore_warning(path, line, code),
-            Act::OpenAt(p, l, c) => {
-                self.run(Act::OpenFile(p.clone()));
-                if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) {
-                    f.goto = Some((l as usize, c as usize));
-                }
-            }
+            Act::OpenAt(p, l, c) => self.open_text(&p, Some((l as usize, c as usize))),
             Act::Debug(cmd) => {
                 if let Some(d) = &self.dbg {
                     d.send(cmd, vec![]);
@@ -310,9 +257,8 @@ impl Engine {
             Act::ShowProblems => {
                 self.bottom = Bottom::Problems;
                 self.show_bottom = true;
-                if self.xf.station == forge::Station::Anvil {
-                    self.xf.station = forge::Station::Stage;
-                }
+                // Only this page has the bottom panel.
+                self.xf.station = forge::Station::Stage;
             }
             Act::CheckProject => {
                 self.project_lint_notify = true;
@@ -395,12 +341,6 @@ impl Engine {
             }
             Act::DeleteFile(path) => self.delete_to_trash(&path),
             Act::Created(paths) => self.record_created(&paths),
-            Act::CloseFile(p) => {
-                if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
-                    self.open_files.remove(i);
-                    self.center_after_close(i);
-                }
-            }
             Act::MoveFile(from, to_dir) => self.move_dragged(&from, &to_dir),
             Act::FileSel(p) => self.file_sel = Some(p),
             Act::EndRename => self.rename = None,

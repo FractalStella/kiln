@@ -1,6 +1,7 @@
 //! One piece per job (docs/architecture.md, "Shared pieces"): counts, per file, what the shared pieces replace. A count
-//! may only go down, and a file not in `pieces_baseline.txt` starts at zero. After removing some, run this test with
-//! `KILN_LOWER_BASELINE=1` to write the new counts; it refuses when a job's total went up.
+//! may only go down, and a file not in `pieces_baseline.txt` starts at zero. After removing or moving some, run
+//! `tools/pieces.sh lower` to write the new counts; it refuses when a job's total went up. That script builds this file
+//! on its own, so it uses only the standard library.
 use std::collections::BTreeMap;
 use std::path::Path;
 
