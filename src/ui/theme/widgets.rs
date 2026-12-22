@@ -598,22 +598,6 @@ pub fn fit_menu<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     egui::ScrollArea::vertical().id_salt("fit_menu").max_height(room).show(ui, add).inner
 }
 
-/// The colour of well-known kinds of things, so a tab named "Sounds" is green wherever it appears.
-pub fn label_tint(text: &str) -> Option<Color32> {
-    let t = text.trim().to_lowercase();
-    Some(match t.as_str() {
-        "pictures" | "images" | "sprites" | "paint" => GROUP_1,
-        "scenes" | "scene" | "stage" => ACCENT,
-        "models" | "3d" | "meshes" => GROUP_6,
-        "sounds" | "audio" | "music" => SUCCESS,
-        "scripts" | "code" => INFO,
-        "shaders" | "materials" => GROUP_8,
-        "saved" | "favourites" | "favorites" => WARNING,
-        "2d" => GROUP_6,
-        _ => return None,
-    })
-}
-
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
     let ink = if destroys(text) { DANGER } else { TEXT };
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };

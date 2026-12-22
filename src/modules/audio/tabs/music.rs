@@ -238,9 +238,6 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 
 use crate::modules::audio::tabs::studio::kit;
 use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, INFO, SUCCESS};
-fn accent() -> Color32 {
-    ACCENT
-}
 fn panel_bg() -> Color32 {
     DOCK
 }

@@ -4,7 +4,6 @@ use super::*;
 /// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
 fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     const CELL: f32 = 18.0;
-    const CORNER: f32 = 3.0;
     egui::Grid::new("paint_resize_anchor").spacing([crate::theme::SPACE_XS; 2]).show(ui, |ui| {
         for ay in 0..3 {
             for ax in 0..3 {
