@@ -238,7 +238,9 @@ fn a_drag_resizes_it_and_the_size_stays() {
 #[test]
 fn a_press_inside_resizes_nothing() {
     let mut screen = Screen::new();
-    let mut draw = |ui: &mut Ui, f: usize| window(Window::new("A").default_size([400.0, 300.0]), ui, Shown { page: 2, message: true }, f);
+    let mut draw = |ui: &mut Ui, f: usize| {
+        window(Window::new("A").id(Id::unique("A")).default_size([400.0, 300.0]), ui, Shown { page: 2, message: true }, f)
+    };
     let mut rect = Rect::NOTHING;
     for _ in 0..FRAMES {
         rect = screen.draw(SCREEN, vec![], &mut draw);
@@ -255,7 +257,8 @@ fn a_press_inside_resizes_nothing() {
 #[test]
 fn folding_a_window_gives_its_size_back() {
     let mut screen = Screen::new();
-    let mut draw = |ui: &mut Ui, f: usize| window(Window::new("A").default_size([400.0, 300.0]), ui, Shown::default(), f);
+    let mut draw =
+        |ui: &mut Ui, f: usize| window(Window::new("A").id(Id::unique("A")).default_size([400.0, 300.0]), ui, Shown::default(), f);
     let mut settle = |screen: &mut Screen| (0..FRAMES).map(|_| screen.draw(SCREEN, vec![], &mut draw)).last().unwrap();
     let open = settle(&mut screen);
     let fold = |screen: &Screen, to: bool| {

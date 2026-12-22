@@ -12,7 +12,8 @@
 //! In tests a window that breaks the rule panics, so every test that opens one checks it.
 use crate::theme;
 use eframe::egui::{
-    self, Align2, Context, Frame, Id, InnerResponse, IntoAtoms, LayerId, Margin, Order, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, Vec2b, vec2,
+    self, Align2, Context, Frame, Id, InnerResponse, IntoAtoms, LayerId, Margin, Order, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, Vec2b,
+    style::ScrollStyle, vec2,
 };
 use egui::collapsing_header::CollapsingState;
 use egui::containers::{ModalResponse, scroll_area::ScrollBarVisibility};
@@ -99,6 +100,16 @@ fn seen_key() -> Id {
 /// view is as large as the content. `held` is false while the size is measured. Answers with how much more room the
 /// content wants.
 fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
+    // The bars lie in the margin and take no room: a bar that showed up would make the content too wide, and bring the
+    // other bar with it.
+    let scroll = ui.spacing().scroll;
+    ui.spacing_mut().scroll = ScrollStyle {
+        floating: true,
+        floating_width: scroll.bar_width,
+        floating_allocated_width: 0.0,
+        dormant_handle_opacity: 1.0,
+        ..scroll
+    };
     let out = egui::ScrollArea::both()
         .id_salt("kiln_window_view")
         .auto_shrink(!fill)
@@ -106,9 +117,10 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnc
         .min_scrolled_width(0.0)
         .min_scrolled_height(0.0)
         .content_margin(margin)
-        // No bars while measuring: they would take room from the content.
+        // No bars while measuring.
         .scroll_bar_visibility(if held { ScrollBarVisibility::VisibleWhenNeeded } else { ScrollBarVisibility::AlwaysHidden })
         .show_viewport(ui, |ui, viewport| {
+            ui.spacing_mut().scroll = scroll;
             let rect = viewport.translate(ui.max_rect().min.to_vec2() - margin.left_top());
             let ctx = ui.ctx().clone();
             let outer = ctx.data_mut(|d| {
@@ -120,6 +132,7 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnc
             ctx.data_mut(|d| d.insert_temp(seen_key(), outer));
             inner
         });
+    ui.spacing_mut().scroll = scroll;
     (out.inner, (out.content_size - out.inner_rect.size()).max(Vec2::ZERO))
 }
 
