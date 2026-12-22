@@ -1,5 +1,5 @@
 use super::*;
-use eframe::{App, wgpu};
+use eframe::App;
 use serde_json::{Value, json};
 struct W {
     label: String,
@@ -20,7 +20,6 @@ fn tutorial_shots() {
     let (_, rs) = crate::test_support::gpu::headless();
     let device = rs.device.clone();
     let queue = rs.queue.clone();
-    let format = rs.target_format;
     let ctx = egui::Context::default();
     let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
     cc.wgpu_render_state = Some(rs.clone());
