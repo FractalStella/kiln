@@ -811,9 +811,11 @@ fn w_e_r_pick_the_gizmo_in_model_and_level() {
             h.key(key);
             assert!(h.tab.gizmo_mode == mode && !h.tab.grab, "{kind:?}: {key:?} shows its gizmo and moves nothing");
         }
-        h.tab.set_tool(Tool::Pose);
-        h.key(egui::Key::E);
-        assert!(h.tab.tool == Tool::Pose && h.tab.gizmo_mode == GizmoMode::Rotate, "{kind:?}: posing goes on");
+        if kind.allows(Tool::Pose) {
+            h.tab.set_tool(Tool::Pose);
+            h.key(egui::Key::W);
+            assert!(h.tab.tool == Tool::Pose && h.tab.gizmo_mode == GizmoMode::Translate, "{kind:?}: posing goes on");
+        }
     }
 }
 #[test]

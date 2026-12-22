@@ -1,0 +1,19 @@
+# Removes a branch's screenshots (shots/<branch>, pushed by shots.yml) once its pull request is merged or closed.
+name: shots cleanup
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  contents: write
+jobs:
+  remove:
+    # A fork's token cannot write here, and a fork has no shots branch.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          ref="repos/$GITHUB_REPOSITORY/git/refs/heads/shots/$BRANCH"
+          if gh api "$ref" >/dev/null 2>&1; then gh api -X DELETE "$ref"; fi
