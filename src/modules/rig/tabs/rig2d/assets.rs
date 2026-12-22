@@ -196,7 +196,9 @@ impl Rig2d {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
             let q = self.ext_ui.assets_q.to_lowercase();
             let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            // The list takes the height the window has, less the Shaders row under it.
+            let list_h = (ui.available_height() - 2.0 * crate::theme::ROW_H).max(crate::theme::ROW_H);
+            egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
                 if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in Paint." } else { "No match." }); }
                 for t in &list {
                     let th = self.thumb(ctx, t); let selected = self.ext_ui.asset_sel == Some(t.id);

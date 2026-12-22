@@ -161,12 +161,12 @@ impl Rig2d {
         let mut open = true;
         window::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
-            .min_height(crate::theme::size::WINDOW_PICTURE.1)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .default_pos(ctx.content_rect().center() - vec2(300.0, 230.0))
             .show(ctx, |ui| {
+                let mut ready = false;
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(190.0);
@@ -185,9 +185,13 @@ impl Rig2d {
                     ui.separator();
                     ui.vertical(|ui| {
                         ui.set_width(380.0);
-                        self.export_options(ui);
+                        ready = self.export_options(ui);
                     });
                 });
+                if ready {
+                    ui.add_space(10.0);
+                    window::footer_block(ui, |ui| self.export_footer(ui));
+                }
             });
         if !open {
             self.ex.open = false;
@@ -198,7 +202,8 @@ impl Rig2d {
         }
     }
 
-    fn export_options(&mut self, ui: &mut egui::Ui) {
+    /// False while there is nothing to export yet.
+    fn export_options(&mut self, ui: &mut egui::Ui) -> bool {
         let k = self.ex.s.kind;
         let fmt = fmt_of(k);
         ui.label(RichText::new(name(k)).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
@@ -206,13 +211,13 @@ impl Rig2d {
         ui.add_space(4.0);
         let Some(doc) = &self.doc else {
             tip(ui, "Open a file first.");
-            return;
+            return false;
         };
         let anims: Vec<(u32, String)> = doc.anims.iter().map(|a| (a.id, a.name.clone())).collect();
         if !matches!(k, 0 | 8) {
             if anims.is_empty() {
                 tip(ui, "No animation yet: switch to Animate (Tab) and move something first.");
-                return;
+                return false;
             }
             let cur = self.cur_anim().cloned().or_else(|| self.doc.as_ref().and_then(|d| d.anims.first().cloned())).unwrap();
             egui::Grid::new("ex_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -329,9 +334,7 @@ impl Rig2d {
             5..=7 => self.video_options(ui, fmt.unwrap()),
             _ => {}
         }
-        ui.add_space(10.0);
-        ui.separator();
-        self.export_footer(ui);
+        true
     }
 
     fn gif_options(&mut self, ui: &mut egui::Ui) {

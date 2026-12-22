@@ -70,6 +70,7 @@ pub fn window(ctx: &egui::Context) {
     let mut open = true;
     let mut done = false;
     window::Window::new("Set up Blender")
+        .room(2.0 * theme::ROW_H)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -79,7 +80,7 @@ pub fn window(ctx: &egui::Context) {
             if let Some(version) = &ready {
                 ui.add(egui::Label::new(format!("{version} is ready.")).wrap());
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                window::footer(ui, |ui| {
                     done |= crate::theme::btn(ui, "Done").clicked();
                     if crate::theme::btn(ui, "Use another copy…").clicked() {
                         pick();
@@ -95,7 +96,7 @@ pub fn window(ctx: &egui::Context) {
                     let text = format!("Downloading {:.0} of {} MB", at * get::DOWNLOAD_MB as f32, get::DOWNLOAD_MB);
                     ui.add(egui::ProgressBar::new(at).text(text));
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         done |= crate::theme::btn(ui, "Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();
                         if crate::theme::btn(ui, "Cancel download").clicked() {
                             get::cancel();
@@ -108,7 +109,7 @@ pub fn window(ctx: &egui::Context) {
                         ui.label("Unpacking. This takes a minute");
                     });
                     ui.add_space(8.0);
-                    done |= crate::theme::btn(ui, "Keep working").clicked();
+                    window::footer(ui, |ui| done |= crate::theme::btn(ui, "Keep working").clicked());
                 }
                 other => {
                     if let Job::Failed(why) = other {
@@ -130,7 +131,7 @@ pub fn window(ctx: &egui::Context) {
                         let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
                     }
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn(ui, "I already have it…").on_hover_text("Pick the Blender program on this computer").clicked() {
                             pick();
                         }

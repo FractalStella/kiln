@@ -369,9 +369,13 @@ pub fn logo(ui: &mut egui::Ui) {
     );
 }
 
-pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
+pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], empty: &str, height: f32) {
     egui::Frame::new().fill(BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        ui.set_min_height(height);
+        if lines.is_empty() {
+            ui.label(egui::RichText::new(empty).size(text::BODY).color(TEXT_MUTED));
+        }
         egui::ScrollArea::vertical().id_salt(id).max_height(height).stick_to_bottom(true).auto_shrink([false, true]).show(ui, |ui| {
             for line in lines.iter().rev().take(300).rev() {
                 let colour = if line.starts_with("fatal") {

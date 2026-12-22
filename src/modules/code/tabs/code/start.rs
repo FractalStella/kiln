@@ -249,7 +249,7 @@ impl Code {
                     ui.label(RichText::new(&n.error).color(theme::DANGER));
                 }
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                window::footer(ui, |ui| {
                     if ui.add(crate::theme::kit::Button::new(RichText::new("Create").strong()).fill(theme::ACCENT_FILL)).clicked()
                         || ui.input(|i| i.key_pressed(Key::Enter))
                     {

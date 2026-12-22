@@ -6,10 +6,15 @@
 //! is measured while the window opens, then held. After that content that needs more room scrolls inside, and only the
 //! user's drag changes the size (and Kiln's window, when it is too small for it). So a window whose pages, lists or
 //! messages change while it is open needs a height of its own (`default_height`), a
-//! least one (`min_height`) or `room`: what it opens with may be its shortest page.
+//! least one (`min_height`) or `room`: what it opens with may be its shortest page. Its main buttons go in `footer`,
+//! which stays in view when the content above scrolls.
 //!
 //! In tests a window that breaks the rule panics, so every test that opens one checks it.
-use eframe::egui::{self, Align2, Context, Frame, Id, InnerResponse, IntoAtoms, Margin, Pos2, Ui, Vec2, Vec2b, vec2};
+use crate::theme;
+use eframe::egui::{
+    self, Align2, Context, Frame, Id, InnerResponse, IntoAtoms, LayerId, Margin, Order, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, Vec2b, vec2,
+};
+use egui::collapsing_header::CollapsingState;
 use egui::containers::{ModalResponse, scroll_area::ScrollBarVisibility};
 
 /// egui's own sizes for a window that names none.
@@ -17,8 +22,9 @@ const DEFAULT_SIZE: Vec2 = vec2(340.0, 420.0);
 const MIN_SIZE: Vec2 = vec2(96.0, 32.0);
 /// Drawn passes before a measured size is held: grids and wrapped rows know their widths from the pass before.
 const SETTLE_PASSES: u8 = 2;
+/// Where egui keeps the drag handles of a window: under its layer, by these names (egui's `do_resize_interaction`).
+const EDGES: [&str; 8] = ["right", "left", "bottom", "top", "right_bottom", "right_top", "left_bottom", "left_top"];
 /// Points a size may differ by from rounding to pixels.
-#[cfg(test)]
 const ROUNDING: f32 = 0.6;
 
 /// What is known of an open window's size. Forgotten when it closes, so the next opening measures again.
@@ -30,13 +36,25 @@ struct Held {
     frame: u64,
     /// The size last drawn from `size`, and the screen it was drawn on.
     shown: Option<(Vec2, Vec2)>,
+    /// The spacing it was measured with. Another density in Preferences measures it again.
+    style: [f32; 7],
+}
+
+fn style_of(ctx: &Context) -> [f32; 7] {
+    let style = ctx.global_style();
+    let s = &style.spacing;
+    let text = egui::TextStyle::Body.resolve(&style).size;
+    [s.item_spacing.x, s.item_spacing.y, s.button_padding.x, s.button_padding.y, s.interact_size.x, s.interact_size.y, text]
 }
 
 impl Held {
     fn load(ctx: &Context, key: Id) -> Self {
         let frame = ctx.cumulative_frame_nr();
-        let mut held = ctx.data(|d| d.get_temp::<Self>(key)).filter(|h| frame <= h.frame + 1).unwrap_or_default();
+        let style = style_of(ctx);
+        let last = ctx.data(|d| d.get_temp::<Self>(key));
+        let mut held = last.filter(|h| frame <= h.frame + 1 && h.style == style).unwrap_or_default();
         held.frame = frame;
+        held.style = style;
         held
     }
 
@@ -64,9 +82,23 @@ impl Held {
     }
 }
 
+/// The view of a window that is being drawn, for `footer`.
+#[derive(Clone, Copy)]
+struct Seen {
+    /// What of the content is in view, margins included.
+    rect: Rect,
+    margin: Margin,
+    held: bool,
+}
+
+fn seen_key() -> Id {
+    Id::unique("kiln_window_seen")
+}
+
 /// A window's content in its own scrolling view. `fill` says which sides take all the room there is; on the others the
-/// view is as large as the content. Answers with how much more room the content wants.
-fn view<R>(ui: &mut Ui, fill: Vec2b, bars: bool, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
+/// view is as large as the content. `held` is false while the size is measured. Answers with how much more room the
+/// content wants.
+fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
     let out = egui::ScrollArea::both()
         .id_salt("kiln_window_view")
         .auto_shrink(!fill)
@@ -75,9 +107,57 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, bars: bool, margin: Margin, add: impl FnOnc
         .min_scrolled_height(0.0)
         .content_margin(margin)
         // No bars while measuring: they would take room from the content.
-        .scroll_bar_visibility(if bars { ScrollBarVisibility::VisibleWhenNeeded } else { ScrollBarVisibility::AlwaysHidden })
-        .show(ui, add);
+        .scroll_bar_visibility(if held { ScrollBarVisibility::VisibleWhenNeeded } else { ScrollBarVisibility::AlwaysHidden })
+        .show_viewport(ui, |ui, viewport| {
+            let rect = viewport.translate(ui.max_rect().min.to_vec2() - margin.left_top());
+            let ctx = ui.ctx().clone();
+            let outer = ctx.data_mut(|d| {
+                let outer = d.get_temp::<Option<Seen>>(seen_key()).flatten();
+                d.insert_temp(seen_key(), Some(Seen { rect, margin, held }));
+                outer
+            });
+            let inner = add(ui);
+            ctx.data_mut(|d| d.insert_temp(seen_key(), outer));
+            inner
+        });
     (out.inner, (out.content_size - out.inner_rect.size()).max(Vec2::ZERO))
+}
+
+/// The row of main buttons at the end of a window: always in view at its bottom edge, also when the content above it
+/// grew and scrolls. Outside a window it is an ordinary row.
+pub fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    footer_block(ui, |ui| ui.horizontal(add).inner)
+}
+
+/// `footer` for more than one row.
+pub fn footer_block<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let ctx = ui.ctx().clone();
+    let key = ui.id().with("kiln_footer_height");
+    let seen = ctx.data(|d| d.get_temp::<Option<Seen>>(seen_key())).flatten().filter(|s| s.held);
+    let (Some(seen), Some(height)) = (seen, ctx.data(|d| d.get_temp::<f32>(key))) else {
+        let out = ui.scope(add);
+        ctx.data_mut(|d| d.insert_temp(key, out.response.rect.height()));
+        return out.inner;
+    };
+    let inside = seen.rect - seen.margin;
+    let place = Rect::from_min_max(Pos2::new(inside.left(), inside.bottom() - height), inside.max);
+    if ui.cursor().top() > place.top() + ROUNDING {
+        // Content runs on below: cover it, and take the clicks that would reach it.
+        let cover = Rect::from_min_max(Pos2::new(seen.rect.left(), place.top() - theme::SPACE_S), seen.rect.max);
+        ui.painter().rect_filled(cover, 0.0, ui.visuals().window_fill);
+        ui.painter().hline(cover.x_range(), cover.top(), (theme::BORDER_WIDTH, theme::SEPARATOR));
+        ui.interact(cover, key.with("cover"), Sense::CLICK | Sense::DRAG);
+    }
+    let mut row = ui.new_child(UiBuilder::new().id_salt("kiln_footer").max_rect(place));
+    let inner = add(&mut row);
+    let size = row.min_rect().size();
+    if (size.y - height).abs() > ROUNDING {
+        ctx.data_mut(|d| d.insert_temp(key, size.y));
+        ctx.request_discard("a window's footer changed height");
+    }
+    // Its place at the end of the content, so the last row can be scrolled clear of it.
+    ui.allocate_space(size);
+    inner
 }
 
 /// The size rule for a container that is as large as its content (a modal, a drop-down panel): `add` is measured while
@@ -161,6 +241,10 @@ impl<'a> Window<'a> {
         self.with(|w| w.anchor(align, offset))
     }
 
+    pub fn pivot(self, pivot: Align2) -> Self {
+        self.with(|w| w.pivot(pivot))
+    }
+
     pub fn default_pos(self, pos: impl Into<Pos2>) -> Self {
         self.with(|w| w.default_pos(pos))
     }
@@ -240,7 +324,8 @@ impl<'a> Window<'a> {
         let asked = fixed.is_some() && fixed != held.size;
         held.size = fixed.or(held.size);
         let settled = held.size.is_some();
-        let by_hand = settled && resizable && ctx.input(|i| i.pointer.any_down());
+        let edge = Id::unique(LayerId::new(Order::Middle, id)).with("edge_drag");
+        let by_hand = settled && resizable && ctx.dragged_id().is_some_and(|d| EDGES.iter().any(|e| d == edge.with(e)));
         let given = vec2(width.unwrap_or(DEFAULT_SIZE.x), height.unwrap_or(DEFAULT_SIZE.y)).max(min).min(max);
         // Held to one size except under a drag. Not egui's `fixed_size`, which would take the drag handles away.
         let (least, most) = if by_hand { (min, max) } else { (held.size.unwrap_or(given), held.size.unwrap_or(given)) };
@@ -263,12 +348,11 @@ impl<'a> Window<'a> {
                 (inner, more, sizing)
             })?;
         let outer = out.response.rect.size();
+        // Folded to its title, or on its way: the size is kept for when it is open again.
+        let folded = CollapsingState::load(ctx, id.with("collapsing")).is_some_and(|c| c.openness(ctx) < 1.0);
         let inner = match out.inner {
-            // Collapsed to its title: the size is kept for when it opens again.
-            None => {
-                held.shown = None;
-                None
-            }
+            None => None,
+            Some((inner, ..)) if folded => Some(inner),
             Some((inner, more, sizing)) => {
                 if !sizing && !settled {
                     let natural = outer + more;
@@ -283,6 +367,9 @@ impl<'a> Window<'a> {
                 Some(inner)
             }
         };
+        if folded {
+            held.shown = None;
+        }
         ctx.data_mut(|d| d.insert_temp(key, held));
         Some(InnerResponse::new(inner, out.response))
     }
@@ -322,7 +409,7 @@ pub trait StillPanel {
 
 impl StillPanel for egui::Panel {
     fn show_still<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        self.show(ui, |ui| crate::theme::fixed_panel(ui, add))
+        self.show(ui, |ui| theme::fixed_panel(ui, add))
     }
 }
 

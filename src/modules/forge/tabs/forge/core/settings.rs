@@ -285,7 +285,7 @@ impl Engine {
                         );
                     }
                     1 => {
-                        egui::ScrollArea::vertical().id_salt("stage_keys").max_height(440.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("stage_keys").auto_shrink(false).show(ui, |ui| {
                             theme::section(ui, "Commands");
                             self.command_keys_page(ui, &mut rebind);
                             ui.add_space(8.0);

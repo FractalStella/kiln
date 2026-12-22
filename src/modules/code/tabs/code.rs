@@ -983,7 +983,7 @@ impl Code {
         let mut pick: Option<PathBuf> = None;
         let mut close = false;
         window::Window::new("Go to file")
-            .min_height(crate::theme::size::CARD_H)
+            .default_height(crate::theme::size::CARD_H)
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
@@ -992,6 +992,7 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
                 r.request_focus();
+                let before = sel;
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     sel = (sel + 1).min(hits.len().saturating_sub(1));
                 }
@@ -1004,11 +1005,17 @@ impl Code {
                 if ui.input(|i| i.key_pressed(Key::Enter)) {
                     pick = hits.get(sel).map(|h| h.1.clone());
                 }
-                for (i, (_, p)) in hits.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p)).clicked() {
-                        pick = Some(p.clone());
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    for (i, (_, p)) in hits.iter().enumerate() {
+                        let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
+                        if i == sel && sel != before {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() {
+                            pick = Some(p.clone());
+                        }
                     }
-                }
+                });
             });
         self.quick = if close || pick.is_some() { None } else { Some((q, sel.min(hits.len().saturating_sub(1)))) };
         if let Some(p) = pick {

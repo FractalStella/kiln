@@ -1345,9 +1345,12 @@ impl Projects {
                 .err()
                 .map(|e| e.to_string())
                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
-            window::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-                &ctx,
-                |ui| {
+            window::Window::new("New project")
+                .room(theme::ROW_H)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
                     let name_box =
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
                     theme::autofocus(&name_box);
@@ -1370,7 +1373,7 @@ impl Projects {
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
                         ui.label(egui::RichText::new(format!("{e:#}")).color(crate::theme::DANGER));
                     }
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
                             if theme::primary_button(ui, "", "Create", "Make the folder, starter files and a git repository").clicked() {
                                 create = true;
@@ -1380,8 +1383,7 @@ impl Projects {
                             cancel = true;
                         }
                     });
-                },
-            );
+                });
             if create {
                 let dest = self.root.join(&f.name);
                 let t = core::TEMPLATES[f.template].0;
@@ -1403,7 +1405,8 @@ impl Projects {
             let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
             window::Window::new("Clone a repository")
-                .min_height(crate::theme::size::CARD_H)
+                // Room for the list of repositories, which only comes when signed in.
+                .min_height(if self.cfg.token.is_empty() { 0.0 } else { crate::theme::size::CARD_H })
                 .collapsible(false)
                 .resizable(true)
                 .default_width(480.0)
@@ -1479,7 +1482,7 @@ impl Projects {
                         if err.is_none() && !busy && (theme::submitted(ui, &url_box) || theme::submitted(ui, &name_box)) {
                             go = true;
                         }
-                        ui.horizontal(|ui| {
+                        window::footer(ui, |ui| {
                             crate::theme::enabled_group(
                                 ui,
                                 err.is_none() && !busy,

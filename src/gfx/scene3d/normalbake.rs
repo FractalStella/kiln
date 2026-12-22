@@ -206,65 +206,75 @@ impl BuildTab {
         let names = pair.as_ref().map(|(low, high)| (scene.obj(*low).map(|o| o.name.clone()).unwrap_or_default(), high.len()));
         let mut open = true;
         let mut start = false;
-        window::Window::new("Bake normal map").open(&mut open).collapsible(false).resizable(false).default_width(340.0).show(ctx, |ui| {
-            ui.set_max_width(340.0);
-            if found.is_none() {
-                ui.add(egui::Label::new(crate::platform::blender::MISSING).wrap());
-                if crate::theme::btn(ui, "Set up Blender…").clicked() {
-                    crate::platform::blender::ui::ask("Baking a normal map");
+        window::Window::new("Bake normal map")
+            .room(2.0 * crate::theme::ROW_H)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(340.0)
+            .show(ctx, |ui| {
+                ui.set_max_width(340.0);
+                if found.is_none() {
+                    ui.add(egui::Label::new(crate::platform::blender::MISSING).wrap());
+                    if crate::theme::btn(ui, "Set up Blender…").clicked() {
+                        crate::platform::blender::ui::ask("Baking a normal map");
+                    }
+                    ui.separator();
                 }
-                ui.separator();
-            }
-            match &names {
-                Some((low, high)) => {
-                    ui.add(egui::Label::new(format!("Detail from {high} selected model(s) onto \"{low}\"")).wrap());
-                }
-                None => {
-                    ui.add(
-                        egui::Label::new(
-                            "Select the detailed model, then Shift+click the simple one. The simple one needs UVs that do not overlap",
-                        )
-                        .wrap(),
-                    );
-                }
-            }
-            egui::Grid::new("normal_bake_options").num_columns(2).show(ui, |ui| {
-                ui.label("Size");
-                crate::theme::kit::ComboBox::from_id_salt("normal_bake_size").selected_text(format!("{} px", self.nbake.size)).show_ui(
-                    ui,
-                    |ui| {
-                        for s in SIZES {
-                            crate::theme::kit::selectable_value(ui, &mut self.nbake.size, s, format!("{s} px"));
-                        }
-                    },
-                );
-                ui.end_row();
-                ui.label("Cage");
-                ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.cage).speed(0.005).range(0.0..=10.0))
-                    .on_hover_text("How far outside the simple model to start looking for detail");
-                ui.end_row();
-                ui.label("Reach");
-                ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.reach).speed(0.01).range(0.0..=100.0))
-                    .on_hover_text("How far to look. 0 means no limit");
-                ui.end_row();
-            });
-            if self.nbake.job.is_some() {
-                ui.add(egui::ProgressBar::new(self.nbake.share));
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    if let Some(job) = &self.nbake.job {
-                        job.cancel.store(true, Ordering::Relaxed);
+                match &names {
+                    Some((low, high)) => {
+                        ui.add(egui::Label::new(format!("Detail from {high} selected model(s) onto \"{low}\"")).wrap());
+                    }
+                    None => {
+                        ui.add(
+                            egui::Label::new(
+                                "Select the detailed model, then Shift+click the simple one. The simple one needs UVs that do not overlap",
+                            )
+                            .wrap(),
+                        );
                     }
                 }
-            } else {
-                start = ui
-                    .add_enabled(found.is_some() && names.is_some(), crate::theme::kit::Button::new("Bake"))
-                    .on_disabled_hover_text("Bake needs Blender and two picked objects")
-                    .clicked();
-            }
-            if !self.nbake.status.is_empty() {
-                ui.add(egui::Label::new(&self.nbake.status).wrap());
-            }
-        });
+                egui::Grid::new("normal_bake_options").num_columns(2).show(ui, |ui| {
+                    ui.label("Size");
+                    crate::theme::kit::ComboBox::from_id_salt("normal_bake_size").selected_text(format!("{} px", self.nbake.size)).show_ui(
+                        ui,
+                        |ui| {
+                            for s in SIZES {
+                                crate::theme::kit::selectable_value(ui, &mut self.nbake.size, s, format!("{s} px"));
+                            }
+                        },
+                    );
+                    ui.end_row();
+                    ui.label("Cage");
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.cage).speed(0.005).range(0.0..=10.0))
+                        .on_hover_text("How far outside the simple model to start looking for detail");
+                    ui.end_row();
+                    ui.label("Reach");
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.reach).speed(0.01).range(0.0..=100.0))
+                        .on_hover_text("How far to look. 0 means no limit");
+                    ui.end_row();
+                });
+                if self.nbake.job.is_some() {
+                    ui.add(egui::ProgressBar::new(self.nbake.share));
+                }
+                if !self.nbake.status.is_empty() {
+                    ui.add(egui::Label::new(&self.nbake.status).wrap());
+                }
+                window::footer(ui, |ui| {
+                    if self.nbake.job.is_some() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            if let Some(job) = &self.nbake.job {
+                                job.cancel.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    } else {
+                        start = ui
+                            .add_enabled(found.is_some() && names.is_some(), crate::theme::kit::Button::new("Bake"))
+                            .on_disabled_hover_text("Bake needs Blender and two picked objects")
+                            .clicked();
+                    }
+                });
+            });
         self.nbake.open = open;
         if start {
             if let Err(e) = self.start_normal_bake(scene, shared) {

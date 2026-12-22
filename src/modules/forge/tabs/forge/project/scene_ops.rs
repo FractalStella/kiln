@@ -277,48 +277,41 @@ impl Engine {
     fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         let Some((node, found)) = self.xf.x.ops.overrides.clone() else { return };
         let mut open = true;
-        window::Window::new("Changed from the original")
-            .min_height(crate::theme::size::CARD_H)
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(520.0)
-            .show(ctx, |ui| {
-                let file = found["file"].as_str().unwrap_or("").to_string();
-                ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-                if crate::theme::btn(ui, "Open the original scene").clicked() {
-                    acts.push(Act::OpenScene(file.clone()));
-                }
-                let list = found["list"].as_array().cloned().unwrap_or_default();
-                if list.is_empty() {
-                    ui.label("Nothing differs from the original.");
-                }
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for (i, change) in list.iter().enumerate() {
-                        ui.push_id(i, |ui| {
-                            let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
-                            ui.horizontal(|ui| {
-                                if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
-                                    acts.push(Act::Call(
-                                        "override_revert",
-                                        json!([node, text("inside"), text("prop")]),
-                                        Rk::Overrides(node.clone()),
-                                    ));
-                                }
-                                ui.vertical(|ui| {
-                                    ui.label(format!("{}: {}", text("node"), text("prop")));
-                                    let values = format!("{}  was  {}", text("now"), text("was"));
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL),
-                                        )
+        window::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
+            let file = found["file"].as_str().unwrap_or("").to_string();
+            ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+            if crate::theme::btn(ui, "Open the original scene").clicked() {
+                acts.push(Act::OpenScene(file.clone()));
+            }
+            let list = found["list"].as_array().cloned().unwrap_or_default();
+            if list.is_empty() {
+                ui.label("Nothing differs from the original.");
+            }
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (i, change) in list.iter().enumerate() {
+                    ui.push_id(i, |ui| {
+                        let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
+                        ui.horizontal(|ui| {
+                            if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
+                                acts.push(Act::Call(
+                                    "override_revert",
+                                    json!([node, text("inside"), text("prop")]),
+                                    Rk::Overrides(node.clone()),
+                                ));
+                            }
+                            ui.vertical(|ui| {
+                                ui.label(format!("{}: {}", text("node"), text("prop")));
+                                let values = format!("{}  was  {}", text("now"), text("was"));
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
                                         .truncate(),
-                                    );
-                                });
+                                );
                             });
                         });
-                    }
-                });
+                    });
+                }
             });
+        });
         if !open {
             self.xf.x.ops.overrides = None;
         }
@@ -357,33 +350,29 @@ impl Engine {
         let mut keep: bool = true;
         match &mut ask {
             Ask::Text { title, text, kind } => {
-                window::Window::new(title.clone())
-                    .min_height(crate::theme::size::CARD_H)
-                    .collapsible(false)
-                    .anchor(anchor, [0.0, 0.0])
-                    .show(ctx, |ui| {
-                        theme::dialog_look(ui);
-                        let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
-                        if !r.has_focus() && !r.lost_focus() {
-                            r.request_focus();
+                window::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                    theme::dialog_look(ui);
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    window::footer(ui, |ui| {
+                        // The button says what happens (docs/design.md), not "OK".
+                        let label = match kind {
+                            Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
+                        };
+                        if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
+                            done = true;
                         }
-                        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                        theme::row(ui, |ui| {
-                            // The button says what happens (docs/design.md), not "OK".
-                            let label = match kind {
-                                Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
-                            };
-                            if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
-                                done = true;
-                            }
-                            if crate::theme::btn(ui, "Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                        if theme::esc_pressed(ctx) {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                     });
+                    if theme::esc_pressed(ctx) {
+                        keep = false;
+                    }
+                });
             }
             Ask::Confirm { msg, kind } => {
                 let yes = match kind {
@@ -394,7 +383,7 @@ impl Engine {
                 window::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(msg.as_str());
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if theme::primary_button(ui, "", yes, "Enter").clicked() || theme::enter_ctx(ctx) {
                             done = true;
                         }
@@ -407,6 +396,7 @@ impl Engine {
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
                 window::Window::new(title.clone())
+                    .min_height(crate::theme::size::CARD_H)
                     .collapsible(false)
                     .anchor(egui::Align2::CENTER_TOP, [0.0, 90.0])
                     .default_width(480.0)
@@ -492,9 +482,11 @@ impl Engine {
                                 }
                             }
                         });
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
+                        window::footer(ui, |ui| {
+                            if crate::theme::btn(ui, "Cancel").clicked() {
+                                keep = false;
+                            }
+                        });
                     });
                 if let Some(item) = chosen {
                     let kind = kind.clone();

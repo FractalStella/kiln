@@ -277,7 +277,7 @@ pub(super) fn new_script_window(
         ui.add_space(8.0);
         let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
         if theme::esc_pressed(ctx) { close = true; }
-        theme::row(ui, |ui| {
+        window::footer(ui, |ui| {
             crate::theme::enabled_group(ui, !stem.is_empty() && !clash, "Type a name that is not taken", |ui| {
                 if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
                     let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());

@@ -294,7 +294,7 @@ impl Code {
         let mut run: Option<String> = None;
         let mut close = false;
         window::Window::new("Commands")
-            .min_height(crate::theme::size::CARD_H)
+            .default_height(crate::theme::size::CARD_H)
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
@@ -303,6 +303,7 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
                 r.request_focus();
+                let before = p.sel;
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
                 }
@@ -313,11 +314,17 @@ impl Code {
                     close = true;
                 }
                 let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                for (i, (id, label)) in cmds.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == p.sel, label).clicked() || (enter && i == p.sel) {
-                        run = Some(id.clone());
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    for (i, (id, label)) in cmds.iter().enumerate() {
+                        let row = crate::theme::kit::selectable_label(ui, i == p.sel, label);
+                        if i == p.sel && p.sel != before {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() || (enter && i == p.sel) {
+                            run = Some(id.clone());
+                        }
                     }
-                }
+                });
             });
         if let Some(id) = run {
             super::Tab::run_command(self, &id);

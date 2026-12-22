@@ -1455,7 +1455,7 @@ impl Tiles {
         }
         let (mut keep, mut make) = (true, false);
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
-        window::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        window::Window::new("New tileset").room(theme::ROW_H).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.horizontal(|ui| { ui.label("Name"); let name_box = crate::theme::kit::text_edit_singleline(ui, &mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
@@ -1466,7 +1466,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
+            window::footer(ui, |ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);

@@ -37,7 +37,11 @@ fn content(ui: &mut Ui, shown: Shown, frame: usize) {
         ui.add(egui::Label::new("A_path_that_cannot_wrap/".repeat(20)).extend());
     }
     ui.separator();
-    ui.label("Footer");
+    footer(ui, |ui| ui.label("Footer"));
+}
+
+fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }
 }
 
 struct Screen {
@@ -210,7 +214,6 @@ fn a_drag_resizes_it_and_the_size_stays() {
     }
     let before = rect.size();
     let (from, to) = (rect.right_bottom() - vec2(1.0, 1.0), rect.right_bottom() + vec2(79.0, 59.0));
-    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
     for events in [
         vec![Event::PointerMoved(from)],
         vec![],
@@ -228,6 +231,97 @@ fn a_drag_resizes_it_and_the_size_stays() {
     assert!((grown - vec2(80.0, 60.0)).abs().max_elem() < 3.0, "a drag of 80 x 60 changed the size by {grown:?}");
     for _ in 0..FRAMES {
         assert_eq!(screen.draw(SCREEN, vec![], &mut draw).size(), rect.size());
+    }
+}
+
+/// Buttons and sliders inside a window are pressed all the time: only its edges resize it.
+#[test]
+fn a_press_inside_resizes_nothing() {
+    let mut screen = Screen::new();
+    let mut draw = |ui: &mut Ui, f: usize| window(Window::new("A").default_size([400.0, 300.0]), ui, Shown { page: 2, message: true }, f);
+    let mut rect = Rect::NOTHING;
+    for _ in 0..FRAMES {
+        rect = screen.draw(SCREEN, vec![], &mut draw);
+    }
+    let at = rect.center();
+    for events in [vec![Event::PointerMoved(at)], vec![button(at, true)], vec![Event::PointerMoved(at + vec2(30.0, 40.0))], vec![]] {
+        assert_eq!(screen.draw(SCREEN, events, &mut draw).size(), rect.size());
+    }
+    screen.draw(SCREEN, vec![button(at, false)], &mut draw);
+    let by_hand = screen.ctx.data_mut(|d| d.get_persisted::<[f32; 2]>(Id::unique("A").with("kiln_size_by_hand")));
+    assert_eq!(by_hand, None, "a press inside was kept as a size chosen by hand");
+}
+
+#[test]
+fn folding_a_window_gives_its_size_back() {
+    let mut screen = Screen::new();
+    let mut draw = |ui: &mut Ui, f: usize| window(Window::new("A").default_size([400.0, 300.0]), ui, Shown::default(), f);
+    let mut settle = |screen: &mut Screen| (0..FRAMES).map(|_| screen.draw(SCREEN, vec![], &mut draw)).last().unwrap();
+    let open = settle(&mut screen);
+    let fold = |screen: &Screen, to: bool| {
+        let mut state = CollapsingState::load(&screen.ctx, Id::unique("A").with("collapsing")).expect("a window that folds");
+        state.set_open(to);
+        state.store(&screen.ctx);
+    };
+    fold(&screen, false);
+    let folded = settle(&mut screen);
+    assert!(folded.height() < 60.0, "{folded:?}");
+    fold(&screen, true);
+    assert_eq!(settle(&mut screen).size(), open.size());
+}
+
+#[test]
+fn another_density_measures_it_again() {
+    let mut screen = Screen::new();
+    let mut draw = |ui: &mut Ui, _: usize| {
+        let rows = |ui: &mut Ui| (0..10).for_each(|i| drop(ui.label(format!("Row {i}"))));
+        Window::new("A").show(ui.ctx(), rows).unwrap().response.rect
+    };
+    let mut settle = |screen: &mut Screen| (0..FRAMES).map(|_| screen.draw(SCREEN, vec![], &mut draw)).last().unwrap().height();
+    let tight = settle(&mut screen);
+    screen.ctx.all_styles_mut(|s| s.spacing.item_spacing.y += 10.0);
+    let wide = settle(&mut screen);
+    assert!((wide - tight - 90.0).abs() < 12.0, "{tight} became {wide}");
+}
+
+/// The main buttons are in view and can be clicked, however far the content above them grew.
+#[test]
+fn the_footer_stays_in_view() {
+    for modal in [false, true] {
+        let mut screen = Screen::new();
+        let (mut place, mut clicks, mut under) = (Rect::NOTHING, 0, 0);
+        let mut last = Rect::NOTHING;
+        for frame in 0..FRAMES {
+            let rows = if frame < FRAMES / 2 { 4 } else { 60 };
+            let at = last.center();
+            let events = match frame {
+                100 => vec![Event::PointerMoved(at)],
+                102 => vec![button(at, true)],
+                104 => vec![button(at, false)],
+                _ => vec![],
+            };
+            let rect = screen.draw(SCREEN, events, &mut |ui, _| {
+                let add = |ui: &mut Ui| {
+                    for i in 0..rows {
+                        under += usize::from(crate::theme::btn(ui, &format!("Row {i}")).clicked());
+                    }
+                    let out = footer(ui, |ui| crate::theme::btn(ui, "Save"));
+                    place = out.rect;
+                    clicks += usize::from(out.clicked());
+                };
+                if modal {
+                    Modal::new(Id::unique("m")).show(ui.ctx(), add).response.rect
+                } else {
+                    Window::new("A").show(ui.ctx(), add).unwrap().response.rect
+                }
+            });
+            last = place;
+            if frame > OPENING {
+                assert!(rect.contains_rect(place), "frame {frame}: the button {place:?} is outside {rect:?}");
+                assert!(rect.bottom() - place.bottom() < 20.0, "frame {frame}: {place:?} is not at the bottom of {rect:?}");
+            }
+        }
+        assert_eq!((clicks, under), (1, 0), "a click on the button (modal: {modal})");
     }
 }
 

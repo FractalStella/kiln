@@ -340,7 +340,7 @@ impl Shell {
     pub(super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((mut name, mut error)) = self.renaming.take() else { return };
         let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_rename_file")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_rename_file")).room(theme::ROW_H).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(380.0);
             ui.heading("Rename the file");
@@ -351,7 +351,7 @@ impl Shell {
             if !error.is_empty() {
                 ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
             }
-            ui.horizontal(|ui| {
+            window::footer(ui, |ui| {
                 if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) {
                     go = true;
                 }
@@ -755,7 +755,7 @@ impl Shell {
             None
         };
         let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_from_git")).room(GIT_LOG_H + 3.0 * crate::theme::ROW_H).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_from_git")).room(2.0 * theme::ROW_H).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
             ui.heading("Clone from Git");
@@ -788,12 +788,11 @@ impl Shell {
                     ui.label("Downloading… a large project can take a few minutes");
                 });
             }
+            // Its place is there from the start, so the first line of the download moves nothing.
             let lines = form.log.lock().map(|l| l.clone()).unwrap_or_default();
-            if !lines.is_empty() {
-                theme::terminal(ui, "from_git_terminal", &lines, GIT_LOG_H);
-            }
+            theme::terminal(ui, "from_git_terminal", &lines, "What Git says shows here", GIT_LOG_H);
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            window::footer(ui, |ui| {
                 if ui
                     .add_enabled(!busy && !url.is_empty() && problem.is_none(), crate::theme::main_button("Download and open"))
                     .on_disabled_hover_text("Paste a Git address first, or wait for the download")
@@ -1062,6 +1061,7 @@ impl Shell {
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
                 ui.add_space(8.0);
+                window::footer_block(ui, |ui| {
                 ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Done")).clicked() { close = true; }
                     if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
                 if self.projects_ui.confirm_off {
@@ -1072,6 +1072,7 @@ impl Shell {
                         if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }
                     });
                 }
+                });
             });
             if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
                 if about != p.about

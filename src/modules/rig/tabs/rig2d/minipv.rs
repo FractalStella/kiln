@@ -3,6 +3,8 @@ use crate::ui::window;
 
 /// The title and the two rows under the picture.
 const CONTROLS_H: f32 = 4.0 * crate::theme::ROW_H;
+/// Least width for those rows: the picture may be dragged smaller than its buttons.
+const CONTROLS_W: f32 = 300.0;
 
 pub struct Mini {
     pub on: bool,
@@ -113,7 +115,7 @@ impl Rig2d {
             .open(&mut open)
             .resizable(false)
             .collapsible(true)
-            .fixed_size(disp + vec2(margin.x, margin.y + CONTROLS_H))
+            .fixed_size(vec2(disp.x.max(CONTROLS_W), disp.y + CONTROLS_H) + margin)
             .default_pos(canvas.right_bottom() - vec2(370.0, 346.0))
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover());

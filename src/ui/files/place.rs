@@ -310,58 +310,60 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         }
         ui.add_space(10.0);
         let enter = theme::enter_ctx(ui.ctx()) && full.is_some();
-        ui.horizontal_wrapped(|ui| {
-            if let Some(path) = &full {
-                if exists {
-                    if ui.add(crate::theme::main_button("Keep both")).on_hover_text("Save under a new numbered name (Enter)").clicked()
+        window::footer_block(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if let Some(path) = &full {
+                    if exists {
+                        if ui.add(crate::theme::main_button("Keep both")).on_hover_text("Save under a new numbered name (Enter)").clicked()
+                            || enter
+                        {
+                            answer = Some(Answer::Path(numbered(path)));
+                        }
+                        if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER))
+                            .on_hover_text("Write over the file that is there")
+                            .clicked()
+                        {
+                            answer = Some(Answer::Path(path.clone()));
+                        }
+                    } else if crate::theme::btn_any(
+                        ui,
+                        RichText::new(if game {
+                            format!("Add to Forge: {project}")
+                        } else if ask.folder_only {
+                            "Save here".to_string()
+                        } else {
+                            "Save".to_string()
+                        })
+                        .strong(),
+                    )
+                    .on_hover_text("Puts it in the folder shown above (Enter)")
+                    .clicked()
                         || enter
-                    {
-                        answer = Some(Answer::Path(numbered(path)));
-                    }
-                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER))
-                        .on_hover_text("Write over the file that is there")
-                        .clicked()
                     {
                         answer = Some(Answer::Path(path.clone()));
                     }
-                } else if crate::theme::btn_any(
-                    ui,
-                    RichText::new(if game {
-                        format!("Add to Forge: {project}")
-                    } else if ask.folder_only {
-                        "Save here".to_string()
-                    } else {
-                        "Save".to_string()
-                    })
-                    .strong(),
-                )
-                .on_hover_text("Puts it in the folder shown above (Enter)")
-                .clicked()
-                    || enter
+                }
+                if ask.library
+                    && full.is_some()
+                    && crate::theme::btn(ui, "Save to assets library")
+                        .on_hover_text("Keeps it in this project's Assets, not as a loose file")
+                        .clicked()
                 {
-                    answer = Some(Answer::Path(path.clone()));
-                }
-            }
-            if ask.library
-                && full.is_some()
-                && crate::theme::btn(ui, "Save to assets library")
-                    .on_hover_text("Keeps it in this project's Assets, not as a loose file")
-                    .clicked()
-            {
-                match super::inbox::open(&ask.project) {
-                    Ok(stage) => {
-                        let path = target(&ask, "", &form.name).ok().and_then(|p| p.file_name().map(|n| stage.join(n)));
-                        answer = Some(Answer::Library(if ask.folder_only { stage } else { path.unwrap_or(stage) }));
+                    match super::inbox::open(&ask.project) {
+                        Ok(stage) => {
+                            let path = target(&ask, "", &form.name).ok().and_then(|p| p.file_name().map(|n| stage.join(n)));
+                            answer = Some(Answer::Library(if ask.folder_only { stage } else { path.unwrap_or(stage) }));
+                        }
+                        Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                     }
-                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
-            }
-            if crate::theme::btn(ui, "Export to computer…").on_hover_text("Pick any place on this computer").clicked() {
-                answer = Some(Answer::Elsewhere);
-            }
-            if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
-                answer = Some(Answer::Cancel);
-            }
+                if crate::theme::btn(ui, "Export to computer…").on_hover_text("Pick any place on this computer").clicked() {
+                    answer = Some(Answer::Elsewhere);
+                }
+                if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
+                    answer = Some(Answer::Cancel);
+                }
+            })
         });
     });
     let folder = form.folder.clone();

@@ -412,26 +412,6 @@ impl GitTools {
                             }
                         });
                     }
-                    ui.add(
-                        crate::theme::kit::TextEdit::multiline(&mut self.msg)
-                            .desired_rows(2)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("Commit message"),
-                    );
-                    ui.horizontal(|ui| {
-                        crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
-                        if self.amend && self.msg.is_empty() {
-                            self.msg = vcs::amend_message(path);
-                        }
-                        if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
-                            let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
-                            if r.is_ok() {
-                                self.msg.clear();
-                                self.amend = false;
-                            }
-                            self.run(path, r);
-                        }
-                    });
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0));
@@ -453,6 +433,28 @@ impl GitTools {
                             }
                         });
                     }
+                    window::footer_block(ui, |ui| {
+                        ui.add(
+                            crate::theme::kit::TextEdit::multiline(&mut self.msg)
+                                .desired_rows(2)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("Commit message"),
+                        );
+                        ui.horizontal(|ui| {
+                            crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
+                            if self.amend && self.msg.is_empty() {
+                                self.msg = vcs::amend_message(path);
+                            }
+                            if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
+                                let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
+                                if r.is_ok() {
+                                    self.msg.clear();
+                                    self.amend = false;
+                                }
+                                self.run(path, r);
+                            }
+                        });
+                    });
                 }
                 TTab::Branches => {
                     for (b, cur) in self.snap.branches.clone() {

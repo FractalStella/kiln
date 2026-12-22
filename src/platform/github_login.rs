@@ -23,7 +23,7 @@ pub fn client_id(saved: &str) -> String {
 pub const TOKEN_PAGE: &str = "https://github.com/settings/tokens/new?scopes=repo&description=Kiln";
 
 /// "Other ways to sign in", unfolded, with a message under it.
-const OTHER_WAYS_H: f32 = 5.0 * theme::ROW_H;
+const OTHER_WAYS_H: f32 = 3.0 * theme::ROW_H;
 
 #[derive(Default)]
 struct State {
@@ -316,9 +316,11 @@ pub fn window(ctx: &egui::Context) {
             ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARNING)).wrap());
         }
         ui.add_space(6.0);
-        if crate::theme::btn(ui, "Cancel").clicked() {
-            close = true;
-        }
+        window::footer(ui, |ui| {
+            if crate::theme::btn(ui, "Cancel").clicked() {
+                close = true;
+            }
+        });
     });
     if state.checking.is_some() || state.starting.is_some() || state.device.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
