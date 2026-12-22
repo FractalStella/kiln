@@ -952,7 +952,7 @@ fn digest(bytes: &[u8]) -> u64 {
     h.finish()
 }
 
-/// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
+/// Whether the brush mixes its colour like paint.
 pub fn pigment_mixing(b: &Brush) -> bool {
     b.pick(key::MIXING) == 1
 }

@@ -4,6 +4,7 @@ use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
+use crate::util::color::luma;
 use eframe::egui::{self, Rect, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
@@ -69,9 +70,6 @@ impl Default for SetInfo {
 /// Inks darker than this are lightened on the Dark background, by this share of the way to white.
 const DARK_INK: f32 = 0.4;
 const INK_LIFT: f32 = 0.7;
-fn luma([r, g, b]: [f32; 3]) -> f32 {
-    0.299 * r + 0.587 * g + 0.114 * b
-}
 
 #[derive(Default)]
 struct Pad {
@@ -733,7 +731,7 @@ impl Tab for Brushes {
                         &mut self.info.bg,
                         &[
                             (0, "Paper", "Light paper"),
-                            (1, "Dark", "Dark background"),
+                            (1, "Dark", "Dark background (dark inks shown lighter)"),
                             (2, "Colours", "Colourful background, to see transparency"),
                         ],
                     );

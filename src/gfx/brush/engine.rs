@@ -1724,7 +1724,7 @@ pub fn lit(col: [f32; 3], shade: f32) -> [f32; 3] {
     if shade >= 0.0 { col.map(|v| v + (1.0 - v) * shade * 0.7) } else { col.map(|v| v * (1.0 + shade * 0.6)) }
 }
 
-/// Watercolour granulation, 0 to 1 (Kiln Paint brushes only).
+/// Watercolour granulation, 0 to 1.
 pub fn granulation(b: &Brush) -> f32 {
     (b.num(key::GRANULATE) / 100.0).clamp(0.0, 1.0)
 }

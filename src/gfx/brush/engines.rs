@@ -56,7 +56,7 @@ pub const FILTER_NAMES: &[&str] = &[
 pub const DEFORMS: &[&str] =
     &["Off", "Grow", "Shrink", "Swirl clockwise", "Swirl counter-clockwise", "Move", "Lens zoom in", "Lens zoom out", "Colour deformation"];
 
-/// Which engine the brush uses (Kiln Paint only).
+/// Which engine the brush uses.
 pub fn kind(b: &Brush) -> usize {
     b.pick(key::ENGINE)
 }
