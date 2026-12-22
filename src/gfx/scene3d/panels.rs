@@ -1918,7 +1918,7 @@ impl BuildTab {
             ui.label("New material from shared texture:");
             let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
             if texs.is_empty() {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "(no textures yet - make some in Paint / Generate)");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "(no textures yet - make some in Paint)");
             }
             for (id, name) in texs {
                 if crate::theme::btn_any(ui, &name).clicked() {
@@ -2843,13 +2843,13 @@ impl BuildTab {
                     }
                 });
             });
-            if list.is_empty() {
+            if list.is_empty() && crate::suite::reachable("shaders") {
                 ui.small("Create shaders in the Shaders tab; they appear here.");
             }
             if m.shader_id.is_none() {
                 if let Some(t) = m.tex {
                     if crate::texgen::anim::store_get(t).is_some() {
-                        ui.small("animated texture (Generate / Library): plays live, exported as a ShaderMaterial");
+                        ui.small("animated texture: plays live, exported as a ShaderMaterial");
                     }
                 }
             }

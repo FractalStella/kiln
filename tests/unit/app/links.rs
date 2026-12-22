@@ -27,6 +27,7 @@ const LEADS: &[&str] = &[
     "draw some in ",
     "as in ",
     "Paint or ",
+    "Paint / ",
     "Paint, ",
     "Level, ",
     "> Rig sprite) or ",
@@ -41,9 +42,13 @@ fn leads_to(line: &str, name: &str) -> bool {
             && line[..at].contains('"')
             && (LEADS.iter().any(|l| before.ends_with(l))
                 || after.starts_with(" > ")
-                || (after.starts_with(" tab)") && before.ends_with('(')))
+                || (after.starts_with(" / ") && before.ends_with('('))
+                || (after.starts_with(" tab") && (before.ends_with('(') || before.ends_with("in the "))))
     })
 }
+
+/// Screens of an open module that share a name with a hidden one.
+const OWN: &[&str] = &["Copy in the Texture tab"];
 
 /// A link is fine when the code around it asks `reachable` about the module first.
 const GATE: usize = 8;
@@ -66,7 +71,7 @@ fn scan(dir: &Path, names: &[&str], found: &mut Vec<String>) {
                     continue;
                 }
                 let gated = lines[i.saturating_sub(GATE)..=i].iter().any(|l| l.contains("reachable("));
-                if !gated && names.iter().any(|n| leads_to(line, n)) {
+                if !gated && !OWN.iter().any(|o| line.contains(o)) && names.iter().any(|n| leads_to(line, n)) {
                     found.push(format!("{}:{}: {}", path.display(), i + 1, line.trim()));
                 }
             }
@@ -85,6 +90,8 @@ fn no_visible_label_leads_to_a_hidden_module() {
 fn the_scan_sees_a_link_and_a_gate_lifts_it() {
     assert!(leads_to(r#"menu_item(ui, "Open in Generate")"#, "Generate"));
     assert!(leads_to(r#""add it in Shaders > Screen FX""#, "Shaders"));
+    assert!(leads_to(r#""Create shaders in the Shaders tab""#, "Shaders"));
+    assert!(leads_to(r#""animated texture (Generate / Library)""#, "Generate"));
     assert!(!leads_to(r#""Open Codex""#, "Code"));
 }
 
