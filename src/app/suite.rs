@@ -398,18 +398,6 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
     Module {
-        id: "translate",
-        group: "writing",
-        title: "Translate",
-        tagline: "Translate your game",
-        blurb: "Translate a game into many languages in one place. Coming: an empty placeholder for now",
-        tabs: &["translate"],
-        ext: "",
-        opens: &[],
-        kit: &[],
-        reworked: false,
-    },
-    Module {
         id: "scenes",
         group: "game",
         title: "Scenes",
@@ -434,6 +422,9 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
 ];
+/// File types of deleted modules, with the module's name: their files stay on disk and opening one says why it does not.
+pub const REMOVED_TYPES: &[(&str, &str)] = &[("kui", "UI design")];
+
 pub const ALL_TABS: &[&str] = &[
     "code",
     "customize",
@@ -469,7 +460,6 @@ pub const ALL_TABS: &[&str] = &[
     "jams",
     "projects",
     "engine",
-    "translate",
     "scenes",
     "library",
     "soundfx",
@@ -500,7 +490,6 @@ pub const HIDDEN: &[&str] = &[
     "vector",
     "playtest",
     "jams",
-    "translate",
     "scenes",
     "database",
     "foley",

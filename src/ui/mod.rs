@@ -17,3 +17,7 @@ pub mod texture;
 pub mod theme;
 pub mod touchpad;
 pub mod usage;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/pieces.rs"]
+mod pieces;

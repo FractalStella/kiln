@@ -38,7 +38,6 @@ pub mod story;
 pub mod team;
 pub mod texture;
 pub mod tiles;
-pub mod translate;
 pub mod vector;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
@@ -870,7 +869,6 @@ pub fn origin_label(id: &str) -> String {
         "projects" => "Projects",
         "engine" => "Forge",
         "code" => "Code",
-        "translate" => "Translate",
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
