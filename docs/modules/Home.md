@@ -6,6 +6,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - The brick-shaped module tiles are Kiln's identity: keep them.
 - Modules sit in groups (Art, Planning, 3D, Levels, Game, Sound, Writing, Kiln). A module names its group in suite.rs and takes the group's colour, so related tools look related; the user can reorder modules inside a group and move whole groups, never move a module into another group.
 - Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
+- Nothing visible leads to a hidden module: links, guide steps and sentences ask `suite::reachable` first; tests/unit/app/links.rs scans the source and fails when one does not.
 - The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns. On "Add a module" a click adds the module and goes back to Home; Ctrl+Click adds it and stays to add more (QA-0030, QA-0031).
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
 - With No project the same right column stays (owner, 2026-12-16): it says what No project means, lists the projects to switch into (colour bar, pinned first with a pin, all of them: the column scrolls) and offers New project and Open folder (`Overview::no_project`). A search hides it, as it hides the overview.

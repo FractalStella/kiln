@@ -35,6 +35,7 @@ impl Shell {
             let undo = take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Z);
             (undo, redo_z || take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Y))
         };
+        let z = crate::modules::take_undo_request() || z;
         let settled = ctx.input(|inp| {
             inp.pointer.any_released()
                 || inp.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: false, .. }))

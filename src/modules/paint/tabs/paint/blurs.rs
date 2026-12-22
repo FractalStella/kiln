@@ -88,7 +88,7 @@ fn lum(p: &[f32]) -> f32 {
     if p[3] <= 0.0 {
         return 0.0;
     }
-    (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / p[3]
+    crate::util::color::luma([p[0], p[1], p[2]]) / p[3]
 }
 
 /// Points of the lens opening, spread evenly (a sunflower spiral) over a disc or a regular polygon of unit radius.

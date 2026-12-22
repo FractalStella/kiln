@@ -518,7 +518,6 @@ const DEFS: &[Def] = &[
             (key::GRANULATE, 25.0),
             (key::EDGE_ROUGH, 60.0),
             (key::SCATTER, 80.0),
-            (key::SCATTER_BOTH, 1.0),
             (key::GRAIN_DEPTH, 35.0),
         ],
         dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.4)), (key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
@@ -695,7 +694,7 @@ const DEFS: &[Def] = &[
         note: "Flicked paint: drops of every size thrown about the line",
         soft: Soft { size: 50.0, hardness: 1.0, flow: 1.0, spacing: 0.6, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Splatter",
-        set: &[(key::SCATTER, 70.0), (key::SCATTER_BOTH, 1.0)],
+        set: &[(key::SCATTER, 70.0)],
         dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.7))],
         ..BASE
     },
@@ -801,7 +800,7 @@ const DEFS: &[Def] = &[
         note: "Tufts of grass blades, each a slightly different shade",
         soft: Soft { size: 60.0, hardness: 1.0, flow: 1.0, spacing: 0.45, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Grass",
-        set: &[(key::SCATTER, 25.0), (key::HUE_JIT, 4.0), (key::BRI_JIT, 12.0), (key::FLIP_X_JIT, 1.0)],
+        set: &[(key::SCATTER, 25.0), (key::HUE_JIT, 4.0), (key::BRI_JIT, 12.0)],
         dyns: &[(key::SIZE_DYN, rnd(0.4))],
         ..BASE
     },

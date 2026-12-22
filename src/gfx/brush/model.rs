@@ -60,30 +60,36 @@ impl Brush {
     /// Equal but for float noise: brushes saved before percents were rounded (about 1e-6 off) still count as the
     /// built-in they came from, so Paint shows no changed dot and Edit in Brushes finds the brush instead of copying it.
     pub fn same_as(&self, other: &Brush) -> bool {
-        let close = self.vals.n.len() == other.vals.n.len()
-            && self.vals.n.iter().all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
+        // Brushes saved before may hold settings Kiln no longer has (other programs'): they change nothing.
+        let nums = |b: &Brush| b.vals.n.iter().filter(|(k, _)| find(k).is_some()).count();
+        let dyns = |b: &Brush| b.vals.d.iter().filter(|(k, _)| find(k).is_some()).map(|(k, d)| (k.clone(), *d)).collect::<Vec<_>>();
+        let close = nums(self) == nums(other)
+            && self
+                .vals
+                .n
+                .iter()
+                .filter(|(k, _)| find(k).is_some())
+                .all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
         close
-            && self.vals.d == other.vals.d
+            && dyns(self) == dyns(other)
             && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)
                 == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note)
     }
-    pub fn num(&self, app: u8, id: super::settings::Key) -> f32 {
-        if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) }
+    pub fn num(&self, id: super::settings::Key) -> f32 {
+        self.vals.num(id)
     }
-    pub fn on(&self, app: u8, id: super::settings::Key) -> bool {
-        self.num(app, id) >= 0.5
+    pub fn on(&self, id: super::settings::Key) -> bool {
+        self.num(id) >= 0.5
     }
-    pub fn pick(&self, app: u8, id: super::settings::Key) -> usize {
-        self.num(app, id).max(0.0) as usize
+    pub fn pick(&self, id: super::settings::Key) -> usize {
+        self.num(id).max(0.0) as usize
     }
-    pub fn dynm(&self, app: u8, id: super::settings::Key) -> super::settings::Dyn {
-        if find(id).is_some_and(|s| s.apps & app != 0) {
-            let mut d = self.vals.dynm(id);
-            d.src &= super::settings::SOURCES.iter().filter(|s| s.3 & app != 0).fold(0, |m, s| m | s.0);
-            d
-        } else {
-            Vals::default().dynm(id)
-        }
+    /// A dynamic, without pen inputs Kiln does not read (brushes saved before may name the airbrush wheel of another
+    /// pen).
+    pub fn dynm(&self, id: super::settings::Key) -> super::settings::Dyn {
+        let mut d = self.vals.dynm(id);
+        d.src &= super::settings::SOURCES.iter().fold(0, |m, s| m | s.0);
+        d
     }
     /// Locked brush settings: takes the settings of the table sections `sections` (and the picture each shows) from
     /// `from`, so picking another brush leaves them as they were.
@@ -251,7 +257,6 @@ pub fn preset(name: &str) -> Brush {
             v.set(key::COUNT, 2.0);
             v.set(key::COUNT_JITTER, 50.0);
             v.set(key::SPRAY_ON, 1.0);
-            v.set(key::PC_RANDOMIZED, 1.0);
             v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
             v.d.insert("size_dyn".into(), super::settings::Dyn { src: 1 | 8, min: 0.3, jitter: 0.6, ..Default::default() });
         }
@@ -262,10 +267,6 @@ pub fn preset(name: &str) -> Brush {
             v.set(key::FLOW, 35.0);
             v.set(key::OPACITY, 70.0);
             v.set(key::WC_ON, 1.0);
-            v.set(key::PS_WET_EDGES, 1.0);
-            v.set(key::PC_WET_EDGES, 60.0);
-            v.set(key::PC_RENDER, 4.0);
-            v.set(key::PC_DILUTION, 40.0);
             v.set(key::MIX_ON, 1.0);
             v.set(key::GRAIN_ON, 1.0);
             v.set(key::GRAIN_DEPTH, 40.0);
@@ -274,12 +275,9 @@ pub fn preset(name: &str) -> Brush {
             v.set(key::SIZE, 36.0);
             b.pics[0].builtin = "Flat bristle".into();
             v.set(key::SPACING, 4.0);
-            v.set(key::FOLLOW_LINE, 1.0);
-            v.set(key::PC_ROTATION, 100.0);
             v.d.insert("angle_dyn".into(), dynp(32, 0.0));
             v.set(key::MIX_ON, 1.0);
             v.set(key::PAINT_AMOUNT, 70.0);
-            v.set(key::PC_CHARGE, 60.0);
             v.d.insert("size_dyn".into(), dynp(1, 0.5));
         }
         "Calligraphy" => {

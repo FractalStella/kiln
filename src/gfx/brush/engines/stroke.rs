@@ -5,7 +5,7 @@ use super::particle::Particles;
 use super::sketch::Sketch;
 use crate::gfx::brush::engine::{Dab, Look, Pt, Rng, dynf};
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{KILN, key};
+use crate::gfx::brush::settings::key;
 
 /// The engine that draws a stroke in place of the stamps, if the brush picks one.
 pub enum Other {
@@ -14,13 +14,10 @@ pub enum Other {
 }
 
 impl Other {
-    pub fn of(app: u8, b: &Brush, seed: u32) -> Option<Other> {
-        if app != KILN {
-            return None;
-        }
+    pub fn of(b: &Brush, seed: u32) -> Option<Other> {
         // Its own stream from the stroke's seed: mirrored copies of a stroke share it, so they match.
         let rng = Rng(0x6C8E_9CF5 ^ seed.wrapping_add(7).wrapping_mul(0x9E37_79B9) | 1);
-        match super::kind(app, b) {
+        match super::kind(b) {
             super::PARTICLES => Some(Other::Particles(Particles::new(rng))),
             super::SKETCH => Some(Other::Sketch(Sketch::new(rng))),
             _ => None,
@@ -29,7 +26,7 @@ impl Other {
 
     /// Stamps for the piece of line from `a` to `z` (`a == z` on the stroke's first call, and while the pen rests).
     pub fn walk(&mut self, b: &Brush, look: &Look, scale: f32, a: Pt, z: Pt, out: &mut Vec<Dab>) {
-        let ctx = Ctx { b, look, size: (b.num(KILN, key::SIZE) * scale).max(0.5), scale };
+        let ctx = Ctx { b, look, size: (b.num(key::SIZE) * scale).max(0.5), scale };
         let start = out.len();
         match self {
             Other::Particles(p) => p.walk(&ctx, a, z, out),
@@ -52,17 +49,17 @@ impl Ctx<'_> {
     /// The paint at point `pt`: what one stamp lays (flow) and the most the stroke covers (opacity), the way the
     /// stamping engine splits them for the brush's paint mode, both through their pressure and other dynamics.
     pub fn ink(&self, pt: &Pt) -> (f32, f32) {
-        let (b, app) = (self.b, KILN);
-        let fade = b.num(app, key::FADE_STEPS);
-        let flow = b.num(app, key::FLOW) / 100.0 * dynf(app, b.dynm(app, key::FLOW_DYN), pt, 0.5, 0, fade);
-        let op = b.num(app, key::OPACITY) / 100.0 * dynf(app, b.dynm(app, key::OPACITY_DYN), pt, 0.5, 0, fade);
-        if b.pick(app, key::PAINT_MODE) == 0 { (flow, op) } else { (flow * op, 1.0) }
+        let b = self.b;
+        let fade = b.num(key::FADE_STEPS);
+        let flow = b.num(key::FLOW) / 100.0 * dynf(b.dynm(key::FLOW_DYN), pt, 0.5, 0, fade);
+        let op = b.num(key::OPACITY) / 100.0 * dynf(b.dynm(key::OPACITY_DYN), pt, 0.5, 0, fade);
+        if b.pick(key::PAINT_MODE) == 0 { (flow, op) } else { (flow * op, 1.0) }
     }
 
     /// The size factor the brush's Size dynamics give at `pt` (pressure, speed...).
     pub fn size_k(&self, pt: &Pt) -> f32 {
         let b = self.b;
-        dynf(KILN, b.dynm(KILN, key::SIZE_DYN), pt, 0.5, 0, b.num(KILN, key::FADE_STEPS))
+        dynf(b.dynm(key::SIZE_DYN), pt, 0.5, 0, b.num(key::FADE_STEPS))
     }
 }
 
@@ -109,8 +106,8 @@ pub fn line(out: &mut Vec<Dab>, a: (f32, f32), z: (f32, f32), r: f32, alpha: f32
 }
 
 /// Whether the brush draws with one of these engines instead of stamps.
-pub fn replaces_stamps(app: u8, b: &Brush) -> bool {
-    matches!(super::kind(app, b), super::PARTICLES | super::SKETCH)
+pub fn replaces_stamps(b: &Brush) -> bool {
+    matches!(super::kind(b), super::PARTICLES | super::SKETCH)
 }
 
 /// Most stamps one piece of line may add, so the largest swarm or the densest sketch cannot stall the pen.

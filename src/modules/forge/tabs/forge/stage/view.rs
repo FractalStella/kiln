@@ -680,7 +680,8 @@ impl Engine {
         let k_info = info["k"].as_str().unwrap_or("").to_string();
         let stale_gizmos: bool = ((live_info.is_none() && self.xf.nav.is_busy()) || want != self.sent_size) && self.view_drag.is_none();
         let wrong_view: bool = k_info == (if is3d { "2d" } else { "3d" }) && (scene3 || is3d);
-        let k_info = if stale_gizmos || wrong_view { String::new() } else { k_info };
+        // The Game tab's camera picture has no editor handles (they would also move nodes from the Game tab).
+        let k_info = if stale_gizmos || wrong_view || self.xf.nav.cinematic { String::new() } else { k_info };
         let f32s =
             |v: &Value| v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>()).unwrap_or_default();
         let (gt, rr) = (f32s(&info["gt"]), f32s(&info["r"]));
@@ -847,9 +848,9 @@ impl Engine {
             } else {
                 None
             };
-            let poly_claim: bool = prim && !alt && self.poly_press(vx, vy, k);
+            let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
             let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles;
-            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && self.sel_class() == "GridMap";
+            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
                 if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
@@ -905,7 +906,7 @@ impl Engine {
                 is3d,
             ) {
                 Some(nav_drag)
-            } else if prim {
+            } else if prim && !self.xf.nav.cinematic {
                 if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
                     let (det, ox, oy) = (gt[0] * gt[3] - gt[1] * gt[2], vx - gt[4], vy - gt[5]);
                     let dist = (ox * ox + oy * oy).sqrt();
@@ -1348,7 +1349,7 @@ impl Engine {
         }
         self.arrange_windows(&ctx);
         self.arrange_sync();
-        if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on {
+        if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on && !self.xf.nav.cinematic {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
                 if is3d && gm_paint::painting() && self.sel_class() == "GridMap" {
@@ -1378,7 +1379,7 @@ impl Engine {
         }
         self.fly(&ctx, is3d);
         // Alt + right-click lists the nodes under the pointer (was the List select tool button, user 2026-12-21).
-        let list_click: bool = resp.secondary_clicked() && ctx.input(|i| i.modifiers.alt);
+        let list_click: bool = resp.secondary_clicked() && ctx.input(|i| i.modifiers.alt) && !self.xf.nav.cinematic;
         if list_click {
             if let Some(pt) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(pt);
@@ -1389,10 +1390,11 @@ impl Engine {
         }
         self.view_overlay(ui, &ctx, &resp, scene3, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
-        if !poly_on && !list_click {
+        if !poly_on && !list_click && !self.xf.nav.cinematic {
             self.view_context(&resp, acts, is3d, menu_at);
         }
-        if !self.playing {
+        // The Game tab only shows the game: nothing is edited from it.
+        if !self.playing && !self.xf.nav.cinematic {
             if let Some(payload) = resp.dnd_release_payload::<String>() {
                 if let Some(pt) = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.latest_pos())) {
                     let (vx, vy) = to_view(pt);
