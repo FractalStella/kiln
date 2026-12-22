@@ -1223,7 +1223,7 @@ fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
+fn e2e_double_click_a_picture_edits_it_and_saves_back() {
     if !need_engine() {
         return;
     }
@@ -1252,20 +1252,16 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
     assert!(asked.iter().any(|(kind, path)| kind == "link" && path.ends_with("art.png")), "{asked:?}");
     assert!(h.state().eng.emb.is_empty(), "a module file must not open inside Forge");
     assert!(h.state_mut().eng.open_editor_tab(art.clone()));
-    h.run_steps(3);
-    {
-        let eng = &mut h.state_mut().eng;
-        let host = eng.emb_host.as_mut().unwrap();
-        let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-        let doc = serde_json::json!({"w": 16, "h": 16, "layers": [["Layer 1", true]], "ms": [100], "palette": []});
-        let png16 = crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap();
-        let entries: std::collections::HashMap<String, Vec<u8>> =
-            [("pixel.json".to_string(), serde_json::to_vec(&doc).unwrap()), ("c/0_0.png".to_string(), png16)].into();
-        eng.emb[0].tab.load_entries(&entries, &mut cx);
+    // The picture opens in whichever editor is reachable (Paint while Pixel is hidden): erase it there.
+    let started = Instant::now();
+    let mut saved = false;
+    while !saved && started.elapsed() < Duration::from_secs(20) {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(2);
+        h.key_press(egui::Key::Delete);
+        saved = wait_for(&mut h, 1, |_| image::open(&art).is_ok_and(|i| i.to_rgba8().get_pixel(4, 4).0 != [220, 60, 40, 255]));
     }
-    h.run_steps(3);
-    let saved = wait_for(&mut h, 15, |_| image::image_dimensions(&art).map(|d| d == (16, 16)).unwrap_or(false));
-    assert!(saved, "the edit was not written back to art.png (size is still {:?})", image::image_dimensions(&art));
+    assert!(saved, "the edit was not written back to art.png");
 }
 
 #[test]
@@ -3704,9 +3700,12 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
     }
     assert!(
         h.state().eng.remote_sel.ends_with("Ball"),
-        "selected: {:?} frame {:?}",
+        "selected: {:?} frame {:?} native {:?} sent {:?} tree {}",
         h.state().eng.remote_sel,
-        h.state().eng.xf.x.game.frame
+        h.state().eng.xf.x.game.frame,
+        h.state().eng.xf.x.game.native,
+        h.state().eng.xf.x.game.sent,
+        h.state().eng.remote["k"]
     );
 }
 
@@ -5808,7 +5807,7 @@ fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "3D project", "CornerCam");
-    std::fs::write(proj.join("scenes/cams.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)\n").unwrap();
+    std::fs::write(proj.join("scenes/cams.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)\n\n[node name=\"Box\" type=\"CSGBox3D\" parent=\".\"]\n").unwrap();
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
