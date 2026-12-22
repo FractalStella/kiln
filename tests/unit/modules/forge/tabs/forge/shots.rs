@@ -1,6 +1,5 @@
 use super::*;
 use crate::modules::Shared;
-use egui_wgpu::wgpu;
 use std::sync::Arc;
 
 pub(crate) use crate::test_support::shots::png;
