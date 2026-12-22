@@ -6,10 +6,10 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 1. **One piece per job.** Every button, menu, dialog, panel, tab, list and picker is the shared one. Find it in docs/architecture.md, "Shared pieces", before building UI. If it cannot do what you need, improve it there.
 2. **One entry point per feature.** A control stands in one place. A menu row, a key and Search may lead to the same action; a second button may not. Removing a repeat needs the owner's yes, module by module.
 3. **One filled button per screen:** the main action, Export where the module has one, at the right end of the top bar (`Tab::bar_end`). A screen without Export may fill its own main action. An open dialog counts as its own screen.
-4. **One selected look.** A chosen row, tile, choice or tool gets the quiet SELECTED fill. Rows add a 2 px light edge on the left, tiles a light outline. Never an orange fill, bold text or another size.
+4. **One selected look.** A chosen row, tile, choice or tool gets the quiet SELECTED fill. Rows add a 2 px light edge on the left, tiles a light outline. It is one colour everywhere, also where the pictures vary by a shade. Never an orange fill, bold text or another size.
 5. **Orange means "this one":** the open tab's line, the current tool's icon, what is selected in the work area, the playhead, ticks, and the main button. Never decoration.
 6. **Nothing is darker than the panel it sits on:** fields, lists, tiles, pictures and the area around a canvas are the same or lighter. Only header strips, the top and status bars, and the seams between panels are darker.
-7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it.
+7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it or resizes Kiln's window.
 8. **A setting that does not apply** is greyed with the reason in its tooltip, not removed. A tool for another mode is not shown.
 
 ## Habits per module, one kit for all (Fractal, 2026-12-11; made clear 2026-12-22)
@@ -29,7 +29,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - What opens how:
   - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right. Esc closes it.
   - Popup: a few settings opened from a button (Export, a colour, brush settings). It has a pin when it is useful to keep open: pinned, it is a panel that can move and dock.
-  - Panel: a tool panel or a list to work in. A module or a document is a tab, never a popup.
+  - Panel: a tool panel or a list to work in. A module or a document is a tab, never a popup. What a thing is stays the same between versions.
 - Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
 - One Ctrl+Z undoes one step the user saw happen, never several at once or something invisible (a selection, a scroll); if the change is off-screen, the view moves to show it.
 - Nothing happens unasked: no sound starts, no window opens and no dialog appears unless the user did something to cause it.
@@ -37,9 +37,9 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines. At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
-- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is split from its neighbours by a dark WINDOW_GAP gap, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
+- Docked panels (tool column, bars, side panels) touch the window edges and each other: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Only a thin seam (SPLIT, in WINDOW_GAP) splits them, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
-  - Small, 11: secondary details (shortcut keys, hints, metadata).
+  - Small, 11: secondary details (units, shortcut keys, hints, metadata).
   - Body, 12: most text (buttons, labels, lists, values). The code still says 13 until task 2.2 (docs/refactor.md, One UI kit); `text::PANEL` then goes.
   - Heading, 16: headings inside panels and cards, and the question on a start screen.
   - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
@@ -50,15 +50,16 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - Everything about the main action sits behind its button.
 - Module bar: tools and the current tool's values on the left, view controls on the right. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
+- Rarely used actions go under More in their menu.
 - Show tools for the current mode and properties for the current selection.
 - Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
 - Every input says what it expects: a unit next to numbers (px, s, %), and a greyed example inside empty text fields (e.g. "player_jump").
 - A button's tooltip says what it does and its keys ("Pencil (B)"), built from the tab's action (`Action::tooltip`); an explanation of a tool goes there too, not in a help text. F1 lists, for each open tab, its name, its description and the keys and mouse gestures of its actions, all generated, so they cannot drift. A concept bigger than one button goes in the module's docs note.
 - Everything lines up: label, value and icon of a row sit on one middle line; one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
-- Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
+- Kiln's look comes from its forge theme (warm dark colours, the ember accent, heat lines on Home) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
-- Decoration (heat lines, wallpaper, sparks) never slows the work: it is cheap to draw, drawn after the real content each frame, and skipped when the frame is already late or the window is not focused.
+- Decoration (heat lines, wallpaper, sparks) never slows the work: it is cheap to draw and skipped when the frame is already late or the window is not focused.
 - An error says what failed, where, and what to do next; clicking it opens that place.
 - Anything slower than a moment shows progress, and the screen stays usable meanwhile.
 - After a big action (import, export), the next step is on screen.
@@ -69,6 +70,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 
 ## Shortcuts
+Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R for move, rotate and scale, and Y up (task 6.1).
 Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
 The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
@@ -104,23 +106,22 @@ Surfaces, darkest to lightest. "Now" is what the code draws; the accepted pictur
 |---|---|---|---|
 | WINDOW_GAP | #080606 | #191512 | the thin seam between panels; never an outline |
 | PANEL_HEADER | #151110 | #211c19 | the top bar, tab strips, panel headers, the status bar |
-| BACKGROUND | #120f0e | #282320 | the area around a canvas |
-| DOCK | #1a1614 | #2b2622 | panels, cards, dialogs |
-| BAR (new) | #1a1614 | #39312c | tool bars, tool columns, section headings, menus, the open tab |
+| DOCK | #1a1614 | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas (#120f0e now), becomes this same colour |
+| BAR (new) | #1a1614 | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the picture part of a tile (its name strip is CONTROL) |
 | HOVER | #2e2622 | #403731 | a hovered row |
 | CONTROL | #241e1b | #4b4038 | a field, drop-down, slider or button at rest. FIELD (#0f0c0b now) becomes this same colour |
 | SELECTED | #2f2723 | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
 | CONTROL_HOVER (new) | #2e2622 | #5a4d45 | a hovered control; also thin lines on BAR (SEPARATOR, #2a221e now) |
-| SLIDER_FILL (new) | #c9bbb0 | #5e5048 | the filled part of a slider bar |
+| SLIDER_FILL (new) | #c9bbb0 | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
 | SELECTED_EDGE (new) | #c9bbb0 | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
 
 Text:
 - TEXT #f3ebe4: main text
 - TEXT_SECONDARY #c9bbb0, target #e0d3c8: secondary text
-- TEXT_MUTED #a39385, target #cec0b4: hints, dim labels, units and keys
+- TEXT_MUTED #a39385, target #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
 
 Accents:
-- ACCENT #ff7a2e: the ember orange, only what rule 5 lists
+- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.3:1 on SELECTED)
 - ACCENT_FILL #b84000, target #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT (new, #fff7f0; TEXT is only 4.2:1 on the target)
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
@@ -155,9 +156,9 @@ Every gap comes from this scale, by name; nothing in between.
 - Slider: one bar with its name at the left, its value and unit at the right, filled in SLIDER_FILL, its text in TEXT or TEXT_SECONDARY (`theme::BarSlider`), in tool bars and panels alike. Left and Right step the bar under the pointer. The thin slider in docks goes with task 2.3.
 
 ## Sizes (theme::size, Redesign system)
-- One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (new), BAR 28 (34 now), STATUS 24, ROW 24 (30 now; ROW_TALL 34 with a picture), MENU_ROW 22 (new), CONTROL 22, FIELD_H 20 (new), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 32, FOOTER 30. Values in the accepted pictures; task 2.2 puts in the ones that differ.
+- One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (new), BAR 28 (34 now), STATUS 24, ROW 24 (30 now; ROW_TALL 34 with a picture), MENU_ROW 22 (new), CONTROL 22, FIELD_H 20 (new), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 30 (32 now) in a 36 wide column, FOOTER 30. Values in the accepted pictures; task 2.2 puts in the ones that differ.
 - The right side is 344 wide in every module (DOCK_SIDE, new, task 2.6).
-- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which is lighter than its strip and joined to its panel); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
+- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
 ## Key caps
@@ -171,12 +172,8 @@ Every gap comes from this scale, by name; nothing in between.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
 
 ## Redesign system (Fractal, 2026-12-14; all kept modules)
-<<<<<<< HEAD
 Where this part and "The rules that come first" differ, those win.
-Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Settings. The others are hidden from users for now.
-=======
 Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Code (shown since 2026-12-21, when Forge lost its own editor); Settings. The others are hidden from users for now.
->>>>>>> origin/release
 
 ### Look
 - Quiet warm charcoal chrome, its colours and sizes as listed above. Thin seams split docks, never outlines.
@@ -193,10 +190,10 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
 
 ### Shell and Home (M-Home, M-Shell)
-- Home keeps today's structure: header "What are you making?" with a find field; Project dropdown, "New to making games?", Clone from GitHub (optional, needs a network), Git Tracker shortcut; Pinned row (6 slots, numbers 1 to 6, "drag a module here"); Recent files with thumbnails; Arrange modules; compact grouped module columns (Art, Planning, 3D with Levels, Writing with Forge, Kiln) with only the kept modules.
+- Home keeps today's structure: header "What are you making?" with a find field; Project dropdown, "New to making games?", Clone from GitHub (optional, needs a network), Git Tracker shortcut; Pinned row (6 slots, numbers 1 to 6, "drag a module here"; a pinned module no longer shows in its group); Recent files with thumbnails; Arrange modules; compact grouped module columns (Art, Planning, 3D with Levels, Writing with Forge, Kiln) with only the kept modules.
 - Everything fits at normal window sizes without scrolling and without a visible scrollbar.
-- No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its group dot, close on hover).
-- Top bar: Kiln and tabs left; Search Ctrl K, username, Settings, Help and version / update status right (icons only under 1200 px).
+- No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
+- Top bar, as in the accepted pictures: Kiln, ☰, Home, the open modules' tabs (with their icon) and the project drop-down at the left; Play in the middle (Forge); Undo, Redo, Search (Ctrl K), Settings, account, Help and Export at the right. Version and update status keep a place (task 3.1 picks it).
 - Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
 
 ### Background picture and pattern

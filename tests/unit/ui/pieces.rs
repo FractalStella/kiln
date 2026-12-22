@@ -120,9 +120,13 @@ fn rivals_of_the_shared_pieces_only_go_down() {
     if std::env::var_os("KILN_LOWER_BASELINE").is_some() {
         for r in RULES {
             let (n, max) = (total(&now, r.job), total(&allowed, r.job));
-            assert!(n <= max, "{}: {n} in all, the baseline allows {max}. Use {}.", r.job, r.instead);
+            // A rule just added has no lines yet: its first counts are written as they are.
+            let new = !allowed.keys().any(|(job, _)| job == r.job);
+            assert!(new || n <= max, "{}: {n} in all, the baseline allows {max}. Use {}.", r.job, r.instead);
         }
-        let lines: String = now.iter().map(|((job, name), n)| format!("{job} {name} {n}\n")).collect();
+        // A job that is down to nothing keeps a line, so it cannot start again as a new rule.
+        let done = RULES.iter().filter(|r| total(&now, r.job) == 0).map(|r| format!("{} - 0\n", r.job));
+        let lines: String = now.iter().map(|((job, name), n)| format!("{job} {name} {n}\n")).chain(done).collect();
         std::fs::write(&file, lines).unwrap();
         return;
     }

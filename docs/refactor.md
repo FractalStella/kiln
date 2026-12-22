@@ -14,10 +14,10 @@ UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, ro
 The kit is `src/ui/` (docs/architecture.md, "Shared pieces": which piece for which job). This list says who builds each piece and what it replaces, so that threads working side by side never build the same thing twice. Numbers are the tasks of the UI plan (22 Dec 2026). Delete a line when its piece is in and its old names are gone.
 
 How to work on it:
-- **One owner per file.** A task writes only the files in its "Owns" column. It may delete its own "Replaces" lines anywhere, and change call sites. Need something from another row? Call what is there today; that owner moves your call later.
+- **One owner per file.** A task writes only the files in its "Owns" column. Three files are split by part, as the rows say: `theme/kit.rs` (2.2, 2.3), `theme::apply` (2.1 the visuals, 2.17 the scroll settings) and `theme/chrome.rs` (2.5, 2.15, 2.17). There, touch only your part. It may delete its own "Replaces" lines anywhere, and change call sites. Need something from another row? Call what is there today; that owner moves your call later.
 - **Move, do not rewrite.** Start from the best version named in the row. Take it out of `theme/widgets.rs`, `theme/buttons.rs`, `forge_ui.rs` or the module into the owned file.
 - **Old names first point at the new piece,** so every screen changes at once. Then move the callers, then delete the old name in the same pull request when it has under about 50 callers, otherwise leave it for the module tasks and keep its line here.
-- **Count it.** Run `tools/pieces.sh lower` with your change. If your piece replaces something not counted yet, add a rule.
+- **Count it.** Run `tools/pieces.sh lower` with your change. If your piece replaces something not counted yet, add a rule; `lower` writes its first counts.
 - **Guides.** Your pull request updates your row in "Shared pieces" ("being built" goes).
 
 | Task | Owns | Starts from | Replaces |
@@ -34,19 +34,19 @@ How to work on it:
 | 2.10 Icons | new `theme/icons.rs` (`enum Icon`), `theme/glyphs.rs` | `theme::glyph` | `infer_glyph`, `icon_tip`, `kind_icon`, `forge_ui::icon`, Forge's `kind_glyphs.rs`, `tool_glyph`, `small_glyph`, font symbols. Also "Icons are chosen, not guessed", above |
 | 2.11 Kinds | new `theme/kinds.rs` | `suite::colour_of`, Forge's `file_kinds::tint` | `label_tint`, `glyph_tint`, `insight::colour_of`, `cutscene_ed::colour`, `vshader::port_color`, `lang::ide` `kind_colour`, `adjust_ui::kind_tint`, `bone_color`, `sound_color`, `Tone` for anything but a message |
 | 2.12 Colour | new `ui/colour/` (wheel, button, swatches, hex) | `theme/colour_wheel.rs`, Paint's `colour_panel.rs` | the five `kit::color_edit_button_*`, `color_rgb`, `color_rgba`, stock pickers, the six hex readers, the swatch rows of Board, Texture, Ref, Rig and 3D |
-| 2.13 Gradient, curve | new `ui/gradient.rs`, `ui/curve.rs` | Paint's `gradient.rs`, `adjust_ui::curve_editor` | Forge's `gradient_ed.rs` and `curve_ed.rs`, Paint's `pen_curve::curve_graph`, the brush editor's `curve_graph`, Rig's `curves.rs`, 3D's `animate::curves` (3D's `curveedit.rs` shapes objects: a different job, stays) |
+| 2.13 Gradient, curve | new `ui/gradient.rs`, `ui/curve.rs` | Paint's `gradient.rs`, `adjust_ui::curve_editor` | Forge's `gradient_ed.rs` and `curve_ed.rs`, Paint's `pen_curve::curve_graph`, the brush editor's `curve_graph`, 3D's `curveedit.rs` shapes objects: a different job, stays. Curves of keys over time belong to 2.23 |
 | 2.14 States, notices | `theme/states.rs`, new `theme/note.rs`, the toasts in `app/shell/windows.rs` | `state_card`, `modules::notify`, `forge_ui::callout` | `forge_ui` empty, callout, git_missing, heat_meter; Rig's two empty screens, both 3D `toast`s, Code's and Forge's banners, raw `ProgressBar` |
 | 2.15 Pattern | `app/backdrop.rs`, `app/wallpaper.rs`, `theme/chrome.rs` heat lines | `wallpaper::solid`, `exclude` | `heat_lines` and `window_heat` in windows and panels |
 | 2.16 Words | new `tests/unit/ui/words.rs`, `util/text.rs`, `util/time.rs` | `size_text`, `ago` | `storage::human`, `debug_more::bytes_text`, number text written by hand |
 | 2.17 Stillness | the scroll settings in `theme::apply`, `scroll_list` | `scroll_list`, `enabled_group` | bold as a selected look, bare `ScrollArea` where a list jumps |
 | 2.18 Tooltip | new `ui/tip.rs` | `steady_tip`, `flyout::tip` | `forge_ui::tip`, `rich_tip`, own `on_hover_ui` cards. `on_hover_text` stays and takes the shared look |
-| 2.19 Actions, help window | `ui/actions.rs`, `ui/keymap.rs`, `ui/shortcuts_window.rs`, new `ui/help.rs` | the same files | Forge's `core/keymap.rs`, `core/help.rs` and Keys tab, the shell's F1 text, `Tab::help`, `commands`, `run_command`, keys read by hand |
+| 2.19 Actions, help window | `ui/actions.rs`, `ui/keymap.rs`, `ui/shortcuts_window.rs`, new `ui/help.rs` | the same files | Forge's `core/keymap.rs`, `core/help.rs` and Keys tab, the shell's F1 text, `Tab::commands`, `run_command`, keys read by hand |
 | 2.20 Search | the palette in `app/shell/menus.rs` | the same | Forge's own command list and F3 |
 | 2.21 Export | new `ui/export_card.rs` | `theme::export_window`, Paint's `export_dialog` | the export windows of Story, Studio, Music, Library and Rig |
 | 2.22 Lists, pictures | new `ui/tree_list.rs`, `ui/thumbs.rs` | Paint's `layer_panel.rs` rows and `fresh_thumb` | `eye_toggle`, `lock_toggle`, `radio_eye`, Rig's `lists.rs`, 3D's `outliner` and `outliner_dock`, Forge's two `tree_row`s, the other picture caches |
-| 2.23 Timeline | new `ui/timeline/` | Rig's `timeline.rs` | the timelines of 3D, Forge (animation, cutscene), Cut, Pixel and Audio |
+| 2.23 Timeline | new `ui/timeline/` | Rig's `timeline.rs` | the timelines of 3D, Forge (animation, cutscene), Cut, Pixel and Audio; the curves of keys in Rig's `curves.rs` and 3D's `animate::curves`, drawn with `ui::curve` |
 | 2.24 Nodes | `ui/nodekit.rs` | the same | Story's canvas wires, `nodeui::curve`, Forge's blend tree |
-| 2.25 Help topics | `assets/help/` | the `help()` texts | `Tab::help` text |
+| 2.25 Help topics | `assets/help/` | the `help()` texts | `Tab::help`, once every text has moved |
 
 Where two tasks meet:
 - **2.2 and 2.4:** 2.2 draws the closed drop-down, 2.4 the list it opens.
