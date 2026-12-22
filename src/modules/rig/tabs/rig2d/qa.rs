@@ -75,7 +75,6 @@ impl Rig2d {
     }
 
     pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
-        let painter = ui.painter_at(rect);
         let anim = self.mode == Mode::Animate;
         let mut badge = None;
         egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
