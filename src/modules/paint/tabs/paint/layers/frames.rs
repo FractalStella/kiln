@@ -30,7 +30,7 @@ impl Stack {
         (0..self.list.len()).filter(|k| self.is_frame(*k)).collect()
     }
     /// The entry of the top level layer `k` is in, or `k` itself there.
-    fn outermost(&self, k: usize) -> usize {
+    fn top_entry(&self, k: usize) -> usize {
         let mut at = k;
         // A bound on the walk, in case a broken file loops.
         for _ in 0..self.list.len() {
@@ -44,7 +44,7 @@ impl Stack {
     /// The frame that shows: the one the current layer is in, else the one shown last. None without frames.
     pub fn frame_at(&self) -> Option<usize> {
         let first = (0..self.list.len()).find(|k| self.is_frame(*k))?;
-        let own = self.outermost(self.active);
+        let own = self.top_entry(self.active);
         if self.is_frame(own) {
             return Some(own);
         }
@@ -56,7 +56,7 @@ impl Stack {
     }
     /// Layer `k` belongs to a frame that is not the one that shows.
     pub fn other_frame(&self, k: usize) -> bool {
-        let own = self.outermost(k);
+        let own = self.top_entry(k);
         self.is_frame(own) && self.frame_at() != Some(own)
     }
     /// The stack as a tree with only frame `at` in it.
@@ -79,7 +79,7 @@ impl Stack {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (live.w, live.h, self.blend.key()).hash(&mut h);
         for j in 0..self.list.len() {
-            let own = self.outermost(j);
+            let own = self.top_entry(j);
             if own == k || !alone && !self.is_frame(own) {
                 self.hash_layer(j, live, &mut h);
             }
