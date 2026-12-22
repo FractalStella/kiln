@@ -852,7 +852,7 @@ fn top_bar_and_text_size_hold_on_every_screen() {
                     out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
                 }
                 let Some(out) = out else { continue };
-                if !["mind", "present", "scenes", "uidesign"].contains(&id) {
+                if !["mind", "present", "scenes"].contains(&id) {
                     for line in crate::theme::small_text(&out, 9.95) {
                         small.insert(format!("{id} {width}: {line}"));
                     }
@@ -981,7 +981,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     open_here.current = Some(game.clone());
     crate::workspace::announce(&open_here);
     let mut empty = vec![];
-    for id in ["uidesign", "particles", "tiles", "model", "level", "wavedit", "paint", "pixel", "vector", "shaders", "font"] {
+    for id in ["particles", "tiles", "model", "level", "wavedit", "paint", "pixel", "vector", "shaders", "font"] {
         let Some(i) = app.tabs.iter().position(|t| t.id() == id) else { continue };
         if app.tabs[i].placeholder() {
             app.tabs[i] = make_tab(i, &app.gpu, &rs);
