@@ -53,7 +53,7 @@ impl BuildTab {
         self.commit(scene, "add curve");
         self.set_tool(Tool::Curve);
         self.curve_ui = Default::default();
-        self.toast("Drag points and handles. E extrudes, Ctrl click adds a point, Tab leaves");
+        self.toast("Drag points and handles. Shift+E extrudes, Ctrl click adds a point, Tab leaves");
     }
 
     pub(super) fn curve_from_wires(&mut self, scene: &mut BuildScene) {
@@ -309,7 +309,7 @@ impl BuildTab {
             }
         }
         self.hud = format!(
-            "Curve: {} point(s) selected   E extrude, X delete, V handle type, C close, W add a point between, [ ] thickness, Tab leaves",
+            "Curve: {} point(s) selected   Shift+E extrude, X delete, V handle type, C close, I add a point between, [ ] thickness, Tab leaves",
             self.curve_ui.chosen.len()
         );
     }
@@ -377,7 +377,7 @@ impl BuildTab {
                     self.curve_ui.chosen = if m.alt || self.curve_ui.chosen.len() == all.len() { vec![] } else { all };
                 }
             }
-            K::E if !need => {
+            K::E if m.shift && !need => {
                 let Some(before) = scene.obj(id).and_then(|o| o.curve.clone()) else { return true };
                 let (s, knot) = *chosen.last().unwrap_or(&(0, 0));
                 let mut next = before.clone();
@@ -396,7 +396,8 @@ impl BuildTab {
                     moving.moved = true;
                 }
             }
-            K::G if !need && !m.alt => {
+            // Points have no gizmo to pick, so W moves them at once, like G.
+            K::G | K::W if !need && !m.alt => {
                 let Some(c) = scene.obj(id).and_then(|o| o.curve.clone()) else { return true };
                 let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center());
                 let world = scene.world_of(id);
@@ -432,7 +433,7 @@ impl BuildTab {
                     }
                 });
             }
-            K::W if !need => {
+            K::I if !need => {
                 let pairs: Vec<(usize, usize)> = scene
                     .obj(id)
                     .and_then(|o| o.curve.as_ref())

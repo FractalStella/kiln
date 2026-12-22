@@ -19,9 +19,7 @@ fn num<N: egui::emath::Numeric>(
 fn axes(ui: &mut egui::Ui, label: &str, a: &mut [bool; 3]) {
     ui.horizontal(|ui| {
         ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
-        let z_up = super::model_keys::z_up(ui);
-        for shown in 0..3 {
-            let (k, _, l) = super::model_keys::shown_axis(z_up, shown);
+        for (k, l) in gizmo::AXIS_NAMES.into_iter().enumerate() {
             if crate::theme::kit::selectable_label(ui, a[k], l).clicked() {
                 a[k] = !a[k];
             }
@@ -35,9 +33,8 @@ fn self_problem(g: &super::graph::Graph) -> Option<String> {
 fn pick_axis(ui: &mut egui::Ui, label: &str, axis: &mut u8) {
     ui.horizontal(|ui| {
         ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
-        let up = super::model_keys::z_up(ui);
-        for k in if up { [0u8, 2, 1] } else { [0u8, 1, 2] } {
-            crate::theme::kit::selectable_value(ui, axis, k, super::model_keys::axis_name(up, k as usize));
+        for (k, l) in (0u8..).zip(gizmo::AXIS_NAMES) {
+            crate::theme::kit::selectable_value(ui, axis, k, l);
         }
     });
 }
@@ -351,13 +348,7 @@ impl BuildTab {
                 } else {
                     num(ui, "Factor", factor, 0.01, -10.0..=10.0, "", "How strong the change is")
                 }
-                ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Axis").color(crate::theme::TEXT_SECONDARY)));
-                    let up = super::model_keys::z_up(ui);
-                    for k in if up { [0u8, 2, 1] } else { [0u8, 1, 2] } {
-                        crate::theme::kit::selectable_value(ui, axis, k, super::model_keys::axis_name(up, k as usize));
-                    }
-                });
+                pick_axis(ui, "Axis", axis);
             }
             ModKind::Cast { shape, factor, radius } => {
                 use super::modifiers::CastShape;
