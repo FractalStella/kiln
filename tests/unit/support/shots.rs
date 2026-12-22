@@ -124,68 +124,77 @@ impl Driver {
 
     /// The last frame as a PNG.
     pub fn save(&self, path: &Path) {
-        let (width, height) = self.size;
-        let rs = &self.rs;
-        let primitives = self.ctx.tessellate(self.last.shapes.clone(), 1.0);
-        let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
-        let tex = rs.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: rs.target_format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = tex.create_view(&Default::default());
-        let mut encoder = rs.device.create_command_encoder(&Default::default());
-        {
-            let mut renderer = rs.renderer.write();
-            renderer.update_buffers(&rs.device, &rs.queue, &mut encoder, &primitives, &screen);
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            renderer.render(&mut pass.forget_lifetime(), &primitives, &screen);
-        }
-        let stride = (width * 4 + 255) & !255;
-        let buf = rs.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(stride * height),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            tex.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
-            },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-        );
-        rs.queue.submit([encoder.finish()]);
-        let slice = buf.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = rs.device.poll(wgpu::PollType::wait_indefinitely());
-        let data = slice.get_mapped_range().unwrap();
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-        for row in data.chunks(stride as usize) {
-            for p in row[..(width * 4) as usize].chunks(4) {
-                pixels.extend_from_slice(&[p[2], p[1], p[0], 255]);
-            }
-        }
-        image::save_buffer(path, &pixels, width, height, image::ExtendedColorType::Rgba8).unwrap();
+        write_png(&self.rs, &self.ctx, self.last.shapes.clone(), self.size, path);
     }
+}
+
+/// Draws one frame's shapes, whose textures the renderer already holds, into a PNG.
+pub(crate) fn write_png(
+    rs: &egui_wgpu::RenderState,
+    ctx: &egui::Context,
+    shapes: Vec<egui::epaint::ClippedShape>,
+    (width, height): (u32, u32),
+    path: &Path,
+) {
+    let primitives = ctx.tessellate(shapes, 1.0);
+    let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
+    let tex = rs.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: rs.target_format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = tex.create_view(&Default::default());
+    let mut encoder = rs.device.create_command_encoder(&Default::default());
+    {
+        let mut renderer = rs.renderer.write();
+        renderer.update_buffers(&rs.device, &rs.queue, &mut encoder, &primitives, &screen);
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        renderer.render(&mut pass.forget_lifetime(), &primitives, &screen);
+    }
+    let stride = (width * 4 + 255) & !255;
+    let buf = rs.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(stride * height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buf,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
+        },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    );
+    rs.queue.submit([encoder.finish()]);
+    let slice = buf.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    let _ = rs.device.poll(wgpu::PollType::wait_indefinitely());
+    let data = slice.get_mapped_range().unwrap();
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for row in data.chunks(stride as usize) {
+        for p in row[..(width * 4) as usize].chunks(4) {
+            pixels.extend_from_slice(&[p[2], p[1], p[0], 255]);
+        }
+    }
+    image::save_buffer(path, &pixels, width, height, image::ExtendedColorType::Rgba8).unwrap();
 }
 
 /// One picture of `draw` on its own.

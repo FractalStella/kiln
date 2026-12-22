@@ -105,65 +105,8 @@ fn tutorial_shots() {
         }
         o.textures_delta.clear();
         if let Some(path) = shot {
-            let prims = ctx.tessellate(o.shapes, 1.0);
-            let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [w, h], pixels_per_point: 1.0 };
-            let tex = device.create_texture(&wgpu::TextureDescriptor {
-                label: None,
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            });
-            let view = tex.create_view(&Default::default());
-            let mut enc = device.create_command_encoder(&Default::default());
-            {
-                r.update_buffers(&device, &queue, &mut enc, &prims, &sd);
-                let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: None,
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                r.render(&mut pass.forget_lifetime(), &prims, &sd);
-            }
-            let stride = (w * 4 + 255) & !255;
-            let buf = device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: (stride * h) as u64,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            enc.copy_texture_to_buffer(
-                tex.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &buf,
-                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
-                },
-                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            );
-            queue.submit([enc.finish()]);
-            let slice = buf.slice(..);
-            slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = device.poll(wgpu::PollType::wait_indefinitely());
-            let data = slice.get_mapped_range().unwrap();
-            let mut px = Vec::with_capacity((w * h * 4) as usize);
-            for y in 0..h {
-                let row = &data[(y * stride) as usize..(y * stride + w * 4) as usize];
-                for c in row.chunks(4) {
-                    px.extend_from_slice(&[c[2], c[1], c[0], 255]);
-                }
-            }
-            image::save_buffer(&path, &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+            drop(r);
+            crate::test_support::shots::write_png(&rs, &ctx, o.shapes, (w, h), std::path::Path::new(&path));
         }
     };
     let widgets =

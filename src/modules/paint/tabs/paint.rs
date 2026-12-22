@@ -602,11 +602,6 @@ impl Tab for Paint {
                 .frame(crate::theme::flush_dock())
                 .show(ui, |ui| self.tool_column(ui));
         }
-        // Screenshots of the built-in templates (dev builds only): KILN_PAINT_TEMPLATE names the one to show.
-        #[cfg(feature = "dev")]
-        if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
-            self.apply_layout(&ctx, &w.layout);
-        }
         // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
         self.docks_ui(ui, cx, &mut doc, hidden);
         let empty = egui::CentralPanel::default()
