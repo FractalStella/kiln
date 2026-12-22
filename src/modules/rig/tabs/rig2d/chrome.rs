@@ -284,7 +284,6 @@ impl Rig2d {
                                     [130.0, 30.0],
                                     crate::theme::main_button("Open file…")
                                         .wrap_mode(egui::TextWrapMode::Extend)
-                                        .stroke(Stroke::new(1.0, theme::ACCENT))
                                         .min_size(vec2(130.0, 30.0)),
                                 )
                                 .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")

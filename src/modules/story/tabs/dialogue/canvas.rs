@@ -528,7 +528,7 @@ impl DialogueTab {
             self.add_after_selected(rect);
         }
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
-            if crate::theme::empty_state(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() {
+            if crate::theme::empty_part(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() {
                 self.prompt = Some(super::Prompt {
                     kind: super::PromptKind::NewGraph,
                     title: "New conversation",

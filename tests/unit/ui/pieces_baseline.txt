@@ -523,7 +523,6 @@ state-fill src/gfx/scene3d/animate.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
 state-fill src/modules/audio/tabs/music/arrange.rs 2
-state-fill src/modules/audio/tabs/music/roll.rs 1
 state-fill src/modules/board/tabs/board.rs 2
 state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1
@@ -547,7 +546,6 @@ state-fill src/modules/scribe/tabs/scribe/rich/editor.rs 1
 state-fill src/modules/scribe/tabs/scribe/rich/layout.rs 2
 state-fill src/modules/story/tabs/dialogue/canvas.rs 2
 state-fill src/modules/texture/tabs/patterns.rs 1
-state-fill src/modules/uidesign/tabs/uidesign.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/dock.rs 1
 state-fill src/ui/forge_ui.rs 8

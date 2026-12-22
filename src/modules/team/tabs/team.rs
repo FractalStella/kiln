@@ -357,7 +357,7 @@ impl Tab for TeamTab {
                             } else {
                                 &["Connect GitHub", "Add person"][..]
                             };
-                            match theme::empty_state(
+                            match theme::empty_part(
                                 ui,
                                 r,
                                 "Nobody here yet",

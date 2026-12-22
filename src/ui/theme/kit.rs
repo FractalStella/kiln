@@ -100,14 +100,14 @@ impl Widget for TextEdit<'_> {
 #[must_use]
 pub struct ComboBox<'a>(egui::ComboBox<'a>);
 
-// Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
-// upgrade, compare them with the new builders and add or drop methods to match.
 impl Part {
     fn chosen(on: bool) -> Self {
         if on { Part::Chosen } else { Part::Plain }
     }
 }
 
+// Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
+// upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
         Self(egui::Button::new(atoms), Part::Plain)
