@@ -559,6 +559,7 @@ fn parse_props(v: &Value) -> Vec<PropItem> {
                     rp: p["rp"].as_str().unwrap_or("").into(),
                     cat: p["cat"].as_str().unwrap_or("").into(),
                     group: p["group"].as_str().unwrap_or("").into(),
+                    held_r: None,
                 })
                 .collect()
         })

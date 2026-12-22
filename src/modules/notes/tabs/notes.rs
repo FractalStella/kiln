@@ -52,6 +52,33 @@ pub fn tags(text: &str) -> Vec<String> {
     out
 }
 
+/// What the H and URL buttons do to `text` with the characters `sel` selected (a caret when both ends are
+/// equal): the new text and what to select in it.
+fn format_at(text: &str, sel: (usize, usize), what: &str) -> (String, (usize, usize)) {
+    let mut chars: Vec<char> = text.chars().collect();
+    let (a, b) = (sel.0.min(chars.len()), sel.1.min(chars.len()));
+    if what == "link" {
+        // Wraps the selected words and leaves the address selected, ready to be typed over.
+        let label: String = if a == b { "text".into() } else { chars[a..b].iter().collect() };
+        let at = a + label.chars().count() + 3;
+        chars.splice(a..b, format!("[{label}](https://)").chars());
+        return (chars.into_iter().collect(), (at, at + "https://".len()));
+    }
+    // Heading: the caret's line goes none, #, ##, ###, none, and never gets a second marker.
+    let mut start = chars[..a].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
+    start += chars[start..].iter().take_while(|c| **c == ' ' || **c == '\t').count();
+    let hashes = chars[start..].iter().take_while(|c| **c == '#').count();
+    let (level, old) = if (1..=6).contains(&hashes) && chars.get(start + hashes) == Some(&' ') { (hashes, hashes + 1) } else { (0, 0) };
+    let next = match level {
+        0..=2 => level + 1,
+        _ => 0,
+    };
+    let marker = if next == 0 { String::new() } else { format!("{} ", "#".repeat(next)) };
+    let new = marker.len();
+    chars.splice(start..start + old, marker.chars());
+    let moved = |p: usize| if p < start { p } else { p.saturating_sub(start + old) + start + new };
+    (chars.into_iter().collect(), (moved(a), moved(b)))
+}
 fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
     let chars: Vec<char> = text.chars().collect();
     if at == 0 || at > chars.len() || chars[at - 1] != '\n' {
@@ -103,7 +130,10 @@ pub struct Notes {
     search: String,
     tag: Option<String>,
     view: u8,
-    cursor: usize,
+    /// The editor's selection: the note it was made in, then its two ends in characters.
+    sel: (usize, usize, usize),
+    /// The note whose editor still has to be given `sel`, after a format button changed its text.
+    reselect: Option<usize>,
     todo: Vec<&'static str>,
 }
 const NOTES_TAB: &[crate::ui::dock::PanelTab<'static>] =
@@ -194,7 +224,8 @@ impl Notes {
             search: String::new(),
             tag: None,
             view: 1,
-            cursor: 0,
+            sel: (0, 0, 0),
+            reselect: None,
             todo: vec![],
         }
     }
@@ -336,22 +367,28 @@ impl Notes {
                 );
             }
             "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
-                let snip = match what {
-                    "heading" => "## ",
-                    "bold" => "**bold**",
-                    "italic" => "*italic*",
-                    "list" => "- ",
-                    "task" => "- [ ] ",
-                    "link" => "[text](https://)",
-                    "wiki" => "[[Note name]]",
-                    _ => "#",
-                };
+                let sel = if self.sel.0 == self.cur { (self.sel.1, self.sel.2) } else { (0, 0) };
                 let n = &mut self.doc.notes[self.cur];
-                let mut chars: Vec<char> = n.text.chars().collect();
-                let at = self.cursor.min(chars.len());
-                chars.splice(at..at, snip.chars());
-                n.text = chars.into_iter().collect();
-                self.cursor = at + snip.chars().count();
+                let (text, to) = if matches!(what, "heading" | "link") {
+                    format_at(&n.text, sel, what)
+                } else {
+                    let snip = match what {
+                        "bold" => "**bold**",
+                        "italic" => "*italic*",
+                        "list" => "- ",
+                        "task" => "- [ ] ",
+                        "wiki" => "[[Note name]]",
+                        _ => "#",
+                    };
+                    let mut chars: Vec<char> = n.text.chars().collect();
+                    let at = sel.0.min(chars.len());
+                    chars.splice(at..at, snip.chars());
+                    let to = at + snip.chars().count();
+                    (chars.into_iter().collect(), (to, to))
+                };
+                n.text = text;
+                self.sel = (self.cur, to.0, to.1);
+                self.reselect = Some(self.cur);
             }
             _ => {}
         }
@@ -700,19 +737,26 @@ impl Tab for Notes {
                                 .copied()
                                 .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty())
                                 .collect();
-                            let r = ui.add(
-                                egui::Label::new(egui::RichText::new("Notes").small().color(theme::TEXT_MUTED)).sense(egui::Sense::hover()),
-                            );
-                            if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                                ui.painter().rect_stroke(
-                                    r.rect.expand(3.0),
-                                    4.0,
-                                    egui::Stroke::new(1.5, theme::ACCENT),
-                                    egui::StrokeKind::Outside,
+                            let in_folder = egui::DragAndDrop::payload::<NoteDrag>(ui.ctx())
+                                .is_some_and(|d| self.doc.notes.get(d.0).is_some_and(|n| !n.folder.trim().is_empty()));
+                            // A heading only where loose notes would read as part of what is above; never on its own.
+                            if in_folder || !loose.is_empty() && (!pinned.is_empty() || !self.all_folders().is_empty()) {
+                                let name = if in_folder { "Move out of folders" } else { "Notes" };
+                                let r = ui.add(
+                                    egui::Label::new(egui::RichText::new(name).small().color(theme::TEXT_MUTED))
+                                        .sense(egui::Sense::hover()),
                                 );
-                            }
-                            if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
-                                moved = Some((d.0, String::new()));
+                                if r.dnd_hover_payload::<NoteDrag>().is_some() {
+                                    ui.painter().rect_stroke(
+                                        r.rect.expand(3.0),
+                                        4.0,
+                                        egui::Stroke::new(1.5, theme::ACCENT),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
+                                    moved = Some((d.0, String::new()));
+                                }
                             }
                             for i in &loose {
                                 self.row(ui, *i, &f);
@@ -829,7 +873,7 @@ impl Tab for Notes {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, action, tip) in [
-                            ("H", "heading", "Heading"),
+                            ("H", "heading", "Heading level (1, 2, 3, none)"),
                             ("B", "bold", "Bold"),
                             ("I", "italic", "Italic"),
                             ("List", "list", "Bulleted list"),
@@ -866,8 +910,16 @@ impl Tab for Notes {
                     let cur = self.cur;
                     let edit = |ui: &mut egui::Ui, s: &mut Self| {
                         egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| {
+                            let id = egui::Id::unique(("notes_text", cur));
+                            if s.reselect.take() == Some(cur) {
+                                let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+                                let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
+                                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(s.sel.1), at(s.sel.2))));
+                                st.store(ui.ctx(), id);
+                                ui.memory_mut(|m| m.request_focus(id));
+                            }
                             let out = crate::theme::kit::TextEdit::multiline(&mut s.doc.notes[cur].text)
-                                .id(egui::Id::unique(("notes_text", cur)))
+                                .id(id)
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)
@@ -875,7 +927,8 @@ impl Tab for Notes {
                                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                                 .show(ui);
                             if let Some(r) = &out.cursor_range {
-                                s.cursor = r.primary.index.0;
+                                let (a, b) = (r.primary.index.0, r.secondary.index.0);
+                                s.sel = (cur, a.min(b), a.max(b));
                             }
                             if out.response.changed()
                                 && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
