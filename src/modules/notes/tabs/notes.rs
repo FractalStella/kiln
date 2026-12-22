@@ -739,9 +739,11 @@ impl Tab for Notes {
                                 .collect();
                             let in_folder = egui::DragAndDrop::payload::<NoteDrag>(ui.ctx())
                                 .is_some_and(|d| self.doc.notes.get(d.0).is_some_and(|n| !n.folder.trim().is_empty()));
-                            if in_folder {
+                            // A heading only where loose notes would read as part of what is above; never on its own.
+                            if in_folder || !loose.is_empty() && (!pinned.is_empty() || !self.all_folders().is_empty()) {
+                                let name = if in_folder { "Move out of folders" } else { "Notes" };
                                 let r = ui.add(
-                                    egui::Label::new(egui::RichText::new("Move out of folders").small().color(theme::TEXT_MUTED))
+                                    egui::Label::new(egui::RichText::new(name).small().color(theme::TEXT_MUTED))
                                         .sense(egui::Sense::hover()),
                                 );
                                 if r.dnd_hover_payload::<NoteDrag>().is_some() {
@@ -871,7 +873,7 @@ impl Tab for Notes {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, action, tip) in [
-                            ("H", "heading", "Heading"),
+                            ("H", "heading", "Heading level (1, 2, 3, none)"),
                             ("B", "bold", "Bold"),
                             ("I", "italic", "Italic"),
                             ("List", "list", "Bulleted list"),
