@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- Forge write-back order for .png (PR 284): headless unit test only, not tried in Forge with the engine.
 - 2026-12-22 (UI task 1.9, Rig): the Export window's height after the column separator was removed, and the mouse behaviour of the narrower row opacity field (drag, double-click to type), were not seen on screen; never tried in a real window.
 - 2026-12-22 (screenshot branch cleanup, PR 274): shots_cleanup.yml, which removes shots/<branch> when a pull request closes, has not run yet.
 - 2026-12-22 (blank filter windows PA-01, branch claude/project-thread-6ta8ky): the fix is checked by `every_adjustment_window_shows_its_buttons` (headless); never seen on screen, no after shots.
