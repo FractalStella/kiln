@@ -183,6 +183,29 @@ fn a_measured_window_opens_with_all_its_content_in_view() {
     assert!(rect.bottom() - footer.bottom() < 30.0, "empty room under the content: {footer:?} in {rect:?}");
 }
 
+/// A list with a height of its own, and a picture wider than the window asked for: both count while it is measured.
+#[test]
+fn lists_and_wide_rows_count_in_the_size() {
+    let mut screen = Screen::new();
+    let (mut place, mut rect) = (Rect::NOTHING, Rect::NOTHING);
+    for _ in 0..FRAMES {
+        rect = screen.draw(SCREEN, vec![], &mut |ui, _| {
+            let out = crate::theme::dialog_window("A", 200.0).show(ui.ctx(), |ui| {
+                ui.allocate_space(vec2(320.0, 200.0));
+                for list in 0..2 {
+                    egui::ScrollArea::vertical().id_salt(list).max_height(180.0).show(ui, |ui| {
+                        (0..30).for_each(|i| drop(ui.label(format!("Row {i}"))));
+                    });
+                }
+                place = ui.label("Last").rect;
+            });
+            out.unwrap().response.rect
+        });
+    }
+    assert!(rect.width() >= 320.0, "{rect:?}");
+    assert!(rect.contains_rect(place), "{place:?} is outside {rect:?}");
+}
+
 #[test]
 fn it_measures_again_when_it_opens_again() {
     let mut screen = Screen::new();

@@ -97,7 +97,8 @@ fn seen_key() -> Id {
 }
 
 /// A window's content in its own scrolling view. `fill` says which sides take all the room there is; on the others the
-/// view is as large as the content. `held` is false while the size is measured. Answers with how much more room the
+/// view is as large as the content. `held` is false while the size is measured: a side that is measured has all the
+/// room of the screen then, or a list inside would show, and count, only its first rows. Answers with how much more room the
 /// content wants.
 fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> (R, Vec2) {
     // The bars lie in the margin and take no room: a bar that showed up would make the content too wide, and bring the
@@ -128,6 +129,9 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnc
                 d.insert_temp(seen_key(), Some(Seen { rect, margin, held }));
                 outer
             });
+            if !held && !fill.y {
+                ui.set_max_height(ctx.content_rect().height());
+            }
             let inner = add(ui);
             ctx.data_mut(|d| d.insert_temp(seen_key(), outer));
             inner
@@ -372,7 +376,9 @@ impl<'a> Window<'a> {
             Some((inner, more, sizing)) => {
                 if !sizing && !settled {
                     let natural = outer + more;
-                    held.measure(vec2(natural.x, height.unwrap_or(natural.y + room)).max(min).min(max));
+                    // Wider than `max` when the content is: a cut row is worse than a wide window.
+                    let width = natural.x.max(min.x);
+                    held.measure(vec2(width, height.unwrap_or(natural.y + room).max(min.y).min(max.y)));
                 } else if !sizing {
                     if by_hand && held.shown.is_some_and(|(before, _)| before != outer) {
                         held.size = Some(outer);

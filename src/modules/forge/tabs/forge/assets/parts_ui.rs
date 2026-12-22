@@ -350,7 +350,7 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut saved: Option<Part> = None;
-            window::Window::new("Save as a reusable asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Save as a reusable asset").room(theme::ROW_H).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| { theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Untick anything that only belongs to this game.");
                 if let Some(c) = dlg.candidate.clone() { theme::row(ui, |ui| { if crate::theme::kit::radio(ui, dlg.update_of.is_some(), format!("Update \"{}\" (v{} to v{})", c.name, c.version, c.version + 1)).clicked() { dlg.update_of = Some(c.id.clone()); } if crate::theme::kit::radio(ui, dlg.update_of.is_none(), "Save as a new asset").clicked() { dlg.update_of = None; } }); }
                 theme::row(ui, |ui| { label(ui, "Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.name).desired_width(220.0)); label(ui, "Tags"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.tags).desired_width(180.0).hint_text("player, 3d, movement")); });
@@ -377,7 +377,7 @@ impl Engine {
                 for w in &dlg.warnings { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, w); }
                 if dlg.update_of.is_some() { theme::row(ui, |ui| { label(ui, "What changed"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.note).desired_width(440.0).hint_text("Optional note for the version history")); }); }
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| {
+                window::footer(ui, |ui| {
                     if theme::primary_button(ui, "", if dlg.update_of.is_some() { "Save the new version" } else { "Save asset" }, "Stores this asset in your library so any game can add it").clicked() { match parts::save_part(&project, &store, &dlg.spec(&title)) { Ok(p) => { saved = Some(p); done = true; } Err(e) => dlg.error = format!("{e:#}") } }
                     if theme::quiet_button(ui, "Cancel", "Close without saving").clicked() { done = true; }
                 });
@@ -398,7 +398,7 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut applied: Option<usize> = None;
-            window::Window::new("Update this game's copy").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Update this game's copy").room(theme::ROW_H).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(RichText::new(format!("\"{}\" is at v{} in your library. Files you have not touched update by themselves. Files changed in both places are combined (scenes node by node, scripts line by line) when they do not clash; otherwise yours is kept unless you pick the library's version. Your old file is saved next to the result as .mine.", dlg.part.name, dlg.part.version)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 egui::ScrollArea::vertical().id_salt("pull_items").max_height(260.0).show(ui, |ui| {
                     for it in dlg.items.clone() { ui.horizontal(|ui| {
@@ -407,7 +407,7 @@ impl Engine {
                         if matches!(it.status, PullStatus::Conflict | PullStatus::Merge) { let mut t = dlg.theirs.contains(&it.rel); if crate::forge_ui::toggle(ui, &mut t, "use the library's instead", "") { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
                 });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(crate::theme::kit::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                window::footer(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(crate::theme::kit::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(n) = applied {
                 notify(Level::Success, format!("Updated {n} file(s) from the library. Reload the scene to see them"));
@@ -421,13 +421,13 @@ impl Engine {
             let mut open = true;
             let mut done = false;
             let mut pushed: Option<Part> = None;
-            window::Window::new("Update the saved asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
+            window::Window::new("Update the saved asset").room(theme::ROW_H).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(RichText::new(format!("Sends this game's improvements back to \"{}\" in your library (v{} to v{}). Other games get them when you press Update there. What you left out stays an empty placeholder.", dlg.part.name, dlg.part.version, dlg.part.version + 1)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 if dlg.items.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing has changed since this game got the asset."); }
                 egui::ScrollArea::vertical().id_salt("push_items").max_height(240.0).show(ui, |ui| { for it in dlg.items.clone() { let mut on = !dlg.skip.contains(&it.rel); ui.horizontal(|ui| { if crate::theme::kit::checkbox(ui, &mut on, RichText::new(&it.rel).size(crate::theme::text::BODY)).changed() { if on { dlg.skip.remove(&it.rel); } else { dlg.skip.insert(it.rel.clone()); } } ui.label(RichText::new(match it.change { "new" => "new file", "removed" => "deleted: will be removed from the asset", _ => "changed" }).size(crate::theme::text::SMALL).color(if it.change == "removed" { amber() } else { theme::TEXT_SECONDARY })); }); } });
                 theme::row(ui, |ui| { label(ui, "What changed"); ui.add(crate::theme::kit::TextEdit::singleline(&mut dlg.note).desired_width(420.0).hint_text("Optional note for the version history")); });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(crate::theme::kit::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                window::footer(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(crate::theme::kit::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(p) = pushed {
                 notify(Level::Success, format!("\"{}\" is now v{} in your library", p.name, p.version));

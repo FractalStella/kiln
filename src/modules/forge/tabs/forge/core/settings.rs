@@ -216,7 +216,7 @@ impl Engine {
             }
         }
         window::Window::new("Stage settings")
-            .min_height(crate::theme::size::CARD_H)
+            .default_height(crate::theme::size::CARD_H)
             .open(&mut open)
             .default_width(480.0)
             .collapsible(false)
