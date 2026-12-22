@@ -658,7 +658,7 @@ impl<'a> MenuButton<'a> {
     }
 
     pub fn from_button(button: Button<'a>) -> Self {
-        Self(egui::containers::menu::MenuButton::from_button(button.0))
+        Self(egui::containers::menu::MenuButton::from_button(button.inner))
     }
 
     pub fn config(self, config: egui::containers::menu::MenuConfig) -> Self {
