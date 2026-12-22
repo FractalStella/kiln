@@ -8,58 +8,58 @@ impl Paint {
             return self.fit_board();
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
-        let r = self.canvas_rect;
+        let r = self.view.canvas_rect;
         // The picture fits above the zoom pill, which floats over the canvas's bottom edge.
         let tall = r.height() - status_bar::PILL_ROOM;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
         let z = ((r.width() - 40.0) / (w * k)).min((tall - 40.0) / (h * k)).max(0.02);
-        self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
-        self.pan = vec2((r.width() - w * self.zoom) / 2.0, (tall - h * self.zoom) / 2.0);
-        self.fit_state = Some((self.pan, self.zoom));
+        self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
+        self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (tall - h * self.view.zoom) / 2.0);
+        self.view.fit_state = Some((self.view.pan, self.view.zoom));
     }
     pub(super) fn to_texel(&self, p: Pos2) -> (i32, i32) {
         let (x, y) = self.to_texel_f(p);
         (x.floor() as i32, y.floor() as i32)
     }
     pub(super) fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
-        let o = self.canvas_rect.min + self.pan + self.board_offset();
-        let v = self.turn(p - o - self.half_page(), -self.rot) + self.half_page();
-        let x = v.x / self.zoom;
-        (self.flip_w.map_or(x, |w| w - x), v.y / self.zoom)
+        let o = self.view.canvas_rect.min + self.view.pan + self.board_offset();
+        let v = self.turn(p - o - self.half_page(), -self.view.rot) + self.half_page();
+        let x = v.x / self.view.zoom;
+        (self.view.flip_w.map_or(x, |w| w - x), v.y / self.view.zoom)
     }
     /// Where a canvas point is on screen: the other way round from `to_texel_f`.
     pub(super) fn to_screen(&self, x: f32, y: f32) -> Pos2 {
-        let o = self.canvas_rect.min + self.pan + self.board_offset();
-        let v = vec2(self.flip_w.map_or(x, |w| w - x) * self.zoom, y * self.zoom) - self.half_page();
-        o + self.half_page() + self.turn(v, self.rot)
+        let o = self.view.canvas_rect.min + self.view.pan + self.board_offset();
+        let v = vec2(self.view.flip_w.map_or(x, |w| w - x) * self.view.zoom, y * self.view.zoom) - self.half_page();
+        o + self.half_page() + self.turn(v, self.view.rot)
     }
     /// Half the canvas on screen: the point the view turns about.
     pub(super) fn half_page(&self) -> egui::Vec2 {
-        self.page_px * 0.5 * self.zoom
+        self.view.page_px * 0.5 * self.view.zoom
     }
     pub(super) fn turn(&self, v: egui::Vec2, angle: f32) -> egui::Vec2 {
         let (s, c) = angle.sin_cos();
         vec2(v.x * c - v.y * s, v.x * s + v.y * c)
     }
     pub(super) fn rotate_view(&mut self, by: f32) {
-        self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
+        self.view.rot = (self.view.rot + by).rem_euclid(std::f32::consts::TAU);
     }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
     pub(super) fn zoom_at(&mut self, p: Pos2, f: f32) {
-        let nz = (self.zoom * f).clamp(0.02, 128.0);
-        let o = self.canvas_rect.min + self.pan + self.board_offset();
-        let t = (self.turn(p - o - self.half_page(), -self.rot) + self.half_page()) / self.zoom;
-        self.zoom = nz;
+        let nz = (self.view.zoom * f).clamp(0.02, 128.0);
+        let o = self.view.canvas_rect.min + self.view.pan + self.board_offset();
+        let t = (self.turn(p - o - self.half_page(), -self.view.rot) + self.half_page()) / self.view.zoom;
+        self.view.zoom = nz;
         let half = self.half_page();
-        let o2 = p - self.turn(t * nz - half, self.rot) - half;
-        self.pan = o2 - self.canvas_rect.min - self.board_offset();
+        let o2 = p - self.turn(t * nz - half, self.view.rot) - half;
+        self.view.pan = o2 - self.view.canvas_rect.min - self.board_offset();
     }
     /// The pen's lean in canvas directions: the view's turn and flip undone (QA-0145 with QA-0143).
     pub(super) fn canvas_lean(&self) -> crate::platform::tablet::Lean {
         let l = pen_lean();
-        let l = crate::platform::tablet::Lean { az: l.az - self.rot, ..l };
-        if self.flip_w.is_some() { leaned(l, symmetry::Aff::FLIP_X) } else { l }
+        let l = crate::platform::tablet::Lean { az: l.az - self.view.rot, ..l };
+        if self.view.flip_w.is_some() { leaned(l, symmetry::Aff::FLIP_X) } else { l }
     }
 }
 

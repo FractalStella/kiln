@@ -285,9 +285,9 @@ impl Paint {
         let mut solo: Option<usize> = None;
         let mut mask_view: Option<usize> = None;
         let d_len = d.stack.list.len();
-        if self.layer_marks_doc != self.cur {
-            self.layer_marks.clear();
-            self.layer_marks_doc = self.cur;
+        if self.layer_list.layer_marks_doc != self.canvases.cur {
+            self.layer_list.layer_marks.clear();
+            self.layer_list.layer_marks_doc = self.canvases.cur;
         }
         let mut moved: Option<(usize, usize, layers::Place)> = None;
         if d.stack.can_remove() && crate::theme::delete_here(ui) {
@@ -304,13 +304,13 @@ impl Paint {
         }
         // The picked-layers strip: there from two layers on, so the list never jumps when a pick starts; a lone layer
         // has nothing to pick.
-        if d_len > 1 || !self.layer_marks.is_empty() {
+        if d_len > 1 || !self.layer_list.layer_marks.is_empty() {
             ui.allocate_ui_with_layout(
                 egui::vec2(ui.available_width(), size::CONTROL),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
-                    let n = self.layer_marks.len();
+                    let n = self.layer_list.layer_marks.len();
                     if n > 1 {
                         ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
                     } else {
@@ -318,7 +318,7 @@ impl Paint {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
-                            self.layer_marks.clear();
+                            self.layer_list.layer_marks.clear();
                         }
                         if n > 1 {
                             ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
@@ -327,7 +327,7 @@ impl Paint {
                 },
             );
         }
-        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
+        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_list.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
         let scroll = egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h);
@@ -353,7 +353,7 @@ impl Paint {
                 let mask_preview = self.mask_preview(&ctx, d, k, uid);
                 let picks = targets(&marks, uid).len();
                 let facts = RowFacts::of(d, k, picks, on_mask);
-                let marked = self.layer_marks.contains(&uid);
+                let marked = self.layer_list.layer_marks.contains(&uid);
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
@@ -372,7 +372,7 @@ impl Paint {
                     }
                     row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
-                        self.layer_drag = Some(l.uid);
+                        self.layer_list.layer_drag = Some(l.uid);
                     }
                     if grab.dragged() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -537,16 +537,16 @@ impl Paint {
                         if thumb_clicked && m.command && !l.folder {
                             row_pick = Some(Menu::SelectPixels);
                         } else if m.shift {
-                            self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
+                            self.layer_list.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
                         } else if m.command {
-                            if self.layer_marks.is_empty() {
-                                self.layer_marks.insert(active_uid);
+                            if self.layer_list.layer_marks.is_empty() {
+                                self.layer_list.layer_marks.insert(active_uid);
                             }
-                            if !self.layer_marks.remove(&l.uid) {
-                                self.layer_marks.insert(l.uid);
+                            if !self.layer_list.layer_marks.remove(&l.uid) {
+                                self.layer_list.layer_marks.insert(l.uid);
                             }
                         } else {
-                            self.layer_marks.clear();
+                            self.layer_list.layer_marks.clear();
                             if k != active {
                                 switch = Some(k);
                             } else if thumb_clicked && on_mask {
@@ -568,7 +568,7 @@ impl Paint {
                     menu = Some((m, k));
                 }
             }
-            if let Some(uid) = self.layer_drag {
+            if let Some(uid) = self.layer_list.layer_drag {
                 let from = d.stack.list.iter().position(|l| l.uid == uid);
                 let pointer = crate::ui::pointer::Pointer::of(&ctx).pos;
                 let to = pointer.and_then(|p| drop_slot(&rows, p.y));
@@ -608,7 +608,7 @@ impl Paint {
                     }
                 }
                 if !ctx.input(|i| i.pointer.any_down()) {
-                    self.layer_drag = None;
+                    self.layer_list.layer_drag = None;
                     // Only a release seen this frame moves the layer: one that happened while the list was hidden
                     // drops the drag instead of moving the layer to wherever the pointer is now.
                     if let (Some(from), Some(to), Some(place)) = (from, to, place)
@@ -624,7 +624,7 @@ impl Paint {
         self.layer_footer(ui, d, &mut act);
         ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
-        self.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
+        self.layer_list.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
         if let Some(k) = mask_view.filter(|k| *k < d.stack.list.len()) {
             // Alt+click on a mask's preview: paint on it with the canvas showing only the mask, or back to the picture.
             let showing = d.stack.mask_view && k == d.stack.active && d.stack.editing_mask();
@@ -663,7 +663,7 @@ impl Paint {
                 let uid = d.stack.list[d.stack.active].uid;
                 let gone = targets(&marks, uid);
                 d.stack.remove_many(&mut d.buf, &gone);
-                self.layer_marks.clear();
+                self.layer_list.layer_marks.clear();
             }
             Some(4) => d.stack.shift(&mut d.buf, true),
             Some(5) => d.stack.shift(&mut d.buf, false),
@@ -809,7 +809,8 @@ impl Paint {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let can_delete = d.stack.can_remove();
-                    let n = targets(&self.layer_marks.iter().copied().collect::<Vec<_>>(), d.stack.list[d.stack.active].uid).len();
+                    let n =
+                        targets(&self.layer_list.layer_marks.iter().copied().collect::<Vec<_>>(), d.stack.list[d.stack.active].uid).len();
                     let tip = if can_delete {
                         format!("{} (Delete)", for_picks("Delete", n, &format!("this {what}")))
                     } else {
@@ -830,7 +831,7 @@ impl Paint {
         if k >= d.stack.list.len() {
             return;
         }
-        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
+        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_list.layer_marks.contains(u)).collect();
         let picks = targets(&marks, d.stack.list[k].uid).len();
         let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
         let mut pick = None;
@@ -879,7 +880,7 @@ impl Paint {
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
-                        self.effects_for = Some(uid);
+                        self.docks.effects_for = Some(uid);
                         self.show_panel("effects");
                         clear = false;
                     }
@@ -948,7 +949,7 @@ impl Paint {
             }
         }
         if clear {
-            self.layer_marks.clear();
+            self.layer_list.layer_marks.clear();
         }
     }
 
@@ -1000,10 +1001,10 @@ impl Paint {
     /// Layer effects held in `fx_drag` reach their layer once nothing is held, also when the Layer effects tab is
     /// no longer drawn (B13).
     pub(super) fn fx_drag_settle(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
-        if self.fx_drag.is_none() || ctx.input(|i| i.pointer.any_down()) {
+        if self.layer_list.fx_drag.is_none() || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
-        let Some((id, uid, fx)) = self.fx_drag.take() else { return };
+        let Some((id, uid, fx)) = self.layer_list.fx_drag.take() else { return };
         if let Some(d) = doc.as_mut().filter(|d| d.id == id)
             && let Some(l) = d.stack.list.iter_mut().find(|l| l.uid == uid)
         {
@@ -1017,7 +1018,7 @@ impl Paint {
         let l = &d.stack.list[active];
         let folder = l.folder;
         let before = l.effects;
-        let mut fx = self.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
+        let mut fx = self.layer_list.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
             let mut f = c.map(|v| v as f32 / 255.0);
@@ -1093,7 +1094,7 @@ impl Paint {
         // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).
         let held = ui.ctx().input(|i| i.pointer.any_down());
         let changed = fx != before && !held;
-        self.fx_drag = (fx != before && held).then_some((d.id, d.stack.list[active].uid, fx));
+        self.layer_list.fx_drag = (fx != before && held).then_some((d.id, d.stack.list[active].uid, fx));
         if changed {
             d.stack.list[active].effects = fx;
         }
@@ -1130,7 +1131,7 @@ impl Paint {
         let px = layers::values_to_mask(&values);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
         let t = ctx.load_texture(format!("paint_mask_{}_{uid}", d.id), img, egui::TextureOptions::LINEAR);
-        self.layer_thumbs.insert(key, Thumb { version: mask.version, made: Instant::now(), tex: t.clone() });
+        self.layer_list.layer_thumbs.insert(key, Thumb { version: mask.version, made: Instant::now(), tex: t.clone() });
         Some(t)
     }
 
@@ -1144,7 +1145,7 @@ impl Paint {
         let (tw, th, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, PREVIEW as usize * 2);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
         let t = ctx.load_texture(format!("paint_layer_{}_{uid}", d.id), img, egui::TextureOptions::LINEAR);
-        self.layer_thumbs.insert(key, Thumb { version, made: Instant::now(), tex: t.clone() });
+        self.layer_list.layer_thumbs.insert(key, Thumb { version, made: Instant::now(), tex: t.clone() });
         Some(t)
     }
 
@@ -1152,7 +1153,7 @@ impl Paint {
     /// version every dab, and remaking the preview (plus its texture upload) per frame slowed painting (B1). A
     /// repaint is asked for so the last change still shows once the stroke stops.
     fn fresh_thumb(&self, ctx: &egui::Context, key: (u32, u32), version: u64) -> Option<egui::TextureHandle> {
-        let t = self.layer_thumbs.get(&key)?;
+        let t = self.layer_list.layer_thumbs.get(&key)?;
         match thumb_wait(t.version, t.made.elapsed(), version) {
             ThumbWait::Ready => Some(t.tex.clone()),
             ThumbWait::Later(left) => {
@@ -1166,7 +1167,7 @@ impl Paint {
     /// Drops previews of other canvases and of layers that are gone (uids repeat across canvases, B19).
     fn prune_thumbs(&mut self, d: &Doc) {
         let uids: std::collections::HashSet<u32> = d.stack.list.iter().map(|l| l.uid).collect();
-        self.layer_thumbs.retain(|(doc, uid), _| *doc == d.id && uids.contains(&(uid & !MASK_THUMB)));
+        self.layer_list.layer_thumbs.retain(|(doc, uid), _| *doc == d.id && uids.contains(&(uid & !MASK_THUMB)));
     }
 }
 

@@ -218,7 +218,7 @@ impl Paint {
         let Some(live) = self.live.take() else { return };
         if live.doc == doc.id {
             doc.buf.cancel();
-        } else if let Some(other) = self.docs.get_mut(&live.doc) {
+        } else if let Some(other) = self.canvases.docs.get_mut(&live.doc) {
             other.buf.cancel();
         }
     }
@@ -300,7 +300,7 @@ impl Paint {
             return;
         };
         let (kind, target) = (live.kind, live.target.clone());
-        let r = self.canvas_rect;
+        let r = self.view.canvas_rect;
         let w = crate::theme::size::WINDOW_NARROW_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
         let at = pos2(r.right() - w - crate::theme::size::INSET, r.top() + crate::theme::size::INSET + crate::theme::size::RULER);
         let mut act = None;

@@ -34,15 +34,15 @@ impl Paint {
     }
     pub(super) fn start_load(&mut self, p: &std::path::Path, want: loading::Want) {
         self.status = format!("Opening {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
-        self.loads.start(p, want);
+        self.canvases.loads.start(p, want);
     }
     /// Opens the pictures the worker threads finished reading, as each was asked for.
     pub(super) fn take_loads(&mut self, doc: &mut Option<Doc>, cx: &mut TabCtx, ctx: &egui::Context) {
-        if self.loads.busy() {
+        if self.canvases.loads.busy() {
             // The worker cannot wake the UI: look again shortly.
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
-        for l in self.loads.poll() {
+        for l in self.canvases.loads.poll() {
             let got = match l.got {
                 Ok(got) => got,
                 Err(e) => {
@@ -71,7 +71,7 @@ impl Paint {
                     self.dialog = Some(Dialog::Import {
                         name,
                         img: Img { w: w as i32, h: h as i32, d },
-                        into: into && self.cur.is_some(),
+                        into: into && self.canvases.cur.is_some(),
                         w: iw.max(new_texture::MIN_SIDE),
                         h: ih.max(new_texture::MIN_SIDE),
                         layered,
@@ -98,7 +98,7 @@ impl Paint {
                     if let Some(tags) = tags {
                         cx.shared.set_texture_tags(id, tags);
                     }
-                    self.linked = Some(id);
+                    self.canvases.linked = Some(id);
                 }
             }
         }

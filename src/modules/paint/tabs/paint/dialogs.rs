@@ -118,7 +118,7 @@ impl Paint {
                     cx.shared.set_texture_tags(id, made.tags);
                     if let (Some(fill), Some(rev)) = (background, cx.shared.texture(id).map(|t| t.rev)) {
                         let (stack, live) = layers::Stack::with_background(w, h, fill);
-                        self.docs.insert(id, self.doc_from(id, rev, stack, live));
+                        self.canvases.docs.insert(id, self.doc_from(id, rev, stack, live));
                     }
                     self.park(doc);
                 }
@@ -205,9 +205,9 @@ impl Paint {
                         if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                             keep = false;
                             cx.shared.textures.retain(|t| t.id != id);
-                            self.docs.remove(&id);
-                            self.thumbs.remove(&id);
-                            self.anims.remove(&id);
+                            self.canvases.docs.remove(&id);
+                            self.canvases.thumbs.remove(&id);
+                            self.canvases.anims.remove(&id);
                             if doc.as_ref().is_some_and(|d| d.id == id) {
                                 *doc = None;
                             }
@@ -266,7 +266,7 @@ impl Paint {
                         }
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
                             keep = false;
-                            self.export_pick = (fmt, quality, colour);
+                            self.canvases.export_pick = (fmt, quality, colour);
                             if let Some(d) = doc.as_mut() {
                                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                                 let n = name.trim();
@@ -358,7 +358,7 @@ impl Paint {
                                     if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
                                         && let Ok(Some(made)) = l.0.save(&l.1)
                                     {
-                                        self.kept.insert(id, made);
+                                        self.canvases.kept.insert(id, made);
                                     }
                                     self.park(doc);
                                 }

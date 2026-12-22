@@ -249,7 +249,7 @@ impl Paint {
         } else {
             let tip = if self.is_soft(self.tool) || self.tool.kind() == ToolKind::Pixel {
                 let (size, _) = self.tip_now();
-                Some(size * self.zoom)
+                Some(size * self.view.zoom)
             } else {
                 None
             };
