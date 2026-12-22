@@ -174,7 +174,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 - Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `paint/buf.rs` TILE). Fully transparent tiles are not stored.
 - JSON per layer: `"tiles": [[x, y, "<hash>"], ...]` sorted by y then x.
-- **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Photo, Pixel, Tiles, Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
+- **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Photo, Pixel, Tiles and Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
 - A tile cache keeps (layer, tile) -> (hash, encoded bytes) so unchanged tiles are never encoded again.
 
 ### 2.7 Shared textures and sounds across documents (review 6)
@@ -262,7 +262,7 @@ kiln-store/**  binary
 3. Every reader and writer on `project::pack` (shell, Home, overview, auto-export, dialogue, git, brush, parts, add-on).
 4. Shared textures and sfx as references (2.7); Paint without the flattened copy; imported media as project files.
 5. `Store`: records with CRC, random pack names, index cache, lock, sealing + seal-time compaction, tail verification, rescan, missing-data search (incl. git history); tests: crash mid-append, zero-filled tail, two processes, missing tiles, branch switch.
-6. Tiles and dirty tracking: Paint (64 px marks), then Photo, Pixel, Tiles, Fonts; tile cache; blob chunking.
+6. Tiles and dirty tracking: Paint (64 px marks), then Photo, Pixel, Tiles and Fonts; tile cache; blob chunking.
 7. Autosave split (project `.kiln/autosave/` + session file), Recover.
 8. git: `.gitattributes` block, drop `* merge=kiln`, merge driver with other-side records, commit checks on every path, seal before git operations, stash exclusion, revert restore, restore with tiles, 48 MiB push warning, batched first push, optional pre-commit hook, Rewrite store.
 9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject with project uuid).
