@@ -129,8 +129,8 @@ impl Wet {
         }
     }
 
-    /// The colour and coverage around (x, y): the average of a few points inside the tip, or a ring as wide as the
-    /// Soften setting says.
+    /// The colour and coverage under (x, y): that one point, or with Soften also a ring around it as wide as the
+    /// setting says, the middle counting triple.
     fn look(&self, under: &Under, x: f32, y: f32, radius: f32) -> ([f32; 3], f32) {
         // The point under the tip counts most. With no Soften only it is read, so the colour the brush drags is the
         // pure colour it touched, not a grey average of two stripes (Krita's smear reads one point too).

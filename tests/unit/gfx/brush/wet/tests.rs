@@ -328,3 +328,64 @@ fn digital_mixing_is_a_plain_average_of_the_srgb_numbers() {
     let m = w.mix(yellow, blue, 0.5).map(|v| (v * 255.0).round() as i32);
     assert_eq!(m, [135, 140, 105], "yellow meeting blue is a dull green, as in Krita");
 }
+
+/// A 48 × 32 picture: `left` up to x = 24, `right` after it.
+fn two_sides(left: [u8; 4], right: [u8; 4]) -> Pic {
+    Pic { w: 48, h: 32, px: (0..48 * 32).map(|i| if i % 48 < 24 { left } else { right }).collect() }
+}
+
+fn smudge() -> Brush {
+    let mut b = built_in(kiln::SMUDGE);
+    b.vals.set(key::SIZE, 10.0);
+    b.vals.set(key::STABILIZE, 0.0);
+    b
+}
+
+#[test]
+fn smudging_an_even_see_through_wash_leaves_it_alone() {
+    let wash = [200, 40, 40, 128];
+    let mut pic = two_sides(wash, wash);
+    stroke(&mut pic, &smudge(), (10.0, 16.0), (38.0, 16.0)).finish(&mut pic, None);
+    let got = pic.get(24, 16);
+    assert!((0..4).all(|k| got[k].abs_diff(wash[k]) <= 3), "neither thicker nor thinner: {got:?}");
+}
+
+#[test]
+fn bare_canvas_smudged_over_paint_thins_it_but_keeps_its_colour() {
+    let paint = [200, 40, 40, 255];
+    let mut pic = two_sides([0; 4], paint);
+    stroke(&mut pic, &smudge(), (14.0, 16.0), (30.0, 16.0)).finish(&mut pic, None);
+    let got = pic.get(27, 16);
+    assert!(got[3] < 255 && got[3] > 60, "some of the paint goes, not all: {got:?}");
+    assert!((0..3).all(|k| got[k].abs_diff(paint[k]) <= 6), "what is left keeps its colour: {got:?}");
+}
+
+#[test]
+fn an_empty_brush_that_picked_up_paint_lays_nothing_on_bare_canvas() {
+    let mut b = Brush::default();
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 0.0);
+    b.vals.set(key::WET_DRAG, 95.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let under = |x: f32, _: f32| if x < 10.0 { [1.0, 0.0, 0.0, 1.0] } else { [1.0, 1.0, 1.0, 0.0] };
+    assert!(w.step([0.0; 3], &under, (0.0, 0.0), 5.0, 0.0).cover > 0.9, "it blends over paint");
+    let out = w.step([0.0; 3], &under, (12.0, 0.0), 5.0, 12.0);
+    assert!(w.carried().unwrap().cover > 0.0, "it still carries paint");
+    assert_eq!(out.cover, 0.0, "but lays none on bare canvas");
+}
+
+#[test]
+fn a_part_loaded_brush_starts_tinted_by_the_canvas() {
+    let first = |load: f32, cover: f32| {
+        let mut b = Brush::default();
+        b.vals.set(key::WET_ON, 1.0);
+        b.vals.set(key::WET_LOAD, load);
+        b.vals.set(key::MIXING, 0.0);
+        let under = move |_: f32, _: f32| [1.0 - cover, 1.0 - cover, 1.0, cover];
+        Wet::of(KILN, &b).unwrap().step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0).colour
+    };
+    assert_eq!(first(100.0, 1.0), [1.0, 0.0, 0.0], "a full load is the brush colour");
+    let part = first(60.0, 1.0);
+    assert!((part[0] - 0.6).abs() < 0.01 && (part[2] - 0.4).abs() < 0.01, "a part load is tinted blue: {part:?}");
+    assert_eq!(first(60.0, 0.0), [1.0, 0.0, 0.0], "bare canvas has no colour to give");
+}
