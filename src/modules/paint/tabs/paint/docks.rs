@@ -212,7 +212,7 @@ impl Content for Bodies<'_, '_, '_> {
         let paint = &mut *self.paint;
         // The colour, the brushes and the timelapse need no canvas; the rest say how to get one.
         match panel {
-            "colour" => return paint.colour_dock(ui, self.doc.as_ref()),
+            "colour" => return paint.colour_dock(ui, self.doc.as_mut()),
             "brushes" => return paint.brush_panel(ui),
             super::quick_panel::PANEL => return paint.quick_panel(ui),
             "timelapse" => return paint.timelapse_page(ui),

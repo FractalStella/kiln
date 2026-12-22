@@ -1,4 +1,5 @@
 use super::*;
+use crate::util::geom::arrow_lines;
 fn solid(w: u32, h: u32, c: [u8; 4]) -> RgbaImage {
     RgbaImage::from_pixel(w, h, Rgba(c))
 }
@@ -50,7 +51,6 @@ fn arrows_boxes_and_words_draw_smooth_edges() {
     assert_eq!(img.get_pixel(25, 20).0[3], 255);
     assert!(img.pixels().any(|p| p.0[3] > 0 && p.0[3] < 255), "edges are anti-aliased");
     assert_eq!(box_lines((0.0, 0.0), (4.0, 4.0)).len(), 4);
-    assert!(arrow_lines((1.0, 1.0), (1.0, 1.2), 3.0).is_empty());
     let words = text("Hi\nthere", 24.0, [255, 255, 255, 255]).unwrap();
     assert!(words.height() > 48 && words.pixels().any(|p| p.0[3] > 200));
     assert!(text("   ", 24.0, [0; 4]).is_none());

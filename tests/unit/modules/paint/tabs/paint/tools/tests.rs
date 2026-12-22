@@ -255,6 +255,7 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Wand,
         Tool::ColourRange,
         Tool::Rotate,
+        Tool::Crop,
     ];
     assert_eq!(all.len(), SPECS.len());
     for t in all {
@@ -268,6 +269,7 @@ fn every_tool_has_one_spec_with_a_unique_action() {
 #[test]
 fn capabilities_come_from_the_kind() {
     assert!(Tool::Wand.selects() && Tool::Wand.spec().click && !Tool::Wand.snaps());
+    assert!(Tool::Crop.snaps() && !Tool::Crop.selects() && !Tool::Crop.spec().symmetry && !Tool::Crop.sized());
     assert!(Tool::Lasso.snaps() && Tool::Rect.snaps() && !Tool::Brush.snaps());
     assert!(Tool::Brush.freehand() && Tool::Eraser.freehand() && !Tool::Line.freehand());
     assert!(Tool::Line.sized() && !Tool::Fill.sized());
@@ -297,4 +299,18 @@ fn only_the_picker_and_rotate_view_spring_back() {
     assert!(Tool::Rotate.springs());
     assert!(!Tool::Brush.springs());
     assert!(!Tool::Eraser.springs());
+}
+
+#[test]
+fn an_arrow_line_has_a_head_and_a_plain_one_does_not() {
+    let drawn = |arrow: bool| {
+        let mut b = buf();
+        let o = Opts { arrow, ..Opts::default() };
+        let tip = Tip { size: 1, round: true };
+        let mut c = Ctx { o: &o, sym: none(), sel: None, tip, space: Default::default() };
+        shape(&mut b, &mut c, Tool::Line, 5, 16, 26, 16, [255; 4], false);
+        b.px.chunks(4).filter(|p| p[3] > 0).count()
+    };
+    assert!(drawn(true) > drawn(false));
+    assert_eq!(line_parts(true, (3.0, 3.0), (3.0, 3.0), 2.0), vec![((3.0, 3.0), (3.0, 3.0))], "a click still leaves its dot");
 }

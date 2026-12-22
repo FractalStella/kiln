@@ -71,6 +71,10 @@ impl ExportFmt {
     pub fn has_profile(self) -> bool {
         self != ExportFmt::Psd
     }
+    /// Every flat type can be saved bigger; a PSD's layers stay the canvas's size.
+    pub fn has_times(self) -> bool {
+        self != ExportFmt::Psd
+    }
     /// PNG and TIFF can hold 16 bits per channel.
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
@@ -79,7 +83,7 @@ impl ExportFmt {
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
         let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
-        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour }
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour, times: 1 }
     }
 }
 
@@ -93,13 +97,26 @@ pub struct ExportJob {
     tags: PictureTags,
     quality: u8,
     colour: ExportColour,
+    times: u32,
 }
 
 impl ExportJob {
+    /// The file made `times` bigger with every pixel a hard square, for pixel art. PSD keeps the canvas's size.
+    pub fn enlarged(mut self, times: u32) -> ExportJob {
+        self.times = if self.fmt.has_times() { times.max(1) } else { 1 };
+        self
+    }
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
     /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
-        let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour } = self;
+        let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour, times } = self;
+        let (w, h, flat) = if times > 1 {
+            let big =
+                super::ops::resize_nearest(&super::ops::Img { w: w as i32, h: h as i32, d: flat }, (w * times) as i32, (h * times) as i32);
+            (big.w as u32, big.h as u32, big.d)
+        } else {
+            (w, h, flat)
+        };
         let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
         let deep = fmt.has_deep() && colour.deep;
         match fmt {
