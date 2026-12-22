@@ -440,7 +440,11 @@ impl Commit {
 
     /// The commit fields stay pinned at the foot; everything above them scrolls. `narrow` puts the diff there too.
     fn side(&mut self, ui: &mut egui::Ui, narrow: bool, did: &mut Option<anyhow::Result<()>>) {
-        egui::Panel::bottom("commit_foot").frame(egui::Frame::NONE).show(ui, |ui| self.foot(ui, did));
+        egui::Panel::bottom("commit_foot")
+            .frame(egui::Frame::NONE)
+            .resizable(false)
+            .show_separator_line(false)
+            .show(ui, |ui| self.foot(ui, did));
         egui::ScrollArea::vertical().id_salt("commit_side").auto_shrink([false, false]).show(ui, |ui| {
             self.changed_files(ui, narrow);
             if narrow {

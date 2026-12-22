@@ -689,6 +689,7 @@ impl Tab for Projects {
             );
         // With nothing selected the middle of the screen says it, so the list stays quiet.
         let note = no_match.as_ref().filter(|_| self.current().is_some());
+        let clear_label = if q.is_empty() { "Show all projects" } else { "Clear search" };
         let mut clear = false;
         if let Some(all) = show_all {
             self.everything = all;
@@ -716,7 +717,7 @@ impl Tab for Projects {
                     }
                     if let Some(note) = note {
                         ui.label(egui::RichText::new(note).color(theme::TEXT_SECONDARY));
-                        clear = theme::btn(ui, "Clear").clicked();
+                        clear = theme::btn(ui, clear_label).clicked();
                     }
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         for &i in &shown {
@@ -819,7 +820,7 @@ impl Tab for Projects {
                     ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
             } else if let Some(note) = &no_match {
-                clear |= theme::empty_state(ui, r, note, "", &["Clear"]).is_some();
+                clear |= theme::empty_state(ui, r, note, "", &[clear_label]).is_some();
             } else if let Some(k) =
                 theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project", "Clone from GitHub…"])
             {
