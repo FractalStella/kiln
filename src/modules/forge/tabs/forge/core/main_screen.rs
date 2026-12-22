@@ -4,21 +4,22 @@ use super::*;
 pub(super) enum Screen {
     Flat,
     Space,
-    Script,
     Game,
 }
 
 impl Engine {
-    pub(super) fn main_screen_now(&self) -> Screen {
-        if self.xf.station == forge::Station::Anvil {
+    /// None while another module's editor fills the centre.
+    pub(super) fn main_screen_now(&self) -> Option<Screen> {
+        let screen = if self.xf.station == forge::Station::Anvil {
             Screen::Game
-        } else if self.center > 0 || self.xf.station == forge::Station::Code {
-            Screen::Script
+        } else if self.center > 0 {
+            return None;
         } else if self.xf.mode2d || (self.scene.as_ref().is_some_and(|s| !s.is3d) && !self.xf.force3d) {
             Screen::Flat
         } else {
             Screen::Space
-        }
+        };
+        Some(screen)
     }
 
     pub(super) fn main_screen(&mut self, screen: Screen) {
@@ -42,23 +43,17 @@ impl Engine {
                     }
                 }
             }
-            Screen::Script => {
-                self.xf.station = forge::Station::Code;
-                if self.center == 0 && !self.open_files.is_empty() {
-                    self.center = 1;
-                }
-            }
             Screen::Game => self.xf.station = forge::Station::Anvil,
         }
     }
 
     pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui, dirty: bool) {
-        let now: Screen = self.main_screen_now();
+        let now = self.main_screen_now();
         for (screen, name, keys) in [(Screen::Flat, "2D", "screen_2d"), (Screen::Space, "3D", "screen_3d")] {
             let tip = format!("The scene in {name} ({})", keymap::binding(&self.xf.x.settings, keys));
-            let unsaved = dirty && now == screen;
+            let unsaved = dirty && now == Some(screen);
             let label = egui::RichText::new(if unsaved { format!("{name} •") } else { name.to_string() });
-            if crate::theme::kit::selectable_label(ui, now == screen, if unsaved { label.color(theme::WARNING) } else { label })
+            if crate::theme::kit::selectable_label(ui, now == Some(screen), if unsaved { label.color(theme::WARNING) } else { label })
                 .on_hover_text(tip)
                 .clicked()
             {
