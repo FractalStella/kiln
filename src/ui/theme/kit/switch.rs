@@ -1,6 +1,6 @@
 //! On or off, and one of a few round marks: the box with a tick that `Checkbox`, `RadioButton` and `switch` all draw.
 use crate::theme::{self, look};
-use eframe::egui::{self, *};
+use eframe::egui::*;
 
 /// How far a tick box is filled in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

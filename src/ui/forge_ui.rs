@@ -2,7 +2,7 @@
 //! heat meters, chips, callouts, switches and rich tooltips. They follow the Design system note: soot surfaces, one ember accent,
 //! bevels (lit top edge, dark bottom edge), recessed wells, no flat cards or gradients.
 use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
+    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
 };
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, epaint::Shadow, pos2, vec2,
