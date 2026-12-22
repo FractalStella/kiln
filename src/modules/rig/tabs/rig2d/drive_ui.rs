@@ -232,7 +232,7 @@ impl Rig2d {
             crate::forge_ui::toggle(
                 ui,
                 &mut self.dr.overlay,
-                "handles on canvas",
+                "Handles on canvas",
                 "Draw every drive that has 'on canvas' ticked as a draggable control over the picture",
             );
         });
