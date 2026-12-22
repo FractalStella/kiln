@@ -1141,9 +1141,7 @@ impl DialogueTab {
                             }
                         }
                         if cx.shared.textures.is_empty() {
-                            ui.label(
-                                RichText::new("No shared textures yet - draw some in Paint or Generate, or use Import image.").color(DIM),
-                            );
+                            ui.label(RichText::new("No shared textures yet - draw some in Paint, or use Import image.").color(DIM));
                         }
                     });
                     ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));

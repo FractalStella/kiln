@@ -70,6 +70,9 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, bars: bool, margin: Margin, add: impl FnOnc
     let out = egui::ScrollArea::both()
         .id_salt("kiln_window_view")
         .auto_shrink(!fill)
+        // egui's least view of 64 points would push a small question wider than its size.
+        .min_scrolled_width(0.0)
+        .min_scrolled_height(0.0)
         .content_margin(margin)
         // No bars while measuring: they would take room from the content.
         .scroll_bar_visibility(if bars { ScrollBarVisibility::VisibleWhenNeeded } else { ScrollBarVisibility::AlwaysHidden })

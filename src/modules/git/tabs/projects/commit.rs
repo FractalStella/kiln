@@ -382,6 +382,7 @@ impl Commit {
                             if let Some(text) = &text {
                                 let marked = vcs::has_markers(text);
                                 if marked
+                                    && crate::suite::reachable("code")
                                     && crate::theme::btn(ui, "Fix by hand")
                                         .on_hover_text("Open it in Code: keep what you want between the <<<<<<< and >>>>>>> lines, delete the marker lines, save")
                                         .clicked()

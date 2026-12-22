@@ -67,7 +67,8 @@ fn name(k: u8) -> String {
         1 => "Sprite sheet + .tres".into(),
         2 => "PNG frames".into(),
         9 => "Layered PSD".into(),
-        10 => "Kiln asset (Level, Scenes)".into(),
+        10 if crate::suite::reachable("scenes") => "Kiln asset (Level, Scenes)".into(),
+        10 => "Kiln asset (Level)".into(),
         3 => "GIF".into(),
         4 => "APNG".into(),
         5 => "MP4 video".into(),
@@ -81,6 +82,9 @@ fn about(k: u8) -> &'static str {
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
         1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres).",
         2 => "One PNG per frame in a zip, full transparency.",
+        10 if !crate::suite::reachable("scenes") => {
+            "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs). Saving again with the same name updates it."
+        }
         10 => {
             "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs) or use it as a character in Scenes. Saving again with the same name updates it."
         }
@@ -548,11 +552,12 @@ impl Rig2d {
                         *r = Some((10, std::path::PathBuf::new()));
                     }
                     format!(
-                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes",
+                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite){}",
                         a.name,
                         a.clips.len(),
                         a.fw,
-                        a.fh
+                        a.fh,
+                        if crate::suite::reachable("scenes") { " or Scenes" } else { "" }
                     )
                 });
                 let _ = tx.send(r);
