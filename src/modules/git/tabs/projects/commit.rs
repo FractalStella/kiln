@@ -386,11 +386,8 @@ impl Commit {
                                         .on_hover_text("Open it in Code: keep what you want between the <<<<<<< and >>>>>>> lines, delete the marker lines, save")
                                         .clicked()
                                 {
-                                    let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
-                                    {
- crate::modules::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&self.project).display(), (&self.project.join(file)).display()));
- crate::modules::request_tab("code");
- }
+                                    let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0);
+                                    crate::modules::scripting::open_in_code(&self.project, &self.project.join(file), Some((line, 0)));
                                 }
                                 if crate::theme::enabled_group(
                                     ui,

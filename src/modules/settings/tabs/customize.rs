@@ -185,7 +185,7 @@ fn layout_slab(ui: &mut egui::Ui) {
 // Group names, not module names: a list of names goes stale and names hidden modules.
 const WHERE: [(&str, &str, &str); 9] = [
     ("home", "Home screen", "The module wall you start on"),
-    ("game", "Game tools", "The game engine, its code editor, settings and ship pages"),
+    ("game", "Game tools", "The game engine, its settings and ship pages"),
     ("writing", "Writing tools", "Stories and dialogue"),
     ("planning", "Planning tools", "Boards and notes"),
     ("sound", "Sound tools", "The sound tools"),

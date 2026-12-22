@@ -94,27 +94,13 @@ fn a_duplicated_script_gets_its_own_class_name() {
 }
 
 #[test]
-fn deleting_a_folder_closes_the_code_tabs_inside_it() {
-    let dir = std::env::temp_dir().join(format!("kiln-forget-deleted-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("old")).unwrap();
-    std::fs::create_dir_all(dir.join("keep")).unwrap();
-    std::fs::write(dir.join("game.kgame"), "config_version=5\n").unwrap();
+fn deleting_a_folder_closes_the_scene_tabs_inside_it() {
     let mut eng = make();
+    let dir = std::env::temp_dir().join("kiln-forget-deleted");
     eng.proj = Some(dir.clone());
-    for p in ["old/a.gd", "keep/b.gd"] {
-        std::fs::write(dir.join(p), "extends Node\n").unwrap();
-        let file = eng.new_open_file(dir.join(p), "extends Node\n".into());
-        eng.open_files.push(file);
-    }
-    eng.center = 2;
     eng.xf.tabs = vec!["res://old/x.tscn".into(), "res://keep/y.tscn".into()];
     eng.forget_deleted(&dir.join("old"));
-    assert_eq!(eng.open_files.len(), 1);
-    assert!(eng.open_files[0].path.ends_with("keep/b.gd"));
-    assert_eq!(eng.center, 1);
     assert_eq!(eng.xf.tabs, vec!["res://keep/y.tscn".to_string()]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -111,7 +111,7 @@ impl Engine {
             return false;
         };
         if let Some(i) = self.emb.iter().position(|e| e.path == path) {
-            self.center = 1 + self.open_files.len() + i;
+            self.center = 1 + i;
             return true;
         }
         let Some(host) = self.emb_host.as_mut() else {
@@ -159,7 +159,7 @@ impl Engine {
             failed: false,
             probed_at: Instant::now(),
         });
-        self.center = self.open_files.len() + self.emb.len();
+        self.center = self.emb.len();
         true
     }
 
@@ -200,7 +200,7 @@ impl Engine {
                 return;
             }
             self.emb.remove(i);
-            self.center = if self.xf.station == forge::Station::Code && !self.open_files.is_empty() { self.open_files.len() } else { 0 };
+            self.center = 0;
         }
     }
 

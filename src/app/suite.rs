@@ -513,7 +513,6 @@ pub const HIDDEN: &[&str] = &[
     "vector",
     "playtest",
     "jams",
-    "code",
     "ui",
     "translate",
     "scenes",
