@@ -88,7 +88,7 @@ pub(super) fn drop_outline(p: &egui::Painter, zone: ERect) {
 impl Paint {
     /// The pinned brushes' buttons, under the tool groups. `columns` is the rail's column count.
     pub(super) fn pinned_buttons(&mut self, ui: &mut egui::Ui, columns: usize) {
-        let pins = self.brush_shelf.pins.clone();
+        let pins = self.brushes.brush_shelf.pins.clone();
         let shown: Vec<(usize, String, Brush)> =
             pins.iter().enumerate().filter_map(|(n, p)| self.brush_original(&p.uuid).map(|b| (n, p.keys.clone(), b))).collect();
         if shown.is_empty() {
@@ -102,7 +102,7 @@ impl Paint {
         let mut act = None;
         for (n, keys, brush) in &shown {
             let lit = self.brush_lit(&brush.uuid);
-            let recording = self.pin_recording.as_deref() == Some(brush.uuid.as_str());
+            let recording = self.brushes.pin_recording.as_deref() == Some(brush.uuid.as_str());
             let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click_and_drag());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &brush.name));
             let p = ui.painter();
@@ -165,18 +165,18 @@ impl Paint {
         }
         match act {
             Some(PinAct::Pick(uuid)) => self.pick_pinned(&uuid),
-            Some(PinAct::Keys(uuid)) => self.pin_recording = Some(uuid),
+            Some(PinAct::Keys(uuid)) => self.brushes.pin_recording = Some(uuid),
             Some(PinAct::Quick(uuid)) => self.quick_add(super::quick::Entry::Brush(uuid)),
             Some(PinAct::ClearKeys(uuid)) => {
-                self.brush_shelf.set_pin_keys(&uuid, "");
+                self.brushes.brush_shelf.set_pin_keys(&uuid, "");
                 self.keep_shelf();
             }
             Some(PinAct::Remove(uuid)) => {
-                self.brush_shelf.unpin(&uuid);
+                self.brushes.brush_shelf.unpin(&uuid);
                 self.keep_shelf();
             }
             Some(PinAct::Move(from, to)) => {
-                self.brush_shelf.move_pin(from, to);
+                self.brushes.brush_shelf.move_pin(from, to);
                 self.keep_shelf();
             }
             None => {}
@@ -193,7 +193,7 @@ impl Paint {
         drop_outline(ui.painter(), zone);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
-            self.brush_shelf.pin(&drag.1);
+            self.brushes.brush_shelf.pin(&drag.1);
             self.keep_shelf();
             let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
             self.status = format!("{name} is pinned to the tools. Right-click it to give it keys");
@@ -204,9 +204,9 @@ impl Paint {
     pub(super) fn pick_pinned(&mut self, uuid: &str) {
         let Some(b) = self.brush_original(uuid) else { return };
         let from_unpinned = !self.on_pinned_brush();
-        let mine = &self.brushes_mine;
+        let mine = &self.brushes.brushes_mine;
         self.kit.pick_pinned(b, from_unpinned, &|id| super::brush_panel::stored(mine, id));
-        self.brushes_mine.armed = None;
+        self.brushes.brushes_mine.armed = None;
         self.tool = Tool::Brush;
         self.spring = None;
     }
@@ -214,17 +214,17 @@ impl Paint {
     /// Runs the keys given to pinned brushes, and records the keys of the one whose menu asked for them. Like the
     /// actions in `run_queued`, a pick applies an open transform first and waits while a live edit is open.
     pub(super) fn run_pinned(&mut self, ctx: &egui::Context, mut doc: Option<&mut Doc>) {
-        if let Some(uuid) = self.pin_recording.clone() {
+        if let Some(uuid) = self.brushes.pin_recording.clone() {
             crate::ui::shortcuts_window::hold_recording(ctx);
             let name = self.brush_original(&uuid).map_or_else(String::new, |b| b.name);
             self.status = format!("Press the keys for {name}. Esc cancels, Backspace removes the keys");
             if let Some((key, modifiers)) = take_key(ctx) {
-                self.pin_recording = None;
+                self.brushes.pin_recording = None;
                 self.status.clear();
                 match key {
                     Key::Escape => {}
                     Key::Backspace | Key::Delete => {
-                        self.brush_shelf.set_pin_keys(&uuid, "");
+                        self.brushes.brush_shelf.set_pin_keys(&uuid, "");
                         self.keep_shelf();
                     }
                     _ => self.give_pin_keys(&uuid, KeyboardShortcut::new(modifiers, key)),
@@ -236,7 +236,7 @@ impl Paint {
             return;
         }
         let typing = ctx.egui_wants_keyboard_input();
-        for pin in self.brush_shelf.pins.clone() {
+        for pin in self.brushes.brush_shelf.pins.clone() {
             let Some(keys) = keymap::from_text(&pin.keys) else { continue };
             if !ctx.input_mut(|i| PIN_KEYS.pressed_with(Some(keys), i, typing)) {
                 continue;
@@ -262,10 +262,10 @@ impl Paint {
             actions::ACTIONS.iter().find(|a| keymap::keys(actions::TAB, a).is_some_and(|k| keymap::to_text(&k) == text))
         {
             self.status = format!("{shown} already runs {}: change that key first", other.label);
-        } else if self.brush_shelf.pins.iter().any(|p| p.uuid != uuid && p.keys == text) {
+        } else if self.brushes.brush_shelf.pins.iter().any(|p| p.uuid != uuid && p.keys == text) {
             self.status = format!("{shown} already picks another pinned brush");
         } else {
-            self.brush_shelf.set_pin_keys(uuid, &text);
+            self.brushes.brush_shelf.set_pin_keys(uuid, &text);
             self.keep_shelf();
             self.status = format!("{shown} picks this brush");
         }

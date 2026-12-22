@@ -19,28 +19,28 @@ impl Paint {
     /// Reads the target ruler layer's symmetry into `sym` (none there: a fresh one, off) as the frame starts.
     pub(super) fn sym_load(&mut self, doc: Option<&Doc>) {
         let Some(d) = doc else {
-            self.sym_was = None;
+            self.rules.sym_was = None;
             return;
         };
         let now = d.stack.ruler_target().and_then(|k| d.stack.list[k].rulers.as_ref()).map_or_else(Symmetry::default, |r| r.sym);
-        self.sym = now;
-        self.sym_was = Some((d.id, now));
+        self.rules.sym = now;
+        self.rules.sym_was = Some((d.id, now));
     }
     /// Writes `sym` back to its ruler layer when this frame changed it (adding the layer when there is none). The
     /// change is a layer change: `Stack::track` makes it an undo step, a drag one step when it is let go.
     pub(super) fn sym_store(&mut self, d: &mut Doc) {
-        if self.sym_was.is_some_and(|(id, was)| id == d.id && was != self.sym) {
-            let sym = self.sym;
+        if self.rules.sym_was.is_some_and(|(id, was)| id == d.id && was != self.rules.sym) {
+            let sym = self.rules.sym;
             d.stack.edit_rulers(&d.buf, |r| r.sym = sym);
-            self.sym_was = Some((d.id, sym));
+            self.rules.sym_was = Some((d.id, sym));
         }
     }
     fn sym_now(&self, doc: &Doc) -> Sym {
-        Sym::of(&self.sym, doc.buf.w as f32, doc.buf.h as f32)
+        Sym::of(&self.rules.sym, doc.buf.w as f32, doc.buf.h as f32)
     }
     fn sym_turn_at(&self, s: &Sym) -> (f32, f32) {
         let a = s.handle_dir();
-        let r = HANDLE / self.zoom.max(0.01);
+        let r = HANDLE / self.view.zoom.max(0.01);
         (s.c.0 + a.cos() * r, s.c.1 + a.sin() * r)
     }
     /// Where a press grabs a handle, when the symmetry is showing and the tool draws.
@@ -61,52 +61,52 @@ impl Paint {
     /// The handles show while the symmetry is on, its ruler layer shows and the tool takes it.
     fn sym_shown(&self, doc: &Doc) -> bool {
         let layer_shows = doc.stack.ruler_target().is_none_or(|k| doc.stack.list[k].shown && !doc.stack.hidden_by_folder(k));
-        self.sym.active() && layer_shows && self.xform.is_none() && self.takes_symmetry()
+        self.rules.sym.active() && layer_shows && self.pick.xform.is_none() && self.takes_symmetry()
     }
     /// The handle drag. True when the event was used.
     pub(super) fn sym_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. }
-                if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.sym_drag.is_none() =>
+                if self.view.canvas_rect.contains(*pos) && self.drag.is_none() && self.rules.sym_drag.is_none() =>
             {
-                if self.sym_arm && self.takes_symmetry() {
+                if self.rules.sym_arm && self.takes_symmetry() {
                     let p = self.to_texel_f(*pos);
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                    self.sym_arm = false;
-                    self.sym_drag = Some(Grab::Line);
-                    self.sym.kind = Kind::Mirror;
-                    self.sym.x = true;
-                    self.sym.y = false;
-                    self.sym.at = (round_to((p.0 / w).clamp(0.0, 1.0), w), round_to((p.1 / h).clamp(0.0, 1.0), h));
+                    self.rules.sym_arm = false;
+                    self.rules.sym_drag = Some(Grab::Line);
+                    self.rules.sym.kind = Kind::Mirror;
+                    self.rules.sym.x = true;
+                    self.rules.sym.y = false;
+                    self.rules.sym.at = (round_to((p.0 / w).clamp(0.0, 1.0), w), round_to((p.1 / h).clamp(0.0, 1.0), h));
                     return true;
                 }
-                self.sym_drag = self.sym_grab(doc, *pos);
-                self.sym_drag.is_some()
+                self.rules.sym_drag = self.sym_grab(doc, *pos);
+                self.rules.sym_drag.is_some()
             }
-            egui::Event::PointerMoved(pos) if self.sym_drag.is_some() => {
+            egui::Event::PointerMoved(pos) if self.rules.sym_drag.is_some() => {
                 let p = self.to_texel_f(*pos);
                 let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                match self.sym_drag {
+                match self.rules.sym_drag {
                     Some(Grab::Centre) => {
                         let at = ((p.0 / w).clamp(0.0, 1.0), (p.1 / h).clamp(0.0, 1.0));
-                        self.sym.at = (round_to(at.0, w), round_to(at.1, h));
+                        self.rules.sym.at = (round_to(at.0, w), round_to(at.1, h));
                     }
                     Some(Grab::Line) => {
                         let s = self.sym_now(doc);
-                        if (p.0 - s.c.0).hypot(p.1 - s.c.1) * self.zoom > 4.0 {
-                            self.sym.angle = s.angle_toward(p).round();
+                        if (p.0 - s.c.0).hypot(p.1 - s.c.1) * self.view.zoom > 4.0 {
+                            self.rules.sym.angle = s.angle_toward(p).round();
                         }
                     }
                     Some(Grab::Turn) => {
                         let a = self.sym_now(doc).angle_toward(p);
-                        self.sym.angle = a.round();
+                        self.rules.sym.angle = a.round();
                     }
                     None => {}
                 }
                 true
             }
-            egui::Event::PointerButton { pressed: false, .. } if self.sym_drag.is_some() => {
-                self.sym_drag = None;
+            egui::Event::PointerButton { pressed: false, .. } if self.rules.sym_drag.is_some() => {
+                self.rules.sym_drag = None;
                 true
             }
             _ => false,
@@ -149,24 +149,24 @@ impl Paint {
             (Kind::Radial, "radial", "Radial", "Copy the stroke around the centre, turn by turn"),
             (Kind::Kaleido, "kaleido", "Kaleidoscope", "Copy the stroke around the centre and mirror every copy"),
         ] {
-            let on = self.sym.kind == kind;
+            let on = self.rules.sym.kind == kind;
             let label = if labels { name } else { "" };
             if crate::theme::icon_text_button(ui, icon, label, on, &format!("{name}: {tip}")).clicked() {
                 if on && kind != Kind::Mirror {
-                    self.sym.kind = Kind::Mirror;
+                    self.rules.sym.kind = Kind::Mirror;
                 } else {
-                    self.sym.kind = kind;
+                    self.rules.sym.kind = kind;
                 }
             }
         }
     }
     fn sym_switches(&mut self, ui: &mut egui::Ui, labels: bool) {
-        if self.sym.kind != Kind::Mirror {
+        if self.rules.sym.kind != Kind::Mirror {
             return;
         }
         for (on, icon, name, tip) in [
-            (&mut self.sym.x, "mirror", "Mirror X", "Draw the same on the other side of the upright axis"),
-            (&mut self.sym.y, "mirror_h", "Mirror Y", "Draw the same on the other side of the cross axis"),
+            (&mut self.rules.sym.x, "mirror", "Mirror X", "Draw the same on the other side of the upright axis"),
+            (&mut self.rules.sym.y, "mirror_h", "Mirror Y", "Draw the same on the other side of the cross axis"),
         ] {
             if crate::theme::icon_text_button(ui, icon, if labels { name } else { "" }, *on, tip).clicked() {
                 *on = !*on;
@@ -180,7 +180,7 @@ impl Paint {
             self.sym_kind_buttons(ui, true);
             self.sym_switches(ui, true);
         });
-        let o = &mut self.sym;
+        let o = &mut self.rules.sym;
         let on = o.active();
         if o.kind != Kind::Mirror {
             let mut n = o.n.clamp(super::symmetry::MIN_N, super::symmetry::MAX_N) as f32;
@@ -211,9 +211,9 @@ impl Paint {
     /// The tool bar's symmetry: one Mirror button. Off to on arms a drag that draws the mirror line anywhere on the
     /// canvas; on to off clears it.
     pub(super) fn symmetry_bar(&mut self, ui: &mut egui::Ui) {
-        let o = &mut self.sym;
+        let o = &mut self.rules.sym;
         let on = o.active();
-        let tip = if self.sym_arm {
+        let tip = if self.rules.sym_arm {
             "Mirror: drag across the canvas to draw the mirror line"
         } else if on {
             "Mirror is on: drag its dot or ring to move or turn the line. Click to turn it off"
@@ -223,10 +223,10 @@ impl Paint {
         if crate::theme::icon_text_button(ui, "mirror", "", on, tip).clicked() {
             if on {
                 o.off();
-                self.sym_arm = false;
+                self.rules.sym_arm = false;
             } else {
                 (o.kind, o.x, o.y) = (Kind::Mirror, true, false);
-                self.sym_arm = true;
+                self.rules.sym_arm = true;
             }
         }
     }

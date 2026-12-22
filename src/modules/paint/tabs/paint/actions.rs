@@ -57,6 +57,7 @@ pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COM
 pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COMMAND, Key::M);
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
 pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
+pub(super) const DUPLICATE_LAYER: Action = Action::new("duplicate_layer", "Duplicate layer").keys(M::COMMAND, Key::J);
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
 const OPACITY: [Action; 10] = [
@@ -85,8 +86,8 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 65] {
-    let mut out = [FIT; 65];
+const fn all() -> [Action; 67] {
+    let mut out = [FIT; 67];
     let mut n = 0;
     while n < TOOL_ACTIONS.len() {
         out[n] = TOOL_ACTIONS[n];
@@ -124,6 +125,7 @@ const fn all() -> [Action; 65] {
         CURVES,
         HUE_SAT,
         BALANCE,
+        DUPLICATE_LAYER,
     ];
     let mut k = 0;
     while k < rest.len() {
@@ -144,7 +146,7 @@ const fn all() -> [Action; 65] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 65] = all();
+pub(super) static ACTIONS: [Action; 67] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -251,16 +253,16 @@ impl Paint {
             "hard_pixels" => self.opts.hard_pixels = !self.opts.hard_pixels,
             "tile" => {
                 self.opts.tile = !self.opts.tile;
-                self.fit_pending = true;
+                self.view.fit_pending = true;
             }
-            "flip_view" => self.flip_view = !self.flip_view,
+            "flip_view" => self.view.flip_view = !self.view.flip_view,
             "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),
-            "rotate_reset" => self.rot = 0.0,
-            "fit" => self.fit_pending = true,
+            "rotate_reset" => self.view.rot = 0.0,
+            "fit" => self.view.fit_pending = true,
             "actual_size" => self.set_zoom_at_centre(1.0),
-            "zoom_in" => self.zoom_at(self.canvas_rect.center(), 1.25),
-            "zoom_out" => self.zoom_at(self.canvas_rect.center(), 0.8),
+            "zoom_in" => self.zoom_at(self.view.canvas_rect.center(), 1.25),
+            "zoom_out" => self.zoom_at(self.view.canvas_rect.center(), 0.8),
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
             "next_canvas" => self.step_canvas(1),
@@ -287,6 +289,8 @@ impl Paint {
                     "curves" => self.adjust_open(doc, super::adjust::Kind::Curves),
                     "hue_saturation" => self.adjust_open(doc, super::adjust::Kind::HueSat),
                     "colour_balance" => self.adjust_open(doc, super::adjust::Kind::Balance),
+                    // QA-0265: Ctrl+J, as the layer panel's Duplicate does.
+                    "duplicate_layer" => doc.stack.duplicate(&mut doc.buf),
                     _ => {}
                 }
             }
@@ -314,8 +318,8 @@ impl Paint {
 impl Paint {
     /// Zoom to `zoom` (1.0 is 100 %) about the middle of the canvas area.
     pub(super) fn set_zoom_at_centre(&mut self, zoom: f32) {
-        let centre = self.canvas_rect.center();
-        self.zoom_at(centre, zoom / self.zoom);
+        let centre = self.view.canvas_rect.center();
+        self.zoom_at(centre, zoom / self.view.zoom);
     }
 }
 

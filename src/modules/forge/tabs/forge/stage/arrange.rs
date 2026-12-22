@@ -8,15 +8,13 @@ pub struct Arrange {
     pub rot_step: f32,
     pub scale_step: f32,
     pub snap_open: bool,
-    pub transform: Option<[f32; 9]>,
     pub under_mouse: Vec<String>,
     pub surface: bool,
     pub smart: bool,
     pub smart_sent: bool,
     pub own_origins: bool,
+    pub own_sent: bool,
     pub pivot_next: bool,
-    pub pan_mode: bool,
-    pub list_select: bool,
     pub list_at: Option<eframe::egui::Pos2>,
 }
 
@@ -28,21 +26,17 @@ impl Default for Arrange {
             rot_step: 15.0,
             scale_step: 0.1,
             snap_open: false,
-            transform: None,
             under_mouse: vec![],
             surface: false,
             smart: false,
             smart_sent: false,
             own_origins: false,
+            own_sent: false,
             pivot_next: false,
-            pan_mode: false,
-            list_select: false,
             list_at: None,
         }
     }
 }
-
-const NO_CHANGE: [f32; 9] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
 impl Engine {
     pub(super) fn arrange_targets(&self) -> Vec<String> {
@@ -55,135 +49,32 @@ impl Engine {
         vec![self.sel.clone()]
     }
 
-    pub(super) fn arrange_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(pos2(area.center().x + 118.0, area.top() + 9.0), vec2(96.0, 30.0));
-        let targets: Vec<String> = self.arrange_targets();
-        let any: bool = !targets.is_empty();
-        let mut calls: Vec<(&'static str, Value)> = vec![];
-        let mut centre: bool = false;
-        let mut full_size: bool = false;
-        let arrange_resp =
-            super::stage_overlay::toolbar_menu_icon(ui, button, "layers", crate::theme::INFO, "Arrange: lock, group, snap and measure");
-        egui::Popup::menu(&arrange_resp).show(|ui| {
-            for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
-                if crate::theme::btn_if(ui, any, label).on_disabled_hover_text("Select one or more nodes first").clicked() {
-                    for path in &targets {
-                        calls.push(("lock", json!([path, on])));
-                    }
-                    ui.close();
-                }
-            }
-            if crate::theme::btn_if(ui, any, "Group selected")
-                .on_disabled_hover_text("Select one or more nodes first")
-                .on_hover_text("Clicking any child in the view picks the selected node instead")
-                .clicked()
-            {
-                calls.push(("edit_group", json!([targets.clone(), true])));
-                ui.close();
-            }
-            if crate::theme::btn_if(ui, any, "Ungroup selected").on_disabled_hover_text("Select one or more nodes first").clicked() {
-                calls.push(("edit_group", json!([targets.clone(), false])));
-                ui.close();
-            }
-            ui.separator();
-            if is3d
-                && crate::theme::btn_if(ui, any, "Snap to the floor")
-                    .on_disabled_hover_text("Select one or more nodes first")
-                    .on_hover_text("Drop the selection onto whatever is under it, or onto height 0")
-                    .clicked()
-            {
-                calls.push(("floor", json!([targets.clone()])));
-                ui.close();
-            }
-            if crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.own_origins, "Turn and resize each around itself")
-                .on_hover_text("Off: several selected nodes turn and grow around their shared middle")
-                .changed()
-            {
-                let own: bool = self.xf.x.arrange.own_origins;
-                calls.push(("snap", json!([{"own": own}])));
-            }
-            if !is3d {
-                crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.smart, "Smart snap")
-                    .on_hover_text("Dragged nodes line up with the edges and middles of others, and with the screen");
-                if crate::theme::btn_if(ui, any, "Set the pivot with the next click")
-                    .on_disabled_hover_text("Select one or more nodes first")
-                    .clicked()
-                {
-                    self.xf.x.arrange.pivot_next = true;
-                    ui.close();
-                }
-                if crate::theme::btn_if(ui, any, "Make bones from the selection")
-                    .on_disabled_hover_text("Select one or more nodes first")
-                    .on_hover_text("Select the parts of a limb from its start to its end")
-                    .clicked()
-                {
-                    calls.push(("make_bones", json!([targets.clone()])));
-                    ui.close();
-                }
-                if crate::theme::btn_if(ui, any, "Centre on the selection")
-                    .on_disabled_hover_text("Select one or more nodes first")
-                    .clicked()
-                {
-                    centre = true;
-                    ui.close();
-                }
-                if crate::theme::btn(ui, "Zoom to 100%").on_hover_text("One game pixel is one screen pixel of the view").clicked() {
-                    full_size = true;
-                    ui.close();
-                }
-                ui.separator();
-            }
-            if is3d {
-                crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.surface, "Surface snap while moving")
-                    .on_hover_text("A dragged node sticks to whatever is under the pointer");
-            }
-            if crate::theme::btn_if(ui, any, "Transform…")
-                .on_disabled_hover_text("Select one or more nodes first")
-                .on_hover_text("Move, turn and resize the selection by exact amounts")
-                .clicked()
-            {
-                self.xf.x.arrange.transform = Some(NO_CHANGE);
-                ui.close();
-            }
-            if crate::theme::btn(ui, "Snap settings…").clicked() {
-                self.xf.x.arrange.snap_open = true;
-                ui.close();
-            }
-            ui.separator();
-            if crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.ruler_on, "Ruler: drag to measure").changed() {
-                self.xf.x.arrange.ruler = None;
-                ui.close();
-            }
-        });
-        for (method, args) in calls {
-            self.call(method, args, Rk::Mut);
-            self.need_refresh = true;
-        }
-        let (width, height): (f32, f32) = (self.frame_size.0 as f32, self.frame_size.1 as f32);
-        if centre {
-            let world: Vec<f32> =
-                self.info["gw"].as_array().map(|list| list.iter().map(|n| n.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default();
-            if world.len() == 6 {
-                self.cam2[1] = width * 0.5 - world[4] * self.cam2[0];
-                self.cam2[2] = height * 0.5 - world[5] * self.cam2[0];
-                self.send_cams();
-            }
-        }
-        if full_size {
-            let old: f32 = self.cam2[0].max(0.001);
-            self.cam2[1] = width * 0.5 - (width * 0.5 - self.cam2[1]) / old;
-            self.cam2[2] = height * 0.5 - (height * 0.5 - self.cam2[2]) / old;
-            self.cam2[0] = 1.0;
-            self.send_cams();
-        }
+    /// The Arrange drop-down was removed (user, 2026-12-21): its entries live in the tool column, the selection's
+    /// buttons and keys. This keeps the host's smart snap in step with the tool column's switch.
+    pub(super) fn arrange_sync(&mut self) {
         if self.xf.x.arrange.smart != self.xf.x.arrange.smart_sent {
             self.xf.x.arrange.smart_sent = self.xf.x.arrange.smart;
             let on: bool = self.xf.x.arrange.smart;
             self.call("snap", json!([{"smart": on}]), Rk::Quiet);
         }
+        if self.xf.x.arrange.own_origins != self.xf.x.arrange.own_sent {
+            self.xf.x.arrange.own_sent = self.xf.x.arrange.own_origins;
+            let own: bool = self.xf.x.arrange.own_origins;
+            self.call("snap", json!([{"own": own}]), Rk::Quiet);
+        }
     }
 
-    pub(super) fn arrange_windows(&mut self, ctx: &egui::Context, is3d: bool) {
+    /// One game pixel is one screen pixel of the 2D view (Ctrl+1).
+    pub(super) fn zoom_full_size(&mut self) {
+        let (width, height): (f32, f32) = (self.frame_size.0 as f32, self.frame_size.1 as f32);
+        let old: f32 = self.cam2[0].max(0.001);
+        self.cam2[1] = width * 0.5 - (width * 0.5 - self.cam2[1]) / old;
+        self.cam2[2] = height * 0.5 - (height * 0.5 - self.cam2[2]) / old;
+        self.cam2[0] = 1.0;
+        self.send_cams();
+    }
+
+    pub(super) fn arrange_windows(&mut self, ctx: &egui::Context) {
         if self.xf.x.arrange.snap_open {
             let mut open: bool = true;
             egui::Window::new("Snap settings").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
@@ -203,39 +94,6 @@ impl Engine {
             });
             self.xf.x.arrange.snap_open = open;
         }
-        let Some(mut values) = self.xf.x.arrange.transform else { return };
-        let mut open: bool = true;
-        let mut apply: bool = false;
-        let targets: Vec<String> = self.arrange_targets();
-        egui::Window::new("Transform the selection").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            for (row, name) in ["Move by", "Turn by", "Resize by"].iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.add_sized([70.0, theme::ROW_H], egui::Label::new(*name));
-                    for axis in 0..3 {
-                        let flat_unused: bool = !is3d && ((row == 1 && axis != 2) || (row != 1 && axis == 2));
-                        if flat_unused {
-                            continue;
-                        }
-                        ui.label(["x", "y", "z"][axis]);
-                        let drag = crate::theme::kit::DragValue::new(&mut values[row * 3 + axis]).speed(if row == 1 { 0.5 } else { 0.05 });
-                        ui.add(if row == 1 { drag.suffix("°") } else { drag });
-                    }
-                });
-            }
-            ui.add_space(6.0);
-            if crate::theme::btn_if(ui, !targets.is_empty(), "Transform the selection")
-                .on_disabled_hover_text("Select one or more nodes first")
-                .clicked()
-            {
-                apply = true;
-            }
-        });
-        if apply {
-            self.call("transform_by", json!([targets, values[0..3], values[3..6], values[6..9]]), Rk::Mut);
-            self.need_refresh = true;
-        }
-        self.xf.x.arrange.transform = if open && !apply { Some(values) } else { None };
     }
 
     pub(super) fn draw_screen_frame(&self, painter: &egui::Painter, mapper: &nav::Mapper) {

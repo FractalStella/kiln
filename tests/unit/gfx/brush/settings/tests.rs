@@ -27,3 +27,18 @@ fn every_setting_has_a_key_and_every_key_a_setting() {
     }
     assert_eq!(KEYS.len(), TABLE.len());
 }
+
+#[test]
+fn locked_sections_keep_their_values_when_another_brush_is_picked() {
+    use crate::gfx::brush::model::Brush;
+    let mut old = Brush::default();
+    old.vals.set(key::GRAIN_DEPTH, 77.0);
+    old.vals.set(key::SIZE, 10.0);
+    old.pics[1].builtin = "Gesso".into();
+    let mut new = Brush::default();
+    new.vals.set(key::SIZE, 50.0);
+    new.keep_locked(&old, &["Grain & texture".to_string()]);
+    assert_eq!(new.vals.num(key::GRAIN_DEPTH), 77.0);
+    assert_eq!(new.pics[1].builtin, "Gesso");
+    assert_eq!(new.vals.num(key::SIZE), 50.0, "an unlocked section follows the new brush");
+}

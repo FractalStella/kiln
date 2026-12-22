@@ -10,7 +10,7 @@ The node, file and tool icons in the Engine tab come from the Godot editor icon 
 
 GAME ENGINE
 ===========
-Godot Engine 4.7, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
+Godot Engine 4.8, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
 
 PIGMENT MIXING
 ==============

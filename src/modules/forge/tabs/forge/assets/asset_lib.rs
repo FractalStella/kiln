@@ -4,7 +4,6 @@ use std::io::{Cursor, Read};
 use std::sync::mpsc;
 
 const BASE: &str = "https://godotengine.org/asset-library/api";
-const ENGINE_VERSION: &str = "4.7";
 const SORTS: [(&str, &str); 3] = [("updated", "Recently updated"), ("rating", "Best rated"), ("name", "Name")];
 
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -82,7 +81,7 @@ fn search(query: String, sort: usize, page: i64) -> anyhow::Result<(Vec<Item>, i
     let value: Value = get_json(
         &format!("{BASE}/asset"),
         &[
-            ("godot_version", ENGINE_VERSION.to_string()),
+            ("godot_version", crate::project::godot::minor().to_string()),
             ("filter", query),
             ("sort", order.to_string()),
             ("page", page.to_string()),

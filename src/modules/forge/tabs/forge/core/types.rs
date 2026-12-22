@@ -88,6 +88,15 @@ pub(crate) struct PropItem {
     pub(super) d: String,
     pub(super) rp: String,
     pub(super) r: bool,
+    /// `r` as it was when the running edit began: where the row sits, while `r` stays live (inspector_pages::hold_rows).
+    pub(super) held_r: Option<bool>,
+}
+
+impl PropItem {
+    /// Whether the inspector places this row as a changed one.
+    pub(super) fn listed(&self) -> bool {
+        self.held_r.unwrap_or(self.r)
+    }
 }
 
 #[derive(Default, Clone)]
@@ -267,7 +276,8 @@ pub(super) enum Act {
     ShowWiring,
     FindReplace,
     ImportOpen(String),
-    MeshLibrary,
+    /// Turn a scene file (res:// path) into a GridMap tile library next to it.
+    MeshLibrary(String),
     ThemeOpen(String),
     ShowProblems,
     IgnoreWarning(PathBuf, u32, String),
@@ -279,6 +289,8 @@ pub(super) enum Act {
     Part(parts_ui::PartCmd),
     Restart,
     ProjectPage(projset::Sub),
+    /// The game's package list (was the Settings page's Packages tab).
+    Packages,
     CloseFile(PathBuf),
     MoveFile(String, String),
     EditAsset(PathBuf),
@@ -311,7 +323,11 @@ pub(super) enum Act {
     FindUses(String),
     NewVariant(PathBuf),
     Ops(scene_ops::Cmd),
-    ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String },
+    ReplaceInFiles {
+        picks: Vec<(PathBuf, u32)>,
+        q: String,
+        repl: String,
+    },
 }
 
 pub(crate) struct Xf {

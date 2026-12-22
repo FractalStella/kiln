@@ -36,7 +36,7 @@ pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)
             .iter()
             .map(|(id, label, _)| (format!("{label}   {}", super::keymap::binding(settings, id)), format!("key:{id}"))),
     );
-    let more: [(&str, &str); 18] = [
+    let more: [(&str, &str); 15] = [
         ("Panel: Library", "panel:library"),
         ("Asset library", "assets"),
         ("Panel: Output", "panel:output"),
@@ -49,11 +49,8 @@ pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)
         ("Panel: Version control", "panel:git"),
         ("Panel: Profiler", "profiler"),
         ("View: one view", "views:1"),
-        ("View: cinematic preview", "views:cinematic"),
-        ("View: camera preview", "views:preview"),
         ("View: smart snap (2D)", "views:smart"),
         ("View: surface snap (3D)", "views:surface"),
-        ("Arrange: transform the selection", "views:transform"),
         ("Arrange: snap settings", "views:snap"),
     ];
     out.extend(more.iter().map(|(label, id)| (label.to_string(), id.to_string())));
@@ -147,36 +144,16 @@ impl Engine {
                 }
                 "pseudoloc" => self.xf.x.pseudoloc = !self.xf.x.pseudoloc,
                 "assets" => self.xf.x.assets.open = true,
-                "views:1" => {
-                    self.xf.nav.quad = false;
-                    self.xf.nav.two = false;
-                    self.xf.nav.quad_view = 0;
-                    self.sent_size = (0, 0);
-                }
-                "views:cinematic" => self.xf.nav.cinematic = !self.xf.nav.cinematic,
-                "views:preview" => self.xf.nav.preview = !self.xf.nav.preview,
+                "views:1" => self.set_split(1),
                 "views:smart" => self.xf.x.arrange.smart = !self.xf.x.arrange.smart,
                 "views:surface" => self.xf.x.arrange.surface = !self.xf.x.arrange.surface,
-                "views:transform" => self.xf.x.arrange.transform = Some([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
                 "views:snap" => self.xf.x.arrange.snap_open = true,
                 other => {
                     if let Some(command) = other.strip_prefix("key:") {
                         self.quiet_command(command, acts);
                     }
                     if let Some(panel) = other.strip_prefix("panel:") {
-                        self.xf.station = forge::Station::Stage;
-                        self.show_bottom = true;
-                        self.bottom = match panel {
-                            "output" => Bottom::Output,
-                            "problems" => Bottom::Problems,
-                            "debug" => Bottom::Debug,
-                            "anim" => Bottom::Anim,
-                            "tiles" => Bottom::Tiles,
-                            "frames" => Bottom::Frames,
-                            "audio" => Bottom::Audio,
-                            "git" => Bottom::Git,
-                            _ => Bottom::Library,
-                        };
+                        self.open_bottom_panel(panel);
                     }
                     if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);
@@ -184,5 +161,27 @@ impl Engine {
                 }
             }
         }
+    }
+}
+
+/// The bottom panels by command name, for the command list and Editor › Windows.
+pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
+    ("library", "Library", Bottom::Library),
+    ("output", "Output", Bottom::Output),
+    ("problems", "Problems", Bottom::Problems),
+    ("debug", "Debugger", Bottom::Debug),
+    ("anim", "Animation", Bottom::Anim),
+    ("tiles", "Tiles", Bottom::Tiles),
+    ("frames", "Frames", Bottom::Frames),
+    ("audio", "Audio mixer", Bottom::Audio),
+    ("git", "Version control", Bottom::Git),
+];
+
+impl Engine {
+    /// Shows one bottom panel (Output, Animation, Debugger...) on the Stage.
+    pub(super) fn open_bottom_panel(&mut self, panel: &str) {
+        self.xf.station = forge::Station::Stage;
+        self.show_bottom = true;
+        self.bottom = BOTTOM_PANELS.iter().find(|entry| entry.0 == panel).map_or(Bottom::Library, |entry| entry.2);
     }
 }

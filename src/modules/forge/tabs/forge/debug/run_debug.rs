@@ -141,40 +141,13 @@ impl Engine {
             ui.close();
         }
         let mut o = opts();
-        let before =
-            (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger, o.debug_draw);
+        let before = o.clone();
         ui.separator();
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.collisions,
-            "Visible collision shapes",
-            "Draw collision shapes in the running game: 2D shapes update at once, 3D shapes from the next Play",
-        );
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.paths,
-            "Visible paths",
-            "Draw Path and Curve nodes in the running game: 2D paths update at once, 3D paths from the next Play",
-        );
-        crate::forge_ui::toggle(ui, &mut o.navigation, "Visible navigation", "Draw navigation meshes and regions (from the next Play)");
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.debug_draw,
-            "Visible debug lines",
-            "Show the lines your scripts draw with KilnDebug.line() and KilnDebug.line_2d() in the running game, at once",
-        );
         crate::forge_ui::toggle(
             ui,
             &mut o.sync_scene,
             "Synchronize scene changes",
             "Edits to nodes and properties show in the running game straight away",
-        );
-        crate::forge_ui::toggle(ui, &mut o.keep_server, "Keep debug server open", "Extra instances connect to Kiln's debugger");
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.break_on_errors,
-            "Break on errors",
-            "Stop at script errors; off keeps the game running past them",
         );
         crate::forge_ui::toggle(
             ui,
@@ -223,6 +196,8 @@ impl Engine {
                 }
             }
             ui.separator();
+            // Was its own "Keep debug server open" entry; it only matters for extra copies (user, 2026-12-21).
+            crate::forge_ui::toggle(ui, &mut o.keep_server, "Extra copies use the debugger", "Extra instances connect to Kiln's debugger");
             ui.label("Run arguments");
             ui.add(crate::theme::kit::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
             ui.label("Feature tags (comma)");
@@ -241,28 +216,61 @@ impl Engine {
             kill_instances();
             ui.close();
         }
-        let mut custom: Option<String> = None;
-        crate::theme::kit::menu_button(ui, "Play custom scene…", |ui| {
-            let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
-            egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
-                for s in list {
-                    if crate::theme::btn_any(ui, &s).clicked() {
-                        custom = Some(s);
-                        ui.close();
-                    }
-                }
-            });
-        });
-        if before.6 != o.on_top {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(if o.on_top {
+        self.commit_opts(ui.ctx(), &before, o);
+    }
+
+    /// The running game's debug drawing, shown in the Stage's Gizmos menu under "In the running game" (user, 2026-12-21).
+    pub(super) fn running_game_toggles(&mut self, ui: &mut egui::Ui) {
+        let mut o = opts();
+        let before = o.clone();
+        crate::forge_ui::toggle(
+            ui,
+            &mut o.collisions,
+            "Collision shapes",
+            "Draw collision shapes in the running game: 2D shapes update at once, 3D shapes from the next Play",
+        );
+        crate::forge_ui::toggle(
+            ui,
+            &mut o.paths,
+            "Paths",
+            "Draw Path and Curve nodes in the running game: 2D paths update at once, 3D paths from the next Play",
+        );
+        crate::forge_ui::toggle(ui, &mut o.navigation, "Navigation", "Draw navigation meshes and regions (from the next Play)");
+        crate::forge_ui::toggle(
+            ui,
+            &mut o.debug_draw,
+            "Debug lines",
+            "Show the lines your scripts draw with KilnDebug.line() and KilnDebug.line_2d() in the running game, at once",
+        );
+        self.commit_opts(ui.ctx(), &before, o);
+    }
+
+    /// The Output console's switch: stop at script errors (moved from the Debug menu, user 2026-12-21).
+    pub(super) fn break_on_errors_toggle(&mut self, ui: &mut egui::Ui) {
+        let mut o = opts();
+        let before = o.clone();
+        crate::forge_ui::toggle(
+            ui,
+            &mut o.break_on_errors,
+            "Break on errors",
+            "Stop at script errors; off keeps the game running past them",
+        );
+        self.commit_opts(ui.ctx(), &before, o);
+    }
+
+    /// Stores the run options and passes the live ones to a game that is running.
+    fn commit_opts(&mut self, ctx: &egui::Context, before: &RunOpts, mut o: RunOpts) {
+        if before.on_top != o.on_top {
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if o.on_top {
                 egui::WindowLevel::AlwaysOnTop
             } else {
                 egui::WindowLevel::Normal
             }));
         }
-        let live_changed = before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation || before.8 != o.debug_draw;
+        let shapes_changed = before.collisions != o.collisions || before.paths != o.paths || before.navigation != o.navigation;
+        let live_changed = shapes_changed || before.debug_draw != o.debug_draw;
         o.sent = opts().sent;
-        if self.playing && (before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation) {
+        if self.playing && shapes_changed {
             notify(Level::Info, "2D shapes and paths update now; 3D shapes, 3D paths and navigation show from the next Play");
         }
         if self.playing && live_changed {
@@ -271,9 +279,6 @@ impl Engine {
             o.sent = Some(j.to_string());
         }
         set_opts(o);
-        if let Some(s) = custom {
-            self.play(Some(s));
-        }
     }
 }
 

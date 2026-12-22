@@ -32,13 +32,13 @@ enum QuickAct {
 
 impl Paint {
     fn keep_quick(&mut self) {
-        super::quick::save(&self.quick);
+        super::quick::save(&self.docks.quick);
     }
 
     /// Adds `e` to the shown set and brings the dock up, so the painter sees where it went.
     pub(super) fn quick_add(&mut self, e: Entry) {
         let name = self.entry_name(&e).unwrap_or_else(|| "It".to_string());
-        self.status = if self.quick.add(e) {
+        self.status = if self.docks.quick.add(e) {
             self.keep_quick();
             format!("{name} is in Quick access")
         } else {
@@ -61,7 +61,7 @@ impl Paint {
     pub(super) fn quick_panel(&mut self, ui: &mut egui::Ui) {
         let zone = ui.available_rect_before_wrap();
         let mut act = self.quick_header(ui);
-        let entries = self.quick.set().map(|s| s.entries.clone()).unwrap_or_default();
+        let entries = self.docks.quick.set().map(|s| s.entries.clone()).unwrap_or_default();
         if entries.is_empty() {
             let rect = ui.available_rect_before_wrap();
             if crate::theme::empty_state(ui, rect, "This set is empty", "Drag brushes and tools here.", &["Add the brush in use"]).is_some()
@@ -121,34 +121,34 @@ impl Paint {
                 }
             }
             Some(QuickAct::Remove(i)) => {
-                self.quick.remove(i);
+                self.docks.quick.remove(i);
                 self.keep_quick();
             }
             Some(QuickAct::Move(from, to, after)) => {
-                self.quick.move_entry(from, to, after);
+                self.docks.quick.move_entry(from, to, after);
                 self.keep_quick();
             }
             Some(QuickAct::Add(e)) => self.quick_add(e),
             Some(QuickAct::NewSet) => {
-                self.quick.new_set();
+                self.docks.quick.new_set();
                 self.keep_quick();
             }
             Some(QuickAct::Rename(name)) => {
-                self.quick.rename(&name);
+                self.docks.quick.rename(&name);
                 self.keep_quick();
             }
             Some(QuickAct::Delete) => {
-                self.quick_deleted = self.quick.delete_set();
+                self.docks.quick_deleted = self.docks.quick.delete_set();
                 self.keep_quick();
             }
             Some(QuickAct::Restore) => {
-                if let Some(gone) = self.quick_deleted.take() {
-                    self.quick.restore(gone);
+                if let Some(gone) = self.docks.quick_deleted.take() {
+                    self.docks.quick.restore(gone);
                     self.keep_quick();
                 }
             }
             Some(QuickAct::Show(n)) => {
-                self.quick.current = n;
+                self.docks.quick.current = n;
                 self.keep_quick();
             }
             None => {}
@@ -172,8 +172,8 @@ impl Paint {
     /// The header: the set picker (or the name being typed), then + (add) and the set menu.
     fn quick_header(&mut self, ui: &mut egui::Ui) -> Option<QuickAct> {
         let mut act = None;
-        let names: Vec<String> = self.quick.sets.iter().map(|s| s.name.clone()).collect();
-        let current = self.quick.current.min(names.len().saturating_sub(1));
+        let names: Vec<String> = self.docks.quick.sets.iter().map(|s| s.name.clone()).collect();
+        let current = self.docks.quick.current.min(names.len().saturating_sub(1));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let menu = crate::theme::icon_btn(ui, "menu", "Set menu: new, rename, delete, bring back");
@@ -185,7 +185,7 @@ impl Paint {
                 act = self.quick_add_menu(ui).or(act.take());
             });
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if let Some(name) = &mut self.quick_renaming {
+                if let Some(name) = &mut self.docks.quick_renaming {
                     let field = ui.add(
                         crate::theme::kit::TextEdit::singleline(name)
                             .id(egui::Id::unique(RENAME_ID))
@@ -197,7 +197,7 @@ impl Paint {
                         if !ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             act = Some(QuickAct::Rename(name.clone()));
                         }
-                        self.quick_renaming = None;
+                        self.docks.quick_renaming = None;
                     }
                 } else if names.is_empty() {
                     ui.label(egui::RichText::new("No sets yet").color(crate::theme::TEXT_MUTED));
@@ -232,7 +232,7 @@ impl Paint {
             .inner
             .clicked()
         {
-            self.quick_renaming = shown.map(str::to_string);
+            self.docks.quick_renaming = shown.map(str::to_string);
             // Focus once, as it opens, so a click away ends the rename.
             ui.memory_mut(|m| m.request_focus(egui::Id::unique(RENAME_ID)));
         }
@@ -242,7 +242,7 @@ impl Paint {
         {
             act = Some(QuickAct::Delete);
         }
-        if let Some((_, Set { name, .. })) = &self.quick_deleted
+        if let Some((_, Set { name, .. })) = &self.docks.quick_deleted
             && crate::theme::menu_item_icon(ui, "undo", tint, &format!("Bring back {name}")).clicked()
         {
             act = Some(QuickAct::Restore);
@@ -266,13 +266,13 @@ impl Paint {
         if crate::theme::menu_item_icon(ui, "brush", tint, "Add the brush in use").clicked() {
             act = Some(QuickAct::Add(Entry::Brush(self.kit.brush().uuid.clone())));
         }
-        if crate::theme::enabled_group(ui, !self.clear[0], "The colour is set to transparent", |ui| {
+        if crate::theme::enabled_group(ui, !self.col.clear[0], "The colour is set to transparent", |ui| {
             crate::theme::menu_item_icon(ui, "paint", tint, "Add the colour in use")
         })
         .inner
         .clicked()
         {
-            act = Some(QuickAct::Add(Entry::Colour(self.c1)));
+            act = Some(QuickAct::Add(Entry::Colour(self.col.c1)));
         }
         crate::theme::sub_menu(ui, "Add an action", "plus", |ui| {
             crate::theme::fit_menu(ui, |ui| {
@@ -321,7 +321,7 @@ impl Paint {
                 crate::theme::steady_tip(resp, |ui| flyout_tip(ui, &b.name, "", &b.note))
             }
             Entry::Colour(c) => {
-                let lit = self.c1 == *c && !self.clear[0];
+                let lit = self.col.c1 == *c && !self.col.clear[0];
                 let hex = ops::rgb2hex(*c);
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &hex));

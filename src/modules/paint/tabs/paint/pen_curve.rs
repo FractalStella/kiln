@@ -64,26 +64,26 @@ impl PenCurve {
 impl Paint {
     /// The pen's pressure after the global curve; the brushes and the outline use this, never the raw reading.
     pub(super) fn shaped_pressure(&self) -> Option<f32> {
-        self.pressure.map(|p| self.pen_curve.apply(p))
+        self.pen.pressure.map(|p| self.pen.pen_curve.apply(p))
     }
 
     /// Loads the saved curve once, before anything shapes a pressure reading.
     pub(super) fn pen_curve_load(&mut self, ctx: &egui::Context) {
-        if !self.pen_curve_loaded {
-            self.pen_curve_loaded = true;
+        if !self.pen.pen_curve_loaded {
+            self.pen.pen_curve_loaded = true;
             if let Some(c) = ctx.data_mut(|m| m.get_persisted::<PenCurve>(egui::Id::unique(CURVE_KEY))) {
-                self.pen_curve = c;
+                self.pen.pen_curve = c;
             }
         }
     }
 
     /// The Pen pressure page (gear menu): the curve, its two settings and the calibration pad.
     pub(super) fn pen_curve_page(&mut self, ui: &mut egui::Ui) {
-        let before = self.pen_curve;
+        let before = self.pen.pen_curve;
         super::docks::dock_form(ui, |ui| {
             self.curve_graph(ui);
             ui.add_space(crate::theme::SPACE_M);
-            let c = &mut self.pen_curve;
+            let c = &mut self.pen.pen_curve;
             ui.add(crate::theme::BarSlider::new(&mut c.gamma, GAMMA_RANGE.0..=GAMMA_RANGE.1, "Curve").icon("curve", GROUP_2).decimals(2))
                 .on_hover_text("Below 1 a light touch draws strongly; above 1 it needs a harder press");
             let mut full = c.hi * 100.0;
@@ -92,12 +92,12 @@ impl Paint {
                 c.hi = (full / 100.0).max(c.lo + 0.05);
             }
             self.calibration_pad(ui);
-            if !self.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
-                self.pen_curve = PenCurve::default();
+            if !self.pen.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
+                self.pen.pen_curve = PenCurve::default();
             }
         });
-        if self.pen_curve != before {
-            ui.ctx().data_mut(|m| m.insert_persisted(egui::Id::unique(CURVE_KEY), self.pen_curve));
+        if self.pen.pen_curve != before {
+            ui.ctx().data_mut(|m| m.insert_persisted(egui::Id::unique(CURVE_KEY), self.pen.pen_curve));
         }
     }
 
@@ -112,12 +112,12 @@ impl Paint {
         let line: Vec<_> = (0..=CURVE_STEPS)
             .map(|i| {
                 let x = i as f32 / CURVE_STEPS as f32;
-                at(x, self.pen_curve.apply(x))
+                at(x, self.pen.pen_curve.apply(x))
             })
             .collect();
         p.add(egui::Shape::line(line, egui::Stroke::new(1.5, GROUP_2)));
-        if let Some(raw) = self.pressure {
-            let dot = at(raw.clamp(0.0, 1.0), self.pen_curve.apply(raw));
+        if let Some(raw) = self.pen.pressure {
+            let dot = at(raw.clamp(0.0, 1.0), self.pen.pen_curve.apply(raw));
             p.circle_filled(dot, 4.0, GROUP_5);
         }
     }
@@ -127,15 +127,15 @@ impl Paint {
         let (rect, resp) = ui.allocate_exact_size(vec2(GRAPH_SIDE.min(ui.available_width()), PAD_H), egui::Sense::click_and_drag());
         let active = resp.dragged();
         if resp.drag_started() {
-            self.pen_cal.clear();
+            self.pen.pen_cal.clear();
         }
-        if active && let Some(p) = self.pressure {
-            self.pen_cal.push(p);
+        if active && let Some(p) = self.pen.pressure {
+            self.pen.pen_cal.push(p);
         }
         if resp.drag_stopped()
-            && let Some(c) = PenCurve::calibrated(&self.pen_cal)
+            && let Some(c) = PenCurve::calibrated(&self.pen.pen_cal)
         {
-            self.pen_curve = c;
+            self.pen.pen_curve = c;
         }
         let p = ui.painter();
         p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);

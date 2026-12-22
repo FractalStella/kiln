@@ -5,7 +5,7 @@ use crate::gfx::brush::settings::key;
 impl Paint {
     pub(super) fn scenario(&mut self, cx: &mut TabCtx) {
         if let Some(d) = self.sync(cx) {
-            self.docs.insert(d.id, d);
+            self.canvases.docs.insert(d.id, d);
         }
         let id = self.add_tex(cx, "scenario_stone", 64, 64, {
             let mut px = Vec::with_capacity(64 * 64 * 4);
@@ -52,20 +52,20 @@ impl Paint {
         self.set_color(1, [0x5a, 0x8a, 0x2e]);
         stroke(self, d, Tool::Fill, &[(60, 2)], 1);
         stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1);
-        self.sel = Some(Rect::new(8, 12, 15, 13));
+        self.pick.sel = Some(Rect::new(8, 12, 15, 13));
         self.tool = Tool::Select;
         self.begin_draw(d, 12, 16, 1, false, true);
         self.move_draw(d, 40, 22, false);
         self.end_draw(d);
-        self.sel = None;
+        self.pick.sel = None;
         self.opts.tile = true;
         d.stack.edit_rulers(&d.buf, |r| r.sym.x = true);
-        self.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
+        self.canvases.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
         if crate::dev_env("KILN_PAINT_VARIANT").is_ok() {
             self.opts.tile = false;
             d.stack.edit_rulers(&d.buf, |r| r.sym.x = false);
-            self.sel = Some(Rect::new(10, 10, 30, 24));
-            self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
+            self.pick.sel = Some(Rect::new(10, 10, 30, 24));
+            self.canvases.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }
         if crate::dev_env("KILN_PAINT_ADJ").is_ok() {
             self.adjust.hsbc = [30.0, 20.0, 0.0, 10.0];
@@ -85,12 +85,12 @@ impl Paint {
         self.note(format!("scenario ok (undo available: {undos})"));
         Self::mark_changed(d);
         Self::publish(d, cx);
-        self.docs.insert(id, doc);
+        self.canvases.docs.insert(id, doc);
         if crate::dev_env("KILN_PAINT_BENCH").is_ok() {
             self.bench(cx);
         }
-        self.cur = Some(id);
-        self.fit_pending = true;
+        self.canvases.cur = Some(id);
+        self.view.fit_pending = true;
     }
     pub(super) fn bench(&mut self, cx: &mut TabCtx) {
         let t0 = Instant::now();

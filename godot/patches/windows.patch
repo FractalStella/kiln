@@ -1,9 +1,9 @@
 diff --git a/platform/windows/SCsub b/platform/windows/SCsub
-index 71316b7..eb08e42 100644
+index 0339d14..7de9abc 100644
 --- a/platform/windows/SCsub
 +++ b/platform/windows/SCsub
-@@ -25,6 +25,8 @@ common_win = [
-     "drop_target_windows.cpp",
+@@ -29,6 +29,8 @@ common_win = [
+     "tts_driver_onecore.cpp",
  ]
  
 +common_win += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp", "kiln/kiln_platform.cpp"]
@@ -12,7 +12,7 @@ index 71316b7..eb08e42 100644
      common_win += ["gl_manager_windows_angle.cpp"]
  
 diff --git a/platform/windows/godot_windows.cpp b/platform/windows/godot_windows.cpp
-index 0acfb06..095f2c8 100644
+index 5c55a61..b9856fa 100644
 --- a/platform/windows/godot_windows.cpp
 +++ b/platform/windows/godot_windows.cpp
 @@ -28,6 +28,7 @@
@@ -23,7 +23,7 @@ index 0acfb06..095f2c8 100644
  #include "os_windows.h"
  
  #include "core/profiling/profiling.h"
-@@ -80,7 +81,9 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -87,7 +88,9 @@ int widechar_main(int argc, wchar_t **argv) {
  
  	TEST_MAIN_PARAM_OVERRIDE(argc, argv_utf8)
  
@@ -34,7 +34,7 @@ index 0acfb06..095f2c8 100644
  
  	if (err != OK) {
  		for (int i = 0; i < argc; ++i) {
-@@ -95,7 +98,11 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -102,7 +105,11 @@ int widechar_main(int argc, wchar_t **argv) {
  	}
  
  	if (Main::start() == EXIT_SUCCESS) {

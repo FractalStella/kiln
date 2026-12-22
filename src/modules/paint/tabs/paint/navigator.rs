@@ -21,12 +21,12 @@ pub(super) fn least_body() -> f32 {
 impl Paint {
     /// The Navigator's picture, zoom and buttons, the picture as big as fits in `avail`, in the Navigator tab.
     pub(super) fn navigator_view(&mut self, ui: &mut egui::Ui, d: &Doc, tex: &egui::TextureHandle, avail: egui::Vec2) {
-        let r = self.canvas_rect;
+        let r = self.view.canvas_rect;
         let (dw, dh) = (d.buf.w as f32, d.buf.h as f32);
         let aspect = dh / dw;
         let (pw, ph) = if avail.x * aspect > avail.y { (avail.y / aspect, avail.y) } else { (avail.x, avail.x * aspect) };
         let (pic, resp) = ui.allocate_exact_size(egui::vec2(pw, ph), Sense::click_and_drag());
-        let flip = self.flip_view;
+        let flip = self.view.flip_view;
         let uv =
             if flip { ERect::from_min_max(pos2(1.0, 0.0), pos2(0.0, 1.0)) } else { ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)) };
         ui.painter().image(tex.id(), pic, uv, crate::theme::NO_TINT);
@@ -58,11 +58,11 @@ impl Paint {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (x, y) = to_texel(p);
                 let target = self.to_screen(x, y);
-                self.pan += r.center() - target;
+                self.view.pan += r.center() - target;
             }
         }
         resp.on_hover_text("Drag to move the view over the picture").on_hover_cursor(egui::CursorIcon::Grab);
-        let mut pct = self.zoom * 100.0;
+        let mut pct = self.view.zoom * 100.0;
         let before = pct;
         ui.add(
             crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
@@ -73,7 +73,7 @@ impl Paint {
         )
         .on_hover_text("Zoom the picture about the middle of the canvas");
         if pct != before {
-            let factor = (pct / 100.0) / self.zoom;
+            let factor = (pct / 100.0) / self.view.zoom;
             self.zoom_at(r.center(), factor);
         }
         ui.horizontal(|ui| {
@@ -88,7 +88,7 @@ impl Paint {
                 .on_hover_text("Mirror the view (F)")
                 .clicked()
             {
-                self.flip_view = !self.flip_view;
+                self.view.flip_view = !self.view.flip_view;
             }
         });
     }

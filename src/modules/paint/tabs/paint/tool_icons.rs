@@ -17,15 +17,18 @@ pub enum Icon {
 
 impl Icon {
     /// The picture a brush wears, read from what it does, so a saved copy of a brush wears the same: dithering,
-    /// copying, healing, blurring, smearing (wet with no paint of its own), spraying, else the paintbrush.
+    /// copying, healing, blurring (a blur, or a smear that softens), smearing (a smear, or wet with no paint of its own),
+    /// spraying, else the paintbrush.
     pub fn of_brush(b: &Brush) -> Icon {
         let app = settings::paint_app(&b.vals);
         match Paints::of(b) {
             Paints::Dither => Icon::Dither,
             Paints::Clone => Icon::Clone,
             Paints::Heal => Icon::Heal,
+            Paints::Filter => Icon::Blur,
             Paints::Colour if engine::blur_radius(app, b).is_some() => Icon::Blur,
-            Paints::Colour if b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0 => Icon::Smudge,
+            Paints::Colour if b.num(app, key::SMEAR) > 0.0 && b.num(app, key::WET_BLUR) > 0.0 => Icon::Blur,
+            Paints::Colour if engine::carries_no_paint(app, b) => Icon::Smudge,
             Paints::Colour if b.on(app, key::SPRAY_ON) => Icon::Spray,
             Paints::Colour => Icon::Tool(Tool::Brush),
         }
@@ -49,6 +52,8 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         Icon::Tool(Tool::Pencil) => crate::theme::glyph(p, "pen", c, col),
         Icon::Tool(Tool::Move) => crate::theme::glyph(p, "move", c, col),
         Icon::Tool(Tool::Rotate) => crate::theme::glyph(p, "rotate", c, col),
+        // Dots spread over the canvas: one colour picked wherever it is (QA-0259).
+        Icon::Tool(Tool::ColourRange) => crate::theme::glyph(p, "scatter", c, col),
         Icon::Tool(Tool::Wand) => {
             // A wand with a sparkle at its tip (QA-0142).
             p.line_segment([c + vec2(-6.5, 6.5), c + vec2(1.0, -1.0)], EStroke::new(2.4, col));

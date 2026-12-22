@@ -17,48 +17,48 @@ use crate::theme::{SPACE_S, SPACE_XS};
 
 impl Paint {
     pub(super) fn open_tab(&mut self, id: u32) {
-        if !self.open.contains(&id) {
-            self.open.push(id);
+        if !self.canvases.open.contains(&id) {
+            self.canvases.open.push(id);
         }
     }
 
     /// Puts a canvas away from the strip. The last tab cannot be closed (Paint always shows a canvas when it has one).
     pub(super) fn close_tab(&mut self, id: u32) {
-        let Some(at) = self.open.iter().position(|t| *t == id) else { return };
-        if self.open.len() <= 1 {
+        let Some(at) = self.canvases.open.iter().position(|t| *t == id) else { return };
+        if self.canvases.open.len() <= 1 {
             return;
         }
-        self.open.remove(at);
+        self.canvases.open.remove(at);
         // Reopened later, it is placed afresh rather than over a canvas laid there since.
-        self.board_pos.remove(&id);
-        if self.cur == Some(id) {
-            let next = self.open[at.min(self.open.len() - 1)];
+        self.board.board_pos.remove(&id);
+        if self.canvases.cur == Some(id) {
+            let next = self.canvases.open[at.min(self.canvases.open.len() - 1)];
             self.select_tex(next);
         }
     }
 
     /// Closes every tab but `keep`'s; like `close_tab`, the closed canvases are placed afresh when reopened.
     pub(super) fn close_other_tabs(&mut self, keep: u32) {
-        self.open.retain(|t| *t == keep);
-        self.board_pos.retain(|t, _| *t == keep);
+        self.canvases.open.retain(|t| *t == keep);
+        self.board.board_pos.retain(|t, _| *t == keep);
         self.select_tex(keep);
     }
 
     /// The tab `by` places after (or before) the open one, wrapping round.
     pub(super) fn step_canvas(&mut self, by: i32) {
-        let n = self.open.len() as i32;
-        let Some(at) = self.cur.and_then(|c| self.open.iter().position(|t| *t == c)) else { return };
+        let n = self.canvases.open.len() as i32;
+        let Some(at) = self.canvases.cur.and_then(|c| self.canvases.open.iter().position(|t| *t == c)) else { return };
         if n > 1 {
-            let to = self.open[(at as i32 + by).rem_euclid(n) as usize];
+            let to = self.canvases.open[(at as i32 + by).rem_euclid(n) as usize];
             self.select_tex(to);
         }
     }
 
     /// Keeps the strip to canvases that exist and makes sure the open one has its tab.
     pub(super) fn tidy_tabs(&mut self, ids: &[u32]) {
-        self.open.retain(|t| ids.contains(t));
-        self.board_pos.retain(|t, _| ids.contains(t));
-        if let Some(c) = self.cur {
+        self.canvases.open.retain(|t| ids.contains(t));
+        self.board.board_pos.retain(|t, _| ids.contains(t));
+        if let Some(c) = self.canvases.cur {
             self.open_tab(c);
         }
     }
@@ -69,7 +69,7 @@ impl Paint {
         let mut others: Option<u32> = None;
         let mut rename: Option<u32> = None;
         let mut new = false;
-        let single = self.open.len() <= 1;
+        let single = self.canvases.open.len() <= 1;
         // The tabs share the menu bar row (mockup Main): they take what they need, up to half the row, then scroll.
         let most = (ui.available_width() * 0.5).max(160.0);
         // A scroll area sits at the top of its row: the gap above it puts the tabs on the bar's centre line.
@@ -82,10 +82,10 @@ impl Paint {
         egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").max_width(most).auto_shrink([true, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = PAD;
-                for &id in &self.open {
+                for &id in &self.canvases.open {
                     let Some(t) = cx.shared.texture(id) else { continue };
                     let name = t.name.clone();
-                    let sel = self.cur == Some(id);
+                    let sel = self.canvases.cur == Some(id);
                     let ng = ui.painter().layout_no_wrap(
                         name.clone(),
                         egui::FontId::new(
@@ -121,7 +121,7 @@ impl Paint {
                     }
                     let tr = egui::Rect::from_min_size(pos2(r.min.x + PAD, r.center().y - THUMB / 2.0), vec2(THUMB, THUMB));
                     p.rect_filled(tr, SPACE_XS, crate::theme::FIELD);
-                    if let Some((_, th)) = self.thumbs.get(&id) {
+                    if let Some((_, th)) = self.canvases.thumbs.get(&id) {
                         let s = th.size_vec2();
                         let ir = egui::Rect::from_center_size(tr.center(), s * (THUMB / s.x.max(s.y)));
                         p.image(th.id(), ir, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);

@@ -111,9 +111,11 @@ fn rows_held_during_an_edit_keep_their_place_and_mark_but_show_new_values() {
     assert_eq!(names(&hold_rows(&fresh, None)), names(&fresh), "with no edit running the host's rows show as they are");
     assert_eq!(
         names(&hold_rows(&fresh, Some(&before))),
-        [("position".into(), "(3, 0)".into(), false), ("rotation".into(), "0.5".into(), false), ("flip_h".into(), "false".into(), true)],
-        "mid-edit: same rows, same order, same changed marks; values are live; a row the host added waits, a dropped one stays"
+        [("position".into(), "(3, 0)".into(), true), ("rotation".into(), "0.5".into(), true), ("flip_h".into(), "false".into(), true)],
+        "mid-edit: same rows, same order; values and changed marks are live; a row the host added waits, a dropped one stays"
     );
+    let held = hold_rows(&fresh, Some(&before));
+    assert_eq!(held.iter().map(PropItem::listed).collect::<Vec<_>>(), [false, false, true], "and each row stays in the section it was in");
 }
 
 #[test]
@@ -179,6 +181,7 @@ fn no_field_moves_or_leaves_general_while_it_is_edited() {
     assert!(h.get_all_by_label("text").next().unwrap().is_focused(), "the field keeps the keyboard");
     assert_eq!(rects(&h), before, "the field being typed into does not move or change width");
     assert!(h.query_by_label("You changed").is_none(), "nothing joins You changed mid-edit");
+    assert!(h.query_by_label("↺").is_some(), "but the revert button shows at once");
     assert!(h.query_by_label("Common").is_some(), "and nothing leaves Common");
     h.key_press(egui::Key::Escape);
     h.run();

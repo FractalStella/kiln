@@ -42,6 +42,7 @@ mod edit_menu;
 mod effects;
 mod file_formats;
 mod fill;
+mod filter_brush;
 mod float;
 mod gpu_stack;
 pub mod gradient;
@@ -58,6 +59,7 @@ mod loads;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
+mod parts;
 mod pen_curve;
 mod pinned;
 mod pressure_panel;
@@ -140,22 +142,22 @@ impl Paint {
     fn saved(&self) -> Saved {
         Saved {
             opts: self.opts.clone(),
-            c1: self.c1,
-            c2: self.c2,
-            clear: self.clear,
-            recent: self.recent.clone(),
-            palette: self.palette.clone(),
-            cur: self.cur,
+            c1: self.col.c1,
+            c2: self.col.c2,
+            clear: self.col.clear,
+            recent: self.col.recent.clone(),
+            palette: self.col.palette.clone(),
+            cur: self.canvases.cur,
             tool: self.tool,
-            wheel: self.wheel,
+            wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
-            open: self.open.clone(),
-            board_on: self.board_on,
-            board_pos: self.board_pos.clone(),
+            open: self.canvases.open.clone(),
+            board_on: self.board.board_on,
+            board_pos: self.board.board_pos.clone(),
             refs: self.reference_metas(),
-            refs_shown: self.refs_shown,
-            guides: self.guides.clone(),
-            assist: self.old_rulers.clone(),
+            refs_shown: self.canvases.refs_shown,
+            guides: self.rules.guides.clone(),
+            assist: self.rules.old_rulers.clone(),
         }
     }
 }
@@ -355,183 +357,54 @@ pub struct Paint {
     wanted_history: Option<bool>,
     gpu: Gpu,
     srgb_target: bool,
-    docs: HashMap<u32, Doc>,
-    /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
-    linked: Option<u32>,
-    cur: Option<u32>,
-    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
-    open: Vec<u32>,
-    board_on: bool,
-    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
-    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
-    board_rects: Vec<(u32, ERect)>,
-    board_acc: egui::Vec2,
-    /// The view has been set once on the board, so opening another canvas does not move it.
-    view_set: bool,
-    refs: HashMap<u32, Vec<references::Reference>>,
-    refs_shown: bool,
+    /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+    canvases: parts::Canvases,
+    /// Artboards: every open canvas side by side on one surface (board.rs).
+    board: parts::Board,
     tool: Tool,
     opts: Opts,
-    c1: [u8; 3],
-    c2: [u8; 3],
-    /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
-    /// so picking the colour again in the wheel brings it back.
-    clear: [bool; 2],
+    /// The brush colours, recent colours, the palette and the wheel (colours, palette).
+    col: parts::Colours,
     /// Where the copy of the picture a selection drag began in lies, so it counts as the middle copy (3x3 preview).
     tile_off: (i32, i32),
-    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
-    pen_seen: bool,
-    pen_at: Option<(Pos2, std::time::Instant)>,
+    /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
+    pen: parts::Pen,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
     nav_tex: Option<(u32, u32, usize, egui::TextureHandle)>,
-    /// Timelapse recordings by canvas (QA-0205).
-    timelapse: HashMap<u32, timelapse::Rec>,
-    /// The timelapse Replay window, when open.
-    replay: Option<timelapse::Replay>,
-    /// Timelapse export length: Short (spread frames) or Full.
-    timelapse_short: bool,
-    /// Clear recording was pressed once; the second press clears.
-    timelapse_clear_armed: bool,
-    /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
-    harmony: usize,
-    recent: Vec<[u8; 3]>,
-    palette: Vec<[u8; 3]>,
-    hex1: String,
-    zoom: f32,
-    pan: egui::Vec2,
-    fit_pending: bool,
-    /// The pan and zoom `fit` last set: while the view still has them, a changed canvas area (a dock resized or
-    /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
-    fit_state: Option<(egui::Vec2, f32)>,
-    canvas_rect: ERect,
+    /// Timelapse recordings (QA-0205).
+    lapse: parts::Lapse,
+    /// The canvas view: zoom, pan, turn and flip, and the area it is drawn in (view.rs).
+    view: parts::View,
     drag: Option<Drag>,
-    sel: Option<Rect>,
-    shape: Option<lasso::Shape>,
-    /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
-    sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
-    /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
-    /// end of `ui`): a switch while its owner is out waits for `leave_doc` to finish the stroke first (C12).
-    sel_of: Option<u32>,
-    doc_open: Option<u32>,
-    /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
-    sel_mode: lasso::SelMode,
-    /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
-    cur_mode: lasso::SelMode,
-    sel_base: Option<(Rect, Option<lasso::Shape>)>,
-    /// Pixels for Feather, and for Grow and Shrink, in the selection bar.
-    feather: i32,
-    resize_by: i32,
-    /// The lifted selection that stays floating between drags (see float.rs).
-    float: Option<Float>,
-    /// The free transform box that is up, if any (transform.rs).
-    xform: Option<transform::Xform>,
-    outline: Vec<(f32, f32)>,
-    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
-    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
-    word_size: f32,
-    word_auto: bool,
-    word_font: u8,
-    word_align: layers::Align,
-    word_gap: u32,
-    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
-    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
-    text_edit: Option<u32>,
-    text_synced: Option<u32>,
-    text_dirty: bool,
-    text_fresh: bool,
-    text_focus: bool,
-    text_c1: [u8; 4],
-    clip: Option<Img>,
-    /// What the system clipboard held just after Paint's last copy (its fingerprint; None when it held no picture):
-    /// while it still holds that, Paint's own copy is the newest and is pasted as it is.
-    clip_mark: Option<u64>,
+    /// The selection, its outline, the floating piece and the clipboard (selection.rs, float.rs, lasso.rs).
+    pick: parts::Pick,
+    /// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
+    text: parts::TextTool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-    extract_n: i32,
-    /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
-    palette_before: Option<Vec<[u8; 3]>>,
     /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
     adjust: adjust::Params,
     live: Option<adjust_ui::Live>,
-    /// Guides by canvas (QA-0186), and the one being dragged.
-    guides: std::collections::BTreeMap<u32, guides::Guides>,
-    guide_drag: Option<(guides::Axis, usize)>,
-    /// Aid edits made this frame, each with its canvas and the state before it (`aids.rs`).
-    aid_edits: Vec<(u32, aids::Aid)>,
-    aid_check: aids::AidCheck,
-    /// Drawing rulers saved by canvas before ruler layers (card 229); each canvas's become a ruler layer when it
-    /// loads (`load_doc`).
-    old_rulers: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
-    /// The ruler handle being dragged (ruler layer uid, ruler, point) and what the stroke follows.
-    assist_drag: Option<(u32, usize, usize)>,
-    /// The drawing ruler last pressed on (its canvas, ruler layer uid and place in that layer), which Delete takes away.
-    assist_picked: Option<(u32, u32, usize)>,
-    assist_track: Option<crate::ui::canvas2d::assist::Track>,
-    /// The symmetry handle being dragged (QA-0187).
-    sym_drag: Option<symmetry_ui::Grab>,
-    sym_arm: bool,
-    /// The symmetry being edited this frame: the target ruler layer's, read when the frame starts and written back
-    /// when it ends (`sym_load`, `sym_store`), so the tool bar and its drop-down edit it without the canvas in hand.
-    sym: symmetry::Symmetry,
-    /// What `sym` was when read, and on which canvas.
-    sym_was: Option<(u32, symmetry::Symmetry)>,
-    bar_rulers: bool,
-    bar_add_ruler: bool,
-    anims: HashMap<u32, QuickAnim>,
+    /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
+    rules: parts::Rules,
     dialog: Option<Dialog>,
-    thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
-    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
-    layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
-    /// Pictures being read on worker threads (B8).
-    loads: loading::Loads,
-    /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
-    pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
-    /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
-    layer_marks: std::collections::HashSet<u32>,
-    /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
-    layer_marks_doc: Option<u32>,
-    /// The layer being dragged in the Layers list (QA-0137), by uid.
-    layer_drag: Option<u32>,
-    /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
-    /// last save error.
-    brushes_mine: brush_panel::Mine,
-    /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
-    brush_shelf: crate::gfx::brush::library::Shelf,
-    /// The tool column's order (card 226, `tool_column.rs`), and the user's order before "Reset the tool order", which
-    /// its menu can bring back (the reset would otherwise lose many drags in one click).
-    tool_order: tool_column::Column,
-    tool_order_was: Option<tool_column::Column>,
-    /// The Quick access sets (card 227, `quick.rs`), the set name being typed, and the set just deleted, which the
-    /// set menu can bring back.
-    quick: quick::Quick,
-    quick_renaming: Option<String>,
-    quick_deleted: Option<(usize, quick::Set)>,
-    /// The Brushes dock's search, category and tiles-or-list view.
-    brush_lib: Option<brush_library::View>,
-    brush_previews: brush_panel::Previews,
-    /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
-    brush_sample: Option<egui::TextureHandle>,
-    brush_name: String,
-    brush_error: Option<String>,
-    /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
-    brush_pop: Option<&'static str>,
-    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
-    /// frame (the drop-down closes once it is not).
-    drop: Option<(drops::Drop, egui::Rect)>,
-    drop_seen: bool,
+    /// What the Layers list keeps between frames: previews, picked and dragged layers (layer_panel.rs).
+    layer_list: parts::LayerList,
+    /// The brush panels: saved brushes, the library, the drop-down and key recording (brush_panel.rs, brush_library.rs).
+    brushes: parts::BrushPanel,
+    /// The docks and tool bar: the tool column, Quick access, the open drop-down and the panel to show (docks.rs, quick.rs, drops.rs).
+    docks: parts::Docks,
     /// What each tool draws with: brushes, sizes and tips (tool_kit.rs). The only way to change a brush.
     kit: tool_kit::ToolKit,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
     /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).
     damp: (Option<u32>, crate::gfx::brush::wet::Damp),
-    /// The pinned brush whose keys are being recorded (pinned.rs).
-    pin_recording: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
     /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
     clone_src: Option<(i32, i32)>,
@@ -541,46 +414,18 @@ pub struct Paint {
     status_note: String,
     start: Instant,
     ev_cursor: u64,
-    pressure: Option<f32>,
-    pen_pressure: bool,
-    pen_curve: pen_curve::PenCurve,
-    pen_curve_loaded: bool,
-    pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: String,
     tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
-    /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    wheel: crate::theme::colour_wheel::Shape,
-    wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     /// How fast the hand moves (`ui::pointer::Pointer::speed`), read once per frame for brushes that follow speed.
     pace: f32,
     line_from: Option<(f32, f32)>,
-    kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
-    /// The file type and JPEG quality the Export window opens with: the ones used last.
-    export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
     game: preview::GamePreview,
-    /// A panel to show and bring to the front at the next frame (docks::show_panel).
-    want_panel: Option<&'static str>,
-    /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is
-    /// on (`Bodies::shows`).
-    effects_for: Option<u32>,
-    /// Layer effects being dragged in the Layer effects tab (layer uid, settings): shown on the canvas when the slider
-    /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
-    /// (canvas id, layer uid, settings): uids repeat across canvases.
-    fx_drag: Option<(u32, u32, layers::Effects)>,
-    /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
-    flip_view: bool,
-    /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
-    rot: f32,
-    /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
-    flip_w: Option<f32>,
-    /// The canvas size in pixels, kept for the view's turning point.
-    page_px: egui::Vec2,
 }
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
@@ -676,7 +521,7 @@ impl Tab for Paint {
         true
     }
     fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] };
+        let Some(doc) = self.canvases.cur.and_then(|id| self.canvases.docs.get(&id)) else { return vec![] };
         let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
         let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
         vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
@@ -716,7 +561,7 @@ impl Tab for Paint {
         self.board_pick(ui);
         let mut doc = self.sync(cx);
         self.sym_load(doc.as_ref());
-        self.doc_open = doc.as_ref().map(|d| d.id);
+        self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
@@ -803,14 +648,14 @@ impl Tab for Paint {
             d.stack.forget_lost(&d.buf);
         }
         if let Some(mut d) = doc {
-            if self.cur != Some(d.id) {
+            if self.canvases.cur != Some(d.id) {
                 self.leave_doc(&mut d);
                 // A drag or transform the switch finished files its selection on the canvas it was made on.
                 self.flush_aids(&mut d);
             }
-            self.docs.insert(d.id, d);
+            self.canvases.docs.insert(d.id, d);
         }
-        self.doc_open = None;
+        self.pick.doc_open = None;
     }
     fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.
@@ -818,7 +663,7 @@ impl Tab for Paint {
             return false;
         }
         // Until it is read, writing back must not take the canvas opened from the game before.
-        self.linked = None;
+        self.canvases.linked = None;
         self.start_load(p, loading::Want::Asset);
         true
     }
@@ -827,8 +672,8 @@ impl Tab for Paint {
         if ext != "png" {
             return None;
         }
-        let made = self.linked.context("this canvas was not opened from the game").and_then(|id| {
-            let doc = self.docs.get(&id).context("the canvas opened from the game was closed")?;
+        let made = self.canvases.linked.context("this canvas was not opened from the game").and_then(|id| {
+            let doc = self.canvases.docs.get(&id).context("the canvas opened from the game was closed")?;
             let tags = cx.shared.texture(id).map(|t| t.tags).unwrap_or_default();
             crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
         });
@@ -857,19 +702,19 @@ impl Tab for Paint {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         serde_json::to_vec(&self.saved()).unwrap_or_default().hash(&mut h);
-        let mut anims: Vec<_> = self.anims.iter().collect();
+        let mut anims: Vec<_> = self.canvases.anims.iter().collect();
         anims.sort_by_key(|(id, _)| **id);
         for (id, a) in anims {
             (id, serde_json::to_vec(a).unwrap_or_default(), a.graph_json().map(|g| g.to_string())).hash(&mut h);
         }
-        let mut docs: Vec<_> = self.docs.values().collect();
+        let mut docs: Vec<_> = self.canvases.docs.values().collect();
         docs.sort_by_key(|d| d.id);
         for d in docs {
             d.id.hash(&mut h);
             d.stack.revision(&d.buf, &mut h);
         }
         self.timelapse_revision(&mut h);
-        let mut kept: Vec<_> = self.kept.iter().collect();
+        let mut kept: Vec<_> = self.canvases.kept.iter().collect();
         kept.sort_by_key(|(id, _)| **id);
         for (id, (meta, pictures)) in kept {
             (id, meta.to_string(), pictures.iter().map(Vec::len).collect::<Vec<_>>()).hash(&mut h);
@@ -878,8 +723,8 @@ impl Tab for Paint {
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         // An open adjustment's preview is not saved: its canvas is saved as it was before the window opened.
-        let held: HashMap<u32, PixBuf> = self.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
-        for d in self.docs.values() {
+        let held: HashMap<u32, PixBuf> = self.canvases.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
+        for d in self.canvases.docs.values() {
             if d.push_at.get().is_some() {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
@@ -893,6 +738,7 @@ impl Tab for Paint {
         let saved = self.saved();
         let ref_files = self.reference_files();
         let mut anims: Vec<serde_json::Value> = self
+            .canvases
             .anims
             .iter()
             .filter_map(|(id, a)| {
@@ -907,10 +753,10 @@ impl Tab for Paint {
         out.extend(ref_files);
         out.extend(self.timelapse_files());
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
-            self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
+            self.canvases.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         let mut used = std::collections::HashSet::new();
-        for (id, d) in &self.docs {
-            match Self::save_stack(&self.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
+        for (id, d) in &self.canvases.docs {
+            match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
                 Ok(Some(made)) => {
                     all.insert(*id, made);
                 }
@@ -924,7 +770,7 @@ impl Tab for Paint {
                 ),
             }
         }
-        self.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
+        self.canvases.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
         for (id, (meta, pictures)) in all {
             out.push((format!("layers/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
             for (k, png) in pictures.into_iter().enumerate() {
@@ -934,10 +780,10 @@ impl Tab for Paint {
         out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        self.docs.clear();
-        self.thumbs.clear();
-        self.anims.clear();
-        self.kept.clear();
+        self.canvases.docs.clear();
+        self.canvases.thumbs.clear();
+        self.canvases.anims.clear();
+        self.canvases.kept.clear();
         self.reset_view_state();
         self.load_timelapse(e);
         for (name, bytes) in e {
@@ -946,7 +792,7 @@ impl Tab for Paint {
             };
             let Some(meta) = crate::project::parse::<serde_json::Value>(bytes) else { continue };
             let pictures: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("layers/{id}_{k}.png")).cloned()).collect();
-            self.kept.insert(id, (meta, pictures));
+            self.canvases.kept.insert(id, (meta, pictures));
         }
         if let Some((s, raw)) =
             e.get("state.json").and_then(|b| Some((crate::project::parse::<Saved>(b)?, crate::project::parse::<serde_json::Value>(b)?)))
@@ -954,27 +800,27 @@ impl Tab for Paint {
             self.opts = s.opts;
             self.set_color(1, s.c1);
             self.set_color(2, s.c2);
-            self.clear = s.clear;
-            self.recent = s.recent;
-            self.palette = s.palette;
-            self.palette_before = None;
-            self.cur = s.cur;
+            self.col.clear = s.clear;
+            self.col.recent = s.recent;
+            self.col.palette = s.palette;
+            self.col.palette_before = None;
+            self.canvases.cur = s.cur;
             self.tool = s.tool;
-            self.wheel = s.wheel;
+            self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
-            self.open = s.open;
-            self.board_on = s.board_on;
-            self.board_pos = s.board_pos;
-            self.refs_shown = s.refs_shown;
-            self.guides = s.guides;
-            self.aid_check.forget();
-            self.old_rulers = s.assist;
+            self.canvases.open = s.open;
+            self.board.board_on = s.board_on;
+            self.board.board_pos = s.board_pos;
+            self.canvases.refs_shown = s.refs_shown;
+            self.rules.guides = s.guides;
+            self.rules.aid_check.forget();
+            self.rules.old_rulers = s.assist;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {
                 if let (Some(id), Ok(q)) = (a["tex"].as_u64(), serde_json::from_value::<QuickAnim>(a["quick"].clone())) {
-                    self.anims.insert(id as u32, q);
+                    self.canvases.anims.insert(id as u32, q);
                 }
             }
         }

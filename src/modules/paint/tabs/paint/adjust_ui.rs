@@ -48,7 +48,7 @@ impl Paint {
             });
             crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
-                let part = self.sel.is_some();
+                let part = self.pick.sel.is_some();
                 let flip_tip =
                     |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
                 if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked()
@@ -158,14 +158,14 @@ impl Paint {
         if self.refuse(d, layers::Edit::Filter) {
             return;
         }
-        if self.palette.is_empty() {
+        if self.col.palette.is_empty() {
             self.status = "The palette is empty: add colours to it first".into();
             return;
         }
-        let r = self.sel.map_or(d.buf.full(), |s| s.clip(d.buf.w, d.buf.h));
+        let r = self.pick.sel.map_or(d.buf.full(), |s| s.clip(d.buf.w, d.buf.h));
         let before = d.buf.crop(r);
         let mut after = before.clone();
-        ops::quantize_palette(&mut after, &self.palette);
+        ops::quantize_palette(&mut after, &self.col.palette);
         // With a lasso, only the pixels inside it count.
         let shape = self.active_shape();
         let inside = |i: usize| shape.as_ref().is_none_or(|s| s.holds(r.x + (i % r.w as usize) as i32, r.y + (i / r.w as usize) as i32));
@@ -192,7 +192,7 @@ impl Paint {
         // A transform still open would be drawn over the preview: it stays first, as its own step.
         self.xform_commit(doc);
         doc.buf.end();
-        let area = if kind.whole() { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) }.clip(doc.buf.w, doc.buf.h);
+        let area = if kind.whole() { doc.buf.full() } else { self.pick.sel.unwrap_or(doc.buf.full()) }.clip(doc.buf.w, doc.buf.h);
         if area.is_empty() {
             return;
         }
@@ -218,7 +218,7 @@ impl Paint {
         let Some(live) = self.live.take() else { return };
         if live.doc == doc.id {
             doc.buf.cancel();
-        } else if let Some(other) = self.docs.get_mut(&live.doc) {
+        } else if let Some(other) = self.canvases.docs.get_mut(&live.doc) {
             other.buf.cancel();
         }
     }
@@ -300,7 +300,7 @@ impl Paint {
             return;
         };
         let (kind, target) = (live.kind, live.target.clone());
-        let r = self.canvas_rect;
+        let r = self.view.canvas_rect;
         let w = crate::theme::size::WINDOW_NARROW_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
         let at = pos2(r.right() - w - crate::theme::size::INSET, r.top() + crate::theme::size::INSET + crate::theme::size::RULER);
         let mut act = None;
@@ -385,7 +385,7 @@ impl Paint {
         let tint = kind_tint(kind);
         let hist = self.live.as_ref().map(|l| l.hist).unwrap_or([[0; 256]; 4]);
         let (w, h) = self.live.as_ref().map_or((1.0, 1.0), |l| (l.area.w as f32, l.area.h as f32));
-        let brush = [self.c2, self.c1];
+        let brush = [self.col.c2, self.col.c1];
         let p = &mut self.adjust;
         let channels = [(0usize, "RGB", "All channels"), (1, "R", "Red"), (2, "G", "Green"), (3, "B", "Blue")];
         match kind {
@@ -596,7 +596,7 @@ impl Paint {
                 ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2).thin());
             }
         }
-        if !kind.whole() && self.sel.is_some() {
+        if !kind.whole() && self.pick.sel.is_some() {
             ui.label(egui::RichText::new("Only the selection changes").color(crate::theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         }
     }

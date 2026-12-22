@@ -54,11 +54,10 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
 
 pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
     let all: Vec<&'a PropItem> = sections.iter().flat_map(|s| s.2.iter().flat_map(|g| g.1.iter().copied())).collect();
-    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.r).collect();
-    let listed = |p: &PropItem| p.r;
-    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !listed(p))).collect();
+    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.listed()).collect();
+    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !p.listed())).collect();
     let everyday: Vec<&PropItem> =
-        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !listed(p) && !pins.contains(&p.n))).collect();
+        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !p.listed() && !pins.contains(&p.n))).collect();
     (changed, pinned, everyday)
 }
 
@@ -76,15 +75,15 @@ pub(super) fn editing(ctx: &egui::Context, area: egui::Rect) -> bool {
     typing || pressed_here || ctx.dragged_id().is_some() || ctx.any_popup_open()
 }
 
-/// The inspector's layout rule: while an edit runs (`held` is the rows shown when it began) no row appears, leaves,
-/// moves or changes its "changed" mark, so nothing shifts under the cursor or leaves You changed mid-edit.
-/// Values still update live. Rows the host added or dropped, and new "changed" marks, show once the edit ends.
+/// The inspector's layout rule: while an edit runs (`held` is the rows shown when it began) no row appears, leaves or
+/// moves, so nothing shifts under the cursor or leaves You changed mid-edit. Values and each row's changed mark and
+/// revert button stay live (their slot is always reserved). Rows the host added or dropped wait for the edit to end.
 pub(super) fn hold_rows(fresh: &[PropItem], held: Option<&[PropItem]>) -> Vec<PropItem> {
     let Some(old) = held else { return fresh.to_vec() };
     let now: HashMap<(&str, &str, &str), &PropItem> = fresh.iter().map(|p| ((p.n.as_str(), p.cat.as_str(), p.group.as_str()), p)).collect();
     old.iter()
         .map(|o| match now.get(&(o.n.as_str(), o.cat.as_str(), o.group.as_str())) {
-            Some(f) => PropItem { r: o.r, ..(*f).clone() },
+            Some(f) => PropItem { held_r: Some(o.listed()), ..(*f).clone() },
             None => o.clone(),
         })
         .collect()
@@ -165,7 +164,7 @@ impl Engine {
             if name.is_empty() {
                 self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering);
             } else {
-                let changed = auto_open(ui, id, salt, rows.iter().any(|r| r.r));
+                let changed = auto_open(ui, id, salt, rows.iter().any(|r| r.listed()));
                 if group_head(ui, id, name, changed) || filtering {
                     let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
                     let told = self
@@ -215,7 +214,7 @@ impl Engine {
                     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
                 };
                 let sid = id.with(&sub);
-                let changed = auto_open(ui, sid, salt, list.iter().any(|r| r.r));
+                let changed = auto_open(ui, sid, salt, list.iter().any(|r| r.listed()));
                 if group_head(ui, sid, &title, changed) || filtering {
                     ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
                 }

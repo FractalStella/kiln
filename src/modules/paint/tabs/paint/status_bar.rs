@@ -62,15 +62,15 @@ impl Paint {
     /// The pill under the canvas: zoom out, the zoom typed or picked, fit, turn the view and its angle, flip.
     pub(super) fn zoom_pill(&mut self, ctx: &egui::Context, doc: Option<&Doc>) {
         use crate::theme::size;
-        if doc.is_none() || self.canvas_rect.width() < 200.0 {
+        if doc.is_none() || self.view.canvas_rect.width() < 200.0 {
             return;
         }
-        let at = pos2(self.canvas_rect.center().x, self.canvas_rect.bottom() - size::GAP_M);
+        let at = pos2(self.view.canvas_rect.center().x, self.view.canvas_rect.bottom() - size::GAP_M);
         egui::Area::new(egui::Id::unique("paint_zoom_pill"))
             .order(egui::Order::Middle)
             .pivot(egui::Align2::CENTER_BOTTOM)
             .fixed_pos(at)
-            .constrain_to(self.canvas_rect)
+            .constrain_to(self.view.canvas_rect)
             .show(ctx, |ui| {
                 crate::theme::bar_card()
                     .outer_margin(egui::Margin::ZERO)
@@ -86,7 +86,7 @@ impl Paint {
                                 self.queued.push(actions::ZOOM_OUT.id);
                             }
                             // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
-                            let mut percent = (self.zoom * 100.0).round();
+                            let mut percent = (self.view.zoom * 100.0).round();
                             let field =
                                 crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
                             let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
@@ -112,7 +112,7 @@ impl Paint {
                                 }
                             });
                             if crate::theme::icon_btn(ui, "fit", &format!("Fit in view ({})", actions::keys(&actions::FIT))).clicked() {
-                                self.fit_pending = true;
+                                self.view.fit_pending = true;
                             }
                             // The turned view's angle (QA-0175): a click turns the view on, the reset button (shown while it is
                             // turned) and a right-click turn it upright again.
@@ -121,9 +121,9 @@ impl Paint {
                                 self.rotate_view(ROTATE_STEP);
                             }
                             if turn.secondary_clicked() {
-                                self.rot = 0.0;
+                                self.view.rot = 0.0;
                             }
-                            let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
+                            let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
                             let label = egui::RichText::new(format!("{degrees}°"))
                                 .size(crate::theme::text::SMALL)
                                 .color(crate::theme::TEXT_SECONDARY);
@@ -131,26 +131,26 @@ impl Paint {
                             // Always drawn, greyed while upright, so the buttons to its right stay put.
                             if crate::theme::icon_btn_tinted(
                                 ui,
-                                self.rot != 0.0,
+                                self.view.rot != 0.0,
                                 "undo",
                                 crate::theme::GROUP_5,
                                 &actions::tip(&actions::ROTATE_RESET),
                             )
                             .clicked()
                             {
-                                self.rot = 0.0;
+                                self.view.rot = 0.0;
                             }
                             if crate::theme::tool_button(
                                 ui,
                                 "mirror",
-                                self.flip_view,
+                                self.view.flip_view,
                                 "Flip view",
                                 &actions::keys(&actions::FLIP),
                                 FLIP_TIP,
                             )
                             .clicked()
                             {
-                                self.flip_view = !self.flip_view;
+                                self.view.flip_view = !self.view.flip_view;
                             }
                         });
                     });
@@ -172,22 +172,22 @@ impl Paint {
                         }
                     }
                 });
-                if let Some(n) = self.palette_before.as_ref().map(Vec::len) {
+                if let Some(n) = self.col.palette_before.as_ref().map(Vec::len) {
                     let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
                     if crate::theme::icon_btn(ui, "undo", &tip).clicked()
-                        && let Some(before) = self.palette_before.take()
+                        && let Some(before) = self.col.palette_before.take()
                     {
-                        self.palette_before = Some(std::mem::replace(&mut self.palette, before));
+                        self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, before));
                     }
                 }
-                if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
                     crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
                 })
                 .inner
                 .clicked()
-                    && !self.palette.contains(&self.c1)
+                    && !self.col.palette.contains(&self.col.c1)
                 {
-                    self.palette.push(self.c1);
+                    self.col.palette.push(self.col.c1);
                 }
             });
         });
@@ -196,7 +196,7 @@ impl Paint {
     }
 
     fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32) {
-        let pal = self.palette.clone();
+        let pal = self.col.palette.clone();
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
@@ -206,7 +206,7 @@ impl Paint {
                     self.set_color(n, c);
                 }
                 if let Some(i) = rem {
-                    self.palette.remove(i);
+                    self.col.palette.remove(i);
                 }
             });
         }
@@ -227,8 +227,8 @@ impl Paint {
 
     /// Replaces the whole palette, keeping the old one for the palette's Undo button.
     fn replace_palette(&mut self, new: Vec<[u8; 3]>) {
-        if new != self.palette {
-            self.palette_before = Some(std::mem::replace(&mut self.palette, new));
+        if new != self.col.palette {
+            self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, new));
         }
     }
 
@@ -241,7 +241,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Export palette…").clicked() {
-                let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
+                let t: String = self.col.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
@@ -251,7 +251,7 @@ impl Paint {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
+                ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64).prefix("Colours "));
                 if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| crate::theme::btn(ui, "Extract from canvas"))
                     .inner
                     .clicked()
@@ -259,7 +259,7 @@ impl Paint {
                     if let Some(d) = doc {
                         // The picture as it shows, every layer, not only the current one.
                         let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                        let p = ops::extract_palette(&seen, self.extract_n as usize);
+                        let p = ops::extract_palette(&seen, self.col.extract_n as usize);
                         if !p.is_empty() {
                             self.replace_palette(p);
                         }

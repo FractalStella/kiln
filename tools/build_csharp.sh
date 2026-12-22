@@ -3,7 +3,7 @@
 # and NuGet packages, and the C# export templates, then packs dist/kiln-csharp-{linux,windows}-x86_64.tar.gz with
 # tools/package_csharp.sh. tools/release.sh runs it whenever it rebuilds the engines, so the pack always matches them.
 #   LLVM_MINGW               llvm-mingw for the Windows build (required)
-#   KILN_CSHARP_SRC          Godot 4.7-stable checkout for Linux (default ../kiln-godot-mono-src, cloned when missing)
+#   KILN_CSHARP_SRC          Godot checkout of godot/patches/VERSION for Linux (default ../kiln-godot-mono-src, cloned when missing)
 #   KILN_CSHARP_WINDOWS_SRC  the same for Windows (default ../kiln-godot-mono-windows-src, cloned when missing)
 #   KILN_CSHARP_TESTS=yes    only Linux: the C# engine, its NuGet packages and the release export template, no
 #                            Windows (the beta workflow's C# engine tests); LLVM_MINGW is then not needed
@@ -20,7 +20,7 @@ NUPKGS="$KILN/dist/csharp-nupkgs"
 JOBS="${KILN_BUILD_JOBS:-12}"
 SCONS="${KILN_SCONS:-$KILN/../godot-venv/bin/scons}"
 for s in "$SRC" $([ "$TESTS" = yes ] || echo "$WSRC"); do
-    [ -e "$s/.git" ] || git clone --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$s"
+    [ -e "$s/.git" ] || git clone --depth 1 --branch "$(tr -d '\r\n' < "$KILN/godot/patches/VERSION")-stable" https://github.com/godotengine/godot "$s"
 done
 rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
 # Export templates for C# games, built in a checkout build_engine.sh already patched. Not build_templates.sh: that

@@ -8,7 +8,7 @@ const LOGO: &str = include_str!("../../../assets/icons/kiln.svg");
 // theme::BACKGROUND, written out: this runs without a window.
 const BACKGROUND: [u8; 4] = [0x10, 0x09, 0x08, 0xff];
 
-// Godot 4.7's default pictures. The first two must exist: if they are gone, Godot moved them and this list needs updating.
+// Godot's default pictures (checked on 4.8). The first two must exist: if they are gone, Godot moved them and this list needs updating.
 const MUST: &[&str] = &["main/app_icon.png", "main/splash.png"];
 const MAYBE: &[&str] = &["main/splash_editor.png", "icon.png", "logo.png"];
 const ICONS: &[&str] = &["platform/windows/godot.ico", "platform/windows/godot_console.ico"];

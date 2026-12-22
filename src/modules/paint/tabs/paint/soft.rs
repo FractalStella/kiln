@@ -25,6 +25,10 @@ impl Stroke {
     pub fn lean(&mut self, lean: crate::platform::tablet::Lean) {
         self.0.lean(lean.tilt, lean.az);
     }
+    /// The pen's barrel rotation and wheel (`platform::tablet::barrel`), for the next stamps.
+    pub fn barrel(&mut self, barrel: crate::platform::tablet::Barrel) {
+        self.0.barrel(barrel.rot, barrel.tang);
+    }
     /// How fast the hand moves (logical pixels per second), for the next stamps.
     pub fn pace(&mut self, on_screen: f32) {
         self.0.pace(on_screen);
@@ -32,9 +36,17 @@ impl Stroke {
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));
     }
+    /// A still pen: an airbrush brush adds paint where it is. Returns whether the brush airbrushes.
+    pub fn rest(&mut self, b: &mut PixBuf, pressure: f32, sel: Option<Rect>) -> bool {
+        self.0.rest(b, pressure, clip(sel))
+    }
     /// `steady` false skips the steadying, for the first and last points of a stroke.
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
+    }
+    /// The stroke turns sharply here: the curve between pen points does not round the corner.
+    pub fn corner(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
+        self.0.corner(b, clip(sel));
     }
     /// Whether the brush wants every layer flattened for it to look at (a wet brush set to sample all layers).
     pub fn wants_flat(brush: &Brush) -> bool {

@@ -44,26 +44,11 @@ fn only_paints_in_kiln_paint_mix_like_pigment() {
     assert!(!pigment_mixing(CSP, &b));
 }
 
+/// Every default brush mixes digitally, as Krita's do (owner, 2026-12-21); pigment mixing is a brush's own setting.
 #[test]
-fn painting_presets_mix_like_pigment_and_pencils_and_inks_do_not() {
-    let mixes = |n: &str| crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == n).is_some_and(|b| pigment_mixing(KILN, b));
-    for n in [
-        "Paint brush",
-        "Soft round",
-        "Flat brush",
-        "Airbrush",
-        "Tilt shader",
-        "Oil brush",
-        "Acrylic brush",
-        "Gouache",
-        "Watercolour",
-        "Blender",
-        "Palette knife",
-    ] {
-        assert!(mixes(n), "{n}");
-    }
-    for n in ["Hard round", "Ink pen", "Soft pencil", "Marker", "Calligraphy pen"] {
-        assert!(!mixes(n), "{n}");
+fn the_default_brushes_mix_digitally() {
+    for b in crate::gfx::brush::kiln::builtins() {
+        assert!(!pigment_mixing(KILN, b), "{} mixes like pigment", b.name);
     }
 }
 
@@ -216,4 +201,196 @@ fn linear_light_blends_saturated_colours_without_darkening() {
     assert!(sum(linear) > sum(gamma), "{linear:?} vs {gamma:?}");
     // Opaque paint lands as itself: 0.8 is exactly code 204 (YELLOW's 0.9 sits half way between two codes).
     assert_eq!(onto(BLUE, [1.0, 0.8, 0.0], 1.0, 0, false, false, BlendSpace::Linear, None)[..3], [255, 204, 0]);
+}
+
+/// Draws the same strokes with every built-in brush into one picture, to judge stroke quality by eye (edges, spacing,
+/// curves from sparse pen events). Writes `KILN_SHEET` (a PNG path).
+/// `KILN_SHEET=/tmp/sheet.png cargo test --profile quick --lib stroke_sheet -- --ignored`
+#[test]
+#[ignore]
+fn stroke_sheet() {
+    let Ok(path) = std::env::var("KILN_SHEET") else { return };
+    let brushes = crate::gfx::brush::kiln::builtins();
+    let (w, row) = (1500, 150);
+    let h = row * brushes.len() as i32;
+    let mut c = BenchCanvas { w, h, px: vec![255; (w * h * 4) as usize] };
+    for (i, b) in brushes.iter().enumerate() {
+        let y0 = (i as i32 * row) as f32 + row as f32 * 0.5;
+        // Left: a wave sent as a mouse sends it at speed (about 30 px between events). Right: the same wave, finely.
+        for (x0, step) in [(40.0f32, 30.0f32), (780.0, 2.0)] {
+            let n = (660.0 / step) as i32;
+            let at = |k: i32| {
+                let t = k as f32 / n as f32;
+                ((x0 + t * 660.0, y0 + (t * 9.0).sin() * 45.0), (t * std::f32::consts::PI).sin() * 0.9 + 0.1)
+            };
+            let mut s = Stroke::new(b, at(0).0, [30, 30, 40], [200, 60, 30], false, false, &Group::new());
+            s.dab(&mut c, at(0).0, at(0).1, None);
+            for k in 1..=n {
+                let (p, pr) = at(k);
+                s.move_to(&mut c, p, pr, None, k < n);
+            }
+            s.finish(&mut c, None);
+        }
+    }
+    image::save_buffer(&path, &c.px, w as u32, h as u32, image::ExtendedColorType::Rgba8).unwrap();
+}
+
+/// Draws every built-in brush in a cell of a two-column sheet, in their groups' order, to show the default set: a
+/// wave whose pressure rises and falls, and a zig-zag patch for texture. Blending brushes go over two stripes of
+/// colour. Writes `KILN_SET_SHEET` (a PNG path) and prints each cell's brush, row by row, for the labels.
+/// `KILN_SET_ONLY` (brush names split by commas) draws only those, one per row and in that order, and
+/// `KILN_SET_PRESSURE` holds the pen at one pressure, as a mouse does (to set beside another program's strokes), and
+/// `KILN_SET_DIGITAL` mixes every brush's colours digitally instead of like pigment.
+/// `KILN_SET_SHEET=/tmp/set.png cargo test --profile quick --lib brush_set_sheet -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn brush_set_sheet() {
+    let Ok(path) = std::env::var("KILN_SET_SHEET") else { return };
+    let all = crate::gfx::brush::kiln::builtins();
+    let brushes: Vec<&Brush> = match std::env::var("KILN_SET_ONLY") {
+        Ok(only) => only.split(',').filter_map(|n| all.iter().find(|b| b.name == n.trim())).collect(),
+        Err(_) => all.iter().collect(),
+    };
+    let fixed: Option<f32> = std::env::var("KILN_SET_PRESSURE").ok().and_then(|p| p.parse().ok());
+    // `KILN_SET_PRESSURE=ramp`: the wave goes from the lightest touch to a full press, to show pressure blending.
+    let ramp = std::env::var("KILN_SET_PRESSURE").is_ok_and(|p| p == "ramp");
+    let cols = if brushes.len() < all.len() { 1 } else { 2 };
+    let (cw, ch) = (720i32, 130i32);
+    let rows = (brushes.len() as i32 + cols - 1) / cols;
+    let (w, h) = (cw * cols, ch * rows);
+    // A clear layer, as Paint draws on, laid over cream paper at the end.
+    let mut c = BenchCanvas { w, h, px: vec![0; (w * h * 4) as usize] };
+    let hard = crate::gfx::brush::kiln::default_brush();
+    let draw = |c: &mut BenchCanvas, b: &Brush, pts: &[((f32, f32), f32)], col: [u8; 3]| {
+        let mut s = Stroke::new(b, pts[0].0, col, [240, 200, 60], false, false, &Group::new());
+        s.dab(c, pts[0].0, pts[0].1, None);
+        for (k, &(p, pr)) in pts.iter().enumerate().skip(1) {
+            s.move_to(c, p, pr, None, k + 1 < pts.len());
+        }
+        s.finish(c, None);
+    };
+    for (i, b) in brushes.iter().enumerate() {
+        let (x0, y0) = ((i as i32 % cols * cw) as f32, (i as i32 / cols * ch) as f32);
+        println!("{} {} {}", i as i32 / cols, i as i32 % cols, b.name);
+        let blends = engine::carries_no_paint(KILN, b)
+            || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer") || b.name == "Blending brush"));
+        if blends || b.vals.num(key::PAINTS) >= 2.0 {
+            let mut stripe = hard.clone();
+            stripe.vals.set(key::SIZE, 34.0);
+            for (dy, col) in [(48.0, [230u8, 190, 40]), (82.0, [40, 90, 170])] {
+                draw(&mut c, &stripe, &[((x0 + 20.0, y0 + dy), 1.0), ((x0 + 700.0, y0 + dy), 1.0)], col);
+            }
+        }
+        let col = match b.group.as_str() {
+            "Paint" | "Wet and blend" | "Watercolour" | "Chalk and charcoal" | "Texture and effects" => [150, 60, 40],
+            _ => [35, 40, 70],
+        };
+        let mut b = (*b).clone();
+        b.vals.set(key::STABILIZE, 0.0);
+        if std::env::var("KILN_SET_DIGITAL").is_ok() {
+            b.vals.set(key::MIXING, 0.0);
+        }
+        // `KILN_SET_VALS="Smudge:smear=100,size=20;Blender:wet_blur=40"` tries settings without a rebuild.
+        for part in std::env::var("KILN_SET_VALS").unwrap_or_default().split(';') {
+            let Some((name, vals)) = part.split_once(':') else { continue };
+            if name.trim() != b.name {
+                continue;
+            }
+            for kv in vals.split(',') {
+                if let Some((k, v)) = kv.split_once('=') {
+                    let k: &'static str = Box::leak(k.trim().to_string().into_boxed_str());
+                    b.vals.set(crate::gfx::brush::settings::Key(k), v.trim().parse().unwrap_or(0.0));
+                }
+            }
+        }
+        let size = b.vals.num(key::SIZE).min(46.0);
+        b.vals.set(key::SIZE, size);
+        // A wave over 440 px in 2 px steps, its pressure rising and falling.
+        let n = 220;
+        let wave: Vec<_> = (0..=n)
+            .map(|k| {
+                let t = k as f32 / n as f32;
+                (
+                    (x0 + 30.0 + t * 420.0, y0 + 65.0 + (t * 7.0).sin() * 28.0),
+                    if ramp { 0.05 + 0.95 * t } else { fixed.unwrap_or((t * std::f32::consts::PI).sin() * 0.85 + 0.15) },
+                )
+            })
+            .collect();
+        draw(&mut c, &b, &wave, col);
+        // A zig-zag patch at a steady, middling pressure.
+        let zig: Vec<_> = (0..=120)
+            .map(|k| {
+                let t = k as f32 / 120.0;
+                let up = (t * 12.0).fract();
+                let y = if (t * 12.0) as i32 % 2 == 0 { up } else { 1.0 - up };
+                ((x0 + 490.0 + t * 200.0, y0 + 30.0 + y * 70.0), fixed.unwrap_or(0.6))
+            })
+            .collect();
+        draw(&mut c, &b, &zig, col);
+    }
+    for px in c.px.chunks_mut(4) {
+        let a = px[3] as f32 / 255.0;
+        for (k, paper) in [250.0f32, 247.0, 240.0].into_iter().enumerate() {
+            px[k] = (px[k] as f32 * a + paper * (1.0 - a)).round() as u8;
+        }
+        px[3] = 255;
+    }
+    image::save_buffer(&path, &c.px, w as u32, h as u32, image::ExtendedColorType::Rgba8).unwrap();
+}
+
+fn pt(x: f32, y: f32) -> Pt {
+    Pt { x, y, p: 1.0, ..Pt::default() }
+}
+
+#[test]
+fn the_curve_between_pen_points_runs_through_them_and_bends_towards_the_next() {
+    let (p0, p1, p2, p3) = (pt(0.0, 0.0), pt(10.0, 0.0), pt(20.0, 10.0), pt(20.0, 20.0));
+    let at = |t| catmull_rom(p0, p1, p2, p3, t);
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
+    assert!(near(at(0.0), (10.0, 0.0)) && near(at(1.0), (20.0, 10.0)));
+    // Halfway it bulges past the straight line's midpoint (15, 5), towards the turn.
+    let (x, y) = at(0.5);
+    assert!(x - y > 10.0 - 1e-3 && x > 15.0);
+    // Points on one line stay on it.
+    let (_, y) = catmull_rom(pt(0.0, 0.0), pt(5.0, 0.0), pt(30.0, 0.0), pt(31.0, 0.0), 0.3);
+    assert!(y.abs() < 1e-4);
+}
+
+#[test]
+fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
+    let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Airbrush").cloned().unwrap();
+    let draw = |finishes: usize| {
+        let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+        let mut s = Stroke::new(&b, (20.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+        s.dab(&mut c, (20.0, 30.0), 1.0, None);
+        s.move_to(&mut c, (90.0, 30.0), 1.0, None, false);
+        s.move_to(&mut c, (180.0, 30.0), 1.0, None, false);
+        let before = c.get(175, 30);
+        for _ in 0..finishes {
+            s.finish(&mut c, None);
+        }
+        (before, c.px)
+    };
+    let (waiting, once) = draw(1);
+    assert_eq!(waiting, [255, 255, 255, 255], "the piece towards the newest point waits for the next one");
+    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255], "lifting the pen draws it");
+    assert!(draw(2).1 == once, "a second finish draws nothing more");
+}
+
+/// A smearing brush pushes the picture along the stroke: red dragged into blue lands well past the line between.
+#[test]
+fn smudge_pushes_the_picture_along_the_stroke() {
+    let b = builtin(crate::gfx::brush::kiln::SMUDGE);
+    assert!(b.vals.num(key::SMEAR) > 0.0);
+    let (w, h) = (96, 40);
+    let mut c = BenchCanvas { w, h, px: (0..w * h).flat_map(|i| if i % w < 40 { [200, 0, 0, 255] } else { [0, 0, 200, 255] }).collect() };
+    let mut s = Stroke::new(&b, (12.0, 20.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+    s.dab(&mut c, (12.0, 20.0), 1.0, None);
+    for x in (14..=70).step_by(2) {
+        s.move_to(&mut c, (x as f32, 20.0), 1.0, None, x < 70);
+    }
+    s.finish(&mut c, None);
+    let px = c.get(55, 20);
+    assert!(px[0] > px[2], "red pushed 15 px into the blue: {px:?}");
+    assert_eq!(c.get(55, 2), [0, 0, 200, 255], "outside the brush nothing moves");
 }

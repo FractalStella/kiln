@@ -750,6 +750,10 @@ impl Engine {
                 crate::loader::paint(ui, rect, "Warming up the kiln…", &status);
             } else if self.playing {
                 self.game_pane_ui(ui, acts);
+            } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
+                // Stopped: the Game tab shows what the scene's camera sees, with no editor lines (was the camera menu's
+                // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
+                self.draw_view(ui, acts);
             } else {
                 let mut start: bool = false;
                 ui.vertical_centered(|ui| {

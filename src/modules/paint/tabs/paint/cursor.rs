@@ -249,12 +249,12 @@ impl Paint {
         } else {
             let tip = if self.is_soft(self.tool) || self.tool.kind() == ToolKind::Pixel {
                 let (size, _) = self.tip_now();
-                Some(size * self.zoom)
+                Some(size * self.view.zoom)
             } else {
                 None
             };
             let (shift, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
-            look(self.tool, tip, shift, alt, self.sel_mode)
+            look(self.tool, tip, shift, alt, self.pick.sel_mode)
         };
         draw(p, at, look, (self.tool, pic));
         if let Some(t) = self.tool_flash {

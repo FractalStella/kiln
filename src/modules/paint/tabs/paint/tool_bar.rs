@@ -4,7 +4,7 @@
 //! drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Paint, Tool, ToolKind, actions, soft};
+use super::{Doc, Paint, Sample, Tool, ToolKind, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
@@ -88,14 +88,14 @@ impl Paint {
     // Steady are in the bar and again in the brush drop-down's sections, like Procreate.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let (pic, shown) = self.shown_tool();
-        let boxed = self.xform.is_some();
+        let boxed = self.pick.xform.is_some();
         let pending = boxed && self.dialog.is_none();
         let (name, colour, icon) = if boxed {
             ("Free transform", GROUP_5, super::tool_icons::Icon::Tool(Tool::Select))
         } else {
             (shown.as_str(), super::chrome::tool_colour(self.tool), pic)
         };
-        self.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
+        self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
             ui,
@@ -121,7 +121,7 @@ impl Paint {
         drop(me);
         let ctx = ui.ctx().clone();
         self.drops_ui(&ctx);
-        if std::mem::take(&mut self.bar_add_ruler)
+        if std::mem::take(&mut self.rules.bar_add_ruler)
             && let Some(d) = doc.as_mut()
         {
             self.assist_add(d, crate::ui::canvas2d::assist::Kind::Line, 1);
@@ -247,9 +247,7 @@ impl Paint {
                         (true, "layers", "All layers", "Lines on other layers stop the fill"),
                     ],
                 );
-                if self.opts.wand_contig {
-                    number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
-                }
+                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
                 number(
                     ui,
                     &mut self.opts.fill_grow,
@@ -261,15 +259,21 @@ impl Paint {
             }
             Tool::Wand => {
                 number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
-                switch(
-                    ui,
-                    &mut self.opts.wand_contig,
-                    "linked",
-                    "Contiguous",
-                    "Only the area the click reaches, not every pixel of that colour",
-                );
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
                 number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
+            }
+            Tool::ColourRange => {
+                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
+                crate::theme::segmented_icons(
+                    ui,
+                    &mut self.opts.range_from,
+                    &[
+                        (Sample::Layer, "paper", "Layer", "Read the current layer alone"),
+                        (Sample::Picture, "layers", "All layers", "Read every layer as it shows"),
+                        (Sample::Folder, "folder", "Folder", "Read the layers of the current layer's folder"),
+                        (Sample::Picked, "check", "Picked", "Read the layers picked in the layer panel (Ctrl or Shift+click)"),
+                    ],
+                );
             }
             Tool::Gradient => {
                 crate::theme::segmented_icons(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
@@ -295,7 +299,7 @@ impl Paint {
             }
             Tool::Select | Tool::Lasso => {
                 self.mode_icons(ui);
-                number(ui, &mut self.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
+                number(ui, &mut self.pick.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
                 if tool == Tool::Select {
                     switch(
                         ui,
@@ -332,7 +336,8 @@ impl Paint {
             }
             _ => {}
         }
-        if tool == Tool::Wand {
+        // The click selections (wand, Colour range) have no drag to hold Shift or Alt over: their modes show here.
+        if tool.selects() && tool.spec().click {
             self.mode_icons(ui);
         }
     }
@@ -345,8 +350,8 @@ impl Paint {
             (SelMode::Subtract, "minus", "Take away: a new selection is cut out of the old one (hold Alt)"),
             (SelMode::Intersect, "mask", "Intersect: keep only where both meet (hold Shift and Alt)"),
         ] {
-            if crate::theme::icon_text_button(ui, icon, "", self.sel_mode == mode, tip).clicked() {
-                self.sel_mode = mode;
+            if crate::theme::icon_text_button(ui, icon, "", self.pick.sel_mode == mode, tip).clicked() {
+                self.pick.sel_mode = mode;
             }
         }
     }
@@ -394,8 +399,8 @@ impl Paint {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
         if t.freehand() {
-            let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
-            let tip = if !self.bar_rulers {
+            let lit = self.opts.assist && self.rules.bar_rulers && self.pick.xform.is_none();
+            let tip = if !self.rules.bar_rulers {
                 "Drawing rulers: none on this canvas yet. Click to put a line ruler on it (more in View > Drawing rulers)"
             } else if lit {
                 "Drawing rulers are on: strokes started near one run along it. Click to switch them off"
@@ -403,8 +408,8 @@ impl Paint {
                 "Drawing rulers are off. Click to switch them on"
             };
             if crate::theme::icon_text_button(ui, "measure", "", lit, tip).clicked() {
-                if !self.bar_rulers {
-                    self.bar_add_ruler = true;
+                if !self.rules.bar_rulers {
+                    self.rules.bar_add_ruler = true;
                 } else {
                     self.opts.assist = !self.opts.assist;
                 }

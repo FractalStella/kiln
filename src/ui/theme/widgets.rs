@@ -225,7 +225,7 @@ pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response {
 pub const EXPORT_WIDTH: f32 = 300.0;
 
 pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::theme::kit::settings_menu(button, |ui| {
         ui.set_width(EXPORT_WIDTH);
         section(ui, "Export");
         add(ui);
@@ -616,7 +616,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
 /// A `sub_menu` that a click inside does not close (a list to pick from, where a click may become a double-click);
 /// a click outside, Esc or `ui.close()` still close it.
 pub fn sub_menu_open(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let config = crate::theme::kit::settings_menu_config();
     sub_menu_with(ui, text, glyph_id, egui::containers::menu::SubMenu::new().config(config), add)
 }
 
@@ -835,9 +835,18 @@ pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str
     }
 }
 
+/// Closes the menu opened from `resp` when the pointer presses the plain background (QA-0261). egui leaves a menu open
+/// when a click outside closes one of its submenus (File, Edit...): the menu only sees a click while no submenu is open.
+/// Every top-level menu here calls it after showing its popup.
+pub fn close_menu_on_background_press(ctx: &egui::Context, resp: &egui::Response) {
+    if pressed_outside_windows(ctx) && egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(resp)) {
+        egui::Popup::close_all(ctx);
+    }
+}
+
 pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::theme::kit::settings_menu(&r, |ui| {
         ui.set_min_width(220.0);
         add(ui);
     });
@@ -941,7 +950,7 @@ pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egu
 
 pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::InnerResponse<()> {
     let r = icon_btn(ui, id, tip);
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::theme::kit::settings_menu(&r, |ui| {
         ui.set_min_width(160.0);
         add(ui);
     });
@@ -975,7 +984,7 @@ pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce
     let c = pos2(rect.max.x - 11.0, rect.center().y + 0.5);
     p.line_segment([c + vec2(-3.0, -1.5), c + vec2(0.0, 1.5)], Stroke::new(1.0, TEXT_MUTED));
     p.line_segment([c + vec2(0.0, 1.5), c + vec2(3.0, -1.5)], Stroke::new(1.0, TEXT_MUTED));
-    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::theme::kit::settings_menu(&resp, |ui| {
         ui.set_min_width(180.0);
         add(ui);
     });
@@ -985,7 +994,7 @@ pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce
 /// A menu in a menu bar: the name with its icon, opening a menu of entries (Image, Filter, View, World, Camera).
 pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let r = icon_text_button(ui, id, text, false, &format!("{text} menu"));
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::theme::kit::settings_menu(&r, |ui| {
         ui.set_min_width(160.0);
         add(ui);
     });

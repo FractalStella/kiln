@@ -264,16 +264,7 @@ impl Engine {
                     }
                     ui.add_space(4.0);
                     f::callout(ui, f::Tone::Teal, self.xf.x.settings.style.blurb());
-                    f::field(ui, "Fly speed", "How fast the camera moves while you hold the right mouse button.", |ui| {
-                        ui.add(theme::slider(&mut self.xf.x.settings.fly_speed, 0.1..=10.0));
-                    });
-                    ui.add_space(4.0);
-                    f::toggle(
-                        ui,
-                        &mut self.xf.x.settings.inertia,
-                        "Smooth flying (inertia)",
-                        "The camera eases in and out instead of starting and stopping at once.",
-                    );
+                    // Fly speed and smooth fly live in the 3D Camera menu only (user, 2026-12-21).
                     f::toggle(
                         ui,
                         &mut self.xf.x.settings.grid,

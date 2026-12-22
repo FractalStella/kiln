@@ -1,10 +1,14 @@
 # Godot patches
 
-Kiln's engine is Godot 4.7-stable built as an editor binary with these changes. `tools/build_engine.sh` copies `kiln/` into `platform/<linuxbsd|windows>/kiln/` and applies the patches in this order: the platform patch, then `scene_tree rd object editor_guard lightmap perf project`.
+Kiln's engine is Godot built as an editor binary with these changes. `tools/build_engine.sh` copies `kiln/` into `platform/<linuxbsd|windows>/kiln/` and applies the patches in this order: the platform patch, then `scene_tree rd object editor_guard lightmap perf project`.
 
 Kiln only runs an engine built from the same patches: tools/build_engine.sh writes bin/kiln-patches.txt, an id of every file here except this README, and `platform::engine` compares it with the id Kiln was built with.
 
-When moving to a new Godot version, check each line below: drop a patch Godot no longer needs, port the rest. Keep changes to Godot's own files as small as possible; new engine-side code goes in `kiln/`.
+`VERSION` holds the Godot version (`4.8`, or `4.8.1` for a patch release; the tag is `<VERSION>-stable`). It is the only place to change it: the build scripts clone and check that tag, tools/fetch_godot_docs.sh fetches its docs, and Kiln reads it at build time (`crate::project::godot::VERSION`, for game settings, export template folders, the C# SDK and the asset library). Being inside this folder, it is part of the patches id, so a version change also makes older engines out of date.
+
+Since 4.8, Godot's build needs Python's zstd: Python 3.14's own `compression.zstd`, or the `zstandard` package on older Pythons (`pip install zstandard` in the scons venv, `python3-zstandard` on Ubuntu).
+
+When moving to a new Godot version, change `VERSION`, then check each line below: drop a patch Godot no longer needs, port the rest. Keep changes to Godot's own files as small as possible; new engine-side code goes in `kiln/`.
 
 ## kiln/ (Kiln's own C++, added to Godot's build)
 

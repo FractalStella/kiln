@@ -268,7 +268,7 @@ impl Content for Bodies<'_, '_, '_> {
         let Some(l) = d.stack.list.get(d.stack.active) else { return true };
         match panel {
             "fill" => l.fill.is_some(),
-            "effects" => !l.folder && (l.effects.any() || self.paint.effects_for == Some(l.uid)),
+            "effects" => l.rulers.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid)),
             _ => true,
         }
     }
@@ -287,7 +287,7 @@ impl Paint {
     /// Shows `panel` and brings it to the front at the next frame: back in its dock if hidden, its tab in front and
     /// its dock unfolded. The menu entries and buttons that used to open a floating window call this.
     pub(super) fn show_panel(&mut self, panel: &'static str) {
-        self.want_panel = Some(panel);
+        self.docks.want_panel = Some(panel);
     }
 
     fn front(ctx: &egui::Context, panel: &str) {
@@ -298,7 +298,7 @@ impl Paint {
     /// Paint's docks around the canvas; the canvas goes in what is left.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>, hidden: bool) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = self.want_panel.take() {
+        if let Some(p) = self.docks.want_panel.take() {
             Self::front(&ctx, p);
         }
         let mut bodies = Bodies { paint: self, cx, doc };

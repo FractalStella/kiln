@@ -5,22 +5,14 @@ use super::{Doc, Paint, actions, lasso};
 use crate::theme::{GROUP_4, GROUP_5, GROUP_6};
 use eframe::egui;
 
-/// How close (per channel, 0 to 255) a pixel's colour must be to the main colour for Colour range.
-const COLOUR_RANGE_FUZZ: u8 = 40;
-
 impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        let selected = self.sel.is_some();
+        let selected = self.pick.sel.is_some();
         crate::theme::menu_text(ui, "pen", "Edit", |ui| {
             let none = "Select an area first";
-            if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item(ui, "Copy selection").on_hover_text("Copy the selected area (Ctrl+C)")
-            })
-            .inner
-            .clicked()
-            {
-                self.copy_sel(d);
+            if crate::theme::menu_item(ui, "Copy").on_hover_text("Copy the selection, or the whole layer (Ctrl+C)").clicked() {
+                self.copy_or_layer(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
@@ -49,6 +41,15 @@ impl Paint {
                 self.clear_sel(d);
                 ui.close();
             }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item(ui, "Use selection as brush tip").on_hover_text("Make the selection the tip of the brush in use")
+            })
+            .inner
+            .clicked()
+            {
+                self.tip_from_selection(d);
+                ui.close();
+            }
             if crate::theme::menu_item(ui, &actions::menu_label(&actions::COPY_CANVAS))
                 .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
                 .clicked()
@@ -66,9 +67,24 @@ impl Paint {
         });
     }
 
+    /// The selected area as the tip of the brush in use (shaped by the selection, so a lasso gives a lasso-shaped tip).
+    fn tip_from_selection(&mut self, d: &Doc) {
+        let Some(area) = self.pick.sel else { return };
+        let piece = lasso::crop(&d.buf, area, self.active_shape().as_ref());
+        let mask = crate::gfx::brush::tips::Mask::from_rgba(piece.w.max(0) as usize, piece.h.max(0) as usize, &piece.d);
+        match mask {
+            Some(m) => {
+                let tool = self.tool;
+                crate::gfx::brush::tipfiles::use_as_tip(self.kit.brush_for_mut(tool), &[m]);
+                self.note("The selection is now the brush tip");
+            }
+            None => self.note("Nothing to use as a tip"),
+        }
+    }
+
     /// The menu bar's Select menu: select all, deselect, invert, pick by pixels or colour, grow, shrink, fill, crop.
     pub(super) fn select_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        let selected = self.sel.is_some();
+        let selected = self.pick.sel.is_some();
         crate::theme::menu_text(ui, "select", "Select", |ui| {
             let none = "Select an area first";
             if crate::theme::menu_item(ui, "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
@@ -103,21 +119,6 @@ impl Paint {
                 self.reshape(shape);
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "mask", GROUP_6, "Colour range")
-                .on_hover_text("Select pixels close to the main colour")
-                .clicked()
-            {
-                let px = d.stack.pixels(d.stack.active, &d.buf);
-                let near = lasso::Shape::from_colour(&px.px, px.w, px.h, self.paint_colour(1), COLOUR_RANGE_FUZZ);
-                let shape = match self.base_shape() {
-                    Some(old) if self.sel_mode != lasso::SelMode::Replace => {
-                        near.and_then(|n| lasso::Shape::combine(&old, &n, self.sel_mode))
-                    }
-                    _ => near,
-                };
-                self.reshape(shape);
-                ui.close();
-            }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
                 crate::theme::menu_item_icon(ui, "grow", GROUP_6, "Grow")
@@ -126,7 +127,7 @@ impl Paint {
             .inner
             .clicked()
             {
-                self.sel_resize(d, self.resize_by);
+                self.sel_resize(d, self.pick.resize_by);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
@@ -136,7 +137,7 @@ impl Paint {
             .inner
             .clicked()
             {
-                self.sel_resize(d, -self.resize_by);
+                self.sel_resize(d, -self.pick.resize_by);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
@@ -155,7 +156,7 @@ impl Paint {
             .inner
             .clicked()
             {
-                let band = self.sel_band(d, self.resize_by);
+                let band = self.sel_band(d, self.pick.resize_by);
                 self.reshape(band);
                 ui.close();
             }
@@ -196,7 +197,7 @@ impl Paint {
 
     /// Crops every layer, mask and the picture to the selection's bounds, as one undo step.
     fn crop_to_selection(&mut self, d: &mut Doc) {
-        let Some(sel) = self.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
+        let Some(sel) = self.pick.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
         self.reshape_canvas(d, ("fit", "Crop to selection"), Some(((1.0, 1.0), (-sel.x, -sel.y))), move |i| super::ops::crop_rect(i, sel));
     }
 }

@@ -5,7 +5,14 @@ pub mod server;
 
 use std::path::{Path, PathBuf};
 
-pub const SDK_VERSION: &str = "4.7.0";
+/// Godot.NET.Sdk's NuGet version for Kiln's Godot ("4.8.0" for 4.8, "4.8.1" for 4.8.1).
+pub fn sdk_version() -> String {
+    sdk_version_of(crate::project::godot::VERSION)
+}
+
+fn sdk_version_of(v: &str) -> String {
+    if v.matches('.').count() == 1 { format!("{v}.0") } else { v.to_string() }
+}
 pub const ENGINE_BINARY: &str = if cfg!(windows) { "kiln-godot-mono.exe" } else { "kiln-godot-mono" };
 pub const RUNTIME_ID: &str = if cfg!(windows) { "win-x64" } else { "linux-x64" };
 pub const FRAMEWORK: &str = "net10.0";
@@ -239,8 +246,9 @@ pub fn ensure_project(root: &Path) -> anyhow::Result<PathBuf> {
         &game_name(&settings).unwrap_or_else(|| root.file_name().map_or_else(|| "Game".into(), |n| n.to_string_lossy().into_owned())),
     );
     let csproj = root.join(format!("{assembly}.csproj"));
+    let sdk = sdk_version();
     let text = format!(
-        "<Project Sdk=\"Godot.NET.Sdk/{SDK_VERSION}\">\n  <PropertyGroup>\n    <TargetFramework>{FRAMEWORK}</TargetFramework>\n    <EnableDynamicLoading>true</EnableDynamicLoading>\n    <Nullable>enable</Nullable>\n    <RootNamespace>{assembly}</RootNamespace>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n"
+        "<Project Sdk=\"Godot.NET.Sdk/{sdk}\">\n  <PropertyGroup>\n    <TargetFramework>{FRAMEWORK}</TargetFramework>\n    <EnableDynamicLoading>true</EnableDynamicLoading>\n    <Nullable>enable</Nullable>\n    <RootNamespace>{assembly}</RootNamespace>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n"
     );
     let write = |p: &Path, t: &str| {
         crate::util::files::save_file(p, t.as_bytes()).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))
@@ -283,7 +291,7 @@ pub fn export_template_dir() -> Option<PathBuf> {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?
             .join("godot")
     };
-    Some(base.join("export_templates").join("4.7.stable.mono"))
+    Some(base.join("export_templates").join(format!("{}.mono", crate::project::godot::templates_name())))
 }
 
 pub fn template_file(platform: &str, debug: bool) -> Option<&'static str> {

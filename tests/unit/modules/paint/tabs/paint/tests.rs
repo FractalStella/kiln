@@ -38,7 +38,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     Paint::publish(&mut doc, &mut cx);
     let flat = cx.shared.texture(id).unwrap().rgba.to_vec();
     assert_eq!(&flat[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[20, 200, 20]);
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
     assert!(saved.contains_key(&format!("layers/{id}.json")) && saved.contains_key(&format!("layers/{id}_1.png")));
     let mut again = Paint::new(&gpu, &rs);
@@ -47,7 +47,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     assert_eq!(back.stack.list.len(), 2);
     back.stack.remove(&mut back.buf);
     assert_eq!(&back.stack.flat(&back.buf)[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[200, 20, 20]);
-    let mut doc = paint.docs.remove(&id).unwrap();
+    let mut doc = paint.canvases.docs.remove(&id).unwrap();
     paint.undo(&mut doc);
     assert_eq!(doc.buf.get(30, 20)[3], 0);
 }
@@ -89,12 +89,12 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
         }
     }
     doc.buf.end();
-    paint.sel = Some(Rect::new(10, 10, 4, 4));
+    paint.pick.sel = Some(Rect::new(10, 10, 4, 4));
     drag_with(&mut paint, &mut doc, Tool::Select, (11, 11), (13, 11));
-    assert_eq!(paint.sel, Some(Rect::new(12, 10, 4, 4)), "the outline moved");
+    assert_eq!(paint.pick.sel, Some(Rect::new(12, 10, 4, 4)), "the outline moved");
     assert_eq!(doc.buf.get(10, 11), [255, 0, 0, 255], "the pixels did not");
     drag_with(&mut paint, &mut doc, Tool::Select, (13, 11), (11, 11));
-    assert_eq!(paint.sel, Some(Rect::new(10, 10, 4, 4)));
+    assert_eq!(paint.pick.sel, Some(Rect::new(10, 10, 4, 4)));
     drag_with(&mut paint, &mut doc, Tool::Move, (11, 11), (31, 11));
     assert_eq!(doc.buf.get(31, 11), [255, 0, 0, 255], "the patch moved");
     assert_eq!(doc.buf.get(11, 11)[3], 0, "the first move cuts the source");
@@ -114,14 +114,14 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
         paint.move_draw(&mut doc, p.0, p.1, false);
     }
     paint.end_draw(&mut doc);
-    assert!(paint.sel.is_some(), "the lasso made a selection");
-    let before = paint.sel.expect("a lasso selection");
+    assert!(paint.pick.sel.is_some(), "the lasso made a selection");
+    let before = paint.pick.sel.expect("a lasso selection");
     drag_with(&mut paint, &mut doc, Tool::Lasso, (31, 11), (31, 31));
-    assert_eq!(paint.sel, Some(Rect::new(before.x, before.y + 20, before.w, before.h)), "the lasso moved its outline");
-    assert!(paint.shape.as_ref().is_some_and(|s| s.holds(31, 31)), "with its shape");
+    assert_eq!(paint.pick.sel, Some(Rect::new(before.x, before.y + 20, before.w, before.h)), "the lasso moved its outline");
+    assert!(paint.pick.shape.as_ref().is_some_and(|s| s.holds(31, 31)), "with its shape");
     assert_ne!(doc.buf.get(31, 31), [255, 0, 0, 255], "and left the pixels");
     drag_with(&mut paint, &mut doc, Tool::Lasso, (2, 60), (2, 60));
-    assert!(paint.sel.is_none(), "a click away clears a lasso selection");
+    assert!(paint.pick.sel.is_none(), "a click away clears a lasso selection");
 
     // Ctrl+D and Esc (a fixed key, read by handle_keys).
     let ctx = egui::Context::default();
@@ -135,14 +135,14 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
         };
         let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
     };
-    paint.sel = Some(Rect::new(1, 1, 5, 5));
+    paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
     // Ctrl+D is a shell action since QA-0119: the shell queues it, Paint runs it.
     paint.queued.push(actions::DESELECT.id);
     paint.run_queued(Some(&mut doc));
-    assert!(paint.sel.is_none() && paint.shape.is_none(), "Ctrl+D deselects");
-    paint.sel = Some(Rect::new(1, 1, 5, 5));
+    assert!(paint.pick.sel.is_none() && paint.pick.shape.is_none(), "Ctrl+D deselects");
+    paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
-    assert!(paint.sel.is_none(), "Esc deselects");
+    assert!(paint.pick.sel.is_none(), "Esc deselects");
 }
 #[test]
 fn tool_buttons_show_their_name_and_hint_on_hover() {
@@ -190,9 +190,9 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     stack.add(&mut live, None, None);
     let mut doc = paint.doc_from(id, 1, stack, live);
     assert!(doc.refresh_view(), "three layers draw through the view");
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let before = paint.revision();
-    let mut doc = paint.docs.remove(&id).unwrap();
+    let mut doc = paint.canvases.docs.remove(&id).unwrap();
     paint.tool = Tool::Brush;
     paint.pick_brush(soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test"));
     paint.set_color(1, [20, 60, 200]);
@@ -209,7 +209,7 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     let compose = t.elapsed();
     assert!(cx.shared.texture(id).unwrap().rgba.as_slice() == full.as_slice(), "the published picture is every layer");
     assert!(publish * 3 < compose, "publishing took {publish:?}, a full composite {compose:?}");
-    paint.docs.insert(id, doc);
+    paint.canvases.docs.insert(id, doc);
     let t = std::time::Instant::now();
     let after = paint.revision();
     assert!(t.elapsed() < std::time::Duration::from_millis(20), "the revision took {:?}", t.elapsed());
@@ -268,7 +268,7 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
     doc.buf.end();
     paint.queued.push(actions::TRANSFORM.id);
     paint.run_queued(Some(&mut doc));
-    assert!(paint.xform.is_some(), "Ctrl+T opens the box on the drawn part of the layer");
+    assert!(paint.pick.xform.is_some(), "Ctrl+T opens the box on the drawn part of the layer");
     let ctx = egui::Context::default();
     let key = |paint: &mut Paint, doc: &mut Doc, key: egui::Key| {
         let raw = egui::RawInput {
@@ -278,21 +278,21 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
         let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
     };
     // Pull the bottom right handle from (14, 14) to (22, 22): the patch becomes twice as big, same top left.
-    let x = paint.xform.as_mut().unwrap();
+    let x = paint.pick.xform.as_mut().unwrap();
     x.pull_for_test((1, 1), (22.0, 22.0));
     paint.xform_paint(&mut doc);
     assert_eq!(doc.buf.get(20, 20), red, "the patch grew");
     assert_eq!(doc.buf.get(25, 25)[3], 0);
     key(&mut paint, &mut doc, egui::Key::Escape);
-    assert!(paint.xform.is_none());
+    assert!(paint.pick.xform.is_none());
     assert_eq!(doc.buf.get(20, 20)[3], 0, "Esc puts the layer back");
     assert_eq!(doc.buf.get(11, 11), red);
     paint.queued.push(actions::TRANSFORM.id);
     paint.run_queued(Some(&mut doc));
-    let x = paint.xform.as_mut().unwrap();
+    let x = paint.pick.xform.as_mut().unwrap();
     x.pull_for_test((1, 1), (22.0, 22.0));
     key(&mut paint, &mut doc, egui::Key::Enter);
-    assert!(paint.xform.is_none() && paint.sel.is_some());
+    assert!(paint.pick.xform.is_none() && paint.pick.sel.is_some());
     assert_eq!(doc.buf.get(20, 20), red);
     paint.undo(&mut doc);
     assert_eq!(doc.buf.get(20, 20)[3], 0, "one undo step takes the whole transform back");
@@ -320,12 +320,12 @@ fn the_transform_box_keeps_soft_pixels_and_the_selection_shape() {
     let id = paint.add_tex(&mut cx, "t", 64, 64, red.repeat(64 * 64));
     let mut doc = paint.load_doc(&cx, id).unwrap();
     let soft = lasso::Shape::from_ellipse(Rect::new(10, 10, 20, 20)).and_then(|s| s.feathered(4, 64, 64)).unwrap();
-    paint.sel = Some(soft.area);
-    paint.shape = Some(soft);
+    paint.pick.sel = Some(soft.area);
+    paint.pick.shape = Some(soft);
     paint.start_transform(&mut doc);
     paint.xform_commit(&mut doc);
     assert!((0..64).all(|y| (0..64).all(|x| doc.buf.get(x, y) == red)), "nothing changed");
-    let shape = paint.shape.clone().expect("the selection keeps its shape");
+    let shape = paint.pick.shape.clone().expect("the selection keeps its shape");
     assert!(shape.cover(20, 20) > 200 && shape.cover(10, 10) < 64, "still round");
 }
 
@@ -364,12 +364,12 @@ fn snap_to_palette_moves_colours_or_says_why_not() {
     }
     let id = paint.add_tex(&mut cx, "t", 8, 8, px);
     let mut doc = paint.load_doc(&cx, id).unwrap();
-    paint.palette = vec![[255, 0, 0], [0, 0, 255]];
+    paint.col.palette = vec![[255, 0, 0], [0, 0, 255]];
     paint.snap_to_palette(&mut doc);
     assert_eq!(&doc.buf.get(3, 3)[..3], &[255, 0, 0]);
     paint.snap_to_palette(&mut doc);
     assert!(paint.status.contains("already"), "{}", paint.status);
-    paint.palette.clear();
+    paint.col.palette.clear();
     paint.snap_to_palette(&mut doc);
     assert!(paint.status.contains("empty"), "{}", paint.status);
 }
@@ -387,7 +387,7 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     let id = paint.add_tex(&mut cx, "t", 64, 32, red.repeat(64 * 32));
     let mut doc = paint.load_doc(&cx, id).unwrap();
     // A selection hanging off the canvas: Invert works on the part inside and the canvas keeps its size.
-    paint.sel = Some(Rect::new(55, -10, 20, 30));
+    paint.pick.sel = Some(Rect::new(55, -10, 20, 30));
     paint.filter(&mut doc, false, |mut i| {
         ops::invert(&mut i);
         i
@@ -397,9 +397,9 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     assert_eq!(doc.buf.get(10, 5), red);
     // A marquee dragged from off one corner to off the same corner selects nothing.
     drag_with(&mut paint, &mut doc, Tool::Select, (-5, -5), (-2, -9));
-    assert!(paint.sel.is_none_or(|s| s.w > 0 && s.h > 0 && s.x >= 0 && s.y >= 0), "{:?}", paint.sel);
+    assert!(paint.pick.sel.is_none_or(|s| s.w > 0 && s.h > 0 && s.x >= 0 && s.y >= 0), "{:?}", paint.pick.sel);
     drag_with(&mut paint, &mut doc, Tool::Select, (70, 40), (60, 28));
-    assert_eq!(paint.sel, Some(Rect::new(60, 28, 4, 4)), "corners in either order, cut to the canvas");
+    assert_eq!(paint.pick.sel, Some(Rect::new(60, 28, 4, 4)), "corners in either order, cut to the canvas");
     paint.deselect();
     // Rotate turns both layers and the canvas; one undo puts all of it back.
     doc.stack.add(&mut doc.buf, None, None);
@@ -429,7 +429,7 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     // Esc on a transform leaves the history as it was.
     paint.queued.push(actions::TRANSFORM.id);
     paint.run_queued(Some(&mut doc));
-    assert!(paint.xform.is_some());
+    assert!(paint.pick.xform.is_some());
     paint.xform_cancel(&mut doc);
     paint.undo(&mut doc);
     assert_eq!(doc.stack.steps().0.len(), rows, "the undo took the stroke, not an empty transform step");
@@ -483,16 +483,16 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.end_draw(&mut doc);
     assert!(doc.buf.get(10, 2)[3] > 0, "still the pencil");
     assert_eq!(doc.buf.get(10, 6)[3], 0, "at the size it started with");
-    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]));
+    assert_eq!(paint.col.recent.first(), Some(&[255, 0, 0]));
 
     paint.set_color(1, [0, 255, 0]);
     paint.tool = Tool::Select;
     paint.begin_draw(&mut doc, 20, 20, 1, false, false);
     paint.end_draw(&mut doc);
-    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]), "a selection lays no colour");
+    assert_eq!(paint.col.recent.first(), Some(&[255, 0, 0]), "a selection lays no colour");
 
     paint.deselect();
-    paint.sel = Some(Rect::new(25, 25, 4, 4));
+    paint.pick.sel = Some(Rect::new(25, 25, 4, 4));
     paint.tool = Tool::Lasso;
     paint.opts.lasso_poly = true;
     paint.opts.lasso_fill = false;
@@ -502,14 +502,14 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
         paint.end_draw(&mut doc);
     }
     paint.poly_close(&mut doc);
-    let sel = paint.sel.expect("a selection");
+    let sel = paint.pick.sel.expect("a selection");
     assert!(sel.contains(26, 26) && sel.contains(10, 10), "Shift on the first corner adds the whole polygon");
     paint.opts.lasso_poly = false;
 
     doc.stack.list[doc.stack.active].keep_alpha = true;
     paint.deselect();
-    paint.sel = Some(Rect::new(0, 0, 4, 4));
-    paint.c2 = [10, 200, 30];
+    paint.pick.sel = Some(Rect::new(0, 0, 4, 4));
+    paint.col.c2 = [10, 200, 30];
     let alpha = doc.buf.get(2, 2)[3];
     paint.clear_sel(&mut doc);
     let px = doc.buf.get(2, 2);

@@ -29,10 +29,10 @@ impl Paint {
     /// The pixel counts that Feather, Grow and Shrink use.
     pub(super) fn edge_fields(&mut self, ui: &mut egui::Ui) {
         field(ui, "Feather", |ui| {
-            ui.add(crate::theme::drag_value(&mut self.feather).range(1..=200).suffix(" px"));
+            ui.add(crate::theme::drag_value(&mut self.pick.feather).range(1..=200).suffix(" px"));
         });
         field(ui, "Grow / shrink", |ui| {
-            ui.add(crate::theme::drag_value(&mut self.resize_by).range(1..=200).suffix(" px"));
+            ui.add(crate::theme::drag_value(&mut self.pick.resize_by).range(1..=200).suffix(" px"));
         });
     }
 
@@ -40,13 +40,13 @@ impl Paint {
     /// the pixel amounts in its More menu, so none of it needs a menu bar.
     pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
         use crate::theme::size;
-        let (Some(d), Some(s)) = (doc.as_mut(), self.sel) else { return };
+        let (Some(d), Some(s)) = (doc.as_mut(), self.pick.sel) else { return };
         // The adjustment card sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
-        if self.xform.is_some() || self.live.is_some() || self.drag.is_some() || !self.tool.selects() {
+        if self.pick.xform.is_some() || self.live.is_some() || self.drag.is_some() || !self.tool.selects() {
             return;
         }
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
-        let view = self.canvas_rect;
+        let view = self.view.canvas_rect;
         let tall = size::TOOL_BUTTON + size::GAP_M;
         // The zoom pill owns the strip along the canvas's bottom edge, so the bar never goes down into it.
         let floor = view.bottom() - status_bar::PILL_ROOM - size::GAP_M;
@@ -115,8 +115,8 @@ impl Paint {
             Some(Act::Fill) => self.fill_selection(d),
             Some(Act::Transform) => self.start_transform(d),
             Some(Act::Invert) => self.sel_invert(d),
-            Some(Act::Grow) => self.sel_resize(d, self.resize_by),
-            Some(Act::Shrink) => self.sel_resize(d, -self.resize_by),
+            Some(Act::Grow) => self.sel_resize(d, self.pick.resize_by),
+            Some(Act::Shrink) => self.sel_resize(d, -self.pick.resize_by),
             Some(Act::Feather) => self.sel_feather(d),
             Some(Act::Deselect) => self.deselect(),
             None => {}
@@ -137,7 +137,7 @@ impl Paint {
 
     /// Feather: soften the selection's edge by the Feather amount.
     pub(super) fn sel_feather(&mut self, doc: &Doc) {
-        let shape = self.base_shape().and_then(|s| s.feathered(self.feather, doc.buf.w, doc.buf.h));
+        let shape = self.base_shape().and_then(|s| s.feathered(self.pick.feather, doc.buf.w, doc.buf.h));
         self.reshape(shape);
     }
 
@@ -150,24 +150,24 @@ impl Paint {
     /// Makes `shape` the selection; nothing left means nothing selected.
     pub(super) fn reshape(&mut self, shape: Option<lasso::Shape>) {
         self.sel_edit();
-        self.float = None;
+        self.pick.float = None;
         if shape.is_none() {
             self.status = "Nothing is left selected".into();
         }
-        self.sel = shape.as_ref().map(|s| s.area);
-        self.shape = shape;
+        self.pick.sel = shape.as_ref().map(|s| s.area);
+        self.pick.shape = shape;
     }
 
     /// Paints the selection with the main colour; a soft edge paints less towards its outside.
     pub(super) fn fill_selection(&mut self, doc: &mut Doc) {
-        let Some(area) = self.sel else { return };
+        let Some(area) = self.pick.sel else { return };
         let shape = self.active_shape();
         self.fill_shape(doc, area, shape);
     }
 
     /// Lasso fill (QA-0190): paints the loop with the main colour, inside the selection when there is one, and leaves the selection as it was.
     pub(super) fn lasso_fill(&mut self, doc: &mut Doc, loop_shape: Option<lasso::Shape>) {
-        let held = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
+        let held = self.active_shape().or_else(|| self.pick.sel.and_then(lasso::Shape::from_rect));
         let Some(shape) = loop_shape.and_then(|s| s.kept_inside(held.as_ref())) else { return };
         let area = shape.area;
         let opacity = self.kit.brush().vals.num(key::OPACITY) / super::strokes::BRUSH_FULL;
@@ -176,7 +176,7 @@ impl Paint {
 
     /// Edit > Stroke selection: paints the band `resize_by` pixels wide inside the selection's edge with the main colour.
     pub(super) fn stroke_selection(&mut self, doc: &mut Doc) {
-        let Some(band) = self.sel_band(doc, self.resize_by) else { return };
+        let Some(band) = self.sel_band(doc, self.pick.resize_by) else { return };
         self.fill_shape(doc, band.area, Some(band));
     }
 
