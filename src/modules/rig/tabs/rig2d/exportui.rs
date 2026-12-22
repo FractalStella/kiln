@@ -49,6 +49,7 @@ const LIST: [(&str, &[(u8, &str)]); 5] = [
     ("Animated", &[(3, "play"), (4, "play")]),
     ("Video", &[(5, "play"), (6, "play"), (7, "play")]),
 ];
+const SIZES: [f32; 3] = [0.25, 0.5, 1.0];
 fn fmt_of(k: u8) -> Option<Format> {
     match k {
         3 => Some(Format::Gif),
@@ -154,12 +155,18 @@ impl Rig2d {
             return;
         }
         let mut open = true;
+        // Keep the whole window on screen: a long page scrolls inside it.
+        let room = ctx.content_rect().shrink(crate::theme::size::GAP_L);
         egui::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_pos(ctx.content_rect().center() - vec2(300.0, 230.0))
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(room.center())
+            .constrain_to(room)
+            .max_height(room.height() - 48.0) // less the title bar and frame
+            .vscroll(true)
             .show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -228,10 +235,13 @@ impl Rig2d {
                         crate::theme::drag_value(&mut self.sheet_scale)
                             .range(0.05..=4.0)
                             .speed(0.01)
-                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
+                            // A preset's percentage is written on its own button, so the field does not repeat it.
+                            .custom_formatter(|v, _| {
+                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) { "Custom".into() } else { format!("{:.0}%", v * 100.0) }
+                            })
                             .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
                     );
-                    for v in [0.25f32, 0.5, 1.0] {
+                    for v in SIZES {
                         if crate::theme::kit::selectable_label(ui, (self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0))
                             .clicked()
                         {

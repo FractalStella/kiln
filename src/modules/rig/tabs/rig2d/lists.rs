@@ -69,7 +69,10 @@ impl Rig2d {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::ACCENT) } else { text };
                     let trail = 14.0 * (2 + pinned.is_some() as usize + blended as usize) as f32 + if is_group { 0.0 } else { 38.0 };
                     let nw = (ui.available_width() - trail).max(40.0);
-                    let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x) + 14.0), 20.0], crate::theme::kit::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
+                    // The button sizes itself to the name, and cuts it only when it is wider than the free space.
+                    let r = ui.allocate_ui_with_layout(vec2(nw, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(crate::theme::kit::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag()).min_size(vec2(0.0, 20.0)))
+                    }).inner.on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
                     if !is_group { self.bound_icon(ui, id, tint); }
                     if let Some(b) = &pinned { let col = doc_pin.map_or(tint, images::bone_color); let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), col); h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)")); }
                     if blended { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "blend", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text("Uses a blend mode"); }
