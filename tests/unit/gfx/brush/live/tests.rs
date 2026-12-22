@@ -1,5 +1,4 @@
 use super::*;
-use crate::gfx::brush::settings::CSP;
 use crate::gfx::brush::settings::key;
 
 const BLUE: [u8; 4] = [0, 25, 204, 255];
@@ -36,19 +35,18 @@ fn pigment_mixing_keeps_a_locked_alpha_and_other_blend_modes() {
 }
 
 #[test]
-fn only_paints_in_kiln_paint_mix_like_pigment() {
+fn only_brushes_that_ask_mix_like_pigment() {
     let mut b = Brush::default();
-    assert!(!pigment_mixing(KILN, &b));
+    assert!(!pigment_mixing(&b));
     b.vals.set(key::MIXING, 1.0);
-    assert!(pigment_mixing(KILN, &b));
-    assert!(!pigment_mixing(CSP, &b));
+    assert!(pigment_mixing(&b));
 }
 
 /// Every default brush mixes digitally, as Krita's do (owner, 2026-12-21); pigment mixing is a brush's own setting.
 #[test]
 fn the_default_brushes_mix_digitally() {
     for b in crate::gfx::brush::kiln::builtins() {
-        assert!(!pigment_mixing(KILN, b), "{} mixes like pigment", b.name);
+        assert!(!pigment_mixing(b), "{} mixes like pigment", b.name);
     }
 }
 
@@ -272,7 +270,7 @@ fn brush_set_sheet() {
     for (i, b) in brushes.iter().enumerate() {
         let (x0, y0) = ((i as i32 % cols * cw) as f32, (i as i32 / cols * ch) as f32);
         println!("{} {} {}", i as i32 / cols, i as i32 % cols, b.name);
-        let blends = engine::carries_no_paint(KILN, b)
+        let blends = engine::carries_no_paint(b)
             || (b.vals.on(key::WET_ON) && (b.vals.on(key::WET_ENDLESS) || b.name.contains("Mixer") || b.name == "Blending brush"));
         if blends || b.vals.num(key::PAINTS) >= 2.0 {
             let mut stripe = hard.clone();
