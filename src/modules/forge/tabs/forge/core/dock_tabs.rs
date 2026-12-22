@@ -140,19 +140,13 @@ fn mark(painter: &egui::Painter, family: Family, c: egui::Pos2, colour: Color32)
 
 impl Engine {
     pub(super) fn error_count(&self) -> usize {
-        let open: usize = self.open_files.iter().map(|file| file.diags.iter().filter(|d| !d.warn).count()).sum();
-        let rest: usize = self
-            .project_diags
-            .iter()
-            .filter(|(path, _)| !self.open_files.iter().any(|file| &file.path == path))
-            .filter(|(_, d)| !d.warn)
-            .count();
+        let checked: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count();
         let logged: usize = self
             .host
             .as_ref()
             .and_then(|host| host.log.lock().ok().map(|log| log.iter().filter(|line| line.contains("SCRIPT ERROR")).count()))
             .unwrap_or(0);
-        open + rest + logged
+        checked + logged
     }
 
     pub(super) fn dock_tabs(&mut self, ui: &mut egui::Ui) {

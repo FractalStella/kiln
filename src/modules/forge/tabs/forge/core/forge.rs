@@ -11,7 +11,6 @@ pub(crate) enum Station {
     Ledger,
     Fire,
     Stage,
-    Code,
     Systems,
     Anvil,
 }
@@ -19,7 +18,6 @@ pub(crate) enum Station {
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
     (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
     (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
-    (Station::Code, "Code", "Scripts, problems, debugger"),
     (Station::Anvil, "Play", "Run the game"),
     (Station::Fire, "Build", "Export for each platform and store"),
     (Station::Systems, "Project", "Input, layers, autoloads and packages"),
@@ -40,7 +38,8 @@ pub(super) fn station_of_path(rel: &str) -> Station {
     } else if r == "kiln/fire.json" || r == "export_presets.cfg" || r.starts_with("store/") {
         Station::Fire
     } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".cs") {
-        Station::Code
+        // Scripts belong to the scenes they run in.
+        Station::Stage
     } else if r.starts_with("kiln/") || r == crate::project::godot::GAME_FILE {
         // Game data, .tres resources included (gacha, relations, goals...).
         Station::Systems
@@ -679,7 +678,6 @@ impl Engine {
         let st: Station = self.xf.station;
         let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
         let back_to: &str = match self.xf.x.under {
-            Station::Code => "Back to Code",
             Station::Anvil => "Back to Play",
             Station::Forge => "Back to the project overview",
             _ => "Back to the Stage",

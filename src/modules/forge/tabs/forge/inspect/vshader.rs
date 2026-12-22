@@ -61,15 +61,6 @@ pub struct VsEd {
     pub preview_wanted: bool,
 }
 
-#[derive(Default)]
-pub struct ShaderPreview {
-    pub file: String,
-    pub texture: Option<(std::time::SystemTime, egui::TextureHandle)>,
-    pub asked_hash: u64,
-    pub asked_at: Option<Instant>,
-    pub code_open: bool,
-}
-
 fn port_color(kind: i64) -> Color32 {
     let (r, g, b) = PORT_COLORS[(kind.max(0) as usize).min(PORT_COLORS.len() - 1)];
     Color32::from_rgb(r, g, b)
@@ -169,68 +160,7 @@ impl Engine {
 
     pub(super) fn shader_preview_picture(&mut self, ui: &mut egui::Ui, side: f32) {
         let Some(project) = self.project() else { return };
-        let file: PathBuf = project.join(self.xf.x.preview.file.trim_start_matches("res://"));
-        if !self.xf.x.preview.file.is_empty() {
-            let changed: std::time::SystemTime = super::libx::modified(&file);
-            if self.xf.x.preview.texture.as_ref().is_none_or(|(at, _)| *at != changed) {
-                if let Ok(picture) = crate::imgfmt::open(&file) {
-                    let rgba = picture.to_rgba8();
-                    let handle = crate::ui::texture::upload(
-                        &ui.ctx(),
-                        "shader_preview",
-                        [rgba.width() as usize, rgba.height() as usize],
-                        rgba.as_raw(),
-                        egui::TextureOptions::LINEAR,
-                    );
-                    self.xf.x.preview.texture = Some((changed, handle));
-                }
-            }
-        }
-        let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
-        ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
-        match &self.xf.x.preview.texture {
-            Some((_, handle)) => {
-                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-            }
-            None => {
-                ui.painter().text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    "Drawing…",
-                    FontId::proportional(crate::theme::text::BODY),
-                    theme::TEXT_MUTED,
-                );
-            }
-        }
-        ui.ctx().request_repaint_after(Duration::from_millis(300));
-    }
-
-    pub(super) fn ask_preview(&mut self, code: &str, force: bool) {
-        let hash: u64 = ide_ui::hash_of(code);
-        let waited: bool = self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_millis(450));
-        if waited && (force || hash != self.xf.x.preview.asked_hash) {
-            self.xf.x.preview.asked_hash = hash;
-            self.xf.x.preview.asked_at = Some(Instant::now());
-            self.call("shader_preview", json!([code]), Rk::ShaderPreview);
-        }
-    }
-
-    pub(super) fn shader_side_panel(&mut self, ui: &mut egui::Ui, code: &str, height: f32) {
-        egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-            ui.set_width(232.0);
-            ui.set_height(height);
-            ui.vertical(|ui| {
-                theme::section(ui, "Preview");
-                let stale: bool = self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_secs(2));
-                self.ask_preview(code, stale);
-                self.shader_preview_picture(ui, 220.0);
-                let errors: Vec<String> =
-                    self.visible_log().into_iter().rev().filter(|line| line.contains("SHADER ERROR")).take(3).collect();
-                for line in errors {
-                    ui.add(egui::Label::new(RichText::new(line).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
-                }
-            });
-        });
+        self.xf.x.preview.picture(ui, &project, side);
     }
 
     pub(super) fn visual_shader_window(&mut self, ctx: &egui::Context) {
