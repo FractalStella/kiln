@@ -434,8 +434,8 @@ const DEFS: &[Def] = &[
         name: "Smudge",
         group: "Wet and blend",
         note: "Pushes the paint along, like a finger",
-        soft: Soft { size: 18.0, hardness: 0.6, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::SMEAR, 100.0)],
+        soft: Soft { size: 18.0, hardness: 0.6, flow: 0.9, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 96.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },

@@ -132,24 +132,28 @@ impl Wet {
     /// The colour and coverage around (x, y): the average of a few points inside the tip, or a ring as wide as the
     /// Soften setting says.
     fn look(&self, under: &Under, x: f32, y: f32, radius: f32) -> ([f32; 3], f32) {
-        let ring = if self.soften > 0.0 { (0.25 + 0.6 * self.soften) * radius } else { 0.3 * radius };
-        let mut pts = vec![(0.0, 0.0)];
-        let n = if self.soften > 0.0 { 8 } else { 4 };
-        for i in 0..n {
-            let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            pts.push((a.cos() * ring, a.sin() * ring));
+        // The point under the tip counts most. With no Soften only it is read, so the colour the brush drags is the
+        // pure colour it touched, not a grey average of two stripes (Krita's smear reads one point too).
+        let ring = if self.soften > 0.0 { (0.25 + 0.6 * self.soften) * radius } else { 0.0 };
+        let mut pts = vec![(0.0, 0.0, 3.0f32)];
+        if self.soften > 0.0 {
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                pts.push((a.cos() * ring, a.sin() * ring, 1.0));
+            }
         }
-        let (mut sum, mut alpha) = ([0.0f32; 3], 0.0f32);
-        for (dx, dy) in &pts {
+        let (mut sum, mut alpha, mut weight) = ([0.0f32; 3], 0.0f32, 0.0f32);
+        for (dx, dy, wt) in &pts {
             let [r, g, b, a] = under(x + dx, y + dy);
             let a = a.clamp(0.0, 1.0);
             // The pixel was given over white paper: take the paper back out to get the colour itself.
             for (k, v) in [r, g, b].into_iter().enumerate() {
-                sum[k] += ((v - (1.0 - a)) / a.max(1e-4)).clamp(0.0, 1.0) * a;
+                sum[k] += ((v - (1.0 - a)) / a.max(1e-4)).clamp(0.0, 1.0) * a * wt;
             }
-            alpha += a;
+            alpha += a * wt;
+            weight += wt;
         }
-        let cover = alpha / pts.len() as f32;
+        let cover = alpha / weight;
         if alpha <= 0.0 {
             return ([1.0; 3], 0.0);
         }
