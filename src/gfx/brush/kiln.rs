@@ -345,7 +345,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_SIZE, 12.0),
             (key::BRISTLE_JIT, 50.0),
             // Each hair mixes the paint it passes, so the stroke streaks instead of laying one flat colour.
-            (key::BRISTLE_PICKUP, 12.0),
+            (key::BRISTLE_PICKUP, 4.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.25, 1.0, false))],
         ..BASE
@@ -398,7 +398,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_COUNT, 70.0),
             (key::BRISTLE_SIZE, 16.0),
             (key::BRISTLE_JIT, 50.0),
-            (key::BRISTLE_PICKUP, 20.0),
+            (key::BRISTLE_PICKUP, 8.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
         ..BASE
