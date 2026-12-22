@@ -6,6 +6,8 @@
 
 **Open pull requests:** 1.1 (#268), 2.2 (#279), 2.3 (#280), 2.4 (#278), 6.1 (#277), #282 (removes UI design leftovers).
 
+**Your Forge `write_back` request:** holds, fixed in PR #284 (tests running).
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude
