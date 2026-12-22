@@ -60,7 +60,7 @@ fn scan(dir: &Path, names: &[&str], found: &mut Vec<String>) {
             // A hidden module's own screens may name themselves and each other: nobody can open them.
             let own = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             let in_modules = path.parent().is_some_and(|p| p.ends_with("modules"));
-            if !(in_modules && (hidden(own) || own == "uidesign")) {
+            if !(in_modules && hidden(own)) {
                 scan(&path, names, found);
             }
         } else if path.extension().is_some_and(|e| e == "rs") {

@@ -29,13 +29,7 @@ fn export_without_rigs_is_a_project() {
     let menu = String::from_utf8(f.iter().find(|x| x.0 == "menu.tscn").unwrap().1.clone()).unwrap();
     assert!(menu.contains("res://addons/kiln_scenes/kiln_scene_menu.gd") && menu.contains("book = ExtResource(\"2\")"));
     if let Ok(d) = std::env::var("KILN_SCENES_DUMP") {
-        let mut u = crate::modules::uidesign::tabs::uidesign::UiDesign::test_new();
-        u.template("title");
-        u.template("pause");
-        u.template("options");
-        let mut all = f.clone();
-        all.extend(u.godot_files("res://ui").into_iter().map(|(n, b)| (format!("ui/{n}"), b)));
-        for (n, b) in all {
+        for (n, b) in &f {
             let p = Path::new(&d).join(n);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, b).unwrap();

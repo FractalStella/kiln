@@ -243,7 +243,6 @@ forge-ui src/modules/texture/tabs/nodes.rs 2
 forge-ui src/modules/texture/tabs/patterns.rs 7
 forge-ui src/modules/texture/tabs/shaders.rs 2
 forge-ui src/modules/tiles/tabs/tiles.rs 3
-forge-ui src/modules/uidesign/tabs/uidesign.rs 4
 forge-ui src/ui/code/reference.rs 13
 key src/app/home/add.rs 1
 key src/app/home/guide.rs 1
@@ -340,7 +339,6 @@ key src/modules/texture/tabs/patterns.rs 3
 key src/modules/texture/tabs/shaders.rs 2
 key src/modules/texture/tabs/texmix.rs 3
 key src/modules/tiles/tabs/tiles.rs 5
-key src/modules/uidesign/tabs/uidesign.rs 7
 key src/modules/vector/tabs/vector.rs 13
 key src/platform/github_login.rs 1
 key src/ui/code/carets.rs 2
@@ -420,7 +418,6 @@ menu src/modules/story/tabs/dialogue.rs 2
 menu src/modules/story/tabs/dialogue/canvas.rs 1
 menu src/modules/texture/tabs/shaders.rs 1
 menu src/modules/tiles/tabs/tiles.rs 2
-menu src/modules/uidesign/tabs/uidesign.rs 1
 menu src/ui/dock.rs 1
 menu src/ui/nodekit.rs 1
 movable-dock src/modules/board/tabs/board.rs 2
@@ -470,7 +467,6 @@ old-help src/modules/texture/tabs/patterns.rs 1
 old-help src/modules/texture/tabs/shaders.rs 1
 old-help src/modules/texture/tabs/texmix.rs 1
 old-help src/modules/tiles/tabs/tiles.rs 2
-old-help src/modules/uidesign/tabs/uidesign.rs 1
 old-help src/modules/vector/tabs/vector.rs 1
 side-panel src/app/shell/linked.rs 1
 side-panel src/app/shell/tab_strip.rs 1
@@ -518,7 +514,6 @@ side-panel src/modules/texture/tabs/patterns.rs 4
 side-panel src/modules/texture/tabs/shaders.rs 3
 side-panel src/modules/texture/tabs/texmix.rs 2
 side-panel src/modules/tiles/tabs/tiles.rs 3
-side-panel src/modules/uidesign/tabs/uidesign.rs 2
 side-panel src/modules/vector/tabs/vector.rs 1
 side-panel src/ui/theme/widgets.rs 1
 state-fill src/app/shell/prefs_window.rs 1
