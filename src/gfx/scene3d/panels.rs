@@ -410,22 +410,22 @@ impl BuildTab {
                     {
                         this.do_redo(scene);
                     }
-                    if crate::ui::menu::choice(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
+                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
                         this.history = !this.history;
                         ui.close();
                     }
                     ui.separator();
-                    if crate::ui::menu::choice(ui, this.uv.open, "UV editor")
+                    if crate::ui::menu::tick(ui, this.uv.open, "UV editor")
                         .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
                         .clicked()
                     {
                         this.uv.open = !this.uv.open;
                         ui.close();
                     }
-                    if crate::ui::menu::choice(ui, !this.hide_tools, "Tool column").on_hover_text("T").clicked() {
+                    if crate::ui::menu::tick(ui, !this.hide_tools, "Tool column").on_hover_text("T").clicked() {
                         this.hide_tools = !this.hide_tools;
                     }
-                    if crate::ui::menu::choice(ui, !this.hide_side, "Side panel").on_hover_text("N").clicked() {
+                    if crate::ui::menu::tick(ui, !this.hide_side, "Side panel").on_hover_text("N").clicked() {
                         this.hide_side = !this.hide_side;
                     }
                 });
@@ -703,7 +703,7 @@ impl BuildTab {
             }
         }
         if model {
-            if crate::ui::menu::choice(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
+            if crate::ui::menu::tick(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
                 self.cam.free();
                 self.cam.flat = !self.cam.flat;
                 ui.close();
@@ -717,7 +717,7 @@ impl BuildTab {
             self.still.status.clear();
             ui.close();
         }
-        if crate::ui::menu::choice(ui, self.quad, "Four views  Alt+Q").on_hover_text("Top, front, side and 3D at once").clicked() {
+        if crate::ui::menu::tick(ui, self.quad, "Four views  Alt+Q").on_hover_text("Top, front, side and 3D at once").clicked() {
             self.toggle_quad();
             ui.close();
         }
@@ -726,7 +726,7 @@ impl BuildTab {
             self.focus(scene);
             ui.close();
         }
-        if crate::ui::menu::choice(ui, self.iso.is_some(), "Isolate selection  /").clicked() {
+        if crate::ui::menu::tick(ui, self.iso.is_some(), "Isolate selection  /").clicked() {
             self.toggle_isolate(scene);
             ui.close();
         }

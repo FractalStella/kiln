@@ -798,14 +798,14 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
     }
     let slot = side as usize;
     if mode == Mode::Docked
-        && crate::ui::menu::choice(ui, layout.tabbed[slot], "Share this side as tabs")
+        && crate::ui::menu::tick(ui, layout.tabbed[slot], "Share this side as tabs")
             .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
             .clicked()
     {
         cmd = Some(DockCmd::Tabs);
     }
     if mode == Mode::Docked
-        && crate::ui::menu::choice(ui, layout.split[slot], "Split this side with a divider")
+        && crate::ui::menu::tick(ui, layout.split[slot], "Split this side with a divider")
             .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
             .clicked()
     {
@@ -841,7 +841,7 @@ pub(super) fn windows_menu(
     crate::ui::menu::sub(ui, "docks", "Windows", |ui| {
         for dock in Dock::ALL {
             let shown: bool = layout.mode(dock) != Mode::Hidden;
-            if crate::ui::menu::choice(ui, shown, &dock.title()).clicked() {
+            if crate::ui::menu::tick(ui, shown, &dock.title()).clicked() {
                 command = Some(format!("{}:{}", dock.key(), if shown { Mode::Hidden.name() } else { Mode::Floating.name() }));
                 ui.close();
             }
@@ -849,7 +849,7 @@ pub(super) fn windows_menu(
         ui.separator();
         for (key, title, panel) in super::stage_cmds::BOTTOM_PANELS {
             let shown: bool = bottom == Some(panel);
-            if crate::ui::menu::choice(ui, shown, &title).clicked() {
+            if crate::ui::menu::tick(ui, shown, &title).clicked() {
                 command = Some(if shown { "panel-hide".into() } else { format!("panel:{key}") });
                 ui.close();
             }

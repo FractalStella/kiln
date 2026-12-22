@@ -331,8 +331,8 @@ impl RefBoard {
         pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
     fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
-        let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, label: &str, key: &str, id: &'static str| {
-            if crate::ui::menu::item(ui, "", &format!("{}  {}", &label, key)).clicked() {
+        let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, icon: &str, label: &str, key: &str, id: &'static str| {
+            if crate::ui::menu::item(ui, icon, &format!("{label}  {key}")).clicked() {
                 todo.push(id);
                 ui.close();
             }
@@ -343,8 +343,8 @@ impl RefBoard {
                 self.editing = Some(self.doc.items[k].id);
                 ui.close();
             }
-            go(ui, &mut self.todo, "Flip", "H", "flip");
-            go(ui, &mut self.todo, "Turn 90\u{b0}", "R", "turn");
+            go(ui, &mut self.todo, "mirror", "Flip", "H", "flip");
+            go(ui, &mut self.todo, "rotate", "Turn 90\u{b0}", "R", "turn");
             let it = &mut self.doc.items[k];
             if ui.add(crate::theme::kit::Checkbox::new(&mut it.grey, "Greyscale")).clicked() {
                 ui.close();
@@ -357,17 +357,17 @@ impl RefBoard {
                 ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).show_value(false));
             });
             ui.separator();
-            go(ui, &mut self.todo, "Bring to front", "Ctrl+]", "front");
-            go(ui, &mut self.todo, "Send to back", "Ctrl+[", "back");
-            go(ui, &mut self.todo, "Remove", "Del", "delete");
+            go(ui, &mut self.todo, "up", "Bring to front", "Ctrl+]", "front");
+            go(ui, &mut self.todo, "down", "Send to back", "Ctrl+[", "back");
+            go(ui, &mut self.todo, "delete", "Remove", "Del", "delete");
             ui.separator();
         }
-        go(ui, &mut self.todo, "Add pictures…", "", "import");
-        go(ui, &mut self.todo, "Paste a picture", "Ctrl+V", "paste");
-        go(ui, &mut self.todo, "Add a note", "", "note");
+        go(ui, &mut self.todo, "plus", "Add pictures…", "", "import");
+        go(ui, &mut self.todo, "import", "Paste a picture", "Ctrl+V", "paste");
+        go(ui, &mut self.todo, "text", "Add a note", "", "note");
         ui.separator();
-        go(ui, &mut self.todo, "Fit everything in view", "F", "fit");
-        go(ui, &mut self.todo, "Arrange in a grid", "", "arrange");
+        go(ui, &mut self.todo, "fit", "Fit everything in view", "F", "fit");
+        go(ui, &mut self.todo, "grid", "Arrange in a grid", "", "arrange");
         let mut on = self.on_top;
         if crate::ui::menu::check(ui, &mut on, "Keep Kiln on top").clicked() {
             self.todo.push("ontop");

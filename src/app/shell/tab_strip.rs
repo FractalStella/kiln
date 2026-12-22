@@ -569,7 +569,14 @@ impl Shell {
                                     } else {
                                         g.name.clone()
                                     };
-                                    if crate::ui::menu::item(ui, "", &label).clicked() {
+                                    if crate::ui::menu::thing(
+                                        ui,
+                                        "group",
+                                        crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8]),
+                                        &label,
+                                    )
+                                    .clicked()
+                                    {
                                         ops.push(tab_groups::TabOp::JoinGroup(m.id.to_string(), k));
                                         ui.close();
                                     }

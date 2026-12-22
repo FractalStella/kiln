@@ -267,13 +267,13 @@ impl Cut {
                         }
                         crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Clip(i));
-                            for (what, label, keys) in [
-                                ("split", "Split at the playhead", "S"),
-                                ("duplicate", "Duplicate", "Ctrl+D"),
-                                ("delete", "Delete", "Del"),
-                                ("ripple", "Delete and close the gap", "Shift+Del"),
+                            for (what, icon, label, keys) in [
+                                ("split", "", "Split at the playhead", "S"),
+                                ("duplicate", "duplicate", "Duplicate", "Ctrl+D"),
+                                ("delete", "delete", "Delete", "Del"),
+                                ("ripple", "delete", "Delete and close the gap", "Shift+Del"),
                             ] {
-                                if crate::ui::menu::item(ui, "", &format!("{}  {}", &label, keys)).clicked() {
+                                if crate::ui::menu::item(ui, icon, &format!("{label}  {keys}")).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -319,7 +319,7 @@ impl Cut {
                         crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Adjust(i));
                             for (what, label) in [("duplicate", "Duplicate"), ("delete", "Delete")] {
-                                if crate::ui::menu::item(ui, "", &label).clicked() {
+                                if crate::ui::menu::item(ui, what, label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }

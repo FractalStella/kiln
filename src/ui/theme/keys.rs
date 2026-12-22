@@ -1,7 +1,8 @@
 use super::*;
 
-/// Words a keyboard shortcut starts with.
-const MODIFIERS: &[&str] = &["Ctrl", "Shift", "Alt", "Cmd", "Esc", "Enter", "Space", "Tab", "Del", "Delete", "Home", "End"];
+/// Words that name a key.
+const MODIFIERS: &[&str] =
+    &["Ctrl", "Shift", "Alt", "Cmd", "Esc", "Enter", "Space", "Tab", "Del", "Delete", "Home", "End", "Num", "Numpad"];
 /// Space inside a key cap, either side of its text.
 const CAP_PAD: f32 = SPACE_S;
 /// Gap between two key caps of one shortcut.
@@ -18,7 +19,7 @@ fn is_function_key(word: &str) -> bool {
 }
 
 /// Punctuation keys a shortcut can use ("Ctrl+.").
-const PUNCTUATION_KEYS: &str = ".,/;[]-=`'\\";
+const PUNCTUATION_KEYS: &str = "+.,/;[]-=`'\\";
 
 /// One letter, digit or punctuation key on its own: "Frame it   F", "Ctrl+.".
 fn is_single_key(word: &str) -> bool {
@@ -31,7 +32,8 @@ fn is_single_key(word: &str) -> bool {
 /// a function key, or one letter or digit.
 /// A label without one comes back whole, with empty keys.
 pub fn split_keys(text: &str) -> (&str, &str) {
-    let Some(at) = text.trim_end().rfind("  ") else { return (text, "") };
+    let text = text.trim_end();
+    let Some(at) = text.rfind("  ") else { return (text, "") };
     let keys = text[at..].trim();
     // Every part must be a key, so "3   Delete Sprite2D" or a game named "Space Shooter" stays whole.
     if is_shortcut(keys) { (text[..at].trim_end(), keys) } else { (text, "") }
@@ -45,9 +47,11 @@ pub fn is_shortcut(keys: &str) -> bool {
     !names.is_empty() && names.iter().all(|k| is_key(k))
 }
 
-/// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G.
+/// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G. A last "+" on its own is
+/// the plus key ("Ctrl+Num +").
 pub fn key_names(keys: &str) -> Vec<&str> {
-    keys.split(['+', ' ']).filter(|k| !k.is_empty()).collect()
+    let plus = keys.ends_with(" +").then_some("+");
+    keys.split(['+', ' ']).filter(|k| !k.is_empty()).chain(plus).collect()
 }
 
 fn cap_galleys(p: &egui::Painter, keys: &str, colour: Color32) -> Vec<std::sync::Arc<egui::Galley>> {

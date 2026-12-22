@@ -854,7 +854,7 @@ impl Engine {
                         }
                     });
                     for (label, action) in [("Make a copy", "duplicate"), ("Delete", "delete")] {
-                        if crate::ui::menu::item(ui, "", &label).clicked() {
+                        if crate::ui::menu::item(ui, action, label).clicked() {
                             acts.push(Act::Call("anim_library", json!([player, action, library, short, ""]), Rk::Toast));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             self.xf.x.dope.sel = None;

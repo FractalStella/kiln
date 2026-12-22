@@ -97,8 +97,8 @@ impl Engine {
                 }
             });
         }
-        for (label, action) in [("Move up", "up"), ("Move down", "down"), ("Remove track", "remove")] {
-            if crate::ui::menu::item(ui, "", &label).clicked() {
+        for (label, icon, action) in [("Move up", "up", "up"), ("Move down", "down", "down"), ("Remove track", "delete", "remove")] {
+            if crate::ui::menu::item(ui, icon, label).clicked() {
                 send(acts, action, Value::Null);
                 changed = true;
             }

@@ -24,7 +24,7 @@ impl Engine {
 
         let layout_now: docking::Layout = self.xf.x.layout.clone();
         let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
-        crate::ui::menu::sub(ui, "folder", "File", |ui| {
+        crate::theme::kit::menu_button(ui, "File", |ui| {
             crate::ui::menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
             if crate::ui::menu::item_if(ui, has_scene && dirty, "", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
                 cmds.save = true;
@@ -32,7 +32,7 @@ impl Engine {
             }
             self.menu_scene_more(ui, acts);
         });
-        crate::ui::menu::sub(ui, "pen", "Edit", |ui| {
+        crate::theme::kit::menu_button(ui, "Edit", |ui| {
             let undo_ok: bool = self.can_undo_any();
             let redo_ok: bool = self.can_redo_any();
             let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
@@ -80,17 +80,17 @@ impl Engine {
             }
         });
         // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
-        crate::ui::menu::sub(ui, "box", "Project", |ui| {
+        crate::theme::kit::menu_button(ui, "Project", |ui| {
             self.menu_project_more(ui, acts);
         });
-        crate::ui::menu::sub(ui, "step_over", "Debug", |ui| {
+        crate::theme::kit::menu_button(ui, "Debug", |ui| {
             if crate::ui::menu::item(ui, "loop", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
                 cmds.restart = true;
                 ui.close();
             }
             self.menu_debug_more(ui, acts);
         });
-        crate::ui::menu::sub(ui, "gear", "Editor", |ui| {
+        crate::theme::kit::menu_button(ui, "Editor", |ui| {
             if crate::ui::menu::item(ui, "gear", "Editor settings...").clicked() {
                 self.xf.x.ep.open = true;
                 ui.close();
@@ -101,12 +101,12 @@ impl Engine {
             }
             self.split_menu(ui);
             // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
-            if crate::ui::menu::choice(ui, self.xf.nav.tool, "Run @tool scripts").on_hover_text(TOOL_SCRIPTS_TIP).clicked() {
+            if crate::ui::menu::tick(ui, self.xf.nav.tool, "Run @tool scripts").on_hover_text(TOOL_SCRIPTS_TIP).clicked() {
                 self.xf.nav.tool = !self.xf.nav.tool;
             }
             self.menu_editor_more(ui, acts);
         });
-        crate::ui::menu::sub(ui, "help", "Help", |ui| {
+        crate::theme::kit::menu_button(ui, "Help", |ui| {
             if crate::ui::menu::item(ui, "help", "Help and shortcuts...").clicked() {
                 cmds.layout = Some("help".into());
                 ui.close();

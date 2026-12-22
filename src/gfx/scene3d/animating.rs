@@ -230,7 +230,7 @@ impl BuildTab {
                         ui.ctx().request_repaint();
                         ui.close();
                     }
-                    if crate::ui::menu::choice(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
+                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
                         this.history = !this.history;
                         ui.close();
                     }

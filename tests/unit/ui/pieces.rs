@@ -44,6 +44,7 @@ const NOT_ROWS: &[&str] = &[
     "selectable_label(",
     "selectable_value(",
     "checkbox(",
+    "Checkbox::new(",
     "radio(",
     "forge_ui::toggle(",
     "chip_toggle(",

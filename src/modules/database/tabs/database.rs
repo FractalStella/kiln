@@ -648,20 +648,20 @@ impl Database {
                     self.todo.push("import");
                 }
                 crate::ui::menu::more(ui, "More", |ui| {
-                    for (what, label) in [
-                        ("undo", "Undo   Ctrl+Z"),
-                        ("redo", "Redo   Ctrl+Y"),
-                        ("filldown", "Fill down   Ctrl+D"),
-                        ("fillright", "Fill right   Ctrl+R"),
+                    for (what, icon, label) in [
+                        ("undo", "undo", "Undo   Ctrl+Z"),
+                        ("redo", "redo", "Redo   Ctrl+Y"),
+                        ("filldown", "down", "Fill down   Ctrl+D"),
+                        ("fillright", "right", "Fill right   Ctrl+R"),
                     ] {
-                        if crate::ui::menu::item(ui, "", &label).clicked() {
+                        if crate::ui::menu::item(ui, icon, label).clicked() {
                             self.todo.push(what);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| {
-                        if crate::ui::menu::item_if(ui, on, "", &t)
+                    let mut item = |ui: &mut egui::Ui, on: bool, icon: &str, t: &str, id: &'static str| {
+                        if crate::ui::menu::item_if(ui, on, icon, t)
                             .on_disabled_hover_text(match id {
                                 "delrow" => "The last row has to stay",
                                 "delcol" => "The last column has to stay",
@@ -673,13 +673,13 @@ impl Database {
                             ui.close();
                         }
                     };
-                    item(ui, true, "Add a row under the selected one", "row");
-                    item(ui, true, "Add a column right of the selected one", "col");
-                    item(ui, nr > 1, "Delete the selected row", "delrow");
-                    item(ui, nc > 1, "Delete the selected column", "delcol");
+                    item(ui, true, "plus", "Add a row under the selected one", "row");
+                    item(ui, true, "plus", "Add a column right of the selected one", "col");
+                    item(ui, nr > 1, "delete", "Delete the selected row", "delrow");
+                    item(ui, nc > 1, "delete", "Delete the selected column", "delcol");
                     ui.separator();
-                    item(ui, true, "New sheet", "sheet");
-                    item(ui, multi, "Delete this sheet", "delsheet");
+                    item(ui, true, "plus", "New sheet", "sheet");
+                    item(ui, multi, "delete", "Delete this sheet", "delsheet");
                 });
             },
         );

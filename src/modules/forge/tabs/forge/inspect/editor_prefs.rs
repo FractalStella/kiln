@@ -204,7 +204,7 @@ impl Engine {
         ui.separator();
         // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
         let keys: String = keymap::binding(&self.xf.x.settings, "focus_mode");
-        if crate::ui::menu::choice(ui, self.xf.x.zen, &format!("Focus mode  {}", keys))
+        if crate::ui::menu::tick(ui, self.xf.x.zen, &format!("Focus mode  {}", keys))
             .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {

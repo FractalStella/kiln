@@ -844,25 +844,18 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     });
     crate::ui::menu::sub(ui, "bolt", "Priority", |ui| {
         for k in (0..PRIORITY.len()).rev() {
-            ui.horizontal(|ui| {
-                prio_icon(ui, k as u8);
-                if crate::theme::btn_any(ui, bd.prio_name(k as u8)).clicked() {
-                    acts.push(Act::Each(Edit::Prio(k as u8)));
-                    ui.close();
-                }
-            });
+            if crate::ui::menu::badge(ui, &bd.prio_name(k as u8), |p, r| paint_prio(p, r, k as u8)).clicked() {
+                acts.push(Act::Each(Edit::Prio(k as u8)));
+                ui.close();
+            }
         }
     });
     crate::ui::menu::sub(ui, "entity", "Type", |ui| {
         for k in 0..KINDS.len() {
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                paint_kind(ui.painter(), r, k as u8);
-                if crate::theme::btn_any(ui, bd.kind_name(k as u8)).clicked() {
-                    acts.push(Act::Each(Edit::Kind(k as u8)));
-                    ui.close();
-                }
-            });
+            if crate::ui::menu::badge(ui, &bd.kind_name(k as u8), |p, r| paint_kind(p, r, k as u8)).clicked() {
+                acts.push(Act::Each(Edit::Kind(k as u8)));
+                ui.close();
+            }
         }
     });
     if !bd.labels.is_empty() {
@@ -2470,14 +2463,10 @@ impl Board {
                         kind_badge(ui, c);
                         crate::theme::kit::menu_button(ui, kn[(c.kind as usize).min(KINDS.len() - 1)].as_str(), |ui| {
                             for (n, t) in kn.iter().enumerate() {
-                                ui.horizontal(|ui| {
-                                    let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                                    paint_kind(ui.painter(), r, n as u8);
-                                    if crate::theme::btn_any(ui, t.as_str()).clicked() {
-                                        c.kind = n as u8;
-                                        ui.close();
-                                    }
-                                });
+                                if crate::ui::menu::badge(ui, t, |p, r| paint_kind(p, r, n as u8)).clicked() {
+                                    c.kind = n as u8;
+                                    ui.close();
+                                }
                             }
                         });
                         ui.label(egui::RichText::new(&k).color(theme::TEXT_MUTED));
@@ -3498,7 +3487,7 @@ impl Board {
                     ui.label(egui::RichText::new("Every board in this file").small().color(theme::TEXT_MUTED));
                     for (k, bd) in self.doc.boards.iter().enumerate() {
                         let is_open = self.open.contains(&k);
-                        if crate::ui::menu::choice(ui, is_open, &format!("{} {}", bd.icon, bd.name)).clicked() {
+                        if crate::ui::menu::tick(ui, is_open, &format!("{} {}", bd.icon, bd.name)).clicked() {
                             if !is_open {
                                 self.open.push(k);
                             }

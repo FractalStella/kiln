@@ -241,7 +241,7 @@ impl Paint {
             ];
             for (k, (name, tip)) in rows.into_iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
-                if crate::ui::menu::choice(ui, on, name).on_hover_text(tip).clicked() {
+                if crate::ui::menu::tick(ui, on, name).on_hover_text(tip).clicked() {
                     docks::set_family(&ctx, k, !on);
                 }
             }

@@ -681,12 +681,12 @@ impl Engine {
         // Cut, Copy and Paste are the system's clipboard keys; Duplicate and Delete can be rebound.
         let duplicate_keys: String = keymap::binding(&self.xf.x.settings, "duplicate");
         let delete_keys: String = keymap::binding(&self.xf.x.settings, "delete");
-        for (edit, verb, keys) in [
-            (NodeEdit::Cut, "Cut", "Ctrl+X"),
-            (NodeEdit::Copy, "Copy", "Ctrl+C"),
-            (NodeEdit::Paste, "Paste into", "Ctrl+V"),
-            (NodeEdit::Duplicate, "Duplicate", duplicate_keys.as_str()),
-            (NodeEdit::Delete, "Delete", delete_keys.as_str()),
+        for (edit, icon, verb, keys) in [
+            (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
+            (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),
+            (NodeEdit::Paste, "import", "Paste into", "Ctrl+V"),
+            (NodeEdit::Duplicate, "duplicate", "Duplicate", duplicate_keys.as_str()),
+            (NodeEdit::Delete, "delete", "Delete", delete_keys.as_str()),
         ] {
             let paste: bool = edit == NodeEdit::Paste;
             let text: String = match (paste, any) {
@@ -694,7 +694,7 @@ impl Engine {
                 (false, true) => format!("{verb} {what}"),
                 (false, false) => verb.to_string(),
             };
-            if crate::ui::menu::item_if(ui, paste || any, "", &format!("{}  {}", &text, keys))
+            if crate::ui::menu::item_if(ui, paste || any, icon, &format!("{text}  {keys}"))
                 .on_disabled_hover_text("Select a node first")
                 .clicked()
             {

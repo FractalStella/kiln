@@ -347,7 +347,7 @@ impl Rig2d {
             self.copy_keys_cmd();
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.x.clip.is_empty() || !self.x.xclip.is_empty(), "duplicate", "Paste at playhead  Ctrl+V")
+        if crate::ui::menu::item_if(ui, !self.x.clip.is_empty() || !self.x.xclip.is_empty(), "import", "Paste at playhead  Ctrl+V")
             .on_disabled_hover_text("Copy keys first")
             .on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer")
             .clicked()

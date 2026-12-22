@@ -25,6 +25,8 @@ const ARROW_W: f32 = 14.0;
 const NAME_MAX_W: f32 = 320.0;
 /// The least width of a menu.
 const MIN_W: f32 = 160.0;
+/// Side of a `badge`.
+const BADGE: f32 = 14.0;
 /// Room kept between a menu and the window's edge.
 const EDGE: f32 = 4.0;
 /// A menu is never lower than this, however little room there is.
@@ -74,7 +76,7 @@ fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
     look::row(p, rect, if on && resp.is_pointer_button_down_on() { look::State::Pressed } else { look::State::row(false, hot) });
     let at = pos2(rect.left() + ICON_X, rect.center().y);
     let quiet = if hot { TEXT } else { TEXT_SECONDARY };
-    let removes = matches!(mark, Mark::Icon("delete", _));
+    let removes = matches!(mark, Mark::Icon(id, None) if id == "delete" || crate::theme::destroys(name));
     match mark {
         Mark::Icon("", _) => {}
         Mark::Icon(id, tint) => {
@@ -129,14 +131,26 @@ pub fn thing(ui: &mut Ui, icon: &str, tint: Color32, text: &str) -> Response {
     row(ui, Mark::Icon(icon, Some(tint)), text, false)
 }
 
+/// `thing` with a badge of its own instead of an icon: `draw` gets the square of the icon column.
+pub fn badge(ui: &mut Ui, text: &str, draw: impl FnOnce(&egui::Painter, Rect)) -> Response {
+    let resp = item(ui, "", text);
+    draw(ui.painter(), Rect::from_center_size(pos2(resp.rect.left() + ICON_X, resp.rect.center().y), vec2(BADGE, BADGE)));
+    resp
+}
+
 /// A setting that is on or off. Flips `on` when clicked.
 pub fn check(ui: &mut Ui, on: &mut bool, text: &str) -> Response {
-    let mut resp = row(ui, Mark::Check(*on), text, false);
+    let mut resp = tick(ui, *on, text);
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
     resp
+}
+
+/// `check` for a setting kept elsewhere: shows `on`, and the caller changes it when clicked.
+pub fn tick(ui: &mut Ui, on: bool, text: &str) -> Response {
+    row(ui, Mark::Check(on), text, false)
 }
 
 /// One of several, `picked` or not.

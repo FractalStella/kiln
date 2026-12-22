@@ -209,8 +209,8 @@ impl ShadersTab {
                     pick = Some(i);
                 }
                 crate::ui::menu::right_click(&r, |ui| {
-                    for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                        if crate::ui::menu::item(ui, "", &l).clicked() {
+                    for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
+                        if crate::ui::menu::item(ui, icon, l).clicked() {
                             act = Some((i, a));
                             ui.close();
                         }
@@ -643,8 +643,8 @@ impl Tab for ShadersTab {
                         }
                     });
                     crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
-                        for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                            if crate::ui::menu::item(ui, "", &l).clicked() {
+                        for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
+                            if crate::ui::menu::item(ui, icon, l).clicked() {
                                 act = Some(a);
                                 ui.close();
                             }

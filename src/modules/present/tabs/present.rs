@@ -1222,14 +1222,14 @@ impl Present {
                             }
                         }
                         crate::ui::menu::right_click(&resp, |ui| {
-                            for (a, l) in [
-                                ("new", "New slide after"),
-                                ("dupslide", "Duplicate"),
-                                ("up", "Move up"),
-                                ("down", "Move down"),
-                                ("delslide", "Delete"),
+                            for (a, icon, l) in [
+                                ("new", "plus", "New slide after"),
+                                ("dupslide", "duplicate", "Duplicate"),
+                                ("up", "up", "Move up"),
+                                ("down", "down", "Move down"),
+                                ("delslide", "delete", "Delete"),
                             ] {
-                                if crate::ui::menu::item(ui, "", &l).clicked() {
+                                if crate::ui::menu::item(ui, icon, l).clicked() {
                                     menu_act = Some((a, i));
                                     ui.close();
                                 }
@@ -1724,13 +1724,13 @@ impl Tab for Present {
                     crate::ui::menu::check(ui, &mut self.presenter, "Presenter window while playing")
                         .on_hover_text("A second window with the notes, the next slide and a clock: drag it to your screen");
                     ui.separator();
-                    for (a, l) in [
-                        ("dupslide", "Duplicate slide"),
-                        ("up", "Move slide up"),
-                        ("down", "Move slide down"),
-                        ("delslide", "Delete slide"),
+                    for (a, icon, l) in [
+                        ("dupslide", "duplicate", "Duplicate slide"),
+                        ("up", "up", "Move slide up"),
+                        ("down", "down", "Move slide down"),
+                        ("delslide", "delete", "Delete slide"),
                     ] {
-                        if crate::ui::menu::item(ui, "", &l).clicked() {
+                        if crate::ui::menu::item(ui, icon, l).clicked() {
                             rt.push(a);
                             ui.close();
                         }
