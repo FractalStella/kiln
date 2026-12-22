@@ -355,9 +355,11 @@ impl Engine {
                 } else {
                     theme::TEXT
                 });
-                ui.add_sized(
-                    vec2(ui.available_width(), 27.0),
-                    crate::theme::kit::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
+                ui.add(
+                    crate::theme::kit::Button::new(rich)
+                        .fill(if primary { theme::ACCENT } else { theme::DOCK })
+                        .truncate()
+                        .min_size(egui::vec2(ui.available_width(), 0.0)),
                 )
                 .on_hover_text(tip)
                 .clicked()

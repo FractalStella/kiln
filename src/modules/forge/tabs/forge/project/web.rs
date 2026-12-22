@@ -930,7 +930,7 @@ fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> b
 }
 fn choice(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, items: &[(&str, &str, &str)]) {
     crate::forge_ui::field(ui, label, tip, |ui| {
-        crate::forge_ui::pick(ui, value, items);
+        crate::theme::segmented_str(ui, value, items);
     });
 }
 

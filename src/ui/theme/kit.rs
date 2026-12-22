@@ -1,5 +1,5 @@
 //! Kiln's own controls: every button, check box, radio button, slider, number field, text field, drop-down and colour
-//! button a screen shows comes from here or from the kit helpers built on it (`btn`, `icon_btn`, `chip_toggle`...),
+//! button a screen shows comes from here or from the kit helpers built on it (`btn`, `icon_btn`, `kit::switch`...),
 //! never from egui directly (owner, 2026-12-21; `tests/unit/ui/theme/kit` refuses raw egui controls elsewhere). Each one
 //! goes through `finish`, the one place to change how every control behaves. The types mirror egui's builders method
 //! for method, so a call site reads the same as before.
@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 /// Every control's response passes here once it is drawn: the seam for behaviour all controls share. Feature usage
 /// (`ui::usage`) needs nothing more than the control's name, which egui already reports.
-fn finish(ui: &Ui, resp: Response) -> Response {
+pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
     crate::ui::usage::note(ui.ctx(), &resp);
     resp
 }

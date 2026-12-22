@@ -969,8 +969,9 @@ impl Tab for Pixel {
                                 .color(theme::TEXT_MUTED),
                         );
                         theme::section(ui, "Save as");
-                        let big =
-                            |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], crate::theme::kit::Button::new(t));
+                        let big = |ui: &mut egui::Ui, t: &str| {
+                            ui.add(crate::theme::kit::Button::new(t).min_size(egui::vec2(ui.available_width(), 0.0)))
+                        };
                         if big(ui, "This frame (PNG)…").clicked() {
                             want = Some("png");
                             ui.close();

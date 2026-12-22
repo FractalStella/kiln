@@ -310,6 +310,7 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     // the icon's own name stands in.
     let tip = icon_tip(id, tip);
     let resp = symbol_button(ui, false, &tip, |p, c, ink| glyph(p, id, c, icon_ink(id, ink)));
+    let resp = if resp.enabled() { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
     steady_tip(resp, |ui| {
         ui.label(tip);
     })
@@ -332,6 +333,7 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egu
     let state = look::State::of(&resp, *on);
     look::choice(ui.painter(), rect, state);
     focus_ring(ui, &resp);
+    let resp = kit::finish(ui, resp);
     // Off is dimmer than a button's icon, so a row of them shows at a glance which are on.
     glyph(ui.painter(), id, rect.center(), if state == look::State::Rest { TEXT_MUTED } else { state.tool_ink() });
     with_tip(resp, tip)

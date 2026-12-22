@@ -562,11 +562,6 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
     theme::kit::switch(ui, on, label, tip_body).changed()
 }
 
-/// `theme::segmented_str` under its old name.
-pub fn pick(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)]) -> bool {
-    theme::segmented_str(ui, value, items)
-}
-
 #[cfg(test)]
 #[path = "../../tests/unit/ui/forge_ui/tests.rs"]
 mod tests;

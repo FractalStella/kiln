@@ -708,8 +708,7 @@ pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
     p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
 }
 
-/// The body text size where `ui` is, so the
-/// kit widgets follow the one type scale of the screen they are on.
+/// The body text size where `ui` is, so the kit widgets follow the type scale of the screen they are on.
 fn body(ui: &egui::Ui) -> f32 {
     ui.style().text_styles.get(&egui::TextStyle::Body).map_or(crate::theme::text::BODY, |f| f.size)
 }

@@ -188,7 +188,7 @@ forge-ui src/modules/forge/tabs/forge/project/android_setup.rs 1
 forge-ui src/modules/forge/tabs/forge/project/desk_export.rs 1
 forge-ui src/modules/forge/tabs/forge/project/git_dock.rs 2
 forge-ui src/modules/forge/tabs/forge/project/lean.rs 1
-forge-ui src/modules/forge/tabs/forge/project/web.rs 5
+forge-ui src/modules/forge/tabs/forge/project/web.rs 4
 forge-ui src/modules/forge/tabs/forge/script/problems.rs 1
 forge-ui src/modules/forge/tabs/forge/script/scripts.rs 1
 forge-ui src/modules/forge/tabs/forge/stage/arrange.rs 1

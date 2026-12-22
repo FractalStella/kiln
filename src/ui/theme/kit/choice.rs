@@ -169,6 +169,7 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
     look::tile(p, rect, state, CONTROL);
     focus_ring(ui, &resp);
     let y = rect.center().y;
+    // Some tile icons are still drawn there; task 2.10 (docs/refactor.md) moves them into the one icon set.
     forge_ui::icon(p, t.icon, pos2(rect.left() + size::GAP_L + size::ICON / 2.0, y), if resp.enabled() { t.ink } else { TEXT_MUTED });
     let x = rect.left() + 2.0 * size::GAP_L + size::ICON;
     let room = rect.right() - x - size::GAP_M;

@@ -652,11 +652,10 @@ impl Shell {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add_sized(
-                                            [150.0, 24.0],
+                                        .add(
                                             crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                                .min_size(vec2(150.0, 0.0)),
+                                                .min_size(egui::vec2(150.0, 0.0)),
                                         )
                                         .on_hover_text(m.blurb)
                                         .clicked()

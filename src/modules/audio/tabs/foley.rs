@@ -648,8 +648,7 @@ impl Foley {
             lab(ui, "Rating");
             for i in 1..=5u8 {
                 if ui
-                    .add_sized(
-                        [22.0, 22.0],
+                    .add(
                         crate::theme::kit::Button::new(
                             egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
                                 .size(crate::theme::text::ICON)
@@ -657,7 +656,7 @@ impl Foley {
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
-                        .min_size(egui::vec2(22.0, 22.0)),
+                        .min_size(egui::vec2(22.0, 0.0)),
                     )
                     .clicked()
                 {

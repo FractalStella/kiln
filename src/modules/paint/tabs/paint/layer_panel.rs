@@ -742,7 +742,7 @@ impl Paint {
         });
     }
 
-    /// The footer under the list: create actions on the left in their colours, Delete in red at the right.
+    /// The footer under the list: create actions on the left, Delete in red at the right.
     fn layer_footer(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<u8>) {
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), size::FOOTER),

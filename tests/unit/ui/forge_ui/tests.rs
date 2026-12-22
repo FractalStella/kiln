@@ -19,7 +19,7 @@ fn the_widgets_lay_out_without_overlapping_text() {
                 });
                 callout(ui, Tone::Gold, "The compatibility renderer ignores these settings.");
                 field(ui, "Sharpness", "How sharp", |ui| toggle(ui, &mut on, "Use threads", "Faster"));
-                pick(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
+                theme::segmented_str(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
             });
             slab_fold(ui, &mut open, "Look", "Colours", "paint3d", |ui| {
                 ui.label("body");

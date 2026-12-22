@@ -219,9 +219,9 @@ impl Pose {
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
                             if ui
-                                .add_sized(
-                                    [bw, 24.0],
-                                    crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY)),
+                                .add(
+                                    crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY))
+                                        .min_size(egui::vec2(bw, 0.0)),
                                 )
                                 .clicked()
                             {

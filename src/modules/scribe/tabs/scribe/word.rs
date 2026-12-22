@@ -467,11 +467,8 @@ impl Scribe {
                     ui.horizontal_wrapped(|ui| {
                         for s in SYMBOLS {
                             if ui
-                                .add_sized(
-                                    [28.0, 26.0],
-                                    crate::theme::kit::Button::new(s)
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(28.0, crate::theme::size::CONTROL)),
+                                .add(
+                                    crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(28.0, 0.0)),
                                 )
                                 .clicked()
                             {
