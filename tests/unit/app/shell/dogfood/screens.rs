@@ -19,7 +19,7 @@ enum Screen {
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
 fn open(screen: &Screen) -> Rig {
-    let mut r = rig();
+    let mut r = rig_on(shots::gpu().1);
     r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     let Screen::Tab(id, example) = screen else {
         r.app.switch_to(None);

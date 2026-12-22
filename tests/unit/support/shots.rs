@@ -15,6 +15,15 @@ pub(crate) fn dir(size: (u32, u32)) -> Option<PathBuf> {
     Some(dir)
 }
 
+/// One device for all the screens a test draws: modules keep renderers per thread, and one bound to an earlier device
+/// ends the run with a wgpu error.
+pub(crate) fn gpu() -> (crate::gpu::Gpu, egui_wgpu::RenderState) {
+    thread_local! {
+        static GPU: std::cell::OnceCell<(crate::gpu::Gpu, egui_wgpu::RenderState)> = const { std::cell::OnceCell::new() };
+    }
+    GPU.with(|g| g.get_or_init(super::gpu::headless).clone())
+}
+
 /// A file name from a label: what the person reads, with nothing a file system dislikes.
 pub(crate) fn slug(label: &str) -> String {
     let s: String = label.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect();
@@ -210,7 +219,7 @@ pub(crate) fn window<D>(name: &str, mut make: impl FnMut(&crate::gpu::Gpu, &egui
 where
     D: FnMut(&mut egui::Ui, &crate::gpu::Gpu, &egui_wgpu::RenderState),
 {
-    let (gpu, rs) = super::gpu::headless();
+    let (gpu, rs) = self::gpu();
     for size in SIZES {
         let Some(dir) = dir(size) else { return };
         let mut driver = Driver::themed(&rs, size);
