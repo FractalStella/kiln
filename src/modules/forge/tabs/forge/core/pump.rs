@@ -128,7 +128,7 @@ impl Engine {
                         continue;
                     }
                     let top = frames[0].clone();
-                    let cond: Option<String> = self.bp_cond.get(&(top.0.clone(), top.1)).cloned().filter(|c| !c.trim().is_empty());
+                    let cond: Option<String> = self.stop_condition(&top.0, top.1);
                     let is_breakpoint: bool = self.paused.as_ref().is_some_and(|p| !run_debug::is_error_stop(&p.error));
                     if let (Some(c), true) = (cond, is_breakpoint) {
                         if let Some(p) = &mut self.paused {
@@ -145,10 +145,7 @@ impl Engine {
                         p.frames = frames;
                         p.frame_sel = 0;
                     }
-                    self.locate_and_open(&top.0, top.1);
-                    if self.xf.station == forge::Station::Anvil && is_breakpoint {
-                        self.xf.station = forge::Station::Code;
-                    }
+                    self.show_stop(&top.0, top.1);
                     if let Some(d) = &self.dbg {
                         d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
                     }
@@ -170,9 +167,8 @@ impl Engine {
                             d.send("continue", vec![]);
                         }
                         self.paused = None;
-                        self.exec = None;
                     } else if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first().cloned()) {
-                        self.locate_and_open(&top.0, top.1);
+                        self.show_stop(&top.0, top.1);
                         if let Some(d) = &self.dbg {
                             d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
                         }
@@ -294,10 +290,7 @@ impl Engine {
                         }
                     }
                 }
-                "debug_exit" => {
-                    self.paused = None;
-                    self.exec = None;
-                }
+                "debug_exit" => self.paused = None,
                 _ => {}
             }
         }
@@ -309,7 +302,7 @@ impl Engine {
     pub(super) fn handle(&mut self, k: Rk, v: Value) {
         if v["ok"] == Value::Bool(false) {
             if let Some(e) = v["err"].as_str() {
-                if !matches!(k, Rk::Quiet | Rk::Lint(_) | Rk::Complete(_) | Rk::Hint(_) | Rk::Lookup(_)) {
+                if !matches!(k, Rk::Quiet | Rk::Lint(_) | Rk::ForCode { .. }) {
                     notify(Level::Error, e);
                 }
             }
@@ -412,82 +405,8 @@ impl Engine {
                 self.info_inflight = false;
             }
             Rk::Connected(method) => {
-                if let (Some(project), Some(script)) = (self.project(), v["sc"].as_str()) {
-                    if script.ends_with(".gd") && !script.contains("::") {
-                        let mut file: PathBuf = project.join(script.trim_start_matches("res://"));
-                        let source = file.with_extension("kn");
-                        let generated =
-                            source.is_file() && std::fs::read_to_string(&file).is_ok_and(|t| t.contains("# kiln-generated-from:"));
-                        if generated {
-                            file = source;
-                        }
-                        let open_text: Option<String> = self.open_files.iter().find(|f| f.path == file).map(|f| f.text.clone());
-                        let disk_text: String = std::fs::read_to_string(&file).unwrap_or_default();
-                        let csharp_like =
-                            generated && crate::ember::detect(open_text.as_deref().unwrap_or(&disk_text)) == crate::ember::Style::Cs;
-                        if csharp_like {
-                            notify(
-                                Level::Info,
-                                format!(
-                                    "Connected. Add a {method} method to {} to handle it",
-                                    file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                                ),
-                            );
-                        } else if let Some(current) =
-                            open_text.filter(|_| self.open_files.iter().any(|f| f.path == file && f.text != f.saved))
-                        {
-                            match wiring::with_method(&current, &method, v["args"].as_str().unwrap_or("")) {
-                                Ok(Some(next)) => {
-                                    let line = next.lines().count().saturating_sub(2);
-                                    if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
-                                        f.text = next;
-                                        f.goto = Some((line, 1));
-                                    }
-                                    notify(Level::Success, format!("Added {method}() to the open script. Save it to keep it"));
-                                }
-                                Ok(None) => {}
-                                Err(error) => notify(Level::Error, format!("{error:#}")),
-                            }
-                        } else if generated {
-                            match wiring::with_method(&disk_text, &method, v["args"].as_str().unwrap_or("")) {
-                                Ok(Some(next)) => {
-                                    if let Some(i) = self.open_files.iter().position(|f| f.path == file) {
-                                        let mut f = self.open_files.remove(i);
-                                        f.text = next;
-                                        self.save_open_file(&mut f);
-                                        self.open_files.insert(i, f);
-                                    } else if crate::util::files::save_file(&file, &next).is_ok() {
-                                        let _ = self.compile_kn(&file, &next);
-                                    }
-                                    notify(Level::Success, format!("Added {method}() to the script"));
-                                }
-                                Ok(None) => {}
-                                Err(error) => notify(Level::Error, format!("{error:#}")),
-                            }
-                        } else {
-                            match wiring::add_method(&file, &method, v["args"].as_str().unwrap_or("")) {
-                                Ok(true) => {
-                                    if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
-                                        if let Ok(text) = std::fs::read_to_string(&file) {
-                                            f.text = text.clone();
-                                            f.saved = text;
-                                        }
-                                    }
-                                    notify(Level::Success, format!("Added {method}() to the script"));
-                                }
-                                Ok(false) => {}
-                                Err(error) => notify(Level::Error, format!("{error:#}")),
-                            }
-                        }
-                        if !csharp_like {
-                            self.run(Act::OpenFile(file.clone()));
-                            if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
-                                if let Some(line) = f.text.lines().position(|l| l.contains(&format!("{method}("))) {
-                                    f.goto = Some((line, 1));
-                                }
-                            }
-                        }
-                    }
+                if let Some(script) = v["sc"].as_str() {
+                    self.add_handler(script, &method, v["args"].as_str().unwrap_or(""));
                 }
                 self.call("groups", json!([self.sel.clone()]), Rk::Groups);
             }
@@ -498,16 +417,6 @@ impl Engine {
                     self.ops_cmd(scene_ops::Cmd::EditRes(made));
                 }
             }
-            Rk::Evaluated(path, from, to) => match v["result"].as_str() {
-                Some(result) => {
-                    if let Some(f) = self.open_files.iter_mut().find(|f| f.path == path) {
-                        if to <= f.text.chars().count() {
-                            ide_ui::splice(&mut f.text, from, to, result);
-                        }
-                    }
-                }
-                None => notify(Level::Error, v["err"].as_str().unwrap_or("That is not a sum the engine can work out")),
-            },
             Rk::Locales => {
                 self.xf.x.locales =
                     v["locales"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
@@ -818,50 +727,12 @@ impl Engine {
                     .unwrap_or_default()
             }
             Rk::ClassInfo(c) => {
-                if v["parent"].is_string() {
-                    let strs = |x: &Value| -> Vec<String> {
-                        x.as_array().map(|a| a.iter().filter_map(|y| y.as_str().map(String::from)).collect()).unwrap_or_default()
-                    };
-                    let info = eide::ClassInfo {
-                        parent: v["parent"].as_str().unwrap_or("").into(),
-                        methods: v["methods"]
-                            .as_array()
-                            .map(|a| {
-                                a.iter()
-                                    .map(|m| eide::Method {
-                                        n: m["n"].as_str().unwrap_or("").into(),
-                                        args: strs(&m["a"]),
-                                        r: m["r"].as_str().unwrap_or("").into(),
-                                        stat: m["s"].as_bool().unwrap_or(false),
-                                        virt: m["v"].as_bool().unwrap_or(false),
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default(),
-                        props: v["props"]
-                            .as_array()
-                            .map(|a| {
-                                a.iter()
-                                    .map(|p| (p["n"].as_str().unwrap_or("").to_string(), p["t"].as_str().unwrap_or("").to_string()))
-                                    .collect()
-                            })
-                            .unwrap_or_default(),
-                        signals: v["signals"]
-                            .as_array()
-                            .map(|a| a.iter().map(|g| (g["n"].as_str().unwrap_or("").to_string(), strs(&g["a"]))).collect())
-                            .unwrap_or_default(),
-                        consts: strs(&v["consts"]),
-                    };
+                if let Some(info) = crate::ember::project::class_info(&v) {
                     self.db.info.insert(c, info);
-                    for f in self.open_files.iter_mut() {
-                        f.lint_hash = 0;
-                    }
                 }
             }
             Rk::Lint(target) => self.apply_engine_lint(target, &v),
-            Rk::Complete(target) => self.apply_engine_completion(target, &v),
-            Rk::Hint(target) => self.apply_engine_hint(target, &v),
-            Rk::Lookup(target) => self.apply_engine_lookup(target, &v),
+            Rk::ForCode { id, shader } => self.answer_code(id, shader, v),
             Rk::Cam2(cam) => self.xf.x.cam2_applied = Some(cam),
             Rk::Quiet => {}
         }

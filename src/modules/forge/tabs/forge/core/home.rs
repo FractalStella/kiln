@@ -526,14 +526,10 @@ impl Engine {
             self.open_scene(scene);
         }
         if let Some(script) = open_script {
-            self.xf.station = Station::Code;
             self.run(Act::OpenFile(script));
         }
         if let Some((file, line)) = open_problem {
-            self.xf.station = Station::Code;
-            self.run(Act::OpenFile(file.clone()));
-            let res: String = res_path(&project, &file);
-            self.locate_and_open(&res, line as i64 + 1);
+            self.run(Act::OpenAt(file, line, 0));
         }
         if new_scene {
             self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });

@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
-use eframe::egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
+use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
     (2, "Ember, C#-style", "Class and brace syntax. Compiles for every export platform."),
@@ -172,8 +172,9 @@ pub fn is_addon(project: &Path, path: &Path) -> bool {
     path.strip_prefix(project).unwrap_or(path).components().next().is_some_and(|c| c.as_os_str() == "addons")
 }
 
-pub fn user_scripts(project: &Path, entries: Vec<ScriptEntry>, with_addons: bool) -> Vec<ScriptEntry> {
-    if with_addons { entries } else { entries.into_iter().filter(|e| !is_addon(project, &e.path)).collect() }
+/// The scripts the user wrote, without the ones of addons.
+pub fn user_scripts(project: &Path, entries: Vec<ScriptEntry>) -> Vec<ScriptEntry> {
+    entries.into_iter().filter(|e| !is_addon(project, &e.path)).collect()
 }
 
 pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, u32)> {
@@ -181,7 +182,7 @@ pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, 
         return vec![];
     }
     let style = if path.extension().is_some_and(|e| e == "kn") { crate::ember::detect(text) } else { crate::ember::Style::Gd };
-    let found = super::code_extras::symbols_of(text, style, false);
+    let found = crate::ui::code::outline::symbols_of(text, style, false);
     found
         .members
         .iter()
@@ -421,7 +422,7 @@ impl Engine {
     }
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files), false);
+        let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
         let button =
             theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
         egui::Popup::menu(&button).show(|ui| {
@@ -473,170 +474,6 @@ impl Engine {
                 }
             });
         });
-    }
-
-    pub(super) fn code_welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        crate::wallpaper::draw_here(ui, ui.max_rect());
-        egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
-            ui.label(RichText::new("Scripts").size(crate::theme::text::DISPLAY).strong().color(theme::TEXT));
-            ui.add_space(14.0);
-            for (kind, label, blurb) in LANGUAGES {
-                let (rect, response): (Rect, egui::Response) =
-                    crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click(), "New script");
-                let painter: egui::Painter = ui.painter().clone();
-                painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
-                painter.rect_stroke(
-                    rect,
-                    10.0,
-                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
-                    StrokeKind::Inside,
-                );
-                kind_glyphs::paint(&painter, rect.left_center() + vec2(28.0, 0.0), Glyph::Script, theme::ACCENT);
-                painter.text(
-                    rect.left_center() + vec2(56.0, -9.0),
-                    Align2::LEFT_CENTER,
-                    format!("New {label} script"),
-                    FontId::proportional(crate::theme::text::HEADING),
-                    theme::TEXT,
-                );
-                painter.text(
-                    rect.left_center() + vec2(56.0, 11.0),
-                    Align2::LEFT_CENTER,
-                    blurb,
-                    FontId::proportional(crate::theme::text::BODY),
-                    theme::TEXT_MUTED,
-                );
-                if response.clicked() {
-                    self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: "new_script".into(), attach: None, kind, template: 0 });
-                }
-                ui.add_space(6.0);
-            }
-            ui.add_space(10.0);
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a node, then use Script in Traits.");
-            if theme::primary_button(ui, "", "Go to the Stage", "Back to the Stage").clicked() {
-                self.xf.station = forge::Station::Stage;
-            }
-        });
-        let _ = acts;
-    }
-
-    pub(super) fn code_files(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Parts, acts);
-    }
-
-    pub(super) fn script_list_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let project: PathBuf = self.project().unwrap_or_default();
-        let all: Vec<ScriptEntry> = script_entries(&self.files);
-        let addon_count: usize = all.iter().filter(|e| is_addon(&project, &e.path)).count();
-        let entries: Vec<ScriptEntry> = user_scripts(&project, all, self.xf.x.code.addons);
-        let selected: Option<PathBuf> = self.open_files.get(self.center.saturating_sub(1)).map(|file| file.path.clone());
-        let (part, class): (String, String) = self.selected_part_attach();
-        let has_part: bool = !self.sel.is_empty() && self.scene.is_some();
-        let this: &mut Engine = self;
-        ui.horizontal(|ui| {
-            theme::section(ui, "Scripts");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::primary_button(ui, "", "+ New", "Write a new script").clicked() {
-                    acts.push(Act::NewScript(None));
-                }
-            });
-        });
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
-        if addon_count > 0 {
-            crate::theme::kit::checkbox(ui, &mut this.xf.x.code.addons, format!("Show addon scripts ({addon_count})"));
-        }
-        let needle: String = this.xf.x.code_q.to_lowercase();
-        if entries.is_empty() {
-            ui.add_space(10.0);
-            crate::forge_ui::empty(ui, "text", "No scripts yet", "");
-        }
-        egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
-                let relative: String = entry.path.strip_prefix(&project).unwrap_or(&entry.path).to_string_lossy().into_owned();
-                let (rect, response): (Rect, egui::Response) =
-                    crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 30.0), egui::Sense::click(), "Script");
-                let painter: egui::Painter = ui.painter().clone();
-                let active: bool = selected.as_ref() == Some(&entry.path);
-                painter.rect_filled(
-                    rect,
-                    6.0,
-                    if active {
-                        theme::CONTROL
-                    } else if response.hovered() {
-                        theme::DOCK
-                    } else {
-                        theme::FIELD
-                    },
-                );
-                if active {
-                    painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
-                }
-                kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, super::file_kinds::tint(&entry.path));
-                painter.rect_filled(
-                    Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)),
-                    1.0,
-                    super::file_kinds::tint(&entry.path),
-                );
-                let badge: String = language_label(&entry.path).to_string();
-                let badge_font: FontId = FontId::proportional(crate::theme::text::SMALL);
-                let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::TEXT_MUTED).size().x;
-                let name_font: FontId = FontId::proportional(crate::theme::text::BODY);
-                let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
-                let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') {
-                    Some((d, f)) => (d.to_string(), f.to_string()),
-                    None => (String::new(), relative.clone()),
-                };
-                let name: String = theme::elide(&painter, &file_part, &name_font, max_w, true);
-                if folder_part.is_empty() {
-                    painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::TEXT);
-                } else {
-                    let small: FontId = FontId::proportional(crate::theme::text::SMALL);
-                    let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
-                    painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::TEXT);
-                    painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::TEXT_MUTED);
-                }
-                painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::TEXT_MUTED);
-                if response.clicked() || response.secondary_clicked() {
-                    this.files_pick(&entry.path);
-                }
-                if response.clicked() {
-                    acts.push(Act::OpenFile(entry.path.clone()));
-                }
-                let response = response.on_hover_ui(|ui| super::file_kinds::hover_preview(ui, &entry.path));
-                response.context_menu(|ui| {
-                    if crate::theme::btn(ui, "Open").clicked() {
-                        acts.push(Act::OpenFile(entry.path.clone()));
-                        ui.close();
-                    }
-                    if crate::theme::btn_if(ui, has_part, "Attach to the selected node")
-                        .on_disabled_hover_text("Select a node in the scene first")
-                        .clicked()
-                    {
-                        match runtime_for(&entry.path) {
-                            Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
-                            Err(error) => notify(Level::Error, format!("{error:#}")),
-                        }
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Rename...").clicked() {
-                        acts.push(Act::Dlg(Dlg::RenameFile {
-                            path: entry.path.clone(),
-                            name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                        }));
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Find where it is used").clicked() {
-                        acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
-                        ui.close();
-                    }
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
-                        acts.push(Act::Dlg(Dlg::DeleteFile(entry.path.clone())));
-                        ui.close();
-                    }
-                });
-            }
-        });
-        let _ = (&part, &class);
     }
 }
 

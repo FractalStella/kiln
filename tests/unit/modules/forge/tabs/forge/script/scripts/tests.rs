@@ -108,7 +108,7 @@ fn templates_raise_no_unused_parameter_warning() {
 
 #[test]
 fn dropping_a_node_into_code_writes_its_path_or_an_onready_line() {
-    use super::super::types::{NodeDrop, node_drop_text};
+    use crate::modules::scripting::{NodeDrop, node_drop_text};
     let gd = std::path::Path::new("player.gd");
     let cs = std::path::Path::new("Player.cs");
     let sprite = NodeDrop { path: "Body/Sprite2D".into(), name: "Sprite2D".into(), class: "Sprite2D".into(), from: "Body/Sprite2D".into() };
@@ -125,13 +125,12 @@ fn dropping_a_node_into_code_writes_its_path_or_an_onready_line() {
 }
 
 #[test]
-fn addon_scripts_are_hidden_unless_asked() {
+fn addon_scripts_are_hidden() {
     let project = PathBuf::from("/g");
     let mine = ScriptEntry { path: project.join("player.gd"), ember: false };
     let theirs = ScriptEntry { path: project.join("addons").join("dialogue").join("box.gd"), ember: false };
     assert!(is_addon(&project, &theirs.path));
     assert!(!is_addon(&project, &mine.path));
-    let shown = user_scripts(&project, vec![mine.clone(), theirs.clone()], false);
-    assert_eq!(shown.len(), 1);
-    assert_eq!(user_scripts(&project, vec![mine, theirs], true).len(), 2);
+    let shown = user_scripts(&project, vec![mine.clone(), theirs]);
+    assert_eq!(shown.iter().map(|e| &e.path).collect::<Vec<_>>(), vec![&mine.path]);
 }

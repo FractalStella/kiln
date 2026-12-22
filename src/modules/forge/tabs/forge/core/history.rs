@@ -1,4 +1,5 @@
 use super::*;
+use crate::modules::{mailbox, scripting::ToCode};
 use std::time::Instant;
 
 pub(crate) enum Step {
@@ -277,13 +278,7 @@ impl Engine {
             pairs.push((old_res.clone(), new_res.clone()));
         }
         self.call("res_moved", json!([pairs]), Rk::Quiet);
-        for f in self.open_files.iter_mut() {
-            if f.path == from {
-                f.path = to.to_path_buf();
-            } else if let Ok(rest) = f.path.strip_prefix(from) {
-                f.path = to.join(rest);
-            }
-        }
+        mailbox::send(ToCode::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
     }
 
     pub(super) fn delete_to_trash(&mut self, path: &Path) {
@@ -296,12 +291,9 @@ impl Engine {
         self.scan_files();
     }
 
-    /// Open tabs of a deleted file or folder must go, or saving them would bring the file back.
+    /// Open scenes and scripts of a deleted file or folder must go, or saving them would bring the file back.
     pub(super) fn forget_deleted(&mut self, path: &Path) {
-        self.open_files.retain(|f| !f.path.starts_with(path));
-        if self.center > self.open_files.len() {
-            self.center = self.open_files.len();
-        }
+        mailbox::send(ToCode::Moved { from: path.to_path_buf(), to: None });
         let Some(project) = self.project() else { return };
         let res: String = res_path(&project, path);
         let inside = |p: &str| p == res || p.starts_with(&format!("{res}/"));
@@ -312,14 +304,12 @@ impl Engine {
     }
 
     fn write_text(&mut self, path: &Path, text: &str) -> bool {
-        if let Some(i) = self.open_files.iter().position(|f| f.path == path) {
-            let mut f = self.open_files.remove(i);
-            f.text = text.to_string();
-            self.save_open_file(&mut f);
-            self.open_files.insert(i, f);
-            true
-        } else {
-            crate::util::files::save_file(path, text).is_ok()
+        match self.write_script(path, text) {
+            Ok(()) => true,
+            Err(why) => {
+                notify(Level::Error, format!("{why:#}"));
+                false
+            }
         }
     }
 

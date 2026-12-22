@@ -12,13 +12,12 @@ use std::{
 /// The size of Kiln's built-in backgrounds; pictures the user adds are scaled down to its width.
 pub const SIZE: [u32; 2] = [2560, 1440];
 
-pub const SLOTS: [(&str, &str); 10] = [
+pub const SLOTS: [(&str, &str); 9] = [
     ("all", "Everywhere without its own wallpaper"),
     ("home", "Home screen, behind the module wall"),
     ("engine_start", "Engine start page"),
     ("engine_home", "Engine project overview"),
     ("engine_scene", "Engine, when no scene is open"),
-    ("engine_code", "Engine code page"),
     ("engine_settings", "Engine settings and packages"),
     ("engine_ship", "Engine ship and export page"),
     ("engine_story", "Engine story pages (Content package)"),
