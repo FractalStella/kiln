@@ -342,7 +342,6 @@ pub fn new_model(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let mut t = new_with(gpu, rs, scene_handle());
     t.snap = false;
     t.last_edit_mode = Mode::Vertex;
-    t.view.zup = true;
     Box::new(t)
 }
 pub fn new_level(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {

@@ -31,6 +31,20 @@ impl GView<'_> {
         self.cam.project(w, self.size).0
     }
 }
+/// X, Y and Z as every 3D view names them. Y is up everywhere (docs/design.md, Shortcuts).
+pub const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
+
+/// The key that picks each gizmo, the same in every 3D view (docs/design.md, Shortcuts).
+const MODE_KEYS: [(GizmoMode, egui::Key); 3] =
+    [(GizmoMode::Translate, egui::Key::W), (GizmoMode::Rotate, egui::Key::E), (GizmoMode::Scale, egui::Key::R)];
+
+pub fn mode_for_key(k: egui::Key) -> Option<GizmoMode> {
+    MODE_KEYS.iter().find(|m| m.1 == k).map(|m| m.0)
+}
+/// The key that picks `mode`, as tooltips show it.
+pub fn key_name(mode: GizmoMode) -> &'static str {
+    MODE_KEYS.iter().find(|m| m.0 == mode).map_or("", |m| m.1.name())
+}
 pub fn axis_color(i: usize) -> Color32 {
     [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][i]
 }
@@ -223,16 +237,7 @@ pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Del
     }
 }
 
-pub fn draw(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    mode: GizmoMode,
-    v: &GView,
-    hover: Option<Handle>,
-    active: Option<Handle>,
-    z_up: bool,
-) {
-    let axis_color = move |i: usize| axis_color(if z_up { [0, 2, 1][i] } else { i });
+pub fn draw(painter: &egui::Painter, rect: egui::Rect, mode: GizmoMode, v: &GView, hover: Option<Handle>, active: Option<Handle>) {
     let l = v.len();
     let tp = |w: Vec3| {
         let p = v.p(w);

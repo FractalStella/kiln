@@ -70,7 +70,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 
 ## Shortcuts
-Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R for move, rotate and scale, and Y up (task 6.1).
+Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_for_key`, `key_name`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
 Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
 The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 

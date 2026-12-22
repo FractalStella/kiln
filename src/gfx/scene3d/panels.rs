@@ -126,19 +126,16 @@ impl BuildTab {
     }
     fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool) -> (bool, bool) {
         let (mut ch, mut done) = (false, false);
-        let z_up = super::model_keys::z_up(ui);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.add_sized([38.0, 18.0], egui::Label::new(label));
             let each = ((ui.available_width() - 16.0) / 3.0).floor().max(34.0);
             let tall = ui.spacing().interact_size.y;
-            for shown in 0..3 {
-                let (i, sign, name) = super::model_keys::shown_axis(z_up, shown);
-                let sign = if label == "scale" { 1.0 } else { sign };
-                let mut x = sign * if deg { v[i].to_degrees() } else { v[i] } + 0.0;
+            for (i, name) in gizmo::AXIS_NAMES.into_iter().enumerate() {
+                let mut x = if deg { v[i].to_degrees() } else { v[i] };
                 let r = ui.add_sized([each, tall], crate::theme::drag_value(&mut x).speed(speed).max_decimals(3)).on_hover_text(name);
                 if r.changed() {
-                    v[i] = sign * if deg { x.to_radians() } else { x };
+                    v[i] = if deg { x.to_radians() } else { x };
                     ch = true;
                 }
                 if r.drag_stopped() || r.lost_focus() {
@@ -855,7 +852,9 @@ impl BuildTab {
             self.sprite_menu(ui, scene, cx);
         } else if crate::theme::btn(ui, "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         if !level
-            && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked()
+            && crate::theme::btn(ui, "Single vertex")
+                .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
+                .clicked()
         {
             self.single_vertex(scene);
             ui.close();
@@ -1576,17 +1575,17 @@ impl BuildTab {
         let key = |b: &'static str, o: &'static str| if bk { b } else { o };
         egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
             grid(ui, &mut |ui| {
-                if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", key("W", "Q"), "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
+                if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", key("", "Q"), "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
                 if tb(ui, self.tool == Tool::Block, "cube", if level { "Block brush" } else { "Block" }, key("", "B"), "Drag on the grid or a surface to draw a box") { self.set_tool(Tool::Block); }
                 if level && tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); }
                 if level && tb(ui, self.tool == Tool::Opening, "hole", "Door / window", "D", "Click a wall to cut a door, window or opening (with the door or glass)") { self.set_tool(Tool::Opening); }
                 if level && tb(ui, self.tool == Tool::Path, "extrude", "Corridor / wall / stairs", "C", "Click points on the floor to lay a corridor, a wall or a flight of stairs") { self.set_tool(Tool::Path); }
-                for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", key("G", "W")), (GizmoMode::Rotate, "rotate", "Rotate", key("R", "E")), (GizmoMode::Scale, "scale", "Scale", key("S", "R"))] {
-                    if tb(ui, sel && self.gizmo_mode == g, icon, l, k, "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
+                for (g, icon, l) in [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")] {
+                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::key_name(g), "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
             });
             gap(ui);
             grid(ui, &mut |ui| {
-                for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", key("E", "Shift+E"), "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
+                for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
                     (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
                     (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
                     (Tool::Linked, "linked", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
@@ -3101,15 +3100,14 @@ impl Tab for BuildTab {
         match self.kind {
             Kind::Model if self.animating => crate::gfx::scene3d::animate::HELP,
             Kind::Model => {
-                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / local view, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nMove G, rotate R, scale S: X Y Z lock an axis (press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+G R S clear\nEdit: E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool"
+                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / local view, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nW move, E rotate, R scale: drag the gizmo, as in every 3D view. G moves freely with the pointer, then E or R turns or scales instead: X Y Z lock an axis (Y is up; press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+W E R clear\nEdit: Shift+E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, Ctrl+Shift+E crease, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool"
             }
             Kind::Level => {
-                "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste"
+                "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste"
             }
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        ui.ctx().data_mut(|d| d.insert_temp(super::model_keys::z_up_id(), self.view.zup));
         let handle = self.handle.clone();
         let mut guard = handle.write().unwrap_or_else(|e| e.into_inner());
         let scene: &mut BuildScene = &mut guard;
