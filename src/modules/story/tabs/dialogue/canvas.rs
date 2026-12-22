@@ -253,7 +253,7 @@ impl DialogueTab {
         // Too big to show at a readable size: open where the conversation starts.
         if let Some(s) = g.node(&g.start) {
             if r.width() * z > size.x - 60.0 {
-                pan.x = 30.0 - r.min.x * z;
+                pan.x = 30.0 - s.x * z;
             }
             if r.height() * z > size.y - 60.0 {
                 let mid = size.y * 0.5 - (s.y + node_h(s) / 2.0) * z;
@@ -291,7 +291,8 @@ impl DialogueTab {
             let n = &g.nodes[i];
             let r = Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)));
             if r.contains(wp) {
-                if n.ty != Ty::Start && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp) {
+                // Zoomed out, the x is not drawn, so it must not delete.
+                if z >= TITLE_ZOOM && n.ty != Ty::Start && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp) {
                     return Hit::Close(i);
                 }
                 return Hit::Node(i);
@@ -1295,7 +1296,8 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         };
         crate::theme::text_fit(
             painter,
-            r.center(),
+            // Under the header band, where the light text reads.
+            pos2(r.center().x, ((hdr.bottom() + r.bottom()) / 2.0).max(hdr.bottom() + crate::theme::text::SMALL * 0.6)),
             Align2::CENTER_CENTER,
             name,
             FontId::new(crate::theme::text::SMALL, crate::theme::semibold()),
