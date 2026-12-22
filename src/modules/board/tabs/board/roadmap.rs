@@ -25,10 +25,14 @@ pub(super) struct Roadmap {
     pub day: f32,
     pub held: Option<Held>,
     pub centred: bool,
+    /// Overdue cards scrolled out of sight, as counted by the last frame.
+    pub late_unseen: usize,
+    /// The Today button was pressed.
+    pub to_today: bool,
 }
 impl Default for Roadmap {
     fn default() -> Self {
-        Roadmap { day: 24.0, held: None, centred: false }
+        Roadmap { day: 24.0, held: None, centred: false, late_unseen: 0, to_today: false }
     }
 }
 pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
@@ -39,6 +43,12 @@ pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
         (None, Some(z)) => Some((z, z)),
         _ => None,
     }
+}
+// Where the view opens: on the dated cards, zoomed out if that is what shows them all, else on today.
+pub(super) fn opening(dated: Option<(i64, i64)>, today: i64, day: f32, room: f32) -> (i64, f32) {
+    let Some((a, z)) = dated else { return (today - 5, day) };
+    let fit = room / (z - a + 5) as f32;
+    if fit < DAY_MIN { (today - 5, day) } else { (a - 2, day.min(fit)) }
 }
 pub(super) fn dragged(grab: Grab, start: i64, due: i64, by: i64) -> (i64, i64) {
     match grab {
@@ -67,10 +77,26 @@ impl Board {
         let first = dated.iter().map(|x| x.1).min().unwrap_or(today).min(today) - 14;
         let last = dated.iter().map(|x| x.2).max().unwrap_or(today).max(today) + 60;
         let last = last.min(first + 1500);
+        let mut open_on = None;
+        if !self.roadmap.centred {
+            let span = dated.iter().map(|x| x.1).min().zip(dated.iter().map(|x| x.2).max());
+            let (from, day) = opening(span, today, self.roadmap.day, ui.available_width() - LABEL);
+            self.roadmap.day = day;
+            open_on = Some(from);
+        }
+        if std::mem::take(&mut self.roadmap.to_today) {
+            open_on = Some(today - 5);
+        }
+        let late_unseen = self.roadmap.late_unseen;
         ui.horizontal(|ui| {
+            if late_unseen > 0 {
+                let s = if late_unseen > 1 { "s" } else { "" };
+                ui.label(egui::RichText::new(format!("{late_unseen} overdue card{s} out of view")).color(theme::DANGER));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if crate::theme::btn(ui, "Today").clicked() {
-                    self.roadmap.centred = false;
+                    self.roadmap.to_today = true;
+                    ui.ctx().request_repaint();
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(crate::theme::kit::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
@@ -86,15 +112,20 @@ impl Board {
             .id_salt(("board_roadmap", pane, b))
             .auto_shrink([false, false])
             .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
-        if !self.roadmap.centred {
+        if let Some(from) = open_on {
             self.roadmap.centred = true;
-            area = area.horizontal_scroll_offset(((today - first - 5) as f32 * day).max(0.0));
+            area = area.horizontal_scroll_offset(((from - first) as f32 * day).max(0.0));
         }
+        let mut unseen = 0;
         let order: Vec<u32> = dated.iter().map(|x| x.0).collect();
         area.show_viewport(ui, |ui, seen| {
             let rows = dated.len() + if undated.is_empty() { 0 } else { undated.len() + 1 };
             let (all, _) = ui.allocate_exact_size(vec2(width, HEAD + rows as f32 * ROW + 20.0), egui::Sense::hover());
             let p = ui.painter_at(ui.clip_rect());
+            // Everything on the day grid is clipped to the right of the names.
+            let mut grid = ui.clip_rect();
+            grid.min.x = all.min.x + seen.min.x + LABEL;
+            let g = ui.painter_at(grid);
             let x_of = |d: i64| all.min.x + LABEL + (d - first) as f32 * day;
             let y_of = |row: usize| all.min.y + HEAD + row as f32 * ROW;
             for d in first..=last {
@@ -103,14 +134,14 @@ impl Board {
                     continue;
                 }
                 if (d + 3).rem_euclid(7) >= 5 {
-                    p.rect_filled(
+                    g.rect_filled(
                         Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)),
                         0.0,
                         theme::FIELD.gamma_multiply(0.7),
                     );
                 }
                 if (d + 3).rem_euclid(7) == 0 {
-                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(0.6)));
+                    g.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(0.6)));
                 }
             }
             let mut bars: HashMap<u32, Rect> = HashMap::new();
@@ -129,7 +160,7 @@ impl Board {
                         let colour = if late { theme::DANGER } else { theme::TEXT_MUTED };
                         let (s, e) = (from.right_center(), to.left_center());
                         let mid = pos2((s.x + 8.0).max(e.x - 12.0).min(s.x + 8.0), s.y);
-                        p.add(egui::Shape::line(
+                        g.add(egui::Shape::line(
                             vec![
                                 s,
                                 mid,
@@ -140,7 +171,7 @@ impl Board {
                             ],
                             Stroke::new(if late { 2.0 } else { 1.2 }, colour),
                         ));
-                        p.add(egui::Shape::convex_polygon(vec![e, e + vec2(-6.0, -4.0), e + vec2(-6.0, 4.0)], colour, Stroke::NONE));
+                        g.add(egui::Shape::convex_polygon(vec![e, e + vec2(-6.0, -4.0), e + vec2(-6.0, 4.0)], colour, Stroke::NONE));
                     }
                 }
             }
@@ -192,17 +223,21 @@ impl Board {
                 let late = !done && *z < today;
                 let picked = self.pb == b && self.picked.contains(id);
                 let fill = rgb(col.color).gamma_multiply(if done { 0.35 } else { 0.8 });
-                p.rect_filled(bar, 5.0, fill);
+                let below_head = grid.with_min_y(grid.top() + HEAD);
+                if late && !below_head.intersects(bar) {
+                    unseen += 1;
+                }
+                g.rect_filled(bar, 5.0, fill);
                 if c.checks.iter().any(|k| k.0) {
                     let share = c.checks.iter().filter(|k| k.0).count() as f32 / c.checks.len() as f32;
-                    p.rect_filled(
+                    g.rect_filled(
                         Rect::from_min_size(pos2(bar.left(), bar.bottom() - 3.0), vec2(bar.width() * share, 3.0)),
                         1.0,
                         theme::SUCCESS,
                     );
                 }
                 if picked || late || blocked.contains(id) {
-                    p.rect_stroke(
+                    g.rect_stroke(
                         bar,
                         5.0,
                         Stroke::new(
@@ -280,7 +315,7 @@ impl Board {
                     );
                     if let Some(q) = lane.hover_pos() {
                         let d = first + ((q.x - x_of(first)) / day).floor() as i64;
-                        p.rect_filled(
+                        g.rect_filled(
                             Rect::from_min_size(pos2(x_of(d), y + 5.0), vec2(day - 1.0, ROW - 10.0)),
                             4.0,
                             theme::ACCENT.gamma_multiply(0.4),
@@ -313,7 +348,7 @@ impl Board {
                 }
             }
             let tx = x_of(today) + day * 0.5;
-            p.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::ACCENT));
+            g.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::ACCENT));
             let head_y = all.min.y + seen.min.y.max(0.0);
             p.rect_filled(
                 Rect::from_min_size(pos2(ui.clip_rect().left(), head_y), vec2(ui.clip_rect().width(), HEAD - 2.0)),
@@ -328,7 +363,7 @@ impl Board {
                 }
                 let (_, m, dd) = crate::util::time::civil(d);
                 if dd == 1 || d == first {
-                    p.text(
+                    g.text(
                         pos2(x + 2.0, head_y + 2.0),
                         egui::Align2::LEFT_TOP,
                         MONTHS[(m as usize).clamp(1, 12) - 1],
@@ -337,7 +372,7 @@ impl Board {
                     );
                 }
                 if every == 1 || (d + 3).rem_euclid(7) == 0 {
-                    p.text(
+                    g.text(
                         pos2(x + day * 0.5, head_y + 18.0),
                         egui::Align2::CENTER_TOP,
                         dd.to_string(),
@@ -347,6 +382,10 @@ impl Board {
                 }
             }
         });
+        if unseen != self.roadmap.late_unseen {
+            self.roadmap.late_unseen = unseen;
+            ui.ctx().request_repaint();
+        }
         if !ui.input(|i| i.pointer.any_down()) {
             self.roadmap.held = None;
         }
