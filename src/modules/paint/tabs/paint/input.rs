@@ -128,7 +128,7 @@ impl Paint {
     }
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
-        let before = std::mem::replace(&mut self.canvas_rect, rect);
+        let before = std::mem::replace(&mut self.view.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         // The work area around the canvas shows Kiln's background like the rest of the window (QA-0127); the canvas
@@ -137,19 +137,19 @@ impl Paint {
         let Some(d) = doc.as_mut() else {
             return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
         };
-        if self.fit_pending {
+        if self.view.fit_pending {
             self.fit(d);
-            self.fit_pending = false;
+            self.view.fit_pending = false;
         } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
             // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
-            if self.fit_state == Some((self.pan, self.zoom)) && self.pick.xform.is_none() {
+            if self.view.fit_state == Some((self.view.pan, self.view.zoom)) && self.pick.xform.is_none() {
                 self.fit(d);
             } else {
-                self.pan += (rect.size() - before.size()) * 0.5;
+                self.view.pan += (rect.size() - before.size()) * 0.5;
             }
         }
-        self.flip_w = self.flip_view.then_some(d.buf.w as f32);
-        self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
+        self.view.flip_w = self.view.flip_view.then_some(d.buf.w as f32);
+        self.view.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
         let pointer = crate::ui::pointer::Pointer::of(&ctx);
         self.pace = pointer.speed;
@@ -158,7 +158,7 @@ impl Paint {
             // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
             let scroll = crate::ui::touchpad::Scroll::of(&ctx);
             let zd = ctx.input(|i| i.zoom_delta());
-            self.pan += scroll.pan;
+            self.view.pan += scroll.pan;
             let hp = pointer.pos;
             if let Some(p) = hp {
                 if scroll.wheel != 0.0 {
@@ -214,18 +214,18 @@ impl Paint {
                     self.fine = Some(fine);
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
-                        self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
+                        self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.view.zoom });
                     } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary
                     {
-                        let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
+                        let centre = self.to_screen(self.view.page_px.x * 0.5, self.view.page_px.y * 0.5);
                         let angle0 = (pos - centre).angle();
                         if let Some(s) = &mut self.spring {
                             s.2 = true;
                         }
-                        self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
+                        self.drag = Some(Drag::Turn { centre, angle0, rot0: self.view.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
-                        self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
+                        self.drag = Some(Drag::Pan { start: pos, pan0: self.view.pan });
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
@@ -273,10 +273,10 @@ impl Paint {
                     self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
-                        Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
+                        Some(Drag::Pan { start, pan0 }) => self.view.pan = *pan0 + (pos - *start),
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
-                            self.zoom_at(anchor, goal / self.zoom);
+                            self.zoom_at(anchor, goal / self.view.zoom);
                         }
                         Some(Drag::Turn { centre, angle0, rot0 }) => {
                             let (centre, angle0, rot0) = (*centre, *angle0, *rot0);
@@ -285,7 +285,7 @@ impl Paint {
                                 let step = ROTATE_STEP;
                                 rot = (rot / step).round() * step;
                             }
-                            self.rot = rot.rem_euclid(std::f32::consts::TAU);
+                            self.view.rot = rot.rem_euclid(std::f32::consts::TAU);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
@@ -353,7 +353,7 @@ impl Paint {
             self.handle_keys(ui, d);
         }
         if self.tool == Tool::Rotate && resp.double_clicked() {
-            self.rot = 0.0;
+            self.view.rot = 0.0;
         }
         let mut own_cursor = false;
         let (_, shown) = self.shown_tool();
@@ -381,12 +381,14 @@ impl Paint {
         self.board_draw(&painter, ctx.pixels_per_point());
         let (view, premul) = d.show(&self.gpu, self.opts.gpu_drawing);
         let ppp = ctx.pixels_per_point();
-        let o = rect.min + self.pan + self.board_offset();
+        let o = rect.min + self.view.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
-        let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
+        let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.view.zoom;
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
         let reach = (page + around * 2.0) * 0.5;
-        crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, super::view::inscribed(reach, self.rot) * 2.0).intersect(rect));
+        crate::wallpaper::exclude(
+            ERect::from_center_size(o + page * 0.5, super::view::inscribed(reach, self.view.rot) * 2.0).intersect(rect),
+        );
         let sel = self.pick.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {
@@ -398,7 +400,7 @@ impl Paint {
         if self.opts.hard_pixels {
             flags |= canvas::F_HARD;
         }
-        if self.flip_view {
+        if self.view.flip_view {
             flags |= canvas::F_FLIP_X;
         }
         if premul {
@@ -406,7 +408,7 @@ impl Paint {
         }
         let u = U {
             canvas_origin: [o.x * ppp, o.y * ppp],
-            zoom: self.zoom * ppp,
+            zoom: self.view.zoom * ppp,
             ppp,
             tex_size: [d.buf.w as f32, d.buf.h as f32],
             flags,
@@ -419,13 +421,13 @@ impl Paint {
             glow_col: [0.0; 4],
             area: [0.0; 4],
             reps: [0.0; 4],
-            turn: [self.rot.cos(), self.rot.sin(), 0.0, 0.0],
+            turn: [self.view.rot.cos(), self.view.rot.sin(), 0.0, 0.0],
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view }));
-        let z = self.zoom;
+        let z = self.view.zoom;
         let w = d.buf.w as f32;
-        let flip = self.flip_view;
-        let (half, turn) = (self.half_page(), self.rot);
+        let flip = self.view.flip_view;
+        let (half, turn) = (self.half_page(), self.view.rot);
         let tp = |x: f32, y: f32| {
             let v = vec2((if flip { w - x } else { x }) * z, y * z) - half;
             let (s, c) = turn.sin_cos();
@@ -482,7 +484,8 @@ impl Paint {
         }
         // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
-            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.zoom).max(5.0));
+            let (centre, r) =
+                (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom).max(5.0));
             let col = super::chrome::tool_colour(self.tool);
             for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
                 painter.circle_stroke(centre, r, EStroke::new(w, c));
@@ -515,7 +518,7 @@ impl Paint {
                 };
                 if let Some(size) = round {
                     if let Some(at) = pointer.pos {
-                        let r = size * 0.5 * self.zoom;
+                        let r = size * 0.5 * self.view.zoom;
                         if self.is_soft(self.tool) {
                             let edge = self.tip_edge(at, r);
                             painter.add(egui::Shape::closed_line(edge.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
@@ -542,7 +545,7 @@ impl Paint {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,
-                    ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
+                    ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.view.zoom, self.view.zoom)),
                     rect,
                     self.col.c1,
                     d.seen(sx, sy),
@@ -551,7 +554,7 @@ impl Paint {
         }
         if let Some(Drag::Size { start, moved: true, .. }) = self.drag {
             let (size, opacity) = self.tip_now();
-            cursor::size_ring(&painter, start, size * self.zoom * 0.5, size, opacity);
+            cursor::size_ring(&painter, start, size * self.view.zoom * 0.5, size, opacity);
         }
         if let (true, Some(at)) = (own_cursor, pointer.pos) {
             self.draw_cursor(&painter, &ctx, at);

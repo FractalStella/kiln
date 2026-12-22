@@ -40,7 +40,7 @@ impl Paint {
     }
     fn sym_turn_at(&self, s: &Sym) -> (f32, f32) {
         let a = s.handle_dir();
-        let r = HANDLE / self.zoom.max(0.01);
+        let r = HANDLE / self.view.zoom.max(0.01);
         (s.c.0 + a.cos() * r, s.c.1 + a.sin() * r)
     }
     /// Where a press grabs a handle, when the symmetry is showing and the tool draws.
@@ -67,7 +67,7 @@ impl Paint {
     pub(super) fn sym_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. }
-                if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.rules.sym_drag.is_none() =>
+                if self.view.canvas_rect.contains(*pos) && self.drag.is_none() && self.rules.sym_drag.is_none() =>
             {
                 if self.rules.sym_arm && self.takes_symmetry() {
                     let p = self.to_texel_f(*pos);
@@ -93,7 +93,7 @@ impl Paint {
                     }
                     Some(Grab::Line) => {
                         let s = self.sym_now(doc);
-                        if (p.0 - s.c.0).hypot(p.1 - s.c.1) * self.zoom > 4.0 {
+                        if (p.0 - s.c.0).hypot(p.1 - s.c.1) * self.view.zoom > 4.0 {
                             self.rules.sym.angle = s.angle_toward(p).round();
                         }
                     }

@@ -93,18 +93,18 @@ fn preview_key(b: &Brush) -> String {
 
 impl Paint {
     pub(super) fn mine_ids(&self) -> std::collections::HashSet<String> {
-        self.brushes_mine.list.iter().map(|(_, b)| b.uuid.clone()).collect()
+        self.brushes.brushes_mine.list.iter().map(|(_, b)| b.uuid.clone()).collect()
     }
 
     /// Lists Mine again when the library changed, and follows the current brush: one saved in the Brushes module
     /// replaces Paint's copy, unless Paint holds changes to it, which stay with a "Changed in Brushes" offer (QA-0241).
     pub(super) fn refresh_mine(&mut self) {
-        if self.brushes_mine.rev == library::revision() {
+        if self.brushes.brushes_mine.rev == library::revision() {
             return;
         }
         let uuid = self.kit.brush().uuid.clone();
         let before = self.brush_original(&uuid);
-        self.brushes_mine = load_mine();
+        self.brushes.brushes_mine = load_mine();
         if let (Some(before), Some(now)) = (before, self.brush_original(&uuid)) {
             self.kit.stored_changed(&before, now);
         }
@@ -112,7 +112,7 @@ impl Paint {
 
     /// Every brush: the painter's own (Mine) then the built-in ones.
     pub(super) fn all_brushes(&self) -> Vec<Brush> {
-        self.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
+        self.brushes.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
     }
 
     /// Save the current brush and show the library's folder on the left, Delete of the current brush, when it is
@@ -121,7 +121,7 @@ impl Paint {
         use crate::theme::size;
         let now = ui.input(|i| i.time);
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.brushes_mine.armed = None;
+            self.brushes.brushes_mine.armed = None;
         }
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), size::FOOTER),
@@ -129,15 +129,15 @@ impl Paint {
             |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 let uuid = self.kit.brush().uuid.clone();
-                let stored = self.brush_original(&uuid).filter(|_| self.brushes_mine.list.iter().any(|(_, b)| b.uuid == uuid));
+                let stored = self.brush_original(&uuid).filter(|_| self.brushes.brushes_mine.list.iter().any(|(_, b)| b.uuid == uuid));
                 if let Some(stored) = &stored {
                     let tweaked = stored != self.kit.brush();
                     let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
                     if crate::theme::icon_btn_tinted(ui, tweaked, "check", crate::theme::SUCCESS, &tip).clicked() {
                         let b = self.kit.brush().clone();
-                        self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+                        self.brushes.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
                         self.kit.saved(b);
-                        self.brushes_mine = load_mine();
+                        self.brushes.brushes_mine = load_mine();
                     }
                 }
                 if self.kit.changed_outside().is_some() {
@@ -161,13 +161,14 @@ impl Paint {
                     && let Some(d) = folder
                 {
                     let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
-                    self.brush_error = shown.err().map(|e| format!("Could not open {}: {e}", d.display()));
+                    self.brushes.brush_error = shown.err().map(|e| format!("Could not open {}: {e}", d.display()));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let uuid = self.kit.brush().uuid.clone();
-                    let mine = self.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).map(|(p, b)| (p.clone(), b.name.clone()));
+                    let mine =
+                        self.brushes.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).map(|(p, b)| (p.clone(), b.name.clone()));
                     // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
-                    let armed = self.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
+                    let armed = self.brushes.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
                     match (&mine, armed) {
                         (Some((path, name)), Some((_, since))) => {
                             if crate::theme::btn_icon(ui, "delete", crate::theme::DANGER, "Delete for good")
@@ -177,14 +178,14 @@ impl Paint {
                             {
                                 match library::remove(path) {
                                     Ok(_) => {
-                                        self.brush_error = None;
-                                        self.brushes_mine = load_mine();
+                                        self.brushes.brush_error = None;
+                                        self.brushes.brushes_mine = load_mine();
                                         self.reset_after_delete();
                                     }
                                     // The brush is still there: Paint keeps drawing with it.
                                     Err(e) => {
-                                        self.brush_error = Some(format!("Could not delete the brush: {e:#}"));
-                                        self.brushes_mine.armed = None;
+                                        self.brushes.brush_error = Some(format!("Could not delete the brush: {e:#}"));
+                                        self.brushes.brushes_mine.armed = None;
                                     }
                                 }
                             }
@@ -192,7 +193,7 @@ impl Paint {
                         (Some((path, name)), None) => {
                             let tip = format!("Delete {name} from the brush library (asks again)");
                             if crate::theme::icon_btn_tinted(ui, true, "delete", crate::theme::DANGER, &tip).clicked() {
-                                self.brushes_mine.armed = Some((path.clone(), now));
+                                self.brushes.brushes_mine.armed = Some((path.clone(), now));
                             }
                         }
                         (None, _) => {
@@ -209,21 +210,22 @@ impl Paint {
     fn reset_after_delete(&mut self) {
         let gone = self.kit.brush().uuid.clone();
         self.kit.deleted(&gone);
-        self.brush_shelf.favourites.retain(|u| *u != gone);
+        self.brushes.brush_shelf.favourites.retain(|u| *u != gone);
     }
 
     /// The name field and Save button of the footer's plus.
     fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.brush_name)
+                crate::theme::kit::TextEdit::singleline(&mut self.brushes.brush_name)
                     .id(egui::Id::unique("paint_brush_name"))
                     .hint_text("Name this brush, e.g. my_inker")
                     .desired_width(NAME_FIELD_W),
             );
-            let can = !self.brush_name.trim().is_empty();
+            let can = !self.brushes.brush_name.trim().is_empty();
             // A name already in Mine turns the button into Replace, so replacing that brush is always a choice.
-            let same = self.brushes_mine.list.iter().find(|(_, b)| b.name == self.brush_name.trim()).map(|(_, b)| b.uuid.clone());
+            let same =
+                self.brushes.brushes_mine.list.iter().find(|(_, b)| b.name == self.brushes.brush_name.trim()).map(|(_, b)| b.uuid.clone());
             let (label, tip) = match same {
                 Some(_) => ("Replace brush", "Mine has a brush with this name: replace it with the current brush (a new name keeps both)"),
                 None => ("Save brush", "Keep the current brush in Mine: the brush library, which the Brushes module shares"),
@@ -242,7 +244,7 @@ impl Paint {
     }
 
     fn save_brush(&mut self, same: Option<String>) {
-        let name = self.brush_name.trim().to_string();
+        let name = self.brushes.brush_name.trim().to_string();
         let mut b = self.kit.brush().clone();
         b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
         b.name = name;
@@ -251,30 +253,30 @@ impl Paint {
         if b.author == "Kiln" {
             b.author.clear();
         }
-        self.brush_name.clear();
-        self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+        self.brushes.brush_name.clear();
+        self.brushes.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
         self.kit.saved(b);
-        self.brushes_mine = load_mine();
+        self.brushes.brushes_mine = load_mine();
     }
 
     /// The brush as it is stored (built in or in Mine), before any change made in Paint.
     pub(super) fn brush_original(&self, uuid: &str) -> Option<Brush> {
-        stored(&self.brushes_mine, uuid)
+        stored(&self.brushes.brushes_mine, uuid)
     }
 
     /// Makes `b` the Brush tool's brush and the Brush tool the tool in use: every library brush draws with it, its
     /// brush saying how (paint, dither or copy, `live::Paints`). A tile in the Brushes dock picks this way.
     pub(super) fn pick_brush(&mut self, b: Brush) {
-        let mine = &self.brushes_mine;
+        let mine = &self.brushes.brushes_mine;
         self.kit.pick(b, &|id| stored(mine, id));
-        self.brushes_mine.armed = None;
+        self.brushes.brushes_mine.armed = None;
         self.tool = Tool::Brush;
     }
 
     /// Picks a tool. The Brush button, from a pinned brush, goes back to the brush in use before the pinned ones.
     pub(super) fn select_tool(&mut self, t: Tool) {
         if t == Tool::Brush && self.on_pinned_brush() {
-            let mine = &self.brushes_mine;
+            let mine = &self.brushes.brushes_mine;
             self.kit.back_from_pin(&|id| stored(mine, id));
         }
         self.tool = t;
@@ -282,7 +284,7 @@ impl Paint {
 
     /// Whether the Brush tool's brush is pinned to the column, so its own button is lit rather than the Brush button.
     pub(super) fn on_pinned_brush(&self) -> bool {
-        self.brush_shelf.is_pinned(&self.kit.brush().uuid)
+        self.brushes.brush_shelf.is_pinned(&self.kit.brush().uuid)
     }
 
     /// Whether the tool column lights the tool `t`: the Brush button while the brush is not a pinned one.
@@ -315,7 +317,7 @@ impl Paint {
 
     /// Puts the current brush back to how it is stored, forgetting its changes.
     pub(super) fn reset_brush(&mut self) {
-        let mine = &self.brushes_mine;
+        let mine = &self.brushes.brushes_mine;
         self.kit.reset(&|id| stored(mine, id));
     }
 
@@ -325,7 +327,7 @@ impl Paint {
     }
 
     pub(super) fn brush_preview_cached(&self, brush: &Brush, size: [usize; 2]) -> Option<egui::TextureHandle> {
-        self.brush_previews.get(&format!("{size:?}|{}", preview_key(brush)))
+        self.brushes.brush_previews.get(&format!("{size:?}|{}", preview_key(brush)))
     }
     /// The drop-down's sample of `brush` when it was made already.
     pub(super) fn brush_preview_ready(&self, brush: &Brush) -> Option<egui::TextureHandle> {
@@ -340,14 +342,14 @@ impl Paint {
         size_max: f32,
     ) -> egui::TextureHandle {
         let key = format!("{size:?}|{}", preview_key(brush));
-        if let Some(t) = self.brush_previews.get(&key) {
+        if let Some(t) = self.brushes.brush_previews.get(&key) {
             return t;
         }
         let ink = crate::theme::TEXT;
         let b = preview_pixels(brush, [ink.r(), ink.g(), ink.b()], size, size_max);
         let img = egui::ColorImage::from_rgba_unmultiplied(size, &b.px);
-        let t = ctx.load_texture(format!("paint_brush_{}", self.brush_previews.made), img, egui::TextureOptions::LINEAR);
-        self.brush_previews.put(key, t.clone());
+        let t = ctx.load_texture(format!("paint_brush_{}", self.brushes.brush_previews.made), img, egui::TextureOptions::LINEAR);
+        self.brushes.brush_previews.put(key, t.clone());
         t
     }
 }

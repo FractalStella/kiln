@@ -78,10 +78,10 @@ pub(super) struct TileDrag(pub usize, pub String);
 impl Paint {
     /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
-        let mut view = self.brush_lib.take().unwrap_or_default();
+        let mut view = self.brushes.brush_lib.take().unwrap_or_default();
         self.refresh_mine();
         let all = self.all_brushes();
-        let shelf = self.brush_shelf.clone();
+        let shelf = self.brushes.brush_shelf.clone();
         let mine = self.mine_ids();
         let searching = !view.query.trim().is_empty();
         let shown: Vec<Brush> = shelf
@@ -94,7 +94,7 @@ impl Paint {
             .cloned()
             .collect();
         let mode = header(ui, &mut view, &all, &shelf, &mine);
-        let error_room = if self.brush_error.is_some() { size::ROW } else { 0.0 };
+        let error_room = if self.brushes.brush_error.is_some() { size::ROW } else { 0.0 };
         let body_h = (ui.available_height() - size::FOOTER - size::GAP_S - error_room).max(size::ROW);
         let mut act = None;
         ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
@@ -102,7 +102,7 @@ impl Paint {
             act = self.tiles(ui, &view, mode, &shown, searching);
         });
         self.brush_footer(ui);
-        if let Some(e) = &self.brush_error {
+        if let Some(e) = &self.brushes.brush_error {
             ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
         }
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
@@ -110,20 +110,20 @@ impl Paint {
         match act {
             Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
-                self.brush_shelf.toggle_favourite(&uuid);
+                self.brushes.brush_shelf.toggle_favourite(&uuid);
                 self.keep_shelf();
             }
             Some(Act::Move(from, to)) => {
-                self.brush_shelf.move_to(&every, &ids, from, to);
+                self.brushes.brush_shelf.move_to(&every, &ids, from, to);
                 self.keep_shelf();
             }
             None => {}
         }
-        self.brush_lib = Some(view);
+        self.brushes.brush_lib = Some(view);
     }
 
     pub(super) fn keep_shelf(&mut self) {
-        self.brush_error = self.brush_shelf.save().err().map(|e| format!("Could not save the brush order: {e:#}"));
+        self.brushes.brush_error = self.brushes.brush_shelf.save().err().map(|e| format!("Could not save the brush order: {e:#}"));
     }
 
     /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.
@@ -186,7 +186,7 @@ impl Paint {
                             }
                         });
                         let on = self.brush_lit(&b.uuid);
-                        let star = self.brush_shelf.is_favourite(&b.uuid);
+                        let star = self.brushes.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);
                         }

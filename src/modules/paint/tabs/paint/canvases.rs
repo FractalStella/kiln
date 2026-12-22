@@ -5,7 +5,7 @@ impl Paint {
     pub(super) fn load_doc(&mut self, cx: &TabCtx, id: u32) -> Option<Doc> {
         let t = cx.shared.texture(id)?;
         let (w, h) = (t.w as i32, t.h as i32);
-        let kept = self.kept.get(&id);
+        let kept = self.canvases.kept.get(&id);
         let (mut stack, buf) = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| {
             let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
             // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
@@ -41,7 +41,7 @@ impl Paint {
     /// unpublished strokes are kept (dropping it lost them).
     pub(super) fn park(&mut self, doc: &mut Option<Doc>) {
         if let Some(d) = doc.take() {
-            self.docs.insert(d.id, d);
+            self.canvases.docs.insert(d.id, d);
         }
     }
     /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9); `used`
@@ -75,14 +75,14 @@ impl Paint {
     pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
         let mut lost = vec![];
-        for (id, d) in &self.docs {
+        for (id, d) in &self.canvases.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
-                match Self::save_stack(&self.pngs, &d.stack, &d.buf, None) {
+                match Self::save_stack(&self.canvases.pngs, &d.stack, &d.buf, None) {
                     Ok(Some(made)) => {
-                        self.kept.insert(*id, made);
+                        self.canvases.kept.insert(*id, made);
                     }
                     Ok(None) => {
-                        self.kept.remove(id);
+                        self.canvases.kept.remove(id);
                     }
                     Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("Paint could not keep the layers: {e}")),
                 }
@@ -95,59 +95,61 @@ impl Paint {
         if let Some(name) = lost.first().and_then(|id| cx.shared.texture(*id)).map(|t| t.name.clone()) {
             self.status = format!("{name} was changed outside Paint: its undo history is gone");
         }
-        self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
-        self.anims.retain(|id, _| ids.contains(id));
-        if self.cur.is_none_or(|c| !ids.contains(&c)) {
-            self.cur = ids.first().copied();
+        self.canvases
+            .docs
+            .retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
+        self.canvases.anims.retain(|id, _| ids.contains(id));
+        if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
+            self.canvases.cur = ids.first().copied();
             self.reset_view_state();
         }
         self.tidy_tabs(&ids);
-        let id = self.cur?;
-        if !self.docs.contains_key(&id) {
-            let had_layers = self.kept.contains_key(&id);
+        let id = self.canvases.cur?;
+        if !self.canvases.docs.contains_key(&id) {
+            let had_layers = self.canvases.kept.contains_key(&id);
             let d = self.load_doc(cx, id)?;
             // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
             if had_layers && d.stack.flat_keeps_all() {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 self.status = format!("{name} was changed outside Paint: its layers were replaced by the new picture");
             }
-            self.kept.remove(&id);
-            self.docs.insert(id, d);
-            self.fit_pending = !(self.board.board_on && self.board.view_set);
+            self.canvases.kept.remove(&id);
+            self.canvases.docs.insert(id, d);
+            self.view.fit_pending = !(self.board.board_on && self.board.view_set);
         }
         self.load_open(cx);
         let dragging = self.drag.is_some();
         // An open adjustment's preview is not the picture yet: its canvas waits for Apply or Cancel (QA F15).
         let previewing = self.live.as_ref().map(|l| l.doc);
-        for d in self.docs.values_mut() {
+        for d in self.canvases.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
                 if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY {
                     Self::publish(d, cx);
                 }
             }
         }
-        self.docs.remove(&id)
+        self.canvases.docs.remove(&id)
     }
     pub(super) fn consume_shared_events(&mut self, cx: &mut TabCtx) {
         for ev in cx.shared.poll(&mut self.ev_cursor) {
             match ev {
                 SharedEvent::Removed(id) => {
-                    self.docs.remove(&id);
+                    self.canvases.docs.remove(&id);
                     self.pick.sels.remove(&id);
                     if self.pick.sel_of == Some(id) {
                         self.pick.sel_of = None;
                     }
-                    self.kept.remove(&id);
-                    self.anims.remove(&id);
-                    self.thumbs.remove(&id);
-                    self.refs.remove(&id);
+                    self.canvases.kept.remove(&id);
+                    self.canvases.anims.remove(&id);
+                    self.canvases.thumbs.remove(&id);
+                    self.canvases.refs.remove(&id);
                     self.rules.old_rulers.remove(&id);
                     self.lapse.timelapse.remove(&id);
                     if self.lapse.replay.as_ref().is_some_and(|r| r.id == id) {
                         self.lapse.replay = None;
                     }
-                    if self.cur == Some(id) {
-                        self.cur = None;
+                    if self.canvases.cur == Some(id) {
+                        self.canvases.cur = None;
                         self.reset_view_state();
                     }
                     if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) {
@@ -155,24 +157,24 @@ impl Paint {
                     }
                 }
                 SharedEvent::Reset => {
-                    self.docs.clear();
-                    self.kept.clear();
-                    self.anims.clear();
-                    self.thumbs.clear();
-                    self.refs.clear();
+                    self.canvases.docs.clear();
+                    self.canvases.kept.clear();
+                    self.canvases.anims.clear();
+                    self.canvases.thumbs.clear();
+                    self.canvases.refs.clear();
                     self.lapse.timelapse.clear();
                     self.lapse.replay = None;
-                    self.open.clear();
+                    self.canvases.open.clear();
                     self.board.board_pos.clear();
                     self.board.view_set = false;
                     self.rules.guides.clear();
                     self.rules.old_rulers.clear();
                     self.rules.aid_edits.clear();
                     self.rules.aid_check.forget();
-                    self.linked = None;
+                    self.canvases.linked = None;
                     self.clone_src = None;
-                    self.layer_thumbs.clear();
-                    self.cur = None;
+                    self.layer_list.layer_thumbs.clear();
+                    self.canvases.cur = None;
                     self.pick.sels.clear();
                     self.reset_view_state();
                 }
@@ -210,31 +212,31 @@ impl Paint {
     }
     /// The selection the canvas now shown had when it was left, or none (C12).
     pub(super) fn restore_sel(&mut self) {
-        (self.pick.sel, self.pick.shape) = match self.cur.and_then(|c| self.pick.sels.remove(&c)) {
+        (self.pick.sel, self.pick.shape) = match self.canvases.cur.and_then(|c| self.pick.sels.remove(&c)) {
             Some((sel, shape)) => (Some(sel), shape),
             None => (None, None),
         };
-        self.pick.sel_of = self.cur;
+        self.pick.sel_of = self.canvases.cur;
     }
     pub(super) fn reset_view_state(&mut self) {
         self.pick.sel = None;
         self.pick.shape = None;
         self.drag = None;
-        self.fit_pending = true;
+        self.view.fit_pending = true;
     }
     pub(super) fn select_tex(&mut self, id: u32) {
-        if self.cur != Some(id) {
+        if self.canvases.cur != Some(id) {
             self.line_from = None;
             // The turned board pivots about the current canvas, so keep the new one where the turn has it.
             let turned_at = self.board_turned_centre(id);
-            self.cur = Some(id);
+            self.canvases.cur = Some(id);
             if let Some(at) = turned_at {
                 self.board_keep_centre(id, at);
             }
             // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
             // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
             // this canvas's own (C12). Otherwise the swap happens now.
-            self.fit_pending = true;
+            self.view.fit_pending = true;
             if self.pick.sel_of.is_none() || self.pick.sel_of != self.pick.doc_open {
                 if let (Some(of), Some(sel)) = (self.pick.sel_of, self.pick.sel) {
                     self.pick.sels.insert(of, (sel, self.pick.shape.clone()));
@@ -242,7 +244,7 @@ impl Paint {
                 self.restore_sel();
             }
             if self.board.board_on && self.board.view_set {
-                self.fit_pending = false;
+                self.view.fit_pending = false;
                 self.board_reveal(id);
             }
         }
@@ -270,7 +272,7 @@ impl Paint {
             cx.shared.set_texture_tags(id, tags);
         }
         if let Some(made) = made {
-            self.kept.insert(id, made);
+            self.canvases.kept.insert(id, made);
         }
     }
     pub(super) fn mark_changed(doc: &Doc) {
@@ -278,14 +280,16 @@ impl Paint {
     }
 
     pub(super) fn thumbs(&mut self, ctx: &egui::Context, cx: &TabCtx) {
-        self.thumbs.retain(|id, _| cx.shared.texture(*id).is_some());
+        self.canvases.thumbs.retain(|id, _| cx.shared.texture(*id).is_some());
         for t in &cx.shared.textures {
-            if self.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) {
+            if self.canvases.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) {
                 continue;
             }
             let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, 56);
             let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
-            self.thumbs.insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
+            self.canvases
+                .thumbs
+                .insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
         }
     }
 
@@ -310,7 +314,7 @@ impl Paint {
         doc.stack.reshape(&mut doc.buf, label, frame, f);
         self.drop_selection();
         self.pick.outline.clear();
-        self.fit_pending = true;
+        self.view.fit_pending = true;
         Self::mark_changed(doc);
     }
 }

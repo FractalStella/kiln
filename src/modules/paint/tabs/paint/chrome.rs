@@ -68,7 +68,7 @@ impl Paint {
     /// Sets the tool column's order and keeps it app-wide.
     pub(super) fn set_tool_order(&mut self, col: super::tool_column::Column) {
         super::tool_column::save(&col);
-        self.tool_order = col;
+        self.docks.tool_order = col;
     }
 
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
@@ -80,7 +80,7 @@ impl Paint {
             "paint_tools",
             COLOUR_BLOCK_H,
             |ui, columns| {
-                let order = me.borrow().tool_order.clone();
+                let order = me.borrow().docks.tool_order.clone();
                 // Each button's rect by group, and the drag hovering or dropped on a button, settled after the loop
                 // because a group drag's line spans the target's whole group.
                 let mut rects: Vec<Vec<egui::Rect>> = Vec::new();
@@ -140,14 +140,14 @@ impl Paint {
                             }
                             let (custom, was) = {
                                 let p = me.borrow();
-                                (p.tool_order != super::tool_column::default_column(), p.tool_order_was.is_some())
+                                (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())
                             };
                             if !custom && was {
                                 if crate::theme::menu_item_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Bring back my tool order")
                                     .clicked()
                                 {
                                     let mut p = me.borrow_mut();
-                                    if let Some(col) = p.tool_order_was.take() {
+                                    if let Some(col) = p.docks.tool_order_was.take() {
                                         p.set_tool_order(col);
                                     }
                                     ui.close();
@@ -159,7 +159,7 @@ impl Paint {
                             .clicked()
                             {
                                 let mut p = me.borrow_mut();
-                                p.tool_order_was = Some(p.tool_order.clone());
+                                p.docks.tool_order_was = Some(p.docks.tool_order.clone());
                                 p.set_tool_order(super::tool_column::default_column());
                                 ui.close();
                             }
@@ -294,10 +294,10 @@ impl Paint {
                 ui.horizontal(|ui| {
                     for (id, name, w, h) in chunk {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
-                        crate::ui::list_view::backdrop(ui.painter(), r, self.cur == Some(*id), resp.hovered());
+                        crate::ui::list_view::backdrop(ui.painter(), r, self.canvases.cur == Some(*id), resp.hovered());
                         let at = crate::ui::list_view::parts(mode, r);
                         let p = ui.painter();
-                        if let (Some(well), Some((_, th))) = (at.preview, self.thumbs.get(id)) {
+                        if let (Some(well), Some((_, th))) = (at.preview, self.canvases.thumbs.get(id)) {
                             crate::ui::list_view::show_preview(p, well, th);
                         }
                         let size_text = format!("{w} × {h}");
@@ -346,19 +346,19 @@ impl Paint {
                 match doc.as_ref().filter(|d| d.id == id) {
                     Some(d) => self.duplicate_canvas(cx, d, &name),
                     // Another canvas keeps its layers too: from its open document, or from the layers kept for it.
-                    None => match self.docs.remove(&id) {
+                    None => match self.canvases.docs.remove(&id) {
                         Some(other) => {
                             self.duplicate_canvas(cx, &other, &name);
-                            self.docs.insert(id, other);
+                            self.canvases.docs.insert(id, other);
                         }
                         None => {
-                            let kept = self.kept.get(&id).cloned();
+                            let kept = self.canvases.kept.get(&id).cloned();
                             if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags))
                             {
                                 let copy = self.add_tex(cx, &name, w, h, px);
                                 cx.shared.set_texture_tags(copy, tags);
                                 if let Some(kept) = kept {
-                                    self.kept.insert(copy, kept);
+                                    self.canvases.kept.insert(copy, kept);
                                 }
                             }
                         }
@@ -398,10 +398,10 @@ impl Paint {
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
     fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
-        let mut doc = self.cur.and_then(|id| self.docs.remove(&id));
+        let mut doc = self.canvases.cur.and_then(|id| self.canvases.docs.remove(&id));
         f(self, &mut doc);
         if let Some(d) = doc {
-            self.docs.insert(d.id, d);
+            self.canvases.docs.insert(d.id, d);
         }
     }
 
@@ -446,7 +446,7 @@ impl Paint {
     fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else { return };
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        let (fmt, quality, colour) = self.export_pick;
+        let (fmt, quality, colour) = self.canvases.export_pick;
         self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
     }
 
@@ -493,7 +493,7 @@ impl Paint {
                 request_tab("generate");
                 ui.close();
             }
-            if let Some(g) = self.anims.get(&id).and_then(|a| a.graph_json())
+            if let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
                 && menu_item_icon(ui, "nodes", GROUP_8, "Open animation in Anim nodes")
                     .on_hover_text("Open this canvas's saved animation in Anim nodes")
                     .clicked()
@@ -528,31 +528,31 @@ impl Paint {
         let check = |on: bool, icon: &'static str| if on { "check" } else { icon };
         if menu_item_icon(ui, check(self.opts.tile, "grid"), GROUP_7, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
             self.opts.tile = !self.opts.tile;
-            self.fit_pending = true;
+            self.view.fit_pending = true;
         }
         let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
         if menu_item_icon(ui, check(self.board.board_on, "group"), GROUP_6, "Artboards").on_hover_text(tip).clicked() {
             self.board.board_on = !self.board.board_on;
-            self.fit_pending = true;
+            self.view.fit_pending = true;
             self.board.view_set = false;
         }
         ui.separator();
         if menu_item_icon(ui, "fit", INFO, &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
-            self.fit_pending = true;
+            self.view.fit_pending = true;
             ui.close();
         }
-        if menu_item_icon(ui, check(self.flip_view, "mirror"), INFO, &format!("Flip view   {}", actions::keys(&actions::FLIP)))
+        if menu_item_icon(ui, check(self.view.flip_view, "mirror"), INFO, &format!("Flip view   {}", actions::keys(&actions::FLIP)))
             .on_hover_text(FLIP_TIP)
             .clicked()
         {
-            self.flip_view = !self.flip_view;
+            self.view.flip_view = !self.view.flip_view;
         }
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
         if menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);
         }
-        if self.rot != 0.0 && menu_item_icon(ui, "undo", GROUP_5, "Reset rotation").clicked() {
-            self.rot = 0.0;
+        if self.view.rot != 0.0 && menu_item_icon(ui, "undo", GROUP_5, "Reset rotation").clicked() {
+            self.view.rot = 0.0;
             ui.close();
         }
         ui.separator();

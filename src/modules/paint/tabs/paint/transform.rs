@@ -802,10 +802,10 @@ impl Paint {
             // Its canvas is no longer the one shown: the piece is kept there, as its own undo step.
             _ => {
                 let id = x.doc;
-                match self.docs.remove(&id) {
+                match self.canvases.docs.remove(&id) {
                     Some(mut other) => {
                         self.xform_commit(&mut other);
-                        self.docs.insert(id, other);
+                        self.canvases.docs.insert(id, other);
                         // Its selection belongs to that canvas, not to the one shown.
                         self.pick.sel = None;
                         self.pick.shape = None;
@@ -821,7 +821,7 @@ impl Paint {
         let x = self.pick.xform.as_ref()?;
         let grab = match &x.held {
             Some(h) => h.grab,
-            None => x.grab_at(self.to_texel_f(pos), self.zoom)?,
+            None => x.grab_at(self.to_texel_f(pos), self.view.zoom)?,
         };
         let centre = self.to_screen(x.c.0, x.c.1);
         Some(match grab {
@@ -850,7 +850,7 @@ impl Paint {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if inside && !space => {
                 let at = self.to_texel_f(*pos);
                 let Some(x) = self.pick.xform.as_ref() else { return false };
-                let grab = x.grab_at(at, self.zoom);
+                let grab = x.grab_at(at, self.view.zoom);
                 let (kind, size, strength) = (self.opts.liq_kind, self.opts.liq_size, self.opts.liq_strength);
                 match grab {
                     Some(grab) => {
@@ -937,7 +937,7 @@ impl Paint {
             // The circle is always on in Liquify, so it follows the shared pointer sample, which keeps the position while a button or pen is down.
             let ctx = painter.ctx().clone();
             if let Some(at) = crate::ui::pointer::Pointer::of(&ctx).pos {
-                let r = self.opts.liq_size / 2.0 * self.zoom;
+                let r = self.opts.liq_size / 2.0 * self.view.zoom;
                 painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::BACKGROUND));
                 painter.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::TEXT));
             }
@@ -958,7 +958,7 @@ impl Paint {
             painter.rect_stroke(r, 2.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
         }
         for k in CORNERS {
-            let t = x.turn_handle(k, TURN_OUT / self.zoom);
+            let t = x.turn_handle(k, TURN_OUT / self.view.zoom);
             let c = self.to_screen(t.0, t.1);
             painter.circle_filled(c, TURN_HANDLE_R + 1.0, crate::theme::BACKGROUND);
             painter.circle_filled(c, TURN_HANDLE_R, crate::theme::TEXT);

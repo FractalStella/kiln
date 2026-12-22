@@ -253,16 +253,16 @@ impl Paint {
             "hard_pixels" => self.opts.hard_pixels = !self.opts.hard_pixels,
             "tile" => {
                 self.opts.tile = !self.opts.tile;
-                self.fit_pending = true;
+                self.view.fit_pending = true;
             }
-            "flip_view" => self.flip_view = !self.flip_view,
+            "flip_view" => self.view.flip_view = !self.view.flip_view,
             "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),
-            "rotate_reset" => self.rot = 0.0,
-            "fit" => self.fit_pending = true,
+            "rotate_reset" => self.view.rot = 0.0,
+            "fit" => self.view.fit_pending = true,
             "actual_size" => self.set_zoom_at_centre(1.0),
-            "zoom_in" => self.zoom_at(self.canvas_rect.center(), 1.25),
-            "zoom_out" => self.zoom_at(self.canvas_rect.center(), 0.8),
+            "zoom_in" => self.zoom_at(self.view.canvas_rect.center(), 1.25),
+            "zoom_out" => self.zoom_at(self.view.canvas_rect.center(), 0.8),
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
             "next_canvas" => self.step_canvas(1),
@@ -318,8 +318,8 @@ impl Paint {
 impl Paint {
     /// Zoom to `zoom` (1.0 is 100 %) about the middle of the canvas area.
     pub(super) fn set_zoom_at_centre(&mut self, zoom: f32) {
-        let centre = self.canvas_rect.center();
-        self.zoom_at(centre, zoom / self.zoom);
+        let centre = self.view.canvas_rect.center();
+        self.zoom_at(centre, zoom / self.view.zoom);
     }
 }
 

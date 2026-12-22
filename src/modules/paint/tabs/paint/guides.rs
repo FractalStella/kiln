@@ -77,10 +77,10 @@ impl Paint {
     }
     /// The rulers this frame, when they are on and the view is upright: (top strip, left strip).
     pub(super) fn ruler_strips(&self) -> Option<(ERect, ERect)> {
-        if !self.opts.rulers || self.rot != 0.0 {
+        if !self.opts.rulers || self.view.rot != 0.0 {
             return None;
         }
-        let r = self.canvas_rect;
+        let r = self.view.canvas_rect;
         let s = crate::theme::size::RULER;
         Some((
             ERect::from_min_max(pos2(r.left() + s, r.top()), pos2(r.right(), r.top() + s)),
@@ -89,7 +89,7 @@ impl Paint {
     }
     pub(super) fn over_ruler(&self, p: Pos2) -> bool {
         let s = crate::theme::size::RULER;
-        self.ruler_strips().is_some() && (p.y < self.canvas_rect.top() + s || p.x < self.canvas_rect.left() + s)
+        self.ruler_strips().is_some() && (p.y < self.view.canvas_rect.top() + s || p.x < self.view.canvas_rect.left() + s)
     }
     /// The canvas point under the pointer after snapping, for the tools that snap: the pixel, and the exact point.
     pub(super) fn snapped(&self, doc: &Doc, at: (i32, i32), fine: (f32, f32), from: Option<(i32, i32)>) -> ((i32, i32), (f32, f32)) {
@@ -98,7 +98,7 @@ impl Paint {
         if !self.opts.snap || !self.tool.snaps() {
             return (at, fine);
         }
-        let reach = crate::theme::size::SNAP_REACH / self.zoom.max(0.01);
+        let reach = crate::theme::size::SNAP_REACH / self.view.zoom.max(0.01);
         let (sx, sy) = snap_point(fine, &g, grid, (doc.buf.w as f32, doc.buf.h as f32), reach);
         let x = sx.map_or(at.0, |l| pixel_of(l, from.map(|f| f.0)));
         let y = sy.map_or(at.1, |l| pixel_of(l, from.map(|f| f.1)));
@@ -108,7 +108,7 @@ impl Paint {
     /// Rulers and the guide drag: a press on a ruler pulls out a new guide, the Move tool grabs a guide on the canvas,
     /// and a guide let go over a ruler or outside the canvas area is taken away. True when the event was used.
     pub(super) fn guide_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
-        let rect = self.canvas_rect;
+        let rect = self.view.canvas_rect;
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if rect.contains(*pos) => {
                 let s = crate::theme::size::RULER;
@@ -118,7 +118,7 @@ impl Paint {
                 } else if self.ruler_strips().is_some() && pos.x < rect.left() + s && pos.y >= rect.top() + s {
                     Some((Axis::V, None, x))
                 } else if self.tool == Tool::Move && self.opts.show_guides && self.drag.is_none() {
-                    let reach = crate::theme::size::SNAP_REACH / self.zoom.max(0.01);
+                    let reach = crate::theme::size::SNAP_REACH / self.view.zoom.max(0.01);
                     self.rules.guides.get(&doc.id).and_then(|g| g.hit((x, y), reach)).map(|(a, i)| (a, Some(i), 0.0))
                 } else {
                     None
@@ -166,7 +166,7 @@ impl Paint {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
         if self.opts.layout_grid {
             let step = self.opts.grid_step.max(1) as f32;
-            if step * self.zoom >= GRID_MIN_GAP {
+            if step * self.view.zoom >= GRID_MIN_GAP {
                 let [r, g, b, a] = self.opts.grid_colour;
                 let st = EStroke::new(1.0, Color32::from_rgba_unmultiplied(r, g, b, a));
                 let mut x = step;
@@ -183,10 +183,10 @@ impl Paint {
         }
         let g = self.guides_of(doc.id);
         if self.opts.show_guides {
-            let far = (w.max(h) + self.canvas_rect.size().max_elem() / self.zoom.max(0.01)) * 2.0;
+            let far = (w.max(h) + self.view.canvas_rect.size().max_elem() / self.view.zoom.max(0.01)) * 2.0;
             let st = EStroke::new(1.0, crate::theme::INFO);
             let mut clip = painter.clone();
-            clip.set_clip_rect(self.canvas_rect);
+            clip.set_clip_rect(self.view.canvas_rect);
             for &x in &g.v {
                 clip.line_segment([tp(x, -far), tp(x, far)], st);
             }
@@ -199,7 +199,7 @@ impl Paint {
         let (one_x, one_y) = (tp(1.0, 0.0).x - o.x, tp(0.0, 1.0).y - o.y);
         crate::ui::canvas2d::ruler_h_at(painter, top, o.x, one_x, crate::theme::TEXT_MUTED);
         crate::ui::canvas2d::ruler_v_at(painter, left, o.y, one_y, crate::theme::TEXT_MUTED);
-        let corner = ERect::from_min_size(self.canvas_rect.min, egui::Vec2::splat(crate::theme::size::RULER));
+        let corner = ERect::from_min_size(self.view.canvas_rect.min, egui::Vec2::splat(crate::theme::size::RULER));
         painter.rect_filled(corner, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
         if self.opts.show_guides {
             let mark = crate::theme::size::GAP_S;

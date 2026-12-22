@@ -54,26 +54,26 @@ impl Paint {
     pub(super) fn drop_button(&mut self, r: &egui::Response, kind: Drop) {
         let open = self.drop_open(kind);
         if r.clicked() {
-            self.drop = (!open).then_some((kind, r.rect));
+            self.docks.drop = (!open).then_some((kind, r.rect));
         } else if open {
-            self.drop = Some((kind, r.rect));
+            self.docks.drop = Some((kind, r.rect));
         }
         if self.drop_open(kind) {
-            self.drop_seen = true;
+            self.docks.drop_seen = true;
         }
     }
 
     pub(super) fn drop_open(&self, kind: Drop) -> bool {
-        self.drop.is_some_and(|(k, _)| k == kind)
+        self.docks.drop.is_some_and(|(k, _)| k == kind)
     }
 
     /// The open drop-down, drawn after the tool bar. It closes when its button was not drawn this frame (another
     /// tool, the transform box), on Esc and on a press outside it.
     pub(super) fn drops_ui(&mut self, ctx: &egui::Context) {
-        let seen = std::mem::take(&mut self.drop_seen);
-        let Some((kind, at)) = self.drop else { return };
+        let seen = std::mem::take(&mut self.docks.drop_seen);
+        let Some((kind, at)) = self.docks.drop else { return };
         if !seen {
-            self.drop = None;
+            self.docks.drop = None;
             return;
         }
         let (id, width) = match kind {
@@ -89,7 +89,7 @@ impl Paint {
             Drop::Symmetry => inset(ui, |ui| self.symmetry_rows(ui)),
         });
         if !open {
-            self.drop = None;
+            self.docks.drop = None;
         }
     }
 
@@ -113,7 +113,7 @@ impl Paint {
         let w = ui.available_width();
         line(ui, vec2(w, theme::BORDER_WIDTH));
         let shows = |s: &(&str, &str, &str, bool)| s.3 || !eraser;
-        let mut sec = self.brush_pop.filter(|p| SECTIONS.iter().any(|s| s.0 == *p && shows(s))).unwrap_or(SECTIONS[0].0);
+        let mut sec = self.brushes.brush_pop.filter(|p| SECTIONS.iter().any(|s| s.0 == *p && shows(s))).unwrap_or(SECTIONS[0].0);
         // As tall as the section list, no taller (a fixed height left half the panel empty), and within the window:
         // a longer section scrolls beside the list.
         let rows = SECTIONS.iter().filter(|s| shows(*s)).count() as f32 * size::ROW + size::GAP_S;
@@ -147,7 +147,7 @@ impl Paint {
                 });
             });
         });
-        self.brush_pop = Some(sec);
+        self.brushes.brush_pop = Some(sec);
         reset
     }
 
@@ -157,12 +157,12 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let brush = self.tool_brush().clone();
         // While a slider is held the last sample stays: one is made on release, not one per value passed (B17).
-        let texture = match (self.brush_preview_ready(&brush), &self.brush_sample) {
+        let texture = match (self.brush_preview_ready(&brush), &self.brushes.brush_sample) {
             (Some(t), _) => t,
             (None, Some(last)) if ctx.input(|i| i.pointer.any_down()) => last.clone(),
             _ => self.brush_preview(&ctx, &brush),
         };
-        self.brush_sample = Some(texture.clone());
+        self.brushes.brush_sample = Some(texture.clone());
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SAMPLE_H), Sense::hover());
         // The sample is an exact picture of the brush: drawn on the field colour, never over the wallpaper.
         ui.painter().rect_filled(rect, size::GAP_S, theme::FIELD);
@@ -171,7 +171,7 @@ impl Paint {
         let img = Rect::from_center_size(rect.center(), t * scale);
         ui.painter().image(texture.id(), img, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
         resp.on_hover_text(format!("{}: the current brush", brush.name));
-        let mine = &self.brushes_mine;
+        let mine = &self.brushes.brushes_mine;
         let changed = !eraser && self.kit.edited(&|id| super::brush_panel::stored(mine, id));
         let mut reset = false;
         ui.horizontal(|ui| {
