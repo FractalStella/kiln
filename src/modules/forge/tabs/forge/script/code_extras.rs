@@ -110,7 +110,9 @@ impl Engine {
                 *go_to_line = true;
                 ui.close();
             }
-            if crate::theme::btn(ui, "Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
+            if crate::suite::reachable("code")
+                && crate::theme::btn(ui, "Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked()
+            {
                 if let Some(root) = self.project() {
                     {
                         crate::modules::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&root).display(), (&f.path).display()));

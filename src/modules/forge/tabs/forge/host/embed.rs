@@ -53,7 +53,7 @@ pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
 pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
     let Some(ext) = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()) else { return vec![] };
     let one = |title: &str, tab: &'static str, writes: bool| (title.to_string(), tab, writes);
-    match ext.as_str() {
+    let mut editors: Vec<_> = match ext.as_str() {
         "png" => vec![one("Pixel", "pixel", true), one("Paint", "paint", true)],
         "gif" | "webp" => vec![one("Pixel", "pixel", false), one("Paint", "paint", false)],
         "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
@@ -68,7 +68,9 @@ pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
             .and_then(|m| m.tabs.first().map(|t| (m.title.to_string(), *t, true)))
             .into_iter()
             .collect(),
-    }
+    };
+    editors.retain(|(_, tab, _)| crate::suite::reachable(tab));
+    editors
 }
 
 impl Engine {
@@ -351,7 +353,7 @@ fn write_blank_like(path: &Path) -> anyhow::Result<usize> {
 }
 
 pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
-    let mut list = vec![("Pixel", "png")];
+    let mut list: Vec<_> = crate::suite::reachable("pixel").then_some(("Pixel", "png")).into_iter().collect();
     list.extend(
         crate::suite::MODULES
             .iter()

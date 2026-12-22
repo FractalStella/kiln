@@ -216,7 +216,7 @@ pub fn lane(
                     st.import = Some((pick_audio(ui.ctx()), menu_t));
                     close = true;
                 }
-                if crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
+                if crate::suite::reachable("studio") && crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
                     crate::modules::request_tab("studio");
                     crate::modules::mailbox::post("studio", "view", "bank".into());
                     close = true;

@@ -121,12 +121,7 @@ const ACCENTS: [(&str, Color32); 4] =
 
 const ITEMS: [(usize, &str, &str, &str); 30] = [
     (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),
-    (
-        1,
-        "spell_check",
-        "Check spelling in comments and text",
-        "Underlines unknown words in comments and strings (needs a dictionary, as in Scribe)",
-    ),
+    (1, "spell_check", "Check spelling in comments and text", "Underlines unknown words in comments and strings (needs a dictionary)"),
     (1, "undo_pause", "Undo step length (seconds)", "Typing without a pause this long becomes one undo step"),
     (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
     (1, "external_on_open", "Open files with", "The program a script or text file opens in when you double-click it"),
