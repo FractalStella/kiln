@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-22 (screenshot branch cleanup, PR 274): shots_cleanup.yml, which removes shots/<branch> when a pull request closes, has not run yet.
 - 2026-12-22 (blank filter windows PA-01, branch claude/project-thread-6ta8ky): the fix is checked by `every_adjustment_window_shows_its_buttons` (headless); never seen on screen, no after shots.
 - 2026-12-22 (screenshot command, branch claude/project-thread-p82i55): `tools/shots.sh` started from a terminal (dispatch, wait, fetch), and its "before" pictures (the release it starts from has the command only after the merge). Not looked at one by one: the pictures themselves.
 - 2026-12-22 (Forge scripts, UI plan 4.13): compiled and tested on GitHub runners only, not seen on screen: the Add a script window (language drop-down, Attach tick box, folded Preview), the Scene panel bar, the inspector ⋯ > Add menu and Forge home without their New script buttons.
