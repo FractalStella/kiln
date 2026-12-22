@@ -16,6 +16,6 @@ Catalogue left (thumbnails by category), plan + 3D view, small selection inspect
 
 ## Status
 - 2026-11-17: redesigned. Top row of radio labels (overlapped Undo/Redo at 1280) became a kit top bar; Render is the one ember button with its options in a popover; furniture list became a picture catalogue; inspector shows the piece or the room, not both. Esc deselects. Hand-test: drag a tile onto plan and 3D view, Render popover sizes, Camera menu Free + orbit, Height/Raise on a piece.
-- 2026-11-17: 3D view: tilt -60..89°, camera height (Doc.lift: Shift/middle/right drag, Q/E or PageUp/PageDown); Plan + 3D split is draggable (Rooms.split), stacks top/bottom in tall windows.
+- 2026-11-17: 3D view: tilt -60..89°, camera height (Doc.lift: Shift/middle/right drag, PageUp/PageDown, or Q/E with the right button held; E alone turns the picked piece); Plan + 3D split is draggable (Rooms.split), stacks top/bottom in tall windows.
 
 - 2026-11-28: Floor plan mode (src/modules/rooms/plan.rs): shapes, doors, blockout boxes, level check, 3D blockout, SVG and OBJ.

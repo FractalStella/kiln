@@ -1275,8 +1275,7 @@ impl BuildTab {
             Tool::Mirror => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Mirror").strong());
-                    for shown in 0..3 {
-                        let (k, _, l) = super::model_keys::shown_axis(self.view.zup, shown);
+                    for (k, l) in gizmo::AXIS_NAMES.into_iter().enumerate() {
                         if crate::theme::kit::selectable_label(ui, self.mirror_axis == k, l).clicked() {
                             self.mirror_axis = k;
                         }

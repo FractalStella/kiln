@@ -599,7 +599,7 @@ impl BuildTab {
             model_keys::Elem::Edge(e) => meshplus::Anchor::Edge(e),
             model_keys::Elem::Face(f) => meshplus::Anchor::Face(f),
         });
-        meshplus::Frame { cursor: scene.world_of(id).inverse().transform_point3(self.mk.cursor), zup: self.view.zup, active }
+        meshplus::Frame { cursor: scene.world_of(id).inverse().transform_point3(self.mk.cursor), active }
     }
 
     pub(super) fn run_plus(&mut self, scene: &mut BuildScene, tool: meshplus::Plus) {
