@@ -3207,6 +3207,7 @@ impl Board {
         let screen = ctx.content_rect();
         let tall = (screen.height() - 120.0).max(200.0);
         let window = egui::Window::new("Board settings")
+            .id(egui::Id::unique("board_settings"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

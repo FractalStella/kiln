@@ -157,7 +157,7 @@ fn settings_stay_on_screen_and_close_with_esc() {
     for _ in 0..4 {
         frame(&mut b, vec![]);
     }
-    let window = ctx.memory(|m| m.area_rect(egui::Id::new("Board settings"))).expect("the window is open");
+    let window = ctx.memory(|m| m.area_rect(egui::Id::unique("board_settings"))).expect("the window is open");
     assert!(screen.contains_rect(window), "{window:?}");
     let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
     frame(&mut b, vec![esc]);
