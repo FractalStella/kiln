@@ -47,3 +47,12 @@ fn pinhole_orbit_eye_and_view() {
     assert!(v.x.abs() < 1e-3 && v.y.abs() < 1e-3 && (v.z - d).abs() < 1e-3);
     assert!((p.ray(0.5, 0.5, 1.0) - p.fwd).length() < 1e-4);
 }
+#[test]
+fn only_the_flat_named_views_are_axis_views() {
+    let mut c = Cam::default();
+    assert!(!c.is_axis_view());
+    for v in [ViewName::Top, ViewName::Front, ViewName::Right] {
+        c.view = v;
+        assert!(c.is_axis_view());
+    }
+}

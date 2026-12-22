@@ -52,26 +52,51 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
     out
 }
 
-/// `held`: the names listed under You Changed last time, kept while the mouse is down so a row being dragged does not jump (QA-0110).
-pub(super) fn main_rows<'a>(
-    sections: &[Section<'a>],
-    pins: &[String],
-    held: Option<&[String]>,
-) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
+pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
     let all: Vec<&'a PropItem> = sections.iter().flat_map(|s| s.2.iter().flat_map(|g| g.1.iter().copied())).collect();
-    let changed: Vec<&PropItem> = match held {
-        Some(names) => all.iter().copied().filter(|p| names.contains(&p.n)).collect(),
-        None => all.iter().copied().filter(|p| p.r).collect(),
-    };
-    let listed = |p: &PropItem| changed.iter().any(|c| c.n == p.n);
-    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !listed(p))).collect();
+    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.listed()).collect();
+    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !p.listed())).collect();
     let everyday: Vec<&PropItem> =
-        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !listed(p) && !pins.contains(&p.n))).collect();
+        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !p.listed() && !pins.contains(&p.n))).collect();
     (changed, pinned, everyday)
 }
 
-pub(super) fn main_salt(salt: &str, group: &str) -> String {
-    format!("{salt} main {group}")
+/// One salt for the whole General page: a row keeps its edit id when it moves between You changed, Pinned and Common,
+/// so a field being typed into or dragged keeps its focus (QA-0113 gave the class copy its own salt).
+pub(super) fn main_salt(salt: &str) -> String {
+    format!("{salt} main")
+}
+
+/// True while the user is in the middle of an edit: a press that started in `area`, any drag, a field inside `area` with the keyboard,
+/// or an open dropdown or colour picker. The edit ends on release, focus lost (Enter, Tab out, Esc, a click elsewhere).
+pub(super) fn editing(ctx: &egui::Context, area: egui::Rect) -> bool {
+    let typing = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|r| area.intersects(r.rect));
+    let pressed_here = ctx.input(|i| i.pointer.press_origin().is_some_and(|p| area.contains(p)));
+    typing || pressed_here || ctx.dragged_id().is_some() || ctx.any_popup_open()
+}
+
+/// The inspector's layout rule: while an edit runs (`held` is the rows shown when it began) no row appears, leaves or
+/// moves, so nothing shifts under the cursor or leaves You changed mid-edit. Values and each row's changed mark and
+/// revert button stay live (their slot is always reserved). Rows the host added or dropped wait for the edit to end.
+pub(super) fn hold_rows(fresh: &[PropItem], held: Option<&[PropItem]>) -> Vec<PropItem> {
+    let Some(old) = held else { return fresh.to_vec() };
+    let now: HashMap<(&str, &str, &str), &PropItem> = fresh.iter().map(|p| ((p.n.as_str(), p.cat.as_str(), p.group.as_str()), p)).collect();
+    old.iter()
+        .map(|o| match now.get(&(o.n.as_str(), o.cat.as_str(), o.group.as_str())) {
+            Some(f) => PropItem { held_r: Some(o.listed()), ..(*f).clone() },
+            None => o.clone(),
+        })
+        .collect()
+}
+
+/// A group opened because something in it was changed stays open for this node, so setting the last changed
+/// field back to its default does not fold the group under the cursor.
+fn auto_open(ui: &egui::Ui, id: egui::Id, salt: &str, changed: bool) -> bool {
+    let seen = id.with(("auto_open", salt));
+    if changed {
+        ui.data_mut(|d| d.insert_temp(seen, true));
+    }
+    changed || ui.data(|d| d.get_temp::<bool>(seen)).unwrap_or(false)
 }
 
 fn pins_file() -> Option<PathBuf> {
@@ -139,7 +164,7 @@ impl Engine {
             if name.is_empty() {
                 self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering);
             } else {
-                let changed = rows.iter().any(|r| r.r);
+                let changed = auto_open(ui, id, salt, rows.iter().any(|r| r.listed()));
                 if group_head(ui, id, name, changed) || filtering {
                     let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
                     let told = self
@@ -189,7 +214,7 @@ impl Engine {
                     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
                 };
                 let sid = id.with(&sub);
-                let changed = list.iter().any(|r| r.r);
+                let changed = auto_open(ui, sid, salt, list.iter().any(|r| r.listed()));
                 if group_head(ui, sid, &title, changed) || filtering {
                     ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
                 }
@@ -286,12 +311,8 @@ impl Engine {
                                     continue;
                                 }
                                 self.special_cards(ui, acts);
-                                let held_id = egui::Id::unique(("insp_changed_held", &self.sel, &self.sub));
-                                let pressing = ui.input(|i| i.pointer.any_down()) || ui.ctx().dragged_id().is_some();
-                                let held: Option<Vec<String>> = if pressing { ui.data(|d| d.get_temp(held_id)) } else { None };
-                                let (changed, pinned, everyday) = main_rows(sections, pins, held.as_deref());
-                                let names: Vec<String> = changed.iter().map(|p| p.n.clone()).collect();
-                                ui.data_mut(|d| d.insert_temp(held_id, names));
+                                let (changed, pinned, everyday) = main_rows(sections, pins);
+                                let main = main_salt(salt);
                                 for (title, list, open) in
                                     [("You changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
                                 {
@@ -300,8 +321,7 @@ impl Engine {
                                     }
                                     let id = egui::Id::unique(("main_group", title));
                                     if group_head(ui, id, title, open) {
-                                        let salt = main_salt(salt, title);
-                                        ui.indent(id, |ui| self.rows(ui, &list, &salt, want, pk, acts));
+                                        ui.indent(id, |ui| self.rows(ui, &list, &main, want, pk, acts));
                                     }
                                 }
                                 ui.add_space(8.0);

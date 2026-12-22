@@ -189,7 +189,8 @@ pub fn bar_frame() -> egui::Frame {
 /// `bar_frame` in an edge panel, so every module's strips look the same.
 pub fn edge_bar<R>(ui: &mut egui::Ui, id: &str, top: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let panel = if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) };
-    panel.frame(bar_frame()).show(ui, add).inner
+    // The bar is as tall as its content: no drag edge.
+    panel.frame(bar_frame()).resizable(false).show_separator_line(false).show(ui, add).inner
 }
 
 fn rail_id(id: &str) -> egui::Id {
