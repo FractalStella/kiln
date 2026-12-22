@@ -292,22 +292,32 @@ fn pieces() {
 fn shots_every_window() {
     let only = std::env::var("KILN_SHOT_TABS").ok().filter(|o| !o.is_empty());
     let wanted = |id: &str| only.as_ref().is_none_or(|o| o.split(',').any(|x| x == id));
+    // tools/shots.sh runs several of these side by side, "i/n" each taking every n-th screen.
+    let (part, parts) = std::env::var("KILN_SHOT_PART")
+        .ok()
+        .and_then(|v| v.split_once('/').and_then(|(i, n)| Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?))))
+        .unwrap_or((0, 1));
+    let mut next = 0;
+    let mut mine = || {
+        next += 1;
+        (next - 1) % parts == part
+    };
     let mut blank = vec![];
     for size in shots::SIZES {
         let Some(dir) = shots::dir(size) else { return };
-        if wanted("home") {
+        if wanted("home") && mine() {
             screen(&Screen::Home, size, &dir, "home");
             shell_windows(size, &dir);
         }
         for id in suite::ALL_TABS.iter().copied().filter(|id| wanted(id)) {
             for (example, suffix) in [(false, "_empty"), (true, "")] {
-                if !screen(&Screen::Tab(id, example), size, &dir, &format!("{id}{suffix}")) {
+                if mine() && !screen(&Screen::Tab(id, example), size, &dir, &format!("{id}{suffix}")) {
                     blank.push(format!("{id}{suffix} {}x{}", size.0, size.1));
                 }
             }
         }
     }
-    if wanted("pieces") {
+    if wanted("pieces") && mine() {
         pieces();
     }
     assert!(blank.is_empty(), "blank pages:\n{}", blank.join("\n"));
