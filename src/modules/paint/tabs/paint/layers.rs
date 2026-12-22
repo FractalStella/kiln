@@ -6,6 +6,7 @@ mod effects;
 mod fill_layer;
 mod folders;
 mod kind;
+mod locked;
 mod mask;
 mod picks;
 mod rulers;
@@ -16,6 +17,7 @@ pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RING
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use kind::{Edit, LayerKind};
+pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::RulerLayer;
 pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
@@ -206,6 +208,8 @@ pub struct Stack {
     /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
     /// before the setting existed, so they keep their look.
     pub blend: BlendSpace,
+    /// The only colours the layers hold, when the canvas is locked to a palette (locked.rs).
+    pub colours: Option<std::sync::Arc<Locked>>,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -277,6 +281,7 @@ impl Default for Stack {
             fx_cache: Default::default(),
             solo_was: None,
             applied: None,
+            colours: None,
             blend: BlendSpace::default(),
         }
     }
@@ -465,7 +470,7 @@ impl Stack {
     /// One plain layer with nothing a flat picture would lose (a name, locks, fill or text settings): nothing to save
     /// beside the picture.
     pub fn flat_keeps_all(&self) -> bool {
-        self.simple() && self.list[0].keeps_nothing() && self.blend == BlendSpace::default()
+        self.simple() && self.list[0].keeps_nothing() && self.blend == BlendSpace::default() && self.colours.is_none()
     }
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
@@ -618,7 +623,7 @@ impl Stack {
     /// one's pixel version (QA-0122).
     pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        (self.active, self.list.len(), live.w, live.h, self.blend.key()).hash(h);
+        (self.active, self.list.len(), live.w, live.h, self.blend.key(), &self.colours).hash(h);
         for (k, l) in self.list.iter().enumerate() {
             (
                 l.uid,
@@ -685,6 +690,7 @@ impl Stack {
         let outgoing = std::mem::replace(live, incoming);
         self.list[self.active].buf = Some(outgoing);
         self.active = to;
+        self.lend_colours(live);
     }
     /// A new canvas (QA-0053): its fill as a Background layer under an empty Layer 1, which is the one drawn on.
     pub fn with_background(w: i32, h: i32, fill: Vec<u8>) -> (Stack, PixBuf) {
@@ -707,6 +713,7 @@ impl Stack {
             fx_cache: Default::default(),
             solo_was: None,
             applied: None,
+            colours: None,
             blend: BlendSpace::default(),
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
@@ -1140,6 +1147,9 @@ impl Stack {
             return Ok(None);
         }
         let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "rulers": l.rulers.as_ref().map(RulerLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        if let Some(c) = &self.colours {
+            meta["colours"] = serde_json::to_value(&**c).map_err(|e| e.to_string())?;
+        }
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
@@ -1175,6 +1185,7 @@ impl Stack {
             fx_cache: Default::default(),
             solo_was: None,
             applied: None,
+            colours: Locked::read(&meta["colours"]),
             blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {

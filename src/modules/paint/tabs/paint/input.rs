@@ -10,6 +10,9 @@ const HAD_AREA: f32 = 1.0;
 /// The least change of the canvas area's size that counts as a resize.
 const AREA_CHANGED: f32 = 0.5;
 
+/// The empty canvas's "Paste picture" button, by its place in the row.
+pub(super) const START_PASTE: usize = 2;
+
 impl Paint {
     /// The end of a press on the canvas: the drag is done.
     fn pointer_up(&mut self, d: &mut Doc) {
@@ -92,6 +95,8 @@ impl Paint {
                     match key {
                         K::Enter if self.pick.xform.is_some() => self.xform_commit(doc),
                         K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
+                        K::Enter if self.pick.crop.is_some() => self.crop_commit(doc),
+                        K::Escape if self.pick.crop.is_some() => self.pick.crop = None,
                         K::Enter if !self.pick.outline.is_empty() => self.poly_close(doc),
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
                         K::Backspace if self.pick.xform.is_some() => {}
@@ -135,7 +140,16 @@ impl Paint {
         // itself is cut out of it below.
         painter.rect_filled(rect, 0.0, crate::theme::back_fill());
         let Some(d) = doc.as_mut() else {
-            return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
+            // Ctrl+V starts a canvas from a copied picture, such as a screenshot. A picture alone on the clipboard sends no
+            // Paste event, only the key.
+            let pasted = self.dialog.is_none()
+                && !ui.ctx().text_edit_focused()
+                && ui.input(|i| {
+                    let key = i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::V);
+                    key || i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))
+                });
+            let picked = crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import", "Paste picture"]);
+            return picked.or(pasted.then_some(START_PASTE));
         };
         if self.view.fit_pending {
             self.fit(d);
@@ -194,6 +208,13 @@ impl Paint {
                 egui::Event::PointerButton { pos, .. } => self.xform_event(&e, d, inside(*pos), space, mods),
                 _ => self.xform_event(&e, d, false, space, mods),
             };
+            let shift = mods.shift;
+            let used = used
+                || match &e {
+                    egui::Event::PointerButton { pos, .. } => self.crop_event(&e, d, inside(*pos) && !space && !self.stray(*pos), shift),
+                    egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
+                    _ => self.crop_event(&e, d, false, shift),
+                };
             if used {
                 continue;
             }
@@ -341,6 +362,7 @@ impl Paint {
             let (x, y) = self.to_texel(at);
             self.mouse = Some((x, y));
         }
+        self.crop_upkeep(d, ctx.input(|i| i.focused) && (pen_down || ctx.input(|i| i.pointer.any_down())));
         self.hold_snap(d);
         if self.airbrush(d) {
             ctx.request_repaint();
@@ -453,6 +475,7 @@ impl Paint {
             painter.add(egui::Shape::closed_line(frame, EStroke::new(1.0, crate::theme::ACCENT)));
         }
         self.xform_draw(&painter);
+        self.crop_draw(&painter, d);
         if let Some(s) = self.pick.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.

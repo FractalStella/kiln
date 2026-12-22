@@ -89,6 +89,8 @@ pub struct PixBuf {
     stroke: Option<Stroke>,
     pub guard: Option<super::lasso::Shape>,
     pub lock_alpha: bool,
+    /// The colours a locked canvas keeps to (`Stack::lend_colours`): each stroke's end snaps what it changed to them.
+    pub colours: Option<std::sync::Arc<super::layers::Locked>>,
 }
 
 impl PixBuf {
@@ -111,6 +113,7 @@ impl PixBuf {
             stroke: None,
             guard: None,
             lock_alpha: false,
+            colours: None,
         }
     }
     pub fn full(&self) -> Rect {
@@ -292,8 +295,23 @@ impl PixBuf {
         self.stroke = Some(s);
         self.guard = guard;
     }
+    /// Snaps the tiles the open stroke changed to the locked colours. The rest of each tile already has them.
+    fn snap_tiles(&mut self) {
+        let (Some(colours), Some(s)) = (self.colours.clone(), &self.stroke) else { return };
+        let tiles: Vec<Rect> = s.tiles.iter().map(|(tx, ty, _)| self.tile_rect(*tx, *ty)).collect();
+        for r in tiles {
+            let was = self.read_region(r);
+            let mut img = super::ops::Img { w: r.w, h: r.h, d: was.clone() };
+            colours.snap(&mut img);
+            if img.d != was {
+                self.write_region(r, &img.d);
+                self.mark(r);
+            }
+        }
+    }
     pub fn end(&mut self) -> bool {
         self.guard_tiles(None);
+        self.snap_tiles();
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() {
             return false;
@@ -401,6 +419,11 @@ impl PixBuf {
     }
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end();
+        let mut new = super::ops::Img { w, h, d: px };
+        if let Some(c) = &self.colours {
+            c.snap(&mut new);
+        }
+        let px = new.d;
         let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
         self.w = w;
         self.h = h;

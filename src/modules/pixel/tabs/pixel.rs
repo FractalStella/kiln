@@ -7,8 +7,7 @@ use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[path = "pixel/retro.rs"]
-mod retro;
+use crate::gfx::retro;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -325,16 +324,7 @@ impl Pixel {
     }
     fn fit_machine(&mut self) {
         let Some(m) = self.machine() else { return };
-        let mut shown: Vec<([u8; 4], usize)> = vec![];
-        for (c, n) in retro::used(self.cels.iter().flatten()) {
-            let to = retro::on_machine(c, m);
-            match shown.iter_mut().find(|x| x.0 == to) {
-                Some(x) => x.1 += n,
-                None => shown.push((to, n)),
-            }
-        }
-        shown.sort_by(|a, b| b.1.cmp(&a.1));
-        let palette = retro::reduce(&shown, m.colours);
+        let palette = retro::fitted(&retro::used(self.cels.iter().flatten()), m);
         if palette.is_empty() {
             return;
         }

@@ -105,6 +105,8 @@ pub(super) struct Pick {
     pub(super) float: Option<Float>,
     /// The free transform box that is up, if any (transform.rs).
     pub(super) xform: Option<transform::Xform>,
+    /// The Crop tool's frame, waiting for Apply (crop.rs).
+    pub(super) crop: Option<crop::Crop>,
     pub(super) outline: Vec<(f32, f32)>,
     pub(super) clip: Option<Img>,
     /// What the system clipboard held just after Paint's last copy (its fingerprint; None when it held no picture):
@@ -227,5 +229,5 @@ pub(super) struct Canvases {
     pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type and JPEG quality the Export window opens with: the ones used last.
-    pub(super) export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
+    pub(super) export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour, u32),
 }

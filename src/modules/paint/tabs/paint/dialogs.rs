@@ -33,6 +33,30 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     });
 }
 
+/// The Resize window's quick sizes, in percent of the canvas.
+const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
+/// The Export window's sizes, for pixel art that must stay crisp where it is shown bigger.
+const EXPORT_TIMES: [(u32, &str, &str); 4] = [
+    (1, "1x", "The canvas's own size"),
+    (2, "2x", "Twice as big, every pixel a hard square"),
+    (4, "4x", "Four times as big, every pixel a hard square"),
+    (8, "8x", "Eight times as big, every pixel a hard square"),
+];
+/// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
+const MAX_EXPORT_SIDE: i32 = 16384;
+
+/// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads.
+fn same_shape(was: (i32, i32), before: (i32, i32), now: (i32, i32)) -> (i32, i32) {
+    let other = |side: i32, from: i32, to: i32| ((side as f64 * to as f64 / from.max(1) as f64).round() as i32).max(1);
+    if now.0 != before.0 {
+        (now.0, other(now.0, was.0, was.1))
+    } else if now.1 != before.1 {
+        (other(now.1, was.1, was.0), now.1)
+    } else {
+        now
+    }
+}
+
 /// A `w` x `h` picture scaled to fit inside `box_w` x `box_h` with its shape kept, at least one pixel a side. Without
 /// `grow` it only ever shrinks.
 pub(super) fn fit_size(w: i32, h: i32, box_w: i32, box_h: i32, grow: bool) -> (i32, i32) {
@@ -123,9 +147,26 @@ impl Paint {
                     self.park(doc);
                 }
             },
-            Dialog::Resize { mut w, mut h, mut mode, mut anchor } => {
+            Dialog::Resize { mut w, mut h, mut mode, mut anchor, mut keep_shape } => {
                 win("Resize canvas").show(ctx, |ui| {
+                    let was = doc.as_ref().map_or((w, h), |d| (d.buf.w, d.buf.h));
+                    let before = (w, h);
                     size_ui(ui, &mut w, &mut h);
+                    // Cropping cuts or adds edges, so there each side stands alone.
+                    if mode != ResizeMode::Crop {
+                        if keep_shape {
+                            (w, h) = same_shape(was, before, (w, h));
+                        }
+                        ui.horizontal(|ui| {
+                            crate::theme::chip_toggle(ui, &mut keep_shape, "Keep shape").on_hover_text("Width and height change together");
+                            for percent in RESIZE_PERCENTS {
+                                let tip = format!("{percent} % of the canvas as it is now");
+                                if crate::theme::quiet_button(ui, &format!("{percent} %"), &tip).clicked() {
+                                    (w, h) = (was.0 * percent / 100, was.1 * percent / 100);
+                                }
+                            }
+                        });
+                    }
                     crate::theme::segmented_icons(
                         ui,
                         &mut mode,
@@ -162,7 +203,7 @@ impl Paint {
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Resize { w, h, mode, anchor });
+                    next = Some(Dialog::Resize { w, h, mode, anchor, keep_shape });
                 }
             }
             Dialog::Rename { id, mut name } => {
@@ -218,7 +259,7 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Export { mut name, mut fmt, mut quality, mut colour } => {
+            Dialog::Export { mut name, mut fmt, mut quality, mut colour, mut times } => {
                 // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
                 let linear = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).is_some_and(|t| t.tags.linear);
                 win("Export").show(ctx, |ui| {
@@ -241,6 +282,18 @@ impl Paint {
                                 .suffix(" %"),
                         );
                         quality = q.round() as u8;
+                    }
+                    let longest = doc.as_ref().map_or(1, |d| d.buf.w.max(d.buf.h));
+                    // A canvas grown since the last export may no longer fit the size kept from it.
+                    if longest * times as i32 > MAX_EXPORT_SIDE {
+                        times = 1;
+                    }
+                    if fmt.has_times() {
+                        let fits = EXPORT_TIMES.into_iter().filter(|(n, ..)| longest * *n as i32 <= MAX_EXPORT_SIDE);
+                        let sizes: Vec<_> = fits.collect();
+                        if sizes.len() > 1 {
+                            crate::theme::segmented(ui, &mut times, &sizes);
+                        }
                     }
                     // Colour profile and depth (QA-0209).
                     if fmt.has_profile() && (!linear || fmt.has_deep()) {
@@ -266,17 +319,17 @@ impl Paint {
                         }
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
                             keep = false;
-                            self.canvases.export_pick = (fmt, quality, colour);
+                            self.canvases.export_pick = (fmt, quality, colour, times);
                             if let Some(d) = doc.as_mut() {
                                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                                 let n = name.trim();
-                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour);
+                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour, times);
                             }
                         }
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Export { name, fmt, quality, colour });
+                    next = Some(Dialog::Export { name, fmt, quality, colour, times });
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {
