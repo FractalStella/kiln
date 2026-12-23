@@ -1,6 +1,6 @@
 use super::*;
 
-/// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
+/// One click sets the station and the bottom tool for a job.
 pub const WORKSPACES: [(&str, &str); 8] = [
     ("Home", "Project overview: scenes, changes, builds"),
     ("Scene", "Nodes, properties and the Library"),

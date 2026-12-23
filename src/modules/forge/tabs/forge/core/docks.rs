@@ -89,11 +89,24 @@ fn bring_back(t: &mut Tree, panel: &str) {
     t.bring_back(panel, family, home, width);
 }
 
+/// Folds the dock `panel` is open in front of; false when it is folded, behind another tab or not in a dock.
+fn fold(t: &mut Tree, panel: &str) -> bool {
+    match t.group_mut(panel) {
+        Some(Node::Tabs { tabs, active, folded }) if !*folded && tabs.get(*active).is_some_and(|tab| tab == panel) => {
+            *folded = true;
+            true
+        }
+        _ => false,
+    }
+}
+
 /// A panel to show or hide at the next frame: most places that ask have no egui context.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Ask {
     Show(&'static str),
     Hide(&'static str),
+    /// Folds the dock when the panel is open in front of it, else shows the panel.
+    Toggle(&'static str),
 }
 
 struct Bodies<'e, 'a> {
@@ -128,10 +141,12 @@ impl Engine {
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
             self.open_tool(Bottom::States);
         }
+        self.tall_timeline(&ctx);
         for ask in std::mem::take(&mut self.xf.x.dock_asks) {
             let mut tree = HOST.load(&ctx, default_tree);
             match ask {
-                Ask::Show(panel) => {
+                Ask::Toggle(panel) if fold(&mut tree, panel) => host::write(&ctx, MODULE, &tree),
+                Ask::Show(panel) | Ask::Toggle(panel) => {
                     bring_back(&mut tree, panel);
                     host::write(&ctx, MODULE, &tree);
                     HOST.front(&ctx, default_tree, panel);
@@ -153,6 +168,23 @@ impl Engine {
         self.xf.x.dock_fronts = HOST.load(&ctx, default_tree).fronts();
     }
 
+    /// The Animation workspace has a tall bottom row for the timeline; leaving it gives the row its height back.
+    fn tall_timeline(&mut self, ctx: &egui::Context) {
+        if self.xf.x.anim_view == self.xf.x.anim_row_was.is_some() {
+            return;
+        }
+        let mut tree = HOST.load(ctx, default_tree);
+        let row = &mut tree.sizes[Side::Bottom as usize];
+        self.xf.x.anim_row_was = match self.xf.x.anim_row_was.take() {
+            Some(was) => {
+                *row = was;
+                None
+            }
+            None => Some(std::mem::replace(row, HOST.row.max)),
+        };
+        host::write(ctx, MODULE, &tree);
+    }
+
     /// Opens `tool` in front of its dock, wherever that is.
     pub(super) fn open_tool(&mut self, tool: Bottom) {
         self.set_page(tool);
@@ -166,15 +198,24 @@ impl Engine {
     }
 
     fn panel_open(&self, panel: &str) -> bool {
-        let asked = self.xf.x.dock_asks.iter().rev().find_map(|ask| match ask {
+        self.asked(panel).unwrap_or_else(|| self.xf.x.dock_fronts.iter().any(|p| p == panel))
+    }
+
+    /// Whether the last waiting ask about `panel` shows it.
+    fn asked(&self, panel: &str) -> Option<bool> {
+        self.xf.x.dock_asks.iter().rev().find_map(|ask| match ask {
             Ask::Show(p) if *p == panel => Some(true),
             Ask::Hide(p) if *p == panel => Some(false),
             _ => None,
-        });
-        asked.unwrap_or_else(|| self.xf.x.dock_fronts.iter().any(|p| p == panel))
+        })
     }
 
-    pub(super) fn hide_tool(&mut self, tool: Bottom) {
+    /// Opens `tool`, or folds its dock when it is open already.
+    pub(super) fn toggle_tool(&mut self, tool: Bottom) {
+        self.xf.x.dock_asks.push(Ask::Toggle(panel_of(tool)));
+    }
+
+    fn hide_tool(&mut self, tool: Bottom) {
         self.xf.x.dock_asks.push(Ask::Hide(panel_of(tool)));
     }
 
@@ -225,7 +266,7 @@ impl Engine {
         let tree = HOST.load(&ctx, default_tree);
         crate::theme::kit::menu_button(ui, "Windows", |ui| {
             for (panel, tab) in PANELS.iter().filter(|(panel, _)| !TOOLS.contains(panel)) {
-                let shown = tree.shown(panel);
+                let shown = self.asked(panel).unwrap_or_else(|| tree.shown(panel));
                 if crate::theme::kit::selectable_label(ui, shown, tab.name).clicked() {
                     self.xf.x.dock_asks.push(if shown { Ask::Hide(*panel) } else { Ask::Show(*panel) });
                     ui.close();

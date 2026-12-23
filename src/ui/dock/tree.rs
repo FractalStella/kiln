@@ -139,20 +139,22 @@ impl Node {
         }
     }
 
-    /// The drop that would put `panel` back here: into its group, or beside the dock before or after its own. None when
-    /// it is the only panel here.
-    fn place_of(&self, panel: &str) -> Option<Drop> {
+    /// The drops that would put `panel` back here, the closest first: into its group with any of its tabs, then beside
+    /// the docks around it. None when it is the only panel here.
+    fn places_of(&self, panel: &str) -> Vec<Drop> {
         match self {
-            Node::Tabs { tabs, .. } => tabs.iter().find(|t| *t != panel).map(|t| Drop::Into(t.clone())),
+            Node::Tabs { tabs, .. } => tabs.iter().filter(|t| *t != panel).map(|t| Drop::Into(t.clone())).collect(),
             Node::Split { axis, kids } => {
-                let i = kids.iter().position(|(_, k)| k.has(panel))?;
-                kids[i].1.place_of(panel).or_else(|| {
-                    let (before, after) = if *axis == Axis::Row { (Side::Left, Side::Right) } else { (Side::Top, Side::Bottom) };
-                    match i.checked_sub(1) {
-                        Some(n) => Some(Drop::Beside(kids[n].1.names(), after)),
-                        None => kids.get(1).map(|(_, next)| Drop::Beside(next.names(), before)),
-                    }
-                })
+                let Some(i) = kids.iter().position(|(_, k)| k.has(panel)) else { return Vec::new() };
+                let mut out = kids[i].1.places_of(panel);
+                let (before, after) = if *axis == Axis::Row { (Side::Left, Side::Right) } else { (Side::Top, Side::Bottom) };
+                if let Some(n) = i.checked_sub(1) {
+                    out.push(Drop::Beside(kids[n].1.names(), after));
+                }
+                if let Some((_, next)) = kids.get(i + 1) {
+                    out.push(Drop::Beside(next.names(), before));
+                }
+                out
             }
         }
     }
@@ -375,11 +377,12 @@ impl Float {
     }
 }
 
-/// A panel in a window of its own, for another screen, and where it goes back to when that window closes.
+/// A panel in a window of its own, for another screen, and where it goes back to when that window closes: the first of
+/// these places that is still there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Torn {
     pub panel: String,
-    pub back: Drop,
+    pub back: Vec<Drop>,
 }
 
 /// Where a dragged panel goes when it is let go.
@@ -484,22 +487,36 @@ impl Tree {
 
     /// Moves `panel` to a window of its own, which knows the place it came from.
     pub fn tear(&mut self, panel: &str) {
-        let Some(back) = self.place_of(panel) else { return };
+        let has = |n: &Node| n.has(panel);
+        let mut back = Vec::new();
+        if let Some(side) = Side::ALL.into_iter().find(|s| self.edge(*s).is_some_and(has)) {
+            back.extend(self.edge(side).map(|n| n.places_of(panel)).unwrap_or_default());
+            back.push(Drop::Edge(side));
+        } else if let Some(float) = self.floats.iter().find(|f| has(&f.node)) {
+            back.extend(float.node.places_of(panel));
+            back.push(Drop::Float(float.rect));
+        } else {
+            return;
+        }
         self.take(panel);
         self.windows.push(Torn { panel: panel.to_string(), back });
     }
 
-    /// The drop that would put a docked or floating `panel` back where it is now.
-    fn place_of(&self, panel: &str) -> Option<Drop> {
-        for side in Side::ALL {
-            if let Some(n) = self.edge(side)
-                && n.has(panel)
-            {
-                return Some(n.place_of(panel).unwrap_or(Drop::Edge(side)));
-            }
+    /// Puts a `panel` whose window closed back where it came from, or as near as what is left allows.
+    pub fn untear(&mut self, panel: &str, edge_size: impl Fn(Side) -> f32) {
+        let Some(torn) = self.windows.iter().find(|w| w.panel == panel).cloned() else { return };
+        self.take(panel);
+        let to = torn.back.into_iter().find(|to| match to {
+            Drop::Into(tab) => self.nodes().any(|n| n.has(tab)),
+            Drop::Beside(set, _) => self.nodes().any(|n| n.has_all(set)),
+            _ => true,
+        });
+        match to {
+            Some(Drop::Edge(side)) => self.bring_back(panel, &[], side, edge_size(side)),
+            // `put`, not `move_panel`: the edge kept its width when the panel left, so it must not grow now.
+            Some(to) => self.put(panel, to, 0.0),
+            None => self.hidden.push(panel.to_string()),
         }
-        let float = self.floats.iter().find(|f| f.node.has(panel))?;
-        Some(float.node.place_of(panel).unwrap_or(Drop::Float(float.rect)))
     }
 
     /// Takes `panel` out of wherever it is (an edge, a float, its own window or the hidden list). False when it was

@@ -65,3 +65,26 @@ fn every_hidden_panel_comes_back_at_its_edge() {
         assert!(t.edge(home).unwrap().names().iter().any(|p| p == panel), "{panel}");
     }
 }
+
+#[test]
+fn the_key_folds_the_open_dock_and_opens_a_folded_one() {
+    let (ctx, mut engine) = (context(), make());
+    let screen = vec2(1600.0, 900.0);
+    let full = frame(&ctx, &mut engine, screen).0.height();
+    engine.toggle_tool(Bottom::Library);
+    let folded = frame(&ctx, &mut engine, screen).0.height();
+    assert!(folded > full);
+    engine.toggle_tool(Bottom::Library);
+    assert_eq!(frame(&ctx, &mut engine, screen).0.height(), full);
+}
+
+#[test]
+fn the_animation_workspace_is_taller_and_gives_the_height_back() {
+    let (ctx, mut engine) = (context(), make());
+    let screen = vec2(1600.0, 900.0);
+    let full = frame(&ctx, &mut engine, screen).0.height();
+    engine.apply_workspace(super::workspaces::WORKSPACE_ANIM);
+    assert!(frame(&ctx, &mut engine, screen).0.height() < full);
+    engine.apply_workspace(1);
+    assert_eq!(frame(&ctx, &mut engine, screen).0.height(), full);
+}

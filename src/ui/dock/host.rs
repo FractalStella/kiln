@@ -133,6 +133,8 @@ struct Frame<'c> {
     hides: Vec<String>,
     /// Panels to open in a window of their own.
     tears: Vec<String>,
+    /// Panels whose window closed.
+    closes: Vec<String>,
     content: &'c mut dyn Content,
     /// The width the adaptive plan gives the left and right edges this frame (they narrow before they fold).
     room: [Option<f32>; 2],
@@ -266,6 +268,7 @@ impl Host<'_> {
             moves: Vec::new(),
             hides: Vec::new(),
             tears: Vec::new(),
+            closes: Vec::new(),
             content,
             room: [plan.left, plan.right].map(|s| match s {
                 adaptive::Side::Dock { width } => Some(width),
@@ -306,6 +309,9 @@ impl Host<'_> {
         }
         for p in std::mem::take(&mut frame.tears) {
             tree.tear(&p);
+        }
+        for p in std::mem::take(&mut frame.closes) {
+            tree.untear(&p, |side| self.dock(side).default);
         }
         if tree != before {
             write(&ctx, self.module, &tree);
@@ -583,7 +589,7 @@ impl Host<'_> {
             });
             match go {
                 Some(go) => self.go(ctx, torn.panel.clone(), go, at, frame),
-                None if shut => frame.moves.push((torn.panel.clone(), torn.back.clone())),
+                None if shut => frame.closes.push(torn.panel.clone()),
                 None => {}
             }
         }

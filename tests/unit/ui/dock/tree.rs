@@ -399,8 +399,7 @@ fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
         t.tear(panel);
         assert!(t.shown(panel) && t.fronts().contains(&panel.to_string()));
         assert!(!t.edges.iter().flatten().any(|n| n.has(panel)));
-        let back = t.windows[0].back.clone();
-        t.move_panel(panel, back, 260.0);
+        t.untear(panel, |_| 260.0);
         assert!(t.windows.is_empty());
         let after: Vec<Vec<String>> = Side::ALL.iter().map(|s| t.edge(*s).map(|n| n.names()).unwrap_or_default()).collect();
         assert_eq!(after, before, "{panel}");
@@ -411,8 +410,19 @@ fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
     t.put("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]), 260.0);
     for (panel, back) in [("log", Drop::Edge(Side::Bottom)), ("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]))] {
         t.tear(panel);
-        assert_eq!(t.windows.last().unwrap().back, back);
+        assert_eq!(t.windows.last().unwrap().back, [back]);
     }
+    // Its neighbours may leave too: it still goes back to its edge, wherever the others went.
+    let mut t = Tree::default();
+    t.set_edge(Side::Bottom, Node::tabs(&["files", "animate", "log"]), 120.0);
+    for panel in ["files", "animate", "log"] {
+        t.tear(panel);
+    }
+    t.untear("animate", |_| 120.0);
+    t.untear("files", |_| 120.0);
+    t.hide("log");
+    assert!(t.floats.is_empty() && t.windows.is_empty());
+    assert_eq!(t.edge(Side::Bottom).unwrap().names(), ["animate", "files"]);
 }
 
 #[test]
