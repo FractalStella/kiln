@@ -519,8 +519,7 @@ impl Engine {
         crate::ui::menu::right_click(&response, |ui| {
             ui.set_min_width(240.0);
             let search = ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.vs.search)
-                    .hint_text("Search nodes: add, texture, input…")
+                crate::theme::kit::TextEdit::search(&mut self.xf.x.vs.search, "Search nodes: add, texture, input…")
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);

@@ -54,8 +54,7 @@ impl BuildTab {
         if let Some(list) = &self.fonts {
             let now =
                 if shape.font.is_empty() { "Built in" } else { list.iter().find(|f| f.1 == shape.font).map_or("Custom", |f| f.0.as_str()) };
-            ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new("Font"));
+            crate::theme::kit::prop_row(ui, "Font", "", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt(("text_font", id)).selected_text(now).width(150.0).show_ui(ui, |ui| {
                     if crate::theme::kit::selectable_label(ui, shape.font.is_empty(), "Built in").clicked() {
                         shape.font.clear();
@@ -69,8 +68,7 @@ impl BuildTab {
             });
         }
         let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>| {
-            ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(label));
+            crate::theme::kit::prop_row(ui, label, "", |ui| {
                 ui.add(widget);
             });
         };
@@ -84,8 +82,7 @@ impl BuildTab {
         row(ui, "Smoothness", crate::theme::kit::DragValue::new(&mut shape.resolution).range(1..=16).speed(0.05));
         row(ui, "Letter gap", crate::theme::kit::DragValue::new(&mut shape.spacing).range(-0.5..=5.0).speed(0.005));
         row(ui, "Line gap", crate::theme::kit::DragValue::new(&mut shape.line).range(0.2..=10.0).speed(0.01));
-        ui.horizontal(|ui| {
-            ui.add_sized([96.0, 18.0], egui::Label::new("Align"));
+        crate::theme::kit::prop_row(ui, "Align", "", |ui| {
             for (k, l) in ["Left", "Middle", "Right"].iter().enumerate() {
                 crate::theme::kit::selectable_value(ui, &mut shape.align, k as u8, *l);
             }

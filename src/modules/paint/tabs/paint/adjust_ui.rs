@@ -400,11 +400,11 @@ impl Paint {
                 let l = &mut p.levels[p.channel];
                 histogram_picture(ui, &hist[p.channel], &[l[0], gamma_point(l), l[2]]);
                 let [lo, g, hi, olo, ohi] = l;
-                ui.add(BarSlider::new(lo, 0.0..=254.0, "In black").icon("filter", tint).thin());
-                ui.add(BarSlider::new(g, 0.1..=9.99, "Middle").icon("filter", tint).decimals(2).logarithmic().thin());
-                ui.add(BarSlider::new(hi, 1.0..=255.0, "In white").icon("filter", tint).thin());
-                ui.add(BarSlider::new(olo, 0.0..=255.0, "Out black").icon("light", tint).thin());
-                ui.add(BarSlider::new(ohi, 0.0..=255.0, "Out white").icon("light", tint).thin());
+                ui.add(BarSlider::new(lo, 0.0..=254.0, "In black").icon("filter", tint).in_row());
+                ui.add(BarSlider::new(g, 0.1..=9.99, "Middle").icon("filter", tint).decimals(2).logarithmic().in_row());
+                ui.add(BarSlider::new(hi, 1.0..=255.0, "In white").icon("filter", tint).in_row());
+                ui.add(BarSlider::new(olo, 0.0..=255.0, "Out black").icon("light", tint).in_row());
+                ui.add(BarSlider::new(ohi, 0.0..=255.0, "Out white").icon("light", tint).in_row());
                 if *hi <= *lo {
                     *hi = *lo + 1.0;
                 }
@@ -436,7 +436,7 @@ impl Paint {
                 .into_iter()
                 .enumerate()
                 {
-                    ui.add(BarSlider::new(&mut p.hsbc[i], lo..=hi, l).icon(icon, tint).suffix(suffix).thin()).on_hover_text(tip);
+                    ui.add(BarSlider::new(&mut p.hsbc[i], lo..=hi, l).icon(icon, tint).suffix(suffix).in_row()).on_hover_text(tip);
                 }
             }
             Kind::Balance => {
@@ -446,9 +446,9 @@ impl Paint {
                     &[(0usize, "Shadows", "The dark tones"), (1, "Middle", "The middle tones"), (2, "Highlights", "The light tones")],
                 );
                 let b = &mut p.balance[p.tone];
-                ui.add(BarSlider::new(&mut b[0], -100.0..=100.0, "Cyan to red").icon("blend", crate::theme::GROUP_1).thin());
-                ui.add(BarSlider::new(&mut b[1], -100.0..=100.0, "Magenta to green").icon("blend", crate::theme::GROUP_4).thin());
-                ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6).thin());
+                ui.add(BarSlider::new(&mut b[0], -100.0..=100.0, "Cyan to red").icon("blend", crate::theme::GROUP_1).in_row());
+                ui.add(BarSlider::new(&mut b[1], -100.0..=100.0, "Magenta to green").icon("blend", crate::theme::GROUP_4).in_row());
+                ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6).in_row());
                 crate::theme::kit::switch(ui, &mut p.balance_luma, "Preserve luminosity", "")
                     .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
             }
@@ -469,25 +469,25 @@ impl Paint {
             }
             Kind::Threshold => {
                 histogram_picture(ui, &hist[0], &[p.threshold]);
-                ui.add(BarSlider::new(&mut p.threshold, 1.0..=255.0, "Level").icon("mask", tint).thin());
+                ui.add(BarSlider::new(&mut p.threshold, 1.0..=255.0, "Level").icon("mask", tint).in_row());
             }
             Kind::Blur => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
             }
             Kind::Lens => {
                 let l = &mut p.lens;
-                ui.add(BarSlider::new(&mut l.radius, 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+                ui.add(BarSlider::new(&mut l.radius, 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
                 let mut blades = l.blades.max(2) as f32;
-                ui.add(BarSlider::new(&mut blades, 2.0..=10.0, "Blades").icon("scatter", tint).thin())
+                ui.add(BarSlider::new(&mut blades, 2.0..=10.0, "Blades").icon("scatter", tint).in_row())
                     .on_hover_text("Corners of the iris; 2 is a round opening");
                 l.blades = blades.round() as i32;
-                ui.add(BarSlider::new(&mut l.turn, 0.0..=180.0, "Turn").icon("rotate", tint).suffix("°").thin());
-                ui.add(BarSlider::new(&mut l.boost, 0.0..=100.0, "Highlights").icon("sparkle", tint).suffix(" %").thin())
+                ui.add(BarSlider::new(&mut l.turn, 0.0..=180.0, "Turn").icon("rotate", tint).suffix("°").in_row());
+                ui.add(BarSlider::new(&mut l.boost, 0.0..=100.0, "Highlights").icon("sparkle", tint).suffix(" %").in_row())
                     .on_hover_text("Bright spots bloom into the shape of the iris");
             }
             Kind::Motion => {
-                ui.add(BarSlider::new(&mut p.motion[0], 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").thin());
-                ui.add(BarSlider::new(&mut p.motion[1], 1.0..=200.0, "Distance").icon("move", tint).suffix(" px").thin());
+                ui.add(BarSlider::new(&mut p.motion[0], 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").in_row());
+                ui.add(BarSlider::new(&mut p.motion[1], 1.0..=200.0, "Distance").icon("move", tint).suffix(" px").in_row());
             }
             Kind::Radial => {
                 use super::blurs::Radial;
@@ -498,50 +498,50 @@ impl Paint {
                 );
                 let (max, suffix) = if p.radial == Radial::Spin { (90.0, "°") } else { (50.0, " %") };
                 p.radial_amt = p.radial_amt.min(max);
-                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("move", tint).suffix(suffix).thin());
+                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("move", tint).suffix(suffix).in_row());
             }
             Kind::Sharpen => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
-                ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
+                ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %").in_row());
             }
             Kind::HighPass => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("curve", tint).suffix(" px").decimals(1).thin());
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("curve", tint).suffix(" px").decimals(1).in_row());
             }
             Kind::Pixelate => {
-                ui.add(BarSlider::new(&mut p.pixel_cell, 2.0..=128.0, "Size").icon("grid", tint).suffix(" px").logarithmic().thin());
+                ui.add(BarSlider::new(&mut p.pixel_cell, 2.0..=128.0, "Size").icon("grid", tint).suffix(" px").logarithmic().in_row());
             }
             Kind::Emboss => {
-                ui.add(BarSlider::new(&mut p.emboss[0], 0.0..=360.0, "Light").icon("rotate", tint).suffix("°").thin());
-                ui.add(BarSlider::new(&mut p.emboss[1], 0.0..=100.0, "Depth").icon("layers", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.emboss[0], 0.0..=360.0, "Light").icon("rotate", tint).suffix("°").in_row());
+                ui.add(BarSlider::new(&mut p.emboss[1], 0.0..=100.0, "Depth").icon("layers", tint).suffix(" %").in_row());
             }
             Kind::Edges => {
-                ui.add(BarSlider::new(&mut p.edge_amt, 0.0..=100.0, "Strength").icon("mask", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.edge_amt, 0.0..=100.0, "Strength").icon("mask", tint).suffix(" %").in_row());
             }
             Kind::Glow => {
-                ui.add(BarSlider::new(&mut p.glow[0], 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
-                ui.add(BarSlider::new(&mut p.glow[1], 0.0..=200.0, "Amount").icon("sparkle", tint).suffix(" %").thin());
-                ui.add(BarSlider::new(&mut p.glow[2], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").thin())
+                ui.add(BarSlider::new(&mut p.glow[0], 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
+                ui.add(BarSlider::new(&mut p.glow[1], 0.0..=200.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());
+                ui.add(BarSlider::new(&mut p.glow[2], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").in_row())
                     .on_hover_text("Only parts lighter than this glow");
             }
             Kind::Vignette => {
-                ui.add(BarSlider::new(&mut p.vignette[0], -100.0..=100.0, "Amount").icon("fog", tint).suffix(" %").thin())
+                ui.add(BarSlider::new(&mut p.vignette[0], -100.0..=100.0, "Amount").icon("fog", tint).suffix(" %").in_row())
                     .on_hover_text("Below zero lightens the corners");
-                ui.add(BarSlider::new(&mut p.vignette[1], 5.0..=100.0, "Reach").icon("fit", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.vignette[1], 5.0..=100.0, "Reach").icon("fit", tint).suffix(" %").in_row());
             }
             Kind::Chromatic => {
-                ui.add(BarSlider::new(&mut p.fringe, 0.0..=40.0, "Amount").icon("blend", tint).suffix(" px").decimals(1).thin());
+                ui.add(BarSlider::new(&mut p.fringe, 0.0..=40.0, "Amount").icon("blend", tint).suffix(" px").decimals(1).in_row());
             }
             Kind::Noise => {
-                ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());
             }
             Kind::Quantize => {
                 let mut n = p.quant_cols as f32;
-                ui.add(BarSlider::new(&mut n, 2.0..=256.0, "Colours").icon("paint", tint).logarithmic().thin());
+                ui.add(BarSlider::new(&mut n, 2.0..=256.0, "Colours").icon("paint", tint).logarithmic().in_row());
                 p.quant_cols = n.round() as i32;
             }
             Kind::Dither | Kind::Posterize => {
                 let mut n = p.steps as f32;
-                ui.add(BarSlider::new(&mut n, 2.0..=16.0, "Levels").icon(kind.icon(), tint).thin());
+                ui.add(BarSlider::new(&mut n, 2.0..=16.0, "Levels").icon(kind.icon(), tint).in_row());
                 p.steps = n.round() as i32;
             }
             Kind::Halftone => {
@@ -567,9 +567,9 @@ impl Paint {
                         (Dot::Line, "Lines", "Parallel lines that thicken with the tone"),
                     ],
                 );
-                ui.add(BarSlider::new(&mut h.cell, 3.0..=64.0, "Cell size").icon("grid", tint).suffix(" px").decimals(1).thin())
+                ui.add(BarSlider::new(&mut h.cell, 3.0..=64.0, "Cell size").icon("grid", tint).suffix(" px").decimals(1).in_row())
                     .on_hover_text("Distance between dots: smaller makes a finer screen");
-                ui.add(BarSlider::new(&mut h.angle, 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut h.angle, 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").in_row());
                 crate::theme::segmented(
                     ui,
                     &mut h.flat,
@@ -579,17 +579,17 @@ impl Paint {
                     ],
                 );
                 if h.flat {
-                    ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %").thin());
+                    ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %").in_row());
                 }
             }
             Kind::Offset => {
                 let mut xy = p.off_xy.map(|v| v as f32);
-                ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px").thin());
-                ui.add(BarSlider::new(&mut xy[1], -h..=h, "Y").icon("move", tint).suffix(" px").thin());
+                ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px").in_row());
+                ui.add(BarSlider::new(&mut xy[1], -h..=h, "Y").icon("move", tint).suffix(" px").in_row());
                 p.off_xy = xy.map(|v| v.round() as i32);
             }
             Kind::Seamless => {
-                ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2).thin());
+                ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2).in_row());
             }
         }
         if !kind.whole() && self.pick.sel.is_some() {

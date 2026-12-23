@@ -64,7 +64,7 @@ fn pattern_name(id: &str) -> &'static str {
 
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
-    f::slab(ui, "Pattern", "", "flame", |ui| {
+    crate::theme::kit::section_card(ui, "Pattern", "", "flame", |ui| {
         f::toggle(
             ui,
             &mut cfg.ligatures,
@@ -127,10 +127,10 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 }
             }
         });
-        f::field(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
+        crate::theme::kit::form_row(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
             ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
         });
-        egui::CollapsingHeader::new(
+        crate::theme::kit::Fold::new(
             RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
         )
         .id_salt("pattern_by_module")
@@ -169,11 +169,10 @@ const LAYOUT_TAB: &[crate::ui::dock::PanelTab<'static>] =
     &[crate::ui::dock::PanelTab { glyph: "fit", name: "Layout", colour: theme::GROUP_5 }];
 
 fn layout_slab(ui: &mut egui::Ui) {
-    use crate::forge_ui as f;
     use crate::ui::dock::adaptive::{self, Fit};
     let ctx = ui.ctx().clone();
     let mut fit: Fit = adaptive::fit(&ctx);
-    f::slab(ui, "Window layout", "Kiln-wide", "fit", |ui| {
+    crate::theme::kit::section_card(ui, "Window layout", "Kiln-wide", "fit", |ui| {
         let items: Vec<(Fit, &str, &str, &str)> = Fit::ALL.iter().map(|f| (*f, f.glyph(), f.name(), f.hint())).collect();
         if theme::segmented_icons(ui, &mut fit, &items) {
             adaptive::set_fit(&ctx, fit);
@@ -277,7 +276,7 @@ impl Tab for Customize {
             Default::default(),
             |ui| {
                 theme::fixed_panel(ui, |ui| {
-                    f::slab(ui, "Speed", "", "gauge", |ui| {
+                    crate::theme::kit::section_card(ui, "Speed", "", "gauge", |ui| {
                         ui.label(
                             RichText::new("Scene view")
                                 .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
@@ -293,7 +292,7 @@ impl Tab for Customize {
                             ],
                         );
                     });
-                    f::slab(ui, "Updates", "", "import", |ui| {
+                    crate::theme::kit::section_card(ui, "Updates", "", "import", |ui| {
                         use crate::update::{self, Channel};
                         let now = update::channel();
                         ui.horizontal_wrapped(|ui| {
@@ -312,7 +311,7 @@ impl Tab for Customize {
                             );
                         }
                     });
-                    f::slab(ui, "Kiln look", "", "flame", |ui| {
+                    crate::theme::kit::section_card(ui, "Kiln look", "", "flame", |ui| {
                         if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
                             let keep = cfg.hidden.clone();
                             cfg = wallpaper::Config::default();
@@ -349,7 +348,7 @@ impl Tab for Customize {
             egui::Frame::NONE.inner_margin(egui::Margin::same(16)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
-                f::slab(ui, "Background", "", "layers", |ui| {
+                crate::theme::kit::section_card(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
                     f::toggle(ui, &mut cfg.show_adult, "Show adult backgrounds", "Shows adult backgrounds in the list. Off resets a picked one to the default.");
                     if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
@@ -387,9 +386,9 @@ impl Tab for Customize {
                         if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
                     if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { crate::ui::files::pick_many("customize_own", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
-                    f::field(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
+                    crate::theme::kit::form_row(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
                 });
-                f::slab(ui, "Where to show it", "", "fit", |ui| {
+                crate::theme::kit::section_card(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
                         if !matches!(key, "home" | "kiln") && modules_in(key).is_empty() { continue; }
                         let modules = modules_in(key); let ids: Vec<&str> = modules.iter().map(|m| m.0).collect();
@@ -399,7 +398,7 @@ impl Tab for Customize {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, &mut cfg, key, all));
                         });
                         if ids.len() > 1 {
-                            egui::CollapsingHeader::new(RichText::new(format!("One by one ({})", ids.len())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)).id_salt(("where_modules", key)).show(ui, |ui| {
+                            crate::theme::kit::Fold::new(RichText::new(format!("One by one ({})", ids.len())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)).id_salt(("where_modules", key)).show(ui, |ui| {
                                 for (id, title) in &modules {
                                     let mut on = shown(&cfg.builtin_off, key, id);
                                     ui.horizontal(|ui| {
@@ -413,7 +412,7 @@ impl Tab for Customize {
                     ui.add_space(4.0);
                     f::toggle(ui, &mut cfg.builtin_views, "Also over the scene view and the running game", "Off keeps the scene view and the game at their true colours. The 'Show here' switches below also hide the background on that Engine screen.");
                 });
-                f::slab(ui, "Where the picture never shows", "The picture shows only on panel backgrounds and the gaps between panels. Colour and pixels must be exact in these, so they are always solid.", "lock", |ui| {
+                crate::theme::kit::section_card(ui, "Where the picture never shows", "The picture shows only on panel backgrounds and the gaps between panels. Colour and pixels must be exact in these, so they are always solid.", "lock", |ui| {
                     for (kind, label) in wallpaper::SOLIDS {
                         ui.horizontal(|ui| {
                             let (swatch, _) = ui.allocate_exact_size(vec2(24.0, 16.0), egui::Sense::hover());
@@ -427,8 +426,8 @@ impl Tab for Customize {
                 });
                 let fold_id: egui::Id = ui.scope_id().with("own_pictures_open");
                 let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold_id)).unwrap_or(false);
-                f::slab_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
-                    f::field(ui, "Strength", "How strongly your own pictures show. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
+                crate::theme::kit::section_card_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
+                    crate::theme::kit::form_row(ui, "Strength", "How strongly your own pictures show. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
                         ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::TEXT_SECONDARY));

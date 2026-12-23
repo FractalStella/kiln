@@ -1152,12 +1152,6 @@ impl Tab for Particles {
                         let Some(e) = self.fx.emitters.get_mut(self.cur) else { return };
                         let mut pick = false;
                         let mut marks: Vec<Rect> = vec![];
-                        fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
-                            ui.horizontal(|ui| {
-                                ui.add_sized([74.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
-                                f(ui);
-                            });
-                        }
                         fn pair(ui: &mut egui::Ui, v: &mut [f32; 2], lo: f32, hi: f32, sp: f32, suf: &str) {
                             ui.spacing_mut().item_spacing.x = 5.0;
                             let each = ((ui.available_width() - 34.0) / 2.0).floor().clamp(36.0, 52.0);
@@ -1199,7 +1193,7 @@ impl Tab for Particles {
                             "Overlapping particles brighten each other: fire, magic, sparks. Off for smoke, rain, snow",
                         );
                         marks.push(ui.scope(|ui| theme::section(ui, "Where they start")).response.rect);
-                        row(ui, "Shape", |ui| {
+                        theme::kit::prop_row(ui, "Shape", "", |ui| {
                             crate::theme::kit::ComboBox::from_id_salt("fx_shape")
                                 .width(110.0)
                                 .selected_text(SHAPES[e.shape as usize % 5])
@@ -1210,54 +1204,54 @@ impl Tab for Particles {
                                 });
                         });
                         if e.shape == 1 || e.shape == 2 {
-                            row(ui, "Radius", |ui| {
+                            theme::kit::prop_row(ui, "Radius", "", |ui| {
                                 ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0));
                             });
                         }
                         if e.shape == 3 {
-                            row(ui, "Half size", |ui| {
+                            theme::kit::prop_row(ui, "Half size", "", |ui| {
                                 ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0));
                                 ui.label("x");
                                 ui.add(theme::drag_value(&mut e.area[1]).range(0.0..=600.0));
                             });
                         }
                         if e.shape == 4 {
-                            row(ui, "Width", |ui| {
+                            theme::kit::prop_row(ui, "Width", "", |ui| {
                                 ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=1200.0));
                             });
                         }
-                        row(ui, "Offset", |ui| {
+                        theme::kit::prop_row(ui, "Offset", "", |ui| {
                             ui.add(theme::drag_value(&mut e.offset[0]).range(-600.0..=600.0));
                             ui.add(theme::drag_value(&mut e.offset[1]).range(-600.0..=600.0));
                         });
                         marks.push(ui.scope(|ui| theme::section(ui, "How many")).response.rect);
-                        row(ui, "Per second", |ui| {
+                        theme::kit::prop_row(ui, "Per second", "", |ui| {
                             ui.add(theme::drag_value(&mut e.rate).range(0.0..=2000.0).speed(0.5));
                         });
-                        row(ui, "Burst", |ui| {
+                        theme::kit::prop_row(ui, "Burst", "", |ui| {
                             ui.add(theme::drag_value(&mut e.burst).range(0..=1000))
                                 .on_hover_text("This many at once, each time the loop starts");
                         });
-                        row(ui, "Life (s)", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, ""));
+                        theme::kit::prop_row(ui, "Life (s)", "", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, ""));
                         marks.push(ui.scope(|ui| theme::section(ui, "Movement")).response.rect);
-                        row(ui, "Speed", |ui| pair(ui, &mut e.speed, 0.0, 3000.0, 1.0, ""));
-                        row(ui, "Direction", |ui| {
+                        theme::kit::prop_row(ui, "Speed", "", |ui| pair(ui, &mut e.speed, 0.0, 3000.0, 1.0, ""));
+                        theme::kit::prop_row(ui, "Direction", "", |ui| {
                             ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°"))
                                 .on_hover_text("90 is straight up, 0 is right");
                             ui.label("spread");
                             ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°"));
                         });
-                        row(ui, "Gravity", |ui| {
+                        theme::kit::prop_row(ui, "Gravity", "", |ui| {
                             ui.add(theme::drag_value(&mut e.gravity[0]).range(-3000.0..=3000.0));
                             ui.add(theme::drag_value(&mut e.gravity[1]).range(-3000.0..=3000.0)).on_hover_text("Positive pulls down");
                         });
-                        row(ui, "Drag", |ui| {
+                        theme::kit::prop_row(ui, "Drag", "", |ui| {
                             ui.add(theme::drag_value(&mut e.drag).range(0.0..=20.0).speed(0.02));
                         });
-                        row(ui, "Spin", |ui| pair(ui, &mut e.spin, -1440.0, 1440.0, 1.0, "°/s"));
+                        theme::kit::prop_row(ui, "Spin", "", |ui| pair(ui, &mut e.spin, -1440.0, 1440.0, 1.0, "°/s"));
                         marks.push(ui.scope(|ui| theme::section(ui, "Over its life")).response.rect);
-                        row(ui, "Size", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
-                        row(ui, "Colour", |ui| {
+                        theme::kit::prop_row(ui, "Size", "", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
+                        theme::kit::prop_row(ui, "Colour", "", |ui| {
                             for c in e.colors.iter_mut() {
                                 crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, c);
                             }
@@ -1294,54 +1288,58 @@ impl Tab for Particles {
         );
         // No side margin of its own: the bar keeps size::INSET at each end.
         egui::Panel::bottom("fx_transport").frame(theme::bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| {
-            theme::bar_row(
+            theme::bar(
                 ui,
                 "fx_transport",
-                |ui| {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(if self.playing { "Pause" } else { "Play" })
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .wide(64.0),
-                        )
-                        .on_hover_text("Space")
-                        .clicked()
-                    {
-                        self.playing = !self.playing;
-                    }
-                    if ui
-                        .add(crate::theme::kit::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
-                        .on_hover_text("Start the loop again (bursts fire)")
-                        .clicked()
-                    {
-                        self.todo.push("restart");
-                    }
-                    ui.label(egui::RichText::new("Speed").color(theme::TEXT_MUTED));
-                    ui.add(theme::slider(&mut self.speed, 0.1..=2.0).show_value(false)).on_hover_text("Preview speed only");
-                    ui.label(egui::RichText::new("Loop").color(theme::TEXT_MUTED));
-                    ui.add(theme::drag_value(&mut self.fx.duration).range(0.1..=20.0).speed(0.02).suffix(" s"))
-                        .on_hover_text("Length of one cycle: bursts fire each loop, exports render one loop");
-                    ui.add_space(8.0);
-                    theme::segmented(
-                        ui,
-                        &mut self.fx.bg,
-                        &[
-                            (0, "Dark", "Dark background"),
-                            (1, "Light", "Light background"),
-                            (2, "Checker", "Checkerboard: see transparency"),
-                        ],
-                    );
-                },
-                |ui| {
-                    if ui
-                        .add(crate::theme::kit::Button::new(format!("{:.0}%", self.view.zoom * 100.0)).frame(false))
-                        .on_hover_text("Zoom (scroll on the preview). Click for 100%")
-                        .clicked()
-                    {
-                        self.view.zoom = 1.0;
-                        self.view.pan = egui::Vec2::ZERO;
-                    }
-                    ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::TEXT_MUTED));
+                theme::size::CONTROL,
+                theme::Slots {
+                    left: Some(Box::new(|ui| {
+                        if ui
+                            .add(
+                                crate::theme::kit::Button::new(if self.playing { "Pause" } else { "Play" })
+                                    .wrap_mode(egui::TextWrapMode::Extend)
+                                    .wide(64.0),
+                            )
+                            .on_hover_text("Space")
+                            .clicked()
+                        {
+                            self.playing = !self.playing;
+                        }
+                        if ui
+                            .add(crate::theme::kit::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
+                            .on_hover_text("Start the loop again (bursts fire)")
+                            .clicked()
+                        {
+                            self.todo.push("restart");
+                        }
+                        ui.label(egui::RichText::new("Speed").color(theme::TEXT_MUTED));
+                        ui.add(theme::slider(&mut self.speed, 0.1..=2.0).show_value(false)).on_hover_text("Preview speed only");
+                        ui.label(egui::RichText::new("Loop").color(theme::TEXT_MUTED));
+                        ui.add(theme::drag_value(&mut self.fx.duration).range(0.1..=20.0).speed(0.02).suffix(" s"))
+                            .on_hover_text("Length of one cycle: bursts fire each loop, exports render one loop");
+                        ui.add_space(8.0);
+                        theme::segmented(
+                            ui,
+                            &mut self.fx.bg,
+                            &[
+                                (0, "Dark", "Dark background"),
+                                (1, "Light", "Light background"),
+                                (2, "Checker", "Checkerboard: see transparency"),
+                            ],
+                        );
+                    })),
+                    centre: None,
+                    right: Some(Box::new(|ui| {
+                        if ui
+                            .add(crate::theme::kit::Button::new(format!("{:.0}%", self.view.zoom * 100.0)).frame(false))
+                            .on_hover_text("Zoom (scroll on the preview). Click for 100%")
+                            .clicked()
+                        {
+                            self.view.zoom = 1.0;
+                            self.view.pan = egui::Vec2::ZERO;
+                        }
+                        ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::TEXT_MUTED));
+                    })),
                 },
             );
         });

@@ -982,7 +982,7 @@ impl DialogueTab {
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             if tab == 1 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                for (i, v) in self.d.variables.iter_mut().enumerate() { crate::theme::kit::group(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this variable").clicked() { del = Some(i); }
@@ -1000,7 +1000,7 @@ impl DialogueTab {
             }); }
             if tab == 2 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                for (i, f) in self.d.functions.iter_mut().enumerate() { crate::theme::kit::group(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this function").clicked() { del = Some(i); }
@@ -1348,7 +1348,7 @@ impl DialogueTab {
             Ty::Choice => {
                 let mut del = None;
                 for (i, o) in n.options.iter_mut().enumerate() {
-                    crate::forge_ui::group(ui, |ui| {
+                    crate::theme::kit::group(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(format!("#{}", i + 1));
                             ch |= ui

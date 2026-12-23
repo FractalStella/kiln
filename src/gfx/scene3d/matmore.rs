@@ -545,11 +545,10 @@ impl BuildTab {
                 }
             });
         }
-        egui::CollapsingHeader::new("Coat, glass and specular").id_salt("material_coat").show(ui, |ui| {
+        crate::theme::kit::Fold::new("Coat, glass and specular").id_salt("material_coat").show(ui, |ui| {
             let mut c = m.coat;
             let row = |ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, tip: &str| {
-                ui.horizontal(|ui| {
-                    ui.add_sized([110.0, 18.0], egui::Label::new(label));
+                crate::theme::kit::prop_row(ui, label, "", |ui| {
                     ui.add(crate::theme::drag_value(v).range(range).speed(0.005).max_decimals(3)).on_hover_text(tip);
                 });
             };
@@ -560,8 +559,7 @@ impl BuildTab {
             row(ui, "Transmission", &mut c.transmission, 0.0..=1.0, "Light passes through: glass, water");
             row(ui, "Index of refraction", &mut c.ior, 1.0..=3.0, "Water 1.33, glass 1.5, diamond 2.42");
             row(ui, "Specular", &mut c.specular, 0.0..=1.0, "How strong reflections are on things that are not metal. 0.5 is normal");
-            ui.horizontal(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new("Specular tint"));
+            crate::theme::kit::prop_row(ui, "Specular tint", "", |ui| {
                 crate::theme::color_rgb(ui, &mut c.specular_tint);
             });
             if ui
@@ -582,7 +580,7 @@ impl BuildTab {
             return;
         }
         let Some(material) = self.active_mat.and_then(|m| scene.mat(m)).cloned() else { return };
-        egui::CollapsingHeader::new("Preview ball").default_open(true).id_salt("material_ball").show(ui, |ui| {
+        crate::theme::kit::Fold::new("Preview ball").default_open(true).id_salt("material_ball").show(ui, |ui| {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             serde_json::to_vec(&material).unwrap_or_default().hash(&mut h);
@@ -685,7 +683,7 @@ impl BuildTab {
         if self.kind != Kind::Model {
             return;
         }
-        egui::CollapsingHeader::new("World lighting from a picture").id_salt("world_picture").show(ui, |ui| {
+        crate::theme::kit::Fold::new("World lighting from a picture").id_salt("world_picture").show(ui, |ui| {
             if let Some(path) = crate::ui::files::take("world_hdri") {
                 let made = std::fs::read(&path).map_err(anyhow::Error::from).and_then(|bytes| {
                     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hdr")) {

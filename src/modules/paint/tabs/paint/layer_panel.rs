@@ -690,7 +690,7 @@ impl Paint {
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
             // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
             let mut pct = l.opacity * 100.0;
-            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").thin().suffix(" %");
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").suffix(" %");
             if ui.add_sized([ui.available_width(), size::ROW], bar).on_hover_text("How see-through this layer is").changed() {
                 l.opacity = pct / 100.0;
                 *changed = true;
@@ -933,7 +933,7 @@ impl Paint {
                 }
             });
             let mut cell = fill.cell as f32;
-            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").thin());
+            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").in_row());
             fill.cell = cell.round() as u32;
             if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
                 fill.ink = brush;
@@ -1173,7 +1173,7 @@ mod tests;
 fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, label: &str, icon: &str) {
     let mut f = Into::<i64>::into(*v) as f32;
     let (lo, hi) = (Into::<i64>::into(*range.start()) as f32, Into::<i64>::into(*range.end()) as f32);
-    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px").thin());
+    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px").in_row());
     if let Ok(n) = N::try_from(f.round() as i64) {
         *v = n;
     }

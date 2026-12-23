@@ -280,7 +280,7 @@ impl Engine {
                     );
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.spacing_mut().button_padding.x = 6.0;
-                    ui.spacing_mut().slider_width = (value_width - 68.0).clamp(24.0, ui.spacing().slider_width.max(24.0));
+                    ui.spacing_mut().slider_width = value_width.min(ui.spacing().slider_width);
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     ui.set_max_width(value_width);
                     if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {

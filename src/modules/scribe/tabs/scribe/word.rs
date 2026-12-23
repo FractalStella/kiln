@@ -269,7 +269,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                     ui.label(RichText::new("Looking for fonts…").color(theme::TEXT_MUTED));
                 }
                 Some(list) => {
-                    ui.add(crate::theme::kit::TextEdit::singleline(filter).hint_text("Search fonts").desired_width(f32::INFINITY));
+                    ui.add(crate::theme::kit::TextEdit::search(filter, "Search fonts").desired_width(f32::INFINITY));
                     let want = filter.to_lowercase();
                     let names: Vec<&String> = list.keys().filter(|n| n.to_lowercase().contains(&want)).collect();
                     if names.is_empty() {
@@ -547,46 +547,50 @@ impl Scribe {
         let (mut proofing, mut zoom) = (self.proofing.open, self.ed.zoom);
         let before = zoom;
         let was = proofing;
-        theme::bar_row(
+        theme::bar(
             ui,
             "scribe_status",
-            |ui| {
-                ui.label(RichText::new(format!("Page {here} of {pages}")).color(theme::TEXT_SECONDARY));
-                let selected = if self.ed.has_sel() {
-                    let (a, b) = self.ed.sel();
-                    Some(self.ed.doc.plain(a, b).split_whitespace().count())
-                } else {
-                    None
-                };
-                ui.label(
-                    RichText::new(match selected {
-                        Some(n) => format!("{n} of {words} words selected"),
-                        None => format!("{words} words"),
-                    })
-                    .color(theme::TEXT_SECONDARY),
-                )
-                .on_hover_text(format!("{chars} characters"));
-                if ui
-                    .add(
-                        crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })
-                            .selected(proofing),
+            theme::size::CONTROL,
+            theme::Slots {
+                left: Some(Box::new(|ui| {
+                    ui.label(RichText::new(format!("Page {here} of {pages}")).color(theme::TEXT_SECONDARY));
+                    let selected = if self.ed.has_sel() {
+                        let (a, b) = self.ed.sel();
+                        Some(self.ed.doc.plain(a, b).split_whitespace().count())
+                    } else {
+                        None
+                    };
+                    ui.label(
+                        RichText::new(match selected {
+                            Some(n) => format!("{n} of {words} words selected"),
+                            None => format!("{words} words"),
+                        })
+                        .color(theme::TEXT_SECONDARY),
                     )
-                    .on_hover_text("F7")
-                    .clicked()
-                {
-                    proofing = !proofing;
-                }
-            },
-            |ui| {
-                if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
-                    zoom = (zoom + 0.1).min(3.0);
-                }
-                ui.spacing_mut().slider_width = 110.0;
-                ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
-                    zoom = (zoom - 0.1).max(0.4);
-                }
-                ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(crate::theme::TEXT_MUTED));
+                    .on_hover_text(format!("{chars} characters"));
+                    if ui
+                        .add(
+                            crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })
+                                .selected(proofing),
+                        )
+                        .on_hover_text("F7")
+                        .clicked()
+                    {
+                        proofing = !proofing;
+                    }
+                })),
+                centre: None,
+                right: Some(Box::new(|ui| {
+                    if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
+                        zoom = (zoom + 0.1).min(3.0);
+                    }
+                    ui.spacing_mut().slider_width = 110.0;
+                    ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
+                    if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
+                        zoom = (zoom - 0.1).max(0.4);
+                    }
+                    ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(crate::theme::TEXT_MUTED));
+                })),
             },
         );
         if zoom != before {

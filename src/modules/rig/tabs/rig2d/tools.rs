@@ -789,7 +789,7 @@ impl Rig2d {
         if !self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) {
             return;
         }
-        if !chrome::sec(ui, "liquid", "Liquid", true) {
+        if !crate::theme::kit::fold(ui, "liquid", "Liquid", true) {
             return;
         }
         self.liquid2_section(ui, id);
@@ -799,7 +799,7 @@ impl Rig2d {
         if !self.doc.as_ref().is_some_and(|d| d.ext.fills.contains_key(&id)) {
             return;
         }
-        if !chrome::sec(ui, "fill", "Tiled fill", true) {
+        if !crate::theme::kit::fold(ui, "fill", "Tiled fill", true) {
             return;
         }
         self.fill_inspector(ui, id);
@@ -852,7 +852,7 @@ impl Rig2d {
         sl!(lq.thickness, 2.0..=160.0, "thickness px");
         sl!(lq.amount, 0.0..=2.0, "amount of liquid");
         sl!(lq.grow, 0.0..=10.0, "grow duration s");
-        egui::CollapsingHeader::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
+        crate::theme::kit::Fold::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
             macro_rules! sl {
                 ($f:expr, $r:expr, $t:expr) => {{
                     let r = ui.add(crate::theme::slider(&mut $f, $r).text($t));
@@ -959,7 +959,7 @@ impl Rig2d {
         } else {
             format!("Masks & clipping  ·  {}", n + clip.is_some() as usize)
         };
-        if !chrome::sec(ui, "masks", &title, n > 0 || clip.is_some()) {
+        if !crate::theme::kit::fold(ui, "masks", &title, n > 0 || clip.is_some()) {
             return;
         }
         crate::theme::kit::menu_button(ui, "+ Add mask", |ui| {
@@ -1043,7 +1043,7 @@ impl Rig2d {
         for mut m in list {
             let before = m.clone();
             let sel = self.ext_ui.sel_mask == Some(m.id);
-            crate::theme::group().fill(if sel { crate::theme::DOCK } else { Color32::TRANSPARENT }).show(ui, |ui| {
+            crate::theme::group_frame().fill(if sel { crate::theme::DOCK } else { Color32::TRANSPARENT }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if crate::forge_ui::toggle(ui, &mut m.enabled, "", "") {
                         commit = true;

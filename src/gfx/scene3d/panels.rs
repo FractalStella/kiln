@@ -124,26 +124,18 @@ impl BuildTab {
         }
         self.thumbs.get(&id).map(|(_, h)| h.id())
     }
+    /// The object's position, rotation or scale. Returns (changed, done).
     fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool) -> (bool, bool) {
-        let (mut ch, mut done) = (false, false);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add_sized([38.0, 18.0], egui::Label::new(label));
-            let each = ((ui.available_width() - 16.0) / 3.0).floor().max(34.0);
-            let tall = ui.spacing().interact_size.y;
-            for (i, name) in gizmo::AXIS_NAMES.into_iter().enumerate() {
-                let mut x = if deg { v[i].to_degrees() } else { v[i] };
-                let r = ui.add_sized([each, tall], crate::theme::drag_value(&mut x).speed(speed).max_decimals(3)).on_hover_text(name);
-                if r.changed() {
-                    v[i] = if deg { x.to_radians() } else { x };
-                    ch = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
+        let before = if deg { v.map(f32::to_degrees) } else { *v };
+        let mut now = before;
+        let row = crate::theme::kit::VecRow::new(label, &mut now).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
+        for i in 0..3 {
+            // Only what was edited: turning degrees into radians and back is not exact.
+            if now[i] != before[i] {
+                v[i] = if deg { now[i].to_radians() } else { now[i] };
             }
-        });
-        (ch, done)
+        }
+        (row.changed, row.done)
     }
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -664,7 +656,7 @@ impl BuildTab {
                 ui.close();
             }
             {
-                egui::CollapsingHeader::new("The .tres text").id_salt("env_tres_text").show(ui, |ui| {
+                crate::theme::kit::Fold::new("The .tres text").id_salt("env_tres_text").show(ui, |ui| {
                     let mut t = glb::env_tres(&scene.env);
                     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                         ui.add(crate::theme::kit::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).interactive(false))
@@ -1926,7 +1918,7 @@ impl BuildTab {
                     self.lattice_panel(ui, scene);
                     self.vertex_group_panel(ui, scene);
                     self.rig_panel(ui, scene);
-                    egui::CollapsingHeader::new("Multiresolution").id_salt("model_multires").show(ui, |ui| self.multires_rows(ui, scene));
+                    crate::theme::kit::Fold::new("Multiresolution").id_salt("model_multires").show(ui, |ui| self.multires_rows(ui, scene));
                     self.physics_panel(ui, scene);
                 }
             }
@@ -2314,9 +2306,9 @@ impl BuildTab {
                 changed = true;
             }
         });
-        let (c1, d1) = Self::f3(ui, "pos", &mut o.pos, 0.05, false);
-        let (c2, d2) = Self::f3(ui, "rot", &mut o.rot, 1.0, true);
-        let (c3, d3) = Self::f3(ui, "scale", &mut o.scl, 0.02, false);
+        let (c1, d1) = Self::f3(ui, "Position", &mut o.pos, 0.05, false);
+        let (c2, d2) = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true);
+        let (c3, d3) = Self::f3(ui, "Scale", &mut o.scl, 0.02, false);
         changed |= c1 | c2 | c3;
         done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
@@ -2433,7 +2425,7 @@ impl BuildTab {
                 _ => &[],
             };
             if !classes.is_empty() {
-                egui::CollapsingHeader::new("All Godot settings").id_salt(("obj_engine", id)).show(ui, |ui| {
+                crate::theme::kit::Fold::new("All Godot settings").id_salt(("obj_engine", id)).show(ui, |ui| {
                     if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
                         done = true;
@@ -2700,7 +2692,7 @@ impl BuildTab {
 
     fn shape_keys(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.separator();
-        ui.collapsing("Shape keys (bendy meshes)", |ui| {
+        crate::theme::kit::Fold::new("Shape keys (bendy meshes)").show(ui, |ui| {
             let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
                 ui.weak("Select a mesh.");
                 return;
@@ -2751,7 +2743,7 @@ impl BuildTab {
             ui.label("name");
             crate::theme::kit::text_edit_singleline(ui, &mut m.name);
         });
-        egui::CollapsingHeader::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
+        crate::theme::kit::Fold::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
             crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
             crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
         });
@@ -2877,7 +2869,7 @@ impl BuildTab {
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.separator();
-        ui.collapsing("Vertex color (painted light)", |ui| {
+        crate::theme::kit::Fold::new("Vertex color (painted light)").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
                 crate::theme::color_rgb(ui, &mut self.paint_color);

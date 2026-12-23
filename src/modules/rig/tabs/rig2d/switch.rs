@@ -179,7 +179,7 @@ impl Rig2d {
         if id >= d.nodes.len() || !d.is_switch(id) || d.ext.scene.cameras.contains_key(&id) {
             return;
         }
-        if !chrome::sec(ui, "swapset", "Swap set", true) {
+        if !crate::theme::kit::fold(ui, "swapset", "Swap set", true) {
             return;
         }
         let (states, names): (Vec<Id>, Vec<String>) = {

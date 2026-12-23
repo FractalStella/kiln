@@ -773,7 +773,7 @@ impl Database {
                     .response
                     .on_hover_text("Functions");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0))
+                        ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Filter rows").desired_width(110.0))
                             .on_hover_text("Shows only the rows that contain this text");
                         crate::theme::kit::menu_button(ui, "Sort ▾", |ui| {
                             if crate::ui::menu::item(ui, "down", &format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {

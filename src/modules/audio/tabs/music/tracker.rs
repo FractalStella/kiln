@@ -724,7 +724,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
         out.commit = true;
         out.mix = true;
     }
-    ui.collapsing("Keys & effects", |ui| {
+    crate::theme::kit::Fold::new("Keys & effects").show(ui, |ui| {
         crate::forge_ui::callout(
             ui,
             crate::forge_ui::Tone::Teal,

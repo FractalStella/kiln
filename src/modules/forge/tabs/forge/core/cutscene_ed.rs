@@ -441,7 +441,7 @@ impl CutsceneEditor {
     }
 
     fn preview(&self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new(format!("At {:.2} s", self.playhead)).default_open(true).show(ui, |ui| {
+        crate::theme::kit::Fold::new(format!("At {:.2} s", self.playhead)).default_open(true).show(ui, |ui| {
             for track in self.data["tracks"].as_array().into_iter().flatten().filter(|t| t["type"] == "property") {
                 if let Some(v) = value_at(track, self.playhead) {
                     ui.label(

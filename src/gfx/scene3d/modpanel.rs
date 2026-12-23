@@ -11,14 +11,12 @@ fn num<N: egui::emath::Numeric>(
     suffix: &str,
     tip: &str,
 ) {
-    ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
         ui.add(crate::theme::drag_value(v).speed(speed).range(range).suffix(suffix).max_decimals(4)).on_hover_text(tip);
     });
 }
 fn axes(ui: &mut egui::Ui, label: &str, a: &mut [bool; 3]) {
-    ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
         for (k, l) in gizmo::AXIS_NAMES.into_iter().enumerate() {
             if crate::theme::kit::selectable_label(ui, a[k], l).clicked() {
                 a[k] = !a[k];
@@ -31,22 +29,12 @@ fn self_problem(g: &super::graph::Graph) -> Option<String> {
     g.source(end, 0).is_none().then(|| "Nothing is wired into Result, so the mesh is unchanged".to_string())
 }
 fn pick_axis(ui: &mut egui::Ui, label: &str, axis: &mut u8) {
-    ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
         for (k, l) in (0u8..).zip(gizmo::AXIS_NAMES) {
             crate::theme::kit::selectable_value(ui, axis, k, l);
         }
     });
 }
-fn vec3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], tip: &str) {
-    ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
-        for x in v.iter_mut() {
-            ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3)).on_hover_text(tip);
-        }
-    });
-}
-
 impl BuildTab {
     pub(super) fn modifiers_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
@@ -216,8 +204,7 @@ impl BuildTab {
             let held = if second { &mut m.target2 } else { &mut m.target };
             let fits: Vec<&(ObjId, String, bool)> = others.iter().filter(|o| !lattice || o.2).collect();
             let shown = held.and_then(|t| others.iter().find(|o| o.0 == t)).map_or("Choose an object", |o| o.1.as_str());
-            ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
+            crate::theme::kit::prop_row(ui, label, "", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt(("mod_target", key, second)).selected_text(shown).width(130.0).show_ui(
                     ui,
                     |ui| {
@@ -244,8 +231,7 @@ impl BuildTab {
                 }
                 return;
             }
-            ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Vertex group").color(crate::theme::TEXT_SECONDARY)));
+            crate::theme::kit::prop_row(ui, "Vertex group", "", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt(("mod_group", key))
                     .selected_text(if m.group.is_empty() { "Whole mesh" } else { m.group.as_str() })
                     .width(130.0)
@@ -286,8 +272,7 @@ impl BuildTab {
             }
             ModKind::Solidify { thickness, offset, even, rim } => {
                 num(ui, "Thickness", thickness, 0.002, -10.0..=10.0, " m", "How thick the shell is");
-                ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::TEXT_SECONDARY)));
+                crate::theme::kit::prop_row(ui, "Offset", "", |ui| {
                     ui.add(crate::theme::slider(offset, -1.0..=1.0))
                         .on_hover_text("-1: grows inward, 1: outward, 0: centred on the surface");
                 });
@@ -305,8 +290,8 @@ impl BuildTab {
             }
             ModKind::Array { count, rel, constant, merge } => {
                 num(ui, "Count", count, 0.1, 1..=512, "", "How many copies, the original included");
-                vec3(ui, "Relative", rel, "Offset in multiples of the mesh's own size");
-                vec3(ui, "Constant", constant, "Extra offset in metres");
+                crate::theme::kit::VecRow::new("Relative", rel).help("Offset in multiples of the mesh's own size").show(ui);
+                crate::theme::kit::VecRow::new("Constant", constant).help("Extra offset in metres").show(ui);
                 crate::theme::kit::checkbox(ui, merge, "Merge touching copies");
             }
             ModKind::Decimate { ratio, planar, angle } => {
@@ -323,8 +308,7 @@ impl BuildTab {
                 if *planar {
                     num(ui, "Angle", angle, 0.2, 0.0..=90.0, "°", "Faces closer than this are merged")
                 } else {
-                    ui.horizontal(|ui| {
-                        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Ratio").color(crate::theme::TEXT_SECONDARY)));
+                    crate::theme::kit::prop_row(ui, "Ratio", "", |ui| {
                         ui.add(crate::theme::slider(ratio, 0.01..=1.0)).on_hover_text("Share of triangles to keep");
                     });
                 }
@@ -417,8 +401,7 @@ impl BuildTab {
             }
             ModKind::Mask { threshold } => num(ui, "Threshold", threshold, 0.01, 0.0..=1.0, "", "Vertices with at least this weight stay"),
             ModKind::Build { factor, random, seed } => {
-                ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Built").color(crate::theme::TEXT_SECONDARY)));
+                crate::theme::kit::prop_row(ui, "Built", "", |ui| {
                     ui.add(crate::theme::slider(factor, 0.0..=1.0));
                 });
                 crate::theme::kit::checkbox(ui, random, "Random order");
@@ -463,14 +446,12 @@ impl BuildTab {
             ModKind::Nodes {} => {}
             ModKind::UvProject { scale } => num(ui, "Size", scale, 0.01, 0.001..=1000.0, " m", "How big one copy of the picture is"),
             ModKind::UvWarp { offset, scale, rotation } => {
-                ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::TEXT_SECONDARY)));
+                crate::theme::kit::prop_row(ui, "Offset", "", |ui| {
                     for x in offset.iter_mut() {
                         ui.add(crate::theme::drag_value(x).speed(0.005).max_decimals(3));
                     }
                 });
-                ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Scale").color(crate::theme::TEXT_SECONDARY)));
+                crate::theme::kit::prop_row(ui, "Scale", "", |ui| {
                     for x in scale.iter_mut() {
                         ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3));
                     }

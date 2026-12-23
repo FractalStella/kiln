@@ -599,7 +599,7 @@ impl Tab for Projects {
                         (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
                     ],
                 );
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Search").desired_width(160.0));
             },
             |ui| {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {

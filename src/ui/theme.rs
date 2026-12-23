@@ -38,14 +38,16 @@ pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
+pub use kit::{
+    MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, disclosure, group_frame, section, section_row, section_title, slider_row,
+};
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint, group,
-    icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, percent_slider, section, section_row,
-    section_title, set_accent, slider, slider_row, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
+    EXPORT_WIDTH, accent, color_rgb, color_rgba, danger, destroys, drag_value, export_window, glyph_tint, icon_count_button, icon_tip,
+    infer_glyph, named, not_reworked_corner, parse_number, set_accent, slider, status_item, steady_tip, stretch_button, stretch_symbol,
+    top_bar,
 };
-pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
@@ -240,7 +242,8 @@ pub fn apply(ctx: &egui::Context) {
     .into();
     spacing_rules(&mut style);
     hit_rules(&mut style);
-    style.spacing.slider_width = 120.0;
+    // The number stands inside the bar, so this is all the room a slider takes.
+    style.spacing.slider_width = 160.0;
     style.spacing.slider_rail_height = 4.0;
     style.interaction.tooltip_delay = size::TOOLTIP_DELAY;
     style.spacing.indent = 16.0;

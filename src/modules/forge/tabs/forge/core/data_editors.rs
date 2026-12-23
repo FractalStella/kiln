@@ -309,7 +309,7 @@ fn scalar(text: &str) -> Value {
 }
 
 fn caption(ui: &mut egui::Ui, text: &str) {
-    crate::forge_ui::left_label(ui, text, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+    crate::theme::kit::row_label(ui, text, 150.0);
 }
 
 pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
@@ -414,7 +414,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         }
         T::Objs(fields) => objs_field(ui, obj, fd, fields, files, id),
         T::Obj(fields) => {
-            ui.collapsing(fd.label, |ui| {
+            crate::theme::kit::Fold::new(fd.label).show(ui, |ui| {
                 let mut sub = if obj[fd.key].is_object() { obj[fd.key].clone() } else { json!({}) };
                 let before = sub.clone();
                 edit_fields(ui, &mut sub, fields, files);
@@ -430,7 +430,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             let before = map.clone();
             let mut remove: Option<String> = None;
             for key in map.keys().cloned().collect::<Vec<_>>() {
-                ui.collapsing(&key, |ui| {
+                crate::theme::kit::Fold::new(&key).show(ui, |ui| {
                     let mut sub = if map[&key].is_object() { map[&key].clone() } else { json!({}) };
                     ui.push_id(("objmap", &key), |ui| edit_fields(ui, &mut sub, fields, files));
                     map.insert(key.clone(), sub);
@@ -467,7 +467,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
     for key in map.keys().cloned().collect::<Vec<_>>() {
         theme::row(ui, |ui| {
             ui.add_space(24.0);
-            crate::forge_ui::left_label(ui, &key, 126.0, theme::ROW_H, theme::TEXT_SECONDARY);
+            crate::theme::kit::row_label(ui, &key, 126.0);
             if let Some(text) = buffered(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
                 if any {
                     map.insert(key.clone(), scalar(&text));
@@ -513,7 +513,7 @@ fn objs_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, fields: &'static [Fl]
     for i in 0..count {
         let first = fields.first().map(|f| show(&list[i][f.key])).unwrap_or_default();
         let title = if first.is_empty() { format!("{}", i + 1) } else { format!("{} · {first}", i + 1) };
-        egui::CollapsingHeader::new(title).id_salt(id.with(i)).show(ui, |ui| {
+        crate::theme::kit::Fold::new(title).id_salt(id.with(i)).show(ui, |ui| {
             edit_fields(ui, &mut list[i], fields, files);
             theme::row(ui, |ui| {
                 if i > 0 && theme::sbtn(ui, "Up").clicked() {
