@@ -26,7 +26,9 @@ fn unique_names() {
     s.add_object("Box", ObjKind::Mesh);
     s.add_object("Box", ObjKind::Mesh);
     let n: Vec<_> = s.objects.iter().map(|o| o.name.clone()).collect();
-    assert_eq!(n, ["Box", "Box.001", "Box.002"]);
+    assert_eq!(n, ["Box", "Box 2", "Box 3"]);
+    s.add_object("Pillar.001", ObjKind::Mesh);
+    assert_eq!(s.unique_name("Pillar.001", None), "Pillar 2");
 }
 #[test]
 fn entries_roundtrip() {

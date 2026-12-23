@@ -1115,6 +1115,9 @@ impl BuildTab {
             self.open_menu(ctx, kind);
             return;
         }
+        if cmd == Cmd::ToggleEdit {
+            self.pick_only_mesh(scene);
+        }
         if let Some(why) = info(cmd).and_then(|i| self.missing(scene, i.3)) {
             crate::modules::notify_brief(why);
             return;
