@@ -275,7 +275,8 @@ impl Code {
                     );
                     if let install::Job::Failed(e) = other {
                         let advice = crate::util::text::network_advice(e);
-                        ui.label(RichText::new(format!("The download failed. {advice}")).color(theme::DANGER)).on_hover_text(e);
+                        ui.label(RichText::new(format!("The download failed. {advice}")).color(theme::DANGER));
+                        theme::details(ui, "csharp", e);
                     }
                     if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
                         if let Some(setup) = crate::csharp::setup() {

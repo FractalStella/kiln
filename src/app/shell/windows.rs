@@ -302,26 +302,26 @@ impl Shell {
         SaveStep::Saved
     }
 
-    // One notice at a time (task 2.14): the newest takes the place, but nothing lesser hides an error still up.
-    // Every note stays on the Messages page.
+    // One notice at a time (task 2.14): the newest takes the place. A tool's hint answers what the user just did, so it
+    // shows even over an error (which stays on the Messages page).
     fn show_toast(&mut self, level: Level, msg: String) {
         let secs = match level {
             Level::Error => 10,
             Level::Warn => 7,
             _ => 4,
         };
-        let now = Instant::now();
-        if level != Level::Error && self.toasts.iter().any(|t| t.level == Level::Error && t.until > now && t.msg != msg) {
-            return;
-        }
         self.toasts.clear();
-        self.toasts.push(Toast { level, msg, until: now + Duration::from_secs(secs) });
+        self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs) });
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
         super::update_toast(ctx);
         for note in tabs::take_notes() {
-            self.show_toast(note.level, note.msg.clone());
+            // A note under a standing error waits on the Messages page.
+            let error_up = self.toasts.iter().any(|t| t.level == Level::Error && t.msg != note.msg);
+            if note.level == Level::Error || !error_up {
+                self.show_toast(note.level, note.msg.clone());
+            }
             super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
         }
         if let Some(hint) = tabs::take_hint() {

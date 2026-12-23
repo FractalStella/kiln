@@ -488,7 +488,8 @@ impl Studio {
             self.open_mic();
         }
         if self.rec.is_none() {
-            self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default());
+            let what = "Could not open the microphone. Pick another at the top.";
+            crate::modules::notify_detail(crate::modules::Level::Error, what, self.rec_err.clone());
             return;
         }
         crate::sfx::play::stop();
@@ -1270,7 +1271,8 @@ impl Studio {
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
             });
-            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, "The microphone stopped. Pick another at the top, or close other programs using it.").on_hover_text(e); }
+            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, "The microphone is not working. Pick another at the top, or close other programs using it.");
+                crate::theme::details(ui, "mic", e); }
         });
     }
 

@@ -301,7 +301,7 @@ impl Engine {
                     }
                 }
                 (Some(_), Dl::Failed(e)) => {
-                    crate::theme::note(ui, Tone::Rust, &e);
+                    crate::theme::failure(ui, "The engine did not download.", &e);
                     ui.add_space(6.0);
                     if theme::primary_button(ui, "", "Try again", "Look for the engine again").clicked() {
                         check(ui.ctx());
