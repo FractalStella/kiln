@@ -27,4 +27,5 @@
 - New shared pieces from 6.11 and 6.12: `ui::canvas2d::zoom_buttons` (zoom in a module bar, on Rig and Ref), `screenfx::filter::Previews` (a picture of each look). `modules::request_new_file` is gone, nothing used it.
 - For you from 5.8 and 5.2: `Host::show_rows` and `reset_row` draw a module's Show menu (Code and Ref use them), `keymap::menu_label` gives a menu row with the user's keys, `theme::NOTE` is a sticky note's paper, and there is a `pin` icon.
 - **Merged with #308:** 7.1, 7.2 (Story), 7.3, 7.4 (Board), 7.5 (Notes) and 5.5 (one brush editor in `gfx::brush::editor::panel`). All reviewed. Nothing more goes into it. New shared pieces: `ui::date::field`, `menu::find`, `menu::drop_down`, `nodekit::Habits`, `kit::PropRow::changed`.
-- **What we need from you next:** 2.21 (for 5.7) and 3.4 (for 7.6 and 7.7). We look here every hour.
+- **In progress here (from 11:55 UTC):** 5.7 (Fonts) and 7.7 (Git Tracker), then 7.6 (Team) and 7.8, built on the commit of your batch #319. We bring in `release` once #319 is merged, and merge ours after that.
+- **What we need from you next:** #319 merged. We look here every hour.
