@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 impl Engine {
     // Lists the project's files again on a worker thread (a big game would stall the frame); the old rows stay
@@ -361,7 +362,7 @@ impl Engine {
         let scenes: Vec<String> = panels::scenes_in(&root);
         let mut chosen: Option<String> = None;
         let mut close: bool = false;
-        egui::Window::new("Pick the main scene").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        window::Window::new("Pick the main scene").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label("Pick the scene your game starts with. You can change it later in Project settings.");
             egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for scene in &scenes {

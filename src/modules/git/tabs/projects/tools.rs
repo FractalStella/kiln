@@ -1,5 +1,6 @@
 use super::{history, net, remote, vcs};
 use crate::theme;
+use crate::ui::window;
 use eframe::egui::{self, RichText};
 use std::{
     path::Path,
@@ -212,7 +213,7 @@ impl GitTools {
             ),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);
@@ -343,7 +344,7 @@ impl GitTools {
         if crate::theme::esc(ctx) {
             open = false;
         }
-        egui::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
+        window::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 theme::segmented(ui, &mut self.tab, &PAGES);
                 ui.label(RichText::new(format!("on {branch}")).color(theme::TEXT_MUTED));
@@ -411,26 +412,6 @@ impl GitTools {
                             }
                         });
                     }
-                    ui.add(
-                        crate::theme::kit::TextEdit::multiline(&mut self.msg)
-                            .desired_rows(2)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("Commit message"),
-                    );
-                    ui.horizontal(|ui| {
-                        crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
-                        if self.amend && self.msg.is_empty() {
-                            self.msg = vcs::amend_message(path);
-                        }
-                        if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
-                            let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
-                            if r.is_ok() {
-                                self.msg.clear();
-                                self.amend = false;
-                            }
-                            self.run(path, r);
-                        }
-                    });
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0));
@@ -837,13 +818,41 @@ impl GitTools {
                     });
                 }
             }
-            if !self.out.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new(&self.out).size(crate::theme::text::BODY).color(if self.out.starts_with('▲') {
-                    crate::theme::DANGER
-                } else {
-                    theme::TEXT
-                }));
+            if matches!(self.tab, TTab::Files) || !self.out.is_empty() {
+                window::footer_block(ui, |ui| {
+                    if matches!(self.tab, TTab::Files) {
+                        // A long message scrolls: the block must not cover the files.
+                        egui::ScrollArea::vertical().id_salt("gt_message").max_height(4.0 * theme::ROW_H).show(ui, |ui| {
+                            ui.add(
+                                crate::theme::kit::TextEdit::multiline(&mut self.msg)
+                                    .desired_rows(2)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text("Commit message"),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
+                            if self.amend && self.msg.is_empty() {
+                                self.msg = vcs::amend_message(path);
+                            }
+                            if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() {
+                                let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}"));
+                                if r.is_ok() {
+                                    self.msg.clear();
+                                    self.amend = false;
+                                }
+                                self.run(path, r);
+                            }
+                        });
+                    }
+                    if !self.out.is_empty() {
+                        ui.label(RichText::new(&self.out).size(crate::theme::text::BODY).color(if self.out.starts_with('▲') {
+                            crate::theme::DANGER
+                        } else {
+                            theme::TEXT
+                        }));
+                    }
+                });
             }
         });
         self.confirm(ctx, path);

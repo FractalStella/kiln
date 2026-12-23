@@ -1,5 +1,6 @@
 use super::*;
 pub(super) use crate::ember::project::{project_files, project_groups};
+use crate::ui::window;
 use anyhow::Context as _;
 use eframe::egui::Key;
 
@@ -276,7 +277,7 @@ impl Engine {
     fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         let Some((node, found)) = self.xf.x.ops.overrides.clone() else { return };
         let mut open = true;
-        egui::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
+        window::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
             let file = found["file"].as_str().unwrap_or("").to_string();
             ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             if crate::theme::btn(ui, "Open the original scene").clicked() {
@@ -324,7 +325,7 @@ impl Engine {
             self.xf.x.ops.res_edit = None;
         }
         if let Some(p) = self.xf.x.ops.res_edit.clone() {
-            egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
+            window::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
                 .id(egui::Id::unique("ops_res_edit"))
                 .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
                 .collapsible(false)
@@ -349,14 +350,14 @@ impl Engine {
         let mut keep: bool = true;
         match &mut ask {
             Ask::Text { title, text, kind } => {
-                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    theme::row(ui, |ui| {
+                    window::footer(ui, |ui| {
                         // The button says what happens (docs/design.md), not "OK".
                         let label = match kind {
                             Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
@@ -379,10 +380,10 @@ impl Engine {
                     Ck::Close => "Close and lose the changes",
                     Ck::Reload => "Reload the saved scene",
                 };
-                egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(msg.as_str());
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if theme::primary_button(ui, "", yes, "Enter").clicked() || theme::enter_ctx(ctx) {
                             done = true;
                         }
@@ -394,7 +395,8 @@ impl Engine {
             }
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
-                egui::Window::new(title.clone())
+                window::Window::new(title.clone())
+                    .min_height(crate::theme::size::CARD_H)
                     .collapsible(false)
                     .anchor(egui::Align2::CENTER_TOP, [0.0, 90.0])
                     .default_width(480.0)
@@ -480,9 +482,11 @@ impl Engine {
                                 }
                             }
                         });
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
+                        window::footer(ui, |ui| {
+                            if crate::theme::btn(ui, "Cancel").clicked() {
+                                keep = false;
+                            }
+                        });
                     });
                 if let Some(item) = chosen {
                     let kind = kind.clone();

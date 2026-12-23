@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 pub(super) const HELP_TITLE: &str = "Help and shortcuts";
 
@@ -11,7 +12,7 @@ enum SaveStep {
 impl Shell {
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
+        window::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
                 ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size\nCtrl+, - Preferences (Settings is at the top right, next to your account and Help)");
@@ -62,7 +63,7 @@ impl Shell {
         if self.unsaved.is_none() {
             if let Some(a) = self.recover.first().cloned() {
                 let mut choice = None;
-                egui::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| {
+                window::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| {
                     theme::window_heat(ui);
                     ui.set_max_width(420.0);
                     ui.heading("Recover unsaved work?");
@@ -137,7 +138,7 @@ impl Shell {
     pub(super) fn unsaved_window(&mut self, ctx: &egui::Context) {
         if let Some(act) = self.unsaved.clone() {
             let mut choice = None;
-            let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
+            let m = window::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_max_width(420.0);
                 ui.horizontal(|ui| {

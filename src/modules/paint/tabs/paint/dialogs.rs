@@ -1,5 +1,6 @@
 //! Paint's modal dialogs.
 use super::*;
+use crate::ui::window;
 
 /// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
 fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
@@ -168,10 +169,9 @@ impl Paint {
                             (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
                         ],
                     );
-                    if mode == ResizeMode::Crop {
-                        anchor_grid(ui, &mut anchor);
-                    }
-                    ui.horizontal(|ui| {
+                    // Always there, so choosing "Crop or pad" moves nothing.
+                    crate::theme::enabled_group(ui, mode == ResizeMode::Crop, "Only for Crop or pad", |ui| anchor_grid(ui, &mut anchor));
+                    window::footer(ui, |ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
@@ -206,7 +206,7 @@ impl Paint {
                         r.request_focus();
                     }
                     let mut ok = enter;
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
@@ -231,7 +231,7 @@ impl Paint {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
@@ -259,7 +259,7 @@ impl Paint {
                 if frames < 2 && fmt.has_frames() {
                     fmt = file_formats::ExportFmt::Png;
                 }
-                win("Export").show(ctx, |ui| {
+                win("Export").room(crate::theme::ROW_H).show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
@@ -313,7 +313,7 @@ impl Paint {
                             }
                         });
                     }
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
@@ -337,7 +337,7 @@ impl Paint {
                 // shape kept; the canvas is never resized (QA F1, F2).
                 let canvas = doc.as_ref().map(|d| (d.buf.w, d.buf.h));
                 into &= canvas.is_some();
-                win("Import").show(ctx, |ui| {
+                win("Import").room(crate::theme::ROW_H).show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
@@ -384,7 +384,7 @@ impl Paint {
                             ],
                         );
                     }
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }

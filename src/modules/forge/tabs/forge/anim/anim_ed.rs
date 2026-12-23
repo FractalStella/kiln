@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
@@ -159,92 +160,98 @@ impl Engine {
         let names: Vec<String> = libraries.iter().filter_map(|l| l["name"].as_str().map(String::from)).collect();
         let mut open: bool = !theme::pressed_outside_windows(ctx);
         let mut calls: Vec<Value> = vec![];
-        egui::Window::new("Animation libraries").open(&mut open).default_width(520.0).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                for library in &libraries {
-                    let title: String = library["name"].as_str().unwrap_or("").to_string();
-                    let file: &str = library["path"].as_str().unwrap_or("");
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() })
-                                .strong()
-                                .color(theme::ACCENT),
-                        );
-                        if !file.is_empty() && !file.contains("::") {
-                            ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                        }
-                        if crate::theme::small(ui, "Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
-                            let stem: &str = if title.is_empty() { "animation" } else { &title };
-                            calls.push(json!([player, "save", title, "", format!("res://{stem}_library.tres")]));
-                        }
-                        if crate::theme::small(ui, crate::theme::danger("Remove")).clicked() {
-                            calls.push(json!([player, "remove", title, "", ""]));
-                        }
-                    });
-                    for item in library["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+        window::Window::new("Animation libraries").min_height(crate::theme::size::CARD_H).open(&mut open).default_width(520.0).show(
+            ctx,
+            |ui| {
+                theme::dialog_look(ui);
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for library in &libraries {
+                        let title: String = library["name"].as_str().unwrap_or("").to_string();
+                        let file: &str = library["path"].as_str().unwrap_or("");
                         ui.horizontal_wrapped(|ui| {
-                            ui.add_space(16.0);
-                            let renaming: bool = self.xf.x.anim.rename.as_ref().is_some_and(|r| r.0 == title && r.1 == item);
-                            if renaming {
-                                if let Some(state) = self.xf.x.anim.rename.as_mut() {
-                                    let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut state.2).desired_width(140.0));
-                                    if field.lost_focus() {
-                                        calls.push(json!([player, "rename", title, item, state.2]));
-                                        self.xf.x.anim.rename = None;
-                                    } else {
-                                        field.request_focus();
-                                    }
-                                }
-                            } else {
-                                ui.label(item);
-                                if crate::theme::small(ui, "Rename").clicked() {
-                                    self.xf.x.anim.rename = Some((title.clone(), item.to_string(), item.to_string()));
-                                }
+                            ui.label(
+                                RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() })
+                                    .strong()
+                                    .color(theme::ACCENT),
+                            );
+                            if !file.is_empty() && !file.contains("::") {
+                                ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                             }
-                            if crate::theme::small(ui, "Duplicate").clicked() {
-                                calls.push(json!([player, "duplicate", title, item, ""]));
+                            if crate::theme::small(ui, "Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
+                                let stem: &str = if title.is_empty() { "animation" } else { &title };
+                                calls.push(json!([player, "save", title, "", format!("res://{stem}_library.tres")]));
                             }
-                            if names.len() > 1 {
-                                crate::theme::kit::menu_button(ui, "Move to", |ui| {
-                                    for other in names.iter().filter(|n| **n != title) {
-                                        if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked()
-                                        {
-                                            calls.push(json!([player, "move", title, item, other]));
-                                            ui.close();
-                                        }
-                                    }
-                                });
-                            }
-                            if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
-                                calls.push(json!([player, "delete", title, item, ""]));
+                            if crate::theme::small(ui, crate::theme::danger("Remove")).clicked() {
+                                calls.push(json!([player, "remove", title, "", ""]));
                             }
                         });
-                    }
-                    ui.add_space(4.0);
-                }
-            });
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.new_library).hint_text("library name").desired_width(130.0),
-                );
-                if crate::theme::btn(ui, "Add empty library").clicked() {
-                    calls.push(json!([player, "add", self.xf.x.anim.new_library.trim(), "", ""]));
-                }
-                crate::theme::kit::menu_button(ui, "Load a library file ▾", |ui| {
-                    for file in super::scene_ops::project_files(&project, &["tres", "res"]) {
-                        let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
-                            .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
-                            .unwrap_or(true);
-                        if text && crate::theme::btn_any(ui, &file).clicked() {
-                            calls.push(json!([player, "load", self.xf.x.anim.new_library.trim(), "", file]));
-                            ui.close();
+                        for item in library["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(16.0);
+                                let renaming: bool = self.xf.x.anim.rename.as_ref().is_some_and(|r| r.0 == title && r.1 == item);
+                                if renaming {
+                                    if let Some(state) = self.xf.x.anim.rename.as_mut() {
+                                        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut state.2).desired_width(140.0));
+                                        if field.lost_focus() {
+                                            calls.push(json!([player, "rename", title, item, state.2]));
+                                            self.xf.x.anim.rename = None;
+                                        } else {
+                                            field.request_focus();
+                                        }
+                                    }
+                                } else {
+                                    ui.label(item);
+                                    if crate::theme::small(ui, "Rename").clicked() {
+                                        self.xf.x.anim.rename = Some((title.clone(), item.to_string(), item.to_string()));
+                                    }
+                                }
+                                if crate::theme::small(ui, "Duplicate").clicked() {
+                                    calls.push(json!([player, "duplicate", title, item, ""]));
+                                }
+                                if names.len() > 1 {
+                                    crate::theme::kit::menu_button(ui, "Move to", |ui| {
+                                        for other in names.iter().filter(|n| **n != title) {
+                                            if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() })
+                                                .clicked()
+                                            {
+                                                calls.push(json!([player, "move", title, item, other]));
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                }
+                                if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
+                                    calls.push(json!([player, "delete", title, item, ""]));
+                                }
+                            });
                         }
+                        ui.add_space(4.0);
                     }
                 });
-            });
-        });
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.new_library)
+                            .hint_text("library name")
+                            .desired_width(130.0),
+                    );
+                    if crate::theme::btn(ui, "Add empty library").clicked() {
+                        calls.push(json!([player, "add", self.xf.x.anim.new_library.trim(), "", ""]));
+                    }
+                    crate::theme::kit::menu_button(ui, "Load a library file ▾", |ui| {
+                        for file in super::scene_ops::project_files(&project, &["tres", "res"]) {
+                            let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
+                                .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
+                                .unwrap_or(true);
+                            if text && crate::theme::btn_any(ui, &file).clicked() {
+                                calls.push(json!([player, "load", self.xf.x.anim.new_library.trim(), "", file]));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            },
+        );
         self.xf.x.anim.libraries_open = open;
         if !calls.is_empty() {
             for call in calls {

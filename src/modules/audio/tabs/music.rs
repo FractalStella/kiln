@@ -1,5 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Rect, Sense, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1816,7 +1817,7 @@ impl Music {
         let mut file = false;
         let mut all = None;
         let mut close = false;
-        let m = egui::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("mus_export_modal")).room(crate::theme::ROW_H).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.label(egui::RichText::new("Export").size(crate::theme::text::HEADING).strong());
             ui.add_space(6.0);
@@ -1887,12 +1888,6 @@ impl Music {
                     sfx_file = true;
                 }
             });
-            if let Some(j) = &self.job {
-                ui.add_space(6.0);
-                let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
-                ui.ctx().request_repaint_after(Duration::from_millis(50));
-            }
             ui.add_space(6.0);
             crate::forge_ui::callout(
                 ui,
@@ -1900,10 +1895,19 @@ impl Music {
                 "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.",
             );
             ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::theme::quiet_button(ui, "Close", "").clicked() {
-                    close = true;
+            window::footer_block(ui, |ui| {
+                if let Some(j) = &self.job {
+                    let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
+                    ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
+                    ui.ctx().request_repaint_after(Duration::from_millis(50));
                 }
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::theme::quiet_button(ui, "Close", "").clicked() {
+                            close = true;
+                        }
+                    });
+                });
             });
         });
         if m.should_close() || close {
@@ -1953,7 +1957,7 @@ impl Music {
         }
         let mut apply_audio = false;
         let mut close = false;
-        let m = egui::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
+        let m = window::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
             ui.label(egui::RichText::new("Audio output").size(crate::theme::text::HEADING).strong()); ui.add_space(6.0);
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
@@ -1995,7 +1999,7 @@ impl Music {
             Confirm::Asset(_) => "Remove this file? Instruments using it will go silent.".into(),
         };
         let mut ans = None;
-        let m = egui::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| {
             ui.set_max_width(360.0);
             ui.label(msg);
             ui.add_space(6.0);

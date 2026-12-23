@@ -1,6 +1,7 @@
 use super::kinds;
 use super::settings::{ACTIONS, NavStyle};
 use super::*;
+use crate::ui::window;
 use eframe::egui::RichText;
 
 fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 7] {
@@ -41,7 +42,7 @@ impl Engine {
             return;
         }
         let mut open: bool = !theme::pressed_outside_windows(ctx);
-        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
+        window::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             theme::segmented(
                 ui,
