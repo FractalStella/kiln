@@ -292,7 +292,7 @@ impl Code {
         crate::util::files::save_file(&path, d.text.as_bytes())?;
         let before = std::mem::replace(&mut d.saved, d.text.clone());
         if outside.is_some() {
-            self.say("Another program had changed this file. Its version is under Git, Earlier Versions of This File");
+            self.say("Another program had changed this file. Its version is under Git, Earlier versions of this file");
         }
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
             self.stamps.insert(path.clone(), m);
@@ -1031,7 +1031,7 @@ impl Tab for Code {
                 self.reference_page(ui);
             } else if self.docs.is_empty() {
                 let rect = ui.available_rect_before_wrap();
-                if theme::empty_state(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {
+                if theme::empty_part(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {
                     self.quick = Some((String::new(), 0));
                 }
             } else {

@@ -134,7 +134,7 @@ impl Code {
             let runs = self.runs();
             let on = runs == Runs::Yes;
             let why = runs.why_not();
-            let run = theme::primary_button_if(ui, on, "play", "Run").on_hover_text("Ctrl+F5").on_disabled_hover_text(&why);
+            let run = theme::primary_button_if(ui, on, "play", "Run").on_hover_text("Ctrl+F5").on_disabled_hover_text(why.as_str());
             if run.clicked() {
                 self.pending = Some("run");
             }

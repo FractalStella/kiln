@@ -254,10 +254,15 @@ impl Code {
 
     /// The menu entries that are not already in the command palette, for it to list.
     pub(super) fn editor_commands(&self) -> Vec<(String, String)> {
-        let all = [&NAMES[..], &GO_TO, EDIT[0], EDIT[1], EDIT[2], EDIT[3], &DEBUG, &GIT].concat();
-        all.into_iter()
-            .filter(|e| !e.id.starts_with("code_") && self.can(e.id))
-            .map(|e| (e.id.into(), if e.keys.is_empty() { e.label.into() } else { format!("{} ({})", e.label, e.keys) }))
+        let rest = [&NAMES[..], EDIT[0], EDIT[1], EDIT[2], EDIT[3], &DEBUG, &GIT].concat();
+        let go_to = GO_TO.iter().map(|e| (*e, "Go to: "));
+        rest.into_iter()
+            .map(|e| (e, ""))
+            .chain(go_to)
+            .filter(|(e, _)| !e.id.starts_with("code_") && self.can(e.id))
+            .map(|(e, before)| {
+                (e.id.into(), if e.keys.is_empty() { format!("{before}{}", e.label) } else { format!("{before}{} ({})", e.label, e.keys) })
+            })
             .collect()
     }
 
