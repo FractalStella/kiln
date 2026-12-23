@@ -400,7 +400,8 @@ impl<'a> Window<'a> {
                 (inner, more, sizing)
             });
         if let Some(open) = open {
-            if out.is_some() && esc_closes && crate::ui::dialog::keys::esc_closes(ctx, LayerId::new(order, id), menu_was_open) {
+            // A closed window is still drawn while it fades out.
+            if stays && out.is_some() && esc_closes && crate::ui::dialog::keys::esc_closes(ctx, LayerId::new(order, id), menu_was_open) {
                 stays = false;
             }
             *open = stays;

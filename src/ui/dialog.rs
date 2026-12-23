@@ -20,12 +20,15 @@
 //! dialog: that is a dock panel or a pop-out.
 use crate::theme::{self, kit, size};
 use crate::ui::window::{self, Window};
-use eframe::egui::{self, Align, Align2, Color32, Context, Id, LayerId, Layout, Order, Response, Ui};
+use eframe::egui::{self, Align, Align2, Context, Id, LayerId, Layout, Order, Response, Ui};
 
 pub mod keys;
 
 /// The width of a dialog with a list or a picture in it. The others are `theme::MODAL_W`.
 const WIDE: f32 = 640.0;
+/// Frames in which the first field may take the keyboard: egui measures a new window with everything in it disabled. A
+/// field that shows up later, behind a choice, does not take the keyboard from where the user is.
+const OPENING: u64 = 4;
 /// How dark the rest of Kiln gets behind a dialog.
 const DIM: u8 = 120;
 
@@ -132,8 +135,8 @@ impl Buttons {
                     }
                     if !self.cancel.is_empty() {
                         let button = |ui: &mut Ui| theme::quiet_button(ui, &format!("{}  Esc", self.cancel), "");
-                        let resp = ui.add_enabled_ui(self.stay.is_none(), button).inner;
-                        if resp.on_disabled_hover_text(self.stay.as_deref().unwrap_or_default()).clicked() {
+                        let resp = theme::enabled_group(ui, self.stay.is_none(), self.stay.as_deref().unwrap_or_default(), button).inner;
+                        if resp.clicked() {
                             answer = Answer::Cancel;
                         }
                     }
@@ -158,8 +161,7 @@ impl Main {
                 theme::primary_button(ui, self.icon, &self.label, &self.tip)
             }
         };
-        let resp = ui.add_enabled_ui(off.is_none(), button).inner;
-        resp.on_disabled_hover_text(off.unwrap_or_default()).clicked()
+        theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), button).inner.clicked()
     }
 }
 
@@ -180,8 +182,8 @@ struct Opened {
     last: u64,
     /// The user moved it.
     moved: bool,
-    /// The frame in which its first field takes the keyboard.
-    focus: u64,
+    /// From this frame its first field takes the keyboard. None once it has.
+    focus: Option<u64>,
 }
 
 #[must_use = "You should call .show()"]
@@ -278,7 +280,7 @@ impl Dialog {
         let layer = LayerId::new(Order::Foreground, id);
         let frame = ctx.cumulative_frame_nr();
         let last = ctx.data(|d| d.get_temp::<Opened>(id)).filter(|o| frame <= o.last + 1);
-        let mut opened = last.unwrap_or(Opened { first: frame, focus: frame, ..Default::default() });
+        let mut opened = last.unwrap_or(Opened { first: frame, focus: Some(frame), ..Default::default() });
         opened.last = frame;
         if last.is_none() {
             // What had the keyboard is behind the dialog now.
@@ -288,7 +290,7 @@ impl Dialog {
         ctx.memory_mut(|m| m.set_modal_layer(layer));
         // After the windows and under every dialog: a layer without an area is drawn last of its order.
         let dim = ctx.layer_painter(LayerId::new(Order::Middle, id.with("dim")));
-        dim.rect_filled(ctx.content_rect(), 0.0, Color32::from_black_alpha(DIM));
+        dim.rect_filled(ctx.content_rect(), 0.0, theme::a(theme::SHADOW, DIM));
 
         let menu_was_open = egui::Popup::is_any_open(ctx);
         let mut window = Window::new(title)
@@ -306,9 +308,8 @@ impl Dialog {
         if !opened.moved {
             window = window.current_pos(ctx.content_rect().center());
         }
-        ctx.data_mut(|d| {
-            d.insert_temp(first_field_key(), (opened.focus == frame).then_some(layer));
-        });
+        let seeks_focus = opened.focus.is_some_and(|from| (from..from + OPENING).contains(&frame));
+        ctx.data_mut(|d| d.insert_temp(first_field_key(), seeks_focus.then_some(layer)));
         let mut stay = false;
         let answer = keys::for_dialog(ctx, on_top, || {
             let shown = window.show(ctx, |ui| {
@@ -326,10 +327,11 @@ impl Dialog {
         });
         if !answer.waiting() {
             // Still there in the next frame: the answer was refused, or the next question of the same kind came up.
-            opened.focus = frame + 1;
+            opened.focus = Some(frame + 1);
+        } else if seeks_focus && ctx.data(|d| d.get_temp::<Option<LayerId>>(first_field_key())).flatten().is_none() {
+            opened.focus = None;
         }
         ctx.data_mut(|d| {
-            // A field that shows up later, behind a choice, does not take the keyboard from where the user is.
             d.remove_temp::<Option<LayerId>>(first_field_key());
             d.insert_temp(id, opened);
         });
