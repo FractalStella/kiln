@@ -206,3 +206,31 @@ fn an_enlarged_export_is_bigger_with_hard_pixels() {
     assert_eq!(side(&four), side(&one) * 4, "the width in the PNG header");
     assert_eq!(job(ExportFmt::Psd, 4).times, 1, "a PSD keeps the canvas's size");
 }
+
+#[test]
+fn an_animated_canvas_exports_its_frames() {
+    let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+    let (mut s, mut b) = (Stack::default(), PixBuf::new(4, 2, red.repeat(8)));
+    s.add_frame(&mut b);
+    b.replace_all(4, 2, blue.repeat(8));
+    let job = |f: ExportFmt| f.prepare(&s, &b, s.flat(&b), PictureTags::default(), 90, ExportColour::default()).enlarged(2);
+    let sheet = job(ExportFmt::Sheet);
+    let json = sheet.beside().unwrap();
+    assert!(json.contains("\"x\": 8"), "{json}");
+    let (w, h, px) = crate::imgfmt::decode_rgba(&sheet.encode().unwrap()).unwrap();
+    assert_eq!((w, h), (16, 4));
+    assert_eq!((&px[..4], &px[8 * 4..9 * 4]), (&red[..], &blue[..]));
+    assert!(job(ExportFmt::Png).beside().is_none());
+    assert_eq!(&job(ExportFmt::Gif).encode().unwrap()[..4], b"GIF8");
+}
+
+#[test]
+fn only_the_frame_that_shows_is_on_in_a_psd() {
+    let (mut s, mut b) = (Stack::default(), PixBuf::new(4, 2, [255, 0, 0, 255].repeat(8)));
+    s.add_folder(&mut b);
+    s.add_frame(&mut b);
+    let nodes = psd_nodes(&s, &b);
+    let Node::Group { hidden: true, children, .. } = &nodes[1] else { panic!("frame 1 is off") };
+    assert!(children.iter().any(|n| matches!(n, Node::Group { hidden: false, .. })), "a folder in it keeps its switch");
+    assert!(matches!(&nodes[0], Node::Group { hidden: false, .. }));
+}

@@ -172,6 +172,7 @@ impl Paint {
             pace: 0.0,
             line_from: None,
             game: Default::default(),
+            frames: Default::default(),
         }
     }
 
