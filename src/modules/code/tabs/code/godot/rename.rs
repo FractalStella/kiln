@@ -90,7 +90,7 @@ impl Code {
             ui.label(muted(super::super::tree::relative(&root, file)));
         }
         if others.len() > SHOWN_FILES {
-            ui.label(muted(format!("and {} more scripts", others.len() - SHOWN_FILES)));
+            ui.label(muted(crate::util::text::pl(format!("and {} more script(s)", others.len() - SHOWN_FILES))));
         }
         ui.label(muted("Changes these scripts and the scenes at once. To undo it, rename it back".into()));
     }

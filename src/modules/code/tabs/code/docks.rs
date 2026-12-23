@@ -171,7 +171,7 @@ impl Code {
                 }
             }
             for (id, name, on, tip) in [
-                ("code_reference", "Reference", self.godot.reference.open, "The pages about Ember and Godot classes (Shift+F1)"),
+                ("code_reference", "Reference", self.godot.reference.open, "The pages about Ember and engine classes (Shift+F1)"),
                 ("code_blame", "Who changed each line", self.checks.blame_on, "The last commit that changed the line you are on"),
             ] {
                 if menu::tick(ui, on, name).on_hover_text(tip).clicked() {

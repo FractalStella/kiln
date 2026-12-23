@@ -291,7 +291,7 @@ impl Engine {
                 let count: usize = plan.files.iter().filter(|f| f.2).count();
                 let mut cancel: bool = false;
                 ui.horizontal(|ui| {
-                    if crate::theme::btn_if(ui, count > 0, &format!("Install {count} files"))
+                    if crate::theme::btn_if(ui, count > 0, &crate::util::text::pl(format!("Install {count} file(s)")))
                         .on_disabled_hover_text("Tick at least one file")
                         .clicked()
                     {
@@ -369,7 +369,10 @@ impl Engine {
                     Ok(count) => {
                         notify(
                             Level::Success,
-                            format!("Installed {count} files from {}. Add-ons are switched on in Project settings, Plugins.", plan.title),
+                            crate::util::text::pl(format!(
+                                "Installed {count} file(s) from {}. Add-ons are switched on in Project settings, Plugins.",
+                                plan.title
+                            )),
                         );
                         self.scan_files();
                     }

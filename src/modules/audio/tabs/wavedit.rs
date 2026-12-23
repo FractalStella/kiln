@@ -267,7 +267,7 @@ impl WaveEdit {
     }
     fn add_track(&mut self, strip: Strip, audio: Vec<f32>) -> bool {
         if self.count() >= MOST_TRACKS {
-            notify(Level::Warn, format!("{MOST_TRACKS} tracks is the most this editor holds"));
+            notify(Level::Warn, crate::util::text::pl(format!("{MOST_TRACKS} track(s) is the most this editor holds")));
             return false;
         }
         self.stop();
@@ -1066,7 +1066,7 @@ impl Tab for WaveEdit {
             if let Some(s) = secs {
                 ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));
             }
-            ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
+            ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("Name"));
         };
         theme::module_bar(ui, "wave_transport", left, |_| {});
         self.todo.extend(act);
@@ -1101,7 +1101,7 @@ impl Tab for WaveEdit {
                             .suffix(" s"),
                     )
                     .changed();
-                ui.label("end");
+                ui.label("End");
                 let e = ui
                     .add(
                         crate::theme::kit::DragValue::new(&mut end).range(0.0..=n as f64 / rate).speed(0.01).fixed_decimals(3).suffix(" s"),

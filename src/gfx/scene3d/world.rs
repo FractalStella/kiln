@@ -217,7 +217,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     crate::theme::kit::Fold::new(RichText::new("More fog").strong()).show(ui, |ui| {
         let mode_name = if !e.fog.exp { "Depth" } else { "Exponential" };
         ui.horizontal_wrapped(|ui| {
-            ui.label("mode");
+            ui.label("Mode");
             crate::theme::kit::ComboBox::from_id_salt("fogmode").selected_text(mode_name).show_ui(ui, |ui| {
                 if crate::theme::kit::selectable_label(ui, !e.fog.exp, "Depth").clicked() {
                     e.fog.exp = false;
@@ -253,20 +253,20 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
         }
     });
     crate::theme::kit::Fold::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
-                ch |= crate::theme::kit::checkbox(ui, &mut e.vol.on, "enabled").on_hover_text("Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time").changed();
+                ch |= crate::theme::kit::checkbox(ui, &mut e.vol.on, "Enabled").on_hover_text("Real volumetric fog in the game. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time").changed();
                 crate::theme::enabled_group(ui, e.vol.on, "Turn volumetric fog on first", |ui| {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
                     ch |= color_row(ui, "albedo", &mut e.vol.albedo); ch |= color_row(ui, "emission", &mut e.vol.emission);
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "emission energy", &mut e.vol.emission_energy, 0.02, 0.0..=1024.0); ch |= drag(ui, "anisotropy", &mut e.vol.anisotropy, 0.01, -0.9..=0.9); });
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "ambient inject", &mut e.vol.ambient_inject, 0.01, 0.0..=16.0); ch |= drag(ui, "GI inject", &mut e.vol.gi_inject, 0.01, 0.0..=16.0); });
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "detail spread", &mut e.vol.detail_spread, 0.02, 0.5..=6.0); ch |= drag(ui, "sky affect", &mut e.vol.sky_affect, 0.01, 0.0..=1.0); });
-                    ui.horizontal_wrapped(|ui| { ch |= crate::forge_ui::toggle(ui, &mut e.vol.temporal, "temporal reprojection", ""); ch |= drag(ui, "amount", &mut e.vol.temporal_amount, 0.01, 0.5..=0.985); });
-                    ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in Godot.");
+                    ui.horizontal_wrapped(|ui| { ch |= crate::forge_ui::toggle(ui, &mut e.vol.temporal, "Temporal reprojection", ""); ch |= drag(ui, "amount", &mut e.vol.temporal_amount, 0.01, 0.5..=0.985); });
+                    ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in the game.");
                 });
             });
     crate::theme::kit::Fold::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.label("tonemap");
+            ui.label("Tonemap");
             crate::theme::kit::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
                 for t in ["linear", "reinhard", "filmic", "aces"] {
                     if crate::theme::kit::selectable_label(ui, e.tonemap == t, t).clicked() {
@@ -277,14 +277,14 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ch |= crate::forge_ui::toggle(ui, &mut e.glow, "glow", "");
+            ch |= crate::forge_ui::toggle(ui, &mut e.glow, "Glow", "");
             ch |= drag(ui, "intensity", &mut e.glow_intensity, 0.02, 0.0..=4.0);
         });
-        ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot.");
+        ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in the game.");
     });
     ui.separator();
-    crate::theme::kit::Fold::new(RichText::new("All Godot settings").strong()).show(ui, |ui| {
-                { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); }
+    crate::theme::kit::Fold::new(RichText::new("All engine settings").strong()).show(ui, |ui| {
+                { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; ui.horizontal_wrapped(|ui| { ui.label("Sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); }
                 {
                     ch |= crate::godot_props::links_ui(ui, &["Environment"], &mut e.links, shared, "w_envl"); ch |= crate::godot_props::links_ui(ui, &["WorldEnvironment"], &mut e.links, shared, "w_wel");
                     ch |= crate::godot_props::props_ui(ui, &["Environment"], &mut e.extra, "w_env");
@@ -314,7 +314,7 @@ pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
                 }
                 std::fs::write(p, f).map_err(|e| format!("Export failed: {e}")).map_err(anyhow::Error::msg)?;
             }
-            Ok(format!("Wrote {} files to {}", files.len(), dir.display()))
+            Ok(crate::util::text::pl(format!("Wrote {} file(s) to {}", files.len(), dir.display())))
         },
     );
 }

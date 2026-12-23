@@ -141,7 +141,7 @@ impl Paint {
                     for c in std::iter::once(Category::All).chain(categories()) {
                         let n = count(c);
                         crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
-                            .on_hover_text(format!("Show the {n} brushes in {}", c.name()));
+                            .on_hover_text(crate::util::text::pl(format!("Show the {n} brush(es) in {}", c.name())));
                     }
                 },
             );
@@ -156,11 +156,11 @@ impl Paint {
                         .id(egui::Id::unique("paint_library_search"))
                         .desired_width(ui.available_width()),
                 )
-                .on_hover_text(format!(
-                    "Search the {} brushes by name, group and note. {}",
+                .on_hover_text(crate::util::text::pl(format!(
+                    "Search the {} brush(es) by name, group and note. {}",
                     all.len(),
                     super::brush_panel::LIBRARY_HINT
-                ));
+                )));
             });
         });
         mode

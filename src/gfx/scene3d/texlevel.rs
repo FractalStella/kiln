@@ -89,7 +89,7 @@ impl BuildTab {
         let size =
             f0.m.and_then(|m| scene.mat(m)).and_then(|m| m.tex).and_then(|t| cx.shared.texture(t)).map(|t| (t.w, t.h)).unwrap_or((64, 64));
         ui.horizontal_wrapped(|ui| {
-            ui.label("align");
+            ui.label("Align");
             let mut w = f0.tx.world;
             if crate::theme::segmented(
                 ui,
@@ -109,7 +109,7 @@ impl BuildTab {
         });
         let step = if ui.input(|i| i.modifiers.shift) { 1.0 } else { (size.0.min(size.1) as f32 / 8.0).max(1.0) };
         ui.horizontal_wrapped(|ui| {
-            ui.label("move").on_hover_text(format!("Slide the texture {step} texels (Shift: 1 texel)"));
+            ui.label("Move").on_hover_text(format!("Slide the texture {step} texels (Shift: 1 texel)"));
             for (l, dx, dy) in [("Left", 1.0, 0.0), ("Right", -1.0, 0.0), ("Up", 0.0, 1.0), ("Down", 0.0, -1.0)] {
                 if crate::theme::small(ui, l).clicked() {
                     self.run(scene, |sc, _| {
@@ -123,7 +123,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("turn");
+            ui.label("Turn");
             for (l, a) in [("-15", -15.0f32), ("+15", 15.0), ("-90", -90.0), ("+90", 90.0)] {
                 if crate::theme::small(ui, l).on_hover_text("Rotate the texture (degrees)").clicked() {
                     self.run(scene, |sc, _| {
@@ -134,7 +134,7 @@ impl BuildTab {
                     });
                 }
             }
-            ui.label("size");
+            ui.label("Size");
             for (l, k) in [("x2", 2.0f32), ("/2", 0.5)] {
                 if crate::theme::small(ui, l).on_hover_text("Make the texture bigger or smaller on the face").clicked() {
                     self.run(scene, |sc, _| {

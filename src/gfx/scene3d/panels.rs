@@ -162,7 +162,7 @@ impl BuildTab {
                     }
                     if ui
                         .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
-                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, reroll, build")
+                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, shuffle, build")
                         .clicked()
                     {
                         this.lgen.open = !this.lgen.open;
@@ -461,7 +461,7 @@ impl BuildTab {
     }
     pub(super) fn workspace_box(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         const NAMES: [&str; 8] =
-            ["Modelling", "Sculpting", "UV Editing", "Texture Painting", "Materials", "Rigging", "Animation", "Rendering"];
+            ["Modelling", "Sculpting", "UV editing", "Texture painting", "Materials", "Rigging", "Animation", "Rendering"];
         let now = self.mk.workspace.min(7) as usize;
         crate::theme::kit::ComboBox::from_id_salt("model_workspace")
             .selected_text(NAMES[now])
@@ -495,7 +495,7 @@ impl BuildTab {
             self.export_msg = match finished {
                 Some((d, Ok(n))) => {
                     scene.godot_dir = Some(d.clone());
-                    format!("Wrote {n} files to {}", d.display())
+                    crate::util::text::pl(format!("Wrote {n} file(s) to {}", d.display()))
                 }
                 Some((_, Err(e))) => format!("Export failed: {e}"),
                 None => "Export failed: it stopped unexpectedly".to_string(),
@@ -523,7 +523,7 @@ impl BuildTab {
         }
         crate::theme::section(ui, "File name");
         let name = ui
-            .add(crate::theme::kit::TextEdit::singleline(&mut scene.name).desired_width(f32::INFINITY).hint_text("scene name"))
+            .add(crate::theme::kit::TextEdit::singleline(&mut scene.name).desired_width(f32::INFINITY).hint_text("Scene name"))
             .on_hover_text("Scene name. Also the name of the exported files");
         if name.lost_focus() && self.undo.get(self.undo_idx).is_some_and(|p| p.scene.name != scene.name) {
             scene.touch();
@@ -1225,7 +1225,7 @@ impl BuildTab {
             row(
                 ui,
                 vs >= 2,
-                "At center",
+                "At centre",
                 "",
                 "All selected vertices become one, in their middle",
                 "Select two or more vertices",
@@ -1450,21 +1450,21 @@ impl BuildTab {
         let warn = match rep.warnings.len() {
             0 => String::new(),
             1 => format!(" - warning: {}", rep.warnings[0]),
-            n => format!(" - {n} warnings, first: {}", rep.warnings[0]),
+            n => crate::util::text::pl(format!(" - {n} warning(s), first: {}", rep.warnings[0])),
         };
         let vrm = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vrm") || e.eq_ignore_ascii_case("glb")) {
             std::fs::read(p)
                 .ok()
                 .and_then(|b| crate::import::vrm::parse(&b))
                 .map(|v| {
-                    format!(
-                        " - VRM {} \"{}\" by {}: {} humanoid bones, {} expressions",
+                    crate::util::text::pl(format!(
+                        " - VRM {} \"{}\" by {}: {} humanoid bone(s), {} expressions",
                         v.version,
                         v.name,
                         v.author,
                         v.bones.len(),
                         v.expressions.len()
-                    )
+                    ))
                 })
                 .unwrap_or_default()
         } else {
@@ -1537,7 +1537,7 @@ impl BuildTab {
                 if tb(ui, self.tool == Tool::TexPaint, "brush", if level { "Texture faces" } else { "Texture" }, key("", "T"), "Click faces to apply the active texture") { self.set_tool(Tool::TexPaint); }
                 if !level {
                     if tb(ui, self.tool == Tool::Weights, "bone", "Weights", "", "Paint which bones move which parts of a mesh") { self.set_tool(Tool::Weights); self.side = SideTab::Edit; self.hide_side = false; }
-                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex color", "", "Paint colors onto vertices") { self.set_tool(Tool::VPaint); }
+                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex colour", "", "Paint colours onto vertices") { self.set_tool(Tool::VPaint); }
                     if tb(ui, self.tool == Tool::ModelPaint, "paint3d", "Paint 3D", "", "Paint directly on the model's texture") { self.set_tool(Tool::ModelPaint); }
                 }
                 if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") { self.uv.open = !self.uv.open; }
@@ -1855,7 +1855,7 @@ impl BuildTab {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "shaders", "Flat color material").clicked() {
+            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
                 let m = scene.new_material("colour", None);
                 self.active_mat = Some(m);
                 self.commit(scene, "new material");
@@ -2168,26 +2168,26 @@ impl BuildTab {
         let (true, Some(mut f)) = (all, cur) else { return };
         let (mut ch, mut done) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.label("colour");
+            ui.label("Colour");
             if crate::ui::colour::button(ui, &mut f.color).changed() {
                 ch = true;
                 done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("density");
+            ui.label("Density");
             let r = ui.add(crate::theme::drag_value(&mut f.density).speed(0.02).range(0.0..=8.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("edge softness");
+            ui.label("Edge softness");
             let r = ui.add(crate::theme::drag_value(&mut f.edge).speed(0.01).range(0.0..=1.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("shape");
+            ui.label("Shape");
             for (k, l) in [(0u8, "Box"), (1, "Ellipsoid"), (2, "Cylinder"), (3, "Cone")] {
                 if crate::theme::kit::selectable_label(ui, f.kind() == k, l).clicked() && f.kind() != k {
                     f.shape = k;
@@ -2198,7 +2198,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("emission");
+            ui.label("Emission");
             if crate::ui::colour::button(ui, &mut f.emission).changed() {
                 ch = true;
                 done = true;
@@ -2210,7 +2210,7 @@ impl BuildTab {
                 ui,
                 &mut on,
                 "density noise",
-                "Godot's density texture, as generated 3D noise. Exports to Godot only; not shown in this preview",
+                "A density texture of generated 3D noise. It shows in the game, not in this preview",
             ) {
                 f.noise = if on { 0.05 } else { 0.0 };
                 ch = true;
@@ -2223,7 +2223,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("height falloff");
+            ui.label("Height falloff");
             let r = ui.add(crate::theme::drag_value(&mut f.height_falloff).speed(0.01).range(0.0..=64.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
@@ -2237,7 +2237,7 @@ impl BuildTab {
             ch = true;
             done = true;
         }
-        ui.small("Godot needs the Forward+ renderer for volumetric fog");
+        ui.small("Volumetric fog needs the Forward+ renderer");
         if ch {
             for id in &ids {
                 if let Some(o) = scene.obj_mut(*id) {
@@ -2266,7 +2266,7 @@ impl BuildTab {
         let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return };
         let (mut changed, mut done, mut structural) = (false, false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.label("name");
+            ui.label("Name");
             if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) {
                 o.name = scene.unique_name(&n, Some(id));
                 scene.reindex();
@@ -2282,7 +2282,7 @@ impl BuildTab {
         done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
             ui.horizontal_wrapped(|ui| {
-                ui.label("kind");
+                ui.label("Kind");
                 for (k, n) in [(LightKind::Omni, "Omni"), (LightKind::Spot, "Spot"), (LightKind::Dir, "Sun"), (LightKind::Area, "Area")] {
                     if crate::theme::kit::selectable_value(ui, &mut l.kind, k, n).changed() {
                         changed = true;
@@ -2292,13 +2292,13 @@ impl BuildTab {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("color");
+                ui.label("Colour");
                 if crate::ui::colour::button(ui, &mut l.color).changed() {
                     changed = true;
                     done = true;
                     structural = true;
                 }
-                ui.label("energy");
+                ui.label("Energy");
                 let r = ui.add(crate::theme::drag_value(&mut l.energy).speed(0.05).range(0.0..=100.0));
                 if r.changed() {
                     changed = true;
@@ -2324,7 +2324,7 @@ impl BuildTab {
                 });
             }
             ui.horizontal_wrapped(|ui| {
-                ui.label("range");
+                ui.label("Range");
                 let r = ui.add(crate::theme::drag_value(&mut l.range).speed(0.1).range(0.1..=500.0));
                 if r.changed() {
                     changed = true;
@@ -2334,7 +2334,7 @@ impl BuildTab {
                     done = true;
                 }
                 if l.kind == LightKind::Spot {
-                    ui.label("angle");
+                    ui.label("Angle");
                     let r = ui.add(crate::theme::drag_value(&mut l.angle).range(1.0..=89.0));
                     if r.changed() {
                         changed = true;
@@ -2348,7 +2348,7 @@ impl BuildTab {
         }
         if o.kind == ObjKind::Empty && o.instance.is_none() {
             ui.horizontal_wrapped(|ui| {
-                ui.label("shown as");
+                ui.label("Shown as");
                 let at = (o.empty_shape as usize).min(collections::EMPTY_SHAPES.len() - 1);
                 crate::theme::kit::ComboBox::from_id_salt(("empty_shape", id)).selected_text(collections::EMPTY_SHAPES[at]).show_ui(
                     ui,
@@ -2370,7 +2370,7 @@ impl BuildTab {
         }
         if o.kind == ObjKind::Bone {
             ui.horizontal_wrapped(|ui| {
-                ui.label("length");
+                ui.label("Length");
                 let r = ui.add(crate::theme::drag_value(&mut o.length).speed(0.02).range(0.02..=100.0));
                 if r.changed() {
                     changed = true;
@@ -2394,7 +2394,7 @@ impl BuildTab {
                 _ => &[],
             };
             if !classes.is_empty() {
-                crate::theme::kit::Fold::new("All Godot settings").id_salt(("obj_engine", id)).show(ui, |ui| {
+                crate::theme::kit::Fold::new("All engine settings").id_salt(("obj_engine", id)).show(ui, |ui| {
                     if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
                         done = true;
@@ -2408,7 +2408,7 @@ impl BuildTab {
         }
         if let Some(c) = &mut o.cam {
             ui.horizontal_wrapped(|ui| {
-                ui.label("fov");
+                ui.label("FOV");
                 let r = ui.add(crate::theme::drag_value(&mut c.fov).range(5.0..=120.0));
                 if r.changed() {
                     changed = true;
@@ -2417,7 +2417,7 @@ impl BuildTab {
                 if r.drag_stopped() || r.lost_focus() {
                     done = true;
                 }
-                ui.label("near");
+                ui.label("Near");
                 let r = ui.add(crate::theme::drag_value(&mut c.near).speed(0.01).range(0.01..=10.0));
                 if r.changed() {
                     changed = true;
@@ -2426,7 +2426,7 @@ impl BuildTab {
                 if r.drag_stopped() || r.lost_focus() {
                     done = true;
                 }
-                ui.label("far");
+                ui.label("Far");
                 let r = ui.add(crate::theme::drag_value(&mut c.far).speed(1.0).range(1.0..=5000.0));
                 if r.changed() {
                     changed = true;
@@ -2477,8 +2477,8 @@ impl BuildTab {
                 structural = true;
             }
             ui.horizontal_wrapped(|ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0));
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("Key").desired_width(70.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("Value").desired_width(70.0));
                 if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
@@ -2559,7 +2559,7 @@ impl BuildTab {
         let mut tx = f0.tx;
         let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
         ui.horizontal_wrapped(|ui| {
-            ui.label("texture");
+            ui.label("Texture");
             ui.label(mname);
             if crate::theme::small(ui, "Assign active").clicked() {
                 if let Some(m) = self.active_mat {
@@ -2592,7 +2592,7 @@ impl BuildTab {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("rotate");
+            ui.label("Rotate");
             let r = ui.add(crate::theme::drag_value(&mut tx.rot).speed(1.0));
             if r.changed() {
                 ch = true;
@@ -2646,7 +2646,7 @@ impl BuildTab {
             self.uv_extras(ui, scene, cx, &f0);
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("density px/u");
+            ui.label("Density px/u");
             let mut t = scene.texel;
             let r = ui.add(crate::theme::drag_value(&mut t).range(1.0..=512.0));
             if r.changed() {
@@ -2709,15 +2709,15 @@ impl BuildTab {
         let Some(mut m) = scene.mat(mid).cloned() else { return };
         let before = m.clone();
         ui.horizontal_wrapped(|ui| {
-            ui.label("name");
+            ui.label("Name");
             crate::theme::kit::text_edit_singleline(ui, &mut m.name);
         });
-        crate::theme::kit::Fold::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
+        crate::theme::kit::Fold::new("All engine settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
             crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
             crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("texture");
+            ui.label("Texture");
             let cur = m.tex.and_then(|t| cx.shared.texture(t)).map(|t| t.name.clone()).unwrap_or("- none -".into());
             crate::theme::kit::ComboBox::from_id_salt("mtex").selected_text(cur).show_ui(ui, |ui| {
                 crate::theme::kit::selectable_value(ui, &mut m.tex, None, "- none -");
@@ -2727,14 +2727,14 @@ impl BuildTab {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("tint");
+            ui.label("Tint");
             crate::ui::colour::button(ui, &mut m.color);
-            ui.label("emissive");
+            ui.label("Emissive");
             crate::ui::colour::button(ui, &mut m.emissive);
             ui.add(crate::theme::drag_value(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0));
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("alpha");
+            ui.label("Alpha");
             crate::theme::kit::ComboBox::from_id_salt("malpha").selected_text(m.alpha.label()).show_ui(ui, |ui| {
                 for a in [AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend] {
                     crate::theme::kit::selectable_value(ui, &mut m.alpha, a, a.label());
@@ -2749,7 +2749,7 @@ impl BuildTab {
             let cur =
                 m.shader_id.as_ref().and_then(|id| list.iter().find(|s| &s.id == id)).map(|s| s.name.clone()).unwrap_or("- none -".into());
             ui.horizontal_wrapped(|ui| {
-                ui.label("shader");
+                ui.label("Shader");
                 crate::theme::kit::ComboBox::from_id_salt("mshader").selected_text(cur).show_ui(ui, |ui| {
                     crate::theme::kit::selectable_value(ui, &mut m.shader_id, None, "- none -");
                     for s in list.iter() {
@@ -2769,18 +2769,18 @@ impl BuildTab {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            crate::forge_ui::toggle(ui, &mut m.unlit, "Unlit (vertex colors only)", "");
-            crate::forge_ui::toggle(ui, &mut m.double_sided, "double sided", "");
+            crate::forge_ui::toggle(ui, &mut m.unlit, "Unlit (vertex colours only)", "");
+            crate::forge_ui::toggle(ui, &mut m.double_sided, "Double sided", "");
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("rough");
+            ui.label("Rough");
             ui.add(crate::theme::drag_value(&mut m.roughness).speed(0.01).range(0.0..=1.0));
-            ui.label("metal");
+            ui.label("Metal");
             ui.add(crate::theme::drag_value(&mut m.metallic).speed(0.01).range(0.0..=1.0));
         });
         let mut bake_bumps = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label("normal map");
+            ui.label("Normal map");
             let cur = m.normal_map();
             let shown = cur.and_then(|t| cx.shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
             let mut pick = cur;
@@ -2838,9 +2838,9 @@ impl BuildTab {
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.separator();
-        crate::theme::kit::Fold::new("Vertex color (painted light)").show(ui, |ui| {
+        crate::theme::kit::Fold::new("Vertex colour (painted light)").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label("color");
+                ui.label("Colour");
                 crate::ui::colour::button(ui, &mut self.paint_color);
                 if crate::theme::btn(ui, "Apply to selection").clicked() {
                     let c = render::lin3(self.paint_color);
@@ -2848,9 +2848,9 @@ impl BuildTab {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("radius");
+                ui.label("Radius");
                 ui.add(crate::theme::drag_value(&mut self.paint_radius).speed(0.05).range(0.05..=20.0));
-                ui.label("strength");
+                ui.label("Strength");
                 ui.add(crate::theme::slider(&mut self.paint_strength, 0.05..=1.0));
             });
             ui.small("Brush: press C then drag. Shift lightens, Alt resets.");
@@ -2866,7 +2866,7 @@ impl BuildTab {
                     let s = self.sel.clone();
                     self.run(scene, |sc, _| ops::bake_light(sc, &s, true));
                 }
-                crate::forge_ui::toggle(ui, &mut self.view.colors_on, "show colors", "");
+                crate::forge_ui::toggle(ui, &mut self.view.colors_on, "Show colours", "");
             });
         });
     }
@@ -3242,7 +3242,7 @@ impl Tab for BuildTab {
             (g.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id, ..Default::default() }, d.clone());
         drop(g);
         crate::auto_export::in_background(move || match write_bundle(&copy, &textures, &d) {
-            Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())),
+            Ok(n) => notify(Level::Success, crate::util::text::pl(format!("Synced {n} file(s) to {}", d.display()))),
             Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")),
         });
     }

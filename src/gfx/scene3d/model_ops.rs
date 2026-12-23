@@ -14,11 +14,11 @@ impl Pivot {
     pub const ALL: [Pivot; 5] = [Pivot::Median, Pivot::Cursor, Pivot::Individual, Pivot::Active, Pivot::Bounds];
     pub fn label(self) -> &'static str {
         match self {
-            Pivot::Median => "Median Point",
-            Pivot::Cursor => "3D Cursor",
-            Pivot::Individual => "Individual Origins",
-            Pivot::Active => "Active Element",
-            Pivot::Bounds => "Bounding Box Centre",
+            Pivot::Median => "Median point",
+            Pivot::Cursor => "3D cursor",
+            Pivot::Individual => "Individual origins",
+            Pivot::Active => "Active element",
+            Pivot::Bounds => "Bounding box centre",
         }
     }
 }
@@ -358,13 +358,13 @@ pub(super) enum Adjust {
 impl Adjust {
     pub fn title(&self) -> &'static str {
         match self {
-            Adjust::Primitive { .. } => "Add Mesh",
+            Adjust::Primitive { .. } => "Add mesh",
             Adjust::Subdivide { .. } => "Subdivide",
             Adjust::Extrude { .. } => "Extrude",
-            Adjust::Inset { .. } => "Inset Faces",
-            Adjust::LoopCut { .. } => "Loop Cut",
+            Adjust::Inset { .. } => "Inset faces",
+            Adjust::LoopCut { .. } => "Loop cut",
             Adjust::Bevel { .. } => "Bevel",
-            Adjust::MergeDistance { .. } => "Merge by Distance",
+            Adjust::MergeDistance { .. } => "Merge by distance",
             Adjust::Plus { tool, .. } => tool.name(),
         }
     }
@@ -716,7 +716,7 @@ impl BuildTab {
                             row(ui, "Size", crate::theme::kit::DragValue::new(size).range(0.01..=1000.0).speed(0.01).suffix(" m"));
                         }
                         Adjust::Subdivide { cuts, smooth, fractal, seed } => {
-                            row(ui, "Number of Cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
+                            row(ui, "Number of cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
                             row(ui, "Smoothness", crate::theme::kit::DragValue::new(smooth).range(0.0..=2.0).speed(0.01));
                             row(ui, "Fractal", crate::theme::kit::DragValue::new(fractal).range(0.0..=10.0).speed(0.01));
                             if *fractal > 0.0 {
@@ -755,7 +755,7 @@ impl BuildTab {
                             crate::theme::kit::checkbox(ui, clamp, "Clamp overlap");
                         }
                         Adjust::LoopCut { cuts, slide, even, flip, .. } => {
-                            row(ui, "Number of Cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
+                            row(ui, "Number of cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
                             row(ui, "Slide", crate::theme::kit::DragValue::new(slide).range(-0.95..=0.95).speed(0.005));
                             crate::theme::kit::checkbox(ui, even, "Even");
                             if *even {
@@ -1090,8 +1090,8 @@ impl SnapTo {
             SnapTo::Increment => "Increment",
             SnapTo::Vertex => "Vertex",
             SnapTo::Edge => "Edge",
-            SnapTo::EdgeMiddle => "Edge Middle",
-            SnapTo::EdgePerp => "Edge Perpendicular",
+            SnapTo::EdgeMiddle => "Edge middle",
+            SnapTo::EdgePerp => "Edge perpendicular",
             SnapTo::Face => "Face",
             SnapTo::Volume => "Volume",
         }

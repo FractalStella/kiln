@@ -166,7 +166,7 @@ impl SceneDefs {
             });
         }
         theme::row(ui, |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_bank).hint_text("new bank name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_bank).hint_text("New bank name").desired_width(160.0));
             let name = self.new_bank.trim().to_string();
             let free = !name.is_empty() && !banks.contains(&name);
             if crate::theme::btn_if(ui, free, "+ Bank").on_disabled_hover_text("Type a name that is not used yet").clicked() {
@@ -184,7 +184,7 @@ impl SceneDefs {
                 theme::row(ui, |ui| {
                     ui.label(name);
                     let mut text = node.as_str().unwrap_or("").to_string();
-                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("node path").desired_width(240.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("Node path").desired_width(240.0)).changed() {
                         *node = json!(text);
                     }
                     if theme::sbtn(ui, "x").on_hover_text("Remove this overlay").clicked() {
@@ -197,7 +197,7 @@ impl SceneDefs {
             }
         }
         theme::row(ui, |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_overlay).hint_text("new overlay name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_overlay).hint_text("New overlay name").desired_width(160.0));
             let name = self.new_overlay.trim().to_string();
             if crate::theme::btn_if(ui, !name.is_empty(), "+ Overlay").on_disabled_hover_text("Type a name first").clicked() {
                 if !self.document["overlays"].is_object() {

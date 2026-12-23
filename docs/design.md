@@ -54,6 +54,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - A menu row is 22 high: a 14 icon (or a tick box, or a ring for one of several), the name, key caps or › at the right. A menu opens under its button, never covers the top bar and scrolls when it is taller than its room (`ui::menu`).
 - Show tools for the current mode and properties for the current selection.
 - Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
+- British spelling, one word per thing ("Shuffle", "Nothing selected"), "×" between sizes, `util::time::ago` for ages, and counts as "{n} layer(s)" through `util::text::pl`. The word list is tests/unit/words_tests.rs.
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
 - Every input says what it expects: a unit next to numbers (px, s, %), and a greyed example inside empty text fields (e.g. "player_jump").
 - A button's tooltip says what it does and its keys ("Pencil (B)"), built from the tab's action (`Action::tooltip`); an explanation of a tool goes there too, not in a help text. F1 lists, for each open tab, its name, its description and the keys and mouse gestures of its actions, all generated, so they cannot drift. A concept bigger than one button goes in the module's docs note.

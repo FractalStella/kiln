@@ -208,7 +208,7 @@ fn alt_d_makes_copies_that_share_one_shape_until_made_single() {
     back.sync_linked();
     assert!(Arc::ptr_eq(&back.obj(ids[0]).unwrap().mesh, &back.obj(ids[1]).unwrap().mesh), "still one shape after reopening");
     let mut g = h.tab.handle.write().unwrap();
-    assert!(format!("{:#}", model_keys::apply_transform(&mut g, &[ids[0]], false, true, true).unwrap_err()).contains("Make Single User"));
+    assert!(format!("{:#}", model_keys::apply_transform(&mut g, &[ids[0]], false, true, true).unwrap_err()).contains("Make single user"));
     assert!(g.make_single_user(ids[1]));
     g.obj_mut(ids[1]).unwrap().mesh_mut().verts[0] = [-9.0, -9.0, -9.0];
     g.sync_linked();
@@ -585,11 +585,11 @@ fn q_opens_the_tools_you_starred_and_numbers_run_them() {
     let mut h = H::new();
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.is_none(), "nothing starred yet");
-    h.tab.toggle_favourite("Shade Smooth");
-    h.tab.toggle_favourite("Duplicate Linked");
-    h.tab.toggle_favourite("Shade Flat");
-    h.tab.toggle_favourite("Duplicate Linked");
-    assert_eq!(h.tab.favourites().clone(), vec!["Shade Smooth".to_string(), "Shade Flat".to_string()]);
+    h.tab.toggle_favourite("Shade smooth");
+    h.tab.toggle_favourite("Duplicate linked");
+    h.tab.toggle_favourite("Shade flat");
+    h.tab.toggle_favourite("Duplicate linked");
+    assert_eq!(h.tab.favourites().clone(), vec!["Shade smooth".to_string(), "Shade flat".to_string()]);
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.as_ref().is_some_and(|m| m.kind == model_keys::MenuKind::Favourites));
     h.frames(2);

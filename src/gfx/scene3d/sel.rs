@@ -116,7 +116,7 @@ impl Tool {
             Tool::Light => "Light",
             Tool::Camera => "Camera",
             Tool::TexPaint => "Texture",
-            Tool::VPaint => "Vertex color",
+            Tool::VPaint => "Vertex colour",
             Tool::ModelPaint => "Paint 3D",
             Tool::Knife => "Knife",
             Tool::Hole => "Hole",

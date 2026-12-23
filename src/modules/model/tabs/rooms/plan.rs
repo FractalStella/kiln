@@ -851,7 +851,7 @@ impl Rooms {
         let names: Vec<(u32, String)> = self.doc.plan.areas.iter().map(|a| (a.id, a.name.clone())).collect();
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
-            ui.label(egui::RichText::new("Nothing picked").size(crate::theme::text::HEADING).color(theme::TEXT));
+            ui.label(egui::RichText::new("Nothing selected").size(crate::theme::text::HEADING).color(theme::TEXT));
             ui.add(
                 egui::Label::new(
                     egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.")

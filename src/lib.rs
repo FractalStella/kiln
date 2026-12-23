@@ -84,28 +84,7 @@ pub fn dev_env(name: &str) -> Result<String, std::env::VarError> {
     if cfg!(any(test, feature = "dev")) { std::env::var(name) } else { Err(std::env::VarError::NotPresent) }
 }
 
-pub fn pl(text: String) -> String {
-    if !text.contains("(s)") {
-        return text;
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_str();
-    while let Some(i) = rest.find("(s)") {
-        let (head, tail) = rest.split_at(i);
-        out.push_str(head);
-        rest = &tail[3..];
-        if !head.ends_with(|c: char| c.is_alphabetic()) {
-            out.push_str("(s)");
-            continue;
-        }
-        let one = out.split_whitespace().rev().take(4).find(|w| w.chars().any(|c| c.is_ascii_digit())).is_some_and(|w| w == "1");
-        if !one {
-            out.push('s');
-        }
-    }
-    out.push_str(rest);
-    out
-}
+pub use util::text::pl;
 
 #[cfg(test)]
 #[path = "../tests/unit/fx_script_lint.rs"]
@@ -113,3 +92,6 @@ mod fx_script_lint;
 #[cfg(test)]
 #[path = "../tests/unit/text_tests.rs"]
 mod text_tests;
+#[cfg(test)]
+#[path = "../tests/unit/words_tests.rs"]
+mod words_tests;

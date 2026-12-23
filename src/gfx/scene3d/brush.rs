@@ -544,7 +544,7 @@ impl BuildTab {
                 self.sel.touch();
                 scene.touch();
                 self.commit(scene, "remesh");
-                crate::modules::notify_brief(format!("Remeshed into {faces} faces"));
+                crate::modules::notify_brief(crate::util::text::pl(format!("Remeshed into {faces} face(s)")));
             }
         }
     }

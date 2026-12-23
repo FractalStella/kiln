@@ -404,7 +404,7 @@ impl Engine {
                     for it in dlg.items.clone() { ui.horizontal(|ui| {
                         let (text, color) = match it.status { PullStatus::Same => ("up to date", theme::TEXT_MUTED), PullStatus::Update => ("will update", crate::theme::SUCCESS), PullStatus::KeepMine => ("yours is newer: kept", theme::TEXT_SECONDARY), PullStatus::Merge => ("will be combined", crate::theme::SUCCESS), PullStatus::Conflict => ("changed in both", amber()), PullStatus::New => ("new: will be added", crate::theme::SUCCESS), PullStatus::Gone => ("removed from the asset", theme::TEXT_MUTED) };
                         ui.label(RichText::new(&it.rel).size(crate::theme::text::BODY).color(theme::TEXT)); let tone = if color == amber() { crate::theme::Tone::Gold } else if color == crate::theme::SUCCESS { crate::theme::Tone::Moss } else { crate::theme::Tone::Plain }; crate::ui::tip::titled(crate::theme::kit::chip(ui, if it.note.is_empty() { text } else { &it.note }, tone), text, match it.status { PullStatus::Merge => "Changed here and in the library: the two versions are combined and your old file is kept as .mine.", PullStatus::Conflict => "Changed in both places in a way that cannot be combined. Yours is kept unless you tick the box.", PullStatus::Update => "You have not touched this file, so it simply takes the library's version.", PullStatus::KeepMine => "Only you changed it, so your file stays.", PullStatus::New => "A file the library added.", PullStatus::Gone => "The library removed this file.", PullStatus::Same => "Identical to the library." });
-                        if matches!(it.status, PullStatus::Conflict | PullStatus::Merge) { let mut t = dlg.theirs.contains(&it.rel); if crate::forge_ui::toggle(ui, &mut t, "use the library's instead", "") { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
+                        if matches!(it.status, PullStatus::Conflict | PullStatus::Merge) { let mut t = dlg.theirs.contains(&it.rel); if crate::forge_ui::toggle(ui, &mut t, "Use the library's instead", "") { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
                 });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
                 window::footer(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(crate::theme::kit::Button::new("Cancel")).clicked() { done = true; } });
@@ -455,7 +455,7 @@ impl Engine {
                 let sub = match here {
                     Some(i) if newer => format!("v{} (this game has v{})", p.version, i.version),
                     Some(_) => format!("v{} · in this game", p.version),
-                    None => format!("v{} · {} files", p.version, p.files.len()),
+                    None => crate::util::text::pl(format!("v{} · {} file(s)", p.version, p.files.len())),
                 };
                 (p.id.clone(), p.name.clone(), sub, newer)
             })

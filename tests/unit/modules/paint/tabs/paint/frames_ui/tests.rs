@@ -43,7 +43,7 @@ fn the_library_gets_an_animated_canvas_and_only_changed_frames_are_drawn_again()
     }
     paint.canvases.docs.insert(id, d);
     let given = paint.animations_given();
-    assert_eq!((given.len(), given[0].detail.clone()), (1, format!("8 x 8, {frames} frames")));
+    assert_eq!((given.len(), given[0].detail.clone()), (1, format!("8 × 8, {frames} frames")));
     let names: Vec<String> = (given[0].files)().into_iter().map(|f| f.0).collect();
     assert_eq!(names.len(), frames + 2, "every frame, the strip and its SpriteFrames: {names:?}");
 }

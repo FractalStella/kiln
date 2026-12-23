@@ -800,15 +800,15 @@ impl BuildTab {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("value");
+            ui.label("Value");
             ui.add(crate::theme::slider(&mut self.wp.value, 0.0..=1.0));
         });
         ui.horizontal(|ui| {
-            ui.label("strength");
+            ui.label("Strength");
             ui.add(crate::theme::slider(&mut self.wp.strength, 0.05..=1.0));
         });
         ui.horizontal(|ui| {
-            ui.label("radius");
+            ui.label("Radius");
             ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0)).on_hover_text("[ and ] change it");
         });
         let mut mirror = scene.obj(mesh).is_some_and(|o| o.sym_x);
@@ -922,15 +922,15 @@ impl BuildTab {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("value");
+            ui.label("Value");
             ui.add(crate::theme::slider(&mut self.wp.value, 0.0..=1.0));
         });
         ui.horizontal(|ui| {
-            ui.label("strength");
+            ui.label("Strength");
             ui.add(crate::theme::slider(&mut self.wp.strength, 0.05..=1.0));
         });
         ui.horizontal(|ui| {
-            ui.label("radius");
+            ui.label("Radius");
             ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0));
         });
         if ui

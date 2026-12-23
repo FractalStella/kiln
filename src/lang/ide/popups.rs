@@ -147,7 +147,7 @@ impl Ide {
         let root = host.root();
         let answer = Dialog::new("Check the new names").main("Rename").wide().show(ctx, |ui, _| {
             let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
-            ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
+            ui.label(RichText::new(crate::util::text::pl(format!("{n} change(s) in {} file(s)", edits.len()))).color(theme::TEXT));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for (file, list) in &edits {
                     let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();

@@ -1167,7 +1167,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             }
         }
         State::Downloading { .. } => {
-            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("Downloading"));
         }
         State::Ready { ver } => {
             if crate::theme::primary_button(ui, "", "Restart to update", "")

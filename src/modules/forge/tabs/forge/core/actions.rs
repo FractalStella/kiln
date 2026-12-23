@@ -266,7 +266,7 @@ impl Engine {
                 if self.lint_project_forced(true) {
                     notify(Level::Info, "Checking the scripts with the engine");
                 } else {
-                    notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
+                    notify(Level::Info, crate::util::text::pl(format!("Checked: {} problem(s)", self.project_diags.len())));
                 }
             }
             Act::Toggle(p) => {

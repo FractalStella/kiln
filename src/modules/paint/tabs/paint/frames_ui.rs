@@ -108,7 +108,7 @@ impl Paint {
     pub(super) fn animations_given(&self) -> Vec<Provided> {
         let Ok(made) = self.frames.made_for_library.lock() else { return vec![] };
         let mut ready: Vec<(u32, String)> =
-            made.iter().map(|(id, a)| (*id, format!("{} x {}, {} frames", a.w, a.h, a.pictures.len()))).collect();
+            made.iter().map(|(id, a)| (*id, crate::util::text::pl(format!("{} × {}, {} frame(s)", a.w, a.h, a.pictures.len())))).collect();
         ready.sort_by_key(|(id, _)| *id);
         let item = |(id, detail): (u32, String)| {
             let made = self.frames.made_for_library.clone();
@@ -292,7 +292,7 @@ impl Paint {
             if !many {
                 return;
             }
-            crate::theme::icon_toggle(ui, &mut self.frames.onion, "onion", "Onion skin: show the frame before faintly");
+            crate::theme::icon_toggle(ui, &mut self.frames.onion, "Onion", "Onion skin: show the frame before faintly");
             if let Some(f) = now {
                 let ms = d.stack.list[f].frame.get_or_insert(MS);
                 ui.add(crate::theme::drag_value(ms).range(MS_RANGE).suffix(" ms")).on_hover_text("How long this frame shows");

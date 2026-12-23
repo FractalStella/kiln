@@ -242,7 +242,7 @@ impl Pose {
                         ui.horizontal(|ui| {
                             ui.add(
                                 crate::theme::kit::TextEdit::singleline(&mut st.name)
-                                    .hint_text("name this pose")
+                                    .hint_text("Name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
                             if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked()
@@ -362,7 +362,7 @@ impl Pose {
                         ui.horizontal(|ui| {
                             ui.add(
                                 crate::theme::kit::TextEdit::singleline(&mut st.clip_name)
-                                    .hint_text("clip name")
+                                    .hint_text("Clip name")
                                     .desired_width(ui.available_width() - 100.0),
                             );
                             if crate::theme::btn(ui, "Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() {

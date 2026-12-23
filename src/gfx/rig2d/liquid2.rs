@@ -94,7 +94,7 @@ impl Style {
             }
             Style::Water => "Mostly transparent: refraction, caustic highlights, fresnel rim",
             Style::Milky => "Creamy and opaque: soft shading, strong subsurface, no refraction",
-            Style::Cartoon => "Flat color in 2-4 bands, bold outline, crisp shine blobs and streaks",
+            Style::Cartoon => "Flat colour in 2-4 bands, bold outline, crisp shine blobs and streaks",
             Style::Anime => "Flat base, sharp white specular shapes, soft gradient and rim light",
             Style::Ink => "Matte opaque paint with a painterly edge and grain",
             Style::Glow => "Emissive core with a soft bloom",

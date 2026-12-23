@@ -42,10 +42,10 @@ pub(super) fn check(project: &Path, specs: &[Spec]) -> Vec<(String, bool, String
                         s.what.to_string(),
                         ok,
                         if ok {
-                            format!("{w}x{h}")
+                            format!("{w} × {h}")
                         } else {
                             format!(
-                                "{w}x{h}, needs {}{}x{}",
+                                "{w} × {h}, needs {}{} × {}",
                                 if s.exact {
                                     ""
                                 } else if s.file.contains("logo") {

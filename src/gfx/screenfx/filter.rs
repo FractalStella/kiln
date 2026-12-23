@@ -20,7 +20,7 @@ const fn named(id: &'static str, name: &'static str, templates: &'static [&'stat
     Look { id, name, templates, about }
 }
 
-const MANGA_COLOUR: &str = "Manga + color";
+const MANGA_COLOUR: &str = "Manga + colour";
 
 pub const FILTERS: &[Look] = &[
     named("Manga", "Manga", &["manga"], "Black-and-white ink: outlines, screentone dots, hatching"),

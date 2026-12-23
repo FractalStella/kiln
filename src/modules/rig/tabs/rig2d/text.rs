@@ -211,7 +211,7 @@ impl Rig2d {
         let r = ui.add(crate::theme::kit::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
         done |= r.lost_focus();
         ui.horizontal_wrapped(|ui| {
-            ui.label("style");
+            ui.label("Style");
             for p in PRESETS {
                 if crate::theme::small(ui, p).on_hover_text("Apply this look (keeps your words and tail)").clicked() {
                     let keep = (t.text.clone(), t.tail);
@@ -231,11 +231,11 @@ impl Rig2d {
         });
         let mut q = self.font_query.clone();
         ui.horizontal(|ui| {
-            ui.label("font");
+            ui.label("Font");
             crate::theme::kit::ComboBox::from_id_salt(("tfont", id)).selected_text(font_name(&t.font)).width(170.0).height(320.0).show_ui(
                 ui,
                 |ui| {
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("search fonts"));
+                    ui.add(crate::theme::kit::TextEdit::search(&mut q, "Search fonts"));
                     for (n, k) in font_list().iter().filter(|f| q.is_empty() || f.0.to_lowercase().contains(&q.to_lowercase())).take(200) {
                         if crate::theme::kit::selectable_label(ui, t.font == *k, n).clicked() {
                             t.font = k.clone();
