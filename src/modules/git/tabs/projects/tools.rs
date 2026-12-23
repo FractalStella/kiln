@@ -16,7 +16,7 @@ const LIST_H: f32 = 240.0;
 /// Each page with its icon, its name and what it holds: the rows of the module's menu too.
 pub const PAGES: [(Page, &str, &str, &str); 4] = [
     (Page::History, "pencil", "Rewrite history", "Reorder, rename, join or drop recent commits"),
-    (Page::Copy, "duplicate", "Copy a commit", "Bring one commit here by its hash (git cherry-pick)"),
+    (Page::ByHash, "duplicate", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
     (Page::GitHub, "note", "Issues and pull requests", "Write, answer, review and close them on GitHub"),
     (Page::Setup, "setup", "Project setup", "Editor, .gitignore, licence, steamcmd"),
 ];
@@ -25,7 +25,7 @@ pub const PAGES: [(Page, &str, &str, &str); 4] = [
 pub enum Page {
     #[default]
     History,
-    Copy,
+    ByHash,
     GitHub,
     Setup,
 }
@@ -54,9 +54,6 @@ pub struct GitTools {
     comment: String,
     verdict: usize,
     net_rx: Option<mpsc::Receiver<anyhow::Result<String>>>,
-    device: Option<(remote::Device, std::time::Instant)>,
-    dev_rx: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
-    dev_state: String,
     ignore_pick: usize,
     license_pick: usize,
     owner: String,
@@ -111,7 +108,7 @@ impl GitTools {
         self.sure = answer.waiting();
     }
 
-    fn poll(&mut self, ctx: &egui::Context, cfg: &mut net::Cfg) {
+    fn poll(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.net_rx {
             if let Ok(r) = rx.try_recv() {
                 self.out = Some(r.map_err(|e| format!("{e:#}")));
@@ -122,65 +119,11 @@ impl GitTools {
                 ctx.request_repaint_after(Duration::from_millis(200));
             }
         }
-        if let Some(rx) = &self.dev_rx {
-            if let Ok(r) = rx.try_recv() {
-                self.dev_rx = None;
-                match r {
-                    Ok(remote::Poll::Token(t)) => {
-                        cfg.token = t.clone();
-                        if let Ok(l) = net::login(&t) {
-                            cfg.login = l;
-                        }
-                        net::save(cfg);
-                        self.changed = true;
-                        self.device = None;
-                        self.dev_state = "Signed in".into();
-                    }
-                    Ok(remote::Poll::Wait(s)) => {
-                        if let Some(d) = &mut self.device {
-                            d.0.interval = s;
-                        }
-                    }
-                    Ok(remote::Poll::Failed(m)) => {
-                        self.dev_state = m;
-                        self.device = None;
-                    }
-                    Err(e) => {
-                        self.dev_state = format!("{e:#}");
-                    }
-                }
-            }
-        }
-        if let Some((d, t)) = &self.device {
-            if self.dev_rx.is_none() && t.elapsed().as_secs() >= d.interval {
-                let (cl, dev) = (
-                    cfg.oauth_client.clone(),
-                    remote::Device {
-                        device_code: d.device_code.clone(),
-                        user_code: String::new(),
-                        url: String::new(),
-                        interval: d.interval,
-                        expires: d.expires,
-                    },
-                );
-                let (tx, rx) = mpsc::channel();
-                self.dev_rx = Some(rx);
-                let c = ctx.clone();
-                if let Some(dd) = &mut self.device {
-                    dd.1 = std::time::Instant::now();
-                }
-                std::thread::spawn(move || {
-                    let _ = tx.send(remote::device_poll(&cl, &dev));
-                    c.request_repaint();
-                });
-            }
-            ctx.request_repaint_after(Duration::from_secs(1));
-        }
     }
 
     /// Draws the dialog. True when it changed something that the panels show.
     pub fn show(&mut self, ctx: &egui::Context, path: &Path, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) -> bool {
-        self.poll(ctx, cfg);
+        self.poll(ctx);
         let key = path.to_string_lossy().into_owned();
         if self.loaded_for != key {
             self.submodules = history::submodules(path);
@@ -197,7 +140,7 @@ impl GitTools {
             });
             match self.page {
                 Page::History => self.history_page(ui, path),
-                Page::Copy => self.copy_page(ui, path),
+                Page::ByHash => self.hash_page(ui, path),
                 Page::GitHub => self.github_page(ui, branch, slug, cfg),
                 Page::Setup => self.setup_page(ui, path, cfg),
             }
@@ -271,41 +214,32 @@ impl GitTools {
         });
     }
 
-    fn copy_page(&mut self, ui: &mut egui::Ui, path: &Path) {
-        let say = "For a commit that no branch has any more, like one from before the history was rewritten. The commits of a branch are in History.";
+    fn hash_page(&mut self, ui: &mut egui::Ui, path: &Path) {
+        let say = "For a commit whose hash you know, also one that no branch has any more. The commits of your branches are in History.";
         ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
         ui.horizontal(|ui| {
             ui.add(theme::kit::TextEdit::singleline(&mut self.hash).hint_text("Commit hash").desired_width(160.0));
             let ready = !self.hash.trim().is_empty();
-            let button = |ui: &mut egui::Ui| theme::btn_icon(ui, "duplicate", "Copy it here");
-            if theme::enabled_group(ui, ready, "Type a commit hash first", button).inner.clicked() {
-                self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
-            }
+            theme::enabled_group(ui, ready, "Type a commit hash first", |ui| {
+                let tip = "Adds that commit from another branch to this one (git cherry-pick)";
+                if theme::btn_icon(ui, "duplicate", "Copy it here").on_hover_text(tip).clicked() {
+                    self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
+                }
+                let tip = "Makes a new commit that undoes it. History is kept (git revert)";
+                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() {
+                    self.run(vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Undone in {new}")));
+                }
+            });
         });
     }
 
-    fn github_page(&mut self, ui: &mut egui::Ui, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) {
-        let tok = cfg.token.clone();
-        ui.label(
-            RichText::new(if cfg.login.is_empty() { "Not signed in".to_string() } else { format!("Signed in as {}", cfg.login) })
-                .color(theme::TEXT_SECONDARY),
-        );
-        ui.horizontal(|ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut cfg.oauth_client).hint_text("OAuth app client id").desired_width(220.0));
-            if crate::theme::btn(ui, "Sign in with GitHub").on_hover_text("Device login: no token to copy").clicked() {
-                net::save(cfg);
-                match remote::device_start(&cfg.oauth_client) {
-                    Ok(d) => {
-                        self.dev_state = format!("Open {} and type {}", d.url, d.user_code);
-                        self.device = Some((d, std::time::Instant::now()));
-                    }
-                    Err(e) => self.dev_state = format!("{e:#}"),
-                }
-            }
-        });
-        if !self.dev_state.is_empty() {
-            ui.label(RichText::new(&self.dev_state).size(crate::theme::text::BODY).color(theme::TEXT));
+    fn github_page(&mut self, ui: &mut egui::Ui, branch: &str, slug: Option<&str>, cfg: &net::Cfg) {
+        if cfg.token.is_empty() {
+            crate::github_login::sign_in_note(ui, "Sign in to write to GitHub.");
+            return;
         }
+        let tok = cfg.token.clone();
+        ui.label(RichText::new(format!("Signed in as {}", cfg.login)).color(theme::TEXT_SECONDARY));
         ui.separator();
         let Some(slug) = slug.map(String::from) else {
             ui.label("This project is not on GitHub yet. Use Publish to GitHub first.");

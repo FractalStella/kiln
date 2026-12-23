@@ -4,7 +4,7 @@ use super::*;
 impl Projects {
     pub(super) fn issues_panel(&mut self, ui: &mut egui::Ui) {
         if self.cfg.token.is_empty() {
-            ui.label("Sign in to GitHub (☰) to see issues and pull requests.");
+            crate::github_login::sign_in_note(ui, "Sign in to see issues and pull requests.");
             return;
         }
         // Read when the panel is first seen, so nobody waits for GitHub who does not look at it.

@@ -14,7 +14,13 @@ pub(super) enum Act {
     Pull,
     Fetch,
     Push,
+    /// Asks who may see the project, after signing in.
+    AskPublish,
     Publish(bool),
+    /// Shows the project in the file manager.
+    Folder,
+    /// Takes the project off the list, or puts it back (false).
+    Hide(bool),
     Init,
     Checkout(String),
     Merge(String),
@@ -58,6 +64,8 @@ impl Projects {
             match a {
                 Act::Open => self.open_in_editor(&p),
                 Act::Scope(_) | Act::Show(_) => {}
+                Act::Folder => open_url(&path.to_string_lossy()),
+                Act::Hide(hide) => self.hide(&path, hide),
                 Act::Terminal => {
                     if let Err(e) = remote::open_shell(&path) {
                         notify(Level::Error, format!("Could not open a terminal: {e}"));
@@ -86,6 +94,13 @@ impl Projects {
                 Act::Push => {
                     let pa = path.clone();
                     self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa));
+                }
+                Act::AskPublish => {
+                    if tok.is_empty() {
+                        crate::github_login::ask_then("Sign in to publish this project", "git_publish");
+                    } else {
+                        self.publish = true;
+                    }
                 }
                 Act::Publish(private) => {
                     if tok.is_empty() {

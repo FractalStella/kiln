@@ -25,6 +25,8 @@ pub struct ProjCfg {
     pub tasks: Vec<Task>,
     pub milestones: Vec<Task>,
     pub last_build: HashMap<String, String>,
+    /// The places to put the game online that were added in the Release panel.
+    pub places: Vec<String>,
 }
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
@@ -36,6 +38,8 @@ pub struct Cfg {
     pub itch_key: String,
     pub projects: HashMap<String, ProjCfg>,
     pub elsewhere: HashMap<String, PathBuf>,
+    /// Projects taken off the list. Their files stay.
+    pub hidden: std::collections::BTreeSet<String>,
 }
 
 pub fn dir() -> Option<PathBuf> {

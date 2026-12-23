@@ -1,12 +1,15 @@
-//! Git Tracker's dialogs: a new project, a clone, the accounts, a collaborator.
+//! Git Tracker's dialogs: a new project, a clone, publishing, the itch.io key, a collaborator.
 use super::*;
 use crate::ui::menu;
+
+const EXAMPLE_FOLDER: &str = "their-game";
 
 impl Projects {
     pub(super) fn windows(&mut self, ctx: &egui::Context) {
         if let Some(p) = self.current().cloned() {
             let slug = net::github_slug(&p.remote);
             self.invite_window(ctx, slug.clone());
+            self.publish_window(ctx, &p);
             self.branch_windows(ctx, &p.path);
             if self.commit.confirm_window(ctx) {
                 self.refresh_selected();
@@ -78,11 +81,7 @@ impl Projects {
             let answer = form.show(ctx, |ui, buttons| {
                 match &self.repos {
                     _ if self.cfg.token.is_empty() => {
-                        crate::theme::note(
-                            ui,
-                            crate::theme::Tone::Teal,
-                            "Sign in to GitHub (☰) to pick from your repositories, or paste an https URL.",
-                        );
+                        crate::github_login::sign_in_note(ui, "Sign in to pick from your repositories, or type an address.");
                     }
                     None => {
                         ui.label(egui::RichText::new("Loading your repositories…").color(theme::TEXT_MUTED));
@@ -115,21 +114,24 @@ impl Projects {
                         f.url = u;
                         f.name = n;
                     }
-                    ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut f.url)
-                            .hint_text("https://github.com/user/repo")
-                            .desired_width(f32::INFINITY),
-                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Address");
+                        let hint = "https://github.com/someone/their-game";
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut f.url).hint_text(hint).desired_width(f32::INFINITY));
+                    });
                     if f.name.is_empty() && !f.url.is_empty() {
                         f.name = net::repo_name(&f.url);
                     }
                     ui.horizontal(|ui| {
                         ui.label("Folder");
-                        let hint = "Named after the repository";
+                        let hint = EXAMPLE_FOLDER;
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).hint_text(hint).desired_width(f32::INFINITY));
                     });
+                    let (lead, folder) = if f.name.is_empty() { ("For example", EXAMPLE_FOLDER) } else { ("Goes in", f.name.as_str()) };
+                    let goes = format!("{lead} {}", self.root.join(folder).display());
+                    ui.add(egui::Label::new(egui::RichText::new(goes).color(theme::TEXT_MUTED)).wrap());
                     let err = if !net::clone_ok(&f.url) {
-                        Some("Paste an https:// URL".to_string())
+                        Some("Use an address that starts with https://, ssh:// or git@".to_string())
                     } else {
                         core::valid_name(&f.name)
                             .err()
@@ -151,24 +153,6 @@ impl Projects {
                 }
             } else if answer == Answer::Cancel {
                 self.clone = None;
-            }
-        }
-        if self.account.is_some() {
-            let answer = Dialog::new("GitHub account").main("Sign out").destroys().cancel("Close").show(ctx, |ui, _| {
-                ui.label(format!("Signed in as {}", self.cfg.login));
-            });
-            if answer == Answer::Main {
-                self.cfg.token.clear();
-                self.cfg.login.clear();
-                net::save(&self.cfg);
-                crate::github_login::signed_out();
-                self.repos_rx = None;
-                self.repos = None;
-                self.cloud.clear();
-                self.sel_cloud = None;
-            }
-            if !answer.waiting() {
-                self.account = None;
             }
         }
         if let Some(k) = &mut self.key_edit {
@@ -193,6 +177,32 @@ impl Projects {
                 open_url("https://itch.io/user/settings/api-keys");
             }
         }
+    }
+
+    /// Asks who may see the project before it goes to GitHub.
+    pub(super) fn publish_window(&mut self, ctx: &egui::Context, p: &Project) {
+        // Nothing left to publish: the project may have changed while the sign-in window was open.
+        if !self.publish || !p.is_git || !p.remote.is_empty() {
+            self.publish = false;
+            return;
+        }
+        let busy = self.job.is_some();
+        let dialog = Dialog::new("Publish to GitHub").main("Publish").tip("Make the repository on GitHub and send your commits");
+        let answer = dialog.show(ctx, |ui, buttons| {
+            ui.label(format!("Makes the repository {} on GitHub and sends your commits.", p.name()));
+            ui.label(egui::RichText::new("Who can see it").color(theme::TEXT_SECONDARY));
+            let choices = [(true, "Private", "Only people you add can see it"), (false, "Public", "Everyone on the internet can see it")];
+            theme::segmented(ui, &mut self.private, &choices);
+            let say = if self.private { choices[0].2 } else { choices[1].2 };
+            ui.label(egui::RichText::new(say).color(theme::TEXT_MUTED));
+            buttons.off_when(busy, "Wait for the running task");
+        });
+        if answer == Answer::Main {
+            self.acts.push(Act::Publish(self.private));
+            // Done in the next frame, with what the panels ask for.
+            ctx.request_repaint();
+        }
+        self.publish = answer.waiting();
     }
 
     /// The menu of "Add project" in the middle of an empty screen, the same one as behind the + of the list.

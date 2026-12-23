@@ -17,6 +17,7 @@ mod ask;
 mod conflicts;
 mod diff;
 pub(super) use ask::Danger;
+use conflicts::Draft;
 use diff::Preview;
 #[cfg(test)]
 use diff::diff_rows;
@@ -62,6 +63,8 @@ pub(crate) struct Commit {
     watch: Option<mpsc::Receiver<(Vec<FileState>, Option<String>)>>,
     looked: Option<Instant>,
     ask: Option<Danger>,
+    /// The clashing files that are being fixed by hand, by their path.
+    drafts: std::collections::BTreeMap<String, Draft>,
     /// Why git would refuse a commit for lack of a name or e-mail.
     unnamed: Option<String>,
     /// Shown outside Git Tracker (Forge's dock), where there is no Push button.
@@ -194,6 +197,7 @@ impl Commit {
             self.preview = None;
         }
         self.files = files;
+        self.drafts.retain(|p, _| self.files.iter().any(|f| f.conflicted && &f.path == p));
         if self.picked.as_ref().is_some_and(|p| !self.files.iter().any(|f| &f.path == p)) {
             self.picked = None;
         }

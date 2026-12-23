@@ -66,7 +66,7 @@ fn the_commit_form_the_branches_and_the_diff_fit_in_the_smallest_window() {
         });
         seen = theme::long_text(&out, 0);
     }
-    for text in ["Commit 1 file", "current", "The first commit", "1 added", "Publish to GitHub"] {
+    for text in ["Commit 1 file", "current", "The first commit", "1 added", "Publish to GitHub…"] {
         assert!(seen.iter().any(|s| s.lines().any(|l| l == text)), "{text} is not on screen: {seen:?}");
     }
     let _ = std::fs::remove_dir_all(dir);

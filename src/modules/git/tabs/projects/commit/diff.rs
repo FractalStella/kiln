@@ -214,6 +214,10 @@ impl Commit {
                 theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");
                 return;
             };
+            if self.drafts.contains_key(&file.path) {
+                self.fix_editor(ui, &file.path);
+                return;
+            }
             if self.preview.is_none() {
                 self.preview = Some(look(ui.ctx(), &self.project, &file));
             }
