@@ -22,7 +22,7 @@ impl Projects {
             self.new = Some(NewForm { name: String::new(), template: 0 });
             return true;
         }
-        if menu::item(ui, "import", "Clone from GitHub…").on_hover_text("Download a repository into your projects folder").clicked() {
+        if menu::item(ui, "import", "Clone from Git…").on_hover_text("Download a repository into your projects folder").clicked() {
             self.clone = Some(CloneForm { url: String::new(), name: String::new() });
             self.load_repos();
             return true;

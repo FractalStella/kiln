@@ -278,3 +278,38 @@ fn the_dialog_below_hears_the_next_key() {
     assert_eq!(s.draw(press(Key::Escape), |ui| two(ui, false)), Answer::Waiting);
     assert_eq!(s.draw(vec![], |ui| two(ui, false)), Answer::Cancel);
 }
+
+/// Where the control called `label` is, after drawing `add` once more.
+fn find<R>(s: &mut Screen, label: &str, mut add: impl FnMut(&mut Ui) -> R) -> Pos2 {
+    s.ctx.enable_accesskit();
+    let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), ..Default::default() };
+    s.frame += 1;
+    let mut out = s.ctx.run_ui(input, |ui| {
+        add(ui);
+    });
+    let update = out.platform_output.accesskit_update.take().unwrap();
+    let node = update.nodes.iter().find(|(_, n)| n.label() == Some(label)).unwrap_or_else(|| panic!("no {label}"));
+    let b = node.1.bounds().unwrap();
+    pos2((b.x0 + b.x1) as f32 / 2.0, (b.y0 + b.y1) as f32 / 2.0)
+}
+
+#[test]
+fn a_choice_under_more_is_counted_on_from_the_other_buttons() {
+    let mut s = Screen::new();
+    let mut ask = |ui: &mut Ui| {
+        Dialog::new("Older")
+            .main("Update")
+            .other("Open there", "")
+            .more("Skip the copy", "")
+            .more("All versions", "")
+            .show(ui.ctx(), |_, _| ())
+    };
+    s.settle(&mut ask);
+    let more = find(&mut s, "More ▾", &mut ask);
+    s.draw(button(more, true), &mut ask);
+    s.draw(button(more, false), &mut ask);
+    s.settle(&mut ask);
+    let row = find(&mut s, "All versions", &mut ask);
+    s.draw(button(row, true), &mut ask);
+    assert_eq!(s.draw(button(row, false), &mut ask), Answer::Other(2));
+}
