@@ -92,7 +92,8 @@ impl Content for RefBoard {
 impl RefBoard {
     /// The panels around the board, which goes in what is left.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui) {
-        HOST.show(ui, default_tree, false, self);
+        let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        HOST.show(ui, default_tree, hidden, self);
     }
 
     fn items_dock(&mut self, ui: &mut egui::Ui) {

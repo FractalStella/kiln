@@ -118,9 +118,14 @@ impl Item {
     }
     /// Makes a note high enough for `text` of this height (at scale 1). It never shrinks: the user may have wanted the room.
     fn grow(&mut self, text: f32) {
-        // A quarter turn swaps the sides, so its height is not the one the text needs.
-        if self.turn % 2 == 0 {
-            self.stretch = self.stretch.max((text + 2.0 * NOTE_PAD) / NOTE_SIZE.y);
+        self.stretch = self.stretch.max((text + 2.0 * NOTE_PAD) / NOTE_SIZE.y);
+    }
+    /// A picture turns by its pixels, so its box stays upright; a note turns as a whole.
+    fn quarter_turn(&mut self) {
+        if self.is_note() {
+            self.angle = (self.angle + 90.0) % 360.0;
+        } else {
+            self.turn = (self.turn + 1) % 4;
         }
     }
     fn size(&self) -> Vec2 {
@@ -128,7 +133,8 @@ impl Item {
         let (cw, ch) = ((self.crop[2] - self.crop[0]).max(0.01), (self.crop[3] - self.crop[1]).max(0.01));
         let mut s = vec2(w * cw, h * ch) * self.scale;
         s.y *= self.stretch;
-        if self.turn % 2 == 1 { vec2(s.y, s.x) } else { s }
+        // A note turns with its angle, text and all.
+        if self.turn % 2 == 1 && !self.is_note() { vec2(s.y, s.x) } else { s }
     }
     fn rect(&self) -> Rect {
         Rect::from_min_size(pos2(self.x, self.y), self.size())
@@ -373,7 +379,8 @@ impl RefBoard {
         if std::mem::take(&mut self.focus_note) {
             field.request_focus();
         }
-        if field.lost_focus() && theme::esc_pressed(ui.ctx()) {
+        // Esc or a press elsewhere: from then on the keys are the board's again.
+        if field.lost_focus() {
             self.editing = None;
         }
     }
@@ -485,7 +492,7 @@ impl RefBoard {
             }
             "turn" => {
                 if let Some(k) = sel {
-                    self.doc.items[k].turn = (self.doc.items[k].turn + 1) % 4;
+                    self.doc.items[k].quarter_turn();
                 }
             }
             "grey" => {
@@ -668,12 +675,14 @@ impl Tab for RefBoard {
                 if !r.expand(r.size().max_elem()).intersects(rect) {
                     continue;
                 }
-                let (sn, cs) = it.angle.to_radians().sin_cos();
+                // A note is written upright.
+                let angle = if self.editing == Some(it.id) { 0.0 } else { it.angle };
+                let (sn, cs) = angle.to_radians().sin_cos();
                 let mid = r.center();
                 let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs);
                 let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
                 if it.is_note() {
-                    if it.angle == 0.0 {
+                    if angle == 0.0 {
                         p.rect_filled(r, 6.0, theme::NOTE);
                     } else {
                         p.add(egui::Shape::convex_polygon(corners.to_vec(), theme::NOTE, Stroke::NONE));
@@ -682,7 +691,8 @@ impl Tab for RefBoard {
                         let z = it.scale * self.zoom;
                         let font = egui::FontId::proportional(NOTE_TEXT * z);
                         let text = p.layout(it.text.clone(), font, theme::PAPER_TEXT, r.width() - 2.0 * NOTE_PAD * z);
-                        p.galley(r.min + Vec2::splat(NOTE_PAD * z), text, theme::PAPER_TEXT);
+                        let at = rotp(r.min + Vec2::splat(NOTE_PAD * z));
+                        p.add(egui::epaint::TextShape::new(at, text, theme::PAPER_TEXT).with_angle(angle.to_radians()));
                     }
                 } else if let Some(pic) = self.pics.get_mut(&it.id) {
                     let size = [it.w as usize, it.h as usize];
@@ -724,7 +734,7 @@ impl Tab for RefBoard {
                     p.add(mesh);
                 }
                 if self.sel == Some(it.id) {
-                    if it.angle == 0.0 {
+                    if angle == 0.0 {
                         p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
                     } else {
                         p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::ACCENT)));

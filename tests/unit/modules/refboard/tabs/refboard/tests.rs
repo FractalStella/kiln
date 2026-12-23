@@ -54,6 +54,20 @@ fn a_new_note_is_low_and_grows_with_its_text() {
 }
 
 #[test]
+fn a_turned_note_keeps_the_room_for_its_text() {
+    let mut b = RefBoard::fresh();
+    b.note("red scarf", pos2(0.0, 0.0));
+    let it = &mut b.doc.items[0];
+    let before = it.size();
+    it.quarter_turn();
+    assert_eq!((it.size(), it.angle, it.turn), (before, 90.0, 0));
+    for _ in 0..3 {
+        it.quarter_turn();
+    }
+    assert_eq!(it.angle, 0.0);
+}
+
+#[test]
 fn zooming_keeps_the_point_and_the_limits() {
     let mut b = RefBoard::fresh();
     let at = vec2(120.0, 80.0);
