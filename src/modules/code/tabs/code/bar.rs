@@ -268,13 +268,12 @@ impl Code {
                 ui.ctx().request_repaint_after(Duration::from_millis(300));
                 strip(ui, &format!("Installing C#: {step}"), theme::TEXT_SECONDARY, "", Some(install::fraction()))
             }
-            install::Job::Failed(e) if ours => strip(
-                ui,
-                &format!("C# could not be installed. {}", crate::util::text::network_advice(&e)),
-                theme::DANGER,
-                "Try again",
-                None,
-            ),
+            install::Job::Failed(e) if ours => {
+                let line = format!("C# could not be installed. {}", crate::util::text::network_advice(&e));
+                let pressed = strip(ui, &line, theme::DANGER, "Try again", None);
+                egui::Frame::new().inner_margin(size::GAP_S).show(ui, |ui| theme::details(ui, "csharp", &e));
+                pressed
+            }
             _ if ours => {
                 // Another .NET on this computer can run it, without the help Kiln gives while typing.
                 let line = if self.runs() == Runs::Yes {
