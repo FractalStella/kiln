@@ -899,8 +899,8 @@ impl Engine {
                 vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])],
             );
         }
-        d.send("scene:runtime_node_select_set_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
-        d.send("scene:runtime_node_select_set_visible", vec![super::dbg::Var::Bool(on)]);
+        d.send("scene:runtime_node_select_set_node_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
+        d.send("scene:runtime_node_select_set_selection_visible", vec![super::dbg::Var::Bool(on)]);
         if on {
             d.send("scene:request_scene_tree", vec![]);
         }
