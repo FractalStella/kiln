@@ -6,8 +6,8 @@ use eframe::egui::{self, Align, Color32, Layout, Rect, Sense, UiBuilder, pos2, v
 
 /// One step of nesting.
 pub const INDENT: f32 = theme::SPACE_L;
-/// The fold arrow's column.
-const FOLD_W: f32 = size::ICON;
+/// The fold arrow's column, a little wider than its icon: under 18 it is hard to click.
+const FOLD_W: f32 = size::ICON + 2.0;
 /// The width of `theme::lock_toggle`, kept free while the lock is not shown.
 const LOCK_W: f32 = 20.0;
 const LOCK_H: f32 = 18.0;

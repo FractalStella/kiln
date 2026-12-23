@@ -5196,6 +5196,8 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
             add_node_via_dialog(&mut h, "Sprite2D");
             wait_frames(&mut h, 2);
         }
+        // The pointer rests where the dialog's button was: a tooltip there covers text on purpose.
+        h.event(egui::Event::PointerGone);
         for size in [egui::vec2(1600.0, 900.0), egui::vec2(1280.0, 760.0)] {
             h.set_size(size);
             h.run_steps(6);
