@@ -16,6 +16,7 @@ const ENV: &str = "env";
 const GAME_USE: &str = "game_use";
 pub(super) const CHECK: &str = "check";
 const SHAPES: &str = "shapes";
+pub(super) const GENERATE: &str = "generate";
 const TEXTURES: &str = "textures";
 /// The tabs of the properties dock.
 const PROPERTIES: [&str; 4] = [OBJECT, MODIFIERS, LOOK, SCENE];
@@ -24,21 +25,38 @@ type Panel = (&'static str, PanelTab<'static>);
 const fn panel(id: &'static str, glyph: &'static str, name: &'static str, colour: Color32) -> Panel {
     (id, PanelTab { glyph, name, colour })
 }
-const fn panels(look: &'static str, last: Panel) -> [Panel; 9] {
-    [
-        panel(OUTLINER, "layers", "Outliner", theme::GROUP_6),
-        panel(OBJECT, "obj", "Object", theme::GROUP_6),
-        panel(MODIFIERS, "effect", "Modifiers", theme::GROUP_7),
-        panel(LOOK, "paint", look, theme::GROUP_8),
-        panel(SCENE, "world", "Scene", theme::GROUP_4),
-        panel(ENV, "light", "World", theme::GROUP_2),
-        last,
-        panel(SHAPES, "box", "Shapes", theme::GROUP_2),
-        panel(TEXTURES, "paint", "Textures", theme::GROUP_8),
-    ]
-}
-const MODEL_PANELS: [Panel; 9] = panels("Material", panel(GAME_USE, "check", "Game use", theme::GROUP_4));
-const LEVEL_PANELS: [Panel; 9] = panels("Texture", panel(CHECK, "check", "Checker F7", theme::GROUP_4));
+const OUTLINER_PANEL: Panel = panel(OUTLINER, "layers", "Outliner", theme::GROUP_6);
+const OBJECT_PANEL: Panel = panel(OBJECT, "obj", "Object", theme::GROUP_6);
+const MODIFIERS_PANEL: Panel = panel(MODIFIERS, "effect", "Modifiers", theme::GROUP_7);
+const SCENE_PANEL: Panel = panel(SCENE, "world", "Scene", theme::GROUP_4);
+const ENV_PANEL: Panel = panel(ENV, "light", "World", theme::GROUP_2);
+const SHAPES_PANEL: Panel = panel(SHAPES, "box", "Shapes", theme::GROUP_2);
+const TEXTURES_PANEL: Panel = panel(TEXTURES, "paint", "Textures", theme::GROUP_8);
+const MODEL_PANELS: [Panel; 9] = [
+    OUTLINER_PANEL,
+    OBJECT_PANEL,
+    MODIFIERS_PANEL,
+    panel(LOOK, "paint", "Material", theme::GROUP_8),
+    SCENE_PANEL,
+    ENV_PANEL,
+    panel(GAME_USE, "check", "Game use", theme::GROUP_4),
+    SHAPES_PANEL,
+    TEXTURES_PANEL,
+];
+const LEVEL_PANELS: [Panel; 10] = [
+    OUTLINER_PANEL,
+    OBJECT_PANEL,
+    MODIFIERS_PANEL,
+    panel(LOOK, "paint", "Texture", theme::GROUP_8),
+    SCENE_PANEL,
+    ENV_PANEL,
+    SHAPES_PANEL,
+    TEXTURES_PANEL,
+    panel(GENERATE, "cube", "Generate", theme::GROUP_2),
+    panel(CHECK, "check", "Checker", theme::GROUP_4),
+];
+/// The tabs of the shelf. Model has the first two.
+const SHELF: [&str; 4] = [SHAPES, TEXTURES, GENERATE, CHECK];
 
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
@@ -70,13 +88,12 @@ fn default_tree(kind: Kind) -> Tree {
     let mut t = Tree::default();
     if kind == Kind::Model {
         kids.push((GAME_USE_SHARE, shut(GAME_USE)));
-    } else {
-        t.hidden = vec![CHECK.to_string()];
     }
     t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
     // A level starts from its textures.
     let active = usize::from(kind == Kind::Level);
-    let tabs = [SHAPES, TEXTURES].map(String::from).to_vec();
+    let shelf = if kind == Kind::Level { &SHELF[..] } else { &SHELF[..2] };
+    let tabs = shelf.iter().map(|p| p.to_string()).collect();
     t.set_edge(Side::Bottom, Node::Tabs { tabs, active, folded: false }, ROW.default);
     t
 }
@@ -84,8 +101,8 @@ fn default_tree(kind: Kind) -> Tree {
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(t: &Tree, panel: &str) -> Drop {
     let beside = |family: &[&str]| family.iter().find(|p| **p != panel && t.docked(p)).map(|p| p.to_string());
-    if [SHAPES, TEXTURES].contains(&panel) {
-        return beside(&[SHAPES, TEXTURES]).map_or(Drop::Edge(Side::Bottom), Drop::Into);
+    if SHELF.contains(&panel) {
+        return beside(&SHELF).map_or(Drop::Edge(Side::Bottom), Drop::Into);
     }
     match beside(&PROPERTIES) {
         Some(p) if PROPERTIES.contains(&panel) => Drop::Into(p),
@@ -94,10 +111,34 @@ fn home(t: &Tree, panel: &str) -> Drop {
     }
 }
 
+/// A level layout saved before Generate and the Checker were tabs of the shelf gets them once: their buttons in the
+/// module bar are gone. Whether it changed.
+fn add_shelf_tabs(t: &mut Tree) -> bool {
+    if t.shown(GENERATE) || t.hidden.iter().any(|h| h == GENERATE) {
+        return false;
+    }
+    t.hidden.retain(|h| h != CHECK);
+    // The tab in front stays there, and a folded shelf stays folded.
+    let was = SHELF.iter().find_map(|p| match t.group_mut(p) {
+        Some(Node::Tabs { tabs, active, folded }) => tabs.get(*active).map(|front| (front.clone(), *folded)),
+        _ => None,
+    });
+    for p in [GENERATE, CHECK] {
+        t.bring_back(p, &SHELF, Side::Bottom, ROW.default);
+    }
+    if let Some((front, shut)) = was
+        && let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(&front)
+    {
+        *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        *folded = shut;
+    }
+    true
+}
+
 fn least_body(panel: &str) -> f32 {
     match panel {
         OUTLINER => LEAST_OUTLINER,
-        SHAPES | TEXTURES => SHELF_BODY,
+        SHAPES | TEXTURES | GENERATE | CHECK => SHELF_BODY,
         p if PROPERTIES.contains(&p) => LEAST_PROPERTIES,
         _ => host::LEAST_BODY,
     }
@@ -113,6 +154,7 @@ fn tip(panel: &str) -> &'static str {
         ENV => "The sky, sun and fog",
         GAME_USE => "Whether the model is ready for a game",
         CHECK => "Finds problems in the level (F7)",
+        GENERATE => "Builds dungeons, caves, mazes and arenas from a seed",
         SHAPES => "Shapes and lights to add",
         TEXTURES => "Materials and textures to put on a model",
         _ => "",
@@ -175,6 +217,7 @@ impl Content for Panels<'_, '_> {
         match panel {
             OUTLINER => tab.outliner_panel(ui, scene, cx),
             SHAPES | TEXTURES => inset(ui, |ui| tab.shelf_panel(ui, scene, cx, panel)),
+            GENERATE => inset(ui, |ui| tab.generator_panel(ui, scene)),
             CHECK => inset(ui, |ui| tab.checker_panel(ui, scene, cx)),
             _ => {
                 egui::ScrollArea::vertical().id_salt(("build_panel", panel)).auto_shrink([false, false]).show(ui, |ui| {
@@ -215,6 +258,12 @@ impl BuildTab {
         if !playing {
             self.mat_drag = None;
         }
+        if kind == Kind::Level {
+            let mut tree = host(kind).load(&ctx, || default_tree(kind));
+            if add_shelf_tabs(&mut tree) {
+                host::write(&ctx, host(kind).module, &tree);
+            }
+        }
         let columns = self.in_columns(&ctx);
         if let Some(p) = self.want_panel.take() {
             host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
@@ -224,7 +273,7 @@ impl BuildTab {
             self.hide_side = false;
         }
         // The leak's line stays in the view only while the Checker does.
-        if !self.checker_shown(&ctx) {
+        if !self.checker_in_front(&ctx) {
             self.lv.check.leak.clear();
             self.lv.check.fresh = false;
         }
@@ -236,17 +285,9 @@ impl BuildTab {
         [Side::Left, Side::Right].iter().filter_map(|s| t.edge(*s)).map(|n| n.names().len()).sum()
     }
 
-    pub(super) fn checker_shown(&self, ctx: &egui::Context) -> bool {
-        host(self.kind).load(ctx, || default_tree(self.kind)).shown(CHECK)
-    }
-
-    pub(super) fn toggle_checker(&mut self, ctx: &egui::Context, scene: &BuildScene, shared: &Shared) {
-        if self.checker_shown(ctx) {
-            host(self.kind).put_away(ctx, || default_tree(self.kind), CHECK);
-        } else {
-            self.want_panel = Some(CHECK);
-            self.run_checks(scene, shared);
-        }
+    /// Whether the Checker is the tab in front wherever it is.
+    fn checker_in_front(&self, ctx: &egui::Context) -> bool {
+        host(self.kind).load(ctx, || default_tree(self.kind)).fronts().iter().any(|p| p == CHECK)
     }
 
     /// The ☰ menu's list of panels.
@@ -306,7 +347,7 @@ impl BuildTab {
 
     /// The tiles of `panel` in rows that wrap, so none is cut at the side and the wheel scrolls them.
     fn shelf_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, panel: &str) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let w = size::CARD_W.min(ui.available_width() / 2.0);
             ui.add_sized(vec2(w, size::CONTROL), theme::kit::TextEdit::search(&mut self.shelf_q, "Search"));
             if panel == TEXTURES && self.kind == Kind::Level {
@@ -352,6 +393,10 @@ impl BuildTab {
                     );
                 } else {
                     theme::fact(ui, "counts", format!("{} things, {} selected", scene.objects.len(), self.sel.objs.len()));
+                }
+                let problems = self.lv.check.items.iter().filter(|p| p.level > 0).count();
+                if problems > 0 {
+                    theme::fact_ink(ui, "problems", format!("{problems} to check (F7)"), theme::WARNING);
                 }
                 if self.iso.is_some() {
                     theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::ACCENT);
