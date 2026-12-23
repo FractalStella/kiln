@@ -97,7 +97,7 @@ impl BuildTab {
         let at = r.min + vec2(crate::theme::size::INSET, crate::theme::size::GAP_M);
         let name = p.text(at, Align2::LEFT_TOP, view.label(), font.clone(), colour);
         if view != ViewName::Persp {
-            let grid = super::docks::grid_label(scene.grid, self.snap);
+            let grid = if self.snap { super::docks::grid_label(scene.grid) } else { "Snap off".into() };
             p.text(pos2(name.max.x + crate::theme::size::GAP_L, at.y), Align2::LEFT_TOP, grid, font, crate::theme::TEXT_MUTED);
         }
     }

@@ -91,7 +91,7 @@ fn a_status_bar_is_always_as_high_and_never_taller_than_its_facts() {
 #[test]
 fn facts_after_a_shorter_one_stay_where_they_were() {
     let ctx = context();
-    let mut at = |text: &str| {
+    let at = |text: &str| {
         let mut x = 0.0;
         draw(&ctx, |ui| {
             status_bar(
@@ -113,7 +113,7 @@ fn facts_after_a_shorter_one_stay_where_they_were() {
 #[test]
 fn every_module_bar_is_as_high_whatever_is_in_it() {
     let ctx = context();
-    let mut high = |add: fn(&mut egui::Ui)| {
+    let high = |add: fn(&mut egui::Ui)| {
         let mut left_over = 0.0;
         for _ in 0..3 {
             draw(&ctx, |ui| {

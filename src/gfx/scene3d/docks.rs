@@ -287,7 +287,7 @@ impl BuildTab {
                 }
             },
             |ui| {
-                let tris = picked.map_or(self.r.stats.tris, |o| o.mesh.tri_count());
+                let tris = picked.map_or(self.r.stats.tris, |o| o.mesh.tri_count() as u64);
                 theme::fact(ui, "tris", format!("{tris} triangles"));
                 theme::fact(ui, "snap", if self.snap { "Snap on" } else { "Snap off" });
                 theme::fact(ui, "grid", grid_label(scene.grid));

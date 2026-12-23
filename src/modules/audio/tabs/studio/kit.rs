@@ -1,4 +1,4 @@
-use crate::theme::{self, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
+use crate::theme::{BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> egui::Response {
