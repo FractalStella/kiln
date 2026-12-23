@@ -57,3 +57,19 @@ fn a_note_plate_stays_inside_its_room_and_wraps_long_text() {
         assert!(plate.left() >= room.left() - 0.5 && plate.right() <= room.right() + 0.5, "plate {plate:?} leaves {room:?}");
     }
 }
+
+#[test]
+fn a_floating_panel_covers_the_text_under_it_unless_it_lets_it_through() {
+    let font = FontId::proportional(11.5);
+    let seen = |fill: Color32| {
+        let out = frame(|p| {
+            p.text(pos2(20.0, 20.0), egui::Align2::LEFT_TOP, "A card of the board", font.clone(), Color32::WHITE);
+            let r = Rect::from_min_size(pos2(10.0, 10.0), vec2(300.0, 150.0));
+            p.add(Shape::Vec(vec![card_shadow().as_shape(r, 4.0).into(), Shape::rect_filled(r, 4.0, fill)]));
+            p.text(pos2(22.0, 20.0), egui::Align2::LEFT_TOP, "The panel's title", font.clone(), Color32::WHITE);
+        });
+        text_overlaps(&uncovered(&out, 200.0, 100.0)).len()
+    };
+    assert_eq!(seen(DOCK), 0, "an opaque panel hides the card");
+    assert_eq!(seen(DOCK.gamma_multiply(0.5)), 1, "the card shows through");
+}

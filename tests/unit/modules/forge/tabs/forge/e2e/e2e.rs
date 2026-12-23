@@ -4379,9 +4379,10 @@ fn e2e_godot_editor_shortcuts_work() {
     h.state_mut().eng.dlg = None;
     h.run_steps(2);
     let before = h.state().eng.xf.tabs.len();
-    key(&mut h, egui::Key::W, ctrl);
+    // Ctrl+W is Kiln's own (it closes the module), so the scene tab closes from the command palette.
+    crate::modules::Tab::run_command(&mut h.state_mut().eng, "key:close_scene");
     wait_frames(&mut h, 1);
-    assert_eq!(h.state().eng.xf.tabs.len(), before - 1, "Ctrl+W did not close the scene tab");
+    assert_eq!(h.state().eng.xf.tabs.len(), before - 1, "the command did not close the scene tab");
     key(&mut h, egui::Key::T, ctrl_shift);
     wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.tabs.len(), before, "Ctrl+Shift+T did not bring the tab back");

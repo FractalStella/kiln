@@ -50,19 +50,23 @@ pub fn text_fit(
     p.text(at, align, s, font, color)
 }
 
+/// `out` without the texts under an opaque fill drawn after them that is larger than `wide` by `tall`.
 #[cfg(test)]
 pub fn uncovered(out: &egui::FullOutput, wide: f32, tall: f32) -> egui::FullOutput {
-    let walls: Vec<(usize, egui::Rect)> = out
-        .shapes
-        .iter()
-        .enumerate()
-        .filter_map(|(k, c)| match &c.shape {
-            egui::epaint::Shape::Rect(r) if r.fill.a() == 255 && r.rect.width() > wide && r.rect.height() > tall => {
-                Some((k, r.rect.intersect(c.clip_rect)))
-            }
-            _ => None,
-        })
-        .collect();
+    // A frame with a shadow is a list of shapes, its fill among them.
+    fn fills(shape: &Shape, found: &mut Vec<Rect>) {
+        match shape {
+            Shape::Vec(list) => list.iter().for_each(|inner| fills(inner, found)),
+            Shape::Rect(r) if r.fill.a() == 255 && r.blur_width == 0.0 => found.push(r.rect),
+            _ => {}
+        }
+    }
+    let mut walls: Vec<(usize, Rect)> = vec![];
+    for (k, c) in out.shapes.iter().enumerate() {
+        let mut found = vec![];
+        fills(&c.shape, &mut found);
+        walls.extend(found.into_iter().filter(|r| r.width() > wide && r.height() > tall).map(|r| (k, r.intersect(c.clip_rect))));
+    }
     let shapes = out
         .shapes
         .iter()
