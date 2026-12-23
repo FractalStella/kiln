@@ -75,9 +75,9 @@ impl DialogueTab {
                                 format!(
                                     "{}: {}",
                                     x.ty.label(),
-                                    x.text
+                                    runner::plain(&x.text)
                                         .chars()
-                                        .chain(x.options.first().map(|o| o.text.as_str()).unwrap_or("").chars())
+                                        .chain(x.options.first().map(|o| runner::plain(&o.text)).unwrap_or_default().chars())
                                         .take(24)
                                         .collect::<String>()
                                 ),
