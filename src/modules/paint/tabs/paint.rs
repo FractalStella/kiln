@@ -657,6 +657,7 @@ impl Tab for Paint {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.frames_upkeep(d);
+            self.animation_upkeep(&ctx, d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }

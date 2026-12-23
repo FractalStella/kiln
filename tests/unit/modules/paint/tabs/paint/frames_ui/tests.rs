@@ -20,29 +20,42 @@ fn the_library_gets_an_animated_canvas_and_only_changed_frames_are_drawn_again()
     let mut paint = Paint::new(&gpu, &rs);
     let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
     let id = paint.add_tex(&mut cx, "t", 8, 8, vec![0; 8 * 8 * 4]);
-    let doc = paint.load_doc(&cx, id).unwrap();
-    paint.canvases.docs.insert(id, doc);
-    assert!(paint.animations_given().is_empty(), "a still picture is a game file already");
-    let d = paint.canvases.docs.get_mut(&id).unwrap();
+    let mut d = paint.load_doc(&cx, id).unwrap();
     d.stack.add_frame(&mut d.buf);
     d.stack.add_frame(&mut d.buf);
     let frames = d.stack.frames().len();
-    let uid = d.stack.frame_uid();
-    let given = paint.animations_given();
-    assert_eq!((given.len(), given[0].detail.clone()), (1, format!("{frames} frames")));
-    let names: Vec<String> = (given[0].files)().into_iter().map(|f| f.0).collect();
-    assert_eq!(names.len(), frames + 2, "every frame, the strip and its SpriteFrames: {names:?}");
-    let kept = |p: &Paint| -> HashMap<(u32, u32), Arc<Vec<u8>>> {
-        p.frames.given.lock().unwrap().iter().map(|(k, (_, px))| (*k, px.clone())).collect()
-    };
-    let before = kept(&paint);
-    let d = paint.canvases.docs.get_mut(&id).unwrap();
+    let ctx = egui::Context::default();
+    // One frame a pass.
+    for n in 1..=frames {
+        paint.animation_upkeep(&ctx, &d);
+        assert_eq!(paint.frames.drawn.len(), n);
+    }
+    let pictures = |p: &Paint| p.frames.made_for_library.lock().unwrap()[&id].pictures.clone();
+    let before = pictures(&paint);
+    let shown = d.stack.frames().iter().position(|k| d.stack.list[*k].uid == d.stack.frame_uid()).unwrap();
     d.buf.begin();
     d.buf.put(1, 1, [255, 0, 0, 255]);
     d.buf.end();
-    paint.animations_given();
-    let after = kept(&paint);
-    for (k, px) in &before {
-        assert_eq!(Arc::ptr_eq(px, &after[k]), k.1 != uid, "only the frame painted on is drawn again");
+    paint.animation_upkeep(&ctx, &d);
+    for (n, (a, b)) in before.iter().zip(pictures(&paint)).enumerate() {
+        assert_eq!(Arc::ptr_eq(a, &b), n != shown, "only the frame painted on is drawn again");
     }
+    paint.canvases.docs.insert(id, d);
+    let given = paint.animations_given();
+    assert_eq!((given.len(), given[0].detail.clone()), (1, format!("8 x 8, {frames} frames")));
+    let names: Vec<String> = (given[0].files)().into_iter().map(|f| f.0).collect();
+    assert_eq!(names.len(), frames + 2, "every frame, the strip and its SpriteFrames: {names:?}");
+}
+
+#[test]
+fn a_still_canvas_is_not_offered() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 8, 8, vec![0; 8 * 8 * 4]);
+    let d = paint.load_doc(&cx, id).unwrap();
+    paint.animation_upkeep(&egui::Context::default(), &d);
+    paint.canvases.docs.insert(id, d);
+    assert!(paint.animations_given().is_empty(), "it is a game file already");
 }
