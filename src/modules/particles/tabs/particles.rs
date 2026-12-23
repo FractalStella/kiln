@@ -906,7 +906,7 @@ impl Tab for Particles {
             },
         );
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 theme::section(ui, "Game engine");
                 if crate::theme::btn_any(ui, "Godot scene…")
                     .on_hover_text("A .tscn with one emitter node per layer, plus their textures")

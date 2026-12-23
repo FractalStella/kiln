@@ -42,6 +42,7 @@ mod docks;
 mod drops;
 mod edit_menu;
 mod effects;
+mod exporting;
 mod file_formats;
 mod fill;
 mod filter_brush;
@@ -297,14 +298,6 @@ enum Dialog {
         smooth: bool,
         /// The print size and linear-data mark the file carries, for a new canvas made from it.
         tags: Option<crate::modules::PictureTags>,
-    },
-    Export {
-        name: String,
-        fmt: file_formats::ExportFmt,
-        quality: u8,
-        colour: file_formats::ExportColour,
-        /// How many times bigger the file is, with hard pixels.
-        times: u32,
     },
 }
 

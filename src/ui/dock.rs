@@ -542,9 +542,18 @@ fn dismissed(ctx: &egui::Context, id: egui::Id, inside: Rect, keep: Rect) -> boo
 
 /// A drop-down panel under `anchor` (a tool bar button), like Procreate's brush settings: framed like a floating
 /// dock, opaque like every floating window (docs/design.md), above the work area. Esc or a press outside it and the
-/// button closes it. The answer says whether it is still open, and where it was drawn. `width` is the body's width.
+/// button closes it. The answer says whether it is still open, and where it was drawn. `width` is the body's width,
+/// `inset` the margin around it, `room` the height kept free for rows that show up later.
 /// Modules use `popout::Popout`, which can be pinned.
-pub(crate) fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> (bool, Rect) {
+pub(crate) fn drop_panel(
+    ctx: &egui::Context,
+    id: &str,
+    anchor: Rect,
+    width: f32,
+    inset: egui::Margin,
+    room: f32,
+    body: impl FnOnce(&mut egui::Ui),
+) -> (bool, Rect) {
     let frame = egui::Frame::new()
         .fill(theme::DOCK)
         .stroke(Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR))
@@ -557,7 +566,7 @@ pub(crate) fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32
         .show(ctx, |ui| {
             theme::chrome_scale(ui.style_mut());
             frame.show(ui, |ui| {
-                crate::ui::window::still(ui, card_id(id), egui::Margin::ZERO, 0.0, |ui| {
+                crate::ui::window::still(ui, card_id(id), inset, room, |ui| {
                     ui.set_width(width);
                     body(ui);
                 });

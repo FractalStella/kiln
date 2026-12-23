@@ -1250,8 +1250,7 @@ impl BuildTab {
             Cmd::Walk => self.start_walk(),
             Cmd::ImportFile => self.ask_import(),
             Cmd::ExportAsk => {
-                self.export_asked = true;
-                ctx.request_repaint();
+                crate::ui::export_card::open(ctx, self.id());
             }
             Cmd::Workspace(i) => self.workspace(scene, i),
             Cmd::AddCurve => self.add_curve(scene, "bezier"),

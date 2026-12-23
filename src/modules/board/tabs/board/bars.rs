@@ -55,7 +55,7 @@ impl Board {
 
     fn bar_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let tip = format!("{}: in the column of the picked card, or the first", actions::tip(&actions::NEW_CARD));
-        if theme::primary_button(ui, "plus", "New card", &tip).clicked() {
+        if theme::icon_text_button(ui, "plus", "New card", false, &tip).clicked() {
             acts.push(Act::Cmd(actions::NEW_CARD.id));
         }
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));
@@ -223,8 +223,6 @@ impl Board {
             });
             ui.separator();
             row(ui, "open", &actions::OPEN_FILE);
-            row(ui, "export", &actions::SAVE_FILE);
-            row(ui, "export", &actions::EXPORT_CSV);
             ui.separator();
             row(ui, "open", &actions::LIVE_OPEN);
             row(ui, "sync", &actions::LIVE_SAVE);
@@ -236,6 +234,30 @@ impl Board {
                 self.show_board(k);
             }
         });
+    }
+
+    /// Export: the board in front as a Kiln board or as a table.
+    pub(super) fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let Some(board) = self.doc.boards.get(self.active) else { return };
+        let none = board.columns.iter().all(|c| c.cards.is_empty());
+        let mut what = "";
+        let pressed = ExportCard::new("board", "This board as a file or a table").show(ui, |ui, end| {
+            let list = [
+                Format::new(
+                    actions::SAVE_FILE.id,
+                    "Kiln board (.kboard)",
+                    "The whole board as a file of its own, to open in another project",
+                ),
+                Format::new(actions::EXPORT_CSV.id, "Table (.csv)", "One row for each card, for a spreadsheet")
+                    .off_when(none, "Add a card first"),
+            ];
+            what = export_card::formats(ui, &mut self.export_format, &list);
+            end.main(if what == actions::SAVE_FILE.id { "Export .kboard…" } else { "Export .csv…" });
+        });
+        if pressed {
+            self.todo.push(what);
+        }
     }
 
     /// Goes to board `k`, opening its tab when it was closed.

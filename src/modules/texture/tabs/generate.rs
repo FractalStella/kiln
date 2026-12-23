@@ -274,7 +274,7 @@ impl GenerateTab {
             },
         );
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 self.export_menu(ui, cx);
             });
         }

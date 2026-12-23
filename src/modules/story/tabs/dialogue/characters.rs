@@ -1,6 +1,7 @@
 //! The settings of the chosen character: its name, its colour and the portraits of its moods.
 use super::*;
 use crate::theme::{self, kit, text};
+use crate::ui::dialog::Dialog;
 
 fn parse_hex(s: &str) -> [u8; 3] {
     canvas::hex_color(s).map(|c| [c.r(), c.g(), c.b()]).unwrap_or([232, 64, 12])

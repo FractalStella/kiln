@@ -158,6 +158,34 @@ impl Tab for Pose {
         ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::TEXT_MUTED));
         ui.add(theme::slider(&mut self.speed, 0.3..=12.0).show_value(false));
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let scene = self.sc();
+        let (mut size, guides, mut guides_file, empty) = (self.doc.size, scene.guides, scene.guides_file, scene.props.is_empty());
+        let card = ExportCard::new("pose", "This scene as a picture").nothing_when(empty, "Add a figure or a prop first");
+        let pressed = card.show(ui, |ui, end| {
+            export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", "The scene as the frame in the view shows it")]);
+            theme::kit::prop_row(ui, "Size", "The frame in the view follows it", |ui| {
+                let label = |i: usize| format!("{} × {}, {}", SIZES[i].0, SIZES[i].1, SHAPES[i]);
+                let now = label(size as usize % SIZES.len());
+                theme::kit::ComboBox::from_id_salt("pose_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
+                    for i in 0..SIZES.len() {
+                        theme::kit::selectable_value(ui, &mut size, i as u8, label(i));
+                    }
+                });
+            });
+            theme::enabled_group(ui, guides, "Turn Guides on first", |ui| {
+                let tip = "Writes NAME_guides.png beside it, a see-through layer for your drawing program";
+                theme::kit::switch(ui, &mut guides_file, "Perspective guides too", tip)
+            });
+            end.main("Export PNG…");
+        });
+        self.doc.size = size;
+        self.sc_mut().guides_file = guides_file;
+        if pressed {
+            self.todo.push("render");
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         clips::forget_if_moved();
         if crate::theme::rename_key(ui.ctx()) {
@@ -320,12 +348,9 @@ impl Tab for Pose {
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect();
         let cur = self.cur();
         let nsc = names.len();
-        let (mut gizmo, mut style, mut guides, mut size, mut guides_file) =
-            (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file);
-        let mut todo: Vec<&'static str> = vec![];
+        let (mut gizmo, mut style, mut guides) = (self.gizmo, self.sc().style, self.sc().guides);
         let mut todo_l: Vec<&'static str> = vec![];
         let mut go = None;
-        let guides_on = guides;
         theme::module_bar(
             ui,
             "pose",
@@ -385,36 +410,15 @@ impl Tab for Pose {
                 crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
                     .on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
             },
-            |ui| {
-                let r = theme::primary_button(ui, "export", "Export", "Save this scene as a PNG: pick the size here");
-                crate::theme::export_window(&r, |ui| {
-                    theme::section(ui, "Render this scene");
-                    for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() {
-                        crate::theme::kit::selectable_value(ui, &mut size, i as u8, format!("{} × {}   ({l})", s.0, s.1));
-                    }
-                    ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::TEXT_MUTED));
-                    ui.add_space(4.0);
-                    ui.add_enabled(guides_on, crate::theme::kit::Checkbox::new(&mut guides_file, "Also save the perspective guides"))
-                        .on_disabled_hover_text("Turn Guides on first")
-                        .on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
-                    ui.add_space(8.0);
-                    if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
-                        todo.push("render");
-                        ui.close();
-                    }
-                });
-            },
+            |_| {},
         );
         self.status_bar(ui);
         self.gizmo = gizmo;
-        self.doc.size = size;
         {
             let s = self.sc_mut();
             s.style = style;
             s.guides = guides;
-            s.guides_file = guides_file;
         }
-        self.todo.extend(todo);
         self.todo.extend(todo_l);
         if let Some(i) = go {
             self.doc.cur = i;

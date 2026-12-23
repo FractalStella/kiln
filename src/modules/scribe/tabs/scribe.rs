@@ -545,7 +545,7 @@ impl Tab for Scribe {
                     "Export",
                     "Save a copy as Word, a printable web page (PDF), Markdown or plain text",
                 );
-                crate::theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     if crate::theme::btn(ui, "Word document (.docx)")
                         .on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages")
                         .clicked()

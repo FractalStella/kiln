@@ -1073,45 +1073,37 @@ impl FontTab {
             |ui| {
                 let this = &mut **me.borrow_mut();
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let r = theme::primary_button(
-                    ui,
-                    "export",
-                    "Export",
-                    "Save a .ttf that installs like any font and works in Godot, Unity and on the web",
-                );
-                crate::theme::export_window(&r, |ui| this.export_sheet(ui));
                 if theme::quiet_button(ui, "Font info", "Spacing and guide-line heights for the whole font").clicked() {
                     this.info_open = !this.info_open;
                 }
             },
         );
     }
-    fn export_sheet(&mut self, ui: &mut egui::Ui) {
-        ui.set_width(310.0);
-        ui.label(
-            egui::RichText::new("Export font").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
-        );
-        let n = self.masks.len();
-        ui.label(
-            egui::RichText::new(format!("{}.ttf · {n} drawn {}", slug(&self.doc.name), if n == 1 { "character" } else { "characters" }))
-                .color(theme::TEXT_SECONDARY),
-        );
-        theme::section(ui, "Designer");
-        ui.add(
-            crate::theme::kit::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY),
-        );
-        theme::section(ui, "Outlines");
-        let mut s = self.doc.smooth as i32;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Smoothing").color(theme::TEXT_SECONDARY));
-            if ui
-                .add(theme::slider(&mut s, 0..=4))
-                .on_hover_text("How much the traced outlines are smoothed. 0 keeps every wobble, 4 irons scans out")
-                .changed()
-            {
-                self.doc.smooth = s as u8;
-            }
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let drawn = self.masks.len();
+        let card = ExportCard::new("font", "A font file that installs like any other and works in games and on the web");
+        let pressed = card.nothing_when(drawn == 0, "Draw a character first").show(ui, |ui, end| {
+            export_card::name_row(ui, &mut self.doc.name, "Font name");
+            let about = format!("Works everywhere. {drawn} {} drawn", if drawn == 1 { "character" } else { "characters" });
+            export_card::formats(ui, &mut (), &[Format::new((), "TrueType font (.ttf)", &about)]);
+            self.export_rows(ui);
+            end.main("Export .ttf…");
         });
+        if pressed {
+            self.todo.push("ttf");
+        }
+    }
+    fn export_rows(&mut self, ui: &mut egui::Ui) {
+        crate::theme::kit::prop_row(ui, "Designer", "", |ui| {
+            let name = crate::theme::kit::TextEdit::singleline(&mut self.doc.author);
+            ui.add(name.hint_text("Your name (optional)").desired_width(f32::INFINITY))
+        });
+        let mut s = self.doc.smooth as i32;
+        let tip = "How much the traced outlines are smoothed. 0 keeps every wobble, 4 irons scans out";
+        if theme::slider_row(ui, "Smoothing", tip, false, theme::slider(&mut s, 0..=4)).changed() {
+            self.doc.smooth = s as u8;
+        }
         theme::section(ui, "Characters you did not draw");
         if !self.doc.fallback {
             ui.label(
@@ -1140,13 +1132,6 @@ impl FontTab {
             });
             ui.label(egui::RichText::new("Borrowed letters keep their font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers your font.").small().color(theme::TEXT_MUTED));
         }
-        ui.add_space(10.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if theme::primary_button(ui, "export", "Save .ttf…", "").clicked() {
-                self.todo.push("ttf");
-                ui.close();
-            }
-        });
     }
     fn info_dock(&mut self, ui: &mut egui::Ui) {
         const TAB: &[crate::ui::dock::PanelTab<'static>] =
@@ -2139,6 +2124,9 @@ impl Tab for FontTab {
         ui.separator();
         crate::ui::menu::check(ui, &mut self.pen_pressure, "Pen pressure")
             .on_hover_text("Stroke width follows pen force when the tablet reports it");
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

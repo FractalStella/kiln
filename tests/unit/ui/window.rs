@@ -93,10 +93,18 @@ const CONTAINERS: &[(&str, Draw)] = &[
     ("dialog", |ui, s, f| dialog(ui, |ui| content(ui, s, f))),
     ("drop-down panel", |ui, s, f| {
         let mut rect = Rect::NOTHING;
-        crate::ui::dock::drop_panel(ui.ctx(), "d", Rect::from_min_size(pos2(20.0, 20.0), vec2(80.0, 20.0)), 300.0, |ui| {
-            rect = ui.clip_rect();
-            content(ui, s, f);
-        });
+        crate::ui::dock::drop_panel(
+            ui.ctx(),
+            "d",
+            Rect::from_min_size(pos2(20.0, 20.0), vec2(80.0, 20.0)),
+            300.0,
+            egui::Margin::ZERO,
+            0.0,
+            |ui| {
+                rect = ui.clip_rect();
+                content(ui, s, f);
+            },
+        );
         rect
     }),
     ("bottom panel", |ui, s, f| {

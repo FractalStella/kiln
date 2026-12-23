@@ -409,7 +409,7 @@ impl Paint {
 
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
-    fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
+    pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
         let mut doc = self.canvases.cur.and_then(|id| self.canvases.docs.remove(&id));
         f(self, &mut doc);
         if let Some(d) = doc {
@@ -441,28 +441,7 @@ impl Paint {
         });
     }
 
-    /// Paint's main action at the right end of the shell's top bar (`Tab::bar_end`): Export.
-    pub(super) fn shell_bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        self.with_doc(|p, doc| {
-            if crate::theme::enabled_group(ui, doc.is_some(), "There is no canvas to export yet", |ui| {
-                crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
-            })
-            .inner
-            .clicked()
-            {
-                p.export_dialog(cx, doc.as_ref());
-            }
-        });
-    }
-
-    fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
-        let Some(d) = doc else { return };
-        let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        let (fmt, quality, colour, times) = self.canvases.export_pick;
-        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour, times });
-    }
-
-    /// Paint's File entries: new, import, then this canvas's own file actions and Export. The list of canvases is behind
+    /// Paint's File entries: new, import, then this canvas's own file actions. Export is in the top bar. The list of canvases is behind
     /// the + of the canvas tabs.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
@@ -502,10 +481,6 @@ impl Paint {
                 ui.close();
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "export", "Export…").clicked() {
-                self.export_dialog(cx, Some(d));
-                ui.close();
-            }
             if crate::ui::menu::item(ui, "delete", "Delete canvas…").clicked() {
                 self.dialog = Some(Dialog::Delete { id });
                 ui.close();

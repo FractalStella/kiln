@@ -118,7 +118,7 @@ impl Popout<'_> {
         let spec = PanelSpec { id: &id, tabs: &tabs, active: 0, menu: false, fold: can_pin, control_rows: 0, footer: false };
         let width = crate::theme::fit_width(ctx, self.width);
         let (mut pinned, mut dragged) = (false, false);
-        let (open, rect) = super::drop_panel(ctx, &id, card.anchor, width, |ui| {
+        let (open, rect) = super::drop_panel(ctx, &id, card.anchor, width, Margin::ZERO, 0.0, |ui| {
             let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
             let (head, _) = ui.allocate_exact_size(vec2(width, size::HEADER), Sense::hover());
             // Sensed before the tab drawn over it, so the tab keeps its own drag.

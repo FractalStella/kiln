@@ -365,6 +365,8 @@ pub struct Board {
     confirm_del: Option<usize>,
     deleted: Option<Deleted>,
     todo: Vec<&'static str>,
+    /// The format picked in the Export card: the id of the action that writes it.
+    export_format: &'static str,
     live: HashMap<String, Live>,
     live_poll: Option<Instant>,
     live_target: Option<usize>,
@@ -587,6 +589,7 @@ impl Board {
             confirm_del: None,
             deleted: None,
             todo: vec![],
+            export_format: "",
             live: HashMap::new(),
             live_poll: None,
             live_target: None,
@@ -1798,6 +1801,9 @@ impl Tab for Board {
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menu(ui);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

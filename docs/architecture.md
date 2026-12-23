@@ -58,6 +58,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, and `tight_body` when it can give way more before a dock of a short column folds) | same; `dock::movable` only where a module already has it |
 | Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Level, Model, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
+| Export: the button, its place and its card | `ui::export_card`: `ExportCard` drawn from `Tab::bar_end`, `name_row`, `formats`, `End` for the place and the main button; `open` for a key or a command | same; the hidden modules' lists of buttons hang under their own bar with `buttons_under` (phase 8) |
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
@@ -80,7 +81,6 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | What a module can do, its keys, rebinding | `ui::actions` in a `ui::key_list::KeyList`, listed in `modules::key_lists`; keys from `ui::keymap`; rows that change them in `ui::shortcuts_window` | same |
 | Help window (F1) | `ui::help` (topics follow in 2.25) | same |
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
-| Export card | `ui::export_card`, being built (2.21), opened from `Tab::bar_end` | `theme::export_window` |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
 | Open and save dialogs, where files go | `ui::files` | same |

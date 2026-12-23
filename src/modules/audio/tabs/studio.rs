@@ -5,7 +5,7 @@ use crate::sfx::{
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
-use crate::ui::dialog::{self, Answer, Dialog};
+use crate::ui::dialog::{self, Answer};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -188,7 +188,7 @@ pub struct Studio {
     folder_buf: String,
     confirm_del: Option<Vec<u32>>,
     show_fx: bool,
-    export_open: bool,
+    export_asked: bool,
     export_scope: u8,
     hist: History,
 }
@@ -268,7 +268,7 @@ impl Studio {
             folder_buf: String::new(),
             confirm_del: None,
             show_fx: true,
-            export_open: false,
+            export_asked: false,
             export_scope: 0,
             hist: History::default(),
         }
@@ -930,9 +930,6 @@ impl Studio {
                     }
                 })),
                 right: Some(Box::new(|ui| {
-                    if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() {
-                        self.export_open = true;
-                    }
                     if rec_view {
                         let on = self.rec.is_some();
                         if ui
@@ -1841,9 +1838,10 @@ impl Studio {
         });
     }
 
-    fn export_window(&mut self, ctx: &egui::Context) {
-        if !self.export_open {
-            return;
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        if std::mem::take(&mut self.export_asked) {
+            export_card::open(ui.ctx(), "studio");
         }
         let session: Vec<u32> = {
             let root = self.folder_root();
@@ -1858,44 +1856,41 @@ impl Studio {
         if self.export_scope == 0 && self.sel.is_empty() {
             self.export_scope = 1;
         }
-        let answer = Dialog::new("Export clips").main("Export").icon("export").tip("Pick a folder").show(ctx, |ui, buttons| {
-            theme::section(ui, "Which clips");
-            crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {
-                crate::theme::kit::radio_value(ui, &mut self.export_scope, 0, format!("The selected clips ({})", self.sel.len()))
+        let counts = [self.sel.len(), session.len(), every.len()];
+        let card = ExportCard::new("studio", "Clips as WAV files, with a list of the script's lines");
+        let pressed = card.nothing_when(every.is_empty(), "Record a take and make a clip from it first").show(ui, |ui, end| {
+            let label =
+                |scope: usize| format!("{} ({})", ["The selected clips", "This session", "The whole project"][scope], counts[scope]);
+            crate::theme::kit::prop_row(ui, "Clips", "", |ui| {
+                let now = label(self.export_scope as usize);
+                crate::theme::kit::ComboBox::from_id_salt("st_scope").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
+                    for scope in 0..counts.len() {
+                        crate::theme::enabled_group(ui, counts[scope] > 0, "No clips there yet", |ui| {
+                            crate::theme::kit::selectable_value(ui, &mut self.export_scope, scope as u8, label(scope))
+                        });
+                    }
+                });
             });
-            crate::theme::kit::radio_value(ui, &mut self.export_scope, 1, format!("Every clip of this session ({})", session.len()));
-            crate::theme::kit::radio_value(ui, &mut self.export_scope, 2, format!("Every clip of the project ({})", every.len()));
-            theme::section(ui, "Format");
-            ui.horizontal(|ui| {
-                ui.label("WAV bit depth");
-                for b in [16u32, 24, 32] {
-                    crate::theme::kit::selectable_value(ui, &mut self.prefs.bits, b, format!("{b}{}", if b == 32 { " float" } else { "" }));
-                }
-            });
-            crate::forge_ui::toggle(ui, &mut self.prefs.csv, "Also write lines.csv (file, character, line, text)", "");
-            ui.label(
-                RichText::new("Files are named after the clips (rename them in Clips). The effects of each clip are applied.")
-                    .small()
-                    .color(TEXT_MUTED),
-            );
-            let n = match self.export_scope {
-                0 => self.sel.len(),
-                1 => session.len(),
-                _ => every.len(),
-            };
-            buttons.main(format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }));
-            buttons.off_when(n == 0, "There is nothing to export yet");
+            let list = [
+                Format::new(16u32, "WAV, 16-bit", "Small, and right for nearly every game"),
+                Format::new(24, "WAV, 24-bit", "For more work in another sound program"),
+                Format::new(32, "WAV, 32-bit float", "Keeps everything, also what is too loud"),
+            ];
+            export_card::formats(ui, &mut self.prefs.bits, &list);
+            let tip = "lines.csv: the file, character, line and text of every clip";
+            crate::theme::kit::switch(ui, &mut self.prefs.csv, "A list of the lines too", tip);
+            let n = counts[self.export_scope as usize];
+            end.off_when(n == 0, "These have no clips yet");
+            end.place("Into a folder you choose next");
+            end.main(format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }));
         });
-        if answer == Answer::Main {
+        if pressed {
             self.export_ids = match self.export_scope {
                 0 => self.sel.iter().copied().collect(),
                 1 => session,
                 _ => every,
             };
             crate::ui::files::export_folder("st_export", || crate::ui::files::Dialog::new().set_title("Export clips to this folder"));
-        }
-        if !answer.waiting() {
-            self.export_open = false;
         }
     }
 
@@ -1918,7 +1913,7 @@ impl Studio {
         if ctx.egui_wants_keyboard_input()
             || self.view == View::Bank
             || self.script_edit.is_some()
-            || self.export_open
+            || crate::ui::export_card::is_open(ctx, "studio")
             || self.confirm_del.is_some()
         {
             return;
@@ -2056,6 +2051,9 @@ impl Tab for Studio {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.more_items(ui);
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         for (k, v) in mailbox::take("studio") {
@@ -2114,7 +2112,6 @@ impl Tab for Studio {
                 flush_status(&mut self.bank_ed.status);
             }
         }
-        self.export_window(&ctx);
         self.confirm(&ctx);
         self.save_prefs();
         if !ctx.text_edit_focused() && !ctx.input(|i| i.pointer.any_down()) {
@@ -2221,7 +2218,7 @@ impl Tab for Studio {
         if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "clips") {
             self.view = View::Clips;
         } else if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "export") {
-            self.export_open = true;
+            self.export_asked = true;
         }
     }
 }
