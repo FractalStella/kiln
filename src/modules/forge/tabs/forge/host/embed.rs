@@ -299,20 +299,22 @@ impl Engine {
     }
 }
 
-// Picks the bytes differently per type (assets for .png, forge_files for .wav,
-// asset_bytes for .glb); becomes "the file the tab exports to this path" once the
+// Picks the bytes differently per type (asset_bytes or assets for .png, forge_files
+// for .wav, asset_bytes for .glb); becomes "the file the tab exports to this path" once the
 // tabs return it from export_files (docs/refactor.md, "One export on save").
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
     let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "png" {
-        let provided = tab.assets().iter().flat_map(|p| (p.files)()).find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png");
-        if let Some(f) = provided {
-            return crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from);
-        }
+        // The picture the tab is editing comes first: what it offers the Library (sheets, animations) may
+        // hold a .png too, and must not be saved over the file.
         if let Some(made) = tab.asset_bytes("png", cx) {
             let bytes = made?;
             anyhow::ensure!(!bytes.is_empty(), "the picture could not be encoded");
             return crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from);
+        }
+        let provided = tab.assets().iter().flat_map(|p| (p.files)()).find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png");
+        if let Some(f) = provided {
+            return crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from);
         }
         if tab.id() != "pixel" {
             anyhow::bail!("there is no picture to save yet");

@@ -18,7 +18,7 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 /// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
 /// (`Host::load`, through `Tree::forget_unknown`).
-pub(super) const PANELS: [(&str, PanelTab<'static>); 10] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 11] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
@@ -29,20 +29,25 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 10] = [
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
+    (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
-pub(super) const FAMILIES: [&[&str]; 5] = [
+pub(super) const FAMILIES: [&[&str]; 6] = [
     &["colour"],
     &["brushes"],
     &["layers", "history", "fill", "effects"],
     &["preview", "navigator", "timelapse"],
     &[super::quick_panel::PANEL],
+    &[super::frames_ui::PANEL],
 ];
 
 /// Families by their index in FAMILIES, for the height shares.
 const COLOUR: usize = 0;
 const LAYERS: usize = 2;
+/// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
+/// out; its row in the Docks menu is the one way to open it.
+pub(super) const FRAMES: usize = 5;
 /// A column's height shares (the rest get 1): Colour gets the most so the wheel across the dock width, the colour row
 /// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
 const COLOUR_SHARE: f32 = 2.2;
@@ -90,9 +95,9 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
 }
 
 /// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
-/// the Game preview family and Quick access start hidden and come back from the Docks menu.
+/// the Game preview family, Quick access and Frames start hidden and come back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[], &[0, 1, 2], &[], &[3, 4])
+    layout(&[], &[0, 1, 2], &[], &[3, 4, FRAMES])
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
@@ -106,15 +111,15 @@ pub(super) fn presets() -> Vec<Workspace> {
     vec![
         preset("Painting", default_tree()),
         // Pixel art: colour on the left, layers on the right, no brush or preview docks.
-        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3, 4])),
+        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3, 4, FRAMES])),
         // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
-        preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3, 4])),
+        preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3, 4, FRAMES])),
         // Inking: brushes on the left, layers on the right, colour floating over the canvas.
-        preset("Inking", layout(&[1], &[2], &[(0, up)], &[3, 4])),
+        preset("Inking", layout(&[1], &[2], &[(0, up)], &[3, 4, FRAMES])),
         // Review: only Layers and the preview, layers left and preview right.
-        preset("Review", layout(&[2], &[3], &[], &[0, 1, 4])),
+        preset("Review", layout(&[2], &[3], &[], &[0, 1, 4, FRAMES])),
         // Canvas only: every dock hidden; the Docks menu brings them back.
-        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3, 4])),
+        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3, 4, FRAMES])),
     ]
 }
 
@@ -142,6 +147,11 @@ fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
 /// Puts `panel` back where its family is (as a tab of the family's first shown panel), or on the right when none is.
 fn bring_back(t: &mut Tree, panel: &str) {
     if t.shown(panel) {
+        return;
+    }
+    // The frames are a strip: they go along the bottom.
+    if panel == super::frames_ui::PANEL {
+        t.move_panel(panel, Drop::Edge(Side::Bottom), crate::theme::size::DOCK_BOTTOM.default);
         return;
     }
     let fam = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
@@ -223,11 +233,12 @@ impl Content for Bodies<'_, '_, '_> {
             return;
         };
         // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.
-        if paint.live.is_some() && matches!(panel, "layers" | "history" | "fill" | "effects") {
+        if paint.live.is_some() && matches!(panel, "layers" | "history" | "fill" | "effects" | super::frames_ui::PANEL) {
             crate::theme::enabled_group(ui, false, "Apply or cancel the open adjustment first", |ui| match panel {
                 "layers" => paint.layer_panel(ui, d),
                 "history" => paint.history_panel(ui, d),
                 "fill" => paint.fill_page(ui, d),
+                super::frames_ui::PANEL => paint.frames_panel(ui, d),
                 _ => paint.effects_page(ui, d),
             });
             return;
@@ -239,6 +250,7 @@ impl Content for Bodies<'_, '_, '_> {
             "effects" => paint.effects_page(ui, d),
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
+            super::frames_ui::PANEL => paint.frames_panel(ui, d),
             _ => {}
         }
     }
@@ -253,6 +265,7 @@ impl Content for Bodies<'_, '_, '_> {
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),
+            super::frames_ui::PANEL => super::frames_ui::least_body(),
             _ => host::LEAST_BODY,
         }
     }

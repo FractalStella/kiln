@@ -134,7 +134,7 @@ impl Paint {
                 if let Some(stored) = &stored {
                     let tweaked = stored != self.kit.brush();
                     let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
-                    if crate::theme::icon_btn_tinted(ui, tweaked, "check", crate::theme::SUCCESS, &tip).clicked() {
+                    if crate::theme::icon_btn_if(ui, tweaked, "check", &tip).clicked() {
                         let b = self.kit.brush().clone();
                         if let Err(e) = library::save(&b) {
                             notify(Level::Error, format!("Could not save the brush: {e:#}"));
@@ -145,7 +145,7 @@ impl Paint {
                 }
                 if self.kit.changed_outside().is_some() {
                     let tip = "Changed in Brushes: take the new version, dropping the changes made here";
-                    if crate::theme::icon_btn_tinted(ui, true, "sync", crate::theme::WARNING, tip).clicked() {
+                    if crate::theme::icon_btn(ui, "sync", tip).clicked() {
                         self.kit.take_changed_outside();
                     }
                 }
@@ -154,13 +154,13 @@ impl Paint {
                 } else {
                     "Save brush: keep the current brush in Mine, the brush library the Brushes module shares"
                 };
-                let save = crate::theme::icon_btn_tinted(ui, true, "plus", crate::theme::SUCCESS, save_tip);
+                let save = crate::theme::icon_btn(ui, "plus", save_tip);
                 egui::Popup::from_toggle_button_response(&save)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| self.save_brush_form(ui));
                 let folder = library::dir();
                 let tip = "Show the brush library's folder in the file manager";
-                if crate::theme::icon_btn_tinted(ui, folder.is_some(), "folder", crate::theme::GROUP_2, tip).clicked()
+                if crate::theme::icon_btn_if(ui, folder.is_some(), "folder", tip).clicked()
                     && let Some(d) = folder
                 {
                     let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
@@ -196,13 +196,13 @@ impl Paint {
                         }
                         (Some((path, name)), None) => {
                             let tip = format!("Delete {name} from the brush library (asks again)");
-                            if crate::theme::icon_btn_tinted(ui, true, "delete", crate::theme::DANGER, &tip).clicked() {
+                            if crate::theme::icon_btn(ui, "delete", &tip).clicked() {
                                 self.brushes.brushes_mine.armed = Some((path.clone(), now));
                             }
                         }
                         (None, _) => {
                             let tip = "Delete: only your own brushes (Mine) can be deleted";
-                            crate::theme::icon_btn_tinted(ui, false, "delete", crate::theme::DANGER, tip);
+                            crate::theme::icon_btn_if(ui, false, "delete", tip);
                         }
                     }
                 });

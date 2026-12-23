@@ -296,7 +296,7 @@ impl Code {
                     RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?")
                         .color(theme::TEXT_SECONDARY),
                 );
-                if ui.add(crate::theme::main_button("Turn on")).clicked() {
+                if crate::theme::primary_button(ui, "", "Turn on", "").clicked() {
                     add = true;
                 }
                 if crate::theme::btn(ui, "Not now").clicked() {

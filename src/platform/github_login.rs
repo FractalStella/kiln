@@ -238,15 +238,13 @@ pub fn window(ctx: &egui::Context) {
             if !client.is_empty() {
                 ui.label("Your browser opens GitHub, where you sign in as usual.");
                 ui.add_space(6.0);
-                start_browser = ui
-                    .add_enabled(!busy, crate::theme::main_button("Sign in with your browser"))
+                start_browser = crate::theme::primary_button_if(ui, !busy, "", "Sign in with your browser")
                     .on_disabled_hover_text("Wait until the current job is done")
                     .clicked();
             } else {
                 ui.label("Already signed in with the GitHub CLI? Use that, with nothing to copy.");
                 ui.add_space(6.0);
-                use_cli = ui
-                    .add_enabled(!busy, crate::theme::main_button("Use my GitHub CLI sign-in"))
+                use_cli = crate::theme::primary_button_if(ui, !busy, "", "Use my GitHub CLI sign-in")
                     .on_disabled_hover_text("Wait until the current job is done")
                     .clicked();
             }

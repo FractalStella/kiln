@@ -24,6 +24,18 @@ pub fn tone_color(t: Tone) -> Color32 {
     }
 }
 
+/// A tone is also the ink of a `kit::chip`.
+impl From<Tone> for Color32 {
+    fn from(t: Tone) -> Self {
+        tone_color(t)
+    }
+}
+
+/// A row card: a recessed icon well on the left and free content beside it. `lit` puts an ember edge on it.
+pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    card_marked(ui, icon_id, icon_col, lit, false, add)
+}
+
 /// A note in a panel, with an edge in the tone's colour.
 pub fn note(ui: &mut egui::Ui, tone: Tone, text: &str) {
     let col = tone_color(tone);

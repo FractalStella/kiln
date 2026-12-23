@@ -749,11 +749,7 @@ impl Tab for NodesTab {
                 Some(g) => {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if ui
-                                .add(crate::theme::kit::Button::new("Fit view").min_size(vec2(0.0, 24.0)))
-                                .on_hover_text("Show the whole graph")
-                                .clicked()
-                            {
+                            if ui.add(crate::theme::kit::Button::new("Fit view")).on_hover_text("Show the whole graph").clicked() {
                                 self.scene = Rect::ZERO;
                             }
                             crate::theme::note(

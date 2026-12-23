@@ -91,8 +91,7 @@ impl Shell {
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui
-                            .add(crate::theme::main_button("Recover"))
+                        if crate::theme::primary_button(ui, "", "Recover", "")
                             .on_hover_text("Open it as an unsaved project (your current project is asked about first)")
                             .clicked()
                         {
@@ -212,7 +211,7 @@ impl Shell {
                 }
                 ui.add_space(8.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::theme::main_button("Save")).clicked() {
+                    if crate::theme::primary_button(ui, "", "Save", "").clicked() {
                         choice = Some(0);
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() {

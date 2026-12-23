@@ -492,14 +492,14 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 }
             }
         });
-        if theme::sbtn_on(ui, !ed.list.is_empty(), "Duplicate").on_disabled_hover_text("There are no presets yet").clicked() {
+        if theme::btn_if(ui, !ed.list.is_empty(), "Duplicate").on_disabled_hover_text("There are no presets yet").clicked() {
             if let Some(n) = duplicate(&mut ed.list, ed.sel) {
                 ed.sel = n;
                 ed.name_buf = ed.list[n].name.clone();
                 changed = true;
             }
         }
-        if theme::sbtn_on(ui, !ed.list.is_empty(), "Delete").on_disabled_hover_text("There are no presets yet").clicked() {
+        if theme::btn_if(ui, !ed.list.is_empty(), "Delete").on_disabled_hover_text("There are no presets yet").clicked() {
             ed.list.remove(ed.sel);
             ed.sel = ed.sel.min(ed.list.len().saturating_sub(1));
             ed.name_buf = ed.list.get(ed.sel).map(|p| p.name.clone()).unwrap_or_default();

@@ -213,7 +213,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     ui.horizontal(|ui| {
         ui.label(RichText::new(&c.name).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
         crate::forge_ui::tip(
-            crate::forge_ui::chip(
+            crate::theme::kit::chip(
                 ui,
                 match c.origin {
                     Origin::Godot => "Godot class",
@@ -348,8 +348,8 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
     egui::Frame::NONE.fill(theme::DOCK).corner_radius(10).stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
-            if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
+            crate::theme::kit::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
+            if !m.q.is_empty() { f::tip(crate::theme::kit::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
             f::tip(ui.label(RichText::new(&owner.name).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
