@@ -287,17 +287,14 @@ impl Engine {
                     }
                 }
             }
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More"))
-                .show(|ui| {
-                    crate::ui::menu::check(ui, &mut this.xf.x.out_collapse, "Fold repeats");
-                    this.break_on_errors_toggle(ui);
-                    if crate::ui::menu::item(ui, "copy", "Copy everything").clicked() {
-                        ui.ctx().copy_text(this.visible_log().join("\n"));
-                        ui.close();
-                    }
-                })
-                .response
-                .on_hover_text("Fold repeats, break on errors, copy everything");
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Fold repeats, break on errors, copy everything")).show(|ui| {
+                crate::ui::menu::check(ui, &mut this.xf.x.out_collapse, "Fold repeats");
+                this.break_on_errors_toggle(ui);
+                if crate::ui::menu::item(ui, "copy", "Copy everything").clicked() {
+                    ui.ctx().copy_text(this.visible_log().join("\n"));
+                    ui.close();
+                }
+            });
             let room = (ui.available_width() - 190.0).clamp(90.0, 230.0);
             ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.x.out_find, "Search messages").desired_width(room));
             count_pill(ui, &mut this.xf.x.out_err, Level::Error, counts[2], "Errors");

@@ -1,7 +1,7 @@
 //! The play buttons, the clip's frame, length and speed, and the zoom: what stands in the bar above a timeline.
 use super::{Shape, View};
 use crate::theme::{self, size};
-use eframe::egui::{self, pos2, vec2};
+use eframe::egui::{self, Stroke, pos2, vec2};
 
 const FPS_MOST: f32 = 240.0;
 /// The longest clip that can be typed, in seconds.

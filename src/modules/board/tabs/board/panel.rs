@@ -620,8 +620,8 @@ impl Board {
 
 /// A step of the checklist: its grip, its tick and its words.
 fn step(ui: &mut Ui, at: At, n: usize, done: &mut bool, words: &mut String) {
-    let (at, grip) = ui.allocate_exact_size(egui::Vec2::splat(theme::size::ICON), Sense::drag());
-    theme::glyph(ui.painter(), "grip", at.center(), theme::TEXT_MUTED);
+    let (place, grip) = ui.allocate_exact_size(egui::Vec2::splat(theme::size::ICON), Sense::drag());
+    theme::glyph(ui.painter(), "grip", place.center(), theme::TEXT_MUTED);
     let grip = grip.on_hover_text("Drag to reorder");
     if grip.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
