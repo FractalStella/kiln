@@ -18,9 +18,8 @@ Later, each once what it waits for has merged:
 
 | Task | What | Waits for (from the other side) |
 |---|---|---|
-| 2.7 | Popups that can float | nothing: start from the branch of #299 (2.5) |
-| 2.12 | One colour picker | your 2.7 |
-| 5.1 | Paint: floating brush settings and filters | your 2.7 |
+| 2.12 | One colour picker | 2.7 |
+| 5.1 | Paint: floating brush settings and filters | 2.7 |
 | 5.2 | Paint: menus | 2.4, 2.8 |
 | 5.3 | Paint: tool bar and column | 2.2, 2.11 |
 | 5.4 | Paint: docks and layers | 2.6, 2.22 |
@@ -42,7 +41,7 @@ Later, each once what it waits for has merged:
 
 ## Files to stay out of
 
-- `src/ui/` (the shared kit): call it, do not edit it, except for your own kit tasks (2.6, 2.7, 2.12; see "One UI kit" in `docs/refactor.md` for the files each owns). If a piece is missing or wrong, note it in `status.md`.
+- `src/ui/` (the shared kit): call it, do not edit it, except for your own kit tasks (2.6, 2.12; see "One UI kit" in `docs/refactor.md` for the files each owns). If a piece is missing or wrong, note it in `status.md`.
 - `src/modules/forge/`, `src/gfx/scene3d/`, `src/modules/model/`, the Level module, `src/app/` (shell, Home, Settings).
 - Hidden modules other than Code, Photo and Pixel: they come back only if the user asks.
 
