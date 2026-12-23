@@ -1,6 +1,6 @@
 //! A person as a small disc with their first letters, the same in every module.
 use crate::theme::{self, text};
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Response, Sense, Ui, vec2};
+use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Response, Sense, Ui, vec2};
 
 /// From this size the letters are as large as a heading.
 const LARGE: f32 = 36.0;

@@ -3,7 +3,7 @@ use super::{TeamTab, person::work_of};
 use crate::team::Member;
 use crate::theme::{self, size, text};
 use crate::ui::avatar;
-use eframe::egui::{self, Align2, FontId, Pos2, Sense, pos2, vec2};
+use eframe::egui::{self, FontId, Pos2, Sense, pos2, vec2};
 
 pub(super) const AVATAR_SMALL: f32 = size::ICON + size::GAP_S;
 pub(super) const AVATAR_LARGE: f32 = size::TOOL_BUTTON + size::GAP_L * 2.0;
