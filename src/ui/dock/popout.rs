@@ -120,14 +120,17 @@ impl Popout<'_> {
         let (mut pinned, mut dragged) = (false, false);
         let (open, rect) = super::dropped(ctx, &id, card.anchor, width, |ui| {
             let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
-            // Sensed before the tab and pin drawn over it, so they keep their own clicks.
-            let (head, empty) = ui.allocate_exact_size(vec2(width, size::HEADER), if can_pin { Sense::drag() } else { Sense::hover() });
-            if can_pin && empty.hovered() {
+            let (head, _) = ui.allocate_exact_size(vec2(width, size::HEADER), Sense::hover());
+            // Sensed before the tab drawn over it, so the tab keeps its own drag.
+            let grab = can_pin.then(|| ui.interact(super::grab_area(head, 1), ui.scope_id().with("grab"), Sense::click_and_drag()));
+            if grab.as_ref().is_some_and(|g| g.hovered()) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             let mut header = ui.new_child(UiBuilder::new().max_rect(head));
             let out = super::show(&mut header, &spec, Parts { pin: can_pin.then_some(&mut pinned), ..Default::default() }, |_| ());
-            dragged = can_pin && (empty.dragged() || out.drag.is_some_and(|d| d.dragged()));
+            // A long press without a move is no drag yet.
+            let moves = |r: &egui::Response| r.dragged() && r.drag_delta() != egui::Vec2::ZERO;
+            dragged = grab.is_some_and(|g| moves(&g) || out.drag.is_some_and(|d| moves(&d)));
             // The same margins as a docked panel's body, so nothing in it moves when it is pinned.
             let inset = size::INSET as i8;
             let margin = Margin { left: inset, right: inset, top: size::GAP_S as i8, bottom: inset };

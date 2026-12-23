@@ -61,8 +61,8 @@ impl Module {
         let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), events, ..Default::default() };
         let mut seen = Seen::default();
         theme::run_headless(&self.ctx, input, |ui| {
-            // A frame may take more than one pass: the last one counts.
-            seen = Seen::default();
+            // A frame may take more than one pass: the last one counts, but only the first gets the keys.
+            seen = Seen { esc_before: seen.esc_before, esc_after: seen.esc_after, ..Default::default() };
             let ctx = ui.ctx().clone();
             let outs = SAMPLES.map(|s| Popout { host: &host, panel: s.0, width: WIDTH });
             ui.horizontal(|ui| {
@@ -73,14 +73,14 @@ impl Module {
                     out.button(&r, Tree::default);
                 }
             });
-            seen.esc_before = theme::esc_pressed(&ctx);
+            seen.esc_before |= theme::esc_pressed(&ctx);
             for out in &outs {
                 out.show(&ctx, Tree::default, |ui| {
                     seen.cards.push((out.panel.to_string(), ui.max_rect()));
                     rows(ui, out.panel);
                 });
             }
-            seen.esc_after = theme::esc_pressed(&ctx);
+            seen.esc_after |= theme::esc_pressed(&ctx);
             host.show(ui, Tree::default, self.hidden, &mut seen);
         });
         seen
@@ -166,6 +166,15 @@ fn both_samples_pin_float_dock_and_close_from_their_button() {
         let corner = card_corner(body);
         assert!((pos2(float[0], float[1]) - corner).length() < 4.0, "it stays where it was: {float:?}, card at {corner:?}");
         assert_eq!(names(&m.key(Key::Escape).panels), [*panel], "a pinned panel stays on Esc");
+        // It opened close under the top edge: a click on its header or its fold arrow must not dock it there.
+        m.click(pos2(float[0] + WIDTH / 2.0, float[1] + size::HEADER / 2.0));
+        let arrow = pos2(float[0] + float[2] - size::INSET - size::CONTROL / 2.0, float[1] + size::HEADER / 2.0);
+        assert!(m.click(arrow).panels.is_empty(), "folded");
+        assert_eq!(
+            names(&m.click(pos2(float[0] + size::DOCK_MEDIUM.min.min(float[2]) - size::INSET - size::CONTROL / 2.0, arrow.y)).panels),
+            [*panel]
+        );
+        assert_eq!(m.tree().floats[0].rect, float);
 
         // Dragged to the right edge it docks there.
         let edge = pos2(SCREEN.x - 4.0, SCREEN.y / 2.0);
@@ -278,8 +287,8 @@ fn the_esc_that_closes_a_card_does_nothing_else() {
     let m = Module::new();
     m.click_button(0);
     let seen = m.press_key(Key::Escape);
-    assert!(seen.esc_before && !seen.esc_after);
+    assert_eq!((seen.esc_before, seen.esc_after), (true, false), "the card takes it");
     m.frame(vec![]);
     let seen = m.press_key(Key::Escape);
-    assert!(seen.esc_before && seen.esc_after, "with no card open the work area gets it");
+    assert_eq!((seen.esc_before, seen.esc_after), (true, true), "with no card open the work area gets it");
 }

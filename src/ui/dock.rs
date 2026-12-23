@@ -75,6 +75,14 @@ pub fn open_height(body: f32) -> f32 {
     folded_height() + size::GAP_S + body + size::INSET
 }
 
+/// The part of a floating header that moves it: all but its `buttons` at the right, whose presses are their own. Sense
+/// it with `Sense::click_and_drag`: one that senses only drags starts on the press, so a mere click near a window edge
+/// would dock the panel there.
+fn grab_area(header: Rect, buttons: usize) -> Rect {
+    let taken = size::INSET + buttons as f32 * (size::CONTROL + size::GAP_S);
+    header.with_max_x((header.right() - taken).max(header.left()))
+}
+
 fn control_height(rows: usize) -> f32 {
     if rows == 0 { 0.0 } else { rows as f32 * (size::CONTROL + size::GAP_S) }
 }
