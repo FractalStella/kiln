@@ -132,7 +132,7 @@ impl Code {
             let at = painter.text(rect.left_center(), egui::Align2::LEFT_CENTER, line, egui::FontId::monospace(text::BODY), ink);
             if spot.is_some() {
                 painter.hline(at.x_range(), at.bottom(), egui::Stroke::new(theme::BORDER_WIDTH, ink));
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if theme::kit::name(ui, resp, line).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     jump = spot;
                 }
             }
