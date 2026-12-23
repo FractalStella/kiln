@@ -2,7 +2,7 @@
 //! words are typed right there on the canvas, several lines at a time. Font, size, alignment, line spacing and colour
 //! stay settings of the layer (`layers::TextLayer`) until it is rasterized.
 use super::layers::{self, TextLayer};
-use super::{Doc, Paint, Tool};
+use super::{Doc, Paint, Tool, tool_bar};
 use eframe::egui;
 
 /// The egui family that draws a font of `layers::FONTS` in the picker and under the caret.
@@ -209,10 +209,7 @@ impl Paint {
     /// The Text tool's values (QA-0192), for the tool bar: font picker, size, alignment
     /// and line spacing. They change the current text layer, or the next one when none is current.
     pub(super) fn text_values(&mut self, ui: &mut egui::Ui) {
-        use crate::theme::{BarSlider, GROUP_7, size};
         let mut changed = false;
-        let (icon, _) = ui.allocate_exact_size(egui::vec2(18.0, size::CONTROL), egui::Sense::hover());
-        crate::theme::glyph(ui.painter(), "font", icon.center(), GROUP_7);
         let name = layers::FONTS[usize::from(self.text.word_font).min(layers::FONTS.len() - 1)].0;
         let shown = egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, family(self.text.word_font)));
         crate::theme::kit::ComboBox::from_id_salt("paint_text_font").width(150.0).selected_text(shown).show_ui(ui, |ui| {
@@ -225,16 +222,8 @@ impl Paint {
                 }
             }
         });
-        let size_changed = ui
-            .add_sized(
-                [150.0, size::CONTROL],
-                BarSlider::new(&mut self.text.word_size, 6.0..=layers::TEXT_MAX as f32, "Size")
-                    .suffix(" px")
-                    .logarithmic()
-                    .icon("text", GROUP_7),
-            )
-            .on_hover_text("Size of the letters")
-            .changed();
+        let size_changed =
+            tool_bar::amount(ui, &mut self.text.word_size, 6.0..=layers::TEXT_MAX as f32, "Size", tool_bar::PX, "Size of the letters");
         if size_changed {
             self.text.word_auto = false;
             changed = true;
@@ -247,15 +236,8 @@ impl Paint {
             }
         }
         let mut gap = self.text.word_gap as f32;
-        let gap_changed = ui
-            .add_sized(
-                [150.0, size::CONTROL],
-                BarSlider::new(&mut gap, *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32, "Lines")
-                    .suffix(" %")
-                    .icon("rows", GROUP_7),
-            )
-            .on_hover_text("Space between lines")
-            .changed();
+        let range = *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32;
+        let gap_changed = tool_bar::amount(ui, &mut gap, range, "Lines", tool_bar::PERCENT, "Space between lines");
         if gap_changed {
             self.text.word_gap = gap.round() as u32;
             changed = true;

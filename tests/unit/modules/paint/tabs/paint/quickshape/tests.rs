@@ -44,7 +44,7 @@ fn outlines_close_and_corners_are_whole_texels() {
     let o = outline(&Snap::Ellipse(0.0, 0.0, 20.0, 10.0));
     assert!((o[0].0 - o[o.len() - 1].0).abs() < 0.01 && (o[0].1 - o[o.len() - 1].1).abs() < 0.01);
     let pieces = pixel_pieces(&Snap::Rect(2.5, 3.5, 9.5, 8.5));
-    assert_eq!(pieces, vec![(super::super::Tool::Rect, (2, 3), (9, 8))]);
+    assert_eq!(pieces, vec![(super::super::soft::Outline::Rect, (2, 3), (9, 8))]);
 }
 
 #[test]

@@ -1,25 +1,68 @@
 //! Paint's tool bar (docs/design/paint-ui/redesign/README.md, Tools): one row under the top bar on the shared
-//! crate::ui::dock::tool_bar, always in the same order: the tool, its main values, its switches, then Cancel and
-//! Apply while the transform box is up. The brush's full settings, the gradient's stops and the symmetry's settings
-//! drop down under their buttons (`drops.rs`).
+//! crate::ui::dock::tool_bar, always in the same order: the tool, its preset (a button with an arrow), its amounts
+//! (sliders), its choices (side by side), its switches (icons alone, named in their tips), then Cancel and Apply while
+//! the transform box or a crop frame is up. Places on the canvas (X, Y, W, H) are number fields, not sliders. The
+//! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
 use super::{Doc, Paint, Sample, Tool, ToolKind, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
-use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
+use crate::theme::{BarSlider, size};
 use eframe::egui;
 
-/// Widths in the bar: a bar slider and a number field.
+/// A bar slider's width, always the same so the row never moves under the pointer.
 const SLIDER_W: f32 = 150.0;
-
-/// A bar slider at a fixed width, so the row never moves under the pointer.
 /// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
 const BRUSH_NAME_W: f32 = 110.0;
 
-fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
+/// An amount in the bar: its name, value and unit in one slider.
+pub(super) fn amount(ui: &mut egui::Ui, v: &mut f32, range: std::ops::RangeInclusive<f32>, name: &str, unit: &str, tip: &str) -> bool {
+    // A size can be a part of a pixel; a percentage is whole.
+    let decimals = if unit == PX { 1 } else { 0 };
+    slider(ui, v, range, (name, unit, decimals), tip)
+}
+
+/// A pixel range from 1 up spreads its small values over more of the slider.
+fn slider(
+    ui: &mut egui::Ui,
+    v: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    (name, unit, decimals): (&str, &str, usize),
+    tip: &str,
+) -> bool {
+    let sizes = unit == PX && *range.start() >= 1.0;
+    let mut s = BarSlider::new(v, range, name).suffix(unit).decimals(decimals);
+    if sizes {
+        s = s.logarithmic();
+    }
     ui.add_sized([SLIDER_W, size::CONTROL], s).on_hover_text(tip).changed()
 }
 
+/// The units of the bar's amounts.
+pub(super) const PX: &str = " px";
+pub(super) const PERCENT: &str = " %";
+
+/// An amount in whole pixels.
+fn pixels(ui: &mut egui::Ui, v: &mut i32, range: std::ops::RangeInclusive<i32>, name: &str, tip: &str) {
+    let mut x = *v as f32;
+    if slider(ui, &mut x, *range.start() as f32..=*range.end() as f32, (name, PX, 0), tip) {
+        *v = x.round() as i32;
+    }
+}
+
+/// Which layers a tool reads: the current one or all of them.
+fn layers(ui: &mut egui::Ui, all: &mut bool, tip: (&str, &str)) {
+    crate::theme::segmented_icons(ui, all, &[(false, "face", "This layer", tip.0), (true, "layers", "All layers", tip.1)]);
+}
+
+/// A shape's form, for Shape and Select.
+fn form(ui: &mut egui::Ui, ellipse: &mut bool) {
+    let ways =
+        [(false, "box", "Rectangle", "The drag's corners are the shape's"), (true, "ellipse", "Ellipse", "An ellipse inside the drag")];
+    crate::theme::segmented_icons(ui, ellipse, &ways);
+}
+
+/// A place on the canvas, in canvas pixels.
 pub(super) fn number<N: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     v: &mut N,
@@ -31,39 +74,26 @@ pub(super) fn number<N: egui::emath::Numeric>(
     ui.add_sized([size::NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
 }
 
-/// A whole-pixel size as the brush's Size bar, so every tool's size is the same control.
-fn size_slider(ui: &mut egui::Ui, v: &mut i32, cap: i32, tip: &str) {
-    let mut x = *v as f32;
-    let s = BarSlider::new(&mut x, 1.0..=cap as f32, "Size").icon("scale", GROUP_2).suffix(" px").logarithmic().decimals(0);
-    if slider(ui, s, tip) {
-        *v = (x.round() as i32).clamp(1, cap);
-    }
-}
-
-fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, label: &str, tip: &str) {
-    if crate::theme::icon_text_button(ui, icon, label, *on, tip).clicked() {
+fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
+    if crate::theme::icon_text_button(ui, icon, "", *on, tip).clicked() {
         *on = !*on;
     }
 }
 
-/// The tool's name as the tool column lists it.
-pub fn tool_name(t: Tool) -> &'static str {
-    t.name()
-}
-
-/// The brush values the tool bar shows as sliders: id in the brush, label, icon, colour, range and tip. Lasso fill shows
-/// Opacity and Steady from the same rows, so the fill is set like a brush stroke.
-fn brush_values() -> [(Key, &'static str, &'static str, egui::Color32, std::ops::RangeInclusive<f32>, &'static str); 4] {
+/// The brush values the tool bar shows as sliders: id in the brush, name, unit, range and tip. Lasso fill shows Opacity
+/// and Stabilizer from the same rows, so the fill is set like a brush stroke.
+fn brush_values() -> [(Key, &'static str, &'static str, std::ops::RangeInclusive<f32>, &'static str); 4] {
     [
-        (key::SIZE, "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
-        (key::OPACITY, "Opacity", "mask", GROUP_5, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
-        (key::FLOW, "Flow", "fog", GROUP_5, 1.0..=100.0, "How fast colour builds up"),
-        (key::STABILIZE, "Steady", "curve", GROUP_5, 0.0..=95.0, "Smooths out a shaky hand"),
+        (key::SIZE, "Size", PX, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
+        (key::OPACITY, "Opacity", PERCENT, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
+        (key::FLOW, "Flow", PERCENT, 1.0..=100.0, "How fast colour builds up"),
+        (key::STABILIZE, "Stabilizer", PERCENT, 0.0..=95.0, "Smooths out a shaky hand"),
     ]
 }
 
 /// One "Close gaps" setting for Fill and the Wand (they share `fill::region`, so one reach for both).
-const CLOSE_GAPS: &str = "Close gaps ";
+const CLOSE_GAPS: &str = "Close gaps";
+const PICK_TOLERANCE_TIP: &str = "How different a colour may be and still be picked";
 const CLOSE_GAPS_TIP: &str = "The widest opening in the lines that the area does not leak through (Fill and Magic Wand)";
 
 impl Paint {
@@ -92,7 +122,7 @@ impl Paint {
     }
 
     // Module exception to "one entry point per feature" (owner, 2026-12-16): the brush's Size, Opacity, Flow and
-    // Steady are in the bar and again in the brush drop-down's sections, like Procreate.
+    // Stabilizer are in the bar and again in the brush drop-down's sections, like Procreate.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let (pic, shown) = self.shown_tool();
         let boxed = self.pick.xform.is_some();
@@ -164,22 +194,14 @@ impl Paint {
                 }
                 if pat == 1 {
                     let mut pct = v.num(key::DITHER_DENSITY);
-                    if slider(
-                        ui,
-                        BarSlider::new(&mut pct, 0.0..=100.0, "Density").icon("scatter", GROUP_5).suffix(" %"),
-                        "How much of the brush colour shows",
-                    ) {
+                    if amount(ui, &mut pct, 0.0..=100.0, "Density", PERCENT, "How much of the brush colour shows") {
                         v.set(key::DITHER_DENSITY, pct);
                     }
                 }
             }
             soft::Paints::Clone | soft::Paints::Heal => {
                 let mut hard = v.num(key::HARDNESS);
-                if slider(
-                    ui,
-                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").icon("brush", GROUP_2).suffix(" %"),
-                    "How much of the dab is solid before its edge fades",
-                ) {
+                if amount(ui, &mut hard, 0.0..=100.0, "Hardness", PERCENT, "How much of the dab is solid before its edge fades") {
                     v.set(key::HARDNESS, hard);
                 }
             }
@@ -187,46 +209,19 @@ impl Paint {
         }
     }
 
+    /// The tool's preset, its amounts, then its choices.
     fn tool_values(&mut self, ui: &mut egui::Ui) {
+        self.preset(ui);
         let tool = self.tool;
         if self.is_soft(tool) {
-            // The brush's own name, short, beside its icon (mockup brush_dropdown.png); a click drops its settings
-            // down under it. The smooth eraser's button opens its own brush's settings.
-            // A brush named as the badge (Eraser, a pinned brush) would print the name twice: the button says Settings.
-            let (icon, name, tip) = if tool == Tool::Eraser {
-                ("eraser", format!("{} settings", tool_name(tool)), "Eraser settings: tip, stroke, pressure and tilt".to_string())
-            } else if self.on_pinned_brush() {
-                let name = &self.kit.brush().name;
-                ("brush", format!("{name} settings"), format!("Brush settings: {name}. Click for all of them"))
-            } else {
-                let font = egui::FontId::proportional(crate::theme::text::BODY);
-                let name = &self.kit.brush().name;
-                (
-                    "brush",
-                    crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false),
-                    format!("Brush settings: {name}. Click for all of them"),
-                )
-            };
-            let r = crate::theme::icon_text_button(ui, icon, &name, self.drop_open(Drop::Brush), &tip);
-            self.drop_button(&r, Drop::Brush);
-            let v = &mut self.tool_brush_mut().vals;
-            for (id, label, icon, colour, range, tip) in brush_values() {
-                if tool == Tool::Eraser && matches!(id, key::FLOW | key::STABILIZE) {
-                    continue;
-                }
-                let mut x = v.num(id);
-                let mut s = BarSlider::new(&mut x, range, label).icon(icon, colour).suffix(if id == "size" { " px" } else { " %" });
-                if id == "size" {
-                    s = s.logarithmic().decimals(1);
-                }
-                if slider(ui, s, tip) {
-                    v.set(id, x);
-                }
-            }
+            self.brush_amounts(ui, &[key::SIZE, key::OPACITY, key::FLOW, key::STABILIZE]);
             self.paints_values(ui);
+            if self.paints().copies() {
+                layers(ui, &mut self.opts.clone_all, ("Copy the current layer alone", "Copy the picture as it shows"));
+            }
             return;
         }
-        if matches!(tool.kind(), ToolKind::Pixel | ToolKind::Shape) {
+        if tool.sized() {
             let cap = self.size_cap();
             let tip = format!(
                 "{} and {} change it; Alt + right drag sideways on the canvas",
@@ -235,11 +230,12 @@ impl Paint {
             );
             let t = self.tool_tip_mut();
             t.size = t.size.min(cap);
-            size_slider(ui, &mut t.size, cap, &tip);
+            pixels(ui, &mut t.size, 1..=cap, "Size", &tip);
             crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
         }
         match tool {
-            Tool::Rect | Tool::Ellipse => {
+            Tool::Shape => {
+                form(ui, &mut self.opts.ellipse);
                 crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.fill_shape,
@@ -255,37 +251,24 @@ impl Paint {
             }
             Tool::Crop => self.crop_values(ui),
             Tool::Fill => {
-                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still fill");
-                crate::theme::segmented_icons(
-                    ui,
-                    &mut self.opts.fill_all,
-                    &[
-                        (false, "face", "This layer", "Fill what this layer shows"),
-                        (true, "layers", "All layers", "Lines on other layers stop the fill"),
-                    ],
-                );
-                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
-                number(
-                    ui,
-                    &mut self.opts.fill_grow,
-                    0..=super::fill::MAX_REACH,
-                    "Grow ",
-                    " px",
-                    "Spreads the fill this far past its area, so it tucks under the lines",
-                );
+                self.tolerance(ui, "How different a colour may be and still fill");
+                pixels(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, CLOSE_GAPS_TIP);
+                let tip = "Spreads the fill this far past its area, so it tucks under the lines";
+                pixels(ui, &mut self.opts.fill_grow, 0..=super::fill::MAX_REACH, "Grow", tip);
+                layers(ui, &mut self.opts.fill_all, ("Fill what this layer shows", "Lines on other layers stop the fill"));
             }
             Tool::Wand => {
-                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
-                switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
-                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
+                self.tolerance(ui, PICK_TOLERANCE_TIP);
+                pixels(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, CLOSE_GAPS_TIP);
+                layers(ui, &mut self.opts.wand_all, ("Read the current layer alone", "Read every layer as it shows"));
             }
             Tool::ColourRange => {
-                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
+                self.tolerance(ui, PICK_TOLERANCE_TIP);
                 crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.range_from,
                     &[
-                        (Sample::Layer, "paper", "Layer", "Read the current layer alone"),
+                        (Sample::Layer, "face", "This layer", "Read the current layer alone"),
                         (Sample::Picture, "layers", "All layers", "Read every layer as it shows"),
                         (Sample::Folder, "folder", "Folder", "Read the layers of the current layer's folder"),
                         (Sample::Picked, "check", "Picked", "Read the layers picked in the layer panel (Ctrl or Shift+click)"),
@@ -297,10 +280,6 @@ impl Paint {
                 if crate::theme::segmented_icons(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
                     self.opts.gstops.clear();
                 }
-                let tip = "Colour stops: several colours, and preset gradients";
-                let stops = !self.opts.gstops.is_empty();
-                let r = crate::theme::icon_text_button(ui, "plus", "Stops", stops || self.drop_open(Drop::Gradient), tip);
-                self.drop_button(&r, Drop::Gradient);
             }
             Tool::Text => self.text_values(ui),
             Tool::Pick => {
@@ -313,107 +292,119 @@ impl Paint {
                         (5, "grid", "5x5", "Average of 5 by 5 pixels"),
                     ],
                 );
+                let mut all = !self.opts.pick_layer;
+                layers(ui, &mut all, ("Pick from the current layer alone", "Pick from every layer as it shows"));
+                self.opts.pick_layer = !all;
             }
             Tool::Select | Tool::Lasso => {
-                self.mode_icons(ui);
-                number(ui, &mut self.pick.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
+                pixels(ui, &mut self.pick.feather, 1..=200, "Feather", "How far Feather softens the selection's edge");
                 if tool == Tool::Select {
-                    switch(
-                        ui,
-                        &mut self.opts.sel_ellipse,
-                        "ellipse",
-                        "Ellipse",
-                        "Select an ellipse inside the drag instead of a rectangle",
-                    );
-                } else {
-                    switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon", "Click the corners; Enter or the first corner closes it");
-                    switch(
-                        ui,
-                        &mut self.opts.lasso_fill,
-                        "bucket",
-                        "Lasso fill",
-                        "Paint the closed loop with the main colour instead of selecting it",
-                    );
-                    if self.opts.lasso_fill {
-                        let v = &mut self.kit.brush_for_mut(Tool::Brush).vals;
-                        for (id, label, icon, colour, range, tip) in
-                            brush_values().into_iter().filter(|r| matches!(r.0, key::OPACITY | key::STABILIZE))
-                        {
-                            let mut x = v.num(id);
-                            if slider(
-                                ui,
-                                BarSlider::new(&mut x, range, label).icon(icon, colour).suffix(" %"),
-                                &format!("Lasso fill: {tip}"),
-                            ) {
-                                v.set(id, x);
-                            }
-                        }
-                    }
+                    form(ui, &mut self.opts.sel_ellipse);
+                } else if self.opts.lasso_fill {
+                    self.brush_amounts(ui, &[key::OPACITY, key::STABILIZE]);
                 }
             }
             _ => {}
         }
-        // The click selections (wand, Colour range) have no drag to hold Shift or Alt over: their modes show here.
-        if tool.selects() && tool.spec().click {
-            self.mode_icons(ui);
+        if tool.selects() {
+            self.mode_choice(ui);
         }
     }
 
-    /// The selection modes as icon buttons (Hard UI rule).
-    fn mode_icons(&mut self, ui: &mut egui::Ui) {
-        for (mode, icon, tip) in [
-            (SelMode::Replace, "select", "Replace: a new selection replaces the old one"),
-            (SelMode::Add, "plus", "Add: a new selection joins the old one (hold Shift)"),
-            (SelMode::Subtract, "minus", "Take away: a new selection is cut out of the old one (hold Alt)"),
-            (SelMode::Intersect, "mask", "Intersect: keep only where both meet (hold Shift and Alt)"),
-        ] {
-            if crate::theme::icon_text_button(ui, icon, "", self.pick.sel_mode == mode, tip).clicked() {
-                self.pick.sel_mode = mode;
+    /// What the tool starts from, under a button that ends in an arrow: the brush's settings or the gradient's stops.
+    fn preset(&mut self, ui: &mut egui::Ui) {
+        let (kind, text, tip) = if self.tool == Tool::Gradient {
+            let text = match self.opts.gstops.len() {
+                0 | 1 => "Stops ▾".to_string(),
+                n => format!("{n} stops ▾"),
+            };
+            (Drop::Gradient, text, "Colour stops: several colours, and preset gradients".to_string())
+        } else if !self.is_soft(self.tool) {
+            return;
+        } else if self.tool == Tool::Eraser {
+            (Drop::Brush, "Settings ▾".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+        } else {
+            let name = &self.kit.brush().name;
+            let tip = format!("Brush settings: {name}. Click for all of them");
+            // The tool in front of it already carries the name of a brush that stands in the column or paints its own way.
+            if self.shown_tool().1 == *name {
+                (Drop::Brush, "Settings ▾".to_string(), tip)
+            } else {
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                (Drop::Brush, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
+            }
+        };
+        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(kind), &tip);
+        self.drop_button(&r, kind);
+    }
+
+    /// Sliders for these values of the brush the tool lays its paint with (Lasso fill borrows the Brush tool's). The
+    /// eraser has no use for Flow and Stabilizer here: they are in its settings.
+    fn brush_amounts(&mut self, ui: &mut egui::Ui, ids: &[Key]) {
+        let eraser = self.tool == Tool::Eraser;
+        let v = if self.tool == Tool::Lasso { &mut self.kit.brush_for_mut(Tool::Brush).vals } else { &mut self.tool_brush_mut().vals };
+        for (id, name, unit, range, tip) in brush_values() {
+            if !ids.contains(&id) || eraser && matches!(id, key::FLOW | key::STABILIZE) {
+                continue;
+            }
+            let mut x = v.num(id);
+            if amount(ui, &mut x, range, name, unit, tip) {
+                v.set(id, x);
             }
         }
+    }
+
+    fn tolerance(&mut self, ui: &mut egui::Ui, tip: &str) {
+        amount(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance", PERCENT, tip);
+    }
+
+    /// How a new selection meets the old one.
+    fn mode_choice(&mut self, ui: &mut egui::Ui) {
+        crate::theme::segmented_icons(
+            ui,
+            &mut self.pick.sel_mode,
+            &[
+                (SelMode::Replace, "select", "", "Replace: a new selection replaces the old one"),
+                (SelMode::Add, "plus", "", "Add: a new selection joins the old one (hold Shift)"),
+                (SelMode::Subtract, "minus", "", "Take away: a new selection is cut out of the old one (hold Alt)"),
+                (SelMode::Intersect, "mask", "", "Intersect: keep only where both meet (hold Shift and Alt)"),
+            ],
+        );
     }
 
     fn tool_switches(&mut self, ui: &mut egui::Ui) {
         let t = self.tool;
         if t.spec().smooth {
-            switch(ui, &mut self.opts.smooth, "blend", "Smooth", "Anti-aliased edges. Off gives hard pixels");
+            switch(ui, &mut self.opts.smooth, "blend", "Smooth: anti-aliased edges. Off gives hard pixels");
         }
         if self.paints().copies() {
-            switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped");
-            switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
+            switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned: each stroke goes on from where the last one stopped");
         }
         match t {
-            Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither", "Ordered dither, for pixel art"),
+            Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
             Tool::Move => {
-                switch(
-                    ui,
-                    &mut self.opts.move_auto,
-                    "select",
-                    "Auto-select",
-                    "Auto-select layer: a press takes the topmost layer with paint under the pointer",
-                );
+                let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";
+                switch(ui, &mut self.opts.move_auto, "select", tip);
                 let tip = format!("Move, resize and turn this layer ({})", actions::tip(&actions::TRANSFORM));
                 if crate::theme::icon_text_button(ui, "scale", "Transform", false, &tip).clicked() {
                     self.queued.push(actions::TRANSFORM.id);
                 }
             }
-            Tool::Pick => switch(
-                ui,
-                &mut self.opts.pick_layer,
-                "face",
-                "This layer",
-                "Pick from the current layer alone, not every layer as it shows",
-            ),
+            Tool::Lasso => {
+                switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon: click the corners; Enter or the first corner closes it");
+                let tip = "Lasso fill: paint the closed loop with the main colour instead of selecting it";
+                switch(ui, &mut self.opts.lasso_fill, "bucket", tip);
+            }
             _ => {}
         }
         if self.takes_symmetry() {
             self.symmetry_bar(ui);
             let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
             self.drop_button(&r, Drop::Symmetry);
-            switch(ui, &mut self.opts.wrap, "wrap", "", "Wrap: strokes that leave one edge come back on the other");
+            switch(ui, &mut self.opts.wrap, "wrap", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {
-            switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
+            switch(ui, &mut self.opts.paper, "paper", "Paper texture: every stroke catches on it");
         }
         if t.freehand() {
             let lit = self.opts.assist && self.rules.bar_rulers && self.pick.xform.is_none();

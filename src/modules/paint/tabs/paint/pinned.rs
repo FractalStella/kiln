@@ -12,10 +12,6 @@ use egui::{Key, KeyboardShortcut, StrokeKind};
 const PIN_KEYS: Action = Action::new("pinned_brush", "Pinned brush");
 /// Alpha of the column's outline while a brush tile is over it.
 const DROP_ALPHA: u8 = 160;
-/// Lifts a pinned button's key caps off the button's bottom edge.
-const KEY_LIFT: f32 = 1.0;
-/// A pinned button's tint: the paint group's colour, like the Brush button.
-pub(super) const PIN_TINT: egui::Color32 = crate::theme::GROUP_2;
 
 /// A pinned button being dragged: its place in `Shelf::pins`.
 #[derive(Clone, Copy)]
@@ -88,8 +84,6 @@ impl Paint {
         }
         if columns == 1 {
             ui.add_space(size::GAP_S);
-        } else {
-            ui.end_row();
         }
         let mut act = None;
         for (n, keys, brush) in &shown {
@@ -103,18 +97,10 @@ impl Paint {
                 p,
                 super::tool_icons::Icon::of_brush(brush),
                 rect.center(),
-                if lit { crate::theme::ACCENT } else { PIN_TINT },
+                if lit { crate::theme::ACCENT } else { crate::theme::TOOL },
             );
             if recording {
                 p.rect_stroke(rect, size::GAP_S, EStroke::new(size::SELECTED_EDGE, crate::theme::ACCENT), StrokeKind::Inside);
-            }
-            if let Some(k) = keymap::from_text(keys) {
-                crate::theme::keycaps(
-                    p,
-                    rect.right_bottom() - vec2(size::GAP_S, size::GAP_S + KEY_LIFT),
-                    &keymap::label(&k),
-                    crate::theme::TEXT_MUTED,
-                );
             }
             if resp.drag_started() {
                 resp.dnd_set_drag_payload(PinDrag(*n));
