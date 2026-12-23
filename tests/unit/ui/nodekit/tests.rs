@@ -55,20 +55,6 @@ fn a_graph_opens_at_full_size_and_only_fit_zooms_out() {
 }
 
 #[test]
-fn a_graph_with_a_home_opens_there_when_it_is_too_large() {
-    let area = vec2(800.0, 600.0);
-    let home = Rect::from_min_size(pos2(40.0, 1000.0), vec2(200.0, 60.0));
-    let small = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 200.0));
-    assert_eq!(canvas::frame_home(small, area, home), Rect::from_center_size(small.center(), area));
-    let big = Rect::from_min_size(pos2(0.0, 0.0), vec2(3000.0, 2000.0));
-    let seen = canvas::frame_home(big, area, home);
-    assert_eq!(seen.size(), area);
-    assert!(seen.contains_rect(home));
-    let top = Rect::from_min_size(pos2(40.0, 0.0), vec2(200.0, 60.0));
-    assert!(canvas::frame_home(big, area, top).top() >= -40.0, "no empty canvas above the graph");
-}
-
-#[test]
 fn a_digit_picks_from_the_add_card_and_other_letters_are_left_to_the_search() {
     let text = |t: &str| egui::Event::Text(t.into());
     let mut events = vec![text("3")];

@@ -63,12 +63,51 @@ fn a_format_button_uses_only_the_open_notes_selection() {
     n.apply("heading");
     assert_eq!(n.doc.notes[1].text, "# plain");
 }
-#[test]
-fn the_preview_is_not_justified_in_a_column() {
-    let k = crate::ui::markdown::Look { size: 14.0, ink: theme::TEXT, soft: theme::SEPARATOR, accent: theme::ACCENT, panel: theme::DOCK };
+const LOOK: crate::ui::markdown::Look =
+    crate::ui::markdown::Look { size: 14.0, ink: theme::TEXT, soft: theme::SEPARATOR, accent: theme::ACCENT, panel: theme::DOCK };
+
+/// The texts of a drawn note with where each one stands.
+fn preview(text: &str) -> Vec<(String, egui::Rect)> {
     let ctx = egui::Context::default();
     let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        ui.columns(2, |c| crate::ui::markdown::show(&mut c[1], &md::parse("a short line"), &k));
+        crate::ui::markdown::show_rich(ui, &md::parse(text), &LOOK, &mut |_| None);
+    });
+    let words = out.shapes.iter().filter_map(|s| match &s.shape {
+        egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
+        _ => None,
+    });
+    words.collect()
+}
+
+#[test]
+fn a_link_stands_on_the_line_of_its_text() {
+    for text in ["see [[Town]] now", "- see [[Town]] now"] {
+        let words = preview(text);
+        let top = |w: &str| words.iter().find(|(t, _)| t.trim() == w).unwrap_or_else(|| panic!("no {w} in {words:?}")).1.top();
+        assert!((top("Town") - top("see")).abs() < 0.6 && (top("Town") - top("now")).abs() < 0.6, "{text}: {words:?}");
+    }
+}
+
+#[test]
+fn what_follows_a_list_stands_clear_of_it() {
+    let words = preview("- one\n- two\n\nafter");
+    let rect = |w: &str| words.iter().find(|(t, _)| t == w).unwrap_or_else(|| panic!("no {w} in {words:?}")).1;
+    let within = rect("two").top() - rect("one").bottom();
+    assert!(rect("after").top() - rect("two").bottom() > within + 2.0, "{words:?}");
+}
+
+#[test]
+fn ctrl_n_adds_a_note() {
+    let n = Notes::fresh();
+    assert!(n.claims_new_key(), "the shell leaves the keys to Notes");
+    assert_eq!(actions::NEW.keys, Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::N)));
+}
+
+#[test]
+fn the_preview_is_not_justified_in_a_column() {
+    let ctx = egui::Context::default();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.columns(2, |c| crate::ui::markdown::show(&mut c[1], &md::parse("a short line"), &LOOK));
     });
     let justified: Vec<bool> = out
         .shapes

@@ -81,3 +81,123 @@ fn labels_pick_their_icon_and_colour() {
     assert_eq!(ink("plus"), crate::theme::TOOL, "an action icon is neutral");
     assert_ne!(ink("delete"), crate::theme::TOOL);
 }
+
+/// What draws or shows an icon, and which of its arguments the icon's id is.
+const TAKE_AN_ICON: [(&str, usize); 19] = [
+    ("glyph", 1),
+    ("glyph_sized", 1),
+    ("corner_badge", 2),
+    ("tab", 0),
+    ("item", 1),
+    ("sub", 1),
+    ("named", 1),
+    ("icon", 1),
+    ("thing", 1),
+    ("item_if", 2),
+    ("row", 1),
+    ("icon_btn", 1),
+    ("icon_text_button", 1),
+    ("icon_toggle", 1),
+    ("btn_icon", 1),
+    ("tool_button", 1),
+    ("empty_note", 1),
+    ("primary_button", 1),
+    ("danger_button", 1),
+];
+/// Those of them whose first argument is not a `ui`.
+const NO_UI: [&str; 4] = ["glyph", "glyph_sized", "corner_badge", "tab"];
+
+/// The first four arguments of a call, from the text after its bracket.
+fn arguments(text: &str) -> Vec<String> {
+    let (mut out, mut arg) = (vec![], String::new());
+    let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    for c in text.chars() {
+        if quoted {
+            quoted = c != '"' || escaped;
+            escaped = c == '\\' && !escaped;
+        } else {
+            match c {
+                '"' => quoted = true,
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' if depth == 0 => break,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    out.push(std::mem::take(&mut arg).trim().to_string());
+                    if out.len() == 4 {
+                        return out;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        arg.push(c);
+    }
+    out.push(arg.trim().to_string());
+    out
+}
+
+/// The ids written in an argument: a text, or the texts that an `if` picks from.
+fn ids(arg: &str) -> Vec<String> {
+    let id = |s: &str| {
+        let s = s.trim().strip_prefix('"')?.strip_suffix('"')?;
+        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+        (!s.is_empty() && s.chars().all(plain)).then(|| s.to_string())
+    };
+    if arg.starts_with("if ") { arg.split(['{', '}']).filter_map(id).collect() } else { id(arg).into_iter().collect() }
+}
+
+fn icon_ids(source: &str) -> Vec<String> {
+    let mut out: Vec<String> =
+        source.split("glyph: \"").skip(1).filter_map(|s| s.split('"').next()).filter(|s| !s.is_empty()).map(str::to_string).collect();
+    for (name, nth) in TAKE_AN_ICON {
+        let call = format!("{name}(");
+        for (at, _) in source.match_indices(&call) {
+            let before = &source[..at];
+            let other_name = before.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.');
+            if other_name || before.ends_with("fn ") {
+                continue;
+            }
+            let args = arguments(&source[at + call.len()..]);
+            let on_a_ui = NO_UI.contains(&name) || args[0].ends_with("ui") || args[0].ends_with("end");
+            if on_a_ui && let Some(arg) = args.get(nth) {
+                out.extend(ids(arg));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn icon_ids_are_read_from_calls() {
+    let source = r#"menu::item(ui, "plus", &f(a, "no")); x.item(ui, "no"); fn item(ui, "no") {}
+        btn_icon(ui, if on { "eye" } else { "lock" }, "Hide"); menu::item_if(ui, a.b(1, 2), "tag", "Label");
+        glyph(p, "pin", c); item(n, "no"); PanelTab { glyph: "note", name: "No" }; icon_btn(ui, icon, "no")"#;
+    let mut found = icon_ids(source);
+    found.sort();
+    assert_eq!(found, ["eye", "lock", "note", "pin", "plus", "tag"]);
+}
+
+/// An unknown id draws a plain ring, which says nothing: it is a typing mistake or an icon that was never drawn.
+#[test]
+fn every_icon_id_in_the_source_is_drawn() {
+    let mut files = vec![];
+    super::type_scale_tests::walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut files);
+    let mut used: std::collections::BTreeMap<String, String> = Default::default();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        for id in icon_ids(&source) {
+            used.entry(id).or_insert_with(|| file.display().to_string());
+        }
+    }
+    assert!(used.len() > 100, "the search finds the calls: {}", used.len());
+    let mut unknown = vec![];
+    let _ = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+        unknown = used
+            .iter()
+            .filter(|(id, _)| !super::glyphs::draw_glyph(ui.painter(), id, egui::pos2(50.0, 50.0), crate::theme::TEXT))
+            .map(|(id, file)| format!("{id} in {file}"))
+            .collect();
+    });
+    assert!(unknown.is_empty(), "icons that nothing draws: {unknown:?}");
+}

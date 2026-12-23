@@ -37,7 +37,7 @@ impl StateKind {
     }
     pub fn ink(self) -> Color32 {
         match self {
-            StateKind::Empty | StateKind::EmptyPart => GROUP_3,
+            StateKind::Empty | StateKind::EmptyPart => TEXT_MUTED,
             StateKind::Loading => INFO,
             StateKind::Error => DANGER,
             StateKind::Offline => TEXT_SECONDARY,

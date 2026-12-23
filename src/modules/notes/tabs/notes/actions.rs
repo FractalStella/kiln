@@ -7,7 +7,7 @@ use eframe::egui::{self, Key, Modifiers as M};
 /// Notes' tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "notes";
 
-pub(super) const NEW: Action = Action::new("new", "New note");
+pub(super) const NEW: Action = Action::new("new", "New note").keys(M::COMMAND, Key::N);
 pub(super) const NEW_FOLDER: Action = Action::new("new_folder", "New folder");
 pub(super) const RENAME: Action = Action::new("rename", "Rename the note").keys(M::NONE, Key::F2);
 pub(super) const DELETE: Action = Action::new("delete", "Delete note").keys(M::NONE, Key::Delete);

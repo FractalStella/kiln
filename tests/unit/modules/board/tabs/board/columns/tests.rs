@@ -78,3 +78,44 @@ fn the_new_card_button_asks_for_a_title_in_the_board() {
     assert!(!b.doc.boards[0].columns[1].folded);
     assert_eq!(b.doc.boards[0].columns[1].cards.len(), 1);
 }
+
+#[test]
+fn open_columns_share_the_width_until_they_are_at_their_least() {
+    let wide = |room: f32, folded: &[bool]| column_widths(room, folded);
+    let all = |w: &[f32]| w.iter().sum::<f32>() + size::GAP_M * (w.len() - 1) as f32;
+    let shared = wide(1240.0, &[false; 5]);
+    assert!(shared[0] > OPEN_MIN && shared[0] < OPEN_MAX && all(&shared) <= 1240.0, "{shared:?}");
+    assert_eq!(wide(3000.0, &[false; 5]), [OPEN_MAX; 5]);
+    assert_eq!(wide(600.0, &[false; 5]), [OPEN_MIN; 5], "then the view scrolls");
+    let one_shut = wide(1240.0, &[false, true, false, false, false]);
+    assert_eq!(one_shut[1], FOLDED_W);
+    assert!(one_shut[0] > shared[0] && all(&one_shut) <= 1240.0);
+    assert_eq!(wide(500.0, &[true; 2]), [FOLDED_W; 2]);
+}
+
+#[test]
+fn the_name_of_a_column_stands_on_the_line_of_its_count() {
+    let mut b = with_cards();
+    b.doc.boards[0].columns[0].name = "Ideas".into();
+    let mut out = None;
+    let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
+    theme::apply(&ctx);
+    for _ in 0..3 {
+        let screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1600.0, 900.0)));
+        out = Some(ctx.run_ui(egui::RawInput { screen_rect, ..Default::default() }, |ui| {
+            let f = b.flt();
+            b.board_view(ui, 0, 0, &f, &mut vec![], &mut vec![]);
+        }));
+    }
+    let shapes = out.unwrap().shapes;
+    let middle = |words: &str| {
+        let text = shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == words => Some(t.visual_bounding_rect().center().y),
+            _ => None,
+        });
+        text.unwrap_or_else(|| panic!("no {words}"))
+    };
+    let first = middle("Ideas");
+    assert!((first - middle("1")).abs() < 2.0, "{first} and {}", middle("1"));
+}

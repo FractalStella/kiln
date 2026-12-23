@@ -190,6 +190,10 @@ pub fn spans(text: &str) -> Vec<Span> {
     push(c[at..].iter().collect(), b, i, u, s, &colors);
     out
 }
+/// What the player reads of `text`: its words without the marks.
+pub fn plain(text: &str) -> String {
+    spans(text).into_iter().map(|s| s.text).collect()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {

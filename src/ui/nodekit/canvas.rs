@@ -158,10 +158,6 @@ pub trait Nodes {
     fn playing(&self) -> Option<u32> {
         None
     }
-    /// Where a graph too large for the canvas opens; its top left corner when there is none.
-    fn home(&self) -> Option<u32> {
-        None
-    }
 }
 
 /// The Add card while it is open.
@@ -195,6 +191,8 @@ pub struct View {
     size: Vec2,
     added: u32,
     fit_all: bool,
+    /// The view that Fit made. While it is still that one, a canvas that changes size fits the graph again.
+    fitted: Option<Rect>,
     pulling: Option<(u32, usize)>,
     adding: Option<Adding>,
     add_asked: Option<Asked>,
@@ -213,6 +211,7 @@ impl Default for View {
             size: Vec2::ZERO,
             added: 0,
             fit_all: false,
+            fitted: None,
             pulling: None,
             adding: None,
             add_asked: None,
@@ -310,18 +309,6 @@ pub(crate) fn frame(bounds: Rect, area: Vec2, fit_all: bool) -> Rect {
     }
 }
 
-/// Where a graph with a `home` opens at full size: `home` at the left and halfway down where the graph is too large.
-pub(crate) fn frame_home(bounds: Rect, area: Vec2, home: Rect) -> Rect {
-    let wanted = bounds.expand(MARGIN);
-    let x = if wanted.width() <= area.x { wanted.center().x - area.x * 0.5 } else { home.left() - MARGIN };
-    let y = if wanted.height() <= area.y {
-        wanted.center().y - area.y * 0.5
-    } else {
-        (home.center().y - area.y * 0.5).min(wanted.bottom() - area.y).max(wanted.top())
-    };
-    Rect::from_min_size(pos2(x, y), area)
-}
-
 fn card_rect<G: Nodes + ?Sized>(g: &G, id: u32) -> Option<Rect> {
     g.card(id).map(|c| Rect::from_min_size(g.at(id), vec2(g.width(id), c.height)))
 }
@@ -338,11 +325,10 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     let size = ui.available_size().max(vec2(320.0, 220.0));
     let area = Rect::from_min_size(ui.cursor().min, size);
     let habits = g.habits();
-    if !view.scene.is_positive() || view.fit_all {
-        view.scene = match g.home().and_then(|id| card_rect(g, id)) {
-            Some(home) if !view.fit_all => frame_home(bounds(g), size, home),
-            _ => frame(bounds(g), size, view.fit_all),
-        };
+    let fit = view.fit_all || view.size != size && view.fitted == Some(view.scene);
+    if !view.scene.is_positive() || fit {
+        view.scene = frame(bounds(g), size, fit);
+        view.fitted = fit.then_some(view.scene);
         view.fit_all = false;
     } else if view.size != size {
         view.scene = Rect::from_center_size(view.scene.center(), size / zoom(view.size, view.scene, &habits.zoom));
@@ -611,7 +597,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
                 group = true;
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, card.removable, "delete", "Delete").on_disabled_hover_text(g.kept()).clicked() {
+            if crate::ui::menu::item_if(ui, card.removable, "delete", "Delete  Del").on_disabled_hover_text(g.kept()).clicked() {
                 gone.extend(view.picks.moving(id));
                 ui.close();
             }

@@ -687,8 +687,10 @@ impl Host<'_> {
                 .show(ctx, |ui| {
                     theme::chrome_scale(ui.style_mut());
                     let (r, _) = ui.allocate_exact_size(want, Sense::hover());
-                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::chrome(theme::WINDOW_GAP));
+                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::WINDOW_GAP);
                     ui.painter().add(theme::card_shadow().as_shape(r, size::GAP_S));
+                    // Opaque under the panel's own see-through fills: it stands over other content.
+                    ui.painter().rect_filled(r, size::GAP_S, theme::DOCK);
                     // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
                     // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
                     let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));

@@ -182,8 +182,7 @@ pub fn float_area<R>(
         .order(order)
         .fixed_pos(clamp_float(pos, ctx.content_rect()))
         .show(ctx, |ui| {
-            theme::flush_dock()
-                .shadow(theme::card_shadow())
+            theme::float_dock()
                 .show(ui, |ui| {
                     ui.set_min_size(size);
                     ui.set_max_size(size);

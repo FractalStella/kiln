@@ -37,7 +37,7 @@ const PROPS: [(Prop, &str, &str); 8] = [
     (Prop::Start, "calendar", "Start"),
     (Prop::Due, "calendar", "Due"),
     (Prop::Points, "measure", "Estimate"),
-    (Prop::Labels, "text", "Labels"),
+    (Prop::Labels, "tag", "Labels"),
     (Prop::Parent, "board", "Part of"),
     (Prop::Kind, "entity", "Type"),
 ];
@@ -212,7 +212,7 @@ impl Board {
                 ui.separator();
                 card::keep_or_drop(ui, acts);
             });
-            if theme::icon_btn(ui, "linked", "Copy key and title").clicked() {
+            if theme::icon_btn(ui, "duplicate", "Copy key and title").clicked() {
                 acts.push(Act::Cmd(actions::COPY_KEY.id));
             }
         };
