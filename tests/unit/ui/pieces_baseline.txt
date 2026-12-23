@@ -24,7 +24,6 @@ forge-ui src/gfx/scene3d/level.rs 2
 forge-ui src/gfx/scene3d/levelgen.rs 3
 forge-ui src/gfx/scene3d/mpaint.rs 5
 forge-ui src/gfx/scene3d/panels.rs 5
-forge-ui src/gfx/scene3d/render.rs 1
 forge-ui src/gfx/scene3d/shapes.rs 1
 forge-ui src/gfx/scene3d/sprite.rs 4
 forge-ui src/gfx/scene3d/terrain.rs 5
