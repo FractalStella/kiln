@@ -236,7 +236,9 @@ impl Notes {
                 }
             }
         }
-        for i in shown.iter().copied().filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty()) {
+        let loose = |n: &Note| !n.pinned && n.folder.trim().is_empty();
+        let loose: Vec<usize> = shown.iter().copied().filter(|i| loose(&self.doc.notes[*i])).collect();
+        for i in loose {
             self.note_row(ui, i, 0, &needle);
         }
         if let Some((i, to)) = moved

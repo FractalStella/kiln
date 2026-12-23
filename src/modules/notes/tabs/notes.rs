@@ -546,7 +546,7 @@ impl Notes {
             ui,
             "notes",
             |ui| {
-                let groups: [&[(&str, &actions::Action)]; 3] = [
+                let groups: [&[(&str, &crate::ui::actions::Action)]; 3] = [
                     &[("heading", &actions::HEADING), ("bold", &actions::BOLD), ("italic", &actions::ITALIC)],
                     &[("bullets", &actions::LIST), ("checkbox", &actions::TASK)],
                     &[("link", &actions::LINK), ("wikilink", &actions::WIKI), ("tag", &actions::TAG)],

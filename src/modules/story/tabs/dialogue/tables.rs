@@ -145,7 +145,7 @@ impl DialogueTab {
 /// The arguments as typed, commas and all. The text stays the user's own while they type: written out again from
 /// `args` it would lose the comma they just typed.
 fn arguments_field(ui: &mut egui::Ui, width: f32, args: &mut Vec<String>) -> bool {
-    let id = ui.id().with("arguments");
+    let id = ui.scope_id().with("arguments");
     let typing = ui.memory(|m| m.has_focus(id));
     let kept = if typing { ui.data(|d| d.get_temp::<String>(id)) } else { None };
     let mut typed = kept.unwrap_or_else(|| args.join(", "));

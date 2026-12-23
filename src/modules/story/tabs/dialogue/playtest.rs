@@ -179,7 +179,7 @@ impl DialogueTab {
             ui.ctx().request_repaint_after(BLINK);
         }
         // Over the words: their scroll area would keep the click.
-        let click = ui.interact(r, ui.id().with("story_scene"), egui::Sense::click());
+        let click = ui.interact(r, ui.scope_id().with("story_scene"), egui::Sense::click());
         let click = kit::name(ui, click, "Continue the scene");
         theme::focus_ring(ui, &click);
         click.clicked().then_some(Act::GoOn)
