@@ -730,7 +730,7 @@ impl Overview {
             // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
             let list = ws.listed();
             for p in &list {
-                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "📌" } else { "" })
+                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "Pinned" } else { "" })
                     .on_hover_text(format!("Open {}", p.folder.display()))
                     .clicked()
                 {

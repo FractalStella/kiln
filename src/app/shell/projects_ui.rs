@@ -670,6 +670,7 @@ impl Shell {
         }
         self.switch_to(None);
         self.start_clean();
+        self.home.find.clear();
         self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
     }
     fn from_git_window(&mut self, ctx: &egui::Context) {
