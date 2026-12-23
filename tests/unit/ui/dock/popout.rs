@@ -167,7 +167,16 @@ fn both_samples_pin_float_dock_and_close_from_their_button() {
         assert!((pos2(float[0], float[1]) - corner).length() < 4.0, "it stays where it was: {float:?}, card at {corner:?}");
         assert_eq!(names(&m.key(Key::Escape).panels), [*panel], "a pinned panel stays on Esc");
         // It opened close under the top edge: a click on its header or its fold arrow must not dock it there.
-        m.click(pos2(float[0] + WIDTH / 2.0, float[1] + size::HEADER / 2.0));
+        let header = pos2(float[0] + WIDTH / 2.0, float[1] + size::HEADER / 2.0);
+        m.click(header);
+        // Nor a long press: egui calls it a drag after 0.8 seconds (a frame here is 1/60).
+        m.press(header, true);
+        for _ in 0..60 {
+            m.frame(vec![]);
+        }
+        m.press(header, false);
+        m.frame(vec![]);
+        assert_eq!(m.tree().floats[0].rect, float);
         let arrow = pos2(float[0] + float[2] - size::INSET - size::CONTROL / 2.0, float[1] + size::HEADER / 2.0);
         assert!(m.click(arrow).panels.is_empty(), "folded");
         assert_eq!(

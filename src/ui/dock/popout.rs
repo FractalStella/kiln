@@ -128,9 +128,7 @@ impl Popout<'_> {
             }
             let mut header = ui.new_child(UiBuilder::new().max_rect(head));
             let out = super::show(&mut header, &spec, Parts { pin: can_pin.then_some(&mut pinned), ..Default::default() }, |_| ());
-            // A long press without a move is no drag yet.
-            let moves = |r: &egui::Response| r.dragged() && r.drag_delta() != egui::Vec2::ZERO;
-            dragged = grab.is_some_and(|g| moves(&g) || out.drag.is_some_and(|d| moves(&d)));
+            dragged = grab.is_some_and(|g| super::moves(&g) || out.drag.is_some_and(|d| super::moves(&d)));
             // The same margins as a docked panel's body, so nothing in it moves when it is pinned.
             let inset = size::INSET as i8;
             let margin = Margin { left: inset, right: inset, top: size::GAP_S as i8, bottom: inset };
