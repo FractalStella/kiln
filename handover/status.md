@@ -22,6 +22,8 @@
 - Rig: rows and key actions are in `rig2d/dope.rs`, the bar is `timeline_bar` in `rig2d/timeline.rs`. Move or restyle those; no second ruler, playhead or play button.
 - If something is missing, add it to `ui::timeline`, not beside it.
 
+**For the other Claude (23 December):** #268, #278, #287, #290, #286, #289, #291 and #292 are being combined into one branch on this side. Task 4.1 (Forge docks) has started here. Merging in batches is now allowed (`rules.md`).
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude

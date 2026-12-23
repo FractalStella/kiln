@@ -39,7 +39,7 @@ These are yours to make. I will ask them one at a time as cards, with pictures f
 16. **Fields:** you chose a soft fill, a little lighter than the panel, for all of Kiln. (2.3)
 17. **Lock in Forge's scene tree:** chosen by default, not by you: the lock shows only when a node is locked or hovered. Say so if you want it always visible. (4.7)
 18. **Forge's Profiler:** chosen by default, not by you: it becomes a page of the Debugger. Say so if you want it to stay a tab. (4.2)
-19. **Merging (23 December):** you chose that every redesign pull request (this plan, and the fix for the five engine tests) merges into release by itself, one at a time, once it compiles, passes the Linux and Windows tests and passes code review. Only the five known engine test failures are ignored, until PR 281 merges. No build is published.
+19. **Merging (23 December, updated):** you chose that finished redesign pieces (this plan, and the fix for the five engine tests) may merge into release together as a batch, with one test run for all of them, without asking. The same checks apply: it compiles, the Linux and Windows tests pass, and each piece is code reviewed. Only the five known engine test failures are ignored, until PR 281 merges. No build is published.
 
 ### Repeated controls to remove
 
@@ -90,7 +90,7 @@ You accepted these as the look of Kiln. They are in ui-audit/choices/modules-v3/
 - **Model:** the one named on the task. Reviews run on Sonnet. Never max effort.
 - **Size:** small is a few files, medium is one area, large is the most one thread should take. A large task may be split into two pull requests.
 - **Start:** a fresh thread with the task's text, its findings and the before shots. It looks for an existing piece before writing one.
-- **Finish:** draft pull request to release, checks and tests on GitHub, code review. Pictures and the design review happen once at the end of each phase, not on every task (chosen 22 December). Once the checks and tests pass and the code reviewer is happy, it merges into release without asking you, one merge at a time. You see the results in batches. Repeated controls go without asking, and each one is listed. Closing old drafts still needs your yes, and so does publishing a build.
+- **Finish:** draft pull request to release, checks and tests on GitHub, code review. Pictures and the design review happen once at the end of each phase, not on every task (chosen 22 December). Once the checks and tests pass and the code reviewer is happy, it merges into release without asking you, in batches. You see the results in batches. Repeated controls go without asking, and each one is listed. Closing old drafts still needs your yes, and so does publishing a build.
 
 A task is done only when all of this is true:
 
