@@ -172,11 +172,13 @@ pub struct Editor<'a> {
 pub fn editor(ui: &mut egui::Ui, id: egui::Id, g: &Editor) -> Option<Edit> {
     let stops = g.stops;
     let sel_id = id.with("stop");
+    // Stored unclamped: an owner elsewhere answers an Add a few frames late, and the new stop stays chosen.
     let mut sel: usize = ui.data(|d| d.get_temp(sel_id)).unwrap_or(0);
-    sel = sel.min(stops.len().saturating_sub(1));
+    let last = stops.len().saturating_sub(1);
     let mut edit = None;
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, STRIP_H + HANDLE_H), egui::Sense::click_and_drag());
+    let resp = theme::kit::name(ui, resp, "Gradient stops");
     let bar = egui::Rect::from_min_size(rect.min + vec2(HANDLE_W / 2.0, 0.0), vec2(w - HANDLE_W, STRIP_H));
     let p = ui.painter_at(rect);
     match g.preview {
@@ -227,33 +229,34 @@ pub fn editor(ui: &mut egui::Ui, id: egui::Id, g: &Editor) -> Option<Edit> {
             edit = Some(Edit::Move(sel, held(sel, to_at(pos.x))));
         }
     }
+    let chosen = sel.min(last);
     for (i, s) in stops.iter().enumerate() {
         let c = pos2(to_x(s.at), bar.bottom() + HANDLE_H / 2.0);
         let r = egui::Rect::from_center_size(c, vec2(HANDLE_W, HANDLE_H));
         p.rect_filled(r, 2.0, Color32::from_rgb(s.col[0], s.col[1], s.col[2]));
-        let edge = if i == sel { theme::TEXT } else { theme::SEPARATOR };
-        p.rect_stroke(r, 2.0, Stroke::new(if i == sel { 2.0 } else { 1.0 }, edge), StrokeKind::Inside);
+        let edge = if i == chosen { theme::TEXT } else { theme::SEPARATOR };
+        p.rect_stroke(r, 2.0, Stroke::new(if i == chosen { 2.0 } else { 1.0 }, edge), StrokeKind::Inside);
     }
     ui.horizontal(|ui| {
-        if let Some(s) = stops.get(sel) {
+        if let Some(s) = stops.get(chosen) {
             let mut col = s.col;
             if theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut col).changed() {
-                edit = Some(Edit::Colour(sel, col));
+                edit = Some(Edit::Colour(chosen, col));
             }
             let mut pct = s.at * 100.0;
             if ui.add(theme::drag_value(&mut pct).range(0.0..=100.0).suffix(" %")).changed() {
-                edit = Some(Edit::Move(sel, held(sel, (pct / 100.0).clamp(0.0, 1.0))));
+                edit = Some(Edit::Move(chosen, held(chosen, (pct / 100.0).clamp(0.0, 1.0))));
             }
         }
         let can = stops.len() > g.min;
         if theme::icon_btn_if(ui, can, "delete", "Delete this stop").clicked() && can {
-            edit = Some(Edit::Delete(sel));
-            sel = sel.saturating_sub(1);
+            edit = Some(Edit::Delete(chosen));
+            sel = chosen.saturating_sub(1);
         }
         if theme::icon_btn(ui, "switch", "Flip the gradient").clicked() {
             edit = Some(Edit::Flip);
             if g.ordered {
-                sel = stops.len().saturating_sub(sel + 1);
+                sel = last - chosen;
             }
         }
     });

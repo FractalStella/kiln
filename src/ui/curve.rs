@@ -119,6 +119,7 @@ impl<'a> CurveView<'a> {
         } else {
             ui.allocate_exact_size(vec2(wide, self.size.y), sense)
         };
+        let resp = if self.points.is_some() { theme::kit::name(ui, resp, "Curve") } else { resp };
         let inner = rect.shrink(size::GAP_S);
         let (x0, x1, y0, y1) = (*self.x.start(), *self.x.end(), *self.y.start(), *self.y.end());
         let (wx, wy) = ((x1 - x0).max(1e-6), (y1 - y0).max(1e-6));
