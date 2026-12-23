@@ -270,7 +270,7 @@ impl Rig2d {
             return true;
         }
         if let [g] = tops[..] {
-            if self.is_deform_group(g) && crate::ui::menu::item(ui, "group", "Ungroup deform group").clicked() {
+            if self.is_deform_group(g) && crate::ui::menu::item(ui, "ungroup", "Ungroup deform group").clicked() {
                 self.ungroup_meshes(g);
                 return true;
             }

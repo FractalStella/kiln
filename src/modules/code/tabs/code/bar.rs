@@ -196,7 +196,7 @@ impl Code {
                     let two = self.docs.len() > 1 || self.views.split.is_some();
                     let tip = "Show another open file beside this one";
                     split = theme::enabled_group(ui, two, "Open a second file first", |ui| {
-                        theme::icon_text_button(ui, "docks", "Split", self.views.split.is_some(), tip)
+                        theme::icon_text_button(ui, "split", "Split", self.views.split.is_some(), tip)
                     })
                     .inner
                     .clicked();

@@ -1004,7 +1004,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     "responsive",
                     "Width of the page",
                     "For scrolling pages",
-                    "layers2",
+                    "layers",
                     "Height follows the width. Use it when the game sits inside a page that scrolls.",
                 ),
             ];
@@ -1056,7 +1056,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         else { text_row(ui, "Play button text", "The words on the Play button.", &mut o.gate_text, 160.0, "Play"); }
     }).is_some() {}
     if o.template == "landing" {
-        crate::theme::kit::section_card(ui, "Website content", "What the landing page says", "text", |ui| {
+        crate::theme::kit::section_card(ui, "Website content", "What the landing page says", "info", |ui| {
             ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add(crate::theme::kit::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
             ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
@@ -1115,7 +1115,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             });
         });
     }
-    crate::theme::kit::section_card_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "setup", |ui| {
+    crate::theme::kit::section_card_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "sliders", |ui| {
         if !site {
             f::toggle(
                 ui,

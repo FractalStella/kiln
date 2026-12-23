@@ -856,8 +856,7 @@ impl Rig2d {
                 if r.drag_stopped() {
                     done = true;
                 }
-                if crate::theme::small(ui, if keyed(cur.as_ref(), "insertion") { "◆" } else { "◇" })
-                    .on_hover_text("Key the depth at the playhead")
+                if crate::theme::icon_text_button(ui, "key", "", keyed(cur.as_ref(), "insertion"), "Key the depth at the playhead")
                     .clicked()
                 {
                     key_ins = Some(v);
@@ -952,7 +951,9 @@ impl Rig2d {
                     if r.drag_stopped() {
                         done = true;
                     }
-                    if crate::theme::small(ui, if keyed(cur.as_ref(), "swell") { "◆" } else { "◇" }).clicked() {
+                    if crate::theme::icon_text_button(ui, "key", "", keyed(cur.as_ref(), "swell"), "Key the swell at the playhead")
+                        .clicked()
+                    {
                         key_swell = Some(v);
                         done = true;
                     }

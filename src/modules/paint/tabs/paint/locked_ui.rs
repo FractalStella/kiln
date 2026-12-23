@@ -97,7 +97,7 @@ impl Paint {
             }
             ui.close();
         }
-        crate::ui::menu::sub(ui, "gear", "Old hardware", |ui| {
+        crate::ui::menu::sub(ui, "chip", "Old hardware", |ui| {
             for m in &retro::MACHINES {
                 let on = is.as_ref().is_some_and(|l| l.machine.as_deref() == Some(m.name));
                 if crate::ui::menu::choice(ui, on, m.name).on_hover_text(m.note).clicked() {

@@ -221,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::ui::menu::item(ui, "help", "Reference: Ember, Kiln and Godot...  Shift+F1").clicked() {
+        if crate::ui::menu::item(ui, "book", "Reference: Ember, Kiln and Godot...  Shift+F1").clicked() {
             self.show_reference(None);
             ui.close();
         }
@@ -333,7 +333,7 @@ impl Engine {
                                 continue;
                             }
                             shown += rows.len();
-                            crate::theme::kit::section_card(ui, name, "", "setup", |ui| {
+                            crate::theme::kit::section_card(ui, name, "", "sliders", |ui| {
                                 for (_, id, label, tip) in rows {
                                     crate::theme::kit::form_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
                                 }

@@ -138,15 +138,12 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     let sharp = crate::csharp::is_csharp_project(project);
     crate::theme::kit::section_card(ui, "Export to your computer", "", "export", |ui| {
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
-            let titles: Vec<String> =
-                TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
             let items: Vec<Tile> = TARGETS
                 .iter()
-                .enumerate()
-                .map(|(i, t)| Tile {
-                    title: &titles[i],
+                .map(|t| Tile {
+                    title: t.1,
                     about: t.2,
-                    icon: "export",
+                    icon: if st.picked.contains(&t.0) { "check" } else { "export" },
                     ink: if st.picked.contains(&t.0) { theme::ACCENT } else { theme::INFO },
                     tip: "Click to include it in the build, or leave it out",
                 })
@@ -198,7 +195,8 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         }
         for out in st.made.clone() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("✔ Ready").color(theme::SUCCESS));
+                theme::icon_mark(ui, "check", theme::SUCCESS);
+                ui.label(RichText::new("Ready").color(theme::SUCCESS));
                 ui.add(
                     egui::Label::new(
                         RichText::new(out.display().to_string()).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY),

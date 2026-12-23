@@ -38,7 +38,7 @@ const AUTO_CLIP: f32 = 0.001;
 impl Paint {
     /// The Image menu: the adjustments, then what changes the whole canvas.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        crate::ui::menu::named(ui, "portrait", "Image", |ui| {
+        crate::ui::menu::named(ui, "image", "Image", |ui| {
             for kind in ADJUSTMENTS {
                 let label = match kind {
                     Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -57,7 +57,7 @@ impl Paint {
                 self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
+            if crate::ui::menu::item(ui, "crop", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
                 self.trim(d);
                 ui.close();
             }
@@ -163,7 +163,7 @@ impl Paint {
             });
             ui.close();
         }
-        if crate::ui::menu::item(ui, "assets", "Snap to palette").on_hover_text("Move every colour to the nearest palette colour").clicked()
+        if crate::ui::menu::item(ui, "paint", "Snap to palette").on_hover_text("Move every colour to the nearest palette colour").clicked()
         {
             self.snap_to_palette(d);
             ui.close();

@@ -134,7 +134,7 @@ impl Paint {
                             over = over.or(Some((*d, t, false)));
                         }
                         crate::ui::menu::right_click(&resp, |ui| {
-                            if crate::ui::menu::item(ui, "bolt", "Add to Quick access").clicked() {
+                            if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
@@ -143,7 +143,7 @@ impl Paint {
                                 (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())
                             };
                             if !custom && was {
-                                if crate::ui::menu::item(ui, "undo", "Bring back my tool order").clicked() {
+                                if crate::ui::menu::item(ui, "reset", "Bring back my tool order").clicked() {
                                     let mut p = me.borrow_mut();
                                     if let Some(col) = p.docks.tool_order_was.take() {
                                         p.set_tool_order(col);
@@ -151,7 +151,7 @@ impl Paint {
                                     ui.close();
                                 }
                             } else if crate::theme::enabled_group(ui, custom, "The tools are in Kiln's order", |ui| {
-                                crate::ui::menu::item(ui, "undo", "Reset the tool order")
+                                crate::ui::menu::item(ui, "reset", "Reset the tool order")
                             })
                             .inner
                             .clicked()
@@ -222,7 +222,7 @@ impl Paint {
             if resp.clicked() {
                 self.show_panel("colour");
             }
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
+            if crate::theme::icon_btn(ui, "swap", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
         });
@@ -262,7 +262,7 @@ impl Paint {
                 self.show_panel("timelapse");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
+            if crate::ui::menu::item(ui, "eye", "Show all docks").clicked() {
                 for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
@@ -332,7 +332,7 @@ impl Paint {
                         crate::ui::menu::right_click(&resp, |ui| {
                             for (icon, l, a) in [
                                 ("open", "Open", "open"),
-                                ("pen", "Rename…", "rename"),
+                                ("rename", "Rename…", "rename"),
                                 ("duplicate", "Duplicate", "dup"),
                                 ("delete", "Delete…", "delete"),
                             ] {
@@ -480,12 +480,12 @@ impl Paint {
             ui.separator();
             let id = d.id;
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-            if crate::ui::menu::item(ui, "pen", "Rename canvas…").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename canvas…").clicked() {
                 self.dialog = Some(Dialog::Rename { id, name: name.clone() });
                 ui.close();
             }
             if crate::suite::reachable("generate")
-                && crate::ui::menu::item(ui, "generate", "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
+                && crate::ui::menu::item(ui, "open", "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
             {
                 mailbox::post("generate", "texture", id.to_string());
                 request_tab("generate");
@@ -493,7 +493,7 @@ impl Paint {
             }
             if crate::suite::reachable("nodes")
                 && let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
-                && crate::ui::menu::item(ui, "nodes", "Open animation in Anim nodes")
+                && crate::ui::menu::item(ui, "open", "Open animation in Anim nodes")
                     .on_hover_text("Open this canvas's saved animation in Anim nodes")
                     .clicked()
             {
@@ -501,7 +501,7 @@ impl Paint {
                 request_tab("nodes");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "key", "Keyboard shortcuts…")
+            if crate::ui::menu::item(ui, "keyboard", "Keyboard shortcuts…")
                 .on_hover_text("See and change the keys of every Paint action")
                 .clicked()
             {
@@ -542,7 +542,7 @@ impl Paint {
         if crate::ui::menu::item(ui, "rotate", &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);
         }
-        if self.view.rot != 0.0 && crate::ui::menu::item(ui, "undo", "Reset rotation").clicked() {
+        if self.view.rot != 0.0 && crate::ui::menu::item(ui, "reset", "Reset rotation").clicked() {
             self.view.rot = 0.0;
             ui.close();
         }

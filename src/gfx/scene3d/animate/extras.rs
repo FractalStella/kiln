@@ -250,7 +250,7 @@ impl Animator {
             }
             r.clone().on_hover_text(format!("{}  ·  {:.2} s\nDrag to move, double-click to rename, right-click for more", m.name, m.t));
             crate::ui::menu::right_click(&r, |ui| {
-                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+                if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }

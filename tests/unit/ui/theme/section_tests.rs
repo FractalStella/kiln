@@ -71,7 +71,7 @@ fn cards_lay_out_without_overlapping_text() {
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 600.0));
     let mut open = true;
     let out = crate::theme::run_headless(&ctx, egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-        section_card(ui, "Graphics", "Quality presets", "setup", |ui| {
+        section_card(ui, "Graphics", "Quality presets", "sliders", |ui| {
             super::super::form_row(ui, "Sharpness", "How sharp", |ui| ui.label("high"));
             super::super::shown_value(ui, "forward_plus", true);
         });

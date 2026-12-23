@@ -584,7 +584,7 @@ impl Code {
                     }
                 });
                 ui.separator();
-                if theme::icon_btn(ui, "loop", "Restart  (Ctrl+Shift+F5)").clicked() {
+                if theme::icon_btn(ui, "refresh", "Restart  (Ctrl+Shift+F5)").clicked() {
                     act = Some("restart");
                 }
                 if theme::icon_btn(ui, "stop", "Stop  (Shift+F5)").clicked() {

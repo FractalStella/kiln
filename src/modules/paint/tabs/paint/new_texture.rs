@@ -363,7 +363,7 @@ impl Form {
                                 self.size = s.size;
                                 self.forgotten = None;
                             }
-                            if theme::icon_btn(ui, "close", &format!("Forget the saved size {}", s.name)).clicked() {
+                            if theme::icon_btn(ui, "delete", &format!("Forget the saved size {}", s.name)).clicked() {
                                 forget = Some(i);
                             }
                         });

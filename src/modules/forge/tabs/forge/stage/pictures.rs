@@ -572,7 +572,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         ui,
         "4. Change an import setting on all of them",
         "For pictures Kiln has already imported. Advanced",
-        "setup",
+        "sliders",
         |ui| {
             crate::theme::kit::form_row(ui, "Setting", "The name of the import option. compress/mode is the usual one.", |ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode"));
@@ -603,7 +603,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         ui,
         "5. Compression for a platform",
         "Sets the folder's import compression and the project switches for where the game runs",
-        "setup",
+        "sliders",
         |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (target, label, tip) in [

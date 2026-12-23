@@ -655,7 +655,7 @@ impl Tab for Brushes {
                     {
                         self.playing = !self.playing;
                     }
-                    if theme::tool_button(ui, "loop", false, "Redraw", "", "Draw the strokes again").clicked() {
+                    if theme::tool_button(ui, "refresh", false, "Redraw", "", "Draw the strokes again").clicked() {
                         self.todo.push("replay".into());
                     }
                     ui.separator();

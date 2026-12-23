@@ -1368,11 +1368,11 @@ impl Rooms {
                 });
                 if !wall {
                     theme::kit::prop_row(ui, "Turn", "", |ui| {
-                        if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+E)").clicked() {
+                        if crate::theme::icon_btn(ui, "rotate_left", "90° left (Shift+E)").clicked() {
                             it.rot = (it.rot - 90.0).rem_euclid(360.0);
                         }
                         ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°"));
-                        if crate::theme::btn(ui, "⟳").on_hover_text("90° right (E)").clicked() {
+                        if crate::theme::icon_btn(ui, "rotate", "90° right (E)").clicked() {
                             it.rot = (it.rot + 90.0).rem_euclid(360.0);
                         }
                     });
@@ -1418,7 +1418,14 @@ impl Rooms {
                     crate::forge_ui::toggle(ui, &mut it.on, "Light on", "");
                 }
                 ui.add_space(12.0);
-                if theme::quiet_button(ui, "‹  Room settings", "Size, floor and walls of the room (Esc, or click empty floor)").clicked()
+                if theme::icon_text_button(
+                    ui,
+                    "left",
+                    "Room settings",
+                    false,
+                    "Size, floor and walls of the room (Esc, or click empty floor)",
+                )
+                .clicked()
                 {
                     self.sel = None;
                 }
@@ -1836,7 +1843,7 @@ impl Tab for Rooms {
                     );
                     ui.label(egui::RichText::new(&look).small().color(theme::TEXT_MUTED));
                     ui.add_space(8.0);
-                    if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
+                    if theme::primary_button(ui, "save", "Save PNG…", "Choose where to save it").clicked() {
                         todo.push("render");
                         ui.close();
                     }

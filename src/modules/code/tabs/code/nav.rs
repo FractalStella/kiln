@@ -200,7 +200,7 @@ impl Code {
         ui.separator();
         self.entries(ui, &CLIPBOARD);
         ui.separator();
-        menu::sub(ui, "", "Go to", |ui| self.entries(ui, &GO_TO));
+        menu::sub(ui, "open", "Go to", |ui| self.entries(ui, &GO_TO));
     }
 
     /// Code's menus in the shell's one menu (`Tab::menus`).
@@ -208,7 +208,7 @@ impl Code {
         if self.current().is_none() {
             return;
         }
-        menu::named(ui, "pen", "Edit", |ui| {
+        menu::named(ui, "edit", "Edit", |ui| {
             for (k, group) in EDIT.iter().enumerate() {
                 if k > 0 {
                     ui.separator();
@@ -216,10 +216,10 @@ impl Code {
                 self.entries(ui, group);
             }
         });
-        menu::named(ui, "step_over", "Debug", |ui| self.entries(ui, &DEBUG));
+        menu::named(ui, "bug", "Debug", |ui| self.entries(ui, &DEBUG));
         menu::named(ui, "git", "Git", |ui| self.entries(ui, &GIT));
         if self.script_here() {
-            menu::named(ui, "text", "Script", |ui| self.script_submenu(ui));
+            menu::named(ui, "script", "Script", |ui| self.script_submenu(ui));
         }
     }
 

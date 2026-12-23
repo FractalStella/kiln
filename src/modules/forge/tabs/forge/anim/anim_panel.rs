@@ -17,16 +17,6 @@ pub(super) enum Mode {
     Frames,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Icon {
-    Previous,
-    Play,
-    Pause,
-    Stop,
-    Next,
-    Loop,
-}
-
 pub(super) fn parts_of(text: &str) -> Option<(String, Vec<f32>)> {
     let text = text.trim();
     if let Ok(number) = text.parse::<f32>() {
@@ -119,67 +109,6 @@ pub(super) fn from_root(player: &str, relative: &str) -> String {
         }
     }
     if parts.is_empty() { ".".into() } else { parts.join("/") }
-}
-
-fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(28.0, 26.0), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
-    let primary = matches!(icon, Icon::Play | Icon::Pause);
-    let painter = ui.painter();
-    let fill = if primary {
-        theme::ACCENT
-    } else if lit {
-        theme::SELECTED
-    } else if response.hovered() {
-        theme::CONTROL
-    } else {
-        theme::DOCK
-    };
-    painter.rect_filled(rect, 5.0, fill);
-    let colour = if primary {
-        theme::BACKGROUND
-    } else if lit {
-        theme::ACCENT
-    } else {
-        theme::TEXT_SECONDARY
-    };
-    let stroke = Stroke::new(1.5, colour);
-    let c = rect.center();
-    let triangle = |at: f32, way: f32| {
-        egui::Shape::convex_polygon(
-            vec![c + vec2(at - 3.5 * way, -5.0), c + vec2(at + 4.0 * way, 0.0), c + vec2(at - 3.5 * way, 5.0)],
-            colour,
-            Stroke::NONE,
-        )
-    };
-    match icon {
-        Icon::Play => {
-            painter.add(triangle(0.5, 1.0));
-        }
-        Icon::Pause => {
-            for x in [-2.8, 2.8] {
-                painter.rect_filled(Rect::from_center_size(c + vec2(x, 0.0), vec2(3.0, 10.0)), 1.0, colour);
-            }
-        }
-        Icon::Stop => {
-            painter.rect_filled(Rect::from_center_size(c, vec2(9.0, 9.0)), 1.5, colour);
-        }
-        Icon::Previous => {
-            painter.add(triangle(1.0, -1.0));
-            painter.line_segment([c + vec2(-5.0, -5.0), c + vec2(-5.0, 5.0)], stroke);
-        }
-        Icon::Next => {
-            painter.add(triangle(-1.0, 1.0));
-            painter.line_segment([c + vec2(5.0, -5.0), c + vec2(5.0, 5.0)], stroke);
-        }
-        Icon::Loop => {
-            painter.add(egui::Shape::line(vec![c + vec2(-5.5, 1.0), c + vec2(-5.5, -3.5), c + vec2(4.5, -3.5)], stroke));
-            painter.add(egui::Shape::line(vec![c + vec2(5.5, -1.0), c + vec2(5.5, 3.5), c + vec2(-4.5, 3.5)], stroke));
-            painter.add(egui::Shape::line(vec![c + vec2(2.0, -6.0), c + vec2(4.8, -3.5), c + vec2(2.0, -1.0)], stroke));
-            painter.add(egui::Shape::line(vec![c + vec2(-2.0, 1.0), c + vec2(-4.8, 3.5), c + vec2(-2.0, 6.0)], stroke));
-        }
-    }
-    response.on_hover_text(tip).clicked()
 }
 
 fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color32>, tip: &str) {
@@ -427,7 +356,7 @@ impl Engine {
                     StrokeKind::Inside,
                 );
                 let top = if columns > 1.0 {
-                    crate::forge_ui::icon(painter, icon, pos2(rect.center().x, rect.top() + 24.0), *colour);
+                    theme::glyph(painter, icon, pos2(rect.center().x, rect.top() + 24.0), *colour);
                     rect.top() + 56.0
                 } else {
                     rect.center().y
@@ -661,81 +590,86 @@ impl Engine {
                     }
                 });
             crate::theme::kit::menu_button(ui, "+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
-            crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                for (index, label) in LOOPS.iter().enumerate() {
-                    if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                let mut starts = self.xf.x.anim.autoplay == name;
-                if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
-                    acts.push(Act::Call(
-                        "anim_settings",
-                        json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
-                        Rk::Quiet,
-                    ));
-                    acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Snap step");
-                    let mut wanted = step;
-                    let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
-                    if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Onion frames");
-                    if self.xf.x.anim.onion_count < 1 {
-                        self.xf.x.anim.onion_count = 2;
-                    }
-                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
-                });
-                crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
-                    let root = self.xf.x.anim.root_motion.clone();
-                    for (value, label) in std::iter::once((String::new(), "Off".to_string()))
-                        .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
-                    {
-                        if crate::ui::menu::choice(ui, root == value, &label).clicked() {
-                            acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More"))
+                .show(|ui| {
+                    ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
+                    for (index, label) in LOOPS.iter().enumerate() {
+                        if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
+                            acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             ui.close();
                         }
                     }
-                });
-                if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
-                    self.xf.x.anim.libraries_open = true;
-                    ui.close();
-                }
-                ui.separator();
-            })
-            .response
-            .on_hover_text("Looping, plays on start, snapping, libraries");
+                    ui.separator();
+                    let mut starts = self.xf.x.anim.autoplay == name;
+                    if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
+                        acts.push(Act::Call(
+                            "anim_settings",
+                            json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
+                            Rk::Quiet,
+                        ));
+                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("Snap step");
+                        let mut wanted = step;
+                        let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
+                        if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
+                            acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
+                            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Onion frames");
+                        if self.xf.x.anim.onion_count < 1 {
+                            self.xf.x.anim.onion_count = 2;
+                        }
+                        ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
+                    });
+                    crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
+                        let root = self.xf.x.anim.root_motion.clone();
+                        for (value, label) in std::iter::once((String::new(), "Off".to_string()))
+                            .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
+                        {
+                            if crate::ui::menu::choice(ui, root == value, &label).clicked() {
+                                acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
+                                acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                                ui.close();
+                            }
+                        }
+                    });
+                    if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
+                        self.xf.x.anim.libraries_open = true;
+                        ui.close();
+                    }
+                    ui.separator();
+                })
+                .response
+                .on_hover_text("Looping, plays on start, snapping, libraries");
             ui.add_space(4.0);
-            if icon_button(ui, Icon::Previous, false, "Previous key", "Jump to the key before") {
+            if theme::icon_btn(ui, "key_before", "Jump to the key before").clicked() {
                 seek = Some(times.iter().rev().find(|t| **t < self.anim_time - 0.001).copied().unwrap_or(0.0));
             }
-            if icon_button(
-                ui,
-                if self.anim_play { Icon::Pause } else { Icon::Play },
-                false,
-                if self.anim_play { "Pause" } else { "Play" },
-                "Play or pause here in the editor",
-            ) {
+            let (icon, word) = if self.anim_play { ("pause", "Pause") } else { ("play", "Play") };
+            if theme::tool_button(ui, icon, self.anim_play, word, "", "Play or pause here in the editor").clicked() {
                 self.anim_play = !self.anim_play;
             }
-            if icon_button(ui, Icon::Stop, false, "Stop", "Stop and go to the start") {
+            if theme::icon_btn(ui, "stop", "Stop and go to the start").clicked() {
                 seek = Some(0.0);
             }
-            if icon_button(ui, Icon::Next, false, "Next key", "Jump to the next key") {
+            if theme::icon_btn(ui, "key_after", "Jump to the next key").clicked() {
                 seek = Some(times.iter().find(|t| **t > self.anim_time + 0.001).copied().unwrap_or(length));
             }
-            if icon_button(ui, Icon::Loop, loop_mode > 0, "Loop", &format!("When it ends: {}. Click to change", LOOPS[loop_mode.min(2)])) {
+            if theme::tool_button(
+                ui,
+                "loop",
+                loop_mode > 0,
+                "Loop",
+                "",
+                &format!("When it ends: {}. Click to change", LOOPS[loop_mode.min(2)]),
+            )
+            .clicked()
+            {
                 acts.push(Act::Call("anim_settings", json!([player, name, "loop", (loop_mode + 1) % 3]), Rk::Quiet));
                 acts.push(Act::Call("anims", json!([player]), Rk::Anims));
             }
@@ -844,12 +778,12 @@ impl Engine {
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                         ui.close();
                     }
-                    crate::ui::menu::sub(ui, "pen", "Rename", |ui| {
+                    crate::ui::menu::sub(ui, "rename", "Rename", |ui| {
                         let id = egui::Id::unique(("anim_rename", &full));
                         let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
                         crate::theme::kit::text_edit_singleline(ui, &mut text);
                         ui.data_mut(|d| d.insert_temp(id, text.clone()));
-                        if crate::ui::menu::item(ui, "pen", "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
+                        if crate::ui::menu::item(ui, "rename", "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
                             let next = text.trim().to_string();
                             self.anim_cur = if library.is_empty() { next.clone() } else { format!("{library}/{next}") };
                             acts.push(Act::Call("anim_library", json!([player, "rename", library, short, next]), Rk::Toast));
@@ -1168,7 +1102,12 @@ impl Engine {
             "Switch this track on"
         });
         eye.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("Track {shown} on")));
-        super::kind_glyphs::eye(&painter, eye_spot.center(), on, if eye.hovered() { theme::ACCENT } else { theme::TEXT_MUTED });
+        theme::glyph(
+            &painter,
+            if on { "eye" } else { "eye_off" },
+            eye_spot.center(),
+            if eye.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
+        );
         if eye.clicked() {
             acts.push(Act::Call("anim_track", json!([player, name, at, "enabled", !on]), Rk::Quiet));
             acts.push(Act::Call("anims", json!([player]), Rk::Anims));

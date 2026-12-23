@@ -3,58 +3,7 @@ use super::viewcube;
 use super::*;
 use eframe::egui::{Color32, Pos2, Rect, RichText, Stroke, pos2, vec2};
 
-fn tool_glyph(p: &egui::Painter, c: Pos2, i: usize, col: Color32) {
-    let st = Stroke::new(1.7, col);
-    match i {
-        0 => {
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    c + vec2(-5.0, -8.0),
-                    c + vec2(-5.0, 6.0),
-                    c + vec2(-1.5, 2.5),
-                    c + vec2(1.5, 8.0),
-                    c + vec2(3.5, 7.0),
-                    c + vec2(0.5, 1.5),
-                    c + vec2(5.5, 1.0),
-                ],
-                col.gamma_multiply(0.3),
-                st,
-            ));
-        }
-        1 => {
-            for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] {
-                let tip = c + d * 9.0;
-                p.line_segment([c, tip], st);
-                let n = vec2(-d.y, d.x);
-                p.add(egui::Shape::line(vec![tip - d * 3.5 + n * 3.0, tip, tip - d * 3.5 - n * 3.0], st));
-            }
-        }
-        2 => {
-            let r = 7.0;
-            let pts: Vec<Pos2> = (0..=18)
-                .map(|k| {
-                    let a = -2.4 + k as f32 * 4.6 / 18.0;
-                    c + vec2(a.cos(), a.sin()) * r
-                })
-                .collect();
-            let end = *pts.last().unwrap();
-            p.add(egui::Shape::line(pts, st));
-            p.add(egui::Shape::line(vec![end + vec2(-4.0, -1.0), end, end + vec2(0.5, 4.5)], st));
-        }
-        4 => {
-            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 10.0)), 1.0, st, egui::StrokeKind::Middle);
-            for d in [vec2(-7.0, -5.0), vec2(7.0, -5.0), vec2(-7.0, 5.0), vec2(7.0, 5.0)] {
-                p.rect_filled(Rect::from_center_size(c + d, vec2(3.5, 3.5)), 0.5, col);
-            }
-        }
-        _ => {
-            p.rect_stroke(Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(9.0, 9.0)), 1.0, st, egui::StrokeKind::Middle);
-            p.line_segment([c + vec2(2.0, -2.0), c + vec2(8.0, -8.0)], st);
-            p.add(egui::Shape::line(vec![c + vec2(3.0, -8.0), c + vec2(8.0, -8.0), c + vec2(8.0, -3.0)], st));
-        }
-    }
-}
-
+const TOOL_ICONS: [&str; 5] = ["select", "move", "rotate", "scale", "rect"];
 const TOOL_NAMES: [&str; 5] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R", "Rect  T"];
 
 impl Engine {
@@ -150,7 +99,7 @@ impl Engine {
                     self.xf.nav.shade = index as u8;
                 }
             }
-            crate::ui::menu::sub(ui, "eye", "Debug views", |ui| {
+            crate::ui::menu::sub(ui, "bug", "Debug views", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
                     if crate::ui::menu::choice(ui, self.xf.nav.shade == index as u8, &name).clicked() {
                         self.xf.nav.shade = index as u8;
@@ -196,7 +145,7 @@ impl Engine {
                 None => "Following the player group".to_string(),
             };
             ui.label(RichText::new(followed).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-            if crate::ui::menu::item_if(ui, !scene.is_empty(), "eraser", "Clear this scene's heat").clicked() {
+            if crate::ui::menu::item_if(ui, !scene.is_empty(), "clear", "Clear this scene's heat").clicked() {
                 self.xf.x.play_heat.clear(&scene);
                 ui.close();
             }
@@ -244,7 +193,7 @@ impl Engine {
                 self.xf.nav.sun[1] = yaw.to_radians();
             }
             crate::theme::section(ui, "Saved views");
-            if crate::ui::menu::item(ui, "", "Save this view").clicked() {
+            if crate::ui::menu::item(ui, "save", "Save this view").clicked() {
                 save_view = true;
             }
             for (index, (name, cam)) in self.xf.nav.bookmarks.iter_mut().enumerate() {
@@ -264,7 +213,7 @@ impl Engine {
                             ui.close();
                         }
                     }
-                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Forget this view").clicked() {
                         remove = Some(index);
                     }
                 });
@@ -510,97 +459,6 @@ impl Engine {
     }
 }
 
-fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
-    let st = Stroke::new(1.6, col);
-    let sq = |d: Pos2, w: f32, h: f32| Rect::from_center_size(d, vec2(w, h));
-    match name {
-        "lock" => {
-            p.rect_filled(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, col);
-            let top = c + vec2(0.0, -2.0);
-            p.add(egui::Shape::line(
-                vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(4.0, -4.0), top + vec2(4.0, 0.0)],
-                st,
-            ));
-        }
-        "group" => {
-            p.rect_stroke(sq(c + vec2(-3.0, -3.0), 9.0, 9.0), 1.0, st, egui::StrokeKind::Middle);
-            p.rect_stroke(sq(c + vec2(3.0, 3.0), 9.0, 9.0), 1.0, st, egui::StrokeKind::Middle);
-            p.rect_stroke(sq(c, 18.0, 18.0), 2.0, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Middle);
-        }
-        "show_grid" => {
-            for k in [-6.0, 0.0, 6.0] {
-                for j in [-6.0, 0.0, 6.0] {
-                    p.circle_filled(c + vec2(k, j), 1.3, col);
-                }
-            }
-        }
-        "surface" => {
-            p.line_segment([c + vec2(-8.0, 7.0), c + vec2(8.0, 7.0)], st);
-            p.rect_stroke(sq(c + vec2(0.0, 0.0), 9.0, 9.0), 1.0, st, egui::StrokeKind::Middle);
-            p.line_segment([c + vec2(0.0, 4.5), c + vec2(0.0, 7.0)], st);
-        }
-        "global" => {
-            p.circle_stroke(c, 7.5, st);
-            p.line_segment([c + vec2(-7.5, 0.0), c + vec2(7.5, 0.0)], Stroke::new(1.0, col));
-            p.add(egui::Shape::ellipse_stroke(c, vec2(3.5, 7.5), Stroke::new(1.0, col)));
-        }
-        "pivot" => {
-            p.rect_stroke(sq(c, 14.0, 14.0), 1.5, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Middle);
-            p.circle_filled(c + vec2(-4.0, 4.0), 2.5, col);
-        }
-        "center" => {
-            p.rect_stroke(sq(c, 14.0, 14.0), 1.5, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Middle);
-            p.circle_filled(c, 2.5, col);
-        }
-        "rulers" => {
-            p.add(egui::Shape::line(vec![c + vec2(8.0, -7.0), c + vec2(-7.0, -7.0), c + vec2(-7.0, 8.0)], st));
-            for k in [-3.0, 1.0, 5.0] {
-                p.line_segment([c + vec2(k, -7.0), c + vec2(k, -4.0)], Stroke::new(1.0, col));
-                p.line_segment([c + vec2(-7.0, k), c + vec2(-4.0, k)], Stroke::new(1.0, col));
-            }
-        }
-        "grid" => {
-            for k in [-3.0, 3.0] {
-                p.line_segment([c + vec2(k, -8.0), c + vec2(k, 8.0)], st);
-                p.line_segment([c + vec2(-8.0, k), c + vec2(8.0, k)], st);
-            }
-        }
-        "smart" => {
-            p.add(egui::Shape::line(
-                vec![
-                    c + vec2(-6.0, -8.0),
-                    c + vec2(-6.0, 2.0),
-                    c + vec2(-3.0, 7.0),
-                    c + vec2(3.0, 7.0),
-                    c + vec2(6.0, 2.0),
-                    c + vec2(6.0, -8.0),
-                ],
-                st,
-            ));
-            p.line_segment([c + vec2(-6.0, -4.0), c + vec2(-2.0, -4.0)], st);
-            p.line_segment([c + vec2(2.0, -4.0), c + vec2(6.0, -4.0)], st);
-        }
-        "local" => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(-6.0, -6.0)], st);
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(6.0, 6.0)], st);
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(3.0, -3.0)], Stroke::new(1.2, col.gamma_multiply(0.7)));
-        }
-        "ruler" => {
-            p.line_segment([c + vec2(-8.0, 5.0), c + vec2(8.0, -5.0)], st);
-            for k in -2..=2 {
-                let at = c + vec2(k as f32 * 3.2, -k as f32 * 2.0);
-                p.line_segment([at, at + vec2(1.5, 2.5)], Stroke::new(1.0, col));
-            }
-        }
-        "anchor" => {
-            p.rect_stroke(sq(c, 15.0, 12.0), 1.5, st, egui::StrokeKind::Middle);
-            p.circle_filled(c + vec2(-7.5, -6.0), 2.0, col);
-            p.line_segment([c + vec2(-7.5, -6.0), c + vec2(-2.0, -6.0)], Stroke::new(1.0, col));
-        }
-        _ => {}
-    }
-}
-
 impl Engine {
     /// Godot-style strip across the top of the view: every tool one click away. Returns where its free space starts.
     fn toolbar(&mut self, ui: &mut egui::Ui, area: Rect, top: f32, is3d: bool) -> (f32, f32) {
@@ -659,7 +517,7 @@ impl Engine {
             } else {
                 theme::TOOL
             };
-            small_glyph(p, rect.center(), name, col);
+            theme::glyph(p, name, rect.center(), col);
             response.on_hover_text(tip).clicked() && enabled
         };
         for index in 0..5usize {
@@ -668,7 +526,7 @@ impl Engine {
             let response: egui::Response =
                 crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click()), "Stage tool");
             crate::theme::look::choice(&painter, rect, crate::theme::look::State::row(active, response.hovered()));
-            tool_glyph(&painter, rect.center(), index, if active { theme::ACCENT } else { theme::TOOL });
+            theme::glyph(&painter, TOOL_ICONS[index], rect.center(), if active { theme::ACCENT } else { theme::TOOL });
             // Screen readers and the UI tests see which tool is on.
             let label: &str = TOOL_NAMES[index].split("  ").next().unwrap_or_default();
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
@@ -723,7 +581,7 @@ impl Engine {
             ui,
             &mut x,
             "snap",
-            "grid",
+            "snap",
             snap_on,
             true,
             "Snap to the grid  Y  (hold Ctrl to flip it while dragging; right-click for the steps)",
@@ -735,7 +593,7 @@ impl Engine {
             self.xf.x.arrange.snap_open = true;
         }
         let grid_on: bool = self.xf.nav.grid;
-        if one(ui, &mut x, "show_grid", "show_grid", grid_on, true, "Show the grid") {
+        if one(ui, &mut x, "show_grid", "grid", grid_on, true, "Show the grid") {
             self.xf.nav.grid = !self.xf.nav.grid;
         }
         if is3d {
@@ -744,7 +602,7 @@ impl Engine {
                 ui,
                 &mut x,
                 "surface",
-                "surface",
+                "snap_surface",
                 surface_on,
                 true,
                 "Surface snap: a dragged node sticks to whatever is under the pointer",
@@ -753,7 +611,7 @@ impl Engine {
             }
         } else {
             let smart_on: bool = self.xf.x.arrange.smart;
-            if one(ui, &mut x, "smart", "smart", smart_on, true, "Smart snap: line up with the edges and middles of other nodes") {
+            if one(ui, &mut x, "smart", "snap_edges", smart_on, true, "Smart snap: line up with the edges and middles of other nodes") {
                 self.xf.x.arrange.smart = !self.xf.x.arrange.smart;
             }
         }
@@ -764,7 +622,7 @@ impl Engine {
         } else {
             format!("Global: move along the world's axes  {axes_keys}")
         };
-        if one(ui, &mut x, "local", if local_on { "local" } else { "global" }, local_on, true, &axes_tip) {
+        if one(ui, &mut x, "local", if local_on { "axes" } else { "globe" }, local_on, true, &axes_tip) {
             self.xf.local = !self.xf.local;
         }
         let pivot_on: bool = self.xf.x.arrange.own_origins;
@@ -773,12 +631,12 @@ impl Engine {
         } else {
             "Center: the selected nodes turn and resize around their shared middle"
         };
-        if one(ui, &mut x, "pivot", if pivot_on { "pivot" } else { "center" }, pivot_on, true, pivot_tip) {
+        if one(ui, &mut x, "pivot", if pivot_on { "own_pivot" } else { "center" }, pivot_on, true, pivot_tip) {
             self.xf.x.arrange.own_origins = !self.xf.x.arrange.own_origins;
         }
         let ruler_on: bool = self.xf.x.arrange.ruler_on;
         let ruler_tip: String = format!("Ruler: drag in the view to measure  {}", keymap::binding(&self.xf.x.settings, "ruler"));
-        if one(ui, &mut x, "ruler", "ruler", ruler_on, true, &ruler_tip) {
+        if one(ui, &mut x, "ruler", "measure", ruler_on, true, &ruler_tip) {
             self.xf.x.arrange.ruler_on = !self.xf.x.arrange.ruler_on;
             self.xf.x.arrange.ruler = None;
         }

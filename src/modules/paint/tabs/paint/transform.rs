@@ -1042,7 +1042,7 @@ impl Paint {
                     x.dirty = true;
                 }
             }
-            if x.has_mesh() && crate::theme::btn_icon(ui, "grid", "Reset warp").on_hover_text("Flatten the grid again").clicked() {
+            if x.has_mesh() && crate::theme::btn_icon(ui, "reset", "Reset warp").on_hover_text("Flatten the grid again").clicked() {
                 x.mesh = [(0.0, 0.0); MESH_LEN];
                 x.dirty = true;
             }
@@ -1076,7 +1076,7 @@ impl Paint {
                 self.opts.liq_strength = pct / 100.0;
             }
             if x.liq.is_some()
-                && crate::theme::btn_icon(ui, "liquid", "Reset liquify")
+                && crate::theme::btn_icon(ui, "reset", "Reset liquify")
                     .on_hover_text("Bring back the piece as it was before Liquify")
                     .clicked()
             {
@@ -1086,7 +1086,7 @@ impl Paint {
                 x.dirty = true;
             }
         }
-        if !x.is_plain() && crate::theme::btn_icon(ui, "box", "Reset shape").on_hover_text("Straighten the box again").clicked() {
+        if !x.is_plain() && crate::theme::btn_icon(ui, "reset", "Reset shape").on_hover_text("Straighten the box again").clicked() {
             x.quad = NO_QUAD;
             x.dirty = true;
         }

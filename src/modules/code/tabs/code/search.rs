@@ -343,7 +343,7 @@ impl Code {
         let mut close = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(&self.found_title).size(crate::theme::text::BODY).color(theme::TEXT));
-            close = theme::icon_btn(ui, "close", "Clear these results").clicked();
+            close = theme::icon_btn(ui, "clear", "Clear these results").clicked();
         });
         if self.found.is_empty() {
             panels::hint(ui, "Nothing found");

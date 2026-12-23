@@ -1371,7 +1371,7 @@ impl Rig2d {
             };
             if button(ui, has && picked, "delete", "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.") { self.request_delete(); }
             if button(ui, has && picked, "duplicate", "Duplicate", "Ctrl+D", "Copy the selected layers or groups.") { self.duplicate_selection(); }
-            if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
+            if theme::tool_button(ui, "import", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
             if button(ui, has, "fxlayer", "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.") { fx_layers::add_effect_layer(self); }
             if button(ui, has, "group", "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.") { self.group_selection(); }
             if button(ui, has, "switch", "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.") { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }

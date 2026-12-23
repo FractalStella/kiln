@@ -580,7 +580,7 @@ impl Scenes {
                         {
                             self.pick("sc_pick", "menu_bg", Sel::Menu, 0);
                         }
-                        if !self.g.menu_bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !self.g.menu_bg.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             self.g.menu_bg.clear();
                         }
                     });
@@ -595,7 +595,7 @@ impl Scenes {
                         {
                             self.pick("sc_pick", "menu_music", Sel::Menu, 0);
                         }
-                        if !self.g.menu_music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !self.g.menu_music.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             self.g.menu_music.clear();
                         }
                     });
@@ -677,7 +677,7 @@ impl Scenes {
                         if crate::theme::btn_any(ui, if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
                             picks.push("bg");
                         }
-                        if !s.bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.bg.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.bg.clear();
                         }
                     });
@@ -689,7 +689,7 @@ impl Scenes {
                         {
                             picks.push("music");
                         }
-                        if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.music.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.music.clear();
                         }
                     })
@@ -703,7 +703,7 @@ impl Scenes {
                         {
                             picks.push("thumb");
                         }
-                        if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.thumb.clear();
                         }
                     })
@@ -817,7 +817,7 @@ impl Scenes {
                 {
                     pick_pic = Some(what);
                 }
-                if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                if !path.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                     path.clear();
                 }
             });
@@ -831,7 +831,7 @@ impl Scenes {
                 ui.add(theme::drag_value(&mut s.at).speed(0.02).range(0.0..=600.0).prefix("at ").suffix(" s"))
                     .on_hover_text("Seconds after the step starts");
                 ui.add(theme::drag_value(&mut s.volume).speed(0.01).range(0.0..=2.0).prefix("vol "));
-                if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                     drop_snd = Some(n);
                 }
             });
@@ -1348,7 +1348,10 @@ impl Tab for Scenes {
                         crate::sfx::play::stop();
                     }
                 }
-                if crate::theme::btn(ui, "⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() {
+                if crate::theme::btn_icon(ui, "refresh", "Step")
+                    .on_hover_text("Restart the current step (clip, typewriter, sounds)")
+                    .clicked()
+                {
                     self.t0 = now;
                     self.fired.clear();
                     crate::sfx::play::stop();

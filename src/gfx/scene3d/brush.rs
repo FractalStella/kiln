@@ -438,7 +438,7 @@ impl BuildTab {
                 ui.label(&m.name);
                 let slider = ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0));
                 changed |= slider.drag_stopped() || (slider.changed() && !slider.dragged());
-                if crate::theme::icon_btn(ui, "close", "Delete this layer").clicked() {
+                if crate::theme::icon_btn(ui, "delete", "Delete this layer").clicked() {
                     gone = Some(i);
                 }
             });

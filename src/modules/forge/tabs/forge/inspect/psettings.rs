@@ -736,7 +736,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                         ui,
                         &if head.is_empty() { "Settings".to_string() } else { head.clone() },
                         "",
-                        "setup",
+                        "sliders",
                         |ui| {
                             for i in idxs {
                                 let r = st.rows[i].clone();

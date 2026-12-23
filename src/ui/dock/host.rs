@@ -350,7 +350,7 @@ impl Host<'_> {
 
     /// The last row of a Show menu.
     pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
-        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+        if crate::ui::menu::item(ui, "reset", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
             write(ui.ctx(), self.module, &default());
             ui.close();
         }

@@ -151,7 +151,7 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     }
     ctx.data_mut(|d| d.insert_temp(draft_id, draft));
     if let Some(name) = st.current.clone() {
-        if crate::ui::menu::item(ui, "undo", &format!("Reset {name}")).on_hover_text("Put this workspace back as it was saved").clicked() {
+        if crate::ui::menu::item(ui, "reset", &format!("Reset {name}")).on_hover_text("Put this workspace back as it was saved").clicked() {
             out = st.reset(presets);
             changed = true;
             ui.close();

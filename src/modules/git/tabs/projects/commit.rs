@@ -565,7 +565,7 @@ impl Commit {
                             click = Some(f.path.clone());
                         }
                         crate::ui::menu::right_click(&row, |ui| {
-                            if crate::ui::menu::item(ui, "undo", "Discard changes to this file…").clicked() {
+                            if crate::ui::menu::item(ui, "delete", "Discard changes to this file…").clicked() {
                                 self.ask = Some(Danger::Discard(f.path.clone()));
                                 ui.close();
                             }

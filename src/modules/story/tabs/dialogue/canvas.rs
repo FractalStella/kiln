@@ -138,7 +138,7 @@ fn icon(ty: Ty) -> &'static str {
         Ty::Line => "dialogue",
         Ty::Choice => "git",
         Ty::Condition => "help",
-        Ty::Set => "pencil",
+        Ty::Set => "edit",
         Ty::Call => "bolt",
         Ty::Jump => "step_over",
         Ty::Random => "scatter",
@@ -568,7 +568,7 @@ impl Nodes for Script<'_> {
                 ask = Some(Ask::PlayFrom(id.clone()));
             }
             if !n.parent.is_empty()
-                && item(ui, "separate", "Detach from the node above").on_hover_text("It stays connected, and moves on its own").clicked()
+                && item(ui, "unlink", "Detach from the node above").on_hover_text("It stays connected, and moves on its own").clicked()
             {
                 ask = Some(Ask::Detach(id.clone()));
             }
@@ -578,7 +578,7 @@ impl Nodes for Script<'_> {
             ask = Some(Ask::Duplicate);
         }
         let wired = self.links().iter().any(|l| picked.contains(&l.from) || picked.contains(&l.to));
-        if item_if(ui, wired, "wire", "Unplug").on_disabled_hover_text("Nothing is connected to it").clicked() {
+        if item_if(ui, wired, "unlink", "Unplug").on_disabled_hover_text("Nothing is connected to it").clicked() {
             ask = Some(Ask::Unplug(ids.clone()));
         }
         if ask.is_some() {

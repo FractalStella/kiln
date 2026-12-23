@@ -567,7 +567,7 @@ impl Notes {
                     ui,
                     &mut self.view,
                     &[
-                        (0u8, "pencil", "Write", "Only the Markdown"),
+                        (0u8, "edit", "Write", "Only the Markdown"),
                         (1, "columns", "Both", "The Markdown and the finished note; one over the other where narrow"),
                         (2, "eye", "Read", "Only the finished note"),
                     ],
@@ -740,7 +740,7 @@ impl Tab for Notes {
         true
     }
     fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        let rows = [("plus", &actions::NEW, true), ("pencil", &actions::RENAME, !self.doc.notes.is_empty())];
+        let rows = [("plus", &actions::NEW, true), ("rename", &actions::RENAME, !self.doc.notes.is_empty())];
         for (icon, action, on) in rows {
             if crate::ui::menu::item_if(ui, on, icon, &crate::ui::keymap::menu_label(actions::TAB, action))
                 .on_disabled_hover_text("Write a note first")

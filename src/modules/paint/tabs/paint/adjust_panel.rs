@@ -109,7 +109,7 @@ impl Paint {
         });
         let mut act = None;
         ui.horizontal(|ui| {
-            if theme::icon_btn(ui, "undo", "Reset: put these settings back to doing nothing").clicked() {
+            if theme::icon_btn(ui, "reset", "Reset: put these settings back to doing nothing").clicked() {
                 self.adjust.reset(kind);
             }
             if theme::btn_icon(ui, "close", "Cancel").on_hover_text("Close and put every pixel back (Esc)").clicked() {

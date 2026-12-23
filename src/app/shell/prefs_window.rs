@@ -51,7 +51,7 @@ impl Shell {
                                 }
                             });
                             ui.end_row();
-                            icon_label(ui, "fit", "Interface size", DISPLAY_INK);
+                            icon_label(ui, "scale", "Interface size", DISPLAY_INK);
                             let r = ui
                                 .add(
                                     theme::slider(&mut zoom, ZOOM_MIN..=ZOOM_MAX)
@@ -101,7 +101,7 @@ impl Shell {
                             icon_label(ui, "mute", "Mute", SOUND_INK);
                             crate::forge_ui::toggle(ui, &mut self.prefs.muted, "", "No sound from Kiln. A running game keeps its own");
                             ui.end_row();
-                            icon_label(ui, "eye", "Feature usage", USAGE_INK);
+                            icon_label(ui, "chart", "Feature usage", USAGE_INK);
                             let mut counting = crate::ui::usage::is_on();
                             if crate::forge_ui::toggle(
                                 ui,
@@ -114,7 +114,7 @@ impl Shell {
                             ui.end_row();
                             // Test builds only (owner, 2026-12-21): tools for checking Kiln itself.
                             if crate::update::is_preview(crate::update::VERSION) {
-                                icon_label(ui, "bolt", "Debug", DEBUG_INK);
+                                icon_label(ui, "bug", "Debug", DEBUG_INK);
                                 ui.horizontal(|ui| {
                                     let mut overlay = theme::dev();
                                     if theme::kit::switch(ui, &mut overlay, "Developer overlay", "")

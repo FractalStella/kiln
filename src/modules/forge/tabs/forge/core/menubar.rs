@@ -23,7 +23,8 @@ impl Engine {
 
         crate::theme::kit::menu_button(ui, "File", |ui| {
             crate::ui::menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
-            if crate::ui::menu::item_if(ui, has_scene && dirty, "", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
+            if crate::ui::menu::item_if(ui, has_scene && dirty, "save", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked()
+            {
                 cmds.save = true;
                 ui.close();
             }
@@ -48,7 +49,7 @@ impl Engine {
                 acts.push(Act::RedoAny);
                 ui.close();
             }
-            crate::ui::menu::sub(ui, "rows", "History", |ui| {
+            crate::ui::menu::sub(ui, "history", "History", |ui| {
                 let rows = self.history_rows();
                 if rows.is_empty() {
                     ui.label("Nothing to undo yet");
@@ -81,7 +82,7 @@ impl Engine {
             self.menu_project_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Debug", |ui| {
-            if crate::ui::menu::item(ui, "loop", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
+            if crate::ui::menu::item(ui, "refresh", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
                 cmds.restart = true;
                 ui.close();
             }
@@ -151,7 +152,7 @@ impl Engine {
 
     /// Editor › Split the 3D view: one, two or four views (was in the Stage's View menu, user 2026-12-21).
     fn split_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::sub(ui, "grid", "Split the 3D view", |ui| {
+        crate::ui::menu::sub(ui, "split", "Split the 3D view", |ui| {
             let now: u8 = if self.xf.nav.quad {
                 4
             } else if self.xf.nav.two {

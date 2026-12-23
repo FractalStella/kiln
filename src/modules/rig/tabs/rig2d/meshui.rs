@@ -529,7 +529,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             if theme::icon_text_button(
                 ui,
-                "mesh",
+                "edit",
                 "Edit points",
                 self.tool == Tool::Mesh,
                 "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the row above)",

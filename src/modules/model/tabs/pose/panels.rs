@@ -282,7 +282,7 @@ impl Pose {
                                         p.pose = v.clone();
                                     }
                                 }
-                                if crate::theme::small(ui, "×").on_hover_text("Delete").clicked() {
+                                if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {
                                     del = Some(n.clone());
                                 }
                             }
@@ -351,7 +351,7 @@ impl Pose {
                                 if crate::theme::small(ui, "Go").on_hover_text("Show this key").clicked() {
                                     p.pose = pose.clone();
                                 }
-                                if crate::theme::small(ui, "×").clicked() {
+                                if crate::theme::icon_btn(ui, "delete", "Delete this key").clicked() {
                                     kdel = Some(i);
                                 }
                             });
@@ -547,7 +547,7 @@ impl Pose {
                             for (axis, name) in ["x ", "y ", "z "].into_iter().enumerate() {
                                 ui.add(theme::drag_value(&mut at[axis]).speed(0.01).prefix(name));
                             }
-                            if crate::theme::small(ui, "×").on_hover_text("Let go").clicked() {
+                            if crate::theme::icon_btn(ui, "close", "Let go").clicked() {
                                 unpin = Some(k);
                             }
                         });
@@ -696,7 +696,7 @@ impl Pose {
                     self.insp = insp;
                 }
                 ui.add_space(12.0);
-                if theme::quiet_button(ui, "‹  Scene settings", "Set, light and lens of this scene (Esc)").clicked() {
+                if theme::icon_text_button(ui, "left", "Scene settings", false, "Set, light and lens of this scene (Esc)").clicked() {
                     self.sel = None;
                     self.joint = None;
                 }

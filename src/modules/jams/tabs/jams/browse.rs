@@ -648,7 +648,7 @@ impl Browse {
                                         .color(theme::TEXT),
                                 );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                                         self.sel = None;
                                     }
                                 });
@@ -664,7 +664,7 @@ impl Browse {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 if have {
-                                    ui.add_enabled(false, crate::theme::kit::Button::new("In My jams ✓"))
+                                    ui.add_enabled(false, crate::theme::kit::Button::new("In My jams"))
                                         .on_disabled_hover_text("It is already in My jams");
                                 } else if crate::theme::btn(ui, "Add to My jams").clicked() {
                                     pick = Some(Pick {
@@ -777,7 +777,7 @@ impl Browse {
                                 ui.spinner();
                                 ui.label("Reading the jam calendar from itch.io…");
                             } else {
-                                crate::theme::empty_note(ui, "star", "No jams loaded", "Press Reload.");
+                                crate::theme::empty_note(ui, "empty", "No jams loaded", "Press Reload.");
                             }
                         });
                     }
@@ -876,7 +876,7 @@ impl Browse {
                             cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), "No AI", theme::TEXT_SECONDARY).width() + theme::SPACE_S;
                         }
                         if mine.contains(&l.url) {
-                            crate::theme::kit::chip_at(&p, pos2(cx, cy), "In My jams ✓", theme::ACCENT);
+                            crate::theme::kit::chip_at(&p, pos2(cx, cy), "In My jams", theme::ACCENT);
                         }
                         let sx = r.max.x - span_w - 14.0;
                         let (st, sc) = if l.start > t {

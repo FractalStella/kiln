@@ -184,7 +184,7 @@ impl DialogueTab {
                     rename = Some(g.id.clone());
                 }
                 menu::right_click(&row, |ui| {
-                    if menu::item(ui, "pen", "Rename…").clicked() {
+                    if menu::item(ui, "rename", "Rename…").clicked() {
                         rename = Some(g.id.clone());
                         ui.close();
                     }

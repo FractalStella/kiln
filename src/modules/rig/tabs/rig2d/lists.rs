@@ -96,7 +96,7 @@ impl Rig2d {
                         } else {
                             "box"
                         };
-                        chrome::inline_glyph(ui, kind, tint);
+                        theme::icon_mark(ui, kind, tint);
                     }
                 }
                 Part::Name => {
@@ -317,7 +317,7 @@ impl Rig2d {
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::TEXT_MUTED));
         if let ([id], true) = (&nodes[..], bones.is_empty()) {
             let id = *id;
-            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("rig2d_rename"), id));
                 ui.close();
                 return;
@@ -345,24 +345,24 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            if crate::ui::menu::item(ui, "up", "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
+            if crate::ui::menu::item(ui, "to_front", "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
                 self.move_in_parent(id, 1);
                 ui.close();
                 return;
             }
-            if crate::ui::menu::item(ui, "down", "Send backward").on_hover_text("Draw below its neighbour").clicked() {
+            if crate::ui::menu::item(ui, "to_back", "Send backward").on_hover_text("Draw below its neighbour").clicked() {
                 self.move_in_parent(id, -1);
                 ui.close();
                 return;
             }
             if is_group && !is_cam {
                 if self.is_deform_group(id) {
-                    if crate::ui::menu::item(ui, "group", "Ungroup deform group").clicked() {
+                    if crate::ui::menu::item(ui, "ungroup", "Ungroup deform group").clicked() {
                         self.ungroup_meshes(id);
                         ui.close();
                         return;
                     }
-                } else if crate::ui::menu::item(ui, "group", "Ungroup")
+                } else if crate::ui::menu::item(ui, "ungroup", "Ungroup")
                     .on_hover_text("The children take the group's place; the group goes")
                     .clicked()
                 {
@@ -405,7 +405,7 @@ impl Rig2d {
             .clicked()
         {
             self.lock_all_others();
-        } else if crate::ui::menu::item(ui, "lock", "Unlock all").clicked() {
+        } else if crate::ui::menu::item(ui, "unlock", "Unlock all").clicked() {
             self.unlock_all();
         } else {
             done = false;
@@ -419,12 +419,12 @@ impl Rig2d {
             let blist: Vec<(u32, String)> =
                 self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
             if let (false, Some(b)) = (bones.is_empty(), bones.first().copied()) {
-                if crate::ui::menu::item(ui, "bones", "Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
+                if crate::ui::menu::item(ui, "bone", "Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
                     self.attach_nodes(&nodes, Some(Attach { bone: b, ..Default::default() }));
                     ui.close();
                     return;
                 }
-                if crate::ui::menu::item(ui, "bones", "Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
+                if crate::ui::menu::item(ui, "bone", "Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
                     self.bind_nodes_to_chain(&nodes, b);
                     ui.close();
                     return;
@@ -434,7 +434,7 @@ impl Rig2d {
             if !blist.is_empty() {
                 crate::ui::menu::sub(ui, "bone", "Pin to bone", |ui| {
                     ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::TEXT_MUTED));
-                    if crate::ui::menu::item(ui, "close", "(none)  free").clicked() {
+                    if crate::ui::menu::item(ui, "none", "(none)  free").clicked() {
                         pick = Some(None);
                         ui.close();
                     }
@@ -451,7 +451,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            crate::ui::menu::sub(ui, "overlays", "Opacity", |ui| {
+            crate::ui::menu::sub(ui, "opacity", "Opacity", |ui| {
                 for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] {
                     if crate::ui::menu::item(ui, "", &format!("{v:.0}%")).clicked() {
                         self.set_opacity(&nodes, v);
@@ -523,7 +523,7 @@ impl Rig2d {
         };
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
+                theme::icon_mark(ui, "layers", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Selection", theme::TEXT_SECONDARY);
                 ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });

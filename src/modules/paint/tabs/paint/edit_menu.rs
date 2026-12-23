@@ -8,14 +8,14 @@ impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let selected = self.pick.sel.is_some();
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
+        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
             let none = "Select an area first";
-            if crate::ui::menu::item(ui, "duplicate", "Copy").on_hover_text("Copy the selection, or the whole layer (Ctrl+C)").clicked() {
+            if crate::ui::menu::item(ui, "copy", "Copy").on_hover_text("Copy the selection, or the whole layer (Ctrl+C)").clicked() {
                 self.copy_or_layer(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "knife", "Cut selection").on_hover_text("Copy the selected area, then clear it (Ctrl+X)")
+                crate::ui::menu::item(ui, "cut", "Cut selection").on_hover_text("Copy the selected area, then clear it (Ctrl+X)")
             })
             .inner
             .clicked()
@@ -24,7 +24,7 @@ impl Paint {
                 self.clear_sel(d);
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "import", "Paste")
+            if crate::ui::menu::item(ui, "paste", "Paste")
                 .on_hover_text("Paste a copied area or a picture from the clipboard as a new layer (Ctrl+V)")
                 .clicked()
             {
@@ -87,12 +87,12 @@ impl Paint {
         let selected = self.pick.sel.is_some();
         crate::ui::menu::named(ui, "select", "Select", |ui| {
             let none = "Select an area first";
-            if crate::ui::menu::item(ui, "select", "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
+            if crate::ui::menu::item(ui, "select_all", "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
                 self.select_all(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {
-                crate::ui::menu::item(ui, "close", "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
+                crate::ui::menu::item(ui, "deselect", "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
             })
             .inner
             .clicked()
@@ -102,7 +102,7 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "hole", "Invert selection").on_hover_text("Select what is not selected now")
+                crate::ui::menu::item(ui, "invert", "Invert selection").on_hover_text("Select what is not selected now")
             })
             .inner
             .clicked()
@@ -130,7 +130,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "fit", "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
+                crate::ui::menu::item(ui, "shrink", "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
             })
             .inner
             .clicked()
@@ -178,7 +178,7 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "fit", "Crop to selection")
+                crate::ui::menu::item(ui, "crop", "Crop to selection")
                     .on_hover_text("Cut the canvas down to the selection's bounds, on every layer")
             })
             .inner

@@ -105,7 +105,7 @@ impl BuildTab {
                             crate::ui::menu::check(ui, &mut m.render, "Use in export")
                                 .on_hover_text("Off: the export leaves this modifier out");
                             ui.separator();
-                            if crate::ui::menu::item(ui, "merge", "Apply")
+                            if crate::ui::menu::item(ui, "check", "Apply")
                                 .on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)")
                                 .clicked()
                             {

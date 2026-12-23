@@ -645,11 +645,11 @@ impl Code {
                         self.cur = i;
                     }
                     menu::right_click(&r, |ui| {
-                        if menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
+                        if menu::item(ui, if pinned { "unpin" } else { "pin" }, if pinned { "Unpin" } else { "Pin" }).clicked() {
                             pin = Some(d.path.clone());
                             ui.close();
                         }
-                        if i != self.cur && menu::item(ui, "docks", "Show beside the open file").clicked() {
+                        if i != self.cur && menu::item(ui, "split", "Show beside the open file").clicked() {
                             beside = Some(d.path.clone());
                             ui.close();
                         }
