@@ -43,3 +43,13 @@ fn picks_toggle_and_move_together() {
     assert_eq!(p.moving(1), vec![1]);
     assert_eq!(p.moving(5), vec![5]);
 }
+
+#[test]
+fn a_graph_opens_at_full_size_and_only_fit_zooms_out() {
+    let area = vec2(800.0, 600.0);
+    let small = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 200.0));
+    assert_eq!(canvas::frame(small, area, false), Rect::from_center_size(small.center(), area));
+    let big = Rect::from_min_size(pos2(0.0, 0.0), vec2(3000.0, 200.0));
+    assert_eq!(canvas::frame(big, area, false).size(), area);
+    assert!(canvas::frame(big, area, true).contains_rect(big));
+}
