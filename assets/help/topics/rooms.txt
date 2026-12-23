@@ -8,18 +8,18 @@ Give rooms a purpose, what the player finds and what is locked. The check says w
 3D blockout shows the plan with prototype textures.
 
 # Background shot
-Plan, Plan + 3D and 3D (top left) switch between the floor plan and the finished picture. Drag the bar between them to resize them.
+Plan, Plan and 3D, and 3D (top left) switch between the floor plan and the finished picture. Drag the bar between them to resize them.
 
 # Moving the camera
 In the 3D view, drag turns and tilts, and the wheel goes nearer; the presets frame the usual shots (Free is your own).
 [Shift, middle or right drag] Raise or lower the camera
 
 # Furniture
-Click a picture in the catalogue on the left, or drag it onto the plan or view; windows, doors, paintings and shelves go on the nearest wall. Drag a piece to move it, snapping to 5 cm.
+Click a picture in Furniture along the bottom, or drag it onto the plan or view; windows, doors, paintings and shelves go on the nearest wall. Drag a piece to move it, in the steps set by Snap in the bar. A piece added with a click or duplicated lands in free space. Turn, duplicate and delete are in the tool column.
 [Drag the orange handle] Turn it in 15° steps, or 1° with Shift
 
 # The room itself
-With nothing selected (Esc, or click empty floor) the right panel edits the room.
+The Room tab, beside Properties, sets its size, floor, walls and ceiling.
 
 # Rendering
-Render (top right) picks the size and saves the background as PNG.
+Export (top right) picks the size and saves the background as PNG.

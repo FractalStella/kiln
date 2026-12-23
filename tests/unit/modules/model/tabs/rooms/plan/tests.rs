@@ -79,3 +79,30 @@ fn dragging_on_the_plan_draws_a_room() {
     assert_eq!(plan.areas.len(), 1);
     assert!((surface(&plan.areas[0].points) - 15.0).abs() < 0.01, "{:?}", plan.areas[0].points);
 }
+#[test]
+fn the_example_plan_has_no_text_over_text() {
+    use egui_kittest::Harness;
+    let mut rooms = Rooms::fresh();
+    rooms.doc.plan = example();
+    let mut set = false;
+    let mut h = Harness::builder().with_size(vec2(900.0, 600.0)).build_ui_state(
+        move |ui, (r, used): &mut (Rooms, Vec<Rect>)| {
+            // Kiln's fonts are there from the frame after they are set.
+            if !std::mem::replace(&mut set, true) {
+                crate::theme::apply(ui.ctx());
+                return;
+            }
+            *used = r.paint_plan(ui.painter(), &|q| pos2(100.0 + q.x * 48.0, 100.0 + q.y * 48.0), 48.0).used;
+        },
+        (rooms, vec![]),
+    );
+    h.run_steps(3);
+    let used = &h.state().1;
+    // Four rooms, the table, the locked door and the wall sizes.
+    assert!(used.len() > 10, "{}", used.len());
+    for (i, a) in used.iter().enumerate() {
+        for b in &used[i + 1..] {
+            assert!(!a.intersects(*b), "{a:?} over {b:?}");
+        }
+    }
+}
