@@ -283,7 +283,7 @@ impl Rig2d {
             }
             if let Some(&sid) = states.get(cur) {
                 let mut nm = names[cur].clone();
-                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name"));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("Option name"));
                 if r.changed() {
                     if let Some(d) = self.doc.as_mut() {
                         d.nodes[sid].name = nm;

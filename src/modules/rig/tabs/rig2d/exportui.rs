@@ -252,7 +252,7 @@ impl Rig2d {
                     if let Some((x0, y0, x1, y1)) = b {
                         ui.label(
                             RichText::new(format!(
-                                "{} x {} px",
+                                "{} × {} px",
                                 ((x1 - x0) * self.sheet_scale).round(),
                                 ((y1 - y0) * self.sheet_scale).round()
                             ))
@@ -280,7 +280,9 @@ impl Rig2d {
                                     }
                                 }
                             });
-                        ui.label(RichText::new(format!("{nf} frames at {fps:.0} fps")).color(theme::TEXT_SECONDARY));
+                        ui.label(
+                            RichText::new(crate::util::text::pl(format!("{nf} frame(s) at {fps:.0} fps"))).color(theme::TEXT_SECONDARY),
+                        );
                     });
                     ui.end_row();
                     if f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0 {
@@ -327,7 +329,12 @@ impl Rig2d {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0));
                 });
                 let n = crate::rigasset::list().len();
-                tip(ui, &format!("Every clip is saved ({nclips} clips), at the size above. {n} rig asset(s) saved so far."));
+                tip(
+                    ui,
+                    &crate::util::text::pl(format!(
+                        "Every clip is saved ({nclips} clip(s)), at the size above. {n} rig asset(s) saved so far."
+                    )),
+                );
             }
             1 => tip(ui, "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres."),
             3 => self.gif_options(ui),
@@ -474,7 +481,7 @@ impl Rig2d {
                     ui.add(
                         crate::theme::look::progress(if t > 0 { d as f32 / t as f32 } else { 0.0 })
                             .desired_width(250.0)
-                            .text(format!("Rendering {d} / {t} frames")),
+                            .text(crate::util::text::pl(format!("Rendering {d} / {t} frame(s)"))),
                     );
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() {
@@ -547,14 +554,14 @@ impl Rig2d {
                     if let Ok(mut r) = rec.lock() {
                         *r = Some((10, std::path::PathBuf::new()));
                     }
-                    format!(
-                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite){}",
+                    crate::util::text::pl(format!(
+                        "Saved the Kiln asset '{}' ({} clip(s), {} × {} px frame(s)): add it in Level (Add > Rig sprite){}",
                         a.name,
                         a.clips.len(),
                         a.fw,
                         a.fh,
                         if crate::suite::reachable("scenes") { " or Scenes" } else { "" }
-                    )
+                    ))
                 });
                 let _ = tx.send(r);
                 if let Some(c) = &ctx {

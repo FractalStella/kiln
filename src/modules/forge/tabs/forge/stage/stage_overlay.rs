@@ -456,15 +456,15 @@ impl Engine {
         }
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
-            let text: String = format!(
-                "{} fps   {} draws   {} objects   {:.0} MB   {} nodes   camera lag {:.0} ms",
+            let text: String = crate::util::text::pl(format!(
+                "{} fps   {} draws   {} object(s)   {:.0} MB   {} node(s)   camera lag {:.0} ms",
                 stats["fps"].as_i64().unwrap_or(0),
                 stats["draw"].as_i64().unwrap_or(0),
                 stats["objects"].as_i64().unwrap_or(0),
                 stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0,
                 stats["nodes"].as_i64().unwrap_or(0),
                 self.xf.x.latency_ms
-            );
+            ));
             painter.text(
                 area.left_bottom() + vec2(14.0, -32.0),
                 egui::Align2::LEFT_BOTTOM,
@@ -476,7 +476,7 @@ impl Engine {
         }
         if let Some(shown) = self.xf.nav.speed_toast {
             if shown.elapsed() < Duration::from_millis(1200) {
-                let text: String = format!("Fly speed {:.2}x", self.xf.nav.fly_speed);
+                let text: String = format!("Fly speed {:.2}×", self.xf.nav.fly_speed);
                 painter.text(
                     area.center_bottom() + vec2(0.0, -44.0),
                     egui::Align2::CENTER_BOTTOM,

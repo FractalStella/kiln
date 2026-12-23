@@ -128,7 +128,7 @@ impl Plus {
             Plus::Shear => "Shear",
             Plus::Bend => "Bend Selection",
             Plus::PushPull => "Push / Pull",
-            Plus::Randomise => "Randomise Vertices",
+            Plus::Randomise => "Randomise vertices",
             Plus::Spin => "Spin",
             Plus::Screw => "Screw",
             Plus::Bisect => "Bisect",

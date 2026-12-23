@@ -76,7 +76,7 @@ impl Shell {
                             self.toggle_help();
                         }
                         let mut panel: Option<&'static str> = None;
-                        let settings_tip = "Settings: preferences, looks, team and Git";
+                        let settings_tip = "Settings: preferences and looks";
                         let settings = if wide {
                             theme::icon_text_button(ui, "gear", "Settings", false, settings_tip)
                         } else {
@@ -87,8 +87,6 @@ impl Shell {
                             for (glyph, label, tip, target) in [
                                 ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
                                 ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
-                                ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
-                                ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
                                 if crate::ui::menu::item(ui, glyph, label).on_hover_text(tip).clicked() {
                                     match target {

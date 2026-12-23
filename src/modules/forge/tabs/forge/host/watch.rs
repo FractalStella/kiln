@@ -334,7 +334,7 @@ impl Engine {
                     if paths.len() == 1 {
                         paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
                     } else {
-                        format!("{} files", paths.len())
+                        crate::util::text::pl(format!("{} file(s)", paths.len()))
                     }
                 ),
             );

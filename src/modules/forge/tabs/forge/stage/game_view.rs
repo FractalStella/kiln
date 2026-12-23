@@ -22,7 +22,7 @@ pub const MODES: [(&str, &str); 5] = [
     ("Scale", "Drag sideways to resize the picked node"),
 ];
 
-pub const SPEEDS: [(&str, f32); 6] = [("0.25x", 0.25), ("0.5x", 0.5), ("1x", 1.0), ("2x", 2.0), ("4x", 4.0), ("8x", 8.0)];
+pub const SPEEDS: [(&str, f32); 6] = [("0.25×", 0.25), ("0.5×", 0.5), ("1×", 1.0), ("2×", 2.0), ("4×", 4.0), ("8×", 8.0)];
 
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
     let (ratio, fixed): (Option<(f32, f32)>, Option<(u32, u32)>) =
@@ -198,7 +198,7 @@ impl Engine {
                 for (index, entry) in SPEEDS.iter().enumerate() {
                     crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.speed, index, entry.0);
                 }
-            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1x is normal");
+            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1× is normal");
             crate::theme::kit::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
                 for (index, entry) in ASPECTS.iter().enumerate() {
                     crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.aspect, index, entry.0);

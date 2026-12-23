@@ -245,12 +245,12 @@ impl BuildTab {
                 }
             }
             ui.separator();
-            ui.label("size");
+            ui.label("Size");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.radius).speed(0.1).range(0.2..=200.0).suffix(" m"));
-            ui.label("strength");
+            ui.label("Strength");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.strength).speed(0.02).range(0.01..=10.0));
             ui.separator();
-            ui.label("new:");
+            ui.label("New:");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.new_size).speed(1.0).range(4.0..=2000.0).suffix(" m"));
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.new_cells).range(4..=256)).on_hover_text("Cells per side (detail)");
             if crate::theme::btn(ui, "New terrain").on_hover_text("A flat ground grid at the work height; then drag over it").clicked() {
@@ -280,7 +280,7 @@ impl BuildTab {
                 .color(crate::theme::TEXT_MUTED),
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label("hills");
+            ui.label("Hills");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.hills).speed(0.1).range(0.0..=200.0).suffix(" m"));
             if crate::theme::btn(ui, "Make hills")
                 .on_hover_text("Replaces the heights with rolling hills (new pattern each time)")
@@ -438,16 +438,16 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Scatter").strong());
             let name = self.lv.scatter.source.and_then(|s| scene.obj(s)).map(|o| o.name.clone());
-            ui.label(name.clone().unwrap_or_else(|| "nothing picked".into()));
+            ui.label(name.clone().unwrap_or_else(|| "nothing selected".into()));
             if crate::theme::btn(ui, "Use selected").on_hover_text("The selected object is what gets scattered").clicked() {
                 self.lv.scatter.source = self.sel.active();
             }
             ui.separator();
-            ui.label("size");
+            ui.label("Size");
             ui.add(crate::theme::drag_value(&mut self.lv.scatter.radius).speed(0.1).range(0.2..=100.0).suffix(" m"));
             ui.label("per dab");
             ui.add(crate::theme::drag_value(&mut self.lv.scatter.count).range(1..=50));
-            ui.label("scale");
+            ui.label("Scale");
             ui.add(crate::theme::drag_value(&mut self.lv.scatter.scale.0).speed(0.01).range(0.05..=10.0));
             ui.add(crate::theme::drag_value(&mut self.lv.scatter.scale.1).speed(0.01).range(0.05..=10.0));
             crate::forge_ui::toggle(ui, &mut self.lv.scatter.align, "Lean with the slope", "");
@@ -500,12 +500,7 @@ impl BuildTab {
         );
         let mut nav = scene.nav.is_some();
         let mut ch = false;
-        if crate::forge_ui::toggle(
-            ui,
-            &mut nav,
-            "Navigation for AI",
-            "Godot: a NavigationRegion3D baked from the level when it starts, for NavigationAgent3D enemies",
-        ) {
+        if crate::forge_ui::toggle(ui, &mut nav, "Navigation for AI", "The paths enemies can walk, made from the level when it starts") {
             scene.nav = if nav { Some(NavOpts::default()) } else { None };
             ch = true;
         }
@@ -535,7 +530,7 @@ impl BuildTab {
             ui,
             &mut scene.bake_gi,
             "Baked lighting",
-            "Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps.",
+            "Adds lightmap UVs on import. Bake the lightmaps in the engine.",
         ) {
             ch = true;
         }

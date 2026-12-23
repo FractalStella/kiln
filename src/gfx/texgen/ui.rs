@@ -490,9 +490,9 @@ impl AnimPanel {
             }
             if k == "flipbook" {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("cols");
+                    ui.label("Columns");
                     changed |= ui.add(crate::theme::drag_value(&mut self.o.cols).range(1..=16)).changed();
-                    ui.label("rows");
+                    ui.label("Rows");
                     changed |= ui.add(crate::theme::drag_value(&mut self.o.rows).range(1..=16)).changed();
                     ui.label("fps");
                     changed |= ui.add(crate::theme::drag_value(&mut self.o.fps).range(0.5..=60.0)).changed();
@@ -543,11 +543,11 @@ impl AnimPanel {
             ui.separator();
             ui.label(RichText::new("Export flipbook").strong());
             ui.horizontal_wrapped(|ui| {
-                ui.label("grid");
+                ui.label("Grid");
                 ui.add(crate::theme::drag_value(&mut self.flip.cols).range(1..=16));
                 ui.label("x");
                 ui.add(crate::theme::drag_value(&mut self.flip.rows).range(1..=16));
-                ui.label("frame px");
+                ui.label("Frame px");
                 crate::theme::kit::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| {
                     for n in [32, 64, 128, 256, 512] {
                         crate::theme::kit::selectable_value(ui, &mut self.flip.frame_px, n, n.to_string());
@@ -555,7 +555,7 @@ impl AnimPanel {
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("loop seconds");
+                ui.label("Loop seconds");
                 ui.add(crate::theme::drag_value(&mut self.flip.duration).range(0.1..=30.0).speed(0.05));
             });
             if crate::theme::btn_any(ui, "Bake flipbook texture")
@@ -566,14 +566,14 @@ impl AnimPanel {
                 let sheet = lab.bake_flipbook(s, &g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration);
                 let px = sheet.read(&lab.gpu);
                 let id = cx.shared.add_texture(&format!("{}_flipbook", if name.is_empty() { "anim" } else { name }), sheet.w, sheet.h, px);
-                self.status = format!(
-                    "Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}",
+                self.status = crate::util::text::pl(format!(
+                    "Flipbook {}x{} frame(s) ({}x{}) baked in {:.0} ms as shared texture #{id}",
                     self.flip.cols,
                     self.flip.rows,
                     sheet.w,
                     sheet.h,
                     t0.elapsed().as_secs_f64() * 1000.0
-                );
+                ));
             }
             ui.horizontal_wrapped(|ui| {
                 ui.label("fps");

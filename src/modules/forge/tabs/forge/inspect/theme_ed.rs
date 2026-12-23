@@ -135,7 +135,7 @@ impl Engine {
                                 ui.horizontal(|ui| {
                                     let id: egui::Id = ui.scope_id().with(("theme_add", kind));
                                     let mut text: String = ui.data_mut(|data| data.get_temp::<String>(id)).unwrap_or_default();
-                                    ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("name").desired_width(140.0));
+                                    ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("Name").desired_width(140.0));
                                     if theme::sbtn(ui, "+ Add").clicked() && !text.trim().is_empty() && !target.is_empty() {
                                         calls.push(("theme_add", json!([path, target, kind, text.trim()])));
                                         text.clear();

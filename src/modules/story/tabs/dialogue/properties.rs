@@ -32,7 +32,7 @@ impl DialogueTab {
         };
         let picked = self.picked_ids();
         if picked.len() > 1 {
-            ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
+            ui.label(RichText::new(crate::util::text::pl(format!("{} node(s) picked", picked.len()))).strong());
             if crate::theme::btn(ui, "Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() {
                 self.group_picked();
             }
@@ -118,7 +118,7 @@ impl DialogueTab {
                     ui.vertical(|ui| {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("speaker");
+                            ui.label("Speaker");
                             crate::theme::kit::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
                                 if crate::theme::kit::selectable_value(ui, &mut n.speaker, String::new(), "(narrator)").changed() {
                                     ch = true;
@@ -136,7 +136,7 @@ impl DialogueTab {
                             .unwrap_or_else(|| vec!["neutral".into()]);
                         let missing = !exprs.contains(&n.expression);
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("face");
+                            ui.label("Face");
                             if missing {
                                 ui.label(RichText::new("!").color(RED)).on_hover_text(
                                     "This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it.",
@@ -151,7 +151,7 @@ impl DialogueTab {
                             });
                         });
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("side");
+                            ui.label("Side");
                             crate::theme::kit::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| {
                                 for s in ["left", "right"] {
                                     if crate::theme::kit::selectable_value(ui, &mut n.side, s.to_string(), s).changed() {
@@ -173,9 +173,9 @@ impl DialogueTab {
                 ch |= r.changed();
                 main = Some(r);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("tags");
+                    ui.label("Tags");
                     ch |= ui
-                        .add(crate::theme::kit::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag"))
+                        .add(crate::theme::kit::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("Key=value, flag"))
                         .changed();
                 });
             }
@@ -216,9 +216,9 @@ impl DialogueTab {
             }
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("variable");
+                    ui.label("Variable");
                     let r =
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable"));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("Variable"));
                     ch |= r.changed();
                     main = Some(r);
                 });
@@ -233,7 +233,7 @@ impl DialogueTab {
                     });
                 }
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("operator");
+                    ui.label("Operator");
                     crate::theme::kit::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| {
                         for o in ["=", "+=", "-="] {
                             if crate::theme::kit::selectable_value(ui, &mut n.op, o.to_string(), o).changed() {
@@ -242,7 +242,7 @@ impl DialogueTab {
                         }
                     });
                 });
-                ui.label("value");
+                ui.label("Value");
                 ch |= Self::expr_field(ui, &mut n.value, &tv, "expression").changed();
                 if !n.variable.is_empty() && !names.contains(&n.variable) {
                     ui.label(RichText::new("! not declared in Variables (it will still be created at runtime).").small().color(RED));
@@ -251,7 +251,7 @@ impl DialogueTab {
             Ty::Call => {
                 let cur = if n.func.is_empty() { "- function -".to_string() } else { n.func.clone() };
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("function");
+                    ui.label("Function");
                     crate::theme::kit::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
                         for f in &funcs {
                             if crate::theme::kit::selectable_label(ui, n.func == f.name, format!("{}({})", f.name, f.args.join(", ")))
@@ -284,7 +284,7 @@ impl DialogueTab {
             Ty::Jump => {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("go to");
+                    ui.label("Go to");
                     crate::theme::kit::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| {
                         for (id, nm) in &graphs {
                             if crate::theme::kit::selectable_label(ui, &n.graph == id, nm).clicked() {
@@ -336,7 +336,7 @@ impl DialogueTab {
             }
             Ty::Wait => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("seconds");
+                    ui.label("Seconds");
                     ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed();
                 });
             }

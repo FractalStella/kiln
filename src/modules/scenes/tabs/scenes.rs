@@ -484,9 +484,15 @@ impl Scenes {
                 notify(
                     Level::Success,
                     if inside {
-                        format!("Wrote {n} files into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)", dir.display())
+                        crate::util::text::pl(format!(
+                            "Wrote {n} file(s) into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)",
+                            dir.display()
+                        ))
                     } else {
-                        format!("Wrote a Godot project ({n} files) to {}: open it in Godot and press Play", dir.display())
+                        crate::util::text::pl(format!(
+                            "Wrote a Godot project ({n} file(s)) to {}: open it in Godot and press Play",
+                            dir.display()
+                        ))
                     },
                 );
             }
@@ -519,7 +525,7 @@ impl Scenes {
                             .add(
                                 crate::theme::kit::Button::selectable(
                                     self.scene_i() == Some(i),
-                                    format!("{}  ·  {} steps", s.name, s.steps.len()),
+                                    crate::util::text::pl(format!("{}  ·  {} step(s)", s.name, s.steps.len())),
                                 )
                                 .truncate(),
                             )
@@ -547,7 +553,11 @@ impl Scenes {
             ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
         }
         for a in list {
-            ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::TEXT_SECONDARY));
+            ui.label(
+                egui::RichText::new(crate::util::text::pl(format!("{}  ·  {} clip(s)", a.name, a.clips.len())))
+                    .small()
+                    .color(theme::TEXT_SECONDARY),
+            );
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {

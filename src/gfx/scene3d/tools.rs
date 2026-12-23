@@ -1098,7 +1098,7 @@ impl BuildTab {
                 ch = r.changed();
                 done = r.drag_stopped() || r.lost_focus();
                 if md.kind == DragKind::LoopCut {
-                    ui.label("cuts");
+                    ui.label("Cuts");
                     let c = ui.add(crate::theme::drag_value(&mut md.cuts).range(1..=16));
                     ch |= c.changed();
                     done |= c.drag_stopped() || c.lost_focus();
@@ -1311,7 +1311,7 @@ impl BuildTab {
             Tool::LoopCut => {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Loop cut").strong());
-                    ui.label("cuts");
+                    ui.label("Cuts");
                     ui.add(crate::theme::drag_value(&mut self.cut_n).range(1..=8));
                 });
             }

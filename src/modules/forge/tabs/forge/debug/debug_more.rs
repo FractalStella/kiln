@@ -151,7 +151,7 @@ impl Engine {
         let ready: bool = self.debugger_ready();
         ui.horizontal(|ui| {
             let total: i64 = self.xf.x.netdbg.memory.iter().map(|row| row.3).sum();
-            ui.label(format!("{} items, {}", self.xf.x.netdbg.memory.len(), bytes_text(total)));
+            ui.label(crate::util::text::pl(format!("{} item(s), {}", self.xf.x.netdbg.memory.len(), bytes_text(total))));
             let first: bool = self.xf.x.netdbg.memory.is_empty() && self.xf.x.netdbg.memory_asked.is_none();
             if crate::theme::btn_if(ui, ready, "Refresh").on_disabled_hover_text("Play the game first").clicked() || (ready && first) {
                 self.xf.x.netdbg.memory_asked = Some(Instant::now());

@@ -690,7 +690,7 @@ impl Engine {
         let what: String = match targets.as_slice() {
             [] => String::new(),
             [one] => leaf(one),
-            many => format!("{} nodes", many.len()),
+            many => crate::util::text::pl(format!("{} node(s)", many.len())),
         };
         let into: String = self.paste_parent();
         let into_name: String = if into == "." { scene.tree["n"].as_str().unwrap_or("the scene").to_string() } else { leaf(&into) };

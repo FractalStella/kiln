@@ -615,7 +615,7 @@ impl BuildTab {
     pub(super) fn poly_options(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Poly shape").strong());
-            ui.label("height");
+            ui.label("Height");
             ui.add(crate::theme::drag_value(&mut self.lv.poly.h).speed(0.05).range(0.01..=200.0).suffix(" m"));
             for (r, l, t) in [
                 (false, "Solid", "A block of that outline: platforms, pillars, walls"),
@@ -626,7 +626,7 @@ impl BuildTab {
                 }
             }
             if self.lv.poly.room {
-                ui.label("wall");
+                ui.label("Wall");
                 ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.02..=4.0).suffix(" m"));
                 crate::forge_ui::toggle(ui, &mut self.lv.poly.top, "Ceiling", "");
             }

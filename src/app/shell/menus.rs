@@ -118,12 +118,8 @@ impl Shell {
         }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
         cmds.push(("Settings".to_string(), "Project", Cmd::Prefs));
-        for (label, id) in
-            [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")]
-        {
-            if let Some(k) = suite::MODULES.iter().position(|m| m.id == id) {
-                cmds.push((label.to_string(), "Project", Cmd::Module(k)));
-            }
+        if let Some(k) = suite::MODULES.iter().position(|m| m.id == "customize") {
+            cmds.push(("Looks and storage".to_string(), "Project", Cmd::Module(k)));
         }
         cmds.push(("Messages  ·  Ctrl+Shift+M".to_string(), "Project", Cmd::Messages));
         cmds.push(("Feature usage".to_string(), "Project", Cmd::Usage));

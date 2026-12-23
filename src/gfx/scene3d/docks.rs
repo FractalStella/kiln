@@ -14,7 +14,7 @@ const CHECK_ROWS: f32 = 3.0;
 const COLLECTIONS_SHARE: f32 = 0.6;
 
 const OUTLINER: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Outliner", colour: theme::GROUP_6 }];
-const ENV: &[PanelTab<'static>] = &[PanelTab { glyph: "light", name: "Env", colour: theme::GROUP_2 }];
+const ENV: &[PanelTab<'static>] = &[PanelTab { glyph: "light", name: "World", colour: theme::GROUP_2 }];
 const GAME_USE: &[PanelTab<'static>] = &[PanelTab { glyph: "check", name: "Game use", colour: theme::GROUP_4 }];
 const SHELF: &[PanelTab<'static>] = &[
     PanelTab { glyph: "box", name: "Shapes", colour: theme::GROUP_2 },
@@ -275,7 +275,11 @@ impl BuildTab {
             "build",
             |ui| {
                 if let Some(o) = picked {
-                    theme::fact(ui, "counts", format!("{}: {} vertices, {} faces", o.name, o.mesh.verts.len(), o.mesh.faces.len()));
+                    theme::fact(
+                        ui,
+                        "counts",
+                        crate::util::text::pl(format!("{}: {} vertices, {} face(s)", o.name, o.mesh.verts.len(), o.mesh.faces.len())),
+                    );
                 } else {
                     theme::fact(ui, "counts", format!("{} things, {} selected", scene.objects.len(), self.sel.objs.len()));
                 }

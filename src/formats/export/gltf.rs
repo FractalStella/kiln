@@ -325,7 +325,10 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             let used = |a: &Anim| always || a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty());
             let total: usize = doc.anims.iter().filter(|a| used(a)).map(|a| a.frames()).sum();
             if total > 480 {
-                warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name));
+                warnings.push(crate::util::text::pl(format!(
+                    "'{}': effects not baked ({total} frame(s) over the 480 limit)",
+                    doc.nodes[id].name
+                )));
             } else {
                 for (ai, a) in doc.anims.iter().enumerate() {
                     if !used(a) {
@@ -466,10 +469,10 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         }
     }
     if godot && infos.len() > 256 {
-        warnings.push(format!(
-            "{} layers: Godot's render priority covers 256, the rest are ordered by depth only (merge layers if the order looks wrong)",
+        warnings.push(crate::util::text::pl(format!(
+            "{} layer(s): Godot's render priority covers 256, the rest are ordered by depth only (merge layers if the order looks wrong)",
             infos.len()
-        ));
+        )));
     }
     let mut cams_json: Vec<Value> = vec![];
     let mut cam_nodes: Vec<(Id, usize, usize)> = vec![];
@@ -713,8 +716,8 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         "rig2d.glb".into(),
         out,
         sfx_note
-            + &crate::pl(format!(
-                "{} bones, {} meshes, {} clip(s){}{}{}",
+            + &crate::pl(crate::util::text::pl(format!(
+                "{} bone(s), {} mesh(es), {} clip(s){}{}{}",
                 doc.bones.len(),
                 meshes.len(),
                 anims.len(),
@@ -735,7 +738,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
                     )
                 },
                 if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) }
-            ))
+            )))
             + &fx_note,
     ))
 }

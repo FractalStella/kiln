@@ -381,7 +381,7 @@ impl Tab for Brushes {
         "brushes"
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        self.set = vec![model::preset("Watercolor"), model::preset("Chalk")];
+        self.set = vec![model::preset("Watercolour"), model::preset("Chalk")];
         self.playing = false;
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
@@ -560,7 +560,7 @@ impl Tab for Brushes {
                                 } else {
                                     "Star it in Paint's brush library"
                                 };
-                                if crate::theme::icon_toggle(ui, &mut fav, "star", tip).clicked() {
+                                if crate::theme::icon_toggle(ui, &mut fav, "Star", tip).clicked() {
                                     star = Some(u.clone());
                                 }
                             });

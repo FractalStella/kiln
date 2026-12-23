@@ -392,7 +392,7 @@ fn place_detail(ui: &mut egui::Ui, r: &Row, place: Option<&Place>) {
                 theme::TEXT_SECONDARY,
             );
             let keys = if c.keys > 0 { format!(", {} from the keyboard", c.keys) } else { String::new() };
-            let changes = if c.changes > 0 { format!(", {} value changes", c.changes) } else { String::new() };
+            let changes = if c.changes > 0 { crate::util::text::pl(format!(", {} value change(s)", c.changes)) } else { String::new() };
             resp.on_hover_text(format!("{} clicks{keys}{changes}; last used {}", c.clicks, day_text(c.last)));
         });
     }

@@ -62,7 +62,7 @@ pub(super) fn module_menu(
             egui::RichText::new(if m.ext.is_empty() {
                 format!("{keys}Saved automatically · right-click for more")
             } else {
-                format!("{keys}Saves .{} files · right-click for more", m.ext)
+                crate::util::text::pl(format!("{keys}Saves .{} file(s) · right-click for more", m.ext))
             })
             .small()
             .color(theme::TEXT_MUTED),

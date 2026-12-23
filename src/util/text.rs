@@ -130,3 +130,39 @@ pub fn network_advice(raw: &str) -> &'static str {
         "Try again in a while."
     }
 }
+
+/// Right plurals: write "{n} layer(s)" or "{n} mesh(es)" and this keeps the ending unless the number before it is 1.
+pub fn pl(mut text: String) -> String {
+    for ending in ["es", "s"] {
+        let mark = format!("({ending})");
+        if !text.contains(&mark) {
+            continue;
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find(&mark) {
+            let (head, tail) = rest.split_at(i);
+            out.push_str(head);
+            rest = &tail[mark.len()..];
+            if !head.ends_with(|c: char| c.is_alphabetic()) {
+                out.push_str(&mark);
+                continue;
+            }
+            let number = out.split_whitespace().rev().take(4).find(|w| w.chars().any(|c| c.is_ascii_digit()));
+            if number.is_none_or(|w| w.trim_matches(|c: char| !c.is_ascii_digit() && c != '.') != "1") {
+                out.push_str(ending);
+            }
+        }
+        out.push_str(rest);
+        text = out;
+    }
+    text
+}
+
+/// A number as people read it: a value that rounds to zero has no minus sign ("-0.00" is "0.00").
+pub fn no_minus_zero(number: String) -> String {
+    match number.strip_prefix(['-', '−']) {
+        Some(rest) if rest.chars().all(|c| matches!(c, '0' | '.' | ',')) => rest.to_string(),
+        _ => number,
+    }
+}

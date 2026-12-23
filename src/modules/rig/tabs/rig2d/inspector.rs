@@ -448,7 +448,7 @@ impl Rig2d {
                         committed = true;
                     }
                 }
-                let r1 = ui.add(crate::theme::slider(&mut fx.amount, 0.0..=3.0).text("amount"));
+                let r1 = ui.add(crate::theme::slider(&mut fx.amount, 0.0..=3.0).text("Amount"));
                 crate::theme::kit::Fold::new("Timing").id_salt(("fxtime", id, i)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r2 =

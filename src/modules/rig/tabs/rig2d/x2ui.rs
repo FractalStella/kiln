@@ -749,7 +749,7 @@ impl Rig2d {
                 sa!(ui, b.range, 1.0..=ol * 2.0, "reach px", "How far from the hole the tip starts bending toward it");
                 sa!(ui, b.fit, 0.0..=1.0, "fit to the hole", "How much it narrows to the hole's width as it enters");
                 if let Some(mut p) = b.portal.take() {
-                    moved |= crate::forge_ui::toggle(ui, &mut p.hide, "hidden inside", "");
+                    moved |= crate::forge_ui::toggle(ui, &mut p.hide, "Hidden inside", "");
                     let rx0 = p.rx;
                     sa!(ui, p.rx, 3.0..=600.0, "hole width", "Half width of the opening (also the pink rim handle)");
                     if p.rx != rx0 {
@@ -771,7 +771,7 @@ impl Rig2d {
                             })
                             .unwrap_or_default();
                         ui.horizontal(|ui| {
-                            ui.label("surface");
+                            ui.label("Surface");
                             crate::theme::kit::ComboBox::from_id_salt(("holesurf", b.id)).selected_text("pick a layer").show_ui(ui, |ui| {
                                 for (i, n) in &others {
                                     if crate::theme::kit::selectable_label(ui, false, n).clicked() {
@@ -785,7 +785,7 @@ impl Rig2d {
                     }
                     let mut give = p.dimple;
                     let r = ui
-                        .add_enabled(surf.is_some() || p.body.is_some(), crate::theme::slider(&mut give, 0.0..=120.0).text("surface give"))
+                        .add_enabled(surf.is_some() || p.body.is_some(), crate::theme::slider(&mut give, 0.0..=120.0).text("Surface give"))
                         .on_hover_text("How much the surface around the hole stretches and sinks as it goes in")
                         .on_disabled_hover_text("The hole is not on a layer: pick the surface layer above to let it stretch and sink");
                     if r.changed() {
@@ -803,7 +803,7 @@ impl Rig2d {
                         sa!(ui, p.ripple, 0.0..=40.0, "ripple", "");
                         sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", "");
                         sa!(ui, b.thick, 2.0..=400.0, "object half thickness", "Used for the fit");
-                        moved |= crate::forge_ui::toggle(ui, &mut b.flip, "other end is the tip", "");
+                        moved |= crate::forge_ui::toggle(ui, &mut b.flip, "Other end is the tip", "");
                     });
                     b.portal = Some(p);
                 }
@@ -843,7 +843,7 @@ impl Rig2d {
                 let st = b.state(if show { cur.as_ref() } else { None }, self.t);
                 let mut v = st.insertion - b.pulse_amp * (std::f32::consts::TAU * b.pulse_hz * self.t).sin();
                 let r = ui
-                    .add(crate::theme::slider(&mut v, 0.0..=max_ins).text("depth"))
+                    .add(crate::theme::slider(&mut v, 0.0..=max_ins).text("Depth"))
                     .on_hover_text("How far it is pushed along the path (same as dragging its glowing tip on the canvas)");
                 if r.changed() {
                     if show {
@@ -868,10 +868,10 @@ impl Rig2d {
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
                 ui.horizontal(|ui| {
-                    moved |= crate::forge_ui::toggle(ui, &mut p.hide, "hidden inside the hole", "");
+                    moved |= crate::forge_ui::toggle(ui, &mut p.hide, "Hidden inside the hole", "");
                     let mut give = p.dimple;
                     let r = ui
-                        .add(crate::theme::slider(&mut give, 0.0..=120.0).text("body give"))
+                        .add(crate::theme::slider(&mut give, 0.0..=120.0).text("Body give"))
                         .on_hover_text("How much the surface around the hole stretches and sinks as it goes in");
                     if r.changed() {
                         let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 };
@@ -882,10 +882,10 @@ impl Rig2d {
                     done |= r.drag_stopped();
                 });
                 crate::theme::kit::Fold::new("Fine tuning").id_salt(("bendfine", b.id)).show(ui, |ui| {
-                    sl!(ui, p.feather, 0.0..=80.0, "rim softness");
-                    sl!(ui, p.rx, 4.0..=600.0, "hole width");
-                    sl!(ui, p.ry, 3.0..=600.0, "hole depth");
-                    sl!(ui, p.rot, -180.0..=180.0, "hole tilt");
+                    sl!(ui, p.feather, 0.0..=80.0, "Rim softness");
+                    sl!(ui, p.rx, 4.0..=600.0, "Hole width");
+                    sl!(ui, p.ry, 3.0..=600.0, "Hole depth");
+                    sl!(ui, p.rot, -180.0..=180.0, "Hole tilt");
                     let others: Vec<(Id, String)> = self
                         .doc
                         .as_ref()
@@ -901,7 +901,7 @@ impl Rig2d {
                         .map(|(i, n)| (i, n.name.clone()))
                         .collect();
                     ui.horizontal(|ui| {
-                        ui.label("surface");
+                        ui.label("Surface");
                         crate::theme::kit::ComboBox::from_id_salt(("bodyl", b.id))
                             .selected_text(
                                 p.body.and_then(|x| others.iter().find(|o| o.0 == x)).map_or("none".to_string(), |o| o.1.clone()),
@@ -921,10 +921,10 @@ impl Rig2d {
                                 }
                             });
                     });
-                    sl!(ui, p.push_r, 10.0..=800.0, "give radius");
-                    sl!(ui, p.ripple, 0.0..=40.0, "ripple");
-                    sl!(ui, p.ripple_freq, 0.01..=0.6, "ripple frequency");
-                    sl!(ui, p.depth_scale, 10.0..=800.0, "full give at depth");
+                    sl!(ui, p.push_r, 10.0..=800.0, "Give radius");
+                    sl!(ui, p.ripple, 0.0..=40.0, "Ripple");
+                    sl!(ui, p.ripple_freq, 0.01..=0.6, "Ripple frequency");
+                    sl!(ui, p.depth_scale, 10.0..=800.0, "Full give at depth");
                     if crate::theme::small(ui, "remove the hole (keep the bend)").clicked() {
                         rm_portal = true;
                     }
@@ -940,7 +940,7 @@ impl Rig2d {
             crate::theme::kit::Fold::new("Shape & motion").id_salt(("bendshape", b.id)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let mut v = b.bulge;
-                    let r = ui.add(crate::theme::slider(&mut v, -0.8..=2.0).text("swelling"));
+                    let r = ui.add(crate::theme::slider(&mut v, -0.8..=2.0).text("Swelling"));
                     if r.changed() {
                         if show {
                             key_swell = Some(v);
@@ -957,20 +957,20 @@ impl Rig2d {
                         done = true;
                     }
                 });
-                sl!(ui, b.bulge_w, 5.0..=300.0, "swelling width");
-                sl!(ui, b.bulge_pos, -200.0..=max_ins, "swelling position");
-                sl!(ui, b.bulge_speed, -600.0..=600.0, "swelling travel px/s");
-                sl!(ui, b.pulse_amp, 0.0..=120.0, "in-out pulse px");
-                sl!(ui, b.pulse_hz, 0.0..=6.0, "pulse Hz");
+                sl!(ui, b.bulge_w, 5.0..=300.0, "Swelling width");
+                sl!(ui, b.bulge_pos, -200.0..=max_ins, "Swelling position");
+                sl!(ui, b.bulge_speed, -600.0..=600.0, "Swelling travel px/s");
+                sl!(ui, b.pulse_amp, 0.0..=120.0, "In-out pulse px");
+                sl!(ui, b.pulse_hz, 0.0..=6.0, "Pulse Hz");
                 let ol3 = b.object_len() * 3.0;
-                sl!(ui, b.length, 0.0..=ol3, "length on path (0 = own)");
-                sl!(ui, b.preserve, 0.0..=1.0, "keep volume");
-                sl!(ui, b.twist, -720.0..=720.0, "twist");
-                sl!(ui, b.squeeze, 0.0..=0.9, "squeeze at the rim");
-                sl!(ui, b.squeeze_w, 5.0..=300.0, "squeeze width");
+                sl!(ui, b.length, 0.0..=ol3, "Length on path (0 = own)");
+                sl!(ui, b.preserve, 0.0..=1.0, "Keep volume");
+                sl!(ui, b.twist, -720.0..=720.0, "Twist");
+                sl!(ui, b.squeeze, 0.0..=0.9, "Squeeze at the rim");
+                sl!(ui, b.squeeze_w, 5.0..=300.0, "Squeeze width");
                 ui.horizontal_wrapped(|ui| {
-                    moved |= crate::forge_ui::toggle(ui, &mut b.smooth, "smooth path", "");
-                    moved |= crate::forge_ui::toggle(ui, &mut b.flip, "other end first", "");
+                    moved |= crate::forge_ui::toggle(ui, &mut b.smooth, "Smooth path", "");
+                    moved |= crate::forge_ui::toggle(ui, &mut b.flip, "Other end first", "");
                     if crate::theme::btn(ui, "key path").on_hover_text("Key all path points at the playhead (Animate mode)").clicked() {
                         key_pts = true;
                         done = true;

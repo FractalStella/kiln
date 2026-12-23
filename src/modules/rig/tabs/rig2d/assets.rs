@@ -75,7 +75,7 @@ impl Rig2d {
         doc.roots.push(id);
         doc.update_src(id);
         self.sel = Sel::Node(id);
-        self.status = format!("Added '{}' ({}x{}) as a layer", t.name, t.w, t.h);
+        self.status = format!("Added '{}' ({} × {}) as a layer", t.name, t.w, t.h);
         self.commit();
     }
     pub fn asset_fill(&mut self, t: &SharedTex, target: Id) {
@@ -144,7 +144,7 @@ impl Rig2d {
         }
         doc.update_src(id);
         bump_rev();
-        self.status = format!("Layer now uses '{}' ({}x{}); undo restores the setup but not the old pixels", t.name, t.w, t.h);
+        self.status = format!("Layer now uses '{}' ({} × {}); undo restores the setup but not the old pixels", t.name, t.w, t.h);
         self.commit();
     }
     pub fn asset_tiled_bg(&mut self, t: &SharedTex) {
@@ -201,7 +201,7 @@ impl Rig2d {
                     crate::theme::group_frame().fill(if selected { crate::theme::CONTROL } else { Color32::TRANSPARENT }).show(ui, |ui| { ui.horizontal(|ui| {
                         let r = ui.dnd_drag_source(egui::Id::unique(("asset_drag", t.id)), AssetDrag(t.id), |ui| { ui.add(egui::Image::new((th.id(), vec2(56.0, 56.0 * (th.size()[1] as f32 / th.size()[0].max(1) as f32).clamp(0.2, 2.0)))).sense(egui::Sense::click())) });
                         if r.response.clicked() || r.inner.clicked() { self.ext_ui.asset_sel = Some(t.id); }
-                        ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{}x{}", t.w, t.h));
+                        ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{} × {}", t.w, t.h));
                             ui.horizontal_wrapped(|ui| {
                                 if crate::theme::small(ui, "Add as layer").on_hover_text("New sprite layer at the texture's resolution").clicked() { act = Some((0, t.clone())); }
                                 if ui.add_enabled(sel_layer.is_some(), crate::theme::kit::Button::new("Fill selected").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Tile it over the selected layer's silhouette (a clipped fill layer with scale / rotation / offset)").clicked() { act = Some((1, t.clone())); }
