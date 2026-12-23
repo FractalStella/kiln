@@ -4211,14 +4211,12 @@ fn e2e_ship_page_fills_the_window_with_its_header() {
     h.set_size(egui::vec2(2560.0, 1440.0));
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    station(&mut h, "Ship");
+    station(&mut h, BUILD);
     wait_frames(&mut h, 2);
     h.run_steps(4);
-    // A full page since cd162838: its Back button sits at the top left, not on a centred window.
-    // "Back to ..." names the page it returns to (the Stage, or the project overview).
-    let back =
-        h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
-    assert!(back.left() < 400.0 && back.top() < 300.0, "the Ship page header is not at the top left: {back:?}");
+    // A page in place of the panels: its tab is at the top left, under the top bar.
+    let tab = h.query_all_by_label("Close this page (Esc)").next().unwrap_or_else(|| panic!("no tab; visible: {:?}", labels(&h))).rect();
+    assert!(tab.left() < 800.0 && tab.top() < 300.0, "the page's tab is not at the top left: {tab:?}");
     assert!(!has_tree(&h), "the Ship page should replace the Stage panels");
 }
 
@@ -4238,11 +4236,11 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
         "Animation did not set up the scene view with the timeline"
     );
     assert!(has_tree(&h), "the node tree is missing in the Animation workspace");
-    station(&mut h, "Scene");
+    station(&mut h, STAGE);
     wait_frames(&mut h, 1);
     assert!(h.state().eng.tool_open(Bottom::Library) && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
-    // Ship is a button on the right of the bar, not part of the centre selector; game settings are in the Project menu
-    station(&mut h, "Ship");
+    // Export is in Kiln's top bar; game settings are in the Project menu
+    station(&mut h, BUILD);
     wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Fire);
     project_page(&mut h);
@@ -4259,7 +4257,7 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "HomeProblems");
     std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = (1 + \n").unwrap();
-    station(&mut h, "Forge");
+    station(&mut h, HOME);
     wait_frames(&mut h, 2);
     h.run_steps(4);
     let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());

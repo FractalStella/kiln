@@ -870,9 +870,8 @@ impl Engine {
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => "engine_story",
             _ => "",
         });
-        let editing: bool = matches!(shown, forge::Station::Stage | forge::Station::Anvil);
-        if editing {
-            self.status_row(ui);
+        self.status_row(ui);
+        if matches!(shown, forge::Station::Stage | forge::Station::Anvil) {
             let game_only: bool = shown == forge::Station::Anvil && self.playing && self.xf.x.game.maximized;
             self.docks_ui(ui, self.xf.maximized || self.xf.x.zen || game_only, &mut acts);
         }

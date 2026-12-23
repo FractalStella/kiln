@@ -809,7 +809,10 @@ impl Engine {
                 .on_hover_text("A click on a child of this node in the view picks this node")
                 .clicked()
             {
-                acts.push(Act::Call("edit_group", json!([[path], !grouped]), Rk::Mut));
+                // The whole selection when this node is part of it, else this node alone.
+                let picked = self.arrange_targets();
+                let targets = if picked.iter().any(|p| p == path) { picked } else { vec![path.to_string()] };
+                acts.push(Act::Call("edit_group", json!([targets, !grouped]), Rk::Mut));
                 ui.close();
             }
             if node["k"].as_array().is_some_and(|k| !k.is_empty())

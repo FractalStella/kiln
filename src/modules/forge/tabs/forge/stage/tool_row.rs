@@ -407,7 +407,11 @@ impl Engine {
                 .response
                 .on_hover_text("Where the player went, stopped and died while you played");
             let language = menu::sub(ui, "globe", "Language", |ui| self.language_rows(ui));
-            if language.response.clicked() || language.inner.is_some() && self.xf.x.locales.is_empty() {
+            // The list is asked for once, when the submenu opens: languages may have been added since.
+            let opened = language.inner.is_some();
+            let key = language.response.id.with("was_open");
+            let was_open = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(key), opened));
+            if opened && !was_open {
                 self.call("locales", Value::Null, Rk::Locales);
             }
             language.response.on_hover_text("Preview the scene in another language");
