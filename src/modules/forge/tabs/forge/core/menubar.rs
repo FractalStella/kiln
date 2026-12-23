@@ -254,7 +254,7 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         } else {
             match glyph {
                 "play_scene" => theme::SUCCESS,
-                "pause" => theme::WARNING,
+                "pause" => theme::TOOL,
                 _ => theme::TEXT,
             }
         },

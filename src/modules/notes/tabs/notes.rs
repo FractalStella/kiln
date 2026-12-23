@@ -112,7 +112,7 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
 }
 
 fn tag_colour(t: &str) -> egui::Color32 {
-    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::DANGER, theme::GROUP_6, theme::GROUP_1];
+    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::GROUP_3, theme::GROUP_6, theme::GROUP_1];
     C[t.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % C.len()]
 }
 

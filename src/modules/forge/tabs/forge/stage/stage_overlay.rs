@@ -526,18 +526,6 @@ impl Engine {
     }
 }
 
-fn tint(name: &str) -> Color32 {
-    match name {
-        "select" | "local" | "global" | "pivot" | "center" => crate::theme::GROUP_6,
-        "move" => crate::theme::DANGER,
-        "rotate" | "grid" | "show_grid" | "smart" | "surface" => crate::theme::GROUP_4,
-        "scale" | "lock" | "ruler" | "rulers" => crate::theme::WARNING,
-        "rect" | "bones" => crate::theme::GROUP_7,
-        "group" => crate::theme::INFO,
-        _ => theme::TEXT_SECONDARY,
-    }
-}
-
 fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
     let st = Stroke::new(1.6, col);
     let sq = |d: Pos2, w: f32, h: f32| Rect::from_center_size(d, vec2(w, h));
@@ -683,9 +671,9 @@ impl Engine {
             let col: Color32 = if !enabled {
                 theme::TEXT_MUTED.gamma_multiply(0.5)
             } else if on {
-                tint(name)
+                theme::ACCENT
             } else {
-                tint(name).gamma_multiply(0.8)
+                theme::TOOL
             };
             small_glyph(p, rect.center(), name, col);
             response.on_hover_text(tip).clicked() && enabled
@@ -696,8 +684,7 @@ impl Engine {
             let response: egui::Response =
                 crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click()), "Stage tool");
             crate::theme::look::choice(&painter, rect, crate::theme::look::State::row(active, response.hovered()));
-            let key: &str = ["select", "move", "rotate", "scale", "rect"][index];
-            tool_glyph(&painter, rect.center(), index, if active { tint(key) } else { tint(key).gamma_multiply(0.75) });
+            tool_glyph(&painter, rect.center(), index, if active { theme::ACCENT } else { theme::TOOL });
             // Screen readers and the UI tests see which tool is on.
             let label: &str = TOOL_NAMES[index].split("  ").next().unwrap_or_default();
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
@@ -849,7 +836,7 @@ impl Engine {
         let sel: String = self.sel.clone();
         let mut later: Vec<Act> = vec![];
         let blue = crate::theme::GROUP_6;
-        let teal = crate::theme::INFO;
+        let teal = crate::theme::GROUP_5;
         let pink = crate::theme::GROUP_1;
         let violet = crate::theme::GROUP_7;
         if !is3d && super::kinds::is_a(&class, "Control") && x + 48.0 < right {
@@ -911,7 +898,7 @@ impl Engine {
                         for (bit, label, tip, col) in [
                             (1, "Fill", "Stretch to the room it is given", crate::theme::GROUP_4),
                             (2, "Expand", "Take the spare room inside a container", blue),
-                            (4, "Centre", "Stay small, in the middle", crate::theme::WARNING),
+                            (4, "Centre", "Stay small, in the middle", crate::theme::GROUP_2),
                             (8, "End", "Stay small, at the far end", violet),
                         ] {
                             let on = current >= 0 && current & bit != 0;

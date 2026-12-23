@@ -74,17 +74,6 @@ pub(super) fn open(family: Family, current: Bottom, last: &[Bottom; 2]) -> Botto
     }
 }
 
-fn family_tint(family: Family) -> Color32 {
-    match family {
-        Family::Files => crate::theme::WARNING,
-        Family::Animate => crate::theme::GROUP_4,
-        Family::Tiles => crate::theme::GROUP_7,
-        Family::Audio => crate::theme::INFO,
-        Family::Output => crate::theme::GROUP_6,
-        Family::Changes => crate::theme::GROUP_2,
-    }
-}
-
 pub(super) fn family_glyph(family: Family) -> (&'static str, Color32) {
     let glyph = match family {
         Family::Files => "folder",
@@ -94,7 +83,7 @@ pub(super) fn family_glyph(family: Family) -> (&'static str, Color32) {
         Family::Output => "rows_compact",
         Family::Changes => "git",
     };
-    (glyph, family_tint(family))
+    (glyph, crate::theme::TOOL)
 }
 
 fn mark(painter: &egui::Painter, family: Family, c: egui::Pos2, colour: Color32) {

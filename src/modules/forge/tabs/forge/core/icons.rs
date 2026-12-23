@@ -69,25 +69,23 @@ pub(super) const FOLDER_PALETTE: &[(&str, [u8; 3])] = &[
     ("pink", [255, 69, 150]),
     ("gray", [157, 157, 157]),
 ];
-/// The colour a folder gets by itself from what it holds: scenes orange, pictures pink, models blue, sounds green.
+/// The colour a folder gets by itself: that of the things it holds.
 pub(super) fn icon_color(icon: &str) -> Option<Color32> {
-    Some(match icon {
-        "PackedScene" => crate::theme::GROUP_2,
-        "ImageTexture" | "Sprite2D" => crate::theme::GROUP_1,
-        "MeshInstance3D" | "Camera3D" => crate::theme::GROUP_6,
-        "AudioStreamPlayer" => crate::theme::GROUP_4,
-        "GDScript" => crate::theme::GROUP_5,
-        "Shader" | "Theme" => crate::theme::GROUP_8,
-        "Font" | "Key" => crate::theme::GROUP_3,
-        "Control" => crate::theme::GROUP_7,
-        "Animation" | "Skeleton3D" => crate::theme::GROUP_4,
-        "TileMapLayer" => crate::theme::GROUP_2,
-        "CharacterBody2D" => crate::theme::GROUP_1,
-        "GPUParticles2D" => crate::theme::GROUP_8,
-        "Environment" => crate::theme::GROUP_5,
-        "Tools" => crate::theme::TEXT_MUTED,
+    use crate::theme::Thing;
+    let thing = match icon {
+        "PackedScene" | "Control" | "CharacterBody2D" => Thing::Scene,
+        "ImageTexture" | "Sprite2D" | "TileMapLayer" => Thing::Picture,
+        "MeshInstance3D" => Thing::Model,
+        "Camera3D" | "Animation" | "Skeleton3D" => Thing::Film,
+        "AudioStreamPlayer" => Thing::Sound,
+        "GDScript" => Thing::Script,
+        "Shader" | "GPUParticles2D" => Thing::Effect,
+        "Environment" => Thing::Light,
+        "Font" | "Key" | "Theme" => Thing::Data,
+        "Tools" => Thing::Other,
         _ => return None,
-    })
+    };
+    Some(thing.colour())
 }
 
 // A plain folder: neutral, so coloured folders stand out.

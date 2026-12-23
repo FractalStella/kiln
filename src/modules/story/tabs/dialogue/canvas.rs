@@ -133,16 +133,16 @@ pub fn hex_color(s: &str) -> Option<Color32> {
         return Some(Color32::from_rgb(p(0)?, p(2)?, p(4)?));
     }
     Some(match s.trim().to_lowercase().as_str() {
-        "red" => crate::theme::DANGER,
+        "red" => crate::theme::GROUP_1,
         "green" => crate::theme::GROUP_4,
         "blue" => crate::theme::GROUP_6,
-        "yellow" => crate::theme::WARNING,
+        "yellow" => crate::theme::GROUP_3,
         "white" => crate::theme::TEXT,
         "black" => crate::theme::BACKGROUND,
-        "orange" => crate::theme::ACCENT,
-        "purple" => crate::theme::GROUP_8,
-        "pink" => crate::theme::GROUP_1,
-        "cyan" => crate::theme::GROUP_6,
+        "orange" => crate::theme::GROUP_2,
+        "purple" => crate::theme::GROUP_7,
+        "pink" => crate::theme::GROUP_8,
+        "cyan" => crate::theme::GROUP_5,
         "gray" | "grey" => crate::theme::TEXT_MUTED,
         _ => return None,
     })

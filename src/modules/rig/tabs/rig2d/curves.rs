@@ -25,11 +25,11 @@ impl Default for CurveState {
 }
 fn chan_col(c: Chan) -> Color32 {
     match c {
-        Chan::X => theme::DANGER,
-        Chan::Y => theme::SUCCESS,
-        Chan::Rot => theme::ACCENT,
-        Chan::Sx => theme::ACCENT,
-        Chan::Sy => theme::TEXT,
+        Chan::X => theme::AXIS_X,
+        Chan::Y => theme::AXIS_Y,
+        Chan::Rot => theme::AXIS_Z,
+        Chan::Sx => theme::GROUP_1,
+        Chan::Sy => theme::GROUP_4,
         Chan::Alpha => theme::TEXT_MUTED,
     }
 }

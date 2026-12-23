@@ -536,13 +536,15 @@ impl Commit {
                                 self.skip.insert(f.path.clone());
                             }
                         }
-                        let (c, word, colour) = match letter(f) {
-                            'A' => ('+', "New file", theme::SUCCESS),
-                            'D' => ('−', "Deleted", theme::DANGER),
-                            '!' => ('!', "Conflict: both sides changed it", theme::DANGER),
-                            'R' => ('→', "Renamed", theme::WARNING),
-                            _ => ('•', "Changed", theme::WARNING),
+                        let letter = letter(f);
+                        let (c, word) = match letter {
+                            'A' => ('+', "New file"),
+                            'D' => ('−', "Deleted"),
+                            '!' => ('!', "Conflict: both sides changed it"),
+                            'R' => ('→', "Renamed"),
+                            _ => ('•', "Changed"),
                         };
+                        let colour = theme::Change::of(letter).colour();
                         ui.label(RichText::new(c.to_string()).monospace().strong().color(colour)).on_hover_text(word);
                         let (folder, name) = f.path.rsplit_once('/').map_or(("", f.path.as_str()), |(a, b)| (a, b));
                         let mut text = egui::text::LayoutJob::default();

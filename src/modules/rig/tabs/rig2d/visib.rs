@@ -342,11 +342,11 @@ pub fn draw_row(
         let col = if on {
             theme::ACCENT
         } else if matches!(row.kind, XKind::Drv(..)) {
-            theme::GROUP_8
+            theme::Track::Value.colour()
         } else if matches!(row.kind, XKind::Sw(_)) {
-            theme::SUCCESS
+            theme::Track::Event.colour()
         } else {
-            theme::ACCENT
+            theme::Track::Animation.colour()
         };
         let stroke = Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND });
         if step {

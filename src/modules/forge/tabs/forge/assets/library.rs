@@ -1224,7 +1224,7 @@ impl Engine {
                                 .path
                                 .as_deref()
                                 .filter(|_| !is_folder)
-                                .map_or_else(|| kinds::family_color(kinds::Family::Other), super::file_kinds::tint);
+                                .map_or_else(|| theme::Thing::Folder.colour(), super::file_kinds::tint);
                             if response.clicked() || response.secondary_clicked() {
                                 if let Some(path) = &entry.path {
                                     self.files_pick(path);

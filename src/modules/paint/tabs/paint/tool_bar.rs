@@ -98,9 +98,9 @@ impl Paint {
         let boxed = self.pick.xform.is_some();
         let pending = (boxed || self.pick.crop.is_some()) && self.dialog.is_none();
         let (name, colour, icon) = if boxed {
-            ("Free transform", GROUP_5, super::tool_icons::Icon::Tool(Tool::Select))
+            ("Free transform", crate::theme::ACCENT, super::tool_icons::Icon::Tool(Tool::Select))
         } else {
-            (shown.as_str(), super::chrome::tool_colour(self.tool), pic)
+            (shown.as_str(), crate::theme::ACCENT, pic)
         };
         self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);

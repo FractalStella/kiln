@@ -55,7 +55,7 @@ pub fn box_ids(scene: &BuildScene, cam: &Cam, size: Vec2, r: Rect, accept: &dyn 
 pub fn draw_marquee(p: &egui::Painter, a: Pos2, b: Pos2) {
     let r = Rect::from_two_pos(a, b);
     p.rect_filled(r, 0.0, crate::theme::a(crate::theme::ACCENT, 30));
-    p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::WARNING), egui::StrokeKind::Inside);
+    p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::ACCENT), egui::StrokeKind::Inside);
 }
 pub fn merge(cur: &[ObjId], ids: Vec<ObjId>, additive: bool) -> Vec<ObjId> {
     let mut all = if additive { cur.to_vec() } else { vec![] };

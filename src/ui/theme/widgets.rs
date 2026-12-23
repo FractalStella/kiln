@@ -922,17 +922,6 @@ pub fn group() -> egui::Frame {
     egui::Frame::new().fill(DOCK).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
 }
 
-pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-pub fn set_accent(colour: Option<Color32>) {
-    ACCENT_OVERRIDE.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
-}
-
-pub fn accent() -> Color32 {
-    let [on, r, g, b] = ACCENT_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
-    if on == 0 { ACCENT } else { Color32::from_rgb(r, g, b) }
-}
-
 /// A section header in a dock or popover: one full-width row with the title and a thin line under it that runs to
 /// the panel's edges (owner 2026-12-16: no inset card, no accent mark, so headers never float and divide the panel).
 pub fn section(ui: &mut egui::Ui, title: &str) {
@@ -1045,7 +1034,7 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
             ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
                 Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
                 0.0,
-                accent().gamma_multiply(0.75),
+                SEPARATOR,
             );
         },
     );

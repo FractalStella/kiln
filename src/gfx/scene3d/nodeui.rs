@@ -22,8 +22,8 @@ pub fn socket_colour(t: Ty) -> Color32 {
     match t {
         Ty::Number => crate::theme::TEXT_MUTED,
         Ty::Vector => crate::theme::GROUP_7,
-        Ty::Colour => crate::theme::WARNING,
-        Ty::Shape => crate::theme::INFO,
+        Ty::Colour => crate::theme::GROUP_3,
+        Ty::Shape => crate::theme::GROUP_5,
     }
 }
 

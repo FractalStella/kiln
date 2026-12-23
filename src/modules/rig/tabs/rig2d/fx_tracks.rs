@@ -100,11 +100,11 @@ pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &
         let col = if on {
             theme::ACCENT
         } else if k.e == Ease::Step {
-            theme::GROUP_8
+            theme::KEY_HELD
         } else if k.e == Ease::Bezier {
-            theme::SUCCESS
+            theme::KEY_EASED
         } else {
-            theme::ACCENT
+            theme::Track::Call.colour()
         };
         painter.add(egui::Shape::convex_polygon(
             vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
@@ -369,7 +369,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
         );
         t += st;
     }
-    let pal = [theme::ACCENT, theme::ACCENT, theme::SUCCESS, theme::DANGER, theme::TEXT, theme::GROUP_8, theme::WARNING, theme::GROUP_6];
+    let pal = theme::GROUPS;
     let sel = FSEL.with(|s| s.borrow().clone());
     let mut pts: Vec<(Pos2, String, i64)> = vec![];
     for (ci, n) in names.iter().enumerate() {

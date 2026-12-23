@@ -783,18 +783,18 @@ impl Code {
                 (Bottom::Sizes, "Sizes".to_string()),
             ];
             for (b, label) in chips {
-                let (glyph, tint) = match b {
-                    Bottom::Output => ("menu", theme::GROUP_6),
-                    Bottom::Problems => ("help", theme::WARNING),
-                    Bottom::Debug => ("step_over", theme::GROUP_6),
-                    Bottom::Terminal => ("text", theme::GROUP_4),
-                    Bottom::Tests => ("check", theme::SUCCESS),
-                    Bottom::Search | Bottom::Found => ("search", theme::WARNING),
-                    Bottom::Tasks => ("play", theme::GROUP_6),
-                    Bottom::Snippets => ("text", theme::GROUP_6),
-                    Bottom::Sizes => ("menu", theme::GROUP_6),
+                let glyph = match b {
+                    Bottom::Output => "menu",
+                    Bottom::Problems => "help",
+                    Bottom::Debug => "step_over",
+                    Bottom::Terminal => "text",
+                    Bottom::Tests => "check",
+                    Bottom::Search | Bottom::Found => "search",
+                    Bottom::Tasks => "play",
+                    Bottom::Snippets => "text",
+                    Bottom::Sizes => "menu",
                 };
-                if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, tint, &label, "").clicked() {
+                if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, theme::TOOL, &label, "").clicked() {
                     self.bottom = b;
                 }
             }

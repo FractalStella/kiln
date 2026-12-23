@@ -14,6 +14,8 @@ pub use glyphs::{
 pub mod colour_wheel;
 mod colours;
 pub use colours::*;
+mod kinds;
+pub use kinds::{Change, KEY_EASED, KEY_HELD, TOOL, Thing, Track};
 mod plate;
 pub use plate::note_plate;
 mod states;
@@ -37,10 +39,10 @@ pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
+    EXPORT_WIDTH, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
     group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text, icon_text_button, icon_text_button_min,
     icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
-    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
+    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, slider,
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
     top_bar,
 };
@@ -376,6 +378,9 @@ mod colour_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/contrast_tests.rs"]
 mod contrast_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/kinds_tests.rs"]
+mod kinds_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/keys_tests.rs"]
 mod keys_tests;

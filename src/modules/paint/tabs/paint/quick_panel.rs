@@ -306,7 +306,7 @@ impl Paint {
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, t.name()));
                 super::pinned::button_back(ui.painter(), rect, lit, resp.hovered());
-                tool_icon(ui.painter(), t, rect.center(), if lit { crate::theme::ACCENT } else { spec.group.colour() });
+                tool_icon(ui.painter(), t, rect.center(), if lit { crate::theme::ACCENT } else { crate::theme::TOOL });
                 let keys = actions::keys(&spec.action);
                 crate::theme::steady_tip(resp, |ui| flyout_tip(ui, t.name(), &keys, spec.hint))
             }

@@ -51,9 +51,9 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             let at = line as usize;
             if let Some(kind) = g.git.get(&line) {
                 let ink = match *kind {
-                    super::git::ADDED => theme::SUCCESS,
-                    super::git::CHANGED => theme::DECORATION,
-                    _ => theme::DANGER,
+                    super::git::ADDED => theme::Change::Added.colour(),
+                    super::git::CHANGED => theme::Change::Changed.colour(),
+                    _ => theme::Change::Removed.colour(),
                 };
                 if *kind == super::git::REMOVED {
                     painter.add(egui::Shape::convex_polygon(

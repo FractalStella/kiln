@@ -68,7 +68,7 @@ pub enum ToolKind {
     Crop,
 }
 
-/// The tool column's groups (QA-0185), in column order; each has its colour.
+/// The tool column's groups (QA-0185), in column order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ToolGroup {
     Select,
@@ -77,20 +77,6 @@ pub enum ToolGroup {
     Shapes,
     Text,
     Picker,
-}
-
-impl ToolGroup {
-    pub fn colour(self) -> egui::Color32 {
-        use crate::theme::*;
-        match self {
-            ToolGroup::Select => GROUP_6,
-            ToolGroup::Paint => GROUP_2,
-            ToolGroup::Fill => GROUP_4,
-            ToolGroup::Shapes => GROUP_5,
-            ToolGroup::Text => GROUP_7,
-            ToolGroup::Picker => GROUP_8,
-        }
-    }
 }
 
 /// Parts of Paint that are built but kept out of sight until they are reworked (docs/status/tasks.md, "Later").
