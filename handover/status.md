@@ -19,6 +19,16 @@
 
 **Engine tests:** PR #281, on this side, is fixing the five known failures. See "Merging" in `rules.md` for the user's choice of 23 December.
 
+**Shared timeline (2.23): built and in review (PR #292, branch `claude/project-thread-whijw0`), not merged.** It merges after #268, #278, #287, #290, #286 and #289. It does not touch `src/ui/dock/` or `src/ui/dock.rs`. For your Paint animation frames now, and Rig (6.11, 6.12) later:
+
+- Everything is in `crate::ui::timeline`; the rules are in `docs/design.md`, "Timeline".
+- Whole timeline with rows and keys: keep a `Timeline::new("id")` in the module, call `.show(ui, &Setup{..}, &rows, &keys)`, then handle each `Act` in `out.acts` (Time, Click, Grab, Move, Box, Row, Fold, Length...). After `Act::Move(by)`, answer with `timeline.moved(how_far_they_really_went)`. The module owns the data and the undo step; commit on `Act::Drop` and `Act::LengthDone`.
+- Paint's frames are cells, not keys: either call `show` with no keys and draw the cells in `out.lanes` with `out.axis.x(time)`, or keep a `View` and use `view.axis(left, right, length, fps)`, `view.wheel(..)`, `ruler`, `playhead_line` and `playhead` on your own layout (Cut does this, `src/modules/cut/tabs/cut/panels.rs`).
+- Bar: `play_buttons`, `clip_fields` (loop, frame, length, speed), `zoom_slider`. Pass `None` as keys to drop the two key buttons. "One frame on" can go past the length, so clamp it if the module stops there.
+- Times are in seconds; the axis snaps to frames.
+- Rig: rows and key actions are in `rig2d/dope.rs`, the bar is `timeline_bar` in `rig2d/timeline.rs`. Move or restyle those; no second ruler, playhead or play button.
+- If something is missing, add it to `ui::timeline`, not beside it.
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude
