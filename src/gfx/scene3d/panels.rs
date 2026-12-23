@@ -1229,7 +1229,7 @@ impl BuildTab {
                     (Tool::Merge, "merge", "Merge", "Shift+M", "Drag a vertex onto another to fuse them"),
                     (Tool::Separate, "separate", "Separate", "Shift+P", "Click a part to make it its own object"),
                     (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "linked", "Select linked", "L", "Click a part to select everything connected to it"),
+                    (Tool::Linked, "linked", "Linked", "L", "Click a part to select everything connected to it"),
                 ] {
                     if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) {
                         self.set_tool(t);
