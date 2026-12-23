@@ -59,8 +59,6 @@ forge-ui src/modules/forge/tabs/forge/inspect/projset.rs 4
 forge-ui src/modules/forge/tabs/forge/inspect/psettings.rs 1
 forge-ui src/modules/forge/tabs/forge/project/android_setup.rs 1
 forge-ui src/modules/forge/tabs/forge/stage/arrange.rs 1
-forge-ui src/modules/git/tabs/projects.rs 1
-forge-ui src/modules/git/tabs/projects/tools.rs 3
 forge-ui src/modules/jams/tabs/jams.rs 1
 forge-ui src/modules/mind/tabs/mind.rs 1
 forge-ui src/modules/model/tabs/pose/look.rs 1
@@ -181,7 +179,6 @@ key src/ui/theme/spacing.rs 3
 menu src/modules/mind/tabs/mind.rs 1
 movable-dock src/modules/brushes/tabs/brushes.rs 1
 movable-dock src/modules/fonts/tabs/font.rs 5
-movable-dock src/modules/git/tabs/projects.rs 2
 movable-dock src/modules/model/tabs/pose.rs 2
 movable-dock src/modules/model/tabs/rooms.rs 2
 movable-dock src/modules/settings/tabs/customize.rs 2
@@ -317,7 +314,6 @@ window src/modules/forge/tabs/forge/inspect/vshader.rs 1
 window src/modules/forge/tabs/forge/project/scene_ops.rs 5
 window src/modules/forge/tabs/forge/script/scripts.rs 1
 window src/modules/forge/tabs/forge/stage/arrange.rs 1
-window src/modules/git/tabs/projects/tools.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 second-menu - 0
 menu-row - 0

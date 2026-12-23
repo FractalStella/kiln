@@ -38,7 +38,7 @@ impl Project {
     }
     pub fn label(&self) -> String {
         let b = match self.kind {
-            Kind::Godot => "Godot",
+            Kind::Godot => "Game",
             Kind::Blender => "Blender",
             Kind::Software => "Software",
             Kind::Web => "Web",

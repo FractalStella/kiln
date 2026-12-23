@@ -1,0 +1,171 @@
+//! What the panels ask for, done after all of them are drawn: each needs the whole module.
+use super::*;
+
+pub(super) enum Act {
+    /// Every project (true), or only the one you are working in.
+    Scope(bool),
+    /// Bring a panel to the front.
+    Show(&'static str),
+    Open,
+    Terminal,
+    Invite,
+    Reread,
+    Key,
+    Pull,
+    Fetch,
+    Push,
+    Publish(bool),
+    Init,
+    Checkout(String),
+    Merge(String),
+    Rebase(String),
+    /// Puts back the changes stored at this place of the list.
+    GetBack(usize),
+    /// Copies a commit of another branch to this one.
+    CopyCommit(String),
+    Build(usize),
+    Itch(usize),
+    Zip(usize),
+    SteamPrep,
+    SteamUp,
+    Copy(String),
+    Url(String),
+}
+
+impl Projects {
+    /// Says how a git command ended and reads the project again, also after one that failed half way.
+    pub(super) fn said(&mut self, done: anyhow::Result<String>) {
+        match done {
+            Ok(message) => notify(Level::Success, message),
+            Err(e) => notify(Level::Error, format!("{e:#}")),
+        }
+        self.refresh_selected();
+    }
+
+    pub(super) fn do_acts(&mut self, ctx: &egui::Context) {
+        let acts = std::mem::take(&mut self.acts);
+        for a in &acts {
+            match a {
+                Act::Scope(all) => self.everything = *all,
+                Act::Show(panel) => self.want = Some(*panel),
+                _ => {}
+            }
+        }
+        let Some(p) = self.current().cloned() else { return };
+        let tok = self.cfg.token.clone();
+        let path = p.path.clone();
+        for a in acts {
+            match a {
+                Act::Open => self.open_in_editor(&p),
+                Act::Scope(_) | Act::Show(_) => {}
+                Act::Terminal => {
+                    if let Err(e) = remote::open_shell(&path) {
+                        notify(Level::Error, format!("Could not open a terminal: {e}"));
+                    }
+                }
+                Act::Invite => self.invite = Some(String::new()),
+                Act::Key => self.key_edit = Some(self.cfg.itch_key.clone()),
+                Act::Reread => {
+                    if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {
+                        core::fill_git(entry);
+                    }
+                    self.read_repo();
+                }
+                Act::Init => match core::init_repo(&path) {
+                    Ok(_) => self.refresh_selected(),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
+                },
+                Act::Pull => {
+                    let pa = path.clone();
+                    self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa));
+                }
+                Act::Fetch => {
+                    let pa = path.clone();
+                    self.spawn("Checking for new work…", After::Refresh, move |_| net::fetch(&pa).map(|_| "Checked".into()));
+                }
+                Act::Push => {
+                    let pa = path.clone();
+                    self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa));
+                }
+                Act::Publish(private) => {
+                    if tok.is_empty() {
+                        crate::github_login::ask("Sign in to publish this project");
+                    } else {
+                        let (pa, tk) = (path.clone(), tok.clone());
+                        self.spawn("Creating the GitHub repository…", After::Refresh, move |_| {
+                            net::create_repo(&tk, &pa, private).map(|u| format!("Published to {u}"))
+                        });
+                    }
+                }
+                Act::Checkout(b) => self.said(net::checkout(&path, &b).map(|_| format!("On {b}"))),
+                Act::Merge(b) => self.merge_branch(&path, &b),
+                Act::Rebase(b) => self.said(vcs::rebase(&path, &b)),
+                Act::GetBack(place) => self.said(vcs::stash_pop(&path, place).map(|_| "The changes are back in your files".into())),
+                Act::CopyCommit(hash) => self.said(vcs::cherry_pick(&path, &hash).map(|new| format!("Copied as {new}"))),
+                Act::Url(u) => open_url(&u),
+                Act::Copy(t) => {
+                    ctx.copy_text(t);
+                    notify(Level::Success, "Copied");
+                }
+                Act::Build(i) => {
+                    let pr = self.presets[i].clone();
+                    let pa = path.clone();
+                    let slug = release::slug(&pr.name);
+                    self.spawn(&format!("Building {}…", pr.name), After::None, move |log| {
+                        release::godot_build(&pa, &pr, log).map(|d| d.to_string_lossy().into_owned())
+                    });
+                    let _ = slug;
+                }
+                Act::Itch(i) => {
+                    let pr = self.presets[i].clone();
+                    let slug = release::slug(&pr.name);
+                    let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue };
+                    let (t, k, v) = (self.pcfg(&path).itch, self.cfg.itch_key.clone(), net::version(&path));
+                    self.spawn("Pushing to itch.io…", After::None, move |log| {
+                        release::itch_push(Path::new(&dir), &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())
+                    });
+                }
+                Act::Zip(i) => {
+                    let pr = self.presets[i].clone();
+                    let slug = release::slug(&pr.name);
+                    let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue };
+                    let out = Path::new(&dir).parent().unwrap_or(Path::new(".")).join(format!(
+                        "{}-{}-{}.zip",
+                        p.name(),
+                        net::version(&path),
+                        release::channel(&pr)
+                    ));
+                    self.spawn("Packaging…", After::None, move |log| {
+                        release::package_zip(Path::new(&dir), &out, log).map(|o| format!("Wrote {}", o.display()))
+                    });
+                }
+                Act::SteamPrep | Act::SteamUp => {
+                    let Some((slug, dir)) = self.pcfg(&path).last_build.iter().next().map(|(a, b)| (a.clone(), b.clone())) else {
+                        notify(Level::Warn, "There is no build to send yet. Press Build on a preset first");
+                        continue;
+                    };
+                    let _ = slug;
+                    let c = self.pcfg(&path);
+                    match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) {
+                        Err(e) => notify(Level::Error, format!("{e:#}")),
+                        Ok(vdf) => {
+                            if matches!(a, Act::SteamUp) {
+                                let u = self.steam_user.clone();
+                                self.spawn("Uploading to Steam…", After::None, move |log| {
+                                    release::steam_push(&vdf, &u, log).map(|_| "Uploaded to Steam".into())
+                                });
+                            } else {
+                                notify(Level::Success, format!("Wrote {}", vdf.display()));
+                                self.log = vec![
+                                    format!("Wrote {}", vdf.display()),
+                                    "Run: steamcmd +login <account> +run_app_build <that file> +quit".into(),
+                                ];
+                                self.want = Some(docks::OUTPUT);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
