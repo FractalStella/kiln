@@ -387,9 +387,9 @@ impl BuildTab {
                     s.touch();
                     Ok("unwrap")
                 });
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
             }
-            Act::LayOut => self.uv.open = true,
+            Act::LayOut => self.want_panel = Some(super::docks::UV),
             Act::GiveMaterial => {
                 let have = self.active_mat.filter(|m| scene.mat(*m).is_some()).or_else(|| scene.materials.first().map(|m| m.id));
                 let mat = have.unwrap_or_else(|| scene.new_material("material", None));

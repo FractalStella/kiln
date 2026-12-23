@@ -1,5 +1,6 @@
 //! What the one search holds and what a picked row does. Ranking and drawing are `ui::search`.
 use super::*;
+use crate::modules::settings;
 use crate::ui::actions::Action;
 use crate::ui::key_list::{KeyList, Runs};
 use crate::ui::search::{self, Answer, Entry, Mark, Source, Stars};
@@ -16,10 +17,9 @@ pub(super) enum Cmd {
     Save,
     SaveAs,
     Help,
-    Prefs,
-    About,
+    /// On a page, or on the one it was left on.
+    Settings(Option<settings::Page>),
     Messages,
-    Usage,
     ControlNames,
     NewProject,
     ProjectSettings,
@@ -152,7 +152,7 @@ impl Shell {
             }
         }
         for (k, m) in suite::MODULES.iter().enumerate() {
-            if suite::built(m.id) && self.module.map(|x| suite::base_id(x.id)) != Some(m.id) {
+            if suite::built(m.id) && !suite::is_panel(m.id) && self.module.map(|x| suite::base_id(x.id)) != Some(m.id) {
                 let mut entry = Entry::new(m.title, "Module").words(m.tagline);
                 entry.mark = Mark::Module(suite::colour_of(m.id).unwrap_or(theme::TEXT_MUTED));
                 out.push(item(entry, Cmd::Module(k)));
@@ -171,19 +171,17 @@ impl Shell {
         }
         out.push(shell("Open…", "File", "folder", "Ctrl+O", "load", Cmd::Open));
         out.extend(project_items());
-        out.push(shell("Settings", "Kiln", "gear", "Ctrl+,", "preferences options", Cmd::Prefs));
-        if let Some(k) = suite::MODULES.iter().position(|m| m.id == "customize") {
-            out.push(shell("Looks and storage", "Kiln", "gear", "", "theme wallpaper customise", Cmd::Module(k)));
+        out.push(shell("Settings", "Kiln", "gear", "Ctrl+,", "preferences options", Cmd::Settings(None)));
+        for page in settings::Page::ALL {
+            out.push(shell(&format!("Settings: {}", page.name()), "Kiln", page.icon(), "", page.words(), Cmd::Settings(Some(page))));
         }
         out.push(shell("Help and shortcuts", "Kiln", "help", "F1", "keys", Cmd::Help));
         out.push(shell("Messages", "Kiln", "note", "Ctrl+Shift+M", "errors log", Cmd::Messages));
-        out.push(shell("Feature usage", "Kiln", "chart", "", "statistics", Cmd::Usage));
-        // Debug overlay: betas only, like Preferences > Debug.
+        // Debug overlay: betas only, like Settings > Updates > For testing.
         if crate::update::is_preview(crate::update::VERSION) {
             let label = if crate::ui::usage::names_shown() { "Hide control names" } else { "Show control names" };
             out.push(shell(label, "Kiln", "eye", "", "debug", Cmd::ControlNames));
         }
-        out.push(shell("About Kiln", "Kiln", "info", "", "version licences", Cmd::About));
         self.module_items(ctx, &mut out);
         if typed {
             self.file_items(&mut out);
@@ -250,10 +248,7 @@ impl Shell {
             self.switch_to(Some(module));
         }
         let i = self.tabs_of(module).into_iter().find(|&i| self.tabs[i].id() == tab)?;
-        // A sheet lies over the module on screen, which keeps its tab.
-        if !suite::is_panel(module.id) {
-            self.cur = i;
-        }
+        self.cur = i;
         Some(i)
     }
 
@@ -271,11 +266,10 @@ impl Shell {
             Cmd::SaveAs => {
                 self.save_project(ctx, true);
             }
-            Cmd::Help => self.info = Some(Info::help()),
-            Cmd::Prefs => self.info = Some(Info::Prefs),
-            Cmd::About => self.open_about(),
+            Cmd::Help => self.help = Some(Default::default()),
+            Cmd::Settings(None) => self.open_settings(),
+            Cmd::Settings(Some(page)) => settings::open(page),
             Cmd::Messages => self.messages_open = true,
-            Cmd::Usage => self.info = Some(Info::Usage),
             Cmd::ControlNames => toggle_control_names(),
             Cmd::NewProject => self.project_ask(Ask::New, ctx),
             Cmd::Clone => self.project_ask(Ask::FromGit, ctx),

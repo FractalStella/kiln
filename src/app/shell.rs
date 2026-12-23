@@ -47,14 +47,10 @@ use windows::*;
 mod tab_strip;
 #[allow(unused_imports)]
 use tab_strip::*;
-mod menus;
-mod prefs_window;
-mod search;
-mod usage_window;
-#[allow(unused_imports)]
-use menus::*;
 mod home_screen;
+mod search;
 mod undo;
+mod usage_question;
 #[allow(unused_imports)]
 use undo::*;
 
@@ -294,11 +290,8 @@ pub struct Shell {
     asset_sig: HashMap<&'static str, String>,
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
-    /// The open window about Kiln itself. One at a time.
-    info: Option<windows::Info>,
-    usage: usage_window::UsageView,
-    prefs_zoom: Option<f32>,
-    sheet: Option<&'static Module>,
+    /// The F1 window, while it is open.
+    help: Option<Box<crate::ui::help::HelpWindow>>,
     palette: Option<Palette>,
     data_dir: Option<PathBuf>,
     session: Option<Session>,
@@ -387,13 +380,11 @@ impl Shell {
         if let Some(d) = &data_dir {
             migrate_separate_programs(d, &mut prefs);
         }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
-            list.retain(|id| !suite::is_panel(id));
-        }
+        prefs.wall.retain(|id| !suite::is_panel(id));
         // Scripted and screenshot runs never count: their clicks are not a person's.
         let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
         crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
-        crate::ui::usage::set_kiln_windows(&usage_window::KILN_WINDOWS);
+        crate::ui::usage::set_kiln_windows(&usage_question::KILN_WINDOWS);
         crate::ui::usage::install(&cc.egui_ctx);
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
@@ -436,7 +427,7 @@ impl Shell {
             asset_sig: HashMap::new(),
             asset_rev: HashMap::new(),
             prefs_saved: {
-                // Old switches that moved from Preferences to Settings > Looks and storage: carried over once.
+                // Old switches that moved from Preferences to Settings > Look: carried over once.
                 if prefs.no_heat || prefs.still {
                     let mut look = crate::wallpaper::config();
                     look.heat &= !prefs.no_heat;
@@ -447,6 +438,8 @@ impl Shell {
                     prefs.still = false;
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
+                crate::sfx::play::set_volume(1.0 - prefs.volume_down);
+                crate::sfx::play::set_muted(prefs.muted);
                 if prefs.ui_scale > 0.1 {
                     cc.egui_ctx.set_zoom_factor(theme::clamp_scale(prefs.ui_scale));
                 }
@@ -485,10 +478,7 @@ impl Shell {
             to_rebuild: vec![],
             rebuild_seen: 0,
             ids_checked: Instant::now(),
-            info: None,
-            usage: Default::default(),
-            prefs_zoom: None,
-            sheet: None,
+            help: None,
             palette: None,
             script,
             input_frame: 0,
@@ -709,7 +699,7 @@ impl Shell {
                 ks = take_key(ctx, m, egui::Key::S);
             }
             if !modal && take_key(ctx, m, egui::Key::Comma) {
-                self.info = Some(windows::Info::Prefs);
+                self.open_settings();
             }
             // The Messages page is also reachable after its toast has gone (QA review F11).
             if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
@@ -801,7 +791,6 @@ impl Shell {
         {
             self.touched = true;
         }
-        crate::sfx::play::set_master(if self.prefs.muted { 0.0 } else { 1.0 - self.prefs.volume_down });
         self.home.overview.relaxed = self.module.is_some();
         if self.module.is_some() {
             let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
@@ -815,7 +804,7 @@ impl Shell {
             crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
             self.home_screen(ui, ctx, dt);
             crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
-            self.usage_windows(ctx);
+            self.usage_question(ctx);
             return;
         };
         crate::ui::usage::visit(ctx, suite::base_id(_module.id));
@@ -907,19 +896,7 @@ impl Shell {
                 }
             }
         }
-        if let Some(t) = tabs::take_tab_request() {
-            let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) {
-                self.module
-            } else {
-                suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str()))
-            };
-            if let Some(m) = owner {
-                self.switch_to(Some(m));
-                if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
-                    self.cur = i;
-                }
-            }
-        }
+        self.go_to_asked_tab();
         if crate::modules::take_search_request() {
             self.palette = Some(Palette::default());
         }
@@ -938,11 +915,8 @@ impl Shell {
         }
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
-        self.prefs_window(ctx);
-        self.sheet_window(ctx);
-        self.about_window(ctx);
         self.help_window(ctx);
-        self.usage_windows(ctx);
+        self.usage_question(ctx);
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
@@ -1001,7 +975,7 @@ impl Shell {
     }
 }
 
-/// Shows or hides every control's name over it (palette or Preferences > Debug, betas only), for checking names by eye.
+/// Shows or hides every control's name over it (palette or Settings > Updates, betas only), for checking names by eye.
 fn toggle_control_names() {
     notify(
         Level::Info,
@@ -1205,6 +1179,8 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
 #[cfg(test)]
 pub fn audit_hook() {
     std::panic::set_hook(Box::new(|info| {
+        // Without this a failed test names itself and not its reason.
+        eprintln!("{info}");
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         let ours: Vec<&str> = trace
             .lines()

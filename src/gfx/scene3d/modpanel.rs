@@ -157,8 +157,7 @@ impl BuildTab {
             });
         }
         if let Some(i) = open_nodes {
-            self.geo_view = Default::default();
-            self.geo_view.open = Some((id, i));
+            self.open_geometry_nodes(id, i);
         }
         if let Some((i, a)) = act {
             match a {
@@ -197,7 +196,7 @@ impl BuildTab {
         let saved = self.undo.get(self.undo_idx).and_then(|p| p.scene.obj(id)).map(|o| o.mods.clone());
         let now = scene.obj(id).map(|o| o.mods.clone());
         if saved.is_some() && now.is_some() && saved != now && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
-            self.commit(scene, "modifier");
+            self.commit(scene, "change modifier");
         }
     }
     fn mod_links(ui: &mut egui::Ui, key: (usize, ObjId), m: &mut Modifier, others: &[(ObjId, String, bool)], groups: &[String]) {

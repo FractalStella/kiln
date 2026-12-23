@@ -426,7 +426,7 @@ impl BuildTab {
         if busy {
             return &[];
         }
-        let in_uv = self.uv.open && ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
+        let in_uv = ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
         match (self.kind, in_uv) {
             (Kind::Model, false) => MODEL_NOW,
             (Kind::Model, true) => MODEL_UV_NOW,

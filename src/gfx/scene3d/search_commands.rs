@@ -176,7 +176,6 @@ impl BuildTab {
             scene.touch();
             self.commit(scene, "add geometry nodes");
         }
-        self.geo_view = Default::default();
-        self.geo_view.open = Some((id, at));
+        self.open_geometry_nodes(id, at);
     }
 }

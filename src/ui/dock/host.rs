@@ -328,6 +328,18 @@ impl Host<'_> {
         self.front(ctx, default, panel);
     }
 
+    /// The key or button of one panel: puts `panel` away while its body is on screen, brings it to the front otherwise.
+    /// Whether it is there now.
+    pub fn flip(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) -> bool {
+        let away = drawn(ctx, self.module, panel);
+        if away {
+            self.put_away(ctx, default, panel);
+        } else {
+            self.bring(ctx, default, panel, home);
+        }
+        !away
+    }
+
     /// A Show menu's row for each panel, ticked while it is shown: one that was hidden comes back in front, where it was
     /// or at `home`. `tip` says what a panel is for ("" for none).
     pub fn show_rows(

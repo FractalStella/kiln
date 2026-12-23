@@ -569,7 +569,7 @@ impl BuildTab {
             && !ui.ctx().input(|i| i.pointer.any_down())
             && !ui.ctx().text_edit_focused()
         {
-            self.commit(scene, "curve settings");
+            self.commit(scene, "change curve settings");
         }
         ui.horizontal(|ui| {
             if self.tool != Tool::Curve {

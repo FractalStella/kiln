@@ -300,7 +300,7 @@ fn dragging_in_weight_paint_moves_weight_onto_the_chosen_bone() {
 #[test]
 fn the_uv_editor_moves_scales_and_picks_islands_with_the_model_keys() {
     let mut h = H::new();
-    h.tab.uv.open = true;
+    h.tab.want_panel = Some(docks::UV);
     h.frames(4);
     let canvas = h.tab.uv.canvas;
     assert!(canvas.width() > 100.0, "the layout is on screen");
@@ -1112,11 +1112,11 @@ fn locked_modes_stay_locked() {
 #[test]
 fn uv_editor_click_drag_moves_a_face_and_undo_restores() {
     let mut h = H::new();
-    h.tab.uv.open = true;
+    h.tab.want_panel = Some(docks::UV);
     h.tab.uv.pixel_snap = false;
     h.frames(4);
     let c = h.tab.uv.canvas;
-    assert!(c.width() > 100.0, "the window opened: {c:?}");
+    assert!(c.width() > 100.0, "the panel opened: {c:?}");
     {
         let hd = h.tab.handle.clone();
         let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
@@ -1127,8 +1127,8 @@ fn uv_editor_click_drag_moves_a_face_and_undo_restores() {
     }
     h.frames(3);
     let m0 = h.mesh();
-    let side = (c.width().min(c.height()) - 12.0).max(16.0);
-    let area = Rect::from_center_size(c.center(), vec2(side, side));
+    let area = h.tab.uv.view.content_rect(c, vec2(h.tab.uv.size.0 as f32, h.tab.uv.size.1 as f32));
+    let side = area.width();
     let f0 = &m0.faces[0];
     let mid = f0.uv.iter().fold([0.0, 0.0], |a, u| [a[0] + u[0] / f0.uv.len() as f32, a[1] + u[1] / f0.uv.len() as f32]);
     let p = egui::pos2(area.min.x + mid[0] * side, area.max.y - mid[1] * side);
@@ -1293,4 +1293,61 @@ fn soft_move_pulls_neighbours_less() {
     let d: Vec<f32> = m1.verts.iter().zip(&m0.verts).map(|(a, b)| emesh::v3(*a).distance(emesh::v3(*b))).collect();
     assert!(d[0] > 0.05);
     assert!(d.iter().skip(1).any(|x| *x > 0.001 && *x < d[0]), "{d:?}");
+}
+#[test]
+fn the_uv_key_brings_the_panel_and_puts_it_away() {
+    let mut h = H::new();
+    let shift_u = |h: &mut H| h.press(egui::Key::U, egui::Modifiers { shift: true, ..Default::default() });
+    h.mv(h.tab.vp_rect.center());
+    shift_u(&mut h);
+    h.frames(2);
+    assert!(h.tab.uv.shown);
+    let c = h.tab.uv.canvas;
+    assert!(c.height() > 150.0, "the row below the view makes room for the layout: {c:?}");
+    shift_u(&mut h);
+    h.frames(2);
+    assert!(!h.tab.uv.shown && !h.tab.uv.canvas.is_positive());
+}
+#[test]
+fn a_move_by_key_is_undone_when_the_uv_panel_goes_away() {
+    let mut h = H::new();
+    h.tab.want_panel = Some(docks::UV);
+    h.frames(4);
+    h.mv(h.tab.uv.canvas.center());
+    h.key(egui::Key::A);
+    h.key(egui::Key::G);
+    let before = h.mesh().faces[0].uv.clone();
+    h.mv(h.tab.uv.canvas.center() + vec2(30.0, 10.0));
+    assert!(h.mesh().faces[0].uv != before && h.tab.uv.modal.is_some());
+    h.tab.flip_panel = Some(docks::UV);
+    h.frames(3);
+    assert!(h.tab.uv.modal.is_none() && !h.tab.painting);
+    assert_eq!(h.mesh().faces[0].uv, before);
+}
+#[test]
+fn a_node_change_is_one_named_step() {
+    let mut h = H::new();
+    let handle = h.tab.handle.clone();
+    let mat = handle.write().unwrap().new_material("Clay", None);
+    h.frames(2);
+    h.tab.open_material_nodes(&mut handle.write().unwrap(), mat);
+    h.frames(4);
+    let labels: Vec<&str> = h.tab.undo.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels.last(), Some(&"Change material nodes"), "{labels:?}");
+    let outside = labels.iter().filter(|l| **l == "Change from another module").count();
+    assert!(outside <= 1, "only the material made outside: {labels:?}");
+}
+#[test]
+fn a_workspace_without_uv_puts_its_panel_away() {
+    let mut h = H::new();
+    h.tab.want_panel = Some(docks::UV);
+    h.frames(3);
+    assert!(h.tab.uv.shown);
+    let handle = h.tab.handle.clone();
+    h.tab.workspace(&mut handle.write().unwrap(), 6);
+    assert!(!h.tab.uv.shown);
+    h.frames(3);
+    h.tab.workspace(&mut handle.write().unwrap(), 0);
+    h.frames(3);
+    assert!(!h.tab.animating && !h.tab.uv.shown);
 }

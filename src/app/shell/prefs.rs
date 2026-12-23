@@ -29,7 +29,7 @@ pub struct Prefs {
     pub group_order: Vec<String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
     pub update_channel: Option<crate::update::Channel>,
-    /// Feature usage counting: None until the user answered the first-start question.
+    /// Feature usage counting (Settings > Privacy): None until the user answered the first-start question.
     pub usage: Option<bool>,
 }
 

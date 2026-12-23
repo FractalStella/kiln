@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::window;
 use egui::Align2;
 use rayon::prelude::*;
 
@@ -1239,35 +1238,6 @@ impl BuildTab {
             self.rename = Some(n);
         }
     }
-    pub(super) fn history_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
-        if !self.history {
-            return;
-        }
-        let mut open = true;
-        let mut go = None;
-        window::Window::new("History")
-            .open(&mut open)
-            .esc_closes(false)
-            .default_size(vec2(240.0, 320.0))
-            .default_pos(self.vp_rect.right_top() + vec2(-260.0, 40.0))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
-                    for (i, s) in self.undo.iter().enumerate() {
-                        if crate::theme::kit::selectable_label(ui, i == self.undo_idx, &s.label)
-                            .on_hover_text("Go back to this point")
-                            .clicked()
-                        {
-                            go = Some(i);
-                        }
-                    }
-                });
-            });
-        self.history = open;
-        if let Some(i) = go {
-            self.undo_idx = i;
-            self.restore(scene, i);
-        }
-    }
     pub(super) fn run_named(&mut self, id: &str, scene: &mut BuildScene) {
         if let Some(t) = id.strip_prefix("tool:") {
             if let Some(t) = TOOLS.iter().find(|x| x.name() == t).copied() {
@@ -1280,8 +1250,8 @@ impl BuildTab {
             "modelling" => self.leave_animate(scene),
             "quad" => self.toggle_quad(),
             "frame" => self.focus(scene),
-            "history" => self.history = !self.history,
-            "uv" => self.uv.open = !self.uv.open,
+            "history" => self.flip_panel = Some(super::docks::HISTORY),
+            "uv" => self.flip_panel = Some(super::docks::UV),
             "isolate" => self.toggle_isolate(scene),
             "undo" => self.do_undo(scene),
             "redo" => self.do_redo(scene),
@@ -2354,8 +2324,7 @@ impl BuildTab {
             )
         });
         let ctrl = m.command || m.ctrl;
-        let in_uv =
-            self.uv.modal.is_some() || (self.uv.open && ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p)));
+        let in_uv = self.uv.modal.is_some() || ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
         for k in pressed {
             if in_uv
                 && !ctrl
@@ -2619,7 +2588,7 @@ impl BuildTab {
                 continue;
             }
             if m.shift && k == Key::U {
-                self.uv.open = !self.uv.open;
+                self.flip_panel = Some(super::docks::UV);
                 continue;
             }
             if m.command && matches!(k, Key::Num1 | Key::Num3 | Key::Num7) {
@@ -2789,7 +2758,7 @@ impl BuildTab {
                     let i = l.iter().position(|v| (*v - scene.grid).abs() < 1e-4).unwrap_or(3) as i32
                         + if k == Key::CloseBracket { 1 } else { -1 };
                     scene.grid = l[i.clamp(0, 6) as usize];
-                    self.commit(scene, "grid");
+                    self.commit(scene, "change grid");
                 }
                 Key::Num5 => self.cam.set_view(if self.cam.view == ViewName::Persp { ViewName::Top } else { ViewName::Persp }),
                 Key::Num7 => self.cam.set_view(ViewName::Top),

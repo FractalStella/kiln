@@ -61,7 +61,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
 | A person as a disc with their initials | `ui::avatar`: `show`, `paint` | Board and Team |
 | Export: the button, its place and its card | `ui::export_card`: `ExportCard` drawn from `Tab::bar_end`, `name_row`, `formats`, `End` for the place and the main button; `open` for a key or a command | same; the hidden modules' lists of buttons hang under their own bar with `buttons_under` (phase 8) |
-| Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
+| Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `flip` does one or the other for a key, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; Forge still has its own F3 |
@@ -86,6 +86,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
+| History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
 | Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16) | same |
 | Pointer, pen, touchpad | `ui::pointer`, `ui::touchpad` | same |

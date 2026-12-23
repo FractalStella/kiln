@@ -15,6 +15,7 @@ pub mod forge_ui;
 pub mod gradient;
 pub mod help;
 pub mod history;
+pub mod history_list;
 pub mod key_list;
 pub mod keymap;
 pub mod list_view;

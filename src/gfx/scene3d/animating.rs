@@ -1,5 +1,7 @@
 use super::*;
 use crate::gfx::scene3d::animate::{self, Animator};
+use crate::ui::dock;
+use crate::ui::window::StillPanel;
 
 pub(super) const STATE: &str = "animate.json";
 pub(super) const COMMANDS: [(&str, &str); 5] = [
@@ -40,7 +42,8 @@ impl BuildTab {
         if self.animating || self.kind != Kind::Model {
             return;
         }
-        self.uv.open = false;
+        self.uv_let_go(scene);
+        (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);
         self.still.open = false;
         self.hide_side = false;
         self.hide_tools = false;
@@ -156,7 +159,6 @@ impl BuildTab {
         }
         a.begin(&ctx, scene, cx.dt);
         self.settle(&mut a, scene);
-        self.history_window(&ctx, scene);
         self.anim = Some(a);
         self.anim_top_bar(ui, scene, cx);
         if !self.animating {
@@ -165,6 +167,10 @@ impl BuildTab {
         }
         let mut a = self.take_animator();
         self.settle(&mut a, scene);
+        if self.history && self.animate_history(ui, scene) {
+            a.after_undo(scene);
+            ctx.request_repaint();
+        }
         a.body(ui, scene, cx);
         self.settle(&mut a, scene);
         let leave = std::mem::take(&mut a.leave);
@@ -174,6 +180,16 @@ impl BuildTab {
             self.leave_animate(scene);
             ctx.request_repaint();
         }
+    }
+
+    /// History beside the timeline until Animate has the shared docks (UI plan 6.5). Whether the user went to a step.
+    fn animate_history(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) -> bool {
+        let tabs = [docks::HISTORY_PANEL.1];
+        let spec =
+            dock::PanelSpec { id: "animate_history", tabs: &tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
+        let panel = dock::side_panel("animate_history", dock::Edge::Right, crate::theme::size::DOCK_SIDE).frame(crate::theme::flush_dock());
+        let out = panel.show_still(ui, |ui| dock::show(ui, &spec, Default::default(), |ui| self.history_panel(ui, scene)));
+        out.inner.inner.unwrap_or(false)
     }
 
     fn anim_top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -202,7 +218,7 @@ impl BuildTab {
         let s: &mut BuildScene = &mut g;
         if !self.initialized {
             self.initialized = true;
-            self.push_snap(s, "open");
+            self.push_snap(s, super::history_panel::OPENED);
         }
         self.pending = None;
         self.enter_animate(s);

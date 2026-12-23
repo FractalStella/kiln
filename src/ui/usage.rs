@@ -1,6 +1,6 @@
 //! Feature usage: which buttons, menu entries and shortcuts are used in each module, and which are shown but never
 //! used. Counted on this computer only, and only after the user said yes to the first-start question (owner,
-//! 2026-12-20: local, plus an Export file a tester can send by hand; never uploaded). File > Feature usage shows it.
+//! 2026-12-20: local, plus an Export file a tester can send by hand; never uploaded). Settings > Privacy shows it.
 //!
 //! Everything is hooked here, so no control has to opt in:
 //! - Used: every egui widget reports a click as `OutputEvent::Clicked` and a new value (slider, field, drop-down) as
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 /// The file in Kiln's data folder.
 pub const FILE: &str = "usage.json";
-/// The place for Kiln's own windows (Preferences, the palette, this dashboard), drawn on top of any module.
+/// The place for Kiln's own windows (help, the palette), drawn on top of any module.
 pub const KILN: &str = "kiln";
 /// The place for the Home wall.
 pub const HOME: &str = "home";
@@ -205,7 +205,7 @@ struct Live {
 }
 
 static ON: AtomicBool = AtomicBool::new(false);
-// Control names overlay (palette or Preferences > Debug, betas only): every control's name painted over it, for checking names by eye.
+// Control names overlay (palette or Settings > Updates, betas only): every control's name painted over it, for checking names by eye.
 static NAMES: AtomicBool = AtomicBool::new(false);
 // The overlay's label text size and padding; it sits on the debug layer, so it never moves the layout.
 const NAME_TEXT: f32 = crate::theme::text::SMALL;

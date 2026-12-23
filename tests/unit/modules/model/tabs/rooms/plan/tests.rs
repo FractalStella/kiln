@@ -79,3 +79,64 @@ fn dragging_on_the_plan_draws_a_room() {
     assert_eq!(plan.areas.len(), 1);
     assert!((surface(&plan.areas[0].points) - 15.0).abs() < 0.01, "{:?}", plan.areas[0].points);
 }
+#[test]
+fn the_example_plan_has_no_text_over_text() {
+    use egui_kittest::Harness;
+    let mut rooms = Rooms::fresh();
+    rooms.doc.plan = example();
+    let mut set = false;
+    let mut h = Harness::builder().with_size(vec2(900.0, 600.0)).build_ui_state(
+        move |ui, (r, used): &mut (Rooms, Vec<Rect>)| {
+            // Kiln's fonts are there from the frame after they are set.
+            if !std::mem::replace(&mut set, true) {
+                crate::theme::apply(ui.ctx());
+                return;
+            }
+            *used = r.paint_plan(ui.painter(), &|q| pos2(100.0 + q.x * 48.0, 100.0 + q.y * 48.0), 48.0).used;
+        },
+        (rooms, vec![]),
+    );
+    h.run_steps(3);
+    let used = &h.state().1;
+    // Four rooms, the table, the locked door and the wall sizes.
+    assert!(used.len() > 10, "{}", used.len());
+    for (i, a) in used.iter().enumerate() {
+        for b in &used[i + 1..] {
+            assert!(!a.intersects(*b), "{a:?} over {b:?}");
+        }
+    }
+}
+#[test]
+fn a_wall_dragged_with_snap_off_stays_a_number() {
+    use egui_kittest::Harness;
+    let mut rooms = Rooms::fresh();
+    let id = rooms.doc.plan.add_area(rect_points(Vec2::ZERO, Vec2::new(4.0, 3.0))).unwrap();
+    rooms.pu.pick = Some(Pick::Area(id));
+    rooms.pu.snap = 0.0;
+    let mut set = false;
+    let mut h = Harness::builder().with_size(vec2(900.0, 600.0)).with_step_dt(0.02).build_ui_state(
+        move |ui, r: &mut Rooms| {
+            if !std::mem::replace(&mut set, true) {
+                crate::theme::apply(ui.ctx());
+                return;
+            }
+            r.plan_canvas(ui)
+        },
+        rooms,
+    );
+    h.run_steps(3);
+    // The middle of the top wall: zoom 48 and pan -2, -2.
+    let a = pos2(192.0, 96.0);
+    h.hover_at(a);
+    h.run_steps(1);
+    h.drag_at(a);
+    h.run_steps(1);
+    h.hover_at(a - vec2(0.0, 24.0));
+    h.run_steps(1);
+    h.hover_at(a - vec2(0.0, 48.0));
+    h.run_steps(1);
+    h.drop_at(a - vec2(0.0, 48.0));
+    h.run_steps(2);
+    let points = &h.state().doc.plan.areas[0].points;
+    assert!(points.iter().all(|p| p[0].is_finite() && p[1].is_finite()), "{points:?}");
+}

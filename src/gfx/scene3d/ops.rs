@@ -1115,7 +1115,7 @@ pub fn fit_uv(scene: &mut BuildScene, sel: &Sel, size_of: &dyn Fn(Option<u32>) -
         m.faces[fi] = f;
     }
     scene.touch();
-    Ok("fit uv")
+    Ok("fit texture to face")
 }
 pub fn apply_vertex_color(scene: &mut BuildScene, sel: &mut Sel, rgb: [f32; 3]) -> R {
     if sel.mode == Mode::Object {

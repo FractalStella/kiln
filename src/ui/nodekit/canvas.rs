@@ -322,7 +322,8 @@ fn bounds<G: Nodes + ?Sized>(g: &G) -> Rect {
 }
 
 pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt::Debug, g: &mut G, view: &mut View) -> bool {
-    let size = ui.available_size().max(vec2(320.0, 220.0));
+    // As small as its panel: a bigger one would run past the panel's edge.
+    let size = ui.available_size().max(vec2(crate::theme::size::CONTROL, crate::theme::size::CONTROL));
     let area = Rect::from_min_size(ui.cursor().min, size);
     let habits = g.habits();
     let fit = view.fit_all || view.size != size && view.fitted == Some(view.scene);
