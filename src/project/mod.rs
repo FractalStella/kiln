@@ -48,10 +48,6 @@ pub fn keep_backup(path: &Path) {
 }
 /// Copies `file` into the private `.kiln/overwritten` folder under `root`, before something replaces what it holds.
 pub fn keep_copy(root: &Path, file: &Path) -> Result<PathBuf> {
-    set_aside(root, file, |to| Ok(std::fs::copy(file, to).map(|_| ())?))
-}
-/// `keep_copy`, with the copy written by `write`.
-pub fn set_aside(root: &Path, file: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<PathBuf> {
     let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let private = root.join(".kiln");
@@ -61,7 +57,7 @@ pub fn set_aside(root: &Path, file: &Path, write: impl FnOnce(&Path) -> Result<(
         let _ = std::fs::write(private.join(".gitignore"), "*\n");
     }
     let kept = folder.join(format!("{stamp}-{name}"));
-    write(&kept)?;
+    std::fs::copy(file, &kept)?;
     Ok(kept)
 }
 /// Saves a document's entries: as text with its data in the project store inside
