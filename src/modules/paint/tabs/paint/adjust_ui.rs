@@ -370,17 +370,11 @@ impl Paint {
         self.adjust_body(ui, kind);
         // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
         ui.horizontal(|ui| {
-            if crate::theme::btn_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset")
-                .on_hover_text("Put this window's settings back to doing nothing")
-                .clicked()
-            {
+            if crate::theme::btn_icon(ui, "undo", "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
                 self.adjust.reset(kind);
             }
             ui.add_space(crate::theme::size::GAP_L);
-            if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc")
-                .on_hover_text("Close and put every pixel back")
-                .clicked()
-            {
+            if crate::theme::btn_icon(ui, "close", "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
                 *act = Some(false);
             }
             let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
@@ -402,7 +396,7 @@ impl Paint {
             Kind::Levels => {
                 ui.horizontal(|ui| {
                     crate::theme::segmented(ui, &mut p.channel, &channels);
-                    if crate::theme::btn_icon(ui, "sparkle", tint, "Auto")
+                    if crate::theme::btn_icon(ui, "sparkle", "Auto")
                         .on_hover_text("Set the black and white points from the picture, so its tones fill the whole range")
                         .clicked()
                         && let Some((lo, hi)) = adjust::auto_levels(&hist[p.channel], AUTO_CLIP)

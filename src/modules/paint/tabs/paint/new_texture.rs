@@ -483,7 +483,7 @@ impl Form {
 
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+            if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
                 out = Outcome::Cancel;
             }
             let ok = self.size.fits_within(max);

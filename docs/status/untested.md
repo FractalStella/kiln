@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-23 (one colour per kind, UI plan 2.11): compiled and unit-tested on GitHub only; no screen has been looked at with the new colours. Still coloured per use, not per kind: the icons in front of Paint's sliders (`BarSlider::icon`, after 2.3) and the tab icons of docks (`PanelTab::colour`, 2.9).
 - 2026-12-22 (one set of buttons, UI plan 2.2): compiled and unit-tested on GitHub only. No screen has been looked at with the smaller text (12), rows and controls (22): the pictures and the design review come once for the whole phase. Look first at Forge's dense tables, the Rig and Paint bars, icon buttons that lost their own colour (Paint layer footer, Code debug bar), and the Compact and Large densities.
 - Forge write-back order for .png (PR 284): headless unit test only, not tried in Forge with the engine.
 - 2026-12-22 (parallel shots, branch claude/project-thread-p82i55): a test run and a screenshot run of one branch side by side has not been tried on GitHub.

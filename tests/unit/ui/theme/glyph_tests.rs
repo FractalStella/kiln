@@ -77,5 +77,7 @@ fn labels_pick_their_icon_and_colour() {
     ] {
         assert_eq!(crate::theme::infer_glyph(label), glyph, "{label}");
     }
-    assert_ne!(crate::theme::glyph_tint("plus"), crate::theme::glyph_tint("delete"));
+    let ink = |id| crate::theme::icon_ink(id, crate::theme::TOOL);
+    assert_eq!(ink("plus"), crate::theme::TOOL, "an action icon is neutral");
+    assert_ne!(ink("delete"), crate::theme::TOOL);
 }

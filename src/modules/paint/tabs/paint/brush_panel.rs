@@ -171,7 +171,7 @@ impl Paint {
                     let armed = self.brushes.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
                     match (&mine, armed) {
                         (Some((path, name)), Some((_, since))) => {
-                            if crate::theme::btn_icon(ui, "delete", crate::theme::DANGER, "Delete for good")
+                            if crate::theme::btn_icon(ui, "delete", "Delete for good")
                                 .on_hover_text(format!("Delete {name} from the brush library for good"))
                                 .clicked()
                                 && now - since > CONFIRM_DELAY

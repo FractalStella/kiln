@@ -379,30 +379,6 @@ pub fn danger(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(DANGER)
 }
 
-/// The colour of an inferred icon: green for making, teal for moving files, red for removing.
-pub fn glyph_tint(id: &str) -> Color32 {
-    match id {
-        "plus" | "check" => SUCCESS,
-        "import" | "export" => INFO,
-        "open" | "search" => GROUP_6,
-        "folder" => GROUP_2,
-        "loop" => WARNING,
-        "delete" | "stop" | "record" => DANGER,
-        "play" => SUCCESS,
-        "pen" => GROUP_1,
-        "sparkle" => DECORATION,
-        "linked" | "layers" => INFO,
-        "mirror" | "mirror_h" | "radial" | "kaleido" | "wrap" => GROUP_7,
-        "paper" => GROUP_3,
-        "pressure" => GROUP_5,
-        "measure" => GROUP_6,
-        "text" | "step_over" | "step_into" | "step_out" => GROUP_6,
-        "git" => GROUP_2,
-        "user" | "team" => DECORATION,
-        _ => TEXT_SECONDARY,
-    }
-}
-
 /// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
 pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
     let (w, h) = (rect.width(), rect.height());
@@ -458,7 +434,7 @@ fn sub_menu_with(
     if resp.hovered() {
         p.rect_filled(rect, 4.0, CONTROL);
     }
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
+    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), icon_ink(glyph_id, TOOL));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
     p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
     menu.show(ui, &resp, add);
@@ -533,7 +509,7 @@ pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce
     let p = ui.painter();
     look::choice(p, rect, look::State::of(&resp, open));
     let col = if open || resp.hovered() { TEXT } else { TEXT_SECONDARY };
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
+    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), icon_ink(glyph_id, TOOL));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, col);
     let c = pos2(rect.max.x - 11.0, rect.center().y + 0.5);
     p.line_segment([c + vec2(-3.0, -1.5), c + vec2(0.0, 1.5)], Stroke::new(1.0, TEXT_MUTED));

@@ -554,7 +554,7 @@ impl Tab for Notes {
                     self.todo.push("new");
                 }
                 theme::more_menu(ui, "Notebook", |ui| {
-                    if crate::theme::btn_icon(ui, "import", crate::theme::INFO, "Import a folder…")
+                    if crate::theme::btn_icon(ui, "import", "Import a folder…")
                         .on_hover_text(
                             "Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here",
                         )
@@ -605,17 +605,14 @@ impl Tab for Notes {
                 crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
                     egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if theme::btn_icon(ui, "plus", theme::SUCCESS, "").on_hover_text("A new note").clicked() {
+                            if theme::btn_icon(ui, "plus", "").on_hover_text("A new note").clicked() {
                                 self.todo.push("new");
                             }
-                            if theme::btn_icon(ui, "folder", theme::TEXT_SECONDARY, "")
-                                .on_hover_text("A folder to group notes. Drag notes onto it")
-                                .clicked()
-                            {
+                            if theme::btn_icon(ui, "folder", "").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
                                 self.new_folder = Some(String::new());
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", theme::DANGER, ""));
+                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", ""));
                                 if del.on_hover_text("Delete this note").clicked() {
                                     self.todo.push("delete");
                                 }

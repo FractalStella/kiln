@@ -515,13 +515,10 @@ impl Engine {
         }
         ui.add_space(4.0);
         let wide: f32 = ui.available_width();
-        if crate::theme::btn_icon_wide(ui, "loop", crate::theme::TEXT_SECONDARY, "Reimport", wide)
-            .on_hover_text("Import it again now")
-            .clicked()
-        {
+        if crate::theme::btn_icon_wide(ui, "loop", "Reimport", wide).on_hover_text("Import it again now").clicked() {
             reimport = true;
         }
-        if crate::theme::btn_icon_wide(ui, "check", crate::theme::SUCCESS, "Set as default for this type", wide)
+        if crate::theme::btn_icon_wide(ui, "check", "Set as default for this type", wide)
             .on_hover_text("New files of this kind will start with these settings")
             .clicked()
         {

@@ -522,7 +522,7 @@ impl GitTools {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
-                        if crate::theme::btn_icon(ui, "duplicate", crate::theme::INFO, "Copy it here")
+                        if crate::theme::btn_icon(ui, "duplicate", "Copy it here")
                             .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
                             .clicked()
                         {

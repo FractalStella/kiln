@@ -342,7 +342,7 @@ impl Shell {
                         };
                         ui.add(bar.desired_width(ui.available_width() - 190.0).fill(blue).text(shown));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            stop = theme::btn_icon(ui, "close", theme::DANGER, "Cancel the download").clicked();
+                            stop = theme::btn_icon(ui, "close", "Cancel the download").clicked();
                         });
                     });
                 }

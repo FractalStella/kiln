@@ -34,7 +34,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
 | How rest, hover, pressed, selected, off, error and key focus look | `theme::look` (`row`, `tile`, `choice`, `control`, `main` in a `State`), `theme::focus_ring` | same |
 | An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
-| Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
+| Colour of a kind of file, node, status or track | `theme::Thing`, `theme::Change`, `theme::Track` (docs/design.md, Kinds); a tool or action icon is `theme::TOOL` or `theme::icon_ink` | same; `suite::colour_of` for modules |
 | **Controls** | | |
 | Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
 | On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |

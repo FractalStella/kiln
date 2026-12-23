@@ -29,7 +29,7 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, editor_entry, icon_btn, icon_btn_if, icon_text_button, icon_toggle, menu_item,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, editor_entry, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle, menu_item,
     menu_item_icon, primary_button, primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
@@ -44,10 +44,10 @@ pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, bar_row, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint, group,
-    icon_count_button, icon_menu, icon_menu_text, icon_tip, infer_glyph, menu_text, more_menu, named, not_reworked_corner, parse_number,
-    percent_slider, section, section_row, section_title,slider, slider_row, status_item, steady_tip, stretch_button,
-    stretch_symbol, sub_menu, sub_menu_open, top_bar,
+    EXPORT_WIDTH, bar_row, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, group, icon_count_button,
+    icon_menu, icon_menu_text, icon_tip, infer_glyph, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
+    section, section_row, section_title, slider, slider_row, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu,
+    sub_menu_open, top_bar,
 };
 pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
@@ -380,11 +380,11 @@ mod colour_tests;
 #[path = "../../tests/unit/ui/theme/contrast_tests.rs"]
 mod contrast_tests;
 #[cfg(test)]
-#[path = "../../tests/unit/ui/theme/kinds_tests.rs"]
-mod kinds_tests;
-#[cfg(test)]
 #[path = "../../tests/unit/ui/theme/keys_tests.rs"]
 mod keys_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/kinds_tests.rs"]
+mod kinds_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/literal_tests.rs"]
 mod literal_tests;

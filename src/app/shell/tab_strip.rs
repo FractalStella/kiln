@@ -87,7 +87,8 @@ impl Shell {
                                 ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
                                 ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
-                                if theme::menu_item_icon(ui, glyph, theme::glyph_tint(glyph), label).on_hover_text(tip).clicked() {
+                                if theme::menu_item_icon(ui, glyph, theme::icon_ink(glyph, theme::TOOL), label).on_hover_text(tip).clicked()
+                                {
                                     match target {
                                         Some(t) => panel = Some(t),
                                         None => self.show_prefs = true,

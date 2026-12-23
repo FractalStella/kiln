@@ -2975,7 +2975,7 @@ impl BuildTab {
         }
         let changed = ui.scope(|ui| crate::gfx::scene3d::world::env_ui(ui, scene, cx.shared)).inner;
         ui.add_space(crate::theme::size::GAP_M);
-        if crate::theme::btn_icon(ui, "export", crate::theme::GROUP_6, "Export .tres")
+        if crate::theme::btn_icon(ui, "export", "Export .tres")
             .on_hover_text("Save the sky, sun, ambient light and fog as a Godot Environment (_env.tres) for your own scene")
             .clicked()
         {

@@ -172,7 +172,7 @@ impl Paint {
                         anchor_grid(ui, &mut anchor);
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::primary_button(ui, "fit", "Resize", "Resize every layer to this size").clicked() {
@@ -207,7 +207,7 @@ impl Paint {
                     }
                     let mut ok = enter;
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Rename").clicked() {
@@ -232,7 +232,7 @@ impl Paint {
                 win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
@@ -314,7 +314,7 @@ impl Paint {
                         });
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
@@ -362,7 +362,7 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size")
+                            if crate::theme::btn_icon(ui, "fit", "Source size")
                                 .on_hover_text("The picture's own size, shrunk to fit if it is too big")
                                 .clicked()
                             {
@@ -385,7 +385,7 @@ impl Paint {
                         );
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::primary_button(ui, "import", "Import", "Bring the picture in").clicked() {

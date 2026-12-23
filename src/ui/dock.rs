@@ -365,10 +365,10 @@ pub fn tool_bar_drawn(
     };
     let right = |ui: &mut egui::Ui| {
         // From the end: Apply right-most, Cancel before it.
-        if theme::btn_icon(ui, "check", theme::ACCENT, "Apply  Enter").clicked() {
+        if theme::btn_icon(ui, "check", "Apply  Enter").clicked() {
             out.set(Some(Pending::Apply));
         }
-        if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+        if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
             out.set(Some(Pending::Cancel));
         }
     };

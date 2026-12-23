@@ -92,7 +92,7 @@ impl Paint {
                 c.hi = (full / 100.0).max(c.lo + 0.05);
             }
             self.calibration_pad(ui);
-            if !self.pen.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
+            if !self.pen.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", "Reset").clicked() {
                 self.pen.pen_curve = PenCurve::default();
             }
         });

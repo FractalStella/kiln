@@ -247,7 +247,7 @@ impl Engine {
                             ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Scenes");
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if theme::btn_icon(ui, "plus", theme::SUCCESS, "New scene  Ctrl N").clicked() {
+                                if theme::btn_icon(ui, "plus", "New scene  Ctrl N").clicked() {
                                     new_scene = true;
                                 }
                             });

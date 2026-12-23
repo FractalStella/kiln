@@ -2016,12 +2016,7 @@ impl Engine {
             ui.add_space(depth as f32 * 12.0);
             let class = n["c"].as_str().unwrap_or("Node").to_string();
             let (spot, _) = ui.allocate_exact_size(egui::vec2(16.0, theme::ROW_H), egui::Sense::hover());
-            super::kind_glyphs::paint(
-                ui.painter(),
-                spot.center(),
-                super::kinds::glyph_of(&class),
-                super::kinds::thing_of(&class).colour(),
-            );
+            super::kind_glyphs::paint(ui.painter(), spot.center(), super::kinds::glyph_of(&class), super::kinds::thing_of(&class).colour());
             if crate::theme::kit::selectable_label(ui, on, format!("{} ({})", n["n"].as_str().unwrap_or(""), super::kinds::pretty(&class)))
                 .clicked()
             {
