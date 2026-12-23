@@ -477,7 +477,12 @@ impl Tree {
     }
 
     pub fn shown(&self, panel: &str) -> bool {
-        self.nodes().any(|n| n.has(panel)) || self.windows.iter().any(|w| w.panel == panel)
+        self.nodes().any(|n| n.has(panel)) || self.torn(panel)
+    }
+
+    /// Whether `panel` is in a window of its own.
+    pub fn torn(&self, panel: &str) -> bool {
+        self.windows.iter().any(|w| w.panel == panel)
     }
 
     /// The panels in front: each group's open tab, folded or not, and every panel in a window of its own.
@@ -507,7 +512,7 @@ impl Tree {
     /// Moves `panel` to a window of its own, which knows the place it came from.
     pub fn tear(&mut self, panel: &str) {
         let back = self.places_of(panel);
-        if back.is_empty() || self.windows.iter().any(|w| w.panel == panel) {
+        if back.is_empty() || self.torn(panel) {
             return;
         }
         self.take(panel);

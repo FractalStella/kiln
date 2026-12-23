@@ -183,3 +183,21 @@ fn a_bottom_row_folded_for_height_stays_open_once_the_user_opens_it() {
     click(&ctx, screen, pos2(left / 2.0, screen.y / 2.0));
     assert_eq!(names(&frame(&ctx, screen, vec![])), ["notes", "list"]);
 }
+
+#[test]
+fn a_panel_opens_beside_one_that_shows_here_not_one_in_its_own_window() {
+    let ctx = egui::Context::default();
+    let host = Host { module: "sample", panels: &SAMPLE, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
+    let mut t = sample_tree();
+    t.hide("notes");
+    t.tear("list");
+    write(&ctx, "sample", &t);
+    let home = |t: &Tree| if t.shown("list") { Drop::Into("list".into()) } else { Drop::Edge(Side::Right) };
+    host.bring(&ctx, sample_tree, "notes", home);
+    let t = sample_now(&ctx);
+    assert_eq!(t.edge(Side::Right).unwrap().names(), ["notes"]);
+    assert!(t.floats.is_empty() && t.torn("list"));
+    // Put away from its own window it goes back to its place.
+    host.put_away(&ctx, sample_tree, "list");
+    assert!(!sample_now(&ctx).shown("list"));
+}

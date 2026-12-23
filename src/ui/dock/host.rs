@@ -291,9 +291,11 @@ impl Host<'_> {
     pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
         let mut tree = self.load(ctx, default);
         let Some(place) = tree.place_of(panel) else { return };
+        let torn = tree.torn(panel);
         tree.hide(panel);
-        // The tab it was put in front of comes back to the front.
-        if let Drop::Into(other) = &place
+        // The tab it was put in front of comes back to the front; one in its own window covered none.
+        if !torn
+            && let Drop::Into(other) = &place
             && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(other)
         {
             *active = tabs.iter().position(|p| p == other).unwrap_or(0);
@@ -307,7 +309,12 @@ impl Host<'_> {
         let mut tree = self.load(ctx, &default);
         if !tree.shown(panel) {
             let kept = ctx.data_mut(|d| d.get_persisted::<Drop>(place_id(self.module, panel)));
-            let to = kept.filter(|to| tree.takes(to)).unwrap_or_else(|| home(&tree));
+            let to = kept.filter(|to| tree.takes(to)).unwrap_or_else(|| {
+                // `home` puts it with a panel that shows here, which one in its own window does not.
+                let mut here = tree.clone();
+                here.windows.clear();
+                home(&here)
+            });
             let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
             tree.move_panel(panel, to, size);
             write(ctx, self.module, &tree);
