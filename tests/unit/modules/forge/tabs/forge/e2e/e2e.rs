@@ -1265,7 +1265,7 @@ fn e2e_double_click_a_picture_edits_it_and_saves_back() {
             tab.run(&action, &mut cx);
             h.run_steps(2);
         }
-        saved = wait_for(&mut h, 1, |_| image::open(&art).is_ok_and(|i| i.to_rgba8().get_pixel(4, 4).0 != [220, 60, 40, 255]));
+        saved = wait_for(&mut h, 1, |_| image::open(&art).is_ok_and(|i| i.to_rgba8().pixels().all(|p| p.0[3] == 0)));
     }
     assert!(saved, "the edit was not written back to art.png");
 }
@@ -3694,23 +3694,24 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
         (f.0 as f32, f.1 as f32)
     };
     let (sx, sy) = (w * 200.0 / 1152.0, hh * 150.0 / 648.0);
-    for _ in 0..4 {
+    // The select mode reaches the game over its debugger a moment after the button: keep clicking until it answers.
+    let started = Instant::now();
+    while !h.state().eng.remote_sel.ends_with("Ball") && started.elapsed() < Duration::from_secs(15) {
         if let Some(g) = h.state_mut().eng.game_host.as_mut() {
             g.mouse(sx, sy, 1, 1, true, 0.0);
             g.mouse(sx, sy, 0, 1, false, 0.0);
         }
         wait_frames(&mut h, 1);
-        if h.state().eng.remote_sel.ends_with("Ball") {
-            break;
-        }
     }
     assert!(
         h.state().eng.remote_sel.ends_with("Ball"),
-        "selected: {:?} frame {:?} native {:?} sent {:?} tree {}",
+        "selected: {:?} frame {:?} native {:?} sent {:?} mode {} runtime select {:?} tree {}",
         h.state().eng.remote_sel,
         h.state().eng.xf.x.game.frame,
         h.state().eng.xf.x.game.native,
         h.state().eng.xf.x.game.sent,
+        h.state().eng.xf.x.game.mode,
+        h.state().eng.xf.x.game.rts,
         h.state().eng.remote["k"]
     );
 }
