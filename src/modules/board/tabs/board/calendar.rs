@@ -1,6 +1,7 @@
 //! The Calendar view: a month of days, each with the cards that start or are due on it.
 use super::*;
 use crate::theme::size;
+use crate::ui::date::{month_after, month_before, month_name, page};
 use eframe::egui::{Align2, FontId, Sense};
 
 /// The row of weekday names.
@@ -13,44 +14,27 @@ const CARD_STEP: f32 = 19.0;
 /// The mark of a card in a day: the stripe of its column, then its type.
 const MARK_W: f32 = 22.0;
 
-/// The Monday a month's page starts on and how many weeks it needs, from the days its first and the next month's
-/// first fall on.
-pub(super) fn page(first: i64, next: i64) -> (i64, i64) {
-    let start = first - (first + 3).rem_euclid(7);
-    (start, (next - start + 6) / 7)
-}
-
-fn next_month((y, m): (i32, u32)) -> (i32, u32) {
-    if m == 12 { (y + 1, 1) } else { (y, m + 1) }
-}
-
-fn first_of((y, m): (i32, u32)) -> i64 {
-    days(&format!("{y:04}-{m:02}-01")).unwrap_or(0)
-}
-
 impl Board {
     fn month_row(&mut self, ui: &mut egui::Ui) {
-        let (y, m) = self.month;
         ui.horizontal(|ui| {
             if theme::icon_btn(ui, "left", "The month before").clicked() {
-                self.month = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+                self.month = month_before(self.month);
             }
             if theme::icon_btn(ui, "right", "The month after").clicked() {
-                self.month = next_month(self.month);
+                self.month = month_after(self.month);
             }
             if theme::btn(ui, "Today").clicked() {
                 let (ty, tm, _) = crate::util::time::today();
                 self.month = (ty, tm);
             }
-            let title = format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1]);
-            ui.label(egui::RichText::new(title).font(FontId::new(theme::text::HEADING, theme::semibold())));
+            ui.label(egui::RichText::new(month_name(self.month)).font(FontId::new(theme::text::HEADING, theme::semibold())));
         });
     }
 
     pub(super) fn calendar_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
         self.month_row(ui);
         let month = self.month.1;
-        let (start, weeks) = page(first_of(self.month), first_of(next_month(self.month)));
+        let (start, weeks) = page(self.month);
         let bd = &self.doc.boards[b];
         let bl = blocked_set(bd);
         let mut by_day: HashMap<String, Vec<(&Column, &Card)>> = HashMap::new();
@@ -143,7 +127,3 @@ impl Board {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../tests/unit/modules/board/tabs/board/calendar/tests.rs"]
-mod tests;

@@ -194,8 +194,17 @@ fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
 #[test]
 fn only_a_late_open_card_has_a_red_date() {
     assert_eq!(due_ink("2026-12-01", "2026-12-02", false), theme::DANGER);
-    for (due, done) in [("2026-12-01", true), ("2026-12-02", false), ("", false), ("soon", false)] {
-        assert_eq!(due_ink(due, "2026-12-02", done), theme::TEXT_MUTED, "{due}");
+    for due in ["2026-12-02", "", "soon"] {
+        assert_eq!(due_ink(due, "2026-12-02", false), theme::TEXT_SECONDARY, "{due}");
+    }
+    assert_eq!(due_ink("2026-12-01", "2026-12-02", true), theme::TEXT_MUTED);
+}
+#[test]
+fn a_picture_opens_inside_the_board() {
+    let room = vec2(700.0, 500.0);
+    for picture in [vec2(4000.0, 300.0), vec2(300.0, 4000.0), vec2(40.0, 40.0)] {
+        let size = picture_size(picture, room);
+        assert!(size.x <= room.x && size.y <= room.y, "{picture:?} opens at {size:?}");
     }
 }
 

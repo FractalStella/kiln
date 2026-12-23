@@ -148,3 +148,33 @@ fn an_open_menu_never_changes_size_by_itself() {
     let settled = sizes[3];
     assert!(sizes[3..].iter().all(|s| (*s - settled).length() < 0.5), "the menu went from {settled:?} to {:?}", sizes.last());
 }
+
+#[test]
+fn a_search_finds_names_with_every_word() {
+    let names = ["HRB-1  Night version of the dock", "HRB-2  Dock crane", "HRB-3  Rain"];
+    assert_eq!(matching(&names, "dock"), [0, 1]);
+    assert_eq!(matching(&names, "DOCK night"), [0]);
+    assert_eq!(matching(&names, "").len(), 3);
+    assert!(matching(&names, "boat").is_empty());
+}
+
+/// Types into an open search list; gives what Enter picks.
+fn entered(typed: &str, words: &str) -> Option<Found> {
+    let ctx = context();
+    let mut found = None;
+    let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    for events in [vec![], vec![], vec![egui::Event::Text(words.to_string())], vec![enter], vec![]] {
+        frame(&ctx, events, |ui| {
+            let names = ["Mira", "Tobi"];
+            found = found.take().or(find(ui, "Find a person", typed, &names, |ui, i| item(ui, "", names[i])));
+        });
+    }
+    found
+}
+
+#[test]
+fn enter_takes_the_first_line_or_the_words() {
+    assert_eq!(entered("Use", "tob"), Some(Found::Row(1)));
+    assert_eq!(entered("Use", "Juno"), Some(Found::Typed("Juno".into())));
+    assert_eq!(entered("", "Juno"), None);
+}

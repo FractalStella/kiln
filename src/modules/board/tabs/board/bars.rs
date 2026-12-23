@@ -69,71 +69,14 @@ impl Board {
     }
 
     fn filter_menu(&mut self, ui: &mut egui::Ui) {
-        let q = &self.quick;
-        let n = [q.overdue, q.soon, q.high, q.blocked, q.hide_done].iter().filter(|x| **x).count()
-            + (!q.who.is_empty()) as usize
-            + (q.kinds != 0) as usize;
-        let r = theme::icon_text_button(
-            ui,
-            "filter",
-            &if n == 0 { "Filter ▾".to_string() } else { format!("Filter · {n} ▾") },
-            n > 0,
-            "Show only some cards: overdue, due soon, high priority, blocked, by owner or type",
-        );
-        menu::of(&r).stays_open().show(|ui| {
-            let Some(bd) = self.doc.boards.get(self.active) else { return };
-            let q = &mut self.quick;
-            ui.set_min_width(230.0);
-            theme::section(ui, "Show only");
-            for (on, t, tip) in [
-                (&mut q.overdue, "Overdue", "Due date passed, not done"),
-                (&mut q.soon, "Due soon", "Due in the next 7 days"),
-                (&mut q.high, "High and urgent", "High and urgent priority"),
-                (&mut q.blocked, "Blocked", "Held up by an open card"),
-            ] {
-                menu::check(ui, on, t).on_hover_text(tip);
-            }
-            menu::check(ui, &mut q.hide_done, "Hide done cards").on_hover_text("Hide cards in done columns");
-            let mut owners: Vec<String> = bd
-                .columns
-                .iter()
-                .flat_map(|c| c.cards.iter())
-                .map(|c| c.who.trim().to_string())
-                .filter(|w| !w.is_empty())
-                .chain(crate::team::load().names())
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            owners.sort();
-            if !owners.is_empty() {
-                theme::section(ui, "Owner");
-                theme::kit::ComboBox::from_id_salt("board_who")
-                    .selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() })
-                    .width(160.0)
-                    .show_ui(ui, |ui| {
-                        theme::kit::selectable_value(ui, &mut q.who, String::new(), "Anyone");
-                        for o in &owners {
-                            theme::kit::selectable_value(ui, &mut q.who, o.clone(), o);
-                        }
-                    });
-            }
-            theme::section(ui, "Type");
-            for (k, t) in bd.kind_names().iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                    paint_kind(ui.painter(), r, k as u8);
-                    let mut on = q.kinds & (1 << k) != 0;
-                    if theme::kit::checkbox(ui, &mut on, t.as_str()).changed() {
-                        q.kinds ^= 1 << k;
-                    }
-                });
-            }
-            ui.separator();
-            if menu::item_if(ui, n > 0, "filter", "Clear filters").on_disabled_hover_text("No filters are on").clicked() {
-                *q = Quick::default();
-                ui.close();
-            }
-        });
+        let n = filter::count(&self.quick);
+        // The button draws the arrow at the end of its text as the kit's own.
+        let name = if n == 0 { "Filter ▾".to_string() } else { format!("Filter · {n} ▾") };
+        let tip = "Show only some cards: overdue, due soon, high priority, blocked, by owner or type";
+        let host = docks::host(false);
+        let card = docks::filter(&host);
+        let lit = n > 0 || card.is_open(ui.ctx(), Default::default);
+        card.button(&theme::icon_text_button(ui, "filter", &name, lit, tip), Default::default);
     }
 
     /// How the board is laid out and what its cards say.
@@ -155,11 +98,14 @@ impl Board {
         let s = &mut self.show;
         for (on, name) in [
             (&mut s.key, "Keys"),
+            (&mut s.kind, "Types"),
+            (&mut s.prio, "Priorities"),
             (&mut s.labels, "Labels"),
             (&mut s.dates, "Due dates"),
             (&mut s.who, "Owners"),
             (&mut s.points, "Estimates"),
-            (&mut s.checks, "Checklists"),
+            (&mut s.checks, "Checklists and sub-tasks"),
+            (&mut s.talk, "Comments and files"),
             (&mut s.pics, "Pictures"),
         ] {
             menu::check(ui, on, name);
@@ -180,13 +126,15 @@ impl Board {
                     unsaved: false,
                     close: (self.open.len() > 1).then_some("Close the tab. The board stays in the file: open it again from ☰, Board"),
                 };
-                // The board's own colour: under its emoji, or a dot when it has none.
+                // The board's own colour: its icon is drawn in it, or a dot when it has none.
                 let out = crate::ui::tabs::document(ui, &tab, |p, q| {
                     if bd.icon.is_empty() {
                         dot(p, q, bd.color);
-                    } else {
-                        let font = egui::FontId::proportional(theme::text::BODY);
-                        p.text(q.center(), egui::Align2::CENTER_CENTER, &bd.icon, font, theme::TEXT);
+                        return;
+                    }
+                    marks::paint_icon(p, q, &bd.icon, rgb(bd.color));
+                    // An older file's letter has colours of its own.
+                    if marks::glyph_of(&bd.icon).is_none() {
                         let bar = Rect::from_min_size(pos2(q.left(), q.bottom()), vec2(q.width(), size::SPLIT));
                         p.rect_filled(bar, 0.0, rgb(bd.color));
                     }

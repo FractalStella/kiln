@@ -2,9 +2,10 @@
 //! them. Each row has the same columns: an icon or a mark, the name, key caps or › at the right. A menu opens under its
 //! button, never covers the top bar, and scrolls when it is taller than its room.
 //!
-//! - Open one: `of(&button).show(..)`, `more`, `icon`, `named`, `field`, or `right_click`. `kit::menu_button` and the list of
+//! - Open one: `of(&button).show(..)`, `more`, `icon`, `named`, `field`, `drop_down`, or `right_click`. `kit::menu_button` and the list of
 //!   `kit::ComboBox` use the same container.
-//! - Fill it: `item`, `item_if`, `check` (on or off), `choice` and `value` (one of several), `sub` (a submenu).
+//! - Fill it: `item`, `item_if`, `check` (on or off), `choice` and `value` (one of several), `sub` (a submenu), `find` (a
+//!   long list with a search field).
 //!
 //! The caller names each icon; none is guessed from the label. A name the user typed gets the icon of its kind, or "".
 use crate::theme::{ACCENT, DANGER, SPACE_L, SPACE_M, SPACE_XS, TEXT, TEXT_MUTED, TEXT_SECONDARY, glyph_sized, look, size};
@@ -29,6 +30,10 @@ const MIN_W: f32 = 160.0;
 const BADGE: f32 = 14.0;
 /// Room kept between a menu and the window's edge.
 const EDGE: f32 = 4.0;
+/// The search field of `find`, its list before that scrolls, and the most lines it draws.
+const FIND_W: f32 = 240.0;
+const FIND_H: f32 = 12.0 * size::MENU_ROW;
+const FIND_MOST: usize = 100;
 /// A menu is never lower than this, however little room there is.
 const LEAST_H: f32 = 80.0;
 
@@ -338,18 +343,107 @@ pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> 
 /// A plain list of choices is `kit::ComboBox`.
 pub fn field(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) -> Response {
     let width = ui.available_width().max(60.0);
-    let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
-        .right_text(crate::theme::kit::arrow())
-        .min_size(vec2(width, size::CONTROL))
-        .fill(crate::theme::BAR)
-        .corner_radius(2.0)
-        .truncate();
-    let button = ui.add(button);
+    let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY));
+    under_wide(ui, button.fill(crate::theme::BAR).corner_radius(2.0), width, add)
+}
+
+/// `field` in the value column of a property row, for a value with a mark of its own before its name (a colour, a
+/// person, an icon): `(mark, name)`. It looks like the drop-downs around it.
+pub fn drop_down<'a>(ui: &mut Ui, value: impl egui::IntoAtoms<'a>, add: impl FnOnce(&mut Ui)) -> Response {
+    let width = ui.spacing().combo_width;
+    under_wide(ui, crate::theme::kit::Button::new(value), width, add)
+}
+
+/// A button `width` wide with the arrow of a list, and the menu under it at least as wide.
+fn under_wide(ui: &mut Ui, button: crate::theme::kit::Button<'_>, width: f32, add: impl FnOnce(&mut Ui)) -> Response {
+    let button = ui.add(button.right_text(crate::theme::kit::arrow()).min_size(vec2(width, size::CONTROL)).truncate());
     of(&button).stays_open().show(|ui| {
         ui.set_min_width(width);
         add(ui)
     });
     button
+}
+
+/// What a menu remembers while it is open, under `id`: made by `first` each time it opens, which the answer says too.
+/// Give it back with `keep`.
+pub fn kept<T: Clone + Send + Sync + 'static>(ui: &Ui, id: Id, first: impl FnOnce() -> T) -> (T, bool) {
+    let now = ui.ctx().cumulative_pass_nr();
+    let last: Option<(T, u64)> = ui.data(|d| d.get_temp(id));
+    match last.filter(|(_, seen)| seen + 1 >= now) {
+        Some((value, _)) => (value, false),
+        None => (first(), true),
+    }
+}
+
+pub fn keep<T: Clone + Send + Sync + 'static>(ui: &Ui, id: Id, value: T) {
+    let now = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| d.insert_temp(id, (value, now)));
+}
+
+/// What was picked in `find`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// One of the names, by its place in the list.
+    Row(usize),
+    /// The words themselves, for a name that is not in the list.
+    Typed(String),
+}
+
+/// A long list to pick from, inside a menu that stays open: a search field that has the keys at once, then a line for
+/// each name with those words. `row` draws the line of name `i` (`item`, `badge`...). `typed` says what is done with
+/// words that are not in the list ("Add"), or "" when only the list counts. Enter takes the first line. The caller closes
+/// the menu.
+pub fn find(
+    ui: &mut Ui,
+    hint: &str,
+    typed: &str,
+    names: &[impl AsRef<str>],
+    mut row: impl FnMut(&mut Ui, usize) -> Response,
+) -> Option<Found> {
+    let id = ui.scope_id().with("find");
+    let (mut words, fresh) = kept(ui, id, String::new);
+    let search = crate::theme::kit::TextEdit::search(&mut words, hint.to_string()).id(id.with("words")).desired_width(FIND_W);
+    let field = ui.add(search);
+    if fresh {
+        field.request_focus();
+    }
+    let hits = matching(names, &words);
+    let new = words.trim();
+    let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().eq_ignore_ascii_case(new))).then_some(new);
+    let mut found = None;
+    egui::ScrollArea::vertical().id_salt("found").max_height(FIND_H).show(ui, |ui| {
+        for i in hits.iter().copied().take(FIND_MOST) {
+            if row(ui, i).clicked() {
+                found = Some(Found::Row(i));
+            }
+        }
+        if hits.len() > FIND_MOST {
+            ui.label(egui::RichText::new(format!("{} more: type a part of the name", hits.len() - FIND_MOST)).color(TEXT_MUTED));
+        }
+        if hits.is_empty() && new.is_none() {
+            ui.label(egui::RichText::new("Nothing found").color(TEXT_MUTED));
+        }
+    });
+    if let Some(new) = new
+        && item(ui, "plus", &format!("{typed} “{new}”")).clicked()
+    {
+        found = Some(Found::Typed(new.to_string()));
+    }
+    if crate::theme::submitted(ui, &field) && !words.trim().is_empty() {
+        found = hits.first().map(|i| Found::Row(*i)).or(new.map(|n| Found::Typed(n.to_string())));
+    }
+    keep(ui, id, words);
+    found
+}
+
+/// The places in `names` of those with every one of the words, in their order. Pure.
+fn matching(names: &[impl AsRef<str>], words: &str) -> Vec<usize> {
+    let words = words.to_lowercase();
+    let has_all = |name: &str| {
+        let name = name.to_lowercase();
+        words.split_whitespace().all(|w| name.contains(w))
+    };
+    (0..names.len()).filter(|i| has_all(names[*i].as_ref())).collect()
 }
 
 /// How everything in a menu is spaced, plain controls (a slider, a field) included.

@@ -8,17 +8,22 @@
 ## Layout
 Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts at 108 px of the window, Kiln's top bar included (under 110 is the aim, a test checks it).
 - Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N).
+- A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first.
+- A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. In a board narrower than `size::LAPTOP` it is a card over the right side. Closing it lets go of the card. Several picked cards have their own rows in the same place.
+- The panel: key and what it is part of; ⋯ has icon, cover colour, duplicate, copy, archive, delete. Only properties that are set have a row (`Props`), Add property has the rest. Then folded sections; empty ones start shut, Comments is open.
+- Filter: a card under its button, or a panel when it is pinned.
+- Icons are kept in the file as emoji (old files still open) and drawn as Kiln's own (`marks::ICONS`); one that is not in the list is shown as it is.
 - Board menu in Kiln's ☰: settings, add a column, new and duplicate board, every board of the file (a closed tab is opened again here), files, CSV, live file. A right click on a tab is for that board only.
 - A column's head: name (type to rename), count (its tooltip has the points, the limit and whether its cards count as finished), + for a card, ⋯ for sort, fold, move, delete. State, colour and limit: Board settings, Columns. With swimlanes + asks in which lane.
 - New card (N) asks for the title in the column of the picked card; in the other views and with swimlanes it makes the card at once.
 - Keys: `board/actions.rs`. Esc and Ctrl+V are read in `Tab::ui`, because they stay Kiln's.
 
 ## Code map
-- `board.rs`: the data, `apply()` for `Act`s, `run()` for actions, `card_ui`, `card_panel()` / `bulk_panel()` (right), `settings_window()`, `Tab::ui`.
-- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`.
+- `board.rs`: the data, `apply()` for `Act`s, `run()` for actions, `settings_window()`, `picture_window()`, `Tab::ui`.
+- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`; `card.rs` a card and its menu; `panel.rs` the card's panel; `bulk.rs` several cards; `fields.rs` the drop-downs both and the filter share; `filter.rs`; `docks.rs`; `marks.rs` icons, types, priorities, owners.
 
 ## Status
-- 2026-12-23: bars and menus (UI plan 7.3). The cards, the card panel and the Filter card follow in 7.4.
+- 2026-12-23: bars and menus (UI plan 7.3), then cards, card panel and Filter (7.4). Written without a compiler and never seen on screen: docs/status/untested.md.
 - 2026-11-27: live board files. Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::background` while the tab is hidden) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes. Lets an outside tool (Claude) read and move cards. Both changing within 0.7 s loses the local edit. Untested in the GUI.
 - 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.
 

@@ -139,7 +139,7 @@ impl Board {
             egui::Grid::new(("board_arch_grid", pane, b)).striped(true).spacing(vec2(size::GAP_L, size::GAP_S)).show(ui, |ui| {
                 for (col, c) in rows {
                     ui.label(egui::RichText::new(key(bd, c.id)).color(theme::TEXT_MUTED));
-                    kind_badge(ui, c);
+                    kind_badge(ui, bd, c);
                     ui.label(&c.title);
                     ui.label(egui::RichText::new(&col.name).color(theme::TEXT_SECONDARY));
                     if theme::btn(ui, "Restore").clicked() {
@@ -186,7 +186,7 @@ fn list_row(ui: &mut egui::Ui, r: Rect, places: &[(f32, f32)], bd: &Bd, col: &Co
     if c.icon.is_empty() {
         paint_kind(p, mark(1, size::ICON), c.kind);
     } else {
-        p.text(mark(1, size::ICON).center(), Align2::CENTER_CENTER, &c.icon, FontId::proportional(theme::text::BODY), theme::TEXT);
+        marks::paint_icon(p, mark(1, size::ICON), &c.icon, theme::TEXT_SECONDARY);
     }
     text_after(p, cell(1), size::ICON, &bd.kind_name(c.kind), theme::TEXT_SECONDARY);
     let title = if c.title.is_empty() { "Untitled" } else { &c.title };
