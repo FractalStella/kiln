@@ -1,6 +1,5 @@
 use super::*;
 use crate::ui::window;
-use eframe::egui::RichText;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

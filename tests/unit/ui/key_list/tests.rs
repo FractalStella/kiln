@@ -37,7 +37,7 @@ fn seen(lists: &'static [&'static KeyList], mods: Modifiers, key: Key) -> Option
     let mods = as_pressed(mods);
     let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: mods };
     let mut seen = None;
-    let _ = ctx.run_ui(egui::RawInput { events: vec![event], modifiers: mods, ..Default::default() }, |ui| {
+    let _ = ctx.run_ui(egui::RawInput { events: vec![Event::ModifiersChanged(mods), event], ..Default::default() }, |ui| {
         let ctx = ui.ctx();
         let swapped = swap_in(ctx, lists);
         seen = ctx.input(|i| i.events.iter().find_map(press).map(|(k, _)| k));

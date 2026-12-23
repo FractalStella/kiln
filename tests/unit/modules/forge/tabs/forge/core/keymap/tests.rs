@@ -25,7 +25,7 @@ fn a_command_runs_on_its_keys_and_redo_on_both() {
     let press = |modifiers: M, key: Key| {
         let ctx = egui::Context::default();
         let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
-        let input = egui::RawInput { events: vec![event], modifiers, ..Default::default() };
+        let input = egui::RawInput { events: vec![egui::Event::ModifiersChanged(modifiers), event], ..Default::default() };
         let mut hits = vec![];
         let _ = ctx.run_ui(input, |ui| hits = pressed(ui.ctx()));
         hits

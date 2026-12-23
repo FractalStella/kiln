@@ -2,8 +2,8 @@
 //! (`ui::key_list`). The code that answers them, by their default keys: `viewport.rs` (`handle_keys`), `model_keys.rs`,
 //! `rig.rs`, `curveedit.rs`, `uv_editor.rs` and `animate.rs`. One key does one thing per list: where the mode decides,
 //! its row names both.
-use super::gizmo::{GizmoMode, mode_key};
 use super::*;
+use crate::gfx::gfx3d::{GizmoMode, gizmo::mode_key};
 use crate::ui::actions::Action;
 use crate::ui::key_list::{KeyList, Runs};
 use egui::{Key, KeyboardShortcut, Modifiers as M};

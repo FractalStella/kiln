@@ -1,5 +1,5 @@
 //! What the keys do in Pose and Rooms, for F1 and changing them (`ui::key_list`). Model's own are in `gfx::scene3d::key_lists`. Answered in `tabs/pose.rs`, `tabs/rooms.rs` and `tabs/rooms/plan.rs`, by their default keys.
-use crate::gfx::scene3d::gizmo::{GizmoMode, mode_key};
+use crate::gfx::gfx3d::{GizmoMode, gizmo::mode_key};
 use crate::ui::actions::Action;
 use crate::ui::key_list::{KeyList, Runs};
 use egui::{Key, KeyboardShortcut, Modifiers as M};
