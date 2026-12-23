@@ -30,7 +30,10 @@ fn head(ui: &mut egui::Ui, title: &str, add: &str) -> bool {
     .inner
 }
 
-/// A row with a menu, behind its dots and a right click. `marks` draws what stands before the dots.
+/// Below this a row keeps its width for the name: what `marks` offers is in the row's menu too.
+const ROOM_FOR_MARKS: f32 = 200.0;
+
+/// A row with a menu, behind its dots and a right click. `marks` draws what stands before the dots, given the room.
 fn row(
     ui: &mut egui::Ui,
     kind: &str,
@@ -41,7 +44,7 @@ fn row(
     mut rows: impl FnMut(&mut egui::Ui),
 ) {
     let row = tree_list::Row::new(ui.scope_id().with((kind, name)), name).height(size::ROW).selected(current);
-    let mut marks = Some(marks);
+    let mut marks = Some(marks).filter(|_| ui.available_width() >= ROOM_FOR_MARKS);
     let shown = row.show(ui, |ui, part| match part {
         tree_list::Part::Picture => {
             let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
@@ -119,19 +122,23 @@ impl Projects {
             head(ui, "Stored for later", "");
             for listed in &self.repo.stashes {
                 let (place, name) = stash_parts(listed);
-                let mut back = false;
+                let (mut back, mut back_too) = (false, false);
+                let tip = "Put these changes back in your files (git stash pop)";
                 let marks = |ui: &mut egui::Ui| {
-                    let tip = "Put these changes back in your files (git stash pop)";
                     back = theme::quiet_button(ui, "Get back", tip).clicked();
                 };
                 // Two may have the same note, so its place is part of the row.
                 row(ui, &format!("stash {place}"), "archive", name, false, marks, |ui| {
+                    if menu::item(ui, "undo", "Get back").on_hover_text(tip).clicked() {
+                        back_too = true;
+                        ui.close();
+                    }
                     if menu::item(ui, "delete", "Delete for good…").clicked() {
                         ask = Some(Ask::DropStash(place, name.to_string()));
                         ui.close();
                     }
                 });
-                if back {
+                if back || back_too {
                     acts.push(Act::GetBack(place));
                 }
             }
@@ -199,6 +206,10 @@ impl Projects {
 
 fn branch_menu(ui: &mut egui::Ui, p: &Project, name: &str, current: bool, ask: &mut Option<Ask>, acts: &mut Vec<Act>) {
     if !current {
+        if menu::item(ui, "git", "Switch to it").on_hover_text("Work on this branch").clicked() {
+            acts.push(Act::Checkout(name.to_string()));
+            ui.close();
+        }
         if menu::item(ui, "merge", &format!("Merge into {}", p.branch))
             .on_hover_text("Bring its commits into the branch you are on")
             .clicked()

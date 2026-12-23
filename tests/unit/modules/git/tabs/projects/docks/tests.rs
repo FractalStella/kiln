@@ -66,7 +66,7 @@ fn the_commit_form_the_branches_and_the_diff_fit_in_the_smallest_window() {
         });
         seen = theme::long_text(&out, 0);
     }
-    for text in ["Commit 1 file", "current", "The first commit", "1 added", "Publish to GitHub…"] {
+    for text in ["Commit 1 file", "Branches", "The first commit", "1 added", "Publish to GitHub…"] {
         assert!(seen.iter().any(|s| s.lines().any(|l| l == text)), "{text} is not on screen: {seen:?}");
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -99,6 +99,10 @@ fn without_a_project_only_the_way_to_get_one_is_on_screen() {
     assert!(Side::ALL.iter().all(|s| page.hides(*s)));
     page.list = vec![core::in_workspace(&dir)];
     assert!(!page.hides(Side::Left), "the projects to pick from");
+    page.log = vec!["Cloning…".into()];
+    assert!(!page.hides(Side::Bottom), "what a clone prints");
+    assert!(page.shows(OUTPUT) && !page.shows(HISTORY));
+    page.log.clear();
     page.sel = Some(dir.clone());
     assert!(Side::ALL.iter().all(|s| !page.hides(*s)));
     let _ = std::fs::remove_dir_all(dir);

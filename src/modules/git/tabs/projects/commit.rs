@@ -143,18 +143,18 @@ fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bo
 fn file_row(ui: &mut egui::Ui, id: egui::Id, f: &FileState, selected: bool, mut tick: impl FnMut(&mut egui::Ui)) -> egui::Response {
     let (folder, name) = f.path.rsplit_once('/').unwrap_or(("", &f.path));
     let letter = letter(f);
-    let (mark, word) = match letter {
-        'A' => ("+", "New file"),
-        'D' => ("−", "Deleted"),
-        '!' => ("!", "Conflict: both sides changed it"),
-        'R' => ("→", "Renamed"),
-        _ => ("•", "Changed"),
+    let word = match letter {
+        'A' => "New file",
+        'D' => "Deleted",
+        '!' => "Conflict: both sides changed it",
+        'R' => "Renamed",
+        _ => "Changed",
     };
     let row = tree_list::Row::new(id, name).height(size::ROW).selected(selected);
     let shown = row.show(ui, |ui, part| match part {
         tree_list::Part::Picture => tick(ui),
         tree_list::Part::Marks => {
-            ui.label(RichText::new(mark).monospace().strong().color(theme::Change::of(letter).colour())).on_hover_text(word);
+            ui.label(RichText::new(letter).monospace().strong().color(theme::Change::of(letter).colour())).on_hover_text(word);
             let font = egui::FontId::proportional(theme::text::SMALL);
             let folder = theme::elide(ui.painter(), folder, &font, ui.available_width() * FOLDER_SHARE, true);
             ui.label(RichText::new(folder).font(font).color(theme::TEXT_MUTED));
@@ -336,9 +336,7 @@ impl Commit {
 
     /// The commit fields stay pinned at the foot; everything above them scrolls. `narrow` puts the diff there too.
     fn side(&mut self, ui: &mut egui::Ui, narrow: bool, did: &mut Option<anyhow::Result<()>>) {
-        crate::theme::edge_bar(ui, "commit_foot", false, |ui| {
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(0, size::GAP_M as i8)).show(ui, |ui| self.foot(ui, did));
-        });
+        theme::inset_foot(ui, "commit_foot", |ui| self.foot(ui, did));
         egui::ScrollArea::vertical().id_salt("commit_side").auto_shrink([false, false]).show(ui, |ui| {
             self.changed_files(ui, narrow);
             if narrow {

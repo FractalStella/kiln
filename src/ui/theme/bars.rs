@@ -166,7 +166,10 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 s(&mut child);
                 let got = child.min_rect();
                 now.right = (inner.right() - got.left()).max(0.0);
-                y += got.height().max(height);
+                // A right slot that drew nothing takes no line of its own.
+                if now.right > 0.0 {
+                    y += got.height().max(height);
+                }
             }
             y - inner.top()
         }
@@ -193,6 +196,13 @@ fn strip<R>(ui: &mut egui::Ui, panel: egui::Panel, fill: egui::Color32, add: imp
 /// A flush footer or header in the colour of the panel it belongs to (canvas tabs, a commit button).
 pub fn edge_bar<R>(ui: &mut egui::Ui, id: &str, top: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     strip(ui, if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) }, super::DOCK, add)
+}
+
+/// A footer of a panel's inset content (a form's fields and button), with nothing drawn around it: `edge_bar`'s dark
+/// edge would make it a box.
+pub fn inset_foot<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, size::GAP_M as i8));
+    egui::Panel::bottom(id).frame(frame).resizable(false).show_separator_line(false).show(ui, add).inner
 }
 
 /// The strip for tools and their options: solid and fixed above the work, never floating over it.

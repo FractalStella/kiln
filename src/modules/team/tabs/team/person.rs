@@ -67,7 +67,7 @@ impl TeamTab {
                     {
                         claim = Some(m.name.clone());
                     }
-                    menu::more(ui, "More about this person", |ui| {
+                    menu::icon(ui, "dots", "More about this person", |ui| {
                         if you && menu::item(ui, "user", "Not me").clicked() {
                             claim = Some(String::new());
                             ui.close();
@@ -113,7 +113,7 @@ impl TeamTab {
             }
             for t in cards.iter().take(CARDS) {
                 let ink = match t.state {
-                    2 => theme::ACCENT,
+                    2 => theme::GROUP_6,
                     3 => theme::SUCCESS,
                     _ => theme::TEXT_MUTED,
                 };

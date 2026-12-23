@@ -84,9 +84,9 @@ impl Projects {
         let in_forge = crate::project::godot::is_game(&p.path);
         if self.presets.is_empty() {
             let say = if in_forge {
-                "Add one for each platform in Forge: Ship > Export presets."
+                "Add one per platform in Forge, under Ship."
             } else {
-                "This game is not a Kiln game yet. Move it into a Kiln project with Import from Godot in Forge, then add them there."
+                "Import this game into a Kiln project in Forge first."
             };
             theme::empty_note(ui, "export", "No export presets yet", say);
         }
@@ -102,6 +102,13 @@ impl Projects {
                 });
                 if let Some(built) = pc.last_build.get(&release::slug(&preset.name)) {
                     ui.label(egui::RichText::new(built).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                }
+            });
+        }
+        if !in_forge && self.presets.is_empty() {
+            ui.vertical_centered(|ui| {
+                if theme::btn(ui, "Open Forge").on_hover_text("Import from Godot is on its first page").clicked() {
+                    crate::modules::request_tab("engine");
                 }
             });
         }

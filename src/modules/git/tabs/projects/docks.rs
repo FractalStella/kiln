@@ -41,7 +41,7 @@ const COLUMN: size::DockSize = size::DockSize { default: 310.0, min: 160.0, max:
 const ROW: size::DockSize = size::DockSize { default: 260.0, min: 150.0, max: 480.0 };
 const HOST: Host<'static> = Host { module: "projects", panels: &TABS, column: COLUMN, row: ROW, fixed: 0.0 };
 /// The files with their folders need more width than the branches.
-const NAMES_SHARE: f32 = 0.38;
+const NAMES_SHARE: f32 = 0.42;
 /// The commit form, and three files above it.
 const LEAST_CHANGES: f32 = size::CONTROL * 8.0 + size::ROW * 3.0;
 const LEAST_LIST: f32 = size::CONTROL + size::ROW * 3.0;
@@ -91,12 +91,19 @@ impl Content for Projects {
             ISSUES => self.open_project().is_some_and(|p| net::github_slug(&p.remote).is_some()),
             RELEASE => self.open_project().is_some_and(|p| p.kind == Kind::Godot),
             OUTPUT => !self.log.is_empty(),
+            HISTORY => self.open_project().is_some(),
             _ => true,
         }
     }
-    /// Without a project the work area says how to get one, and the panels would only repeat that there is none.
+    /// Without a project the work area says how to get one, and the panels would only repeat that there is none. What
+    /// a task printed stays: a clone runs before its project is here.
     fn hides(&self, side: Side) -> bool {
-        self.open_project().is_none() && (side != Side::Left || self.list.is_empty() && self.cloud.is_empty())
+        self.open_project().is_none()
+            && match side {
+                Side::Left => self.list.is_empty() && self.cloud.is_empty(),
+                Side::Bottom => self.log.is_empty(),
+                _ => true,
+            }
     }
     fn least_body(&self, panel: &str) -> f32 {
         match panel {

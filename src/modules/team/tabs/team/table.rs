@@ -54,7 +54,11 @@ impl TeamTab {
         }
         let (cards, commits) = work_of(&self.work.data, m);
         let doing = cards.iter().find(|t| t.state == 2).or_else(|| cards.first()).map_or_else(Default::default, |t| {
-            let due = if t.due.is_empty() { t.column.clone() } else { format!("Due {}", t.due) };
+            let due = if t.due.is_empty() {
+                t.column.clone()
+            } else {
+                format!("Due {}", crate::ui::date::short(&t.due, &crate::ui::date::today()))
+            };
             (t.title.clone(), due)
         });
         let last = commits.first().map_or_else(Default::default, |c| (c.summary.clone(), crate::util::time::ago(c.at, now)));
