@@ -89,7 +89,9 @@ impl Content for Panels<'_, '_> {
 /// The tool column and the panels; the caller draws the work area in what is left.
 pub(super) fn show(rooms: &mut Rooms, ui: &mut egui::Ui, cx: &mut TabCtx) {
     let w = theme::rail_width(ui.ctx(), RAIL);
-    egui::Panel::left(RAIL).exact_size(w).resizable(false).frame(theme::flush_dock()).show(ui, |ui| rooms.tool_rail(ui));
+    let fixed = size::DockSize { default: w, min: w, max: w };
+    let rail = crate::ui::dock::side_panel(RAIL, crate::ui::dock::Edge::Left, fixed).resizable(false);
+    rail.frame(theme::flush_dock()).show(ui, |ui| rooms.tool_rail(ui));
     host(rooms.doc.mode, w).show(ui, default_tree, false, &mut Panels { rooms, cx });
 }
 
