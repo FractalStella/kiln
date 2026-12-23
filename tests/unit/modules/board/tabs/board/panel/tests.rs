@@ -63,3 +63,24 @@ fn a_card_is_never_part_of_its_own_sub_task() {
     assert!(!ids.contains(&kid));
     assert_eq!(ids, [other]);
 }
+
+#[test]
+fn a_section_that_is_emptied_stays_open() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
+    theme::apply(&ctx);
+    let at = |id| At { b: 0, col: 0, i: 0, id };
+    let drawn = |id: u32, some: bool| {
+        let mut open = false;
+        for _ in 0..3 {
+            let screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 400.0)));
+            theme::run_headless(&ctx, egui::RawInput { screen_rect, ..Default::default() }, |ui| {
+                open = section(ui, at(id), "Checklist", "", some, |_| ()).is_some();
+            });
+        }
+        open
+    };
+    assert!(drawn(1, true));
+    assert!(drawn(1, false), "the last step went");
+    assert!(!drawn(2, false), "an empty one starts shut");
+}

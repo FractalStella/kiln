@@ -54,7 +54,7 @@ impl Board {
             let columns: Vec<usize> = ids.iter().filter_map(|id| find(bd, *id)).map(|(ci, _)| ci).collect();
             let now = columns.first().copied().filter(|first| columns.iter().all(|c| c == first));
             if let Some(col) = fields::status(ui, bd, now) {
-                acts.push(Act::Move { b, ids: ids.to_vec(), to: b, col, before: None, lane: None });
+                acts.push(Act::Status(col));
             }
         });
         prop_row(ui, "Owner", "", |ui| {

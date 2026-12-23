@@ -138,8 +138,8 @@ fn describe_link(link: &str) -> (String, String, Option<&'static crate::suite::M
 /// A folded section, open at first when there is something in it. `count` stands after its name.
 fn section<R>(ui: &mut Ui, at: At, name: &str, count: &str, open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     let title = if count.is_empty() { name.to_string() } else { format!("{name}  {count}") };
-    // `open` is a part of the id, so the first thing put in an empty section also opens it.
-    let fold = kit::Fold::new(title).id_salt(("board_card", at.b, at.id, name, open)).default_open(open);
+    // `open` only counts the first time: emptying a section must not shut it while the user works in it.
+    let fold = kit::Fold::new(title).id_salt(("board_card", at.b, at.id, name)).default_open(open);
     fold.show(ui, add).body_returned
 }
 
@@ -245,7 +245,7 @@ impl Board {
         let bd = &self.doc.boards[at.b];
         prop_row(ui, "Status", "", |ui| {
             if let Some(col) = fields::status(ui, bd, Some(at.col)) {
-                acts.push(Act::Move { b: at.b, ids: vec![at.id], to: at.b, col, before: None, lane: None });
+                acts.push(Act::Status(col));
             }
         });
         self.props.follow(at.b, &bd.columns[at.col].cards[at.i]);
@@ -441,6 +441,7 @@ impl Board {
                 let ink = if kid.done { theme::TEXT_MUTED } else { theme::TEXT };
                 let kind = kid.kind;
                 let name = RichText::new(&kid.title).color(ink);
+                let name = if kid.done { name.strikethrough() } else { name };
                 let line = kit::Button::new((marks::atom(move |p, r| paint_kind(p, r, kind)), name)).frame(false).truncate();
                 if ui.add(line).on_hover_text("Open").clicked() {
                     acts.push(Act::Open(at.b, kid.id));

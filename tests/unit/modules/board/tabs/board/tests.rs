@@ -223,3 +223,19 @@ fn shots_picture_window() {
         }
     });
 }
+
+#[test]
+fn the_status_a_card_has_does_not_move_it() {
+    let mut b = Board::fresh();
+    let ids: Vec<u32> = ["a", "b", "c"].iter().map(|t| b.new_card(0, 0, t, 0, None)).collect();
+    b.move_cards(0, &[ids[2]], 0, 1, None, None);
+    b.picked = vec![ids[0]];
+    b.set_status(0);
+    assert_eq!(titles(&b, 0, 0), ["a", "b"]);
+    b.picked = vec![ids[0], ids[2]];
+    b.set_status(0);
+    assert_eq!(titles(&b, 0, 0), ["a", "b", "c"]);
+    assert_eq!(b.picked, [ids[0], ids[2]], "all stay picked");
+    b.set_status(3);
+    assert_eq!((titles(&b, 0, 0), titles(&b, 0, 3)), (vec!["b".to_string()], vec!["a".to_string(), "c".to_string()]));
+}

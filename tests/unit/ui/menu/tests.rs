@@ -159,7 +159,7 @@ fn a_search_finds_names_with_every_word() {
 }
 
 /// Types into an open search list; gives what Enter picks.
-fn entered(typed: &str, words: &str) -> Option<Found> {
+fn after_enter(typed: &str, words: &str) -> Option<Found> {
     let ctx = context();
     let mut found = None;
     let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
@@ -173,8 +173,19 @@ fn entered(typed: &str, words: &str) -> Option<Found> {
 }
 
 #[test]
-fn enter_takes_the_first_line_or_the_words() {
-    assert_eq!(entered("Use", "tob"), Some(Found::Row(1)));
-    assert_eq!(entered("Use", "Juno"), Some(Found::Typed("Juno".into())));
-    assert_eq!(entered("", "Juno"), None);
+fn enter_picks_from_an_open_list() {
+    assert_eq!(after_enter("Use", "tobi"), Some(Found::Row(1)));
+    assert_eq!(after_enter("Use", "Juno"), Some(Found::Typed("Juno".into())));
+    assert_eq!(after_enter("", "tob"), Some(Found::Row(1)));
+    assert_eq!(after_enter("", "Juno"), None);
+}
+
+#[test]
+fn enter_takes_the_exact_name_and_never_a_half_one_where_names_are_added() {
+    let names = ["Artwork", "Art"];
+    assert_eq!(entered(&names, " art ", true), Some(Found::Row(1)));
+    assert_eq!(entered(&names, "art", false), Some(Found::Row(1)));
+    assert_eq!(entered(&names, "wor", true), Some(Found::Typed("wor".into())));
+    assert_eq!(entered(&names, "wor", false), Some(Found::Row(0)));
+    assert_eq!(entered(&names, " ", true), None);
 }

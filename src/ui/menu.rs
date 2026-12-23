@@ -391,8 +391,9 @@ pub enum Found {
 
 /// A long list to pick from, inside a menu that stays open: a search field that has the keys at once, then a line for
 /// each name with those words. `row` draws the line of name `i` (`item`, `badge`...). `typed` says what is done with
-/// words that are not in the list ("Add"), or "" when only the list counts. Enter takes the first line. The caller closes
-/// the menu.
+/// words that are not in the list ("Add"), or "" when only the list counts. Enter takes the
+/// line with exactly that name; else it adds the words where that can be done, and takes the first line where not. The
+/// caller closes the menu.
 pub fn find(
     ui: &mut Ui,
     hint: &str,
@@ -409,7 +410,8 @@ pub fn find(
     }
     let hits = matching(names, &words);
     let new = words.trim();
-    let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().eq_ignore_ascii_case(new))).then_some(new);
+    let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().trim().to_lowercase() == new.to_lowercase()))
+        .then_some(new);
     let mut found = None;
     egui::ScrollArea::vertical().id_salt("found").max_height(FIND_H).show(ui, |ui| {
         for i in hits.iter().copied().take(FIND_MOST) {
@@ -429,11 +431,25 @@ pub fn find(
     {
         found = Some(Found::Typed(new.to_string()));
     }
-    if crate::theme::submitted(ui, &field) && !words.trim().is_empty() {
-        found = hits.first().map(|i| Found::Row(*i)).or(new.map(|n| Found::Typed(n.to_string())));
+    if crate::theme::submitted(ui, &field) {
+        found = entered(names, &words, !typed.is_empty());
     }
     keep(ui, id, words);
     found
+}
+
+/// What Enter picks for `words`; `adds` when a new name can be added. Pure.
+fn entered(names: &[impl AsRef<str>], words: &str, adds: bool) -> Option<Found> {
+    let words = words.trim();
+    if words.is_empty() {
+        return None;
+    }
+    let exact = names.iter().position(|n| n.as_ref().trim().to_lowercase() == words.to_lowercase());
+    match exact {
+        Some(i) => Some(Found::Row(i)),
+        None if adds => Some(Found::Typed(words.to_string())),
+        None => matching(names, words).first().map(|i| Found::Row(*i)),
+    }
 }
 
 /// The places in `names` of those with every one of the words, in their order. Pure.

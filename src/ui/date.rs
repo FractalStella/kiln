@@ -70,13 +70,35 @@ pub fn field(ui: &mut Ui, date: &mut String, empty: &str) -> Response {
     let icon = Atom::paint(Vec2::splat(size::BADGE), |ui, args| {
         theme::glyph_sized(ui.painter(), "calendar", args.rect.center(), args.fallback_text_color, size::BADGE);
     });
-    let mut picked = None;
-    let mut resp = menu::drop_down(ui, Atoms::new((icon, shown)), |ui| picked = card(ui, date, &today));
+    let (mut picked, mut typed) = (None, None);
+    let mut resp = menu::drop_down(ui, Atoms::new((icon, shown)), |ui| {
+        let (new, words) = card(ui, date, &today);
+        picked = new;
+        typed = Some(words);
+    });
+    let picked = picked.or_else(|| typed_at_close(ui, resp.id.with("typed"), typed, date));
     if let Some(new) = picked {
         *date = new;
         resp.mark_changed();
     }
     resp
+}
+
+/// The date left in the field when the card closed; Esc drops it. `drawn` is what stands in the field while the card is
+/// open. A click outside closes the card without drawing it again, so the words are kept under `id` for the next frame.
+fn typed_at_close(ui: &Ui, id: egui::Id, drawn: Option<String>, date: &str) -> Option<String> {
+    let dropped = theme::esc_pressed(ui.ctx());
+    if let Some(words) = drawn {
+        menu::keep(ui, id, if dropped { String::new() } else { words });
+        return None;
+    }
+    let (words, old) = menu::kept(ui, id, String::new);
+    (!old && !dropped && is_real(&words) && words != date).then_some(words)
+}
+
+/// A full date that is in the calendar.
+fn is_real(words: &str) -> bool {
+    is_date(words) && days(words).is_some()
 }
 
 /// What the open card shows: its month, and the date being typed.
@@ -86,13 +108,14 @@ struct Open {
     typed: String,
 }
 
-fn card(ui: &mut Ui, date: &str, today: &str) -> Option<String> {
+/// Gives the date that was picked, and what stands in the field.
+fn card(ui: &mut Ui, date: &str, today: &str) -> (Option<String>, String) {
     let id = ui.scope_id().with("date_card");
     let (mut open, _) = menu::kept(ui, id, || {
         let (y, m, _) = civil(days(date).or(days(today)).unwrap_or(0));
         Open { month: (y, m), typed: if is_date(date) { date.to_string() } else { String::new() } }
     });
-    let mut picked = None;
+    let (mut picked, mut left) = (None, None);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_L;
         ui.vertical(|ui| {
@@ -108,22 +131,29 @@ fn card(ui: &mut Ui, date: &str, today: &str) -> Option<String> {
             if menu::item(ui, "close", "No date").clicked() {
                 picked = Some(String::new());
             }
-            let real = open.typed.is_empty() || days(&open.typed).is_some();
+            let real = open.typed.is_empty() || is_real(&open.typed);
             let field = theme::kit::TextEdit::singleline(&mut open.typed)
                 .hint_text("YYYY-MM-DD")
                 .desired_width(BESIDE)
                 .text_color(if real { theme::TEXT } else { theme::DANGER });
             let typed = ui.add(field);
-            if theme::submitted(ui, &typed) && days(&open.typed).is_some() {
+            if !is_real(&open.typed) || theme::esc_pressed(ui.ctx()) {
+                return;
+            }
+            if theme::submitted(ui, &typed) {
                 picked = Some(open.typed.clone());
+            } else if typed.lost_focus() && open.typed != date {
+                left = Some(open.typed.clone());
             }
         });
     });
+    let words = open.typed.clone();
     menu::keep(ui, id, open);
     if picked.is_some() {
         ui.close();
     }
-    picked
+    // Leaving the field sets the date too, but the card stays: the click may have been on one of its arrows.
+    (picked.or(left), words)
 }
 
 /// The month's name with its arrows, and its days.

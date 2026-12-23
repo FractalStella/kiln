@@ -242,6 +242,8 @@ struct Show {
     who: bool,
     points: bool,
     checks: bool,
+    /// What an unfinished card holds up.
+    blocks: bool,
     /// How many comments and linked files it has.
     talk: bool,
     pics: bool,
@@ -257,6 +259,7 @@ impl Default for Show {
             who: true,
             points: false,
             checks: true,
+            blocks: true,
             talk: true,
             pics: true,
         }
@@ -293,6 +296,8 @@ enum Act {
         lane: Option<String>,
     },
     Each(Edit),
+    /// The picked cards to a column of their own board.
+    Status(usize),
     Link(usize, u32, u32, bool),
     ColOp(usize, usize, ColOp),
     Cmd(&'static str),
@@ -684,6 +689,14 @@ impl Board {
         }
         bd.columns[col].cards.push(c);
         id
+    }
+    /// Moves the picked cards to column `col`. Those that are in it stay where they stand, and all stay picked.
+    fn set_status(&mut self, col: usize) {
+        let (b, picked) = (self.pb, self.picked_ids());
+        let Some(bd) = self.doc.boards.get(b) else { return };
+        let moving: Vec<u32> = picked.iter().copied().filter(|id| find(bd, *id).is_some_and(|at| at.0 != col)).collect();
+        self.move_cards(b, &moving, b, col, None, None);
+        self.picked = picked;
     }
     fn move_cards(&mut self, b: usize, ids: &[u32], to: usize, col: usize, before: Option<u32>, lane: Option<&str>) {
         if b >= self.doc.boards.len() || to >= self.doc.boards.len() || col >= self.doc.boards[to].columns.len() {
@@ -1344,6 +1357,7 @@ impl Board {
                     }
                 }
                 Act::Each(e) => self.each(e),
+                Act::Status(col) => self.set_status(col),
                 Act::Large => docks::toggle_large(ctx),
                 Act::Link(b, from, to, on) => {
                     if let Some(c) = card_mut(&mut self.doc.boards[b], from) {

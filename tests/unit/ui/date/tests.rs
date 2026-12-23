@@ -49,3 +49,27 @@ fn a_click_on_a_day_picks_it() {
     assert_eq!(picks.len(), WEEKS as usize);
     assert!(picks.windows(2).all(|w| w[1] == shift(&w[0], 7)), "a week further for each row: {picks:?}");
 }
+
+/// What is set when a card with `words` in its field closes, `last` being the events of its last frame.
+fn closed_with(words: &str, last: Vec<Event>) -> Vec<Option<String>> {
+    let ctx = egui::Context::default();
+    let open = Some(words.to_string());
+    let mut set = vec![];
+    for (drawn, events) in [(open.clone(), vec![]), (open, last), (None, vec![]), (None, vec![])] {
+        theme::run_headless(&ctx, egui::RawInput { events, ..Default::default() }, |ui| {
+            set.push(typed_at_close(ui, egui::Id::unique("typed"), drawn.clone(), "2026-12-23"));
+        });
+    }
+    set
+}
+
+#[test]
+fn a_typed_date_counts_when_the_card_closes() {
+    let new = "2026-12-24".to_string();
+    assert_eq!(closed_with(&new, vec![]), [None, None, Some(new.clone()), None]);
+    let esc = Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    assert_eq!(closed_with(&new, vec![esc]), vec![None; 4], "Esc drops it");
+    for words in ["2026-12-23", "2026-02-31", "2026-1", ""] {
+        assert_eq!(closed_with(words, vec![]), vec![None; 4], "{words}");
+    }
+}

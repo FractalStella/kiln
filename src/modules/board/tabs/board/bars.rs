@@ -105,6 +105,7 @@ impl Board {
             (&mut s.who, "Owners"),
             (&mut s.points, "Estimates"),
             (&mut s.checks, "Checklists and sub-tasks"),
+            (&mut s.blocks, "What they block"),
             (&mut s.talk, "Comments and files"),
             (&mut s.pics, "Pictures"),
         ] {

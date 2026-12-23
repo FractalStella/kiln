@@ -35,23 +35,45 @@ fn mark(ui: &mut egui::Ui, icon: &str, ink: Color32) {
 struct Count {
     icon: &'static str,
     number: String,
-    tip: &'static str,
+    tip: String,
+    /// Everything it counts is finished.
+    done: bool,
 }
 
-fn counts(s: &Show, c: &Card, kids: (usize, usize)) -> Vec<Count> {
+impl Count {
+    fn new(icon: &'static str, number: impl std::fmt::Display, tip: impl Into<String>) -> Count {
+        Count { icon, number: number.to_string(), tip: tip.into(), done: false }
+    }
+    fn of(icon: &'static str, done: usize, all: usize, tip: &str) -> Count {
+        Count { done: done == all, ..Count::new(icon, format!("{done}/{all}"), tip) }
+    }
+}
+
+fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<Count> {
     let mut out = vec![];
-    let mut add = |on: bool, icon, number: String, tip| {
-        if on {
-            out.push(Count { icon, number, tip });
-        }
-    };
-    let ticked = c.checks.iter().filter(|k| k.0).count();
-    add(s.points && c.points > 0, "", format!("{} points", c.points), "Estimate");
-    add(s.checks && !c.checks.is_empty(), "check", format!("{ticked}/{}", c.checks.len()), "Checklist: steps done");
-    add(s.checks && kids.0 > 0, "board", format!("{}/{}", kids.1, kids.0), "Sub-tasks done");
-    add(s.pics && c.images.len() > 1, "paint", c.images.len().to_string(), "Pictures");
-    add(s.talk && !c.files.is_empty(), "linked", c.files.len().to_string(), "Linked files");
-    add(s.talk && !c.comments.is_empty(), "dialogue", c.comments.len().to_string(), "Comments");
+    if s.points && c.points > 0 {
+        out.push(Count::new("", format!("{} points", c.points), "Estimate"));
+    }
+    if s.blocks && !done && !c.blocks.is_empty() {
+        let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.title.as_str()));
+        let names: Vec<String> = c.blocks.iter().map(name).collect();
+        out.push(Count::new("", format!("Blocks {}", c.blocks.len()), format!("Blocks:\n{}", names.join("\n"))));
+    }
+    if s.checks && !c.checks.is_empty() {
+        out.push(Count::of("check", c.checks.iter().filter(|k| k.0).count(), c.checks.len(), "Checklist: steps done"));
+    }
+    if s.checks && kids.0 > 0 {
+        out.push(Count::of("board", kids.1, kids.0, "Sub-tasks done"));
+    }
+    if s.pics && c.images.len() > 1 {
+        out.push(Count::new("paint", c.images.len(), "Pictures"));
+    }
+    if s.talk && !c.files.is_empty() {
+        out.push(Count::new("linked", c.files.len(), "Linked files"));
+    }
+    if s.talk && !c.comments.is_empty() {
+        out.push(Count::new("dialogue", c.comments.len(), "Comments"));
+    }
     out
 }
 
@@ -114,7 +136,7 @@ pub(super) fn card_ui(
 
 fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: bool, kids: (usize, usize), today: &str) {
     let title = RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title });
-    let title = title.color(if done { theme::TEXT_MUTED } else { theme::TEXT });
+    let title = if done { title.strikethrough().color(theme::TEXT_MUTED) } else { title.color(theme::TEXT) };
     if c.icon.is_empty() {
         ui.label(title);
     } else {
@@ -144,7 +166,7 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
             }
         });
     }
-    let counts = counts(s, c, kids);
+    let counts = counts(s, bd, c, done, kids);
     let labels: Vec<&(String, [u8; 3])> = if s.labels { c.labels.iter().filter_map(|l| bd.labels.get(*l)).collect() } else { vec![] };
     let prio = s.prio && c.priority > 0;
     if !(s.key || s.kind || prio || !labels.is_empty() || !counts.is_empty()) {
@@ -155,9 +177,10 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
             ui.label(small(key(bd, c.id), theme::TEXT_MUTED));
         }
         for count in counts.iter().rev() {
-            ui.label(small(count.number.as_str(), theme::TEXT_MUTED)).on_hover_text(count.tip);
+            let ink = if count.done { theme::SUCCESS } else { theme::TEXT_MUTED };
+            ui.label(small(count.number.as_str(), ink)).on_hover_text(count.tip.as_str());
             if !count.icon.is_empty() {
-                mark(ui, count.icon, theme::TEXT_MUTED);
+                mark(ui, count.icon, ink);
             }
         }
     };
@@ -190,7 +213,7 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut V
     menu::sub(ui, "check", "Status", |ui| {
         for (k, col) in bd.columns.iter().enumerate() {
             if menu::badge(ui, &col.name, |p, r| bars::dot(p, r, col.color)).clicked() {
-                acts.push(Act::Move { b, ids: vec![], to: b, col: k, before: None, lane: None });
+                acts.push(Act::Status(k));
                 ui.close();
             }
         }
