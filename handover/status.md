@@ -33,5 +33,5 @@
 - In final tests: Paint gives its animations to the Library (#293). Merges alone as soon as the tests pass; this section says when that merge starts and ends.
 - Written, reviewed, not compiled yet: 8.2 (Code). One small edit outside it: `editor_entry` in `src/ui/theme/buttons.rs` draws no icon for an empty id (#278 edits the same file).
 - Started 23 December 02:20 UTC: 8.3 second half, removing Photo and Pixel (`src/app/suite.rs`, `tab_table.rs`, `hearth.rs`, `home/guide.rs` lose their entries). It goes in one batch with 8.2.
-- Merges: nothing merging now.
+- Merges: #293 merging now (23 December 02:23 UTC).
 - After them: 5.1 (2.7), 6.11 and 7.3 (2.8), 5.2 and 5.8 (2.4, 2.8).
