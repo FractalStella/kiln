@@ -1,5 +1,5 @@
 # Tools
-The tools are on the left, with Picture, Stamp and Templates. Right-click Shapes for its forms.
+The tools are on the left, with Picture, Stamp and Templates. Right-click Shapes for its forms; the Highlighter is there too.
 [V] Select
 [H, Space or middle drag] Hand
 [N] Sticky
@@ -10,9 +10,6 @@ The tools are on the left, with Picture, Stamp and Templates. Right-click Shapes
 [P] Pen
 [E] Eraser
 [F] Frame
-
-# Highlighter
-The Highlighter tool sits with the others on the left.
 
 # Moving around
 The minimap and frame list are at the bottom right.

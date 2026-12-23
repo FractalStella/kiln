@@ -21,7 +21,7 @@ Drop PNG, JPG or WebP files on an open rig to add them as layers.
 Each bone keeps one colour: dots on a layer row show its skinned bones, and the anchor the bone it is pinned to. Select a layer to light up its bones, or a bone to outline its layers.
 
 # Keys on the timeline
-Delete removes the selected keys, and copy and paste work on keys.
+Delete removes the selected keys.
 [Ctrl+C / Ctrl+V] Copy and paste keys
 
 # Sounds

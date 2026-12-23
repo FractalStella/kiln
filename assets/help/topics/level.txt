@@ -16,7 +16,6 @@ Library shapes (arch, stairs, spiral stairs, pipe and more) and entities are on 
 # Textures
 Choose World or Object alignment and Texture lock. Alt+click picks a face's texture and mapping.
 [Ctrl+click] Stamp it
-[Ctrl+Shift+C / V] Copy and paste
 
 # Play and check
 Play from here walks the level in first person, from the spawn, or in Godot. The problem check shows leaks as a red line.
