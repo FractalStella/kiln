@@ -150,11 +150,19 @@ impl Shell {
         }
         let mut recent_files: Vec<PathBuf> = vec![];
         if !pal.query.trim().is_empty() {
+            // The project's own files first, so any of them can be found by name, opened before or not.
+            if let Some(folder) = self.ws.current.clone() {
+                for (_, path, m) in self.project_files(&folder) {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    cmds.push((format!("{name}  ·  {}", m.title), "Project file", Cmd::File(recent_files.len())));
+                    recent_files.push(path);
+                }
+            }
             for (mid, list) in &self.prefs.recent_by {
                 let Some(m) = suite::module(mid) else { continue };
                 for p in list {
                     let path = PathBuf::from(p);
-                    if !path.exists() || self.ws.owner(&path) != self.ws.current.as_deref() {
+                    if !path.exists() || self.ws.owner(&path) != self.ws.current.as_deref() || recent_files.contains(&path) {
                         continue;
                     }
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -168,7 +176,9 @@ impl Shell {
             let mut it = t.to_lowercase().chars().collect::<Vec<_>>().into_iter();
             q.chars().all(|c| it.any(|x| x == c))
         };
-        let list: Vec<&(String, &str, Cmd)> = cmds.iter().filter(|c| fits(&c.0)).collect();
+        // A module is also found by what it is for ("dialogue" finds Story).
+        let about = |c: &Cmd| matches!(c, Cmd::Module(k) if q.len() > 2 && suite::MODULES[*k].tagline.to_lowercase().contains(&q));
+        let list: Vec<&(String, &str, Cmd)> = cmds.iter().filter(|c| fits(&c.0) || about(&c.2)).collect();
         let (down, up, enter, esc) = ctx.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),

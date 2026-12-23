@@ -87,7 +87,7 @@ forge-ui src/modules/tiles/tabs/tiles.rs 2
 forge-ui src/ui/theme/kit/choice.rs 1
 key src/app/home/add.rs 1
 key src/app/home/guide.rs 1
-key src/app/home/mod.rs 4
+key src/app/home/mod.rs 3
 key src/app/shell.rs 1
 key src/app/shell/menus.rs 5
 key src/app/shell/messages.rs 1
