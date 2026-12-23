@@ -788,7 +788,6 @@ impl Mind {
         let resp = ui.interact(rect, egui::Id::unique("mind_board"), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, theme::BACKGROUND);
-        theme::heat_lines(ui, rect, 0.3);
         let v = self.view();
         let mut grid = vec![];
         draw::grid(&mut grid, rect, &v);

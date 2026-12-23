@@ -58,10 +58,6 @@ fn modules_in(group: &str) -> Vec<(&'static str, &'static str)> {
 #[path = "../../../../tests/unit/modules/settings/tabs/customize/tests.rs"]
 mod tests;
 
-fn pattern_name(id: &str) -> &'static str {
-    crate::backdrop::PATTERNS.iter().find(|p| p.0 == id).map_or("Heat lines", |p| p.1)
-}
-
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
     crate::theme::kit::section_card(ui, "Pattern", "", "flame", |ui| {
@@ -72,21 +68,10 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
             "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.",
         );
         f::toggle(ui, &mut cfg.sparks, "Rising sparks", "A few sparks drifting up from the bottom of the home screen.");
-        f::toggle(
-            ui,
-            &mut cfg.heat,
-            "Show the pattern",
-            "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.",
-        );
+        f::toggle(ui, &mut cfg.heat, "Show the pattern", "The pattern shows only in the empty parts of the home screen.");
         if !cfg.heat {
             return;
         }
-        f::toggle(
-            ui,
-            &mut cfg.pattern_inside,
-            "Also inside modules",
-            "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.",
-        );
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
@@ -129,34 +114,6 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
         });
         crate::theme::kit::form_row(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
             ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
-        });
-        crate::theme::kit::Fold::new(
-            RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
-        )
-        .id_salt("pattern_by_module")
-        .show(ui, |ui| {
-            for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
-                ui.horizontal(|ui| {
-                    ui.label(m.title);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mine = cfg.pattern_by.get(m.id).cloned();
-                        let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
-                        crate::theme::kit::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(
-                            ui,
-                            |ui| {
-                                if crate::theme::kit::selectable_label(ui, mine.is_none(), "Same as above").clicked() {
-                                    cfg.pattern_by.remove(m.id);
-                                }
-                                for (id, name, _) in crate::backdrop::PATTERNS {
-                                    if crate::theme::kit::selectable_label(ui, mine.as_deref() == Some(id), name).clicked() {
-                                        cfg.pattern_by.insert(m.id.to_string(), id.to_string());
-                                    }
-                                }
-                            },
-                        );
-                    });
-                });
-            }
         });
     });
 }

@@ -17,7 +17,6 @@ impl Shell {
         let Some(Info::About(lines)) = &self.info else { return };
         let mut open = true;
         window::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
             ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED);
             ui.label(egui::RichText::new("Tools for making games.").color(theme::TEXT_SECONDARY));
@@ -57,7 +56,6 @@ impl Shell {
             .fixed_size(size)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                theme::window_heat(ui);
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
                 ui.painter().text(
                     head.center(),
@@ -194,7 +192,6 @@ impl Shell {
             .fixed_size(size)
             .anchor(egui::Align2::CENTER_TOP, vec2(0.0, (room.y * 0.1).min(90.0)))
             .show(ctx, |ui| {
-                theme::window_heat(ui);
                 let r = ui.add(
                     crate::theme::kit::TextEdit::search(&mut pal.query, "Find a workspace, file or command").desired_width(f32::INFINITY),
                 );

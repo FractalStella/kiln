@@ -40,7 +40,7 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
    - [x] B8 In this project and thumbnails loaded in the background
    - [x] B9 search fixes
    - [x] B10 sentence-case headings in the kit (theme::section), every screen
-   - [~] B11 decoration skipped on late frames: every screen (backdrop::shape). Drawn after the content: Home only. Next: the other screens that draw heat lines (they add the cached mesh before their content) reserve a slot with Shape::Noop the way Home::ui does.
+   - [x] B11 decoration skipped on late frames: every screen (backdrop::shape). Drawn after the content: Home only.
    - [~] B12 tests (done), Home.md rewrite (done), screenshots, PR to release, code-reviewer and design-reviewer
    Forge rework (branch forge-rework, from home-rework; started 2026-12-10 overnight, the user asked to apply the module decisions to Forge without questions):
    - Done: the Home decisions applied to Forge: greyable buttons use the kit (`theme::btn_if`, 64 buttons), buttons say what they do (no "OK", "Yes", "Apply", "Run", "Done" alone), no "Start here" heading, "WASD", station pages (Cast, Moments, Flow, Ledger, Fire, Systems) are full pages in place of the Stage instead of a floating window, the project file list is made on a worker thread.
