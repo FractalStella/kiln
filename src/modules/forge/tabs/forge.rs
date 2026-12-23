@@ -1041,7 +1041,7 @@ impl Engine {
                             );
                             ui.add_space(10.0);
                             ui.horizontal_wrapped(|ui| {
-                                again = ui.add(theme::main_button("Try again")).clicked();
+                                again = theme::primary_button(ui, "", "Try again", "").clicked();
                                 if log.is_some() {
                                     open_log = crate::theme::btn(ui, "Open the crash log").clicked();
                                 }

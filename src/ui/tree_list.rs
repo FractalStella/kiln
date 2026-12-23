@@ -166,7 +166,7 @@ impl<'a> Row<'a> {
             let field = &mut ui.new_child(UiBuilder::new().id_salt("name").max_rect(name).layout(Layout::left_to_right(Align::Center)));
             part(field, Part::Name);
         } else {
-            let font = egui::FontId::proportional(theme::text::PANEL);
+            let font = egui::FontId::proportional(theme::text::BODY);
             let mut job = egui::text::LayoutJob::simple_singleline(self.name.to_owned(), font, self.ink);
             job.wrap = egui::text::TextWrapping::truncate_at_width(name_w);
             let text = ui.painter().layout_job(job);

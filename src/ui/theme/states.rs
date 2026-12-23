@@ -85,7 +85,7 @@ pub fn state_card(
                     let clicked = if i == 0 && kind != StateKind::EmptyPart {
                         primary_button(ui, "", b, "").clicked()
                     } else if infer_glyph(b).is_empty() {
-                        ui.add(crate::theme::kit::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked()
+                        ui.add(crate::theme::kit::Button::new(egui::RichText::new(*b).strong())).clicked()
                     } else {
                         quiet_button(ui, b, "").clicked()
                     };

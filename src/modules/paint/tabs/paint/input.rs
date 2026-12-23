@@ -212,6 +212,9 @@ impl Paint {
                 egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.over_header(*pos),
                 _ => false,
             };
+            if self.frames_event(&e, inside) {
+                continue;
+            }
             let used = self.xform_event(&e, d, inside, space, mods)
                 || match &e {
                     egui::Event::PointerButton { pos, .. } => self.crop_event(&e, d, inside && !space && !self.stray(*pos), mods.shift),
@@ -449,6 +452,7 @@ impl Paint {
             turn: [self.view.rot.cos(), self.view.rot.sin(), 0.0, 0.0],
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view }));
+        self.frames_draw(&painter, d);
         let z = self.view.zoom;
         let w = d.buf.w as f32;
         let flip = self.view.flip_view;

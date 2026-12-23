@@ -426,7 +426,7 @@ impl Rig2d {
         let mut ph = bone.phys.clone();
         let (mut changed, mut done) = (false, false);
         ui.horizontal(|ui| {
-            let r = crate::forge_ui::toggle_resp(
+            let r = crate::theme::kit::switch(
                 ui,
                 &mut ph.on,
                 "Simulate",
@@ -434,7 +434,7 @@ impl Rig2d {
             );
             changed |= r.changed();
             done |= r.changed();
-            let r = crate::forge_ui::toggle_resp(
+            let r = crate::theme::kit::switch(
                 ui,
                 &mut ph.pin,
                 "Keep animated pose",
@@ -484,7 +484,7 @@ impl Rig2d {
                     "follow-through",
                     "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)"
                 );
-                let r = crate::forge_ui::toggle_resp(ui, &mut ph.limit, "rotation limits", "");
+                let r = crate::theme::kit::switch(ui, &mut ph.limit, "rotation limits", "");
                 changed |= r.changed();
                 done |= r.changed();
                 if ph.limit {

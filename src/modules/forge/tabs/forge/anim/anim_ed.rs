@@ -525,8 +525,10 @@ impl Engine {
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 crate::theme::kit::menu_button(
                     &mut child,
-                    RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") })
-                        .size(crate::theme::text::SMALL),
+                    (
+                        RichText::new(if current.is_empty() { "pick animation" } else { current }).size(crate::theme::text::SMALL),
+                        crate::theme::kit::arrow(),
+                    ),
                     |ui| {
                         for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
                             if crate::theme::btn_any(ui, clip).clicked() {

@@ -162,14 +162,14 @@ impl BuildTab {
                 let (this, scene, cx) = &mut *g;
                 this.add_menu_bar(ui, scene, cx);
             });
-            if theme::icon_btn_tinted(ui, picked, "folder", theme::GROUP_2, "Move the selection into a collection").clicked() {
+            if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
                 want = Some("collection");
             }
-            if theme::icon_btn_tinted(ui, picked, "duplicate", theme::GROUP_6, "Duplicate the selection (Shift+D)").clicked() {
+            if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
                 want = Some("duplicate");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::icon_btn_tinted(ui, picked, "delete", theme::DANGER, "Delete the selection (X)").clicked() {
+                if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
                     want = Some("delete");
                 }
             });

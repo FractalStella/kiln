@@ -439,8 +439,7 @@ impl Projects {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let ready = !name.trim().is_empty() && self.job.is_none();
-                if ui
-                    .add_enabled(ready, crate::theme::main_button("Send invitation"))
+                if crate::theme::primary_button_if(ui, ready, "", "Send invitation")
                     .on_disabled_hover_text("Type a username, or wait for the running task")
                     .clicked()
                     || (ready && crate::theme::enter_ctx(ui.ctx()))
