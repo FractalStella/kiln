@@ -19,7 +19,13 @@ fn a_pressed_control_shows_no_tip_until_the_pointer_leaves() {
     assert!(h.query_by_label("What it opens").is_some(), "resting on it shows the tip");
     h.drag_at(over);
     h.step();
-    h.drop_at(over);
+    // Not `drop_at`: it also takes the pointer away, and then the tip may come back.
+    h.event(egui::Event::PointerButton {
+        pos: over,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
     h.run_steps(30);
     assert!(h.query_by_label("What it opens").is_none(), "the press keeps the tip away");
     h.hover_at(over + egui::vec2(3.0, 0.0));

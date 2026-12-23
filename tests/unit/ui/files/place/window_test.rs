@@ -58,7 +58,7 @@ fn e2e_save_window_puts_files_in_the_project() {
     let fourth = ask();
     shown(&mut h);
     h.run_steps(3);
-    h.get_by_label("Cancel  Esc").click();
+    h.get_by_label("Cancel").click();
     h.run_steps(4);
     assert_eq!(fourth.join().unwrap(), None);
     let folder = std::thread::spawn(|| crate::ui::files::Dialog::new().set_title("Folder for the sheet").export_folder());

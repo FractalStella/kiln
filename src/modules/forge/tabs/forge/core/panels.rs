@@ -1166,7 +1166,7 @@ impl Engine {
         }
         let mut right = rect.right() - 6.0;
         if let Some(v) = n["v"].as_bool().filter(|v| !*v || sel || ui.rect_contains_pointer(rect)) {
-            let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
+            let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(18.0, 18.0));
             let er_resp =
                 crate::theme::kit::name(ui, ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click()), "Show / hide");
             super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED });
