@@ -4,6 +4,8 @@
 //! and the preview stays out of the shared texture until Apply.
 use super::adjust::{self, ADJUSTMENTS, FILTERS, Kind};
 use super::*;
+use crate::ui::curve::CurveView;
+use crate::ui::gradient;
 
 pub(super) struct Live {
     pub kind: Kind,
@@ -413,7 +415,19 @@ impl Paint {
                         }
                     }
                 });
-                curve_editor(ui, &mut p.curves[p.channel], &hist[p.channel], channel_colour(p.channel));
+                let pts = &mut p.curves[p.channel];
+                let line: Vec<[f32; 2]> = adjust::curve_lut(pts).iter().enumerate().map(|(x, y)| [x as f32, *y as f32]).collect();
+                let (_, edit) = CurveView::new(0.0..=255.0, 0.0..=255.0, &line, CURVE_SIDE)
+                    .square(CURVE_SIDE)
+                    .points(pts)
+                    .keep_ends()
+                    .histogram(&hist[p.channel])
+                    .diagonal()
+                    .colour(channel_colour(p.channel))
+                    .show(ui);
+                if let Some(edit) = edit {
+                    crate::ui::curve::apply(pts, edit);
+                }
             }
             Kind::HueSat => {
                 let tip = "Colorize: every pixel takes the one hue and saturation, keeping how light it is (a tinted picture)";
@@ -447,7 +461,10 @@ impl Paint {
                     .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
             }
             Kind::GradientMap => {
-                super::gradient::editor(ui, &mut p.gmap, egui::Id::unique("paint_gradient_map"));
+                let view = gradient::Editor { stops: &p.gmap, preview: None, min: 2, ordered: false };
+                if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_map"), &view) {
+                    gradient::apply(&mut p.gmap, edit);
+                }
                 for s in p.gmap.iter_mut() {
                     s.col[3] = 255;
                 }
@@ -456,10 +473,10 @@ impl Paint {
                         .on_hover_text("Dark from the second colour, light from the brush colour")
                         .clicked()
                     {
-                        p.gmap = super::gradient::two(brush[0], brush[1]);
+                        p.gmap = gradient::two(brush[0], brush[1]);
                     }
                 });
-                super::gradient::preset_row(ui, &mut p.gmap);
+                gradient::preset_row(ui, &mut p.gmap);
             }
             Kind::Threshold => {
                 histogram_picture(ui, &hist[0], &[p.threshold]);
@@ -636,81 +653,5 @@ fn histogram_picture(ui: &mut egui::Ui, hist: &[u32; 256], marks: &[f32]) {
     for &m in marks {
         let x = rect.left() + m / 255.0 * rect.width();
         p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], EStroke::new(1.0, crate::theme::TEXT));
-    }
-}
-
-/// The Curves picture: drag a point, click to add one, right-click a point to take it away (the two ends stay).
-fn curve_editor(ui: &mut egui::Ui, pts: &mut Vec<[f32; 2]>, hist: &[u32; 256], ink: Color32) {
-    let side = CURVE_SIDE.min(ui.available_width());
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), side), Sense::click_and_drag());
-    let rect = ERect::from_center_size(rect.center(), vec2(side, side));
-    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Preview);
-    let to_screen = |q: [f32; 2]| pos2(rect.left() + q[0] / 255.0 * side, rect.bottom() - q[1] / 255.0 * side);
-    let to_value =
-        |s: Pos2| [((s.x - rect.left()) / side * 255.0).clamp(0.0, 255.0), ((rect.bottom() - s.y) / side * 255.0).clamp(0.0, 255.0)];
-    let grab_id = resp.id.with("grab");
-    let reach = crate::theme::size::SNAP_REACH;
-    let near = |s: Pos2, pts: &[[f32; 2]]| pts.iter().position(|q| to_screen(*q).distance(s) <= reach);
-    if resp.drag_started()
-        && let Some(s) = resp.interact_pointer_pos()
-    {
-        let i = near(s, pts).unwrap_or_else(|| {
-            pts.push(to_value(s));
-            pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            near(s, pts).unwrap_or(0)
-        });
-        ui.data_mut(|m| m.insert_temp(grab_id, i));
-    }
-    if resp.dragged()
-        && let (Some(i), Some(s)) = (ui.data(|m| m.get_temp::<usize>(grab_id)), resp.interact_pointer_pos())
-        && i < pts.len()
-    {
-        let mut v = to_value(s);
-        let lo = if i == 0 { 0.0 } else { pts[i - 1][0] + 1.0 };
-        let hi = if i + 1 == pts.len() { 255.0 } else { pts[i + 1][0] - 1.0 };
-        v[0] = v[0].clamp(lo, hi.max(lo));
-        pts[i] = v;
-    }
-    if resp.clicked()
-        && let Some(s) = resp.interact_pointer_pos()
-        && near(s, pts).is_none()
-    {
-        pts.push(to_value(s));
-        pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    }
-    if resp.secondary_clicked()
-        && let Some(s) = resp.interact_pointer_pos()
-        && let Some(i) = near(s, pts)
-        && i > 0
-        && i + 1 < pts.len()
-    {
-        pts.remove(i);
-    }
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
-    let top = hist.iter().copied().max().unwrap_or(0).max(1) as f32;
-    for (i, &n) in hist.iter().enumerate() {
-        if n > 0 {
-            let x = rect.left() + i as f32 / 255.0 * side;
-            let h = (n as f32 / top).sqrt() * side * 0.5;
-            p.line_segment(
-                [pos2(x, rect.bottom()), pos2(x, rect.bottom() - h)],
-                EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 60)),
-            );
-        }
-    }
-    let faint = EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 50));
-    for k in 1..4 {
-        let t = k as f32 / 4.0 * side;
-        p.line_segment([pos2(rect.left() + t, rect.top()), pos2(rect.left() + t, rect.bottom())], faint);
-        p.line_segment([pos2(rect.left(), rect.top() + t), pos2(rect.right(), rect.top() + t)], faint);
-    }
-    p.line_segment([rect.left_bottom(), rect.right_top()], faint);
-    let lut = adjust::curve_lut(pts);
-    let line: Vec<Pos2> = lut.iter().enumerate().map(|(x, y)| to_screen([x as f32, *y as f32])).collect();
-    p.add(egui::Shape::line(line, EStroke::new(1.5, ink)));
-    for q in pts.iter() {
-        p.circle_filled(to_screen(*q), 3.5, ink);
-        p.circle_stroke(to_screen(*q), 3.5, EStroke::new(1.0, crate::theme::BACKGROUND));
     }
 }

@@ -259,7 +259,7 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
 
 /// Shared pieces and Paint's own windows, drawn alone.
 fn pieces() {
-    use crate::modules::paint::tabs::paint::{gradient, new_texture};
+    use crate::modules::paint::tabs::paint::new_texture;
     use crate::theme::colour_wheel::{self, Shape};
     shots::window("paint_new_canvas", |_, _| {
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());
@@ -275,14 +275,6 @@ fn pieces() {
                     colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
                 }
             });
-        }
-    });
-    shots::window("paint_gradients", |_, _| {
-        let mut fades = [gradient::Fade::Colours, gradient::Fade::ToClear, gradient::Fade::FromClear];
-        move |ui, _, _| {
-            for mode in &mut fades {
-                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, mode, [255, 122, 46, 255], [40, 90, 200, 255]));
-            }
         }
     });
 }

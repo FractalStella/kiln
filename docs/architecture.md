@@ -49,7 +49,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
 | Colour button and picker, swatches, hex | `ui::colour`, being built (2.12) | `kit::color_edit_button_*`; the wheel is `theme::colour_wheel` |
-| Gradient editor, curve editor | `ui::gradient`, `ui::curve`, being built (2.13) | Paint's `gradient.rs`, `adjust_ui.rs` (do not copy: wait for the move) |
+| Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
 | **Containers** | | |
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Any window or modal, and its size | `ui::window`: `Window`, `Modal`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |

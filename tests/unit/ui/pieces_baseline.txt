@@ -8,7 +8,6 @@ colour-picker src/modules/cut/tabs/cut/panels.rs 1
 colour-picker src/modules/forge/tabs/forge/core/hub.rs 1
 colour-picker src/modules/forge/tabs/forge/core/kit_editors.rs 1
 colour-picker src/modules/forge/tabs/forge/core/panels.rs 2
-colour-picker src/modules/forge/tabs/forge/inspect/gradient_ed.rs 1
 colour-picker src/modules/forge/tabs/forge/inspect/psettings.rs 1
 colour-picker src/modules/forge/tabs/forge/inspect/special_cards.rs 1
 colour-picker src/modules/forge/tabs/forge/inspect/theme_ed.rs 3
@@ -19,7 +18,6 @@ colour-picker src/modules/model/tabs/pose/look/detail.rs 6
 colour-picker src/modules/model/tabs/pose/panels.rs 3
 colour-picker src/modules/model/tabs/rooms.rs 4
 colour-picker src/modules/model/tabs/rooms/plan.rs 1
-colour-picker src/modules/paint/tabs/paint/gradient.rs 1
 colour-picker src/modules/paint/tabs/paint/guides.rs 3
 colour-picker src/modules/paint/tabs/paint/new_texture.rs 1
 colour-picker src/modules/particles/tabs/particles.rs 1
@@ -37,6 +35,7 @@ colour-picker src/modules/texture/tabs/shaders.rs 1
 colour-picker src/modules/texture/tabs/texmix.rs 2
 colour-picker src/modules/tiles/tabs/tiles.rs 1
 colour-picker src/modules/vector/tabs/vector.rs 3
+colour-picker src/ui/gradient.rs 1
 colour-picker src/ui/theme/widgets.rs 4
 floating-area src/app/shell.rs 1
 floating-area src/app/shell/menus.rs 1

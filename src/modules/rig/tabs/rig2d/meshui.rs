@@ -1,5 +1,6 @@
 use super::*;
 use crate::theme;
+use crate::ui::curve::CurveView;
 
 #[derive(Default)]
 pub struct MeshUi {
@@ -616,19 +617,8 @@ impl Rig2d {
             for (k, n) in CURVES.iter().enumerate() {
                 crate::theme::kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
             }
-            let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover());
-            let p = ui.painter_at(rect);
-            p.rect_filled(rect, 2.0, theme::BACKGROUND);
-            let pts: Vec<Pos2> = (0..=24)
-                .map(|i| {
-                    let x = i as f32 / 24.0;
-                    pos2(
-                        rect.min.x + 3.0 + x * (rect.width() - 6.0),
-                        rect.max.y - 3.0 - falloff(self.x.soft_curve, x) * (rect.height() - 6.0),
-                    )
-                })
-                .collect();
-            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
+            let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
+            CurveView::new(0.0..=1.0, 0.0..=1.0, &line, 22.0).width(60.0).show(ui);
             ui.separator();
             ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
         });

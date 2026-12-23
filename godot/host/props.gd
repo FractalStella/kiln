@@ -315,7 +315,6 @@ func _api_gradient(a):
 		return _err("Not a Gradient")
 	var op: String = str(a[2])
 	if op == "move":
-		var cur: Color = o.get_color(int(a[3]))
 		o.set_offset(int(a[3]), clampf(float(a[4]), 0.0, 1.0))
 		dirty = true
 	elif op == "add":
@@ -326,6 +325,15 @@ func _api_gradient(a):
 		if o.get_point_count() > 1:
 			o.remove_point(int(a[3]))
 			dirty = true
+	elif op == "flip":
+		var offsets := PackedFloat32Array()
+		var colors := PackedColorArray()
+		for i in range(o.get_point_count() - 1, -1, -1):
+			offsets.append(1.0 - o.get_offset(i))
+			colors.append(o.get_color(i))
+		o.offsets = offsets
+		o.colors = colors
+		dirty = true
 	elif op == "color":
 		var c: Array = a[5]
 		o.set_color(int(a[3]), Color(float(c[0]), float(c[1]), float(c[2]), float(c[3])))
