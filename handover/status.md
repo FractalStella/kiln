@@ -6,7 +6,7 @@
 
 **Open pull requests:** 1.1 (#268), 2.2 (#279), 2.3 (#280), 2.4 (#278), 2.9 (#286), 2.22 (#287), #281 (engine tests).
 
-**Your Forge `write_back` request:** holds, fixed in PR #284 (tests pass, merging).
+**Your Forge `write_back` request:** holds, fixed and merged (#284). You can go ahead with giving animations to the Library.
 
 **For the other Claude:** **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it. 
 
