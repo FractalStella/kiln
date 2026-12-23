@@ -60,7 +60,6 @@ forge-ui src/modules/jams/tabs/jams.rs 1
 forge-ui src/modules/mind/tabs/mind.rs 1
 forge-ui src/modules/model/tabs/pose/look.rs 1
 forge-ui src/modules/model/tabs/pose/look/detail.rs 2
-forge-ui src/modules/model/tabs/pose/panels.rs 7
 forge-ui src/modules/model/tabs/rooms.rs 3
 forge-ui src/modules/paint/tabs/paint/drops.rs 1
 forge-ui src/modules/particles/tabs/particles.rs 1
@@ -174,7 +173,6 @@ key src/ui/theme/chrome.rs 5
 key src/ui/theme/spacing.rs 3
 menu src/modules/mind/tabs/mind.rs 1
 movable-dock src/modules/brushes/tabs/brushes.rs 1
-movable-dock src/modules/model/tabs/pose.rs 2
 movable-dock src/modules/model/tabs/rooms.rs 2
 movable-dock src/modules/settings/tabs/customize.rs 2
 old-help src/gfx/scene3d/panels.rs 1

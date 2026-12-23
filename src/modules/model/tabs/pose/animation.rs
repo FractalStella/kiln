@@ -28,6 +28,8 @@ impl Pose {
         let Some(k) = self.figure_picked() else { return };
         let Some(p) = self.sc_mut().props.get_mut(k) else { return };
         with_clips(|st| {
+            // Stop is only offered for two keys or more.
+            st.playing &= st.keys.len() > 1;
             if !st.playing {
                 p.sway = [0.0; 3];
                 return;

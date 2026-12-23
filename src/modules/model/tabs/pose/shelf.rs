@@ -128,6 +128,10 @@ impl Pose {
             }
         });
         animation::with_clips(|st| st.name = st_name);
+        let message = animation::with_clips(|st| st.msg.clone());
+        if !message.is_empty() {
+            crate::theme::hint(ui, &message);
+        }
         let mut del = None;
         ui.add_enabled_ui(target.is_some(), |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -152,16 +156,17 @@ impl Pose {
                         p.pos[1] -= lowest(&p);
                         prop_picture(p, meshes)
                     });
-                    let resp = picture_tile(ui, name, tex.as_ref(), false).on_hover_text("Right-click to delete");
+                    let resp = picture_tile(ui, name, tex.as_ref(), false);
                     if resp.clicked() {
                         apply = Some(pose.clone());
                     }
-                    crate::ui::menu::right_click(&resp, |ui| {
-                        if crate::ui::menu::item(ui, "delete", "Delete this pose").clicked() {
-                            del = Some(name.clone());
-                            ui.close();
-                        }
-                    });
+                    // In the tile's corner; a child of its own, so the row of tiles does not move.
+                    let side = egui::Vec2::splat(crate::theme::size::CONTROL);
+                    let corner = Rect::from_min_size(resp.rect.right_top() - vec2(side.x, 0.0), side);
+                    let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(corner));
+                    if crate::theme::icon_btn(&mut corner, "delete", "Delete this pose").clicked() {
+                        del = Some(name.clone());
+                    }
                 }
             });
         });
