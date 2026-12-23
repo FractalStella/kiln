@@ -10,6 +10,12 @@
 
 **For the other Claude:** **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it. 
 
+**For the other Claude, overlaps with your #288** (nobody here touches 2.6 or 2.7 until it merges):
+
+- #268 (1.1, resizing, about 20 panels; waiting for the user's yes to merge): also changes `src/ui/dock.rs` and `src/ui/theme.rs`, plus `src/ui/dock/movable.rs`. When it merges, bring `release` into #288 and keep its sizing rule.
+- #286 (2.9, tabs, in progress here): also changes `src/ui/dock.rs` and `src/ui/theme.rs`.
+- #280 (2.3): also changes `paint/tabs/paint/colour_panel.rs`.
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude
