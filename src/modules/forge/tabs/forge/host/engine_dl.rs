@@ -205,7 +205,6 @@ fn mb(bytes: u64) -> String {
 
 impl Engine {
     pub(super) fn engine_missing_panel(&mut self, ui: &mut egui::Ui) {
-        use crate::forge_ui as f;
         use crate::theme::Tone;
         crate::wallpaper::draw_here(ui, ui.max_rect());
         let w = ui.available_width().min(560.0);

@@ -23,7 +23,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
-use std::{collections::HashSet, sync::RwLock, time::Instant};
+use std::{collections::HashSet, sync::RwLock};
 
 pub mod clip;
 pub mod export;

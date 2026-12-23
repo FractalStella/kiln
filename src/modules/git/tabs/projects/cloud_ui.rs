@@ -4,8 +4,8 @@ use super::{
     open_url,
 };
 use crate::modules::{Level, notify};
+use crate::theme;
 use crate::ui::files;
-use crate::{forge_ui, theme};
 use eframe::egui::{self, Rect, vec2};
 use std::path::PathBuf;
 
