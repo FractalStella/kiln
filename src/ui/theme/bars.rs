@@ -134,8 +134,10 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
             drawn.iter().map(|(_, r)| r.height()).fold(height, f32::max)
         }
         None => {
-            // Wrapped: each slot on its own line (left and centre share one when they fit), right aligned last.
+            // Wrapped: each slot on its own line, the right one at the end of the last line when it fits there.
             let mut y = inner.top();
+            // What is still free on the last line drawn: the right slot goes there when it fits.
+            let mut free = Rect::NOTHING;
             // A slot that takes several lines is wider than what it drew: remembering that width would put it back on
             // one line, where it does not fit, on every second frame.
             let mut row = |ui: &mut egui::Ui, s: Slot, whole: f32| -> f32 {
@@ -145,8 +147,10 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 let x0 = child.cursor().left();
                 let inner_ui = child.horizontal_wrapped(|ui| {
                     ui.set_min_height(height);
-                    s(ui)
+                    s(ui);
+                    ui.cursor()
                 });
+                free = Rect::from_x_y_ranges(inner_ui.inner.left()..=inner.right(), inner_ui.inner.y_range());
                 let w = inner_ui.response.rect.right() - x0;
                 let lines = inner_ui.response.rect.height().max(height);
                 y += lines;
@@ -159,7 +163,9 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 now.centre = row(ui, s, last.centre);
             }
             if let Some(s) = slots.right {
-                let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let shares = last.right > 0.0 && last.right + size::GAP_L <= free.width() && free.height().is_finite();
+                let line = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let r = if shares { free } else { line };
                 let layout = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(layout));
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
@@ -167,7 +173,7 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 let got = child.min_rect();
                 now.right = (inner.right() - got.left()).max(0.0);
                 // A right slot that drew nothing takes no line of its own.
-                if now.right > 0.0 {
+                if now.right > 0.0 && !shares {
                     y += got.height().max(height);
                 }
             }

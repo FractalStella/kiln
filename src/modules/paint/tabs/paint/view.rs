@@ -9,12 +9,10 @@ impl Paint {
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.view.canvas_rect;
-        // The picture fits above the zoom pill, which floats over the canvas's bottom edge.
-        let tall = r.height() - status_bar::PILL_ROOM;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let z = ((r.width() - 40.0) / (w * k)).min((tall - 40.0) / (h * k)).max(0.02);
+        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
-        self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (tall - h * self.view.zoom) / 2.0);
+        self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (r.height() - h * self.view.zoom) / 2.0);
         self.view.fit_state = Some((self.view.pan, self.view.zoom));
     }
     pub(super) fn to_texel(&self, p: Pos2) -> (i32, i32) {

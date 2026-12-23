@@ -181,3 +181,35 @@ fn an_empty_right_slot_takes_no_line_when_the_bar_wraps() {
     };
     assert_eq!(high(true), high(false));
 }
+
+#[test]
+fn a_wrapped_bar_puts_the_right_slot_on_the_last_line_when_it_fits() {
+    // The bar's height, and where the right slot's one item was drawn.
+    let wrapped = |right_w: f32| {
+        let ctx = context();
+        let (mut used, mut item) = (0.0, egui::Rect::NOTHING);
+        let at = std::cell::Cell::new(egui::Rect::NOTHING);
+        for _ in 0..4 {
+            draw(&ctx, |ui| {
+                let (top, room) = (ui.cursor().top(), ui.available_width());
+                // One line and a bit: the second line holds one item.
+                let count = (room / 100.0) as usize + 1;
+                let left = |ui: &mut egui::Ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for _ in 0..count {
+                        ui.allocate_exact_size(vec2(100.0, 20.0), egui::Sense::hover());
+                    }
+                };
+                let right = |ui: &mut egui::Ui| at.set(ui.allocate_exact_size(vec2(right_w, 20.0), egui::Sense::hover()).0);
+                let slots = Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) };
+                bar(ui, "shared_line", 30.0, slots);
+                used = ui.cursor().top() - top;
+                item = at.get().translate(vec2(0.0, -top));
+            });
+        }
+        (used, item)
+    };
+    let (narrow, wide) = (wrapped(40.0), wrapped(700.0));
+    assert!(narrow.0 < wide.0, "it takes no line of its own: {narrow:?}, {wide:?}");
+    assert!(narrow.1.top() > 20.0 && narrow.1.bottom() <= narrow.0 + 0.5, "it is on the second line: {narrow:?}");
+}
