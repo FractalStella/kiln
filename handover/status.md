@@ -17,6 +17,8 @@
 - In `dock.rs`, #286 makes `show()` draw each header tab with `tabs::plate(.., Joins::Panel)`, `tabs::font` and `tabs::ink` (`src/ui/tabs.rs`), removes `tab_font`, sets a named tab's width to `GAP_L + name + GAP_L` with no icon, and draws the glyph only in the narrow icon-only form. Whichever of #286 and #288 merges second keeps these.
 - #280 (2.3): also changes `paint/tabs/paint/colour_panel.rs`.
 
+**Engine tests:** PR #281, on this side, is fixing the five known failures. See "Merging" in `rules.md` for the user's choice of 23 December.
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude

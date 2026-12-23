@@ -39,6 +39,7 @@ These are yours to make. I will ask them one at a time as cards, with pictures f
 16. **Fields:** you chose a soft fill, a little lighter than the panel, for all of Kiln. (2.3)
 17. **Lock in Forge's scene tree:** chosen by default, not by you: the lock shows only when a node is locked or hovered. Say so if you want it always visible. (4.7)
 18. **Forge's Profiler:** chosen by default, not by you: it becomes a page of the Debugger. Say so if you want it to stay a tab. (4.2)
+19. **Merging (23 December):** you chose that every redesign pull request (this plan, and the fix for the five engine tests) merges into release by itself, one at a time, once it compiles, passes the Linux and Windows tests and passes code review. Only the five known engine test failures are ignored, until PR 281 merges. No build is published.
 
 ### Repeated controls to remove
 

@@ -4,6 +4,7 @@ Read `CLAUDE.md` on `release` first, then `docs/design.md`, `docs/architecture.m
 
 - **Branches:** live work is on `release` (`master` is stale). One task, one branch, one draft pull request to `release`, titled with "UI plan N.N".
 - **Finish:** compile, tests and code review (the `code-reviewer` agent in `.claude/agents`) on every task. When all pass, merge into `release` without asking.
+- **Merging (23 December):** the user chose that every redesign pull request (this plan, and the fix for the five engine tests) merges into release by itself, one at a time, once it compiles, passes the Linux and Windows tests and passes code review. Only the five known engine test failures are ignored, until PR 281 merges. No build is published.
 - **One merge at a time,** across both Claudes: merge the latest `release` into your branch, wait for green checks on that, then merge at once.
 - **Look:** screenshots (`tools/shots.sh`) and `design-reviewer` once at the end of each phase, not on every task. Fix look problems together then.
 - **Ask first:** closing old drafts, publishing any build, new dependencies, changes to CLAUDE.md, removing a feature. Repeated controls may go without asking (list each one and where it lives now).
