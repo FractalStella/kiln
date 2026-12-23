@@ -768,10 +768,10 @@ impl DialogueTab {
         self.cv.view.open_add_at(at, from, button);
     }
 
-    /// Shows the node being played.
+    /// Puts the node being played in the middle of the canvas.
     pub(super) fn follow_node(&mut self, id: &str) {
         if let Some(n) = self.gi().and_then(|gi| self.d.graphs[gi].node(id)) {
-            self.cv.view.reveal(node_rect(n).expand(PAD));
+            self.cv.view.centre(node_rect(n).center());
         }
     }
 
@@ -780,12 +780,11 @@ impl DialogueTab {
             let rect = ui.available_rect_before_wrap();
             ui.allocate_rect(rect, egui::Sense::hover());
             crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
-            if crate::theme::empty_part(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() {
-                self.prompt = Some(super::Prompt {
-                    kind: super::PromptKind::NewGraph,
-                    title: "New conversation",
-                    text: format!("Conversation {}", self.d.graphs.len() + 1),
-                });
+            let buttons = ["New conversation", "Add the sample story"];
+            match crate::theme::empty_state(ui, rect, "No conversation yet", "", &buttons) {
+                Some(0) => self.ask_new_graph(),
+                Some(_) => self.sample_asked = true,
+                None => {}
             }
             return;
         };
@@ -798,7 +797,7 @@ impl DialogueTab {
         }
         dock(&mut self.d.graphs[gi], &node_h);
 
-        let playing = self.runner.as_ref().filter(|r| self.side == 2 && r.graph == self.gid).map(|r| r.node.clone());
+        let playing = self.runner.as_ref().filter(|r| self.panels.play_test && r.graph == self.gid).map(|r| r.node.clone());
         let cv = &mut self.cv;
         let salt = ("story", cv.numbers.of(&self.gid));
         let mut script = Script::new(&mut self.d, &mut self.images, &mut cv.numbers, &mut self.inline, gi, &self.sel, playing.as_deref());
@@ -848,14 +847,12 @@ impl DialogueTab {
             Ask::Detach(id) => self.detach(&id),
             Ask::PlayFrom(id) => {
                 self.sel = id;
-                self.side = 2;
-                self.hide_right = false;
+                self.panels.want = Some(super::docks::PLAY);
                 self.start_test(true);
             }
             Ask::Edit(id) => {
                 self.sel = id;
-                self.side = 0;
-                self.hide_right = false;
+                self.panels.want = Some(super::docks::PROPERTIES);
                 self.type_main = true;
             }
             Ask::Type(inline) => {

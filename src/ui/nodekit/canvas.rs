@@ -185,6 +185,7 @@ struct Asked {
 enum Go {
     FullSize(Pos2),
     Reveal(Rect),
+    Centre(Pos2),
 }
 
 pub struct View {
@@ -269,6 +270,11 @@ impl View {
         self.go = Some(Go::Reveal(rect));
     }
 
+    /// Puts `at` in the middle of the canvas at the zoom it has: to follow a graph while it runs.
+    pub fn centre(&mut self, at: Pos2) {
+        self.go = Some(Go::Centre(at));
+    }
+
     /// Groups the picked nodes at the next frame and asks for the group's name.
     pub fn group_picked(&mut self) {
         self.group_asked = true;
@@ -348,6 +354,9 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
             if !seen.contains_rect(r) {
                 view.scene = Rect::from_center_size(r.center(), seen.size());
             }
+        }
+        Some(Go::Centre(at)) => {
+            view.scene = Rect::from_center_size(at, size / zoom(size, view.scene, &habits.zoom));
         }
         None => {}
     }

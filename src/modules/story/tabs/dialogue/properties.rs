@@ -278,7 +278,7 @@ impl DialogueTab {
                     ui.label(l);
                     ch |= Self::expr_field(ui, &mut n.args[i], &tv, "e.g. \"sword\" or gold").changed();
                 }
-                ui.label(RichText::new("Declare functions in the left panel.").small().color(DIM))
+                ui.label(RichText::new("Declare functions in the Functions panel.").small().color(DIM))
                     .on_hover_text("In your game: dlg.register_function(name, callable)");
             }
             Ty::Jump => {

@@ -82,12 +82,11 @@ fn click(h: &mut H, world: Pos2, which: PointerButton) {
 #[test]
 fn a_click_selects_a_node_and_a_double_click_edits_it_in_the_panel() {
     let (mut h, a, _) = setup();
-    h.state_mut().side = 1;
     let header = pos2(400.0, 74.0);
     click(&mut h, header, PointerButton::Primary);
-    assert_eq!((h.state().sel.as_str(), h.state().side, h.state().type_main), (a.as_str(), 1, false));
+    assert_eq!((h.state().sel.as_str(), h.state().panels.want, h.state().type_main), (a.as_str(), None, false));
     click(&mut h, header, PointerButton::Primary);
-    assert_eq!((h.state().side, h.state().type_main), (0, true));
+    assert_eq!((h.state().panels.want, h.state().type_main), (Some(super::super::docks::PROPERTIES), true));
     assert_eq!(h.state().d.graphs[0].nodes.len(), 3, "nothing was added or removed");
 }
 #[test]
@@ -124,6 +123,31 @@ fn a_right_click_on_a_way_out_unplugs_it() {
 fn a_conversation_opens_at_full_size() {
     let (h, ..) = setup();
     assert_eq!(h.state().cv.view.scale(), 1.0, "body text is text::BODY on screen, details text::SMALL");
+}
+#[test]
+fn the_node_being_played_stands_in_the_middle() {
+    let (mut h, _, b) = setup();
+    h.state_mut().follow_node(&b);
+    h.run_steps(2);
+    let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
+    let node = at(&h, node_rect(node(&h, &b)).center());
+    assert!((node - area.center()).length() < 1.0, "{node:?} is not the middle of {area:?}");
+    assert_eq!(h.state().cv.view.scale(), 1.0, "the zoom stays");
+}
+#[test]
+fn an_empty_story_offers_a_conversation_and_the_sample() {
+    use egui_kittest::kittest::Queryable;
+    let mut h: H = Harness::builder()
+        .with_size(vec2(1200.0, 700.0))
+        .with_context_setup(|c| crate::theme::apply(c))
+        .build_ui_state(|ui, t: &mut DialogueTab| t.canvas(ui), DialogueTab::new());
+    h.run_steps(4);
+    h.get_by_label("Add the sample story").click();
+    h.run_steps(2);
+    assert!(h.state().sample_asked && h.state().prompt.is_none());
+    h.get_by_label("New conversation").click();
+    h.run_steps(2);
+    assert!(h.state().prompt.is_some());
 }
 #[test]
 fn unplug_takes_every_wire_of_a_node_and_no_other() {

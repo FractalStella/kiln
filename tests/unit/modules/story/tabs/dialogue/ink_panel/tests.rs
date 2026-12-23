@@ -1,0 +1,26 @@
+use super::*;
+
+#[test]
+fn text_typed_just_before_the_panel_goes_still_reaches_the_graph() {
+    let mut story = DialogueTab::new();
+    make_sample(&mut story.d, &mut |_, _| 1);
+    story.fix_refs();
+    let words = ink::to_ink(&story.d, "story", &story.gid);
+    story.d.graphs.clear();
+    story.ink_text = Some((words, vec![]));
+    story.finish_ink();
+    assert!(story.d.graphs.is_empty(), "nothing was typed");
+    story.ink_typed = Some(Instant::now());
+    story.finish_ink();
+    assert!(!story.d.graphs.is_empty() && story.ink_typed.is_none());
+}
+
+#[test]
+fn text_with_mistakes_is_kept_while_the_panel_is_away() {
+    let mut story = DialogueTab::new();
+    story.ink_typed = Some(Instant::now());
+    story.ink_text = Some(("= a_stitch_without_a_knot".into(), vec![]));
+    story.finish_ink();
+    let (words, errors) = story.ink_text.as_ref().unwrap();
+    assert_eq!((words.as_str(), errors.is_empty()), ("= a_stitch_without_a_knot", false));
+}

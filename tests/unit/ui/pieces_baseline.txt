@@ -164,8 +164,9 @@ key src/modules/rig/tabs/rig2d/qol.rs 1
 key src/modules/rig/tabs/rig2d/timeline.rs 3
 key src/modules/scenes/tabs/scenes.rs 1
 key src/modules/scribe/tabs/scribe.rs 5
-key src/modules/story/tabs/dialogue.rs 6
+key src/modules/story/tabs/dialogue.rs 3
 key src/modules/story/tabs/dialogue/canvas.rs 2
+key src/modules/story/tabs/dialogue/playtest.rs 3
 key src/modules/texture/tabs/patterns.rs 3
 key src/modules/texture/tabs/shaders.rs 2
 key src/modules/texture/tabs/texmix.rs 3
@@ -260,7 +261,6 @@ side-panel src/modules/present/tabs/present.rs 3
 side-panel src/modules/rig/tabs/rig2d.rs 1
 side-panel src/modules/scenes/tabs/scenes.rs 3
 side-panel src/modules/scribe/tabs/scribe.rs 4
-side-panel src/modules/story/tabs/dialogue.rs 3
 side-panel src/modules/texture/tabs/generate.rs 2
 side-panel src/modules/texture/tabs/nodes.rs 1
 side-panel src/modules/texture/tabs/patterns.rs 4
