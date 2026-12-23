@@ -1,5 +1,5 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts and switches. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, TEXT, a};
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, a};
 use eframe::egui::{self, Color32, Painter, Rect, Response, Sense, Stroke, StrokeKind, vec2};
 
 /// Icons for the places the old glyph set has nothing for. Falls back to `theme::glyph`.
@@ -151,7 +151,7 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
             p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)), StrokeKind::Inside);
         }
     }
-    tip(resp, title, body)
+    crate::ui::tip::titled(resp, title, body)
 }
 
 /// `kit::switch` under its old name, returning whether it changed. New code calls `kit::switch`.
