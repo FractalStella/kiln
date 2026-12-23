@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::dialog::{self, Answer, Dialog};
-use crate::workspace::{self, Ask, Session, rgb};
+use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
 /// What Git says while it downloads.

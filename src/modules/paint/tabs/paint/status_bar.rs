@@ -143,7 +143,7 @@ impl Paint {
             });
     }
 
-    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's colour row.
+    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's row of values.
     pub(super) fn palette_tools(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
             crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")

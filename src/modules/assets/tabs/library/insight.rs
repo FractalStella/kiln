@@ -151,7 +151,7 @@ impl Library {
             crate::theme::section(ui, "Colours");
             let swatches = crate::ui::colour::Swatches::new(&p.colours, crate::theme::size::ICON_BUTTON).tip("click to copy");
             if let Some(crate::ui::colour::Press::Pick(c)) = swatches.show(ui) {
-                ui.ctx().copy_text(crate::util::color::rgb_hex(c));
+                ui.ctx().copy_text(crate::util::color::rgb_hex(c).to_uppercase());
             }
             ui.horizontal_wrapped(|ui| {
                 badge(
