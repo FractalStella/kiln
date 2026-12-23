@@ -2,7 +2,8 @@
 //! onion skin. What a frame is lives in `layers/frames.rs`; the buttons run Paint's actions, so they follow the same
 //! rules as its keys (an open transform is kept first, an open adjustment blocks them).
 use super::*;
-use crate::gfx::sprite_sheet::{MS, MS_RANGE};
+use crate::gfx::sprite_sheet::{Frames, MS, MS_RANGE};
+use crate::project::assets::{Kind, Provided};
 use crate::theme::{look, size};
 
 /// The dock's name in the dock tree (`docks::PANELS`).
@@ -17,6 +18,10 @@ const ONION: u8 = 80;
 const CARD_ROWS_MAX: f32 = 4.0;
 /// How many squares of the checkerboard fit across a card.
 const CARD_CHECKS: f32 = 6.0;
+/// The Library is offered an animation of up to this many pixels in all its frames: their pictures are kept, and made
+/// again as they change, while Paint is open.
+const LIBRARY_PIXELS: usize = 1 << 23;
+
 /// The least height of the dock's body: the controls, one row of frames and its scroll bar.
 pub(super) fn least_body() -> f32 {
     size::CONTROL + size::ROW_TALL + size::GAP_L + size::GAP_M * 2.0
@@ -32,6 +37,9 @@ struct Shot {
     tex: egui::TextureHandle,
 }
 
+/// Each frame's whole picture as the Library last got it, by canvas and frame, with its `frame_key`.
+type Given = HashMap<(u32, u32), (u64, Arc<Vec<u8>>)>;
+
 pub(super) struct FramesView {
     onion: bool,
     /// When playing started, in the interface's seconds; None while stopped.
@@ -41,10 +49,11 @@ pub(super) struct FramesView {
     made: u64,
     /// The canvas and frame that showed last (`frames_upkeep`).
     shown: (u32, u32),
+    given: Mutex<Given>,
 }
 impl Default for FramesView {
     fn default() -> Self {
-        FramesView { onion: true, since: None, shots: vec![], made: 0, shown: (0, 0) }
+        FramesView { onion: true, since: None, shots: vec![], made: 0, shown: (0, 0), given: Mutex::default() }
     }
 }
 
@@ -64,6 +73,47 @@ pub(super) fn run(id: &str, s: &mut layers::Stack, b: &mut PixBuf) -> bool {
 }
 
 impl Paint {
+    /// Every animated canvas for the Library: its frames, their strip and its SpriteFrames. Only the frames that changed
+    /// since the last time are drawn again, as this runs while the user paints.
+    pub(super) fn animations_given(&self) -> Vec<Provided> {
+        let Ok(mut given) = self.frames.given.lock() else { return vec![] };
+        let mut kept = Given::new();
+        let mut docs: Vec<&Doc> = self.canvases.docs.values().collect();
+        docs.sort_by_key(|d| d.id);
+        let mut out = vec![];
+        for d in docs {
+            let at = d.stack.frames();
+            let (w, h) = (d.buf.w as u32, d.buf.h as u32);
+            if at.len() < 2 || w as usize * h as usize * at.len() > LIBRARY_PIXELS {
+                continue;
+            }
+            let mut pictures = Vec::with_capacity(at.len());
+            for k in &at {
+                let (id, key) = ((d.id, d.stack.list[*k].uid), d.stack.frame_key(&d.buf, *k, false));
+                let px = match given.remove(&id) {
+                    Some((was, px)) if was == key => px,
+                    _ => Arc::new(d.stack.frame_flat(&d.buf, *k, false)),
+                };
+                kept.insert(id, (key, px.clone()));
+                pictures.push(px);
+            }
+            let (ms, stem) = (d.stack.frame_times(), format!("sprite_{}", d.id));
+            let files = move || {
+                let pictures = pictures.iter().map(|p| p.to_vec()).collect();
+                Frames { w, h, pictures, ms: ms.clone() }.files(&stem)
+            };
+            out.push(Provided {
+                source: actions::TAB.into(),
+                kind: Kind::Tex,
+                name: format!("Animation {w}x{h}"),
+                detail: format!("{} frames", at.len()),
+                files: Arc::new(files),
+            });
+        }
+        *given = kept;
+        out
+    }
+
     pub(super) fn play_frames(&mut self, d: &Doc) {
         // Set to the time of the next drawing, which knows the clock.
         self.frames.since = if self.frames.since.is_none() && d.stack.frames().len() > 1 { Some(f64::NAN) } else { None };

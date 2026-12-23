@@ -709,6 +709,9 @@ impl Tab for Paint {
         }
         self.new_dialog(cx);
     }
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
+        self.animations_given()
+    }
     /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
     /// canvas's layers to find out (QA-0122).
     fn revision(&self) -> Option<u64> {
