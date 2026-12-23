@@ -27,7 +27,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
 - What opens how:
-  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right. Esc closes it.
+  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right (`ui::dialog`). It alone hears the keyboard and starts in its first field. Esc is Cancel, Enter the main button; a click outside does nothing. A main button that deletes for good is red (DANGER_FILL) and Enter does not press it; a quieter choice beside it says what is lost in its tooltip. One question names the thing: never two in a row for the same action.
   - Popup: a few settings opened from a button (Export, a colour, brush settings). It has a pin when it is useful to keep open: pinned, it is a panel that can move and dock.
   - Panel: a tool panel or a list to work in. A module or a document is a tab, never a popup. What a thing is stays the same between versions.
 - Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
@@ -132,6 +132,7 @@ Accents:
 
 States:
 - DANGER #ff7b76: errors
+- DANGER_FILL #b3322e: only the button that deletes for good, with TEXT_ON_ACCENT on it
 - WARNING #f0b840: warnings
 - SUCCESS #88c868: done
 - INFO #3fc4b2: information

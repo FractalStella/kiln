@@ -3158,12 +3158,6 @@ impl Board {
         let mut del_label = None;
         let mut del_board = false;
         let n_boards = self.doc.boards.len();
-        // Read before the window draws: a menu that Esc closes this frame must not take the window with it.
-        if theme::esc(ctx) {
-            self.settings = None;
-            self.confirm_del = None;
-            return;
-        }
         let screen = ctx.content_rect();
         let shown = window::Window::new("Board settings")
             .id(egui::Id::unique("board_settings"))

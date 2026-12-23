@@ -53,6 +53,8 @@ pub const TEXT_ON_ACCENT: Color32 = hex(0xfff7f0);
 pub const ACCENT: Color32 = hex(0xff7a2e);
 /// The one filled main action per screen, at the right of the module bar.
 pub const ACCENT_FILL: Color32 = hex(0xc24a08);
+/// The filled button of a dialog that removes something for good, in place of ACCENT_FILL. Its label is TEXT_ON_ACCENT.
+pub const DANGER_FILL: Color32 = hex(0xb3322e);
 /// Small details only: outlines, ornaments.
 pub const DECORATION: Color32 = hex(0xe8b65e);
 

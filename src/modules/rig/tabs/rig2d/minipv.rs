@@ -113,6 +113,7 @@ impl Rig2d {
         window::Window::new("Preview (P)")
             .id(egui::Id::unique("rig2d_minipv"))
             .open(&mut open)
+            .esc_closes(false)
             .resizable(false)
             .collapsible(true)
             .fixed_size(vec2(disp.x.max(CONTROLS_W), disp.y + CONTROLS_H) + margin)

@@ -31,8 +31,8 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle, primary_button,
-    primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle,
+    primary_button, primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
@@ -68,8 +68,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, dialog_window, esc, focus_field, hairline, heat_lines,
-    heat_lines_later, heat_on, list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines, heat_lines_later, heat_on, list_keys,
+    rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
 #[cfg(test)]

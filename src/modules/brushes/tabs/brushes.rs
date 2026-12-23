@@ -3,6 +3,7 @@ pub use crate::gfx::brush::{engine, model, settings, tips};
 use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
+use crate::ui::dialog::{self, Answer};
 use crate::ui::files;
 use crate::ui::window::StillPanel as _;
 use crate::util::color::luma;
@@ -94,6 +95,8 @@ pub struct Brushes {
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
     saved_rev: u64,
     todo: Vec<String>,
+    /// The brush in hand, while Kiln asks about deleting it.
+    ask_delete: bool,
     pics: Option<Pics>,
     section: usize,
     pad: Pad,
@@ -104,6 +107,16 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 impl Brushes {
+    fn delete_question(&mut self, ctx: &egui::Context) {
+        let Some(name) = self.set.get(self.info.cur).filter(|_| self.ask_delete).map(|b| b.name.clone()) else { return };
+        let answer = dialog::confirm(ctx, "Delete brush", format!("Delete \"{name}\" from this set?"), "Delete");
+        self.ask_delete = answer.waiting();
+        if answer == Answer::Main && self.set.len() > 1 {
+            self.set.remove(self.info.cur);
+            self.info.cur = self.info.cur.saturating_sub(1);
+        }
+    }
+
     fn fresh() -> Brushes {
         Brushes {
             set: vec![model::preset("Inking pen")],
@@ -118,6 +131,7 @@ impl Brushes {
             saved: None,
             saved_rev: 0,
             todo: vec![],
+            ask_delete: false,
             pics: None,
             section: 0,
             pad: Pad::default(),
@@ -267,12 +281,7 @@ impl Brushes {
                 self.set.insert(self.info.cur + 1, c);
                 self.info.cur += 1;
             }
-            "del" => {
-                if self.set.len() > 1 {
-                    self.set.remove(self.info.cur);
-                    self.info.cur = self.info.cur.saturating_sub(1);
-                }
-            }
+            "del" => self.ask_delete = self.set.len() > 1,
             "replay" => {
                 self.prev.dirty = true;
                 self.prev_key = None;
@@ -399,6 +408,7 @@ impl Tab for Brushes {
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.delete_question(ui.ctx());
         // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
         // here are never replaced.
         if let Some(b) = crate::gfx::brush::library::take_for_editor() {
@@ -499,8 +509,7 @@ impl Tab for Brushes {
                         }
                     }
                     if self.set.len() > 1 {
-                        let name = self.set.get(self.info.cur).map(|b| b.name.clone()).unwrap_or_default();
-                        if theme::delete_twice(ui, "brush", &name) {
+                        if theme::delete_here(ui) {
                             self.todo.push("del".into());
                         }
                     }

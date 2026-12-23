@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -1454,14 +1454,9 @@ impl Tiles {
     }
     fn new_set_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut n) = self.new_set.take() else { return };
-        if theme::esc(ctx) {
-            return;
-        }
-        let (mut keep, mut make) = (true, false);
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
-        window::Window::new("New tileset").room(theme::ROW_H).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.set_width(360.0);
-            ui.horizontal(|ui| { ui.label("Name"); let name_box = crate::theme::kit::text_edit_singleline(ui, &mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
+        let answer = Dialog::new("New tileset").main("Create").room(theme::ROW_H).show(ctx, |ui, _| {
+            ui.horizontal(|ui| { ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(f32::INFINITY)); });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
@@ -1469,12 +1464,10 @@ impl Tiles {
             else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::TEXT_SECONDARY));
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
-            ui.add_space(6.0);
-            window::footer(ui, |ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if crate::theme::primary_button(ui, "", "Create", "").clicked() { make = true; } });
         });
-        if make {
+        if answer == Answer::Main {
             self.create_set(&n);
-        } else if keep {
+        } else if answer.waiting() {
             self.new_set = Some(n);
         }
     }

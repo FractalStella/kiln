@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{
         Level, Tab, TabCtx,
@@ -680,12 +680,14 @@ impl Foley {
         }
         let n = self.chosen().len();
         let shown = self.shown().len();
-        let mut close = false;
         let mut act = None;
-        let m = window::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
-            ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export sounds").size(crate::theme::text::HEADING).strong());
-            ui.add_space(4.0);
+        let form = Dialog::new("Export sounds")
+            .main("Save as WAV files…")
+            .icon("export")
+            .tip("Pick a folder; one WAV per sound")
+            .cancel("Close")
+            .wide();
+        let answer = form.show(ctx, |ui, buttons| {
             ui.label(
                 egui::RichText::new(if n > 0 {
                     format!("{n} chosen sound{} - trimmed, faded and with their gain, as they sound here.", if n == 1 { "" } else { "s" })
@@ -697,29 +699,16 @@ impl Foley {
             if n == 0 && shown > 0 && crate::theme::btn_any(ui, format!("Choose all {shown} shown")).clicked() {
                 act = Some("all");
             }
-            ui.add_space(10.0);
-            crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
-                if theme::primary_button(ui, "export", "Save as WAV files…", "Pick a folder; one WAV per sound").clicked() {
-                    act = Some("export");
-                }
-                ui.add_space(4.0);
-                if ui
-                    .add(crate::theme::kit::Button::new("Send to the project's sound bank"))
-                    .on_hover_text("Rig, Model, Story and Audio can then use them")
-                    .clicked()
-                {
-                    act = Some("bank");
-                }
-            });
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::quiet_button(ui, "Close", "").clicked() {
-                    close = true;
-                }
-            });
+            if n > 0 {
+                buttons.other("Send to the project's sound bank", "Rig, Model, Story and Audio can then use them");
+            }
+            buttons.off_when(n == 0, "Choose a sound first");
         });
-        if m.should_close() || close {
-            self.export_open = false;
+        match answer {
+            Answer::Waiting => {}
+            Answer::Main => act = Some("export"),
+            Answer::Other(_) => act = Some("bank"),
+            Answer::Cancel => self.export_open = false,
         }
         match act {
             Some("all") => {

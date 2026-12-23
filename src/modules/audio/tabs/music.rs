@@ -1,6 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use eframe::egui::{Align2, Color32, FontId, Rect, Sense, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1793,15 +1793,11 @@ impl Music {
         let si = self.song_idx();
         let mut inst_file = false;
         let mut sfx_file = false;
-        let mut wav = false;
         let mut mid = false;
         let mut file = false;
         let mut all = None;
-        let mut close = false;
-        let m = window::Modal::new(egui::Id::unique("mus_export_modal")).room(crate::theme::ROW_H).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.label(egui::RichText::new("Export").size(crate::theme::text::HEADING).strong());
-            ui.add_space(6.0);
+        let form = Dialog::new("Export").main("Export WAV…").icon("export").tip("The song as a WAV file").cancel("Close");
+        let answer = form.wide().room(crate::theme::ROW_H).show(ctx, |ui, buttons| {
             crate::theme::section(ui, "This song");
             ui.label(egui::RichText::new(si.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone())).strong());
             ui.horizontal(|ui| {
@@ -1827,9 +1823,6 @@ impl Music {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 crate::theme::enabled_group(ui, si.is_some() && self.job.is_none(), "Pick a song, and wait for any running export", |ui| {
-                    if crate::theme::primary_button(ui, "export", "Export WAV…", "The song as a WAV file").clicked() {
-                        wav = true;
-                    }
                     if ui.add(crate::theme::kit::Button::new("MIDI…")).on_hover_text("Notes for any other music program").clicked() {
                         mid = true;
                     }
@@ -1875,27 +1868,18 @@ impl Music {
                 crate::theme::Tone::Teal,
                 "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.",
             );
-            ui.add_space(8.0);
-            window::footer_block(ui, |ui| {
-                if let Some(j) = &self.job {
-                    let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                    ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
-                    ui.ctx().request_repaint_after(Duration::from_millis(50));
-                }
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::quiet_button(ui, "Close", "").clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            });
+            if let Some(j) = &self.job {
+                let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
+                ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
+                ui.ctx().request_repaint_after(Duration::from_millis(50));
+            }
+            buttons.off_when(si.is_none() || self.job.is_some(), "Pick a song, and wait for any running export");
         });
-        if m.should_close() || close {
+        if answer == Answer::Cancel {
             self.export_open = false;
         }
         if let Some(i) = si {
-            if wav {
+            if answer == Answer::Main {
                 self.export_wav(i);
                 self.export_open = false;
             }
@@ -1936,10 +1920,7 @@ impl Music {
         if !self.audio_open {
             return;
         }
-        let mut apply_audio = false;
-        let mut close = false;
-        let m = window::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
-            ui.label(egui::RichText::new("Audio output").size(crate::theme::text::HEADING).strong()); ui.add_space(6.0);
+        let answer = Dialog::new("Audio output").main("Apply").show(ctx, |ui, _| {
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
             ui.horizontal(|ui| { ui.label("Device"); crate::theme::kit::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { crate::theme::kit::selectable_value(ui, &mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { crate::theme::kit::selectable_value(ui, &mut self.audio.device, Some(id), n); } }); if crate::theme::small(ui, "Rescan").clicked() { self.devices = engine::list_devices(); } });
@@ -1947,12 +1928,11 @@ impl Music {
                 if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
             ui.label(egui::RichText::new(self.eng.as_ref().map_or("not started", |e| e.note.as_str())).small().weak());
             crate::theme::note(ui, crate::theme::Tone::Teal, "Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.");
-            ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::primary_button(ui, "", "Apply", "").clicked() { apply_audio = true; close = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
-        if m.should_close() || close {
+        if !answer.waiting() {
             self.audio_open = false;
         }
-        if apply_audio {
+        if answer == Answer::Main {
             self.stop();
             self.eng = None;
             self.rt_cache.clear();
@@ -1972,33 +1952,20 @@ impl Music {
     }
     fn confirm_window(&mut self, ctx: &egui::Context) {
         let Some(c) = &self.confirm else { return };
-        let msg = match c {
-            Confirm::Song(id) => format!("Delete song \"{}\"?", self.d.songs.iter().find(|s| &s.id == id).map_or("", |s| &s.name)),
-            Confirm::Inst(id) => {
-                format!("Delete instrument \"{}\"?", self.d.instruments.iter().find(|s| &s.id == id).map_or("", |s| &s.name))
-            }
-            Confirm::Asset(_) => "Remove this file? Instruments using it will go silent.".into(),
+        let name = match c {
+            Confirm::Song(id) => self.d.songs.iter().find(|s| &s.id == id).map_or("", |s| &s.name),
+            Confirm::Inst(id) => self.d.instruments.iter().find(|s| &s.id == id).map_or("", |s| &s.name),
+            Confirm::Asset(_) => "",
         };
-        let mut ans = None;
-        let m = window::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| {
-            ui.set_max_width(360.0);
-            ui.label(msg);
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(DANGER)).clicked() {
-                    ans = Some(true);
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    ans = Some(false);
-                }
-            });
-        });
-        if ans.is_none() && m.should_close() {
-            ans = Some(false);
-        }
-        if let Some(yes) = ans {
+        let (title, what, verb) = match c {
+            Confirm::Song(_) => (format!("Delete {name}?"), "The song leaves the project.", "Delete song"),
+            Confirm::Inst(_) => (format!("Delete {name}?"), "The instrument leaves the project.", "Delete instrument"),
+            Confirm::Asset(_) => ("Remove this file?".into(), "Instruments using it will go silent.", "Remove"),
+        };
+        let answer = dialog::confirm(ctx, &title, what, verb);
+        if !answer.waiting() {
             let c = self.confirm.take().unwrap();
-            if yes {
+            if answer == Answer::Main {
                 match c {
                     Confirm::Song(id) => {
                         self.stop();

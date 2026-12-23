@@ -1,5 +1,5 @@
 use super::Code;
-use super::dialogs::{self, Answer, Main};
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme::{self, size};
 use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
@@ -196,11 +196,11 @@ impl Code {
         }
         let Some(mut n) = self.new_project.clone() else { return };
         let mut choose = false;
-        let answer = dialogs::ask(ctx, "New project", Main::Do("Create"), "", theme::ROW_H, |ui| {
+        let answer = Dialog::new("New project").main("Create").room(theme::ROW_H).show(ctx, |ui, buttons| {
             egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(size::GAP_L, size::GAP_M)).show(ui, |ui| {
                 ui.label("Name");
                 let field = crate::theme::kit::TextEdit::singleline(&mut n.name).hint_text("e.g. Tally").desired_width(FIELD_W);
-                theme::autofocus(&ui.add(field));
+                ui.add(field);
                 ui.end_row();
                 ui.label("Kind");
                 crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(FIELD_W).show_ui(
@@ -219,19 +219,16 @@ impl Code {
                 });
                 ui.end_row();
             });
-            if !n.error.is_empty() {
-                ui.label(RichText::new(&n.error).color(theme::DANGER));
-            }
-            !n.name.trim().is_empty()
+            buttons.off_when(n.name.trim().is_empty(), "Type a name first");
+            buttons.error(n.error.clone());
         });
-        let make = answer == Some(Answer::Main);
-        let mut close = answer == Some(Answer::Cancel);
+        let mut close = answer == Answer::Cancel;
         if choose {
             crate::ui::files::pick_folder("code_new_parent", || {
                 crate::ui::files::Dialog::new().outside_projects().set_title("Where to make the project")
             });
         }
-        if make {
+        if answer == Answer::Main {
             match create(&n) {
                 Ok(dir) => {
                     let first = first_file(n.template).map(|f| dir.join(f));

@@ -78,14 +78,19 @@ fn window(window: Window<'_>, ui: &Ui, shown: Shown, frame: usize) -> Rect {
     window.show(ui.ctx(), |ui| content(ui, shown, frame)).map_or(Rect::NOTHING, |r| r.response.rect)
 }
 
+/// A dialog drawn with this content, and where it is.
+fn dialog(ui: &Ui, add: impl FnOnce(&mut Ui)) -> Rect {
+    crate::ui::dialog::Dialog::new("A").main("Go").id("still").show(ui.ctx(), |ui, _| add(ui));
+    ui.ctx().memory(|m| m.area_rect(Id::unique(("kiln_dialog", "still")))).unwrap_or(Rect::NOTHING)
+}
+
 const CONTAINERS: &[(&str, Draw)] = &[
     ("window with a size", |ui, s, f| window(Window::new("A").default_size([400.0, 300.0]), ui, s, f)),
     ("window with a width", |ui, s, f| window(Window::new("A").default_width(400.0), ui, s, f)),
     ("window with no size", |ui, s, f| window(Window::new("A"), ui, s, f)),
     ("window with a least height", |ui, s, f| window(Window::new("A").min_height(420.0), ui, s, f)),
     ("fixed window", |ui, s, f| window(Window::new("A").title_bar(false).fixed_size([400.0, 300.0]), ui, s, f)),
-    ("centred question", |ui, s, f| window(crate::theme::dialog_window("A", 340.0), ui, s, f)),
-    ("modal", |ui, s, f| Modal::new(Id::unique("m")).room(28.0).show(ui.ctx(), |ui| content(ui, s, f)).response.rect),
+    ("dialog", |ui, s, f| dialog(ui, |ui| content(ui, s, f))),
     ("drop-down panel", |ui, s, f| {
         let mut rect = Rect::NOTHING;
         crate::ui::dock::drop_panel(ui.ctx(), "d", Rect::from_min_size(pos2(20.0, 20.0), vec2(80.0, 20.0)), 300.0, |ui| {
@@ -190,7 +195,7 @@ fn lists_and_wide_rows_count_in_the_size() {
     let (mut place, mut rect) = (Rect::NOTHING, Rect::NOTHING);
     for _ in 0..FRAMES {
         rect = screen.draw(SCREEN, vec![], &mut |ui, _| {
-            let out = crate::theme::dialog_window("A", 200.0).show(ui.ctx(), |ui| {
+            let out = Window::new("A").default_width(200.0).show(ui.ctx(), |ui| {
                 ui.allocate_space(vec2(320.0, 200.0));
                 for list in 0..2 {
                     egui::ScrollArea::vertical().id_salt(list).max_height(180.0).show(ui, |ui| {
@@ -212,7 +217,7 @@ fn an_opening_window_settles_at_once() {
     let mut screen = Screen::new();
     let mut seen = Vec::new();
     for _ in 0..FRAMES {
-        seen.push(screen.draw(SCREEN, vec![], &mut |ui, f| window(crate::theme::dialog_window("A", 340.0), ui, Shown::default(), f)));
+        seen.push(screen.draw(SCREEN, vec![], &mut |ui, f| dialog(ui, |ui| content(ui, Shown::default(), f))));
     }
     assert!(seen[2..].iter().all(|r| *r == seen[FRAMES - 1]), "the first frames: {:?}", &seen[..8]);
 }
@@ -324,7 +329,7 @@ fn another_density_measures_it_again() {
 /// The main buttons are in view and can be clicked, however far the content above them grew.
 #[test]
 fn the_footer_stays_in_view() {
-    for modal in [false, true] {
+    for in_dialog in [false, true] {
         let mut screen = Screen::new();
         let (mut place, mut clicks, mut under) = (Rect::NOTHING, 0, 0);
         let mut last = Rect::NOTHING;
@@ -346,11 +351,7 @@ fn the_footer_stays_in_view() {
                     place = out.rect;
                     clicks += usize::from(out.clicked());
                 };
-                if modal {
-                    Modal::new(Id::unique("m")).show(ui.ctx(), add).response.rect
-                } else {
-                    Window::new("A").show(ui.ctx(), add).unwrap().response.rect
-                }
+                if in_dialog { dialog(ui, add) } else { Window::new("A").show(ui.ctx(), add).unwrap().response.rect }
             });
             last = place;
             if frame > OPENING {
@@ -358,7 +359,7 @@ fn the_footer_stays_in_view() {
                 assert!(rect.bottom() - place.bottom() < 20.0, "frame {frame}: {place:?} is not at the bottom of {rect:?}");
             }
         }
-        assert_eq!((clicks, under), (1, 0), "a click on the button (modal: {modal})");
+        assert_eq!((clicks, under), (1, 0), "a click on the button (dialog: {in_dialog})");
     }
 }
 

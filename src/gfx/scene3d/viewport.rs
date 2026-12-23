@@ -1245,6 +1245,7 @@ impl BuildTab {
         let mut go = None;
         window::Window::new("History")
             .open(&mut open)
+            .esc_closes(false)
             .default_size(vec2(240.0, 320.0))
             .default_pos(self.vp_rect.right_top() + vec2(-260.0, 40.0))
             .show(ctx, |ui| {

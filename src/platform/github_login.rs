@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::git::tabs::projects::{net, remote},
     modules::{Level, notify},
@@ -210,10 +210,7 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = window::Modal::new(egui::Id::unique("kiln_github_login")).room(OTHER_WAYS_H).show(ctx, |ui| {
-        theme::window_heat(ui);
-        ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
-        ui.heading("Sign in to GitHub");
+    let answer = Dialog::new("Sign in to GitHub").room(OTHER_WAYS_H).show(ctx, |ui, buttons| {
         if !state.why.is_empty() {
             ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::TEXT_MUTED)).wrap());
         }
@@ -304,26 +301,18 @@ pub fn window(ctx: &egui::Context) {
                 });
             }
         }
-        ui.add_space(6.0);
-        window::footer_block(ui, |ui| {
-            if busy {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Checking…");
-                });
-            }
-            if !state.problem.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARNING)).wrap());
-            }
-            if crate::theme::btn(ui, "Cancel").clicked() {
-                close = true;
-            }
-        });
+        if busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Checking…");
+            });
+        }
+        buttons.error(state.problem.clone());
     });
     if state.checking.is_some() || state.starting.is_some() || state.device.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
     }
-    if !(close || shown.should_close()) {
+    if !close && answer != Answer::Cancel {
         *open = Some(held);
     }
 }

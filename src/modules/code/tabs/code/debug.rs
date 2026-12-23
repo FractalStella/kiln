@@ -1,10 +1,9 @@
-use super::dialogs::{self, Answer, Main};
 use super::{Code, docks, run};
 use crate::csharp::debugger;
 use crate::lang::dap_client::DapClient;
 use crate::lang::debug::{Breakpoint, Session, State, Var};
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde_json::json;
 use std::collections::HashMap;
@@ -514,46 +513,34 @@ impl Code {
         let Some((path, mut b)) = self.dbg.edit.clone() else { return };
         // Beside its line, never over it.
         let at = self.dbg.edit_at.unwrap_or_else(|| ctx.content_rect().center()) + CARD_OFFSET;
-        let title = format!("Breakpoint, line {}", b.line + 1);
-        dialogs::take_keyboard(ctx, &title);
-        let shown = window::Window::new(title)
-            .id(egui::Id::unique(("code_breakpoint", &path, b.line, at.x as i32, at.y as i32)))
-            .collapsible(false)
-            .resizable(false)
-            .default_pos(at)
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                ui.set_width(theme::size::CARD_W);
-                // Godot's own debugger, which stops in scripts, knows conditions only.
-                let all = !crate::ember::project::is_script(&path);
-                let fields = [
-                    ("Only when", "e.g. count > 3", "The program stops only when this is true", &mut b.condition),
-                    ("After hits", "e.g. 5", "Stop only after the line ran this many times", &mut b.hit),
-                    ("Log message", "e.g. total is {total}", "Print this instead of stopping. {name} shows a value", &mut b.log),
-                ];
-                for (i, (label, example, tip, value)) in fields.into_iter().take(if all { 3 } else { 1 }).enumerate() {
-                    ui.label(RichText::new(label).color(theme::TEXT_SECONDARY)).on_hover_text(tip);
-                    let field = ui.add(crate::theme::kit::TextEdit::singleline(value).hint_text(example).desired_width(f32::INFINITY));
-                    if i == 0 {
-                        theme::autofocus(&field);
-                    }
-                }
-                dialogs::foot(ui, Main::Do("Save"), true, "Remove")
-            });
-        let answer = shown.and_then(|s| s.inner).flatten();
-        let (save, remove) = (answer == Some(Answer::Main), answer == Some(Answer::Other));
-        let mut close = answer == Some(Answer::Cancel);
-        if save || remove {
+        let form = Dialog::new(format!("Breakpoint, line {}", b.line + 1))
+            .at(at)
+            .width(theme::size::CARD_W)
+            .main("Save")
+            .other("Remove", "Take the breakpoint off this line");
+        let answer = form.show(ctx, |ui, _| {
+            // Godot's own debugger, which stops in scripts, knows conditions only.
+            let all = !crate::ember::project::is_script(&path);
+            let fields = [
+                ("Only when", "e.g. count > 3", "The program stops only when this is true", &mut b.condition),
+                ("After hits", "e.g. 5", "Stop only after the line ran this many times", &mut b.hit),
+                ("Log message", "e.g. total is {total}", "Print this instead of stopping. {name} shows a value", &mut b.log),
+            ];
+            for (label, example, tip, value) in fields.into_iter().take(if all { 3 } else { 1 }) {
+                ui.label(RichText::new(label).color(theme::TEXT_SECONDARY)).on_hover_text(tip);
+                ui.add(crate::theme::kit::TextEdit::singleline(value).hint_text(example).desired_width(f32::INFINITY));
+            }
+        });
+        if matches!(answer, Answer::Main | Answer::Other(_)) {
             let list = self.dbg.bps.entry(path.clone()).or_default();
             list.retain(|x| x.line != b.line);
-            if save {
+            if answer == Answer::Main {
                 list.push(b.clone());
                 list.sort_by_key(|x| x.line);
             }
             self.push_breakpoints(&path);
-            close = true;
         }
-        self.dbg.edit = if close { None } else { Some((path, b)) };
+        self.dbg.edit = answer.waiting().then_some((path, b));
     }
 
     pub(super) fn debug_ui(&mut self, ui: &mut egui::Ui) {

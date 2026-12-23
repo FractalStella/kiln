@@ -4,7 +4,7 @@ use crate::texgen::{
     AnimDraw, Lab, LabTex,
     anim::{self, EFFECTS, Graph, QuickOpts},
 };
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -1116,9 +1116,6 @@ impl Library {
             _ => None,
         };
         let Some(req) = &mut self.exp else { return };
-        let mut open = true;
-        let mut go = false;
-        let mut close = false;
         let title = match &req.scope {
             Scope::All => format!("Export for {}: whole project", "Godot"),
             Scope::Selected => format!("Export {} selected", self.sel.len()),
@@ -1155,7 +1152,7 @@ impl Library {
                 pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs"));
             }
         }
-        window::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
+        let answer = Dialog::new(title).main("Choose folder and export…").icon("export").wide().show(ctx, |ui, _| {
             let o = &mut req.opts;
             crate::theme::section(ui, "Format");
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
@@ -1174,38 +1171,32 @@ impl Library {
             crate::theme::section(ui, "Where");
             ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
-            ui.add_space(8.0);
-            window::footer(ui, |ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
-        if go {
+        if answer == Answer::Main {
             let r = self.exp.take().unwrap();
             self.start_export(r.scope, r.opts, cx);
-        } else if !open || close {
+        } else if answer == Answer::Cancel {
             self.exp = None;
         }
     }
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        let m = window::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
-            ui.heading("Delete");
-            ui.label(crate::pl(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", "))));
-            ui.label(
-                RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.")
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
-                    self.acts.push(Act::Delete(keys.clone()));
-                    self.confirm = None;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    self.confirm = None;
-                }
-            });
-        });
-        if self.confirm.is_some() && m.should_close() {
+        let title = match &names[..] {
+            [one] if keys.len() == 1 => format!("Delete {one}?"),
+            _ => crate::pl(format!("Delete {} asset(s)?", keys.len())),
+        };
+        let more = if keys.len() > names.len() { "…" } else { "" };
+        let answer = dialog::confirm(
+            ctx,
+            &title,
+            format!("{}{more}\nBuild materials that use a deleted texture lose it. There is no undo for this.", names.join(", ")),
+            "Delete",
+        );
+        if answer == Answer::Main {
+            self.acts.push(Act::Delete(keys));
+        }
+        if !answer.waiting() {
             self.confirm = None;
         }
     }

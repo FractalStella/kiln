@@ -1,7 +1,7 @@
 use super::chrome;
 use super::*;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::tree_list::{Part, Row};
-use crate::ui::window;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
@@ -642,35 +642,18 @@ impl Rig2d {
             return;
         }
         let (n, b) = self.sel_items();
-        let mut act: Option<bool> = None;
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            act = Some(false);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
-            act = Some(true);
-        }
-        window::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
-                crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
-                        act = Some(true);
-                    }
-                    if crate::theme::btn(ui, "Cancel  (Esc)").clicked() {
-                        act = Some(false);
-                    }
-                });
-            },
-        );
-        match act {
-            Some(true) => {
+        let title = crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len()));
+        // Undo brings them back, so Enter may answer.
+        let answer = Dialog::new(title).main("Delete").show(ctx, |ui, _| {
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
+        });
+        match answer {
+            Answer::Main => {
                 self.multi.confirm = false;
                 self.delete_selection();
             }
-            Some(false) => self.multi.confirm = false,
-            None => {}
+            Answer::Waiting => {}
+            _ => self.multi.confirm = false,
         }
     }
 }

@@ -172,7 +172,7 @@ fn closing_other_tabs_asks_about_the_changed_ones_only() {
     let paths = s.code.docs.iter().map(|d| d.path.clone()).collect();
     s.code.close_tabs(paths);
     s.draw();
-    assert!(s.has("Unsaved changes") && s.has("Don't save"));
+    assert!(s.has("Save changes?") && s.has("Don't save"));
     assert_eq!(s.code.docs.len(), 2, "nothing closes before the answer");
     s.code.save_all();
     s.draw();
@@ -202,7 +202,7 @@ fn an_open_question_takes_the_keyboard_from_the_file() {
     s.code.close_tabs(vec![s.code.docs[0].path.clone()]);
     s.draw();
     s.write("y");
-    assert!(s.has("Unsaved changes"));
+    assert!(s.has("Save changes?"));
     assert_eq!(s.code.docs[0].text, typed, "typed into the file behind the question");
     s.code.leave = None;
 

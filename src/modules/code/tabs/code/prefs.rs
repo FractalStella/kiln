@@ -1,8 +1,8 @@
 use super::Code;
-use super::dialogs::{self, Answer, Main};
 use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::{CodeDoc, ViewPrefs};
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
 use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
@@ -117,7 +117,7 @@ impl Code {
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
         let Some(before) = self.settings_before.clone() else { return };
         let mut s = self.settings.clone();
-        let answer = dialogs::ask(ctx, "Editor settings", Main::Do("Done"), "", 0.0, |ui| {
+        let answer = Dialog::new("Editor settings").main("Done").show(ctx, |ui, _| {
             egui::Grid::new("code_settings").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
                 ui.label("Font size");
                 ui.add(crate::theme::kit::Slider::new(&mut s.font_size, 9.0..=24.0).step_by(0.5));
@@ -165,13 +165,12 @@ impl Code {
                 ui.vertical(|ui| self.external_picker(ui));
                 ui.end_row();
             });
-            true
         });
-        if answer == Some(Answer::Cancel) {
+        if answer == Answer::Cancel {
             s = before.0;
             self.choose_external(before.1);
         }
-        if answer.is_some() {
+        if !answer.waiting() {
             self.settings_before = None;
         }
         if s != self.settings {
@@ -234,12 +233,12 @@ impl Code {
             self.finish_leave(leave);
             return;
         }
-        let answer = dialogs::ask(ctx, "Unsaved changes", Main::Do("Save"), "Don't save", 0.0, |ui| {
-            ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
-            true
+        let form = Dialog::new("Save changes?").id("code_leave").main("Save").other("Don't save", "The changes are lost");
+        let answer = form.show(ctx, |ui, _| {
+            ui.label(RichText::new(format!("Not saved yet: {}", names.join(", "))).color(theme::TEXT));
         });
         match answer {
-            Some(Answer::Main) => {
+            Answer::Main => {
                 for i in changed {
                     if let Err(e) = self.save(i) {
                         self.say(format!("Could not save: {e}"));
@@ -248,17 +247,17 @@ impl Code {
                     }
                 }
             }
-            Some(Answer::Other) => {
+            Answer::Other(_) => {
                 for i in changed {
                     let d = &mut self.docs[i];
                     d.text = d.saved.clone();
                 }
             }
-            Some(Answer::Cancel) => {
+            Answer::Cancel => {
                 self.leave = None;
                 return;
             }
-            None => return,
+            Answer::Waiting => return,
         }
         self.leave = None;
         self.finish_leave(leave);

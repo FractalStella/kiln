@@ -4,6 +4,7 @@
 use crate::gfx::retro;
 use crate::modules::PictureTags;
 use crate::theme;
+use crate::ui::dialog::{Answer, Dialog, keys};
 use egui::{AtomExt as _, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -315,10 +316,8 @@ impl Form {
     /// largest texture side the graphics card takes.
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
-        // Esc closes the window like Cancel, back to the canvas that was open.
-        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        let mut out = Outcome::Open;
-        crate::theme::dialog_window("New canvas", LEFT_W + RIGHT_W).show(ctx, |ui| {
+        let form = Dialog::new("New canvas").main("Create canvas").icon("plus").width(LEFT_W + RIGHT_W);
+        let answer = form.show(ctx, |ui, buttons| {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(LEFT_W);
@@ -329,11 +328,19 @@ impl Form {
                 ui.vertical(|ui| {
                     ui.set_width(RIGHT_W);
                     column_clip(ui, RIGHT_W);
-                    out = self.details(ui, brush, second);
+                    self.details(ui, brush, second);
                 });
             });
+            buttons.off_when(!self.size.fits_within(self.max_side), "The size is out of range");
+            if let Some(e) = &self.error {
+                buttons.error(e.clone());
+            }
         });
-        if esc { Outcome::Cancel } else { out }
+        match answer {
+            Answer::Waiting => Outcome::Open,
+            Answer::Main => Outcome::Create(self.made()),
+            _ => Outcome::Cancel,
+        }
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
@@ -398,8 +405,7 @@ impl Form {
             });
     }
 
-    fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) -> Outcome {
-        let mut out = Outcome::Open;
+    fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
         egui::Grid::new("paint_new_texture").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
             ui.label("Name");
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
@@ -472,17 +478,15 @@ impl Form {
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.add(
+            let field = ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.save_as)
                     .hint_text("Name this size, e.g. card_front")
                     .desired_width(RIGHT_W - 130.0),
             );
             let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
-            if theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size"))
-                .inner
-                .on_hover_text("Keep this size in the Saved list, for every project")
-                .clicked()
-            {
+            let entered = keys::takes_enter(&field);
+            let save = theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size")).inner;
+            if save.on_hover_text("Keep this size in the Saved list, for every project").clicked() || (entered && can) {
                 let name = self.save_as.trim().to_string();
                 self.memory.saved.retain(|s| s.name != name);
                 self.memory.saved.push(SavedSize { name, size: self.size });
@@ -490,36 +494,17 @@ impl Form {
                 self.remember();
             }
         });
-        if let Some(e) = &self.error {
-            ui.label(egui::RichText::new(e).color(theme::DANGER));
-        }
+    }
 
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
-                out = Outcome::Cancel;
-            }
-            let ok = self.size.fits_within(max);
-            if theme::enabled_group(ui, ok, "The size is out of range", |ui| {
-                theme::primary_button(ui, "plus", "Create canvas", "Make the canvas and open it")
-            })
-            .inner
-            .clicked()
-            {
-                self.memory.last = Some(self.size);
-                self.memory.linear = self.linear;
-                self.memory.fill = Some(self.fill);
-                self.remember();
-                out = Outcome::Create(Made {
-                    name: self.name.trim().to_string(),
-                    w,
-                    h,
-                    tags: PictureTags { dpi: self.size.dpi, linear: self.linear },
-                    fill: self.fill,
-                });
-            }
-        });
-        out
+    /// What the form asks for, remembered for the next canvas.
+    fn made(&mut self) -> Made {
+        self.memory.last = Some(self.size);
+        self.memory.linear = self.linear;
+        self.memory.fill = Some(self.fill);
+        self.remember();
+        let (w, h) = self.size.px();
+        let tags = PictureTags { dpi: self.size.dpi, linear: self.linear };
+        Made { name: self.name.trim().to_string(), w, h, tags, fill: self.fill }
     }
 
     /// Portrait and Landscape as a pair of page toggles; the one the canvas stands in is picked, and the other turns

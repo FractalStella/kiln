@@ -73,7 +73,7 @@ impl Shell {
                             theme::icon_btn(ui, "help", help_tip)
                         };
                         if help.clicked() {
-                            self.help = !self.help;
+                            self.toggle_help();
                         }
                         let mut panel: Option<&'static str> = None;
                         let settings_tip = "Settings: preferences, looks, team and Git";
@@ -93,7 +93,7 @@ impl Shell {
                                 if crate::ui::menu::item(ui, glyph, label).on_hover_text(tip).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
-                                        None => self.show_prefs = true,
+                                        None => self.info = Some(Info::Prefs),
                                     }
                                     ui.close();
                                 }
@@ -907,15 +907,15 @@ impl Shell {
     /// The File entries about Kiln itself, at the end of File in every module.
     fn app_items(&mut self, ui: &mut egui::Ui) {
         if crate::ui::menu::item(ui, "gear", "Preferences").clicked() {
-            self.show_prefs = true;
+            self.info = Some(Info::Prefs);
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
-            self.help = true;
+            self.info = Some(Info::Help);
             ui.close();
         }
         if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {
-            self.usage.open = true;
+            self.info = Some(Info::Usage);
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "About Kiln").clicked() {

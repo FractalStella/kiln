@@ -1,6 +1,6 @@
 use super::{keyops::*, *};
 use crate::theme;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
 const CLIP_W: f32 = 120.0;
 
@@ -447,25 +447,12 @@ impl Rig2d {
             match name {
                 None => self.x.del_clip = None,
                 Some(name) => {
-                    let mut act = None;
-                    window::Window::new("Delete clip?")
-                        .collapsible(false)
-                        .resizable(false)
-                        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                        .show(ui.ctx(), |ui| {
-                            ui.label(format!("Delete the animation clip '{name}' and all its keys?"));
-                            ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::TEXT_MUTED));
-                            ui.horizontal(|ui| {
-                                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
-                                    act = Some(true);
-                                }
-                                if crate::theme::btn(ui, "Cancel").clicked() {
-                                    act = Some(false);
-                                }
-                            });
-                        });
-                    match act {
-                        Some(true) => {
+                    // Undo brings it back, so Enter may answer.
+                    let answer = Dialog::new(format!("Delete {name}?")).main("Delete clip").show(ui.ctx(), |ui, _| {
+                        ui.label("The animation clip and all its keys are deleted. Ctrl+Z brings it back.");
+                    });
+                    match answer {
+                        Answer::Main => {
                             if let Some(d) = self.doc.as_mut() {
                                 d.anims.retain(|a| a.id != cid);
                                 self.anim = d.anims.first().map(|a| a.id);
@@ -476,8 +463,8 @@ impl Rig2d {
                             self.dirty = true;
                             self.commit();
                         }
-                        Some(false) => self.x.del_clip = None,
-                        None => {}
+                        Answer::Waiting => {}
+                        _ => self.x.del_clip = None,
                     }
                 }
             }
