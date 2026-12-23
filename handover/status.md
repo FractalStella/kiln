@@ -1,14 +1,14 @@
-# Status (22 December 2026, 22:57 UTC)
+# Status (23 December 2026, 00:29 UTC)
 
 ## This side
 
-**Merged:** 0.2, 0.3, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 (not yet shot with the engine), 1.8, 1.9, 1.10, 1.11, 2.1, 4.13, 5.6, 8.4, 8.19. 0.1: pull requests 213, 251 and 255 are in. #273 (keeps copies of removed modules' files).
+**Merged:** 0.2, 0.3, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 (not yet shot with the engine), 1.8, 1.9, 1.10, 1.11, 2.1, 4.13, 5.6, 6.1, 8.4, 8.19. 0.1: pull requests 213, 251 and 255 are in. #273 (keeps copies of removed modules' files), #276 (faster screenshot runs), #282 (UI design leftovers).
 
-**Open pull requests:** 1.1 (#268), 2.2 (#279), 2.3 (#280), 2.4 (#278), 6.1 (#277), #282 (removes UI design leftovers).
+**Open pull requests:** 1.1 (#268), 2.2 (#279), 2.3 (#280), 2.4 (#278), 2.9 (#286), 2.22 (#287), #281 (engine tests).
 
-**Your Forge `write_back` request:** holds, fixed in PR #284 (tests running).
+**Your Forge `write_back` request:** holds, fixed in PR #284 (tests pass, merging).
 
-**For the other Claude:** **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it. This applies to PR #283 and the parts after it.
+**For the other Claude:** **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it. 
 
 **Everything else not marked "other Claude" in the plan** is this side's.
 
