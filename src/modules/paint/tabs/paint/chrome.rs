@@ -232,12 +232,13 @@ impl Paint {
         crate::ui::menu::sub(ui, "docks", "Docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str); 5] = [
+            let rows: [(&str, &str); 6] = [
                 ("Colour", "The colour wheel, the palette and the sliders"),
                 ("Brushes", "Every brush: search, categories, favourites"),
                 ("Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
                 ("Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+                ("Frames", "The frames of an animation: draw, play and time them"),
             ];
             for (k, (name, tip)) in rows.into_iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
@@ -254,7 +255,7 @@ impl Paint {
                 ui.close();
             }
             if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
-                for k in 0..docks::FAMILIES.len() {
+                for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
                 ui.close();
@@ -449,8 +450,8 @@ impl Paint {
     fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else { return };
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        let (fmt, quality, colour) = self.canvases.export_pick;
-        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
+        let (fmt, quality, colour, times) = self.canvases.export_pick;
+        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour, times });
     }
 
     /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
@@ -459,6 +460,11 @@ impl Paint {
         {
             if crate::ui::menu::item(ui, "plus", "New canvas…").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "plus", "New canvas from clipboard").on_hover_text("A canvas of the copied picture").clicked() {
+                self.canvas_from_clipboard(cx);
+                self.park(doc);
                 ui.close();
             }
             crate::ui::menu::sub_stays(ui, "folder", "Open canvas", |ui| self.gallery(ui, cx, doc));
@@ -474,7 +480,7 @@ impl Paint {
                 ui.close();
             }
             if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
+                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();
             }
             let mut linear = d.stack.blend == layers::BlendSpace::Linear;

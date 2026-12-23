@@ -5,6 +5,7 @@ use super::buf::PixBuf;
 use super::layers::{self, Layer, Stack};
 use crate::formats::psd::Node;
 use crate::gfx::rig2d::model::{Blend, ImpDoc, ImpNode, Mask};
+use crate::gfx::sprite_sheet::{Frames, upscale};
 use crate::modules::PictureTags;
 use crate::util::colour_space::Space;
 
@@ -23,16 +24,22 @@ pub enum ExportFmt {
     Webp,
     Tiff,
     Psd,
+    /// Every frame of an animated canvas.
+    Gif,
+    /// Every frame side by side as a PNG, with a JSON file beside it.
+    Sheet,
 }
 impl ExportFmt {
-    pub const ALL: [ExportFmt; 5] = [ExportFmt::Png, ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Psd];
+    pub const ALL: [ExportFmt; 7] =
+        [ExportFmt::Png, ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Psd, ExportFmt::Gif, ExportFmt::Sheet];
     pub fn ext(self) -> &'static str {
         match self {
-            ExportFmt::Png => "png",
+            ExportFmt::Png | ExportFmt::Sheet => "png",
             ExportFmt::Jpeg => "jpg",
             ExportFmt::Webp => "webp",
             ExportFmt::Tiff => "tif",
             ExportFmt::Psd => "psd",
+            ExportFmt::Gif => "gif",
         }
     }
     pub fn label(self) -> &'static str {
@@ -42,6 +49,8 @@ impl ExportFmt {
             ExportFmt::Webp => "WebP",
             ExportFmt::Tiff => "TIFF",
             ExportFmt::Psd => "PSD",
+            ExportFmt::Gif => "GIF",
+            ExportFmt::Sheet => "Sprite sheet",
         }
     }
     pub fn glyph(self) -> &'static str {
@@ -52,6 +61,8 @@ impl ExportFmt {
             ExportFmt::Webp => "world",
             ExportFmt::Tiff => "grid",
             ExportFmt::Psd => "layers",
+            ExportFmt::Gif => "animate",
+            ExportFmt::Sheet => "grid",
         }
     }
     pub fn tip(self) -> &'static str {
@@ -61,25 +72,43 @@ impl ExportFmt {
             ExportFmt::Webp => "WebP: lossless, keeps transparency, small web file",
             ExportFmt::Tiff => "TIFF: lossless print file, keeps transparency",
             ExportFmt::Psd => "Layered PSD: every layer and folder with its opacity, visibility and blend mode",
+            ExportFmt::Gif => "GIF: the animation, looping, at most 256 colours",
+            ExportFmt::Sheet => "Sprite sheet: every frame side by side as a PNG, and a .frames.json file with their places and times",
         }
+    }
+    /// GIF and the sprite sheet hold the frames of an animated canvas; the others hold the frame that shows.
+    pub fn has_frames(self) -> bool {
+        matches!(self, ExportFmt::Gif | ExportFmt::Sheet)
     }
     /// JPEG is the one type with a quality to choose.
     pub fn has_quality(self) -> bool {
         self == ExportFmt::Jpeg
     }
-    /// Every flat type can be converted to another colour profile; PSD keeps Paint's sRGB.
+    /// Every flat type can be converted to another colour profile; PSD and GIF keep Paint's sRGB.
     pub fn has_profile(self) -> bool {
+        !matches!(self, ExportFmt::Psd | ExportFmt::Gif)
+    }
+    /// Every flat type can be saved bigger; a PSD's layers stay the canvas's size.
+    pub fn has_times(self) -> bool {
         self != ExportFmt::Psd
     }
     /// PNG and TIFF can hold 16 bits per channel.
     pub fn has_deep(self) -> bool {
-        matches!(self, ExportFmt::Png | ExportFmt::Tiff)
+        matches!(self, ExportFmt::Png | ExportFmt::Tiff | ExportFmt::Sheet)
     }
     /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
         let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
-        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour }
+        let mut frames = if self.has_frames() { stack.animation(live) } else { None };
+        let (mut w, mut flat) = (live.w as u32, flat);
+        if self == ExportFmt::Sheet
+            && let Some(f) = &mut frames
+        {
+            (w, flat) = (f.strip_w(), f.strip());
+            f.pictures.clear();
+        }
+        ExportJob { fmt: self, w, h: live.h as u32, flat, nodes, frames, tags, quality, colour, times: 1 }
     }
 }
 
@@ -90,20 +119,36 @@ pub struct ExportJob {
     h: u32,
     flat: Vec<u8>,
     nodes: Option<Vec<Node>>,
+    /// The frames of a GIF; of a sprite sheet only their places and times, as the sheet itself is `flat`.
+    frames: Option<Frames>,
     tags: PictureTags,
     quality: u8,
     colour: ExportColour,
+    times: u32,
 }
 
 impl ExportJob {
+    /// The file made `times` bigger with every pixel a hard square, for pixel art. PSD keeps the canvas's size.
+    pub fn enlarged(mut self, times: u32) -> ExportJob {
+        self.times = if self.fmt.has_times() { times.max(1) } else { 1 };
+        self
+    }
+    /// The JSON file that goes beside a sprite sheet: where each frame is and how long it shows.
+    pub fn beside(&self) -> Option<String> {
+        if self.fmt == ExportFmt::Sheet { Some(self.frames.as_ref()?.json(self.times)) } else { None }
+    }
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
     /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
-        let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour } = self;
+        let ExportJob { fmt, w, h, flat, nodes, frames, tags, quality, colour, times } = self;
+        if fmt == ExportFmt::Gif {
+            return frames.ok_or_else(|| anyhow::anyhow!("this canvas has no frames"))?.gif(times);
+        }
+        let (w, h, flat) = if times > 1 { (w * times, h * times, upscale(&flat, w, h, times)) } else { (w, h, flat) };
         let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
         let deep = fmt.has_deep() && colour.deep;
         match fmt {
-            ExportFmt::Png => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
+            ExportFmt::Png | ExportFmt::Gif | ExportFmt::Sheet => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
             ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi, space),
             ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat, space),
             ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep, tags.dpi),
@@ -219,13 +264,15 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 continue;
             }
             if l.folder {
+                // Of the frames only the one that shows is on; the folders inside a frame keep their own switch.
+                let hidden = !l.shown || l.parent == 0 && stack.other_frame(k);
                 let children = level(stack, live, fx, l.uid);
                 let Some(f) = fx.get(k).and_then(|f| f.as_ref()) else {
                     out.push(Node::Group {
                         name: l.name.clone(),
                         children,
                         open: l.open,
-                        hidden: !l.shown,
+                        hidden,
                         opacity: l.opacity,
                         blend: (!l.passes_through()).then(|| blend_of(l.mode)),
                         mask: mask_plane(stack, k, live),
@@ -249,7 +296,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     name: l.name.clone(),
                     children: vec![inner, effects],
                     open: l.open,
-                    hidden: !l.shown,
+                    hidden,
                     opacity: l.opacity,
                     blend: Some(blend_of(l.mode)),
                     mask: None,

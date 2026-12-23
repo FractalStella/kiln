@@ -57,7 +57,7 @@ pub enum Look {
 /// held keys, `mode` the selection tools' chosen mode.
 pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode) -> Look {
     let selecting = tool.selects();
-    if alt && !selecting && !matches!(tool.kind(), ToolKind::Move | ToolKind::Text | ToolKind::View) {
+    if alt && !selecting && !matches!(tool.kind(), ToolKind::Move | ToolKind::Text | ToolKind::View | ToolKind::Crop) {
         return Look::Tool { tool: Tool::Pick, cross: true, icon: true, badge: Badge::None };
     }
     let small = tip.is_none_or(|t| t < SMALL_TIP);
@@ -244,7 +244,7 @@ impl Paint {
         let (pic, name) = self.shown_tool();
         let look = if matches!(self.drag, Some(Drag::Size { .. })) {
             Look::Resize(0.0)
-        } else if let Some(l) = self.xform_cursor(at) {
+        } else if let Some(l) = self.xform_cursor(at).or_else(|| self.crop_cursor(at)) {
             l
         } else {
             let tip = if self.is_soft(self.tool) || self.tool.kind() == ToolKind::Pixel {

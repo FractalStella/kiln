@@ -45,6 +45,10 @@ impl Paint {
                     }
                 }
             });
+            if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
+                self.trim(d);
+                ui.close();
+            }
             crate::ui::menu::sub(ui, "rotate", "Turn and flip", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
                 let part = self.pick.sel.is_some();

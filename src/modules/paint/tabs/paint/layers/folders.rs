@@ -83,8 +83,11 @@ impl Stack {
         }
         false
     }
-    /// True when a folder layer `k` is in is hidden, so painting on it would not show.
+    /// True when a folder layer `k` is in is hidden, or another frame shows, so painting on it would not show.
     pub fn hidden_by_folder(&self, k: usize) -> bool {
+        if self.other_frame(k) {
+            return true;
+        }
         let mut parent = self.list[k].parent;
         for _ in 0..self.list.len() {
             let Some(p) = self.index_of(parent) else { return false };
@@ -96,10 +99,9 @@ impl Stack {
         false
     }
 
-    /// The whole stack as a tree, for compositing.
+    /// The stack as a tree, for compositing: of the animation frames only the one that shows.
     pub(super) fn tree(&self) -> Vec<Node> {
-        let uids = self.uid_index();
-        self.level(&uids, 0..self.list.len(), 0)
+        self.frame_tree(self.frame_at())
     }
     fn level(&self, uids: &HashMap<u32, usize>, range: Range<usize>, parent: u32) -> Vec<Node> {
         let mut out = vec![];
@@ -197,7 +199,7 @@ impl Stack {
             copy.rulers = l.rulers.clone();
             copy.effects = l.effects;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
-            copy.isolated = l.isolated;
+            (copy.isolated, copy.frame) = (l.isolated, l.frame);
             copy.mask = self.mask_copy(k, live);
             (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
             copies.push(copy);
@@ -293,7 +295,7 @@ impl Stack {
     pub(super) fn level_nodes(&self, folder: u32) -> Vec<Node> {
         match self.index_of(folder) {
             Some(f) => self.level(&self.uid_index(), self.block(f).start..f, folder),
-            None => self.tree(),
+            None => self.level(&self.uid_index(), 0..self.list.len(), 0),
         }
     }
     /// The deepest folder (a uid, 0 for the top level) that holds every layer of `at`.
@@ -324,11 +326,12 @@ impl Stack {
     /// own opacity, blend mode, colour and visibility). The folder and its contents go to "Bring back".
     pub fn convert_to_layer(&mut self, live: &mut PixBuf) {
         let f = self.active;
-        if !self.list[f].folder {
+        if !self.list[f].folder || self.flatten_frame(live, f) {
             return;
         }
         let run = self.block(f);
         let px = self.composed(live, &self.level_nodes(self.list[f].uid), None);
+        let px = self.in_colours(live.w, live.h, px);
         self.next += 1;
         let l = &self.list[f];
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };
