@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-23 (shorter Forge right-click menus, UI plan 4.4): never opened on screen. Hand checks: the scene tree's node menu and its More (nested Groups and Layout), a file's and a folder's menu in the Library and their More (colour and icon pickers inside a submenu).
 - 2026-12-22 (one menu, UI plan 2.4, branch claude/project-thread-7g692c): about 1,000 menu rows in 130 files moved to `ui::menu` by a script, their icons picked from the labels without looking at a screen. Compiled and tested on GitHub only; no pictures yet (they come once per phase, owner 2026-12-22). Not tried by hand: submenus near the right edge, the wheel in a tall menu, Alt or arrow keys in menus, moving between open menus in the sound editor's and Notes' menu bars, the Z pie and Insert key menus near the window's edge.
 - 2026-12-23 (shared list rows, UI task 2.22): Paint layers, Rig layers and bones, Model outliner, collections and Animate outliner moved to `ui::tree_list`; never seen on screen (no shots), and drag, rename and right-click on the new rows are not tried.
 - Empty screens and errors (task 2.14): built on CI, never seen on screen; no screenshots yet (taken at the end of phase 2). The failed-download messages (jams, C#, git) and the microphone ones were not triggered.

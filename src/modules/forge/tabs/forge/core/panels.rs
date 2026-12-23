@@ -1369,75 +1369,8 @@ impl Engine {
                 acts.push(Act::Reparent((*p).clone(), path.clone()));
             }
         }
-        crate::ui::menu::right_click(&resp, |ui| {
-            if crate::ui::menu::item(ui, "plus", "Add a node inside…").clicked() {
-                acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() }));
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "import", "Place a scene inside…").clicked() {
-                let list = self.placeable(self.project().map(|p| scenes_in(&p)).unwrap_or_default());
-                acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "pen", "Add a script…").clicked() {
-                acts.push(Act::NewScript(Some((path.clone(), class.clone()))));
-                ui.close();
-            }
-            if let Some(from) = n["f"].as_str().filter(|f| !f.is_empty()) {
-                if crate::ui::menu::item(ui, "play_scene", "Open the scene this comes from").clicked() {
-                    acts.push(Act::OpenScene(from.to_string()));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
-                acts.push(Act::StartRename(path.clone()));
-                ui.close();
-            }
-            if path != "." {
-                if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
-                    acts.push(Act::Call("dup", json!([path.clone()]), Rk::Mut));
-                    ui.close();
-                }
-                if idx > 0 && crate::ui::menu::item(ui, "up", "Move up").clicked() {
-                    acts.push(Act::Call("move", json!([path.clone(), idx - 1]), Rk::Mut));
-                    ui.close();
-                }
-                if idx + 1 < count && crate::ui::menu::item(ui, "down", "Move down").clicked() {
-                    acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "delete", "Delete").clicked() {
-                    acts.push(Act::Ops(super::scene_ops::Cmd::Delete(path.clone(), super::scene_ops::descendants(n))));
-                    ui.close();
-                }
-            }
-            if !kids.is_empty() && path != "." && crate::ui::menu::item(ui, "group", "Ungroup (move children up)").clicked() {
-                acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut));
-                acts.push(Act::Select(".".into()));
-                ui.close();
-            }
-            ui.separator();
-            self.node_menu(ui, acts, &path, &class, Some(n), false);
-            ui.separator();
-            if crate::ui::menu::item(ui, "fit", "Focus in view").clicked() {
-                acts.push(Act::Select(path.clone()));
-                acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus));
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "duplicate", "Copy this node's path").clicked() {
-                ui.ctx().copy_text(path.clone());
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "text", "Use in the open script")
-                .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
-                .clicked()
-            {
-                let node = NodeDrop { path: shown_path.clone(), name: name.clone(), class: class.clone(), from: path.clone() };
-                acts.push(Act::UseInScript(node));
-                ui.close();
-            }
-        });
+        let row = super::scene_ops::NodeRow { node: n, path: &path, shown_path: &shown_path, name: &name, class: &class, idx, count };
+        crate::ui::menu::right_click(&resp, |ui| self.node_menu(ui, acts, &row));
         if open {
             let c = kids.len();
             for (i, k) in kids.iter().enumerate() {

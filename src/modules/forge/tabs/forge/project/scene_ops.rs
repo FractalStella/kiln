@@ -103,6 +103,20 @@ const FLAGS: [(&str, i64, &str); 4] = [
     ("Shrink end", 8, "Stay small, at the far end"),
 ];
 
+/// The scene tree row a right-click opened: the node and what the tree knows about its place.
+#[derive(Clone, Copy)]
+pub(super) struct NodeRow<'a> {
+    pub node: &'a Value,
+    pub path: &'a str,
+    /// Its path as the tree shows it, root name included.
+    pub shown_path: &'a str,
+    pub name: &'a str,
+    pub class: &'a str,
+    /// Its place among its siblings, and how many there are.
+    pub idx: usize,
+    pub count: usize,
+}
+
 pub(super) fn descendants(n: &Value) -> usize {
     n["k"].as_array().map_or(0, |k| k.iter().map(|c| 1 + descendants(c)).sum())
 }
@@ -708,56 +722,92 @@ impl Engine {
         }
     }
 
-    pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {
+    /// The right-click menu of a scene tree row: the everyday actions, then everything else under More.
+    pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
+        let NodeRow { path, class, .. } = *row;
         let root: bool = path == ".";
-        let proj = self.project().unwrap_or_default();
-        if full && crate::ui::menu::item(ui, "plus", "Add Child Node…  Ctrl+A").clicked() {
+        if crate::ui::menu::item(ui, "plus", "Add child…  Ctrl+A").clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if full && crate::ui::menu::item(ui, "import", "Instantiate Child Scene…").clicked() {
-            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
-                title: "Instantiate child scene".into(),
-                items: self.placeable(project_files(&proj, &["tscn", "scn", "glb", "gltf"])),
-                q: String::new(),
-                kind: Pk::Instance(path.into()),
-            })));
+        if crate::ui::menu::item(ui, "pen", "Rename  F2").clicked() {
+            acts.push(Act::StartRename(path.to_string()));
             ui.close();
         }
-        if full {
-            ui.separator();
-        }
-        if crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
-            acts.push(Act::Ops(Cmd::Copy(path.into())));
-            ui.close();
-        }
-        if !root && crate::ui::menu::item(ui, "knife", "Cut").clicked() {
+        if !root && crate::ui::menu::item(ui, "knife", "Cut  Ctrl+X").clicked() {
             acts.push(Act::Ops(Cmd::Cut(path.into())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "import", "Paste").clicked() {
+        if crate::ui::menu::item(ui, "duplicate", "Copy  Ctrl+C").clicked() {
+            acts.push(Act::Ops(Cmd::Copy(path.into())));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "import", "Paste  Ctrl+V").clicked() {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
-        if full && !root && crate::ui::menu::item(ui, "duplicate", "Duplicate  Ctrl+D").clicked() {
+        if !root && crate::ui::menu::item(ui, "duplicate", "Duplicate  Ctrl+D").clicked() {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "duplicate", "Copy Node Path").clicked() {
+        if crate::ui::menu::item(ui, "fit", "Focus in view  F").clicked() {
+            acts.push(Act::Select(path.to_string()));
+            acts.push(Act::Call("focus", json!([path]), Rk::Focus));
+            ui.close();
+        }
+        if !root && crate::ui::menu::item(ui, "delete", "Delete  Del").clicked() {
+            acts.push(Act::Ops(Cmd::Delete(path.into(), descendants(row.node))));
+            ui.close();
+        }
+        ui.separator();
+        crate::ui::menu::sub(ui, "menu", "More", |ui| self.node_more_menu(ui, acts, row));
+    }
+
+    fn node_more_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
+        let NodeRow { node, path, shown_path, name, class, idx, count } = *row;
+        let root: bool = path == ".";
+        let proj = self.project().unwrap_or_default();
+        if crate::ui::menu::item(ui, "import", "Place a scene inside…").clicked() {
+            let list = self.placeable(self.project().map(|p| super::panels::scenes_in(&p)).unwrap_or_default());
+            acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list }));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "pen", "Add a script…").clicked() {
+            acts.push(Act::NewScript(Some((path.to_string(), class.to_string()))));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "text", "Use in the open script")
+            .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
+            .clicked()
+        {
+            let drop = super::types::NodeDrop {
+                path: shown_path.to_string(),
+                name: name.to_string(),
+                class: class.to_string(),
+                from: path.to_string(),
+            };
+            acts.push(Act::UseInScript(drop));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "duplicate", "Copy node path").clicked() {
             ui.ctx().copy_text(path.to_string());
             ui.close();
         }
-        if full && !root {
-            if crate::ui::menu::item(ui, "up", "Move Up").clicked() {
-                acts.push(Act::Call("nudge", json!([path, -1]), Rk::Mut));
+        if !root {
+            ui.separator();
+            if idx > 0 && crate::ui::menu::item(ui, "up", "Move up").clicked() {
+                acts.push(Act::Call("move", json!([path, idx - 1]), Rk::Mut));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "down", "Move Down").clicked() {
-                acts.push(Act::Call("nudge", json!([path, 1]), Rk::Mut));
+            if idx + 1 < count && crate::ui::menu::item(ui, "down", "Move down").clicked() {
+                acts.push(Act::Call("move", json!([path, idx + 1]), Rk::Mut));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "group", "Reparent to New Node  Ctrl+G").clicked() {
-                acts.push(Act::Call("group", json!([[path]]), Rk::Mut));
+            if node["k"].as_array().is_some_and(|k| !k.is_empty())
+                && crate::ui::menu::item(ui, "group", "Ungroup (move children up)").clicked()
+            {
+                acts.push(Act::Call("ungroup", json!([path]), Rk::Mut));
+                acts.push(Act::Select(".".into()));
                 ui.close();
             }
         }
@@ -810,7 +860,7 @@ impl Engine {
             ui.close();
         }
         if !root
-            && node.is_some_and(|n| n["i"].as_bool() != Some(true))
+            && node["i"].as_bool() != Some(true)
             && crate::ui::menu::item(ui, "up", "Make scene root")
                 .on_hover_text("This node becomes the root; the old root moves under it")
                 .clicked()
@@ -819,47 +869,45 @@ impl Engine {
             acts.push(Act::Select(".".into()));
             ui.close();
         }
-        if let Some(n) = node {
-            if !root && n["i"].as_bool() == Some(true) {
-                let mut editable: bool = n["e"].as_bool() == Some(true);
-                if crate::ui::menu::check(ui, &mut editable, "Editable children").clicked() {
-                    acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut));
-                    ui.close();
-                }
-                let mut held: bool = n["ph"].as_bool() == Some(true);
-                if crate::ui::menu::check(ui, &mut held, "Load as placeholder")
-                    .on_hover_text("The game loads this one only when a script asks for it")
-                    .clicked()
-                {
-                    acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
-                    ui.close();
-                }
-                if let Some(file) = n["f"].as_str()
-                    && crate::ui::menu::item(ui, "open", "Open the original scene").on_hover_text(file).clicked()
-                {
-                    acts.push(Act::OpenScene(file.to_string()));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "search", "What was changed here")
-                    .on_hover_text("Values that differ from the original scene")
-                    .clicked()
-                {
-                    acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "linked", "Make local")
-                    .on_hover_text("Turn this instance into ordinary nodes of this scene")
-                    .clicked()
-                {
-                    acts.push(Act::Call("make_local", json!([path]), Rk::Mut));
-                    ui.close();
-                }
-            }
-            let mut unique: bool = n["u"].as_bool() == Some(true);
-            if crate::ui::menu::check(ui, &mut unique, "Unique name (%Name)").clicked() {
-                acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut));
+        if let Some(file) = node["f"].as_str().filter(|f| !f.is_empty())
+            && crate::ui::menu::item(ui, "open", "Open the original scene").on_hover_text(file).clicked()
+        {
+            acts.push(Act::OpenScene(file.to_string()));
+            ui.close();
+        }
+        if !root && node["i"].as_bool() == Some(true) {
+            let mut editable: bool = node["e"].as_bool() == Some(true);
+            if crate::ui::menu::check(ui, &mut editable, "Editable children").clicked() {
+                acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut));
                 ui.close();
             }
+            let mut held: bool = node["ph"].as_bool() == Some(true);
+            if crate::ui::menu::check(ui, &mut held, "Load as placeholder")
+                .on_hover_text("The game loads this one only when a script asks for it")
+                .clicked()
+            {
+                acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "search", "What was changed here")
+                .on_hover_text("Values that differ from the original scene")
+                .clicked()
+            {
+                acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "linked", "Make local")
+                .on_hover_text("Turn this instance into ordinary nodes of this scene")
+                .clicked()
+            {
+                acts.push(Act::Call("make_local", json!([path]), Rk::Mut));
+                ui.close();
+            }
+        }
+        let mut unique: bool = node["u"].as_bool() == Some(true);
+        if crate::ui::menu::check(ui, &mut unique, "Unique name (%Name)").clicked() {
+            acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut));
+            ui.close();
         }
         crate::ui::menu::sub(ui, "group", "Groups", |ui| {
             let id = egui::Id::unique("ops_groups");
@@ -908,14 +956,6 @@ impl Engine {
         if !class.is_empty() && crate::ui::menu::item(ui, "help", "Open Documentation").clicked() {
             acts.push(Act::Ops(Cmd::Docs(class.to_string())));
             ui.close();
-        }
-        if full && !root {
-            ui.separator();
-            let kids = node.map_or(0, descendants);
-            if crate::ui::menu::item(ui, "delete", "Delete…").clicked() {
-                acts.push(Act::Ops(Cmd::Delete(path.into(), kids)));
-                ui.close();
-            }
         }
     }
 
