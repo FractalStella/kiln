@@ -1,5 +1,5 @@
 # Projects (Git Tracker)
-- Tab ids: `projects` · module `projects`, title Git Tracker (shelf PLANNING, no file extension). A panel over your work (`suite::is_panel`), opened from the Git button in the top bar.
+- Tab ids: `projects` · module `projects`, title Git Tracker (shelf PLANNING, no file extension). Opens as a tab; the Git button in the top bar goes to it.
 - Source: src/modules/projects.rs (UI), projects/core.rs (scan, git status/commit/graph, templates), projects/net.rs (config, GitHub API, clone/pull/push, branches, changelog, `run`), projects/release.rs (Godot build, butler, zip, Steam files), projects/cloud.rs (which GitHub repos count as already on this PC, pure and tested), projects/cloud_ui.rs (the Not cloned list section and detail pane)
 - Reference apps: GitHub Desktop, Fork. Ported from the user's ProjMan (~/Projects/base/projman, Python), which is still there.
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
@@ -32,6 +32,7 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module.
+- 2026-12-23: a tab like other modules again (UI plan 3.4).
 
 - 2026-12-01: Board conflicts combine by themselves on pull and merge; no Combine button.
 
