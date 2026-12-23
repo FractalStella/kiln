@@ -9,6 +9,7 @@ Read `CLAUDE.md` on `release` first, then `docs/design.md`, `docs/architecture.m
 - **Look:** screenshots (`tools/shots.sh`) and `design-reviewer` once at the end of each phase, not on every task. Fix look problems together then.
 - **Ask first:** closing old drafts, publishing any build, new dependencies, changes to CLAUDE.md, removing a feature. Repeated controls may go without asking (list each one and where it lives now).
 - **Never** run release, beta or engine builds unless the user says so. Pushing branches and draft pull requests is always fine.
+- **No engine builds from tests:** a `tests.yml` run on a branch with no filter can start an engine build, which isn't approved. For work in progress, always give a filter (`gh workflow run tests.yml --ref <branch> -f filter=<name>`); that skips the engine.
 - **Compile on GitHub CI,** not in the cloud machine. Take screenshots in your cloud machine, never on the user's computer. Prefer cloud sessions.
 - **Screenshots are not kept:** none committed; the final clean-up deletes them all.
 - **Models:** Sonnet 5.6 (`claude-sonnet-5-6`) for most work and for reviews, Opus 5.6 (`claude-opus-5-6`) for hard tasks as marked in the plan, Haiku for trivial ones. Never max effort. Keep context small; one fresh session per task.

@@ -12,7 +12,7 @@ This plan fixes all 885 findings, from the reviews of every window, the second l
 
 ## Split with the other Claude
 
-Tasks marked **other Claude** are done by the user's second Claude: 2.6, 2.12, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3. Nobody else starts them.
+Tasks marked **other Claude** are done by the user's second Claude: 2.6, 2.12, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3, and from 23 December 2.17, 2.20, 3.1, 3.3, 3.6, 6.4, 6.7. Nobody else starts them.
 
 - Its brief and its status file are in `handover/` on the temporary branch `claude/project-thread-9p2t9z` of the kiln repository. After one of our tasks merges, update "This side" in `handover/status.md` there.
 - That branch is public, never merges into release, and **must be deleted in the final clean-up (9.3)**.
@@ -396,7 +396,7 @@ British spelling, sentence case, one word per thing, right plurals, no "-0.00", 
 
 ### 2.17 Nothing moves under the pointer
 
-*Opus · medium · after 1.1, 2.3, 2.8*
+*Opus · medium · after 1.1, 2.3, 2.8* · **other Claude**
 
 Scroll bars keep their space. Changing numbers and selected labels keep their width. Settings that do not apply are greyed with the reason, not removed. Button rows stop drifting by a pixel. Lists are left aligned.
 
@@ -423,7 +423,7 @@ Every visible module lists its actions once. That feeds key caps, the shortcut e
 
 ### 2.20 Search that finds everything
 
-*Sonnet · medium · after 2.19*
+*Sonnet · medium · after 2.19* · **other Claude**
 
 Ctrl K and F3 are one search with one list: name left, kind and key right, best match first. It finds project commands and tools, keeps favourites, and does not cover the bar.
 
@@ -480,7 +480,7 @@ What people see first. Needs 2.4, 2.5 and 2.8. 6 tasks, 50 findings.
 
 ### 3.1 Top bar and ☰
 
-*Opus · medium · after 2.8*
+*Opus · medium · after 2.8* · **other Claude**
 
 Undo and Redo are in Edit, not File. File name, Search, name and version keep fixed widths, so nothing slides between modules. The ☰ is quieter. One unsaved mark. Tab menu wording.
 
@@ -499,7 +499,7 @@ Looks, Preferences, Storage, Shortcuts and About become pages of one Settings sc
 
 ### 3.3 Settings pages
 
-*Sonnet · medium · after 3.2*
+*Sonnet · medium · after 3.2* · **other Claude**
 
 Look, pattern, storage and size pages on shared rows: no cards inside cards, pattern pictures that show the pattern, size presets that match, no orange for normal facts.
 
@@ -519,7 +519,7 @@ Open them as tabs like every other module, not as windows over the one below.
 
 ### 3.5 Home
 
-*Sonnet · medium · after 2.14 · pinned modules show only in the pinned row* · **Waiting for the next batch (#304)**
+*Sonnet · medium · after 2.14 · pinned modules show only in the pinned row* · **Merged (#304)**
 
 One search field, project actions in one place, steady headings, useful project cards. The space is used, without scrolling, at both sizes. The name, Git and the pattern stay. Its look matches the new style and the accepted Home picture.
 
@@ -530,7 +530,7 @@ One search field, project actions in one place, steady headings, useful project 
 
 ### 3.6 Project settings and small dialogs
 
-*Sonnet · small · after 2.5, 2.16*
+*Sonnet · small · after 2.5, 2.16* · **other Claude**
 
 Project settings with room and clear labels. Wording of the remaining Kiln dialogs.
 
@@ -800,7 +800,7 @@ Properties gets the space, Env and Game use start folded. Material is grouped. N
 
 ### 6.3 Model: bar and tools
 
-*Opus · medium · after 2.8, 6.2* · **Waiting to merge (#329)**
+*Opus · medium · after 2.8, 6.2* · **Merged (#329)**
 
 Cut the 17 controls to mode, tool options and view. The tool column shows only what the mode can use. Edit mode does not push the view down.
 
@@ -810,7 +810,7 @@ Cut the 17 controls to mode, tool options and view. The tool column shows only w
 
 ### 6.4 Model and Level: one set of menus
 
-*Opus · medium · after 2.4, 6.3*
+*Opus · medium · after 2.4, 6.3* · **other Claude**
 
 One Add list, one object menu and one View menu, the same from the bar, the outliner and right click. Long menus are grouped. The quick menu says what it is for.
 
@@ -840,7 +840,7 @@ They open as docks or floats beside the view. The UV drawing gets most of its pa
 
 ### 6.7 Level: bar, view and camera
 
-*Sonnet · medium · after 2.8, 6.3*
+*Sonnet · medium · after 2.8, 6.3* · **other Claude**
 
 One camera control, one place for world looks, a short View menu, tools grouped once.
 
