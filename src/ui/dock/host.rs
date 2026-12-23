@@ -33,6 +33,11 @@ pub trait Content {
     fn least_body(&self, _panel: &str) -> f32 {
         LEAST_BODY
     }
+    /// Whether the docks at `side` are out of sight now (Model's N hides the columns and keeps the shelf). Their
+    /// layout is kept. The `hidden` of `Host::show` hides every side and the floats.
+    fn hides(&self, _side: Side) -> bool {
+        false
+    }
 }
 
 /// The least body height of a panel that does not say (a header's worth of room, twice).
@@ -373,6 +378,7 @@ impl Host<'_> {
         ctx.data_mut(|d| d.insert_temp(hidden_id(self.module), hidden));
         let area = ui.available_rect_before_wrap();
         let used_before = used(&ctx, self.module);
+        let away = Side::ALL.map(|s| if content.hides(s) { tree.edges[s as usize].take() } else { None });
         let body = |p: &str| content.least_body(p);
         let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
         let rows = self.row_heights(&ctx, &tree, area.height(), &body);
@@ -414,6 +420,11 @@ impl Host<'_> {
         } else {
             // Hiding the docks mid-drag ends the drag.
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
+        }
+        for (edge, kept) in tree.edges.iter_mut().zip(away) {
+            if kept.is_some() {
+                *edge = kept;
+            }
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
             let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };

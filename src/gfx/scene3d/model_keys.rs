@@ -1180,7 +1180,7 @@ impl BuildTab {
             Cmd::WeightPaint => {
                 self.set_mode(scene, Mode::Object);
                 self.set_tool(Tool::Weights);
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
                 self.hide_side = false;
             }
             Cmd::MakeSingleUser => self.run(scene, |s, sel| {
@@ -1841,7 +1841,7 @@ impl BuildTab {
                     4 => Tool::Weights,
                     _ => Tool::ModelPaint,
                 });
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
         }
     }
@@ -1883,12 +1883,12 @@ impl BuildTab {
             }
             4 => {
                 self.go_to_mode(scene, 0);
-                self.side = SideTab::Look;
+                self.want_panel = Some(super::docks::LOOK);
             }
             5 => {
                 self.go_to_mode(scene, 0);
                 self.set_tool(Tool::Bone);
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
             7 => {
                 self.go_to_mode(scene, 0);
@@ -1901,7 +1901,7 @@ impl BuildTab {
                 } else {
                     self.set_tool(Tool::Select);
                 }
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
         }
     }

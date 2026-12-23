@@ -429,11 +429,11 @@ impl BuildTab {
                     }
                 }
                 self.active_mat = Some(mat);
-                self.side = SideTab::Look;
+                self.want_panel = Some(super::docks::LOOK);
                 scene.touch();
                 self.commit(scene, "give material");
             }
-            Act::Materials => self.side = SideTab::Look,
+            Act::Materials => self.want_panel = Some(super::docks::LOOK),
             Act::BoneTool => self.set_tool(Tool::Bone),
             Act::Bind => self.run(scene, |s, _| ops::auto_skin(s, &only)),
             Act::FixLoose => self.run(scene, |s, _| {
@@ -458,7 +458,7 @@ impl BuildTab {
             Act::Weights => {
                 self.set_mode(scene, Mode::Object);
                 self.set_tool(Tool::Weights);
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
             Act::Animate => self.pending = Some("animate".into()),
             Act::Export => {
