@@ -24,8 +24,6 @@ impl Engine {
         } else {
             "resource".to_string()
         };
-        let attach_to = self.selected_part_attach();
-        let scene3: bool = self.scene.as_ref().is_some_and(|sc| sc.is3d);
         let group_ids: Vec<egui::Id> = self
             .property_sections(&self.props, "")
             .iter()
@@ -62,14 +60,7 @@ impl Engine {
                 acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut want_all = false;
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: add, resources, save and history")).show(|ui| {
-                    crate::ui::menu::sub(ui, "plus", "Add", |ui| {
-                        crate::ui::menu::sub(ui, "entity", "Child node", |ui| {
-                            want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
-                        });
-                    });
-                    ui.separator();
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources, save and history")).show(|ui| {
                     if crate::ui::menu::item(ui, "plus", "New resource…").on_hover_text("Make a new resource file").clicked() {
                         match &classes {
                             Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
@@ -159,9 +150,6 @@ impl Engine {
                         }
                     });
                 });
-                if want_all {
-                    acts.push(Act::Dlg(Dlg::AddNode { parent: attach_to.0.clone(), q: String::new(), name: String::new() }));
-                }
                 let title = if kind.is_empty() { name.clone() } else { format!("{name}  ·  {kind}") };
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_max_width(ui.available_width());

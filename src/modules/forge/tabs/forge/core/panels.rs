@@ -792,78 +792,6 @@ pub(super) fn prop_edit(
 }
 
 impl Engine {
-    pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let this: &mut Engine = self;
-        let h = ui.available_height();
-        let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() };
-        let scene_dir: PathBuf = this.project().unwrap_or_default();
-        let narrow: bool = ui.available_width() < 400.0;
-        ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", "+ Node", &keymap::KEYS.tip("Add a node under the selected one", "add_node")).clicked() {
-                acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
-            }
-            if theme::icon_btn(ui, "instance", "Instantiate a scene as a child").clicked() {
-                acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
-                    title: "Instantiate child scene".into(),
-                    items: this.placeable(super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"])),
-                    q: String::new(),
-                    kind: super::scene_ops::Pk::Instance(add_parent.clone()),
-                })));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: new scene, open or close every branch")).show(|ui| {
-                    crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
-                        crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
-                    })
-                    .response
-                    .on_hover_text("Make a new scene  Ctrl+N");
-                    if crate::ui::menu::item(ui, "expand", "Open every branch").clicked() {
-                        if let Some(s) = &this.scene {
-                            this.expanded.extend(tree_paths(&s.tree));
-                        }
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "collapse", "Close every branch").clicked() {
-                        this.expanded.retain(|p| p == ".");
-                        ui.close();
-                    }
-                });
-                if !narrow {
-                    ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
-                }
-            });
-        });
-        if narrow {
-            ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
-        }
-        ui.add_space(2.0);
-        egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            match &this.scene {
-                Some(s) if !s.tree.is_null() => {
-                    this.tree_row(ui, &s.tree, 0, 0, 1, acts);
-                    let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
-                    if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
-                        ui.painter().rect_filled(rect, 4.0, theme::SELECTED);
-                        ui.painter().text(
-                            rect.center_top() + vec2(0.0, 18.0),
-                            egui::Align2::CENTER_CENTER,
-                            "Drop here to place it in the scene",
-                            egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::TEXT,
-                        );
-                    }
-                    if let Some(p) = spot.dnd_release_payload::<String>() {
-                        drop_into_node(acts, ".", &p);
-                    }
-                }
-                _ => {
-                    crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Files.");
-                }
-            }
-        });
-    }
-
     fn image_files(&self) -> Vec<String> {
         let proj = self.project().unwrap_or_default();
         self.files
@@ -1076,287 +1004,6 @@ impl Engine {
                 acts.push(Act::Call("bus_save", Value::Null, Rk::Quiet));
             }
         });
-    }
-
-    fn tree_row(&self, ui: &mut egui::Ui, n: &Value, depth: usize, idx: usize, count: usize, acts: &mut Vec<Act>) {
-        let path = n["p"].as_str().unwrap_or(".").to_string();
-        let name = n["n"].as_str().unwrap_or("").to_string();
-        let class = n["c"].as_str().unwrap_or("").to_string();
-        if !self.xf.filter.is_empty() && !subtree_matches(n, &self.xf.filter.to_lowercase()) {
-            return;
-        }
-        let kids: Vec<&Value> = n["k"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
-        let filtering = !self.xf.filter.is_empty();
-        let open = self.expanded.contains(&path) || filtering;
-        let sel = self.sel == path || self.xf.multi.contains(&path);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), egui::Sense::click_and_drag());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, format!("{name}, {}", super::kinds::label(&class))));
-        // A node with a unique name is reached by it from anywhere in the scene.
-        let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
-        if resp.drag_started() {
-            resp.dnd_set_drag_payload(super::types::NodeDrop {
-                path: shown_path.clone(),
-                name: name.clone(),
-                class: class.clone(),
-                from: path.clone(),
-            });
-        }
-        if !ui.is_rect_visible(rect) && !sel {
-            if open {
-                let c = kids.len();
-                for (i, k) in kids.iter().enumerate() {
-                    self.tree_row(ui, k, depth + 1, i, c, acts);
-                }
-            }
-            return;
-        }
-        let pa = ui.painter();
-        let drop_hover = resp.dnd_hover_payload::<String>().is_some()
-            || resp.dnd_hover_payload::<super::types::NodeDrop>().is_some_and(|d| d.from != path);
-        if sel || resp.hovered() || drop_hover {
-            pa.rect_filled(
-                rect,
-                3.0,
-                if drop_hover {
-                    theme::SELECTED
-                } else if sel {
-                    theme::SELECTED
-                } else {
-                    theme::HOVER
-                },
-            );
-        }
-        if sel {
-            theme::look::row_edge(pa, rect);
-        }
-        for level in 0..depth {
-            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::SEPARATOR));
-        }
-        let hidden_node: bool = n["v"].as_bool() == Some(false);
-        let x = rect.left() + 4.0 + depth as f32 * 14.0;
-        if !kids.is_empty() {
-            let c = pos2(x + 6.0, rect.center().y);
-            let points = if open {
-                vec![c + vec2(-3.5, -2.0), c + vec2(3.5, -2.0), c + vec2(0.0, 2.8)]
-            } else {
-                vec![c + vec2(-2.0, -3.5), c + vec2(2.8, 0.0), c + vec2(-2.0, 3.5)]
-            };
-            pa.add(egui::Shape::convex_polygon(points, theme::TEXT_MUTED, Stroke::NONE));
-        }
-        super::kind_glyphs::paint(pa, pos2(x + 21.0, rect.center().y), super::kinds::glyph_of(&class), {
-            let colour = super::kinds::thing_of(&class).colour();
-            if hidden_node { colour.gamma_multiply(0.45) } else { colour }
-        });
-        if path == "." && self.scene.as_ref().is_some_and(|sc| self.xf.heat.hot.iter().any(|h| h.0 == sc.path.trim_start_matches("res://")))
-        {
-            pa.circle_filled(pos2(x + 28.0, rect.center().y - 7.0), 2.6, theme::ACCENT);
-        }
-        let mut right = rect.right() - 6.0;
-        if let Some(v) = n["v"].as_bool().filter(|v| !*v || sel || ui.rect_contains_pointer(rect)) {
-            let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(18.0, 18.0));
-            let er_resp =
-                crate::theme::kit::name(ui, ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click()), "Show / hide");
-            theme::glyph(
-                ui.painter(),
-                if v { "eye" } else { "eye_off" },
-                er.center(),
-                if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
-            );
-            let eye_target = egui::Id::unique("eye_drag_target");
-            let over_eye: bool = ui.input(|i| i.pointer.hover_pos()).is_some_and(|pt| er.contains(pt));
-            let (eye_pressed, eye_down, eye_released) =
-                ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released()));
-            if eye_released {
-                ui.data_mut(|d| d.remove::<bool>(eye_target));
-            }
-            if over_eye {
-                if eye_pressed {
-                    ui.data_mut(|d| d.insert_temp(eye_target, !v));
-                    acts.push(Act::Call("set", json!([path.clone(), [], "visible", (!v).to_string()]), Rk::Mut));
-                } else if eye_down {
-                    if let Some(want) = ui.data(|d| d.get_temp::<bool>(eye_target)) {
-                        if want != v {
-                            acts.push(Act::Call("set", json!([path.clone(), [], "visible", want.to_string()]), Rk::Mut));
-                        }
-                    }
-                }
-            }
-            let _ = er_resp;
-            right -= 20.0;
-        } else if n["v"].as_bool().is_some() {
-            right -= 20.0;
-        }
-        let locked: bool = n["l"].as_bool() == Some(true);
-        if (locked || resp.hovered()) && path != "." {
-            let lr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
-            let lr_resp = crate::theme::kit::name(ui, ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click()), "Lock");
-            theme::glyph(
-                ui.painter(),
-                if locked { "lock" } else { "unlock" },
-                lr.center(),
-                if locked { theme::ACCENT } else { theme::TEXT_MUTED },
-            );
-            if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
-                acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
-            }
-            right -= 20.0;
-        } else if path != "." {
-            right -= 20.0;
-        }
-        if let Some(w) = n["w"].as_array().filter(|w| !w.is_empty()) {
-            let wr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(14.0, 16.0));
-            theme::glyph_sized(ui.painter(), "warning", wr.center(), theme::WARNING, theme::size::BADGE);
-            ui.interact(wr, ui.scope_id().with(("warn", &path)), egui::Sense::hover())
-                .on_hover_text(w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
-            right -= 16.0;
-        }
-        if n["s"].as_bool() == Some(true) {
-            let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-            theme::glyph(ui.painter(), "script", spot.center(), theme::DECORATION);
-            let hit =
-                crate::theme::kit::name(ui, ui.interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click()), "Open script")
-                    .on_hover_text("Has a script. Click to open it");
-            if hit.clicked() {
-                acts.push(Act::Select(path.clone()));
-                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project())
-                {
-                    acts.push(Act::OpenFile(super::scripts::source_for(&root.join(rp.trim_start_matches("res://")))));
-                }
-            }
-            right -= 19.0;
-        }
-        if n["i"].as_bool() == Some(true) {
-            let link: Rect = Rect::from_center_size(pos2(right - 5.0, rect.center().y), vec2(14.0, 16.0));
-            let held: bool = n["ph"].as_bool() == Some(true);
-            let hit = crate::theme::kit::name(
-                ui,
-                ui.interact(link, ui.scope_id().with(("link", &path)), egui::Sense::click()),
-                "Open source scene",
-            )
-            .on_hover_text(if held {
-                "Loaded as a placeholder. Click to open the scene it comes from."
-            } else {
-                "Click to open the scene it comes from"
-            });
-            let ink = if hit.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
-            theme::glyph_sized(ui.painter(), if held { "dashed" } else { "instance" }, link.center(), ink, theme::size::BADGE);
-            if hit.clicked() {
-                if let Some(from) = n["f"].as_str() {
-                    acts.push(Act::OpenScene(from.to_string()));
-                }
-            }
-            right -= 14.0;
-        }
-        for (key, lead) in [("sg", "Signals connected: "), ("gr", "In groups: ")] {
-            if let Some(list) = n[key].as_str() {
-                let spot: Rect = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-                let hit =
-                    crate::theme::kit::name(ui, ui.interact(spot, ui.scope_id().with((key, &path)), egui::Sense::click()), "Node badge")
-                        .on_hover_text(format!("{lead}{list}"));
-                let colour = if hit.hovered() {
-                    theme::ACCENT
-                } else if key == "sg" {
-                    theme::INFO
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                if key == "sg" {
-                    super::kind_glyphs::signal_mark(ui.painter(), spot.center(), colour);
-                } else {
-                    super::kind_glyphs::group_mark(ui.painter(), spot.center(), colour);
-                }
-                if hit.clicked() {
-                    acts.push(Act::Select(path.clone()));
-                    acts.push(Act::ShowWiring);
-                }
-                right -= 19.0;
-            }
-        }
-        if n["g"].as_bool() == Some(true) {
-            theme::glyph_sized(ui.painter(), "group", pos2(right - 5.0, rect.center().y), theme::TEXT_SECONDARY, theme::size::BADGE);
-            right -= 14.0;
-        }
-        if self.rename.as_deref() == Some(path.as_str()) {
-            let id = egui::Id::unique(("rename", &path));
-            let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
-            let er = Rect::from_min_max(pos2(x + 35.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0));
-            let r = ui.put(er, crate::theme::kit::TextEdit::singleline(&mut buf).id(id));
-            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-            if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            if r.lost_focus() {
-                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != name && !buf.trim().is_empty() {
-                    acts.push(Act::Call("rename", json!([path.clone(), buf.trim()]), Rk::Mut));
-                }
-                ui.data_mut(|d| d.remove::<String>(id));
-                acts.push(Act::EndRename);
-            }
-        } else if path == "." {
-            let title: String = format!("{} ({})", if name.trim().is_empty() { "Scene" } else { name.as_str() }, scene_kind(&class));
-            let font = egui::FontId::proportional(crate::theme::text::BODY);
-            let shown = theme::elide(ui.painter(), &title, &font, (right - 8.0 - (x + 35.0)).max(30.0), false);
-            ui.painter().text(pos2(x + 35.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::TEXT);
-        } else {
-            let shown: String = format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" });
-            let label_x: f32 = x + 35.0;
-            let limit: f32 = (right - 10.0 - label_x).max(30.0);
-            let name_font = egui::FontId::proportional(crate::theme::text::BODY);
-            let name_text: String = theme::elide(ui.painter(), &shown, &name_font, limit, false);
-            let name_w: f32 = ui.painter().layout_no_wrap(name_text.clone(), name_font.clone(), theme::TEXT).size().x;
-            ui.painter().text(
-                pos2(label_x, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                name_text,
-                name_font,
-                if hidden_node { theme::TEXT_MUTED } else { theme::TEXT },
-            );
-            let room: f32 = limit - name_w - 10.0;
-            if sel && room > 34.0 {
-                let kind_font = egui::FontId::proportional(crate::theme::text::SMALL);
-                let kind_text: String = theme::elide(ui.painter(), &super::kinds::label(&class), &kind_font, room, false);
-                ui.painter().text(
-                    pos2(label_x + name_w + 8.0, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    kind_text,
-                    kind_font,
-                    theme::TEXT_MUTED,
-                );
-            }
-        }
-        if resp.clicked() {
-            if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) {
-                acts.push(Act::Toggle(path.clone()));
-            }
-            if ui.input(|i| i.modifiers.command || i.modifiers.shift) {
-                acts.push(Act::Multi(path.clone()));
-            } else {
-                acts.push(Act::Select(path.clone()));
-            }
-        }
-        if resp.double_clicked() {
-            acts.push(Act::StartRename(path.clone()));
-        }
-        if let Some(d) = resp.dnd_release_payload::<super::types::NodeDrop>() {
-            if d.from != "." && d.from != path && !path.starts_with(&format!("{}/", d.from)) {
-                acts.push(Act::Reparent(d.from.clone(), path.clone()));
-            }
-        }
-        if let Some(p) = resp.dnd_release_payload::<String>() {
-            if p.starts_with("res://") || p.starts_with("part:") {
-                drop_into_node(acts, &path, &p);
-            } else if *p != path {
-                acts.push(Act::Reparent((*p).clone(), path.clone()));
-            }
-        }
-        let row = super::scene_ops::NodeRow { node: n, path: &path, shown_path: &shown_path, name: &name, class: &class, idx, count };
-        crate::ui::menu::right_click(&resp, |ui| self.node_menu(ui, acts, &row));
-        if open {
-            let c = kids.len();
-            for (i, k) in kids.iter().enumerate() {
-                self.tree_row(ui, k, depth + 1, i, c, acts);
-            }
-        }
     }
 
     /// The selected node's traits, or its groups and signals (`links`).
@@ -1917,13 +1564,12 @@ impl Engine {
         self.parts_windows(ctx);
         let Some(proj) = self.project() else { return };
         let mut close = false;
-        let node_tree: Vec<(String, String, bool)> = self.xf.x.class_tree.clone();
         let custom_types: Vec<super::addons::CustomType> = if matches!(self.dlg, Some(Dlg::AddNode { .. })) {
             self.project().map(|p| super::addons::enabled_types(&p)).unwrap_or_default()
         } else {
             vec![]
         };
-        let node_recent: Vec<String> = self.xf.x.recent_nodes.clone();
+        let scene3: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
         let mut new_recent: Option<String> = None;
         let _classes = self.classes.clone();
         let sel_class =
@@ -1935,12 +1581,24 @@ impl Engine {
         match &mut self.dlg {
             None => {}
             Some(Dlg::AddNode { parent, q, name }) => {
-                let (done, made) = super::add_part::window(ctx, parent, q, name, &node_tree, &node_recent, &custom_types, acts);
-                if done {
-                    close = true;
-                }
-                if let Some(class) = made {
-                    new_recent = Some(class);
+                let mut picker = super::add_part::Picker {
+                    parent,
+                    query: q,
+                    picked: name,
+                    view: &mut self.xf.x.add_node,
+                    tree: &self.xf.x.class_tree,
+                    recent: &self.xf.x.recent_nodes,
+                    customs: &custom_types,
+                    scene3,
+                };
+                match picker.show(ctx) {
+                    crate::ui::dialog::Answer::Waiting => {}
+                    crate::ui::dialog::Answer::Main => {
+                        acts.extend(picker.add());
+                        new_recent = Some(name.clone());
+                        close = true;
+                    }
+                    _ => close = true,
                 }
             }
             Some(Dlg::FixErrors { count, first }) => {
@@ -2209,7 +1867,7 @@ impl Engine {
             self.xf.x.recent_nodes.insert(0, class);
             self.xf.x.recent_nodes.truncate(8);
         }
-        if self.dlg.as_ref().is_some_and(|d| !matches!(d, Dlg::Unsaved(_))) && theme::pressed_outside_windows(ctx) {
+        if self.dlg.as_ref().is_some_and(|d| !matches!(d, Dlg::Unsaved(_) | Dlg::AddNode { .. })) && theme::pressed_outside_windows(ctx) {
             close = true;
         }
         if close {
@@ -2238,32 +1896,6 @@ impl Engine {
             }
         }
         out
-    }
-}
-
-pub(super) fn subtree_matches(n: &Value, q: &str) -> bool {
-    n["n"].as_str().is_some_and(|x| x.to_lowercase().contains(q))
-        || n["c"].as_str().is_some_and(|x| x.to_lowercase().contains(q))
-        || n["k"].as_array().is_some_and(|a| a.iter().any(|k| subtree_matches(k, q)))
-}
-
-pub(super) fn scene_kind(class: &str) -> String {
-    match class {
-        "Node2D" => "2D scene".into(),
-        "Node3D" => "3D scene".into(),
-        "Control" => "screen".into(),
-        "Node" | "" => "scene".into(),
-        other => format!("{} scene", super::kinds::label(other).to_lowercase()),
-    }
-}
-
-pub(super) fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
-    if let Some(id) = p.strip_prefix("part:") {
-        acts.push(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.to_string()))));
-    } else if p.ends_with(".tscn") || p.ends_with(".scn") || [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) {
-        acts.push(Act::Call("instance", json!([path, p]), Rk::Mut));
-    } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) {
-        acts.push(Act::Call("add_image", json!([path, p]), Rk::Mut));
     }
 }
 

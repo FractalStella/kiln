@@ -38,16 +38,17 @@ impl Engine {
                 ui.separator();
             }
             ui.label(egui::RichText::new("Add here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            let order: [kinds::Group; 5] = if is3d {
-                [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]
-            } else {
-                [kinds::Group::Flat, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::World, kinds::Group::Shapes]
-            };
-            for group in order {
-                let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
-                crate::ui::menu::sub(ui, "", &title, |ui| {
-                    for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                        if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
+            for (group, title, _, _) in kinds::GROUPS {
+                crate::ui::menu::sub(ui, "", title, |ui| {
+                    let known = kinds::of_group(group, is3d);
+                    let others = known.iter().position(|kind| !kinds::fits(kind, is3d));
+                    for (place, known) in known.into_iter().enumerate() {
+                        if others == Some(place) {
+                            ui.separator();
+                            let lead = if is3d { "For 2D scenes" } else { "For 3D scenes" };
+                            ui.label(egui::RichText::new(lead).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                        }
+                        if crate::ui::menu::item(ui, "", known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {
                                 self.xf.place_at = Some(self.place_text(vx, vy, is3d));
                             }

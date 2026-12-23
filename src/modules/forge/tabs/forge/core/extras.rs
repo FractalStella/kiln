@@ -62,7 +62,9 @@ pub struct Extras {
     pub eval_q: String,
     pub closed_scenes: Vec<String>,
     pub class_tree: Vec<(String, String, bool)>,
+    /// What was added last in Add a node, newest first (`add_part`'s picks).
     pub recent_nodes: Vec<String>,
+    pub add_node: super::add_part::View,
     pub home_lint_at: Option<Instant>,
     pub anim_view: bool,
     pub move_mode_sent: Option<u8>,
@@ -194,6 +196,7 @@ impl Default for Extras {
             closed_scenes: vec![],
             class_tree: vec![],
             recent_nodes: vec![],
+            add_node: Default::default(),
             home_lint_at: None,
             anim_view: false,
             move_mode_sent: None,
