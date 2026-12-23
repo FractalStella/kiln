@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::window;
 
 pub(super) static HEAT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 

@@ -1,7 +1,7 @@
 use super::Code;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use eframe::egui::{self, Key, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Debug)]

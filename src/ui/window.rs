@@ -362,12 +362,10 @@ impl<'a> Window<'a> {
     }
 
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<Option<R>>> {
-        let Self { mut window, id, frame, open, esc_closes, order, width, height, fixed, room, min, max, resizable } = self;
+        let Self { window, id, frame, open, esc_closes, order, width, height, fixed, room, min, max, resizable } = self;
         let mut stays = open.as_deref().copied().unwrap_or(true);
         let menu_was_open = egui::Popup::is_any_open(ctx);
-        if open.is_some() {
-            window = window.open(&mut stays);
-        }
+        let window = if open.is_some() { window.open(&mut stays) } else { window };
         let key = id.with("kiln_held_size");
         // A size the user dragged is kept between runs, as egui does.
         let by_hand_key = id.with("kiln_size_by_hand");

@@ -8,7 +8,7 @@ use crate::project::refs;
 use crate::ui::code::text::line_col;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use eframe::egui::{self, Key, RichText};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 
 /// The rename window lists this many files by name.

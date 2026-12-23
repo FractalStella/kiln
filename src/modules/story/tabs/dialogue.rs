@@ -1157,7 +1157,7 @@ impl DialogueTab {
                     self.mark_struct();
                     self.commit_now();
                 }
-            } else if close || !open {
+            } else if answer == Answer::Cancel {
                 self.pick = None;
             }
         }

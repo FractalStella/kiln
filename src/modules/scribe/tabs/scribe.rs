@@ -9,7 +9,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, RichText, vec2};
+use eframe::egui::{self, RichText};
 use rich::{convert, doc::*, docx, editor::Editor};
 use std::collections::HashMap;
 
