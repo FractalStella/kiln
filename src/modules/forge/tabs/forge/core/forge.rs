@@ -677,7 +677,7 @@ impl Engine {
     // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
     pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
-        let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
+        let title: &str = super::workspaces::WORKSPACES[self.workspace_now().min(6)].0;
         let back_to: &str = match self.xf.x.under {
             Station::Anvil => "Back to Play",
             Station::Forge => "Back to the project overview",

@@ -87,7 +87,7 @@ forge-ui src/modules/tiles/tabs/tiles.rs 2
 forge-ui src/ui/theme/kit/choice.rs 1
 key src/app/home/add.rs 1
 key src/app/home/guide.rs 1
-key src/app/home/mod.rs 4
+key src/app/home/mod.rs 3
 key src/app/shell.rs 1
 key src/app/shell/menus.rs 5
 key src/app/shell/messages.rs 1
@@ -124,7 +124,6 @@ key src/modules/fonts/tabs/font.rs 2
 key src/modules/forge/tabs/forge.rs 6
 key src/modules/forge/tabs/forge/anim/anim_panel.rs 2
 key src/modules/forge/tabs/forge/assets/asset_lib.rs 1
-key src/modules/forge/tabs/forge/core/docking.rs 2
 key src/modules/forge/tabs/forge/core/drawer.rs 1
 key src/modules/forge/tabs/forge/core/file_kinds.rs 5
 key src/modules/forge/tabs/forge/core/flags.rs 1
@@ -186,7 +185,6 @@ key src/ui/theme/spacing.rs 3
 menu src/modules/mind/tabs/mind.rs 1
 movable-dock src/modules/brushes/tabs/brushes.rs 1
 movable-dock src/modules/fonts/tabs/font.rs 5
-movable-dock src/modules/forge/tabs/forge/core/docking.rs 2
 movable-dock src/modules/git/tabs/projects.rs 2
 movable-dock src/modules/model/tabs/pose.rs 2
 movable-dock src/modules/model/tabs/rooms.rs 2
@@ -241,7 +239,6 @@ side-panel src/modules/cut/tabs/cut/panels.rs 3
 side-panel src/modules/database/tabs/database.rs 1
 side-panel src/modules/fonts/tabs/font.rs 1
 side-panel src/modules/forge/tabs/forge/assets/library.rs 2
-side-panel src/modules/forge/tabs/forge/core/docking.rs 5
 side-panel src/modules/forge/tabs/forge/core/forge.rs 1
 side-panel src/modules/jams/tabs/jams.rs 1
 side-panel src/modules/jams/tabs/jams/browse.rs 1
@@ -270,7 +267,6 @@ state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1
 state-fill src/modules/forge/tabs/forge/anim/anim_ed.rs 2
 state-fill src/modules/forge/tabs/forge/anim/anim_panel.rs 1
-state-fill src/modules/forge/tabs/forge/core/docking.rs 2
 state-fill src/modules/forge/tabs/forge/core/forge.rs 1
 state-fill src/modules/forge/tabs/forge/core/home.rs 1
 state-fill src/modules/forge/tabs/forge/core/panels.rs 2
@@ -315,7 +311,6 @@ window src/modules/forge/tabs/forge/anim/anim_panel.rs 1
 window src/modules/forge/tabs/forge/assets/add_part.rs 1
 window src/modules/forge/tabs/forge/assets/asset_lib.rs 1
 window src/modules/forge/tabs/forge/assets/parts_ui.rs 3
-window src/modules/forge/tabs/forge/core/docking.rs 1
 window src/modules/forge/tabs/forge/core/help.rs 1
 window src/modules/forge/tabs/forge/core/hub.rs 1
 window src/modules/forge/tabs/forge/core/panels.rs 9

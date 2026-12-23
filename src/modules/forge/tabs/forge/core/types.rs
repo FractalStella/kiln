@@ -131,12 +131,6 @@ pub(crate) enum Bottom {
     Git,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum InspTab {
-    Props,
-    Node,
-}
-
 pub(super) enum Dlg {
     FixErrors {
         count: usize,

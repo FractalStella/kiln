@@ -207,8 +207,7 @@ impl Engine {
             "zoom_100" if in_scene => self.zoom_full_size(),
             "library" => {
                 self.xf.lib_tab = 1;
-                self.bottom = Bottom::Library;
-                self.show_bottom = true;
+                self.open_tool(Bottom::Library);
                 self.xf.x.drawer = true;
             }
             "drawer" => {
@@ -216,8 +215,7 @@ impl Engine {
                     self.xf.x.drawer = !self.xf.x.drawer;
                     self.xf.x.drawer_dragged = false;
                 } else {
-                    self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library);
-                    self.bottom = Bottom::Library;
+                    self.toggle_tool(Bottom::Library);
                 }
             }
             "maximize" => {

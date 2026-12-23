@@ -335,7 +335,7 @@ pub(super) fn watch_answers(reply: &str) -> Vec<(bool, String)> {
 
 impl Engine {
     pub(super) fn profiler_active(&self) -> bool {
-        self.bottom == Bottom::Profiler && self.playing && !self.xf.x.prof.paused
+        self.tool_open(Bottom::Profiler) && self.playing && !self.xf.x.prof.paused
     }
 
     pub(super) fn watch_sync(&mut self) {
