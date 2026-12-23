@@ -421,9 +421,9 @@ impl Engine {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            use crate::ui::tip::titled as tip;
             use crate::theme::Tone;
             use crate::theme::kit::chip;
+            use crate::ui::tip::titled as tip;
             let paused: bool = self.xf.x.prof.paused;
             let (word, tone, why): (&str, Tone, &str) = if !self.playing {
                 ("Idle", Tone::Plain, "Play the game to record. The charts fill while it runs.")

@@ -587,9 +587,9 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::ui::tip::titled as tip;
     use crate::theme::Tone;
     use crate::theme::kit::chip;
+    use crate::ui::tip::titled as tip;
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
