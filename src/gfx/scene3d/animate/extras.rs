@@ -343,8 +343,7 @@ impl Animator {
                     ("Ghosts after", &mut self.ex.after, 8),
                     ("Frames apart", &mut self.ex.every, 30),
                 ] {
-                    ui.horizontal(|ui| {
-                        ui.add_sized([100.0, 18.0], egui::Label::new(label));
+                    crate::theme::kit::prop_row(ui, label, "", |ui| {
                         ui.add(crate::theme::kit::DragValue::new(v).range(if max == 30 { 1 } else { 0 }..=max).speed(0.1));
                     });
                 }
@@ -441,7 +440,7 @@ impl Animator {
     pub(super) fn layers_ui(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let Some(a) = self.anim(real).cloned() else { return };
         let title = if a.strips.is_empty() { "Layers".to_string() } else { format!("Layers ({})", a.strips.len()) };
-        egui::CollapsingHeader::new(title).id_salt("anim_layers").show(ui, |ui| {
+        crate::theme::kit::Fold::new(title).id_salt("anim_layers").show(ui, |ui| {
             ui.small("Stack other clips inside this one. Lower rows go on top. This clip's own keys win over all of them");
             let choices: Vec<(u32, String, f32)> = real
                 .anims
@@ -471,8 +470,7 @@ impl Animator {
                         }
                     });
                     let row = |ui: &mut egui::Ui, l: &str, w: crate::theme::kit::DragValue<'_>| {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([70.0, 18.0], egui::Label::new(l));
+                        crate::theme::kit::prop_row(ui, l, "", |ui| {
                             ui.add(w);
                         });
                     };
@@ -537,7 +535,7 @@ impl Animator {
     pub(super) fn drivers_ui(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, id: ObjId) {
         let mine: Vec<usize> = real.drivers.iter().enumerate().filter(|(_, d)| d.target == id).map(|(i, _)| i).collect();
         let title = if mine.is_empty() { "Drivers".to_string() } else { format!("Drivers ({})", mine.len()) };
-        egui::CollapsingHeader::new(title).id_salt("anim_drivers").show(ui, |ui| {
+        crate::theme::kit::Fold::new(title).id_salt("anim_drivers").show(ui, |ui| {
             ui.small("Make one value follow another. x is the source value (rotation in degrees)");
             let objects: Vec<(ObjId, String)> = real.objects.iter().map(|o| (o.id, o.name.clone())).collect();
             let slots = |s: &BuildScene, o: ObjId| -> Vec<Slot> {
@@ -570,8 +568,7 @@ impl Animator {
                             remove = Some(i);
                         }
                     });
-                    ui.horizontal(|ui| {
-                        ui.add_sized([44.0, 18.0], egui::Label::new("from"));
+                    crate::theme::kit::prop_row(ui, "from", "", |ui| {
                         let now = objects.iter().find(|o| o.0 == d.source).map_or("?", |o| o.1.as_str());
                         crate::theme::kit::ComboBox::from_id_salt("drv_src").selected_text(now).width(110.0).height(240.0).show_ui(
                             ui,
@@ -582,8 +579,7 @@ impl Animator {
                             },
                         );
                     });
-                    ui.horizontal(|ui| {
-                        ui.add_sized([44.0, 18.0], egui::Label::new("value"));
+                    crate::theme::kit::prop_row(ui, "value", "", |ui| {
                         crate::theme::kit::ComboBox::from_id_salt("drv_from").selected_text(d.from.label()).width(110.0).show_ui(
                             ui,
                             |ui| {
@@ -593,8 +589,7 @@ impl Animator {
                             },
                         );
                     });
-                    ui.horizontal(|ui| {
-                        ui.add_sized([44.0, 18.0], egui::Label::new("="));
+                    crate::theme::kit::prop_row(ui, "=", "", |ui| {
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut d.formula).desired_width(150.0))
                             .on_hover_text("x*2   -x   clamp(x/90, 0, 1)   map(x, 0, 90, 0, 1)   sin(x)   min(x, 5)");
                     });

@@ -302,7 +302,7 @@ impl BuildTab {
         }
         ui.vertical(|ui| {
             ui.set_width(150.0);
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.lv.tex_q).hint_text("Search textures").desired_width(146.0));
+            ui.add(crate::theme::kit::TextEdit::search(&mut self.lv.tex_q, "Search textures").desired_width(146.0));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (k, l, t) in [

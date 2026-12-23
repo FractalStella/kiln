@@ -240,7 +240,7 @@ impl Rig2d {
     }
     pub(super) fn camera_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(cam) = self.doc.as_ref().and_then(|d| d.ext.scene.cameras.get(&id)).cloned() else { return };
-        if !chrome::sec(ui, "camera", "Camera", true) {
+        if !crate::theme::kit::fold(ui, "camera", "Camera", true) {
             return;
         }
         let active = self.doc.as_ref().is_some_and(|d| d.active_camera() == Some(id));
@@ -304,9 +304,24 @@ impl Rig2d {
         let zoom = 1.0 / self.cur_val(t, Chan::Sx).abs().max(1e-4);
         let mut z = zoom;
         let (mut ch, mut done) = (false, false);
-        ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Zoom").small())).on_hover_text("1 = the frame shows Output-size world pixels, 2 = half the area. Zoom is the camera node's scale inverted: it keys as the ScaleX / ScaleY rows.");
-            let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x ")); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
-            if self.mode == Mode::Animate && crate::theme::small(ui, "Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked() { ch = true; done = true; z = zoom; self.key_selected(); } });
+        crate::theme::kit::prop_row(
+            ui,
+            "Zoom",
+            "1 = the frame shows Output-size world pixels, 2 = half the area. Zoom is the camera node's scale inverted: it keys as the ScaleX / ScaleY rows.",
+            |ui| {
+                let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x "));
+                ch = r.changed();
+                done = r.drag_stopped() || r.lost_focus();
+                if self.mode == Mode::Animate
+                    && crate::theme::small(ui, "Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked()
+                {
+                    ch = true;
+                    done = true;
+                    z = zoom;
+                    self.key_selected();
+                }
+            },
+        );
         if ch && (z - zoom).abs() > 1e-6 {
             let s = 1.0 / z.max(1e-4);
             if self.set_chan(t, Chan::Sx, s) {

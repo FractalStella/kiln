@@ -169,12 +169,6 @@ impl Pose {
     }
 
     pub(super) fn props_panel(&mut self, ui: &mut egui::Ui) {
-        fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
-            ui.horizontal(|ui| {
-                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
-                f(ui);
-            });
-        }
         let dv = |ui: &mut egui::Ui, v: &mut f32, sp: f64, suf: &str| {
             ui.add(theme::drag_value(v).speed(sp).suffix(suf.to_string()).max_decimals(2));
         };
@@ -427,7 +421,7 @@ impl Pose {
                                 todo.push("pose_fbx");
                             }
                         });
-                        egui::CollapsingHeader::new("Export settings").id_salt("pose_export_settings").show(ui, |ui| {
+                        crate::theme::kit::Fold::new("Export settings").id_salt("pose_export_settings").show(ui, |ui| {
                             let mut o = glbfig::options();
                             let before = o.clone();
                             crate::forge_ui::toggle(
@@ -508,7 +502,7 @@ impl Pose {
                         }
                     }
                     theme::section(ui, "Joint");
-                    row(ui, "Joint", |ui| {
+                    theme::kit::prop_row(ui, "Joint", "", |ui| {
                         crate::theme::kit::ComboBox::from_id_salt("pose_joint")
                             .width(ui.available_width() - 8.0)
                             .selected_text(joint.map_or("Click a body part", |j| JN[j]))
@@ -525,7 +519,7 @@ impl Pose {
                         for (a, l, tip) in
                             [(0, "Bend", "Forward and back"), (1, "Twist", "Round its own length"), (2, "Side", "Left and right")]
                         {
-                            row(ui, l, |ui| {
+                            theme::kit::prop_row(ui, l, "", |ui| {
                                 ui.add(theme::slider(&mut p.pose[j][a], -180.0..=180.0).suffix("°")).on_hover_text(tip);
                             });
                         }
@@ -566,7 +560,7 @@ impl Pose {
                 if mann && insp == 1 {
                     let mut refig = None;
                     theme::section(ui, "Figure");
-                    row(ui, "Figure", |ui| {
+                    theme::kit::prop_row(ui, "Figure", "", |ui| {
                         crate::theme::kit::ComboBox::from_id_salt("pose_fig")
                             .width(140.0)
                             .selected_text(FIGS[p.figure as usize % FIGS.len()])
@@ -591,10 +585,10 @@ impl Pose {
                     if p.figure == 9 {
                         figures::marker_ui(ui, p.custom);
                     }
-                    row(ui, "Height", |ui| {
+                    theme::kit::prop_row(ui, "Height", "", |ui| {
                         ui.add(theme::drag_value(&mut p.height).range(0.5..=2.5).speed(0.01).suffix(" m"));
                     });
-                    row(ui, "Build", |ui| {
+                    theme::kit::prop_row(ui, "Build", "", |ui| {
                         ui.add(theme::slider(&mut p.build, 0.7..=1.4).show_value(false)).on_hover_text("Slim to broad");
                     });
                     theme::section(ui, "Body type");
@@ -630,8 +624,7 @@ impl Pose {
                         ("Calves", &mut b.calves, 0.6..=2.0),
                         ("Feet", &mut b.feet, 0.6..=1.6),
                     ] {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
+                        crate::theme::kit::prop_row(ui, l, "", |ui| {
                             ui.add(theme::slider(v, r).max_decimals(2));
                         });
                     }
@@ -661,12 +654,8 @@ impl Pose {
                 }
                 if insp == 3 {
                     theme::section(ui, "Place");
-                    row(ui, "Position", |ui| {
-                        for a in 0..3 {
-                            dv(ui, &mut p.pos[a], 0.01, "");
-                        }
-                    });
-                    row(ui, "Turn", |ui| {
+                    theme::kit::VecRow::new("Position", &mut p.pos).unit("m").show(ui);
+                    theme::kit::prop_row(ui, "Turn", "", |ui| {
                         dv(ui, &mut p.rot[0], 1.0, "°");
                         ui.label(egui::RichText::new("tilt").small().color(theme::TEXT_MUTED));
                         dv(ui, &mut p.rot[1], 1.0, "°");
@@ -677,14 +666,10 @@ impl Pose {
                     }
                     if !mann {
                         theme::section(ui, "Size");
-                        row(ui, "Size", |ui| {
-                            for a in 0..3 {
-                                ui.add(theme::drag_value(&mut p.size[a]).range(0.05..=20.0).speed(0.01));
-                            }
-                        });
+                        theme::kit::VecRow::new("Size", &mut p.size).range(0.05..=20.0).show(ui);
                     }
                     theme::section(ui, "Colour");
-                    row(ui, "Colour", |ui| {
+                    theme::kit::prop_row(ui, "Colour", "", |ui| {
                         crate::theme::kit::color_edit_button_srgb(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
                             "White keeps the mesh's own colours"
                         } else {
@@ -721,14 +706,14 @@ impl Pose {
                 ui.label(egui::RichText::new("Scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                 ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::TEXT_MUTED));
                 theme::section(ui, "Scene");
-                row(ui, "Name", |ui| {
+                theme::kit::prop_row(ui, "Name", "", |ui| {
                     ui.add(
                         crate::theme::kit::TextEdit::singleline(&mut s.name)
                             .id(egui::Id::unique("pose_name"))
                             .desired_width(ui.available_width() - 8.0),
                     );
                 });
-                row(ui, "Set", |ui| {
+                theme::kit::prop_row(ui, "Set", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(
                         ui,
                         |ui| {
@@ -738,7 +723,7 @@ impl Pose {
                         },
                     );
                 });
-                row(ui, "Floor", |ui| {
+                theme::kit::prop_row(ui, "Floor", "", |ui| {
                     crate::theme::kit::color_edit_button_srgb(ui, &mut s.floor);
                     ui.label(egui::RichText::new("walls").color(theme::TEXT_SECONDARY));
                     crate::theme::kit::color_edit_button_srgb(ui, &mut s.walls);
@@ -748,14 +733,14 @@ impl Pose {
                     crate::forge_ui::toggle(ui, &mut s.shadows, "Shadows", "");
                 });
                 theme::section(ui, "Light");
-                row(ui, "Sun", |ui| {
+                theme::kit::prop_row(ui, "Sun", "", |ui| {
                     ui.add(theme::slider(&mut s.sun[0], -180.0..=180.0).show_value(false)).on_hover_text("Where the light comes from");
                 });
-                row(ui, "Height", |ui| {
+                theme::kit::prop_row(ui, "Height", "", |ui| {
                     ui.add(theme::slider(&mut s.sun[1], 5.0..=89.0).show_value(false)).on_hover_text("How high the sun is");
                 });
                 theme::section(ui, "Camera");
-                row(ui, "Lens", |ui| {
+                theme::kit::prop_row(ui, "Lens", "", |ui| {
                     ui.add(theme::slider(&mut s.view.fov, 15.0..=100.0).suffix("°"))
                         .on_hover_text("Narrow (long lens, flat) to wide (strong perspective)");
                 });

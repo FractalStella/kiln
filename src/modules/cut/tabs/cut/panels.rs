@@ -2,11 +2,8 @@ use super::*;
 use egui::{Pos2, Stroke};
 
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) {
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2));
-        });
+    theme::kit::prop_row(ui, l, "", |ui| {
+        ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2));
     });
 }
 fn resp_wheel_zoom(ui: &egui::Ui, rect: Rect) -> f32 {

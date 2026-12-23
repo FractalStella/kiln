@@ -360,7 +360,11 @@ impl Engine {
 
 /// The bold header of a class: click it to fold everything under it. True while it is open.
 fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour: Color32) -> bool {
-    crate::forge_ui::fold_band_with(ui, id, title, colour, "class", |painter, at| kind_glyphs::paint(painter, at, glyph, colour))
+    crate::theme::kit::Fold::new(title)
+        .id_salt(id)
+        .default_open(true)
+        .icon_with(|painter, at| kind_glyphs::paint(painter, at, glyph, colour))
+        .head(ui)
 }
 
 pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {

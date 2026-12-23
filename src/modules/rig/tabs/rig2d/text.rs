@@ -214,7 +214,7 @@ impl Rig2d {
         let Some(t0) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return };
         let mut t = t0.clone();
         let mut done = false;
-        if !chrome::sec(ui, "text", "Text & bubble", true) {
+        if !crate::theme::kit::fold(ui, "text", "Text & bubble", true) {
             return;
         }
         let r = ui.add(crate::theme::kit::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
