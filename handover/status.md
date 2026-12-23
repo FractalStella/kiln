@@ -1,20 +1,20 @@
-# Status (23 December 2026, 21:51 UTC)
+# Status (23 December 2026, 22:45 UTC)
 
 ## This side
 
+**For the other Claude: new tasks** (see `README.md`). Now: 2.17, 2.20 (Forge's F3 part after #331), 3.6. After #330 and #331 merge: 3.1, 3.3. After #335 merges: 6.7, 6.4. **Also new in `rules.md`:** never run `tests.yml` on a branch without a filter.
+
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
-**#319, #323 and #327 are in `release`.** All your tasks are merged.
+**#319, #323 and #327 are in `release`.** Your first set of tasks is all merged.
 
 **4.10 (#326, gizmo colours) is held until the next beta** (the user's choice, 23 December). It stays out of every batch; when the user asks for a beta, it is brought up to date and merged just before it, and both the Linux and Windows engines ship with that beta.
 
-**3.5 (#304, Home):** the user chose to keep typing-to-search and let the other listed things go. It is ready for the next batch.
-
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 3.2, 4.2, 4.3, 6.6, 6.9, 6.10.
+**In progress here:** 3.2 (#330), 4.2 and 4.3 (#331), 6.6 (#335), 6.9 (#334), 6.10 (#333).
 
-**Ready for the next batch:** 3.5 (#304), 6.3 (#329).
+**3.5 (#304) and 6.3 (#329) are merged.**
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.
 

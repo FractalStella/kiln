@@ -12,40 +12,23 @@ This branch is only for this handover. **Never merge it into `release`** and nev
 
 ## Your tasks
 
-**Start now: 8.3, first half.** List what Photo and Pixel have that Paint lacks, by reading the code (the plan names crop frame, frames with onion skin and old hardware palettes; Paint already has `anim.rs`, so check what is really missing). Show the user the list, then add the missing features to Paint. Put new code in new files and keep edits to existing Paint files small, because the shared kit work is changing those files too: merge `release` often. Do **not** retire Photo or Pixel yet. **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it.
+Your first set is all merged. This is the second (23 December).
 
-Later, each once what it waits for has merged:
-
-| Task | What | Waits for (from the other side) |
+| Task | What | Start |
 |---|---|---|
-| 2.12 | One colour picker | 2.7 |
-| 5.1 | Paint: floating brush settings and filters | 2.7 |
-| 5.2 | Paint: menus | 2.4, 2.8 |
-| 5.3 | Paint: tool bar and column | 2.2, 2.11 |
-| 5.4 | Paint: docks and layers | 2.6, 2.22 |
-| 8.3 | Second half: retire Photo and Pixel | your 5.4. Remove all Photo and Pixel code |
-| 5.5 | One brush editor | 2.3, 2.6, your 5.1 |
-| 5.7 | Fonts | 2.6, 2.21 |
-| 5.8 | Ref | 2.4, 2.8 |
-| 6.11 | Rig: bar and tools | 1.9, 2.8 |
-| 6.12 | Rig: panels, messages, menus | 2.7, your 6.11 |
-| 7.1 | Story: canvas | 2.7, 2.24 |
-| 7.2 | Story: panels and play test | 2.6, your 7.1 |
-| 7.3 | Board: bars and menus | 2.8 |
-| 7.4 | Board: cards and card panel | 2.3, 2.7 |
-| 7.5 | Notes | 2.6, 2.8 |
-| 7.6 | Team | 3.4 |
-| 7.7 | Git Tracker: commit and branch | 2.5, 3.4 |
-| 7.8 | Git Tracker: sign-in, clone, release | your 7.7 |
-| 8.2 | Code | 2.6 |
+| 2.17 | Nothing moves under the pointer | now (#331 and #334 also edit `theme.rs` and `theme/bars.rs`: merge `release` often) |
+| 2.20 | One search that finds everything | now; its Forge F3 part after #331 (#330 also edits `shell/menus.rs`) |
+| 3.6 | Project settings and small dialogs | now |
+| 3.1 | Top bar and ☰ | after #330 and #331 merge |
+| 3.3 | Settings pages | after #330 and #331 merge |
+| 6.7 | Level: bar, view and camera | after #335 merges |
+| 6.4 | Model and Level: one set of menus | after #335 merges |
 
 ## Files to stay out of
 
-- `src/ui/` (the shared kit): call it, do not edit it, except for your own kit tasks (2.6, 2.12; see "One UI kit" in `docs/refactor.md` for the files each owns). If a piece is missing or wrong, note it in `status.md`.
-- `src/modules/forge/`, `src/gfx/scene3d/`, `src/modules/model/`, the Level module, `src/app/` (shell, Home, Settings).
-- Hidden modules other than Code, Photo and Pixel: they come back only if the user asks.
+Stay out of what this side's open work edits, until it merges: #330 (Settings, `shell/menus.rs`, `shell/tab_strip.rs`), #331 (Forge's layout and rows, `theme.rs`, `theme/bars.rs`), #333 (Rooms), #334 (Pose), #335 (`gfx/scene3d` docks, panels, viewport). This side also keeps the other 4.x tasks (Forge), 6.5 (Model's Animate; it shares `scene3d` with your 6.4 and 6.7, so check `status.md`) and 9.1 to 9.3. Hidden modules come back only if the user asks.
 
-Kit tasks will change calls inside your modules. That is expected: merge `release` before you start a task and again before you merge.
+In `src/ui/`, edit only what your own task owns (see "One UI kit" in `docs/refactor.md`).
 
 ## Knowing what has merged
 
