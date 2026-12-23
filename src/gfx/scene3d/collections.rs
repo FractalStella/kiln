@@ -213,7 +213,7 @@ impl BuildTab {
         let mut make = false;
         let fresh = std::mem::take(&mut mover.fresh);
         let shown = crate::ui::menu::at_point(ctx, egui::Id::unique("move_to_collection"), mover.at, "Move to collection", |ui| {
-            if crate::ui::menu::item(ui, "close", "No collection").clicked() {
+            if crate::ui::menu::item(ui, "none", "No collection").clicked() {
                 picked = Some(None);
             }
             for c in &scene.collections {

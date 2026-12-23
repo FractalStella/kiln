@@ -350,7 +350,7 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn_icon(ui, "fit", "Source size")
+                            if crate::theme::btn_icon(ui, "reset", "Source size")
                                 .on_hover_text("The picture's own size, shrunk to fit if it is too big")
                                 .clicked()
                             {

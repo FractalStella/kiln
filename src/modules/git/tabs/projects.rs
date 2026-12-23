@@ -518,7 +518,7 @@ impl Tab for Projects {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let cur_git = self.current().is_some_and(|p| p.is_git);
 
-        if crate::ui::menu::item(ui, "git", "Clone from GitHub…").clicked() {
+        if crate::ui::menu::item(ui, "import", "Clone from GitHub…").clicked() {
             self.clone = Some(CloneForm { url: String::new(), name: String::new() });
             self.load_repos();
             ui.close();
@@ -553,7 +553,7 @@ impl Tab for Projects {
             }
         });
         ui.separator();
-        if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
+        if crate::ui::menu::item(ui, "refresh", "Refresh").clicked() {
             self.refresh();
             self.load_repos();
             ui.close();
@@ -626,7 +626,9 @@ impl Tab for Projects {
                     }
                     return;
                 }
-                if in_project && theme::quiet_button(ui, "◀ This project only", "Back to the project you are working in").clicked() {
+                if in_project
+                    && theme::icon_text_button(ui, "left", "This project only", false, "Back to the project you are working in").clicked()
+                {
                     show_all = Some(false);
                 }
                 theme::segmented(
@@ -930,7 +932,7 @@ impl Tab for Projects {
                     }
                     Page::History => {
                         if self.rows.is_empty() {
-                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "empty", "No commits yet", "Tick files on the Changes page and commit them.");
                             return;
                         }
                         let lw = 14.0;
@@ -962,14 +964,14 @@ impl Tab for Projects {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if crate::ui::menu::item(ui, "undo", "Reset hard to here…")
+                                if crate::ui::menu::item(ui, "reset", "Reset hard to here…")
                                     .on_hover_text("Move the branch back to this commit (git reset --hard)")
                                     .clicked()
                                 {
                                     undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if crate::ui::menu::item(ui, "duplicate", "Copy hash").clicked() {
+                                if crate::ui::menu::item(ui, "copy", "Copy hash").clicked() {
                                     ui.ctx().copy_text(r.hash.clone());
                                     ui.close();
                                 }
@@ -1078,7 +1080,7 @@ impl Tab for Projects {
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
-                                    crate::theme::empty_note(ui, "star", "Nothing open", "");
+                                    crate::theme::empty_note(ui, "empty", "Nothing open", "");
                                 }
                                 for i in v {
                                     ui.horizontal(|ui| {
@@ -1101,7 +1103,7 @@ impl Tab for Projects {
                         if self.presets.is_empty() {
                             crate::theme::empty_note(
                                 ui,
-                                "star",
+                                "empty",
                                 "No export presets in this project yet",
                                 "Add them in Godot (Project > Export).",
                             );
@@ -1179,7 +1181,7 @@ impl Tab for Projects {
                             ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
                         }
                         if self.changelog.1.is_empty() {
-                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "empty", "No commits yet", "Tick files on the Changes page and commit them.");
                         }
                         let text = self.changelog.1.join("\n");
                         let ver = net::version(&p.path);

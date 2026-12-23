@@ -153,11 +153,11 @@ impl Engine {
             }
             crate::ui::menu::right_click(&tab_resp, |ui| {
                 if *t == cur {
-                    if crate::ui::menu::item(ui, "", "Save").clicked() {
+                    if crate::ui::menu::item(ui, "save", "Save").clicked() {
                         self.call("save", json!([]), Rk::Saved(false));
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "", "Save as…").clicked() {
+                    if crate::ui::menu::item(ui, "save", "Save as…").clicked() {
                         self.ops_cmd(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Text {
                             title: "Save scene as".into(),
                             text: t.clone(),
@@ -174,7 +174,7 @@ impl Engine {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "library", "Show in the Library").clicked() {
+                if crate::ui::menu::item(ui, "open", "Show in the Library").clicked() {
                     self.reveal_in_library(t);
                     ui.close();
                 }
@@ -192,7 +192,7 @@ impl Engine {
                     ui.close();
                 }
                 ui.separator();
-                if crate::ui::menu::item(ui, "duplicate", "Copy the res:// path").clicked() {
+                if crate::ui::menu::item(ui, "copy", "Copy the res:// path").clicked() {
                     ui.ctx().copy_text(t.clone());
                     ui.close();
                 }
@@ -257,7 +257,7 @@ impl Engine {
                         unsaved: false,
                         close: Some("Close this editor (saves first)"),
                     };
-                    let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("pencil"));
+                    let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("edit"));
                     if out.closed {
                         close_emb = Some(k);
                     } else if out.tab.clicked() {

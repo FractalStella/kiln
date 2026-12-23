@@ -237,7 +237,7 @@ impl Code {
                 if theme::sbtn(ui, "Run task").on_hover_text("Run this task's command in the project folder").clicked() {
                     run = Some(task.clone());
                 }
-                if theme::sbtn(ui, "×").on_hover_text("Remove this task").clicked() {
+                if crate::theme::icon_btn(ui, "delete", "Remove this task").clicked() {
                     remove = Some(i);
                 }
             });
@@ -293,7 +293,7 @@ impl Code {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.word).strong());
                 ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                if theme::sbtn(ui, "×").on_hover_text("Remove this snippet").clicked() {
+                if crate::theme::icon_btn(ui, "delete", "Remove this snippet").clicked() {
                     remove = Some(i);
                 }
             });

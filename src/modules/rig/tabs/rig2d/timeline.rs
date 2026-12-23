@@ -305,7 +305,7 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
         ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
-        if crate::ui::menu::item(ui, "dope", "Select all  Ctrl+A")
+        if crate::ui::menu::item(ui, "select_all", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with every bone and layer shown, all of them (Ctrl+Shift+A always selects every target)",
             )
@@ -315,12 +315,12 @@ impl Rig2d {
             ui.close();
         }
         let any = n > 0 || !self.x.frames.is_empty();
-        if crate::ui::menu::item_if(ui, any, "close", "Select none").on_disabled_hover_text("Select keys first").clicked() {
+        if crate::ui::menu::item_if(ui, any, "deselect", "Select none").on_disabled_hover_text("Select keys first").clicked() {
             self.x.ksel.clear();
             self.x.frames.clear();
             ui.close();
         }
-        if crate::ui::menu::item(ui, "key", "Select the frame at the playhead")
+        if crate::ui::menu::item(ui, "select", "Select the frame at the playhead")
             .on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)")
             .clicked()
         {
@@ -347,11 +347,11 @@ impl Rig2d {
                 }
             });
         }
-        if crate::ui::menu::item_if(ui, any, "duplicate", "Copy  Ctrl+C").on_disabled_hover_text("Select keys first").clicked() {
+        if crate::ui::menu::item_if(ui, any, "copy", "Copy  Ctrl+C").on_disabled_hover_text("Select keys first").clicked() {
             self.copy_keys_cmd();
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.x.clip.is_empty() || !self.x.xclip.is_empty(), "import", "Paste at playhead  Ctrl+V")
+        if crate::ui::menu::item_if(ui, !self.x.clip.is_empty() || !self.x.xclip.is_empty(), "paste", "Paste at playhead  Ctrl+V")
             .on_disabled_hover_text("Copy keys first")
             .on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer")
             .clicked()
@@ -643,7 +643,7 @@ impl Rig2d {
             self.key_all();
             ui.close();
         }
-        if crate::ui::menu::item(ui, "bones", "Bones to the Setup pose  Shift+R")
+        if crate::ui::menu::item(ui, "bone", "Bones to the Setup pose  Shift+R")
             .on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead")
             .clicked()
         {
@@ -661,7 +661,7 @@ impl Rig2d {
             ui.close();
         }
         if !self.qa.simple
-            && crate::ui::menu::item(ui, "sparkle", "Remove keys that change nothing")
+            && crate::ui::menu::item(ui, "delete", "Remove keys that change nothing")
                 .on_hover_text("The motion stays exactly the same")
                 .clicked()
         {

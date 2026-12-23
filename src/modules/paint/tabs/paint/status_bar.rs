@@ -253,7 +253,7 @@ impl Paint {
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "delete", "Clear palette").clicked() {
+            if crate::ui::menu::item(ui, "clear", "Clear palette").clicked() {
                 self.replace_palette(doc.as_deref_mut(), vec![]);
                 ui.close();
             }

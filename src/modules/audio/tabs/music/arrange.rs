@@ -394,7 +394,7 @@ impl Music {
                 if ui.input(|i| i.pointer.any_released()) && r.hovered() && !r.dragged() {}
             }
             if list.is_empty() {
-                crate::theme::empty_note(ui, "star", "Nothing here yet", "Record or add sounds first.");
+                crate::theme::empty_note(ui, "empty", "Nothing here yet", "Record or add sounds first.");
             }
         });
         let _ = si;
@@ -631,7 +631,7 @@ impl Music {
                 if tm.audio {
                     if ui
                         .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on {
+                            crate::theme::kit::Button::new(egui::RichText::new(if rec_on { "Stop" } else { "Record" }).color(if rec_on {
                                 crate::theme::TEXT
                             } else {
                                 DANGER

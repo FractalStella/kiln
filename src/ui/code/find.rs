@@ -122,10 +122,10 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         } else if !fb.q.text.is_empty() && !fb.line_mode {
             ui.label(RichText::new(format!("{count} found")).color(theme::TEXT_MUTED));
         }
-        if crate::theme::btn(ui, "↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
+        if crate::theme::icon_btn(ui, "up", "Previous match  Shift+Enter or Shift+F3").clicked() {
             next = Some(true);
         }
-        if crate::theme::btn(ui, "↓").on_hover_text("Enter or F3").clicked() {
+        if crate::theme::icon_btn(ui, "down", "Next match  Enter or F3").clicked() {
             next = Some(false);
         }
         if theme::quiet_button(ui, "Replace", "Ctrl+H").clicked() {

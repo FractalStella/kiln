@@ -85,7 +85,7 @@ pub fn disclosure(ui: &mut Ui, open: bool, text: RichText) -> Response {
     .inner
 }
 
-fn fold_arrow(open: bool) -> &'static str {
+pub(in crate::ui::theme) fn fold_arrow(open: bool) -> &'static str {
     if open { "down" } else { "right" }
 }
 

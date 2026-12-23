@@ -156,7 +156,9 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
                     Some(t) => {
                         ui.add(crate::theme::kit::Button::image(egui::Image::new(t).fit_to_exact_size(egui::vec2(60.0, 100.0)))).clicked()
                     }
-                    None => ui.add_sized([60.0, 100.0], crate::theme::kit::Button::new("?")).clicked(),
+                    None => {
+                        ui.add_sized([60.0, 100.0], crate::theme::kit::Button::new(egui::RichText::new("No picture").small())).clicked()
+                    }
                 };
                 if clicked {
                     pick(path.clone());

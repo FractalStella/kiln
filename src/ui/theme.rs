@@ -7,8 +7,10 @@ pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
 pub use glyphs::{
-    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    collider_toggle, corner_badge, eye_toggle, fixed_panel, fold_mark, glyph, glyph_sized, icon_mark, lock_toggle, radio_eye, switch_icon,
 };
+mod icons;
+pub use icons::action_icon;
 mod colours;
 pub use colours::*;
 mod kinds;
@@ -51,8 +53,8 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner,
-    parse_number, slider, status_item, stretch_button, stretch_symbol,
+    EXPORT_WIDTH, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, named, not_reworked_corner, parse_number,
+    slider, status_item, stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -122,7 +124,7 @@ pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, button
 }
 fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
-    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    let badge = buttons.first().map(|b| action_icon(b)).filter(|g| !g.is_empty()).unwrap_or("");
     state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {

@@ -302,43 +302,23 @@ impl BuildTab {
             ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
             ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
             for (k, s) in stages.iter().enumerate() {
-                let colour = if self.journey.open == Some(k) {
-                    crate::theme::TEXT
-                } else {
-                    match s.mark {
-                        Mark::Done => crate::theme::SUCCESS,
-                        Mark::Fix => crate::theme::WARNING,
-                        Mark::Later => crate::theme::TEXT_MUTED,
-                    }
+                let icon = match s.mark {
+                    Mark::Done => "check",
+                    Mark::Fix => "warning",
+                    Mark::Later => "dashed",
                 };
-                let glyph = match s.mark {
-                    Mark::Done => "●",
-                    Mark::Fix => "▲",
-                    Mark::Later => "○",
-                };
-                let mut text = egui::text::LayoutJob::default();
-                text.append(
-                    glyph,
-                    0.0,
-                    egui::TextFormat {
-                        color: colour,
-                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
-                        ..Default::default()
-                    },
-                );
-                text.append(
+                let open = self.journey.open == Some(k);
+                if crate::theme::icon_text_button(
+                    ui,
+                    icon,
                     s.name,
-                    3.0,
-                    egui::TextFormat {
-                        color: if self.journey.open == Some(k) { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
-                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
-                        ..Default::default()
-                    },
-                );
-                if ui
-                    .add(crate::theme::kit::Button::selectable(self.journey.open == Some(k), text))
-                    .on_hover_text(s.notes.join("\n"))
-                    .clicked()
+                    open,
+                    &s.notes.join(
+                        "
+",
+                    ),
+                )
+                .clicked()
                 {
                     picked = Some(k);
                 }

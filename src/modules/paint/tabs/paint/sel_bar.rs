@@ -96,7 +96,7 @@ impl Paint {
                                     act = Some(what);
                                 }
                             }
-                            crate::ui::menu::icon(ui, "menu", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
+                            crate::ui::menu::icon(ui, "dots", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
                                 if crate::ui::menu::item(ui, "liquid", "Feather")
                                     .on_hover_text("Soften the edge by the Feather amount")
                                     .clicked()

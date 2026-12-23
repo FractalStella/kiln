@@ -572,7 +572,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             ui,
             "Input map",
             "The actions your game listens for and the keys, buttons and sticks that trigger them",
-            "setup",
+            "sliders",
             |ui| input_ui(ui, st, proj),
         ),
         Sub::Autoloads => {
@@ -580,7 +580,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 ui,
                 "Autoloads",
                 "Scripts and scenes that load before everything else and stay for the whole game",
-                "setup",
+                "sliders",
                 |ui| autoload_ui(ui, st, proj),
             );
             crate::theme::kit::Fold::new("Shader globals: values every shader in the game can read").id_salt("ps_shader_globals").show(
@@ -596,24 +596,26 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             ui,
             "Layer names",
             "Readable names for the physics, render and navigation layers",
-            "setup",
+            "sliders",
             |ui| layers_ui(ui, st, proj),
         ),
-        Sub::Groups => crate::theme::kit::section_card(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| {
+        Sub::Groups => crate::theme::kit::section_card(ui, "Global groups", "Groups every scene in the game can use", "sliders", |ui| {
             groups_ui(ui, st, proj)
         }),
-        Sub::Locale => crate::theme::kit::section_card(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| {
-            locale_ui(ui, st, proj)
-        }),
+        Sub::Locale => {
+            crate::theme::kit::section_card(ui, "Translations", "Languages and the files that hold the words", "sliders", |ui| {
+                locale_ui(ui, st, proj)
+            })
+        }
         Sub::Plugins => {
-            crate::theme::kit::section_card(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj))
+            crate::theme::kit::section_card(ui, "Plugins", "Add-ons switched on for this project", "sliders", |ui| plugins_ui(ui, st, proj))
         }
     }
     if st.sub != Sub::General && !st.msg.is_empty() {
         ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
     }
     if st.sub != Sub::General && st.g.restart_needed {
-        if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect")
+        if theme::primary_button(ui, "refresh", "Restart the engine now", "Reload every script and setting so the change takes effect")
             .clicked()
         {
             st.g.restart = true;
@@ -624,7 +626,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 fn ev_chip(ui: &mut egui::Ui, text: String, tip: &str) -> bool {
-    theme::sbtn(ui, format!("{text} ×")).on_hover_text(tip).clicked()
+    theme::icon_text_button(ui, "delete", &text, false, tip).clicked()
 }
 fn name_cell(ui: &mut egui::Ui, text: &str, col: Color32) {
     ui.add_sized([theme::LABEL_W, theme::ROW_H], egui::Label::new(RichText::new(text).monospace().color(col)).truncate());

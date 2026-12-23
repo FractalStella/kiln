@@ -372,13 +372,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), Sense::click(), "Group header");
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, if resp.hovered() { theme::HOVER } else { theme::BAR });
-    painter.text(
-        rect.left_center() + vec2(8.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        if open { "▾" } else { "▸" },
-        FontId::proportional(crate::theme::text::SMALL),
-        theme::TEXT_MUTED,
-    );
+    theme::fold_mark(painter, rect.left_center() + vec2(12.0, 0.0), open, theme::TEXT_MUTED);
     painter.rect_filled(
         egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
         1.0,

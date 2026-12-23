@@ -50,7 +50,13 @@ impl Home {
                     acts.push(Act::Project(Ask::Switch(Some(p.folder.clone()))));
                 }
                 crate::ui::menu::right_click(&resp, |ui| {
-                    if crate::ui::menu::item(ui, "pivot", if p.pinned { "Unpin" } else { "Pin to the front" }).clicked() {
+                    if crate::ui::menu::item(
+                        ui,
+                        if p.pinned { "unpin" } else { "pin" },
+                        if p.pinned { "Unpin" } else { "Pin to the front" },
+                    )
+                    .clicked()
+                    {
                         acts.push(Act::Project(Ask::Pin(p.folder.clone())));
                         ui.close();
                     }

@@ -146,7 +146,7 @@ impl Tab for Pose {
             self.todo.push("frame");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "undo", "Reset the camera   Home").clicked() {
+        if crate::ui::menu::item(ui, "reset", "Reset the camera   Home").clicked() {
             self.todo.push("home");
             ui.close();
         }
@@ -398,7 +398,7 @@ impl Tab for Pose {
                         .on_disabled_hover_text("Turn Guides on first")
                         .on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
                     ui.add_space(8.0);
-                    if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
+                    if theme::primary_button(ui, "save", "Save PNG…", "Choose where to save it").clicked() {
                         todo.push("render");
                         ui.close();
                     }

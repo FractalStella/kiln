@@ -277,7 +277,7 @@ impl Rig2d {
                             if sel {
                                 ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT));
                             }
-                            chrome::inline_glyph(ui, "bone", tint);
+                            theme::icon_mark(ui, "bone", tint);
                         }
                         crate::ui::tree_list::Part::Marks => {
                             let lay = app.layers_of_bone(*id);

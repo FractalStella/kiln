@@ -180,7 +180,7 @@ impl DialogueTab {
                             let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0));
                             ch |= r.changed();
                             main.get_or_insert(r);
-                            if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                            if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                                 del = Some(i);
                             }
                         });
@@ -301,7 +301,7 @@ impl DialogueTab {
                 for (i, o) in n.outs.iter_mut().enumerate() {
                     prop_row(ui, &format!("Branch {}", i + 1), "How often it is taken, next to the others", |ui| {
                         ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("Weight ")).changed();
-                        if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             del = Some(i);
                         }
                     });

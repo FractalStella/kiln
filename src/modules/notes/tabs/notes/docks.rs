@@ -227,7 +227,7 @@ impl Notes {
                     ui.close();
                 }
                 // Not red: nothing is lost.
-                if menu::thing(ui, "close", theme::TOOL, "Remove folder").on_hover_text("Its notes are kept").clicked() {
+                if menu::thing(ui, "delete", theme::TOOL, "Remove folder").on_hover_text("Its notes are kept").clicked() {
                     gone = Some(folder.clone());
                     ui.close();
                 }
@@ -293,7 +293,7 @@ impl Notes {
     fn note_menu(&mut self, ui: &mut egui::Ui, i: usize) {
         let folders = self.all_folders();
         let Some(n) = self.doc.notes.get_mut(i) else { return };
-        if actions::row(ui, "pencil", &actions::RENAME).clicked() {
+        if actions::row(ui, "rename", &actions::RENAME).clicked() {
             self.cur = i;
             self.todo.push(actions::RENAME.id);
             ui.close();
@@ -304,7 +304,7 @@ impl Notes {
         }
         if !folders.is_empty() {
             menu::sub(ui, "folder", "Move to folder", |ui| {
-                if menu::item(ui, "close", "No folder").clicked() {
+                if menu::item(ui, "none", "No folder").clicked() {
                     n.folder.clear();
                     ui.close();
                 }

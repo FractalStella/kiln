@@ -128,7 +128,7 @@ impl Board {
         end.spacing_mut().interact_size.y = HEAD;
         end.spacing_mut().item_spacing.x = 0.0;
         if col.folded {
-            if theme::icon_btn(&mut end, "right", "Unfold the column").clicked() {
+            if theme::icon_btn(&mut end, "expand", "Unfold the column").clicked() {
                 acts.push(Act::ColOp(b, ci, ColOp::Fold));
             }
             return;

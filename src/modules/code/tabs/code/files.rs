@@ -170,14 +170,14 @@ impl Code {
             if theme::icon_btn(ui, "plus", "New file in the folder").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::icon_btn(ui, "open", "New folder").clicked() {
+            if theme::icon_btn(ui, "plus", "New folder").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
-            if theme::icon_btn(ui, "loop", "Read the folder again").clicked() {
+            if theme::icon_btn(ui, "refresh", "Read the folder again").clicked() {
                 self.refresh_tree();
                 self.refresh_git_state();
             }
-            if theme::icon_btn(ui, "up", "Close every folder").clicked() {
+            if theme::icon_btn(ui, "collapse", "Close every folder").clicked() {
                 self.expanded.clear();
             }
             if theme::icon_btn(ui, "select", "Find the open file in the tree").clicked() {
@@ -224,13 +224,7 @@ impl Code {
                     let ink = if here { theme::TEXT } else { theme::TEXT_SECONDARY };
                     let text_x;
                     if e.dir {
-                        p.text(
-                            pos2(x + 5.0, mid),
-                            egui::Align2::CENTER_CENTER,
-                            if is_open { "▾" } else { "▸" },
-                            FontId::proportional(crate::theme::text::SMALL),
-                            theme::TEXT_MUTED,
-                        );
+                        theme::fold_mark(p, pos2(x + 5.0, mid), is_open, theme::TEXT_MUTED);
                         paint_folder(p, pos2(x + 13.0, mid - 7.0), theme::Thing::Folder.colour(), is_open);
                         text_x = x + 33.0;
                     } else {
@@ -276,7 +270,7 @@ impl Code {
                         for (id, icon, label) in [
                             ("new_file", "plus", "New file"),
                             ("new_folder", "folder", "New folder"),
-                            ("rename", "pen", "Rename"),
+                            ("rename", "rename", "Rename"),
                             ("copy_path", "duplicate", "Copy path"),
                             ("reveal", "open", "Open in the file explorer"),
                             ("terminal_here", "", "Open a terminal here"),

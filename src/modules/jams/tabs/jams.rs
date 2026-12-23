@@ -1202,7 +1202,7 @@ impl Jams {
                 ui.label(soft("Result")); ui.add(crate::theme::kit::TextEdit::singleline(&mut j.result).hint_text("#12 overall, 4th in Fun…").desired_width(220.0)); ui.end_row();
             });
             ui.add_space(6.0); let dn = j.checks.iter().filter(|c| c.0).count(); ui.label(head(&format!("CHECKLIST  {dn}/{}", j.checks.len()))); let mut drop = None;
-            for (n, (d, s)) in j.checks.iter_mut().enumerate() { ui.horizontal(|ui| { crate::theme::kit::checkbox(ui, d, ""); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop = Some(n); } ui.add(crate::theme::kit::TextEdit::singleline(s).desired_width((ui.available_width() - 10.0).max(60.0))); }); } if let Some(n) = drop { j.checks.remove(n); }
+            for (n, (d, s)) in j.checks.iter_mut().enumerate() { ui.horizontal(|ui| { crate::theme::kit::checkbox(ui, d, ""); if crate::theme::icon_btn(ui, "delete", "Remove").clicked() { drop = Some(n); } ui.add(crate::theme::kit::TextEdit::singleline(s).desired_width((ui.available_width() - 10.0).max(60.0))); }); } if let Some(n) = drop { j.checks.remove(n); }
             let e = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width((ui.available_width() - 10.0).max(60.0))); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { j.checks.push((false, std::mem::take(&mut self.new_check).trim().to_string())); e.request_focus(); }
             ui.add_space(6.0); ui.label(head("NOTES")); ui.add(crate::theme::kit::TextEdit::multiline(&mut j.notes).hint_text("Ideas, scope, links…").desired_rows(4).desired_width((ui.available_width() - 10.0).max(60.0)));
             if !j.rules.is_empty() { ui.add_space(4.0); crate::theme::kit::Fold::new(head("Rules from the jam page")).id_salt("jam_rules").show(ui, |ui| { egui::Frame::new().fill(theme::BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&j.rules).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)); }); }); }
@@ -1291,7 +1291,7 @@ impl Tab for Jams {
             self.page = 0;
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.doc.jams.is_empty(), "loop", "Refresh every jam from itch.io")
+        if crate::ui::menu::item_if(ui, !self.doc.jams.is_empty(), "refresh", "Refresh every jam from itch.io")
             .on_disabled_hover_text("Add a jam first")
             .clicked()
         {
@@ -1489,7 +1489,7 @@ impl Tab for Jams {
                     self.timeline(ui, &rows, t);
                     ui.add_space(10.0);
                     if rows.is_empty() {
-                        crate::theme::empty_note(ui, "star", "Nothing here: try All", "");
+                        crate::theme::empty_note(ui, "empty", "Nothing here: try All", "");
                     }
                     ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
                     let per = ((ui.available_width() + 12.0) / 302.0).floor().max(1.0) as usize;

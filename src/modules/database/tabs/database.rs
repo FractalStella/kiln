@@ -742,11 +742,11 @@ impl Database {
                         ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Filter rows").desired_width(110.0))
                             .on_hover_text("Shows only the rows that contain this text");
                         crate::theme::kit::menu_button(ui, "Sort ▾", |ui| {
-                            if crate::ui::menu::item(ui, "down", &format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
+                            if crate::ui::menu::item(ui, "sort", &format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
                                 self.todo.push("az");
                                 ui.close();
                             }
-                            if crate::ui::menu::item(ui, "up", &format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
+                            if crate::ui::menu::item(ui, "sort", &format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
                                 self.todo.push("za");
                                 ui.close();
                             }

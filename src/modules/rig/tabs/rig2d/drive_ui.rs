@@ -242,7 +242,7 @@ impl Rig2d {
             .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::SELECTED_EDGE } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
+                    theme::icon_mark(ui, "drive", if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
                     if crate::theme::kit::selectable_label(ui, selected, egui::RichText::new(&d.name).strong()).clicked() {
                         self.dr.sel = Some(id);
                     }

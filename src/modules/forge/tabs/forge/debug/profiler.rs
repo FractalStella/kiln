@@ -698,7 +698,7 @@ impl Engine {
                 if crate::theme::kit::checkbox(ui, &mut stop, "pause when it changes").changed() {
                     toggled = Some((expression.clone(), stop));
                 }
-                if crate::ui::tip::titled(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
+                if theme::icon_btn(ui, "delete", "Stop watching: removes this expression").clicked() {
                     remove = Some(index);
                 }
             });

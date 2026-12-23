@@ -480,7 +480,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             acts.push(Act::Call("instance", json!([".", inst.scene.clone()]), Rk::Mut));
             ui.close();
         }
-        if part.as_ref().is_some_and(|p| p.version > inst.version) && crate::ui::menu::item(ui, "loop", "Get asset update").clicked() {
+        if part.as_ref().is_some_and(|p| p.version > inst.version) && crate::ui::menu::item(ui, "sync", "Get asset update").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug.clone())));
             ui.close();
         }
@@ -495,7 +495,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
     if let Some(store) = &store {
         let versions = parts::history_versions(store, id);
         if !versions.is_empty() {
-            crate::ui::menu::sub(ui, "undo", "Restore an older version", |ui| {
+            crate::ui::menu::sub(ui, "reset", "Restore an older version", |ui| {
                 for v in versions.iter().rev() {
                     if crate::ui::menu::item(ui, "", &format!("Version {v}")).clicked() {
                         acts.push(Act::Part(PartCmd::Restore(id.into(), *v)));
@@ -533,12 +533,12 @@ pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, act
             acts.push(Act::Part(PartCmd::Push(slug.clone())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "loop", "Get asset update").on_hover_text("Get the latest version of the asset").clicked() {
+        if crate::ui::menu::item(ui, "sync", "Get asset update").on_hover_text("Get the latest version of the asset").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug)));
             ui.close();
         }
     }
-    if crate::ui::menu::item(ui, "library", "Save as a reusable asset…")
+    if crate::ui::menu::item(ui, "save", "Save as a reusable asset…")
         .on_hover_text("Keep this scene and its scripts in your library to reuse in other games")
         .clicked()
     {

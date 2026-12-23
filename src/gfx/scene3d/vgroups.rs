@@ -53,7 +53,7 @@ impl BuildTab {
                         self.mk.group_at = i;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::icon_btn(ui, "close", "Remove this group").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Remove this group").clicked() {
                             remove = Some(i);
                         }
                     });

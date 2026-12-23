@@ -388,9 +388,14 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
                         ask = Some(Ask::Switch(Some(p.folder.clone())));
                         ui.close();
                     }
-                    if crate::theme::kit::selectable_label(ui, p.pinned, "📌")
-                        .on_hover_text(if p.pinned { "Unpin" } else { "Pin to the front" })
-                        .clicked()
+                    if crate::theme::icon_text_button(
+                        ui,
+                        if p.pinned { "unpin" } else { "pin" },
+                        "",
+                        p.pinned,
+                        if p.pinned { "Unpin" } else { "Pin to the front" },
+                    )
+                    .clicked()
                     {
                         ask = Some(Ask::Pin(p.folder.clone()));
                     }
@@ -404,11 +409,12 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::New);
         ui.close();
     }
-    if crate::ui::menu::item(ui, "git", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
+    if crate::ui::menu::item(ui, "import", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked()
+    {
         ask = Some(Ask::FromGit);
         ui.close();
     }
-    if crate::ui::menu::item(ui, "folder", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
+    if crate::ui::menu::item(ui, "open", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
@@ -421,7 +427,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
 /// The rarer project actions: the end of the project menu, and the More menu beside Home's project list.
 pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     let mut ask = None;
-    if crate::ui::menu::item(ui, "import", "Open Godot game…")
+    if crate::ui::menu::item(ui, "open", "Open Godot game…")
         .on_hover_text("Pick the game's folder: it becomes a Kiln game where it is")
         .clicked()
     {

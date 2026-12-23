@@ -986,7 +986,7 @@ impl Shell {
                             let field = crate::theme::kit::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
-                            if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
+                            if crate::theme::icon_btn(ui, "delete", "Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
                         });
                     }
                     if let Some(i) = drop_kind { about.own_kinds.remove(i); }

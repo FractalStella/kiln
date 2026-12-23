@@ -185,10 +185,10 @@ impl Library {
                 );
             }
             ui.horizontal(|ui| {
-                if crate::theme::btn(ui, "▶ Play").clicked() || resp.on_hover_text("Click to play").clicked() {
+                if crate::theme::btn(ui, "Play").clicked() || resp.on_hover_text("Click to play").clicked() {
                     crate::sfx::play::pcm(s.pcm.clone(), 1.0, 0.0, 0);
                 }
-                if crate::theme::btn(ui, "■ Stop").clicked() {
+                if crate::theme::btn(ui, "Stop").clicked() {
                     crate::sfx::play::stop();
                 }
             });

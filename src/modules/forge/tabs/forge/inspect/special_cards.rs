@@ -122,7 +122,7 @@ impl Engine {
                     );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     crate::theme::kit::menu_button(ui, shown, |ui| {
-                        if crate::ui::menu::item(ui, "close", "None").clicked() {
+                        if crate::ui::menu::item(ui, "none", "None").clicked() {
                             self.set_material(acts, name, String::new());
                             ui.close();
                         }

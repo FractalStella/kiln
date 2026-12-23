@@ -131,7 +131,7 @@ pub(crate) struct PluginUi {
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;
     ui.add_space(8.0);
-    crate::theme::kit::section_card(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "setup", |ui| {
+    crate::theme::kit::section_card(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "sliders", |ui| {
         for p in scan(proj) {
             crate::theme::kit::item_card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, false, false, |ui| {
                 theme::row(ui, |ui| {

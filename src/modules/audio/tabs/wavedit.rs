@@ -739,7 +739,7 @@ impl WaveEdit {
         let mut fx = None;
         let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
         let item = |ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str| {
-            if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
+            if crate::ui::menu::item(ui, theme::action_icon(label), &format!("{label}  {keys}")).clicked() {
                 act.push(what);
                 ui.close();
             }
@@ -750,7 +750,7 @@ impl WaveEdit {
             item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E");
             item(ui, &mut act, "bank", "Send to the sound bank", "");
         });
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
+        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
             ui.set_min_width(250.0);
             item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z");
             item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y");
@@ -1044,20 +1044,21 @@ impl Tab for WaveEdit {
         let name = &mut self.name;
         let left = |ui: &mut egui::Ui| {
             let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
-                if ui
-                    .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
-                    .on_hover_text(tip)
-                    .clicked()
-                {
+                let icon = match what {
+                    "start" => "skip_start",
+                    "end" => "skip_end",
+                    _ => what,
+                };
+                if theme::icon_text_button(ui, icon, label, on, tip).clicked() {
                     act.push(what);
                 }
             };
             button(ui, "pause", "Pause", "P", false);
-            button(ui, "play", "▶ Play", "Space", playing);
-            button(ui, "stop", "■ Stop", "Space", false);
-            button(ui, "start", "⏮ Start", "Home", false);
-            button(ui, "end", "End ⏭", "End", false);
-            button(ui, "record", "● Record", "R", recording);
+            button(ui, "play", "Play", "Space", playing);
+            button(ui, "stop", "Stop", "Space", false);
+            button(ui, "start", "Start", "Home", false);
+            button(ui, "end", "End", "End", false);
+            button(ui, "record", "Record", "R", recording);
             button(ui, "loop", "Loop", "Shift+Space", playing && self.looping);
             ui.separator();
             button(ui, "zoom_in", "Zoom +", "Ctrl+1", false);
