@@ -1199,27 +1199,23 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     assert_eq!(h.state().app.module.map(|m| m.id), Some("paint"), "Ctrl+2 did not open the second pin");
     h.state_mut().app.switch_to(None);
     h.run_steps(4);
-    h.state_mut().app.home.find = "dialogue".into();
-    h.run_steps(4);
-    assert!(h.query_all_by_label_contains("Story").next().is_some(), "search 'dialogue' found no dialogue module");
-    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'dialogue' did not dim/hide unrelated modules");
-    h.state_mut().app.home.find = "zzzznothing".into();
-    h.run_steps(4);
-    assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
-    h.state_mut().app.home.find.clear();
-    h.run_steps(4);
+    assert!(
+        h.query_all_by_label(&format!("{} {}", suite::module("paint").unwrap().title, suite::module("paint").unwrap().tagline))
+            .next()
+            .is_none(),
+        "a pinned module still shows below the pinned row"
+    );
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES
         .iter()
         .filter(|m| suite::built(m.id))
         .filter_map(|m| {
-            let label = format!("{} {}", m.title, m.tagline);
-            let centre = h.query_all_by_label(&label).next().map(|n| n.rect().center());
-            centre.map(|c| (label, c))
+            [format!("Pinned {}", m.title), format!("{} {}", m.title, m.tagline)].into_iter().find_map(|label| {
+                let centre = h.query_all_by_label(&label).next().map(|n| n.rect().center());
+                centre.map(|c| (label, c))
+            })
         })
         .collect();
     let focused = |h: &Harness<Rig>| spots.iter().find(|s| h.query_all_by_label(&s.0).next().is_some_and(|n| n.is_focused())).cloned();
-    h.query_all_by_role(egui::accesskit::Role::TextInput).next().expect("no search box").focus();
-    h.run_steps(3);
     h.key_press(egui::Key::ArrowDown);
     h.run_steps(1);
     h.run_steps(3);

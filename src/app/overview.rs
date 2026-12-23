@@ -6,7 +6,7 @@ use crate::{
     },
     suite, team, theme, workspace,
 };
-use eframe::egui::{self, RichText, vec2};
+use eframe::egui::{self, RichText};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -14,11 +14,11 @@ use std::{
     time::Instant,
 };
 
-// The boxes, in the order they are shown: what is most urgent first.
-pub const WIDGETS: [(&str, &str); 6] =
-    [("jam", "Jam deadline"), ("mine", "Mine"), ("tasks", "Tasks"), ("git", "Latest changes"), ("bugs", "Playtest bugs"), ("team", "Team")];
+// The kinds of To do card, each of which can be switched off.
+pub const WIDGETS: [(&str, &str); 5] =
+    [("jam", "Jam deadline"), ("mine", "Choose your name"), ("tasks", "Cards and TODOs"), ("git", "Commits"), ("bugs", "Playtest bugs")];
 
-/// The boxes that belong to one module go with it when it is hidden.
+/// The kinds that belong to one module go with it when it is hidden.
 pub fn widget_shown(id: &str) -> bool {
     match id {
         "jam" => crate::suite::reachable("jams"),
@@ -115,15 +115,21 @@ pub struct Data {
     pub jam_end: Option<(String, i64)>,
 }
 
+/// One To do card on Home.
+pub struct Item {
+    pub icon: &'static str,
+    pub title: String,
+    pub sub: String,
+    pub urgent: bool,
+    pub go: Do,
+}
+
 pub enum Do {
     SignIn,
     Open(&'static suite::Module),
     OpenFile(&'static suite::Module, PathBuf),
     Pull,
-    Fetch,
-    Hidden(Vec<String>),
     CloseWelcome,
-    FromGit,
     OpenCode(PathBuf, u32),
     Project(workspace::Ask),
 }
@@ -318,10 +324,6 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     data
 }
 
-use crate::util::time::unix_now as now;
-fn since(at: i64) -> String {
-    crate::util::time::ago(at, crate::util::time::unix_now())
-}
 pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool {
     let Some(me) = team.mine() else { return false };
     [text, email].iter().any(|t| team.who(t).is_some_and(|m| m == me))
@@ -462,297 +464,101 @@ impl Overview {
             {
                 acts.push(Do::Pull);
             }
-        } else if self.fetching.is_some() {
-            ui.spinner();
-            ui.label(RichText::new("Checking for changes…").small().color(theme::TEXT_MUTED));
-        } else if !git.remote.is_empty() {
-            if ui
-                .add(crate::theme::kit::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
-                .on_hover_text("Click to check again")
-                .clicked()
-            {
-                acts.push(Do::Fetch);
-            }
         }
     }
 
-    pub fn ui(&self, ui: &mut egui::Ui, width: f32, hidden: &[String], name: &str, acts: &mut Vec<Do>) {
-        if self.data.folder.as_os_str().is_empty() {
-            return;
-        }
+    /// The project's To do cards, most urgent first. `hidden` holds the kinds switched off under Show.
+    pub fn todo(&self, people: &team::Team, hidden: &[String], now: i64) -> Vec<Item> {
         let data = &self.data;
-        let people = team::load();
-        if self.welcome.as_deref() == Some(data.folder.as_path()) {
-            self.welcome_card(ui, width, name, acts);
-            ui.add_space(10.0);
-        }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-            crate::theme::kit::menu_button(ui, (RichText::new("Show").small(), crate::theme::kit::arrow()), |ui| {
-                for (id, title) in WIDGETS.into_iter().filter(|w| widget_shown(w.0)) {
-                    let mut on = !hidden.iter().any(|h| h == id);
-                    if crate::ui::menu::check(ui, &mut on, &title).changed() {
-                        let mut next = hidden.to_vec();
-                        next.retain(|h| h != id);
-                        if !on {
-                            next.push(id.to_string());
-                        }
-                        acts.push(Do::Hidden(next));
-                    }
-                }
-            })
-            .response
-            .on_hover_text("Choose which boxes show here");
-        });
-        ui.add_space(4.0);
-        let open = |acts: &mut Vec<Do>, id: &str| {
-            if let Some(m) = suite::module(id) {
-                acts.push(Do::Open(m));
-            }
+        let shows = |id: &str| widget_shown(id) && !hidden.iter().any(|h| h == id);
+        let today = now.div_euclid(86_400);
+        // (rank, card): the lower rank goes first; equal ranks keep their order.
+        let mut out: Vec<(i64, Item)> = vec![];
+        let mut add = |rank: i64, icon: &'static str, title: String, sub: String, urgent: bool, go: Do| {
+            out.push((rank, Item { icon, title, sub, urgent, go }));
         };
-        let mut cards: Vec<(&str, Box<dyn FnOnce(&mut egui::Ui, &mut Vec<Do>) + '_>)> = vec![];
-        if let Some(git) = &data.git {
-            let people = people.clone();
-            cards.push((
-                "git",
-                Box::new(move |ui, acts| {
-                    // read_git only knows the folder is a repository; without git its details are empty.
-                    if !crate::theme::git_missing(ui) {
-                        return;
-                    }
-                    quiet(
-                        ui,
-                        &format!(
-                            "{} · {}{}",
-                            git.branch,
-                            if git.dirty == 0 {
-                                "nothing to commit".to_string()
-                            } else {
-                                format!("{} {} changed", git.dirty, if git.dirty == 1 { "file" } else { "files" })
-                            },
-                            if git.ahead > 0 { format!(" · {} to push", git.ahead) } else { String::new() }
-                        ),
-                    );
-                    for c in git.commits.iter().take(4) {
-                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::INFO));
-                        let side = format!("{who} · {}", since(c.at));
-                        if row(ui, tint, &c.summary, &side).on_hover_text(format!("{}\nby {}", c.summary, c.who)).clicked() {
-                            open(acts, "projects");
-                        }
-                    }
-                    if git.commits.is_empty() {
-                        quiet(ui, "No commits yet");
-                    }
-                    if crate::theme::btn(ui, "Open Git Tracker").clicked() {
-                        open(acts, "projects");
-                    }
-                }),
-            ));
+        let module = |id: &str| suite::module(id).map(Do::Open);
+        if shows("git")
+            && let Some(git) = &data.git
+        {
+            let commits = |n: usize| crate::util::text::pl(format!("{n} commit(s)"));
+            if git.conflicts > 0
+                && let Some(go) = module("projects")
+            {
+                add(0, "git", format!("{} in conflict", files(git.conflicts)), git.branch.clone(), true, go);
+            }
+            if self.needs_sign_in.is_some() {
+                add(1, "user", "Sign in to check for changes".into(), "The server asked who you are".into(), true, Do::SignIn);
+            }
+            if git.ahead > 0
+                && let Some(go) = module("projects")
+            {
+                add(4, "export", format!("{} to push", commits(git.ahead)), git.branch.clone(), false, go);
+            }
+            if git.behind > 0 {
+                add(5, "import", format!("{} to pull", commits(git.behind)), git.branch.clone(), false, Do::Pull);
+            }
         }
-        let tasks_team = people.clone();
-        cards.push((
-            "tasks",
-            Box::new(move |ui, acts| {
-                let people = &tasks_team;
-                let cards = data.tasks.iter().filter(|t| t.line == 0).take(5);
-                let todos = data.tasks.iter().filter(|t| t.line > 0).take(5);
-                for t in cards.chain(todos) {
-                    let owner = name_of(people, &t.who, "");
-                    let place = if t.due.is_empty() { t.column.clone() } else { t.due.clone() };
-                    let side = match &owner {
-                        Some((n, _)) => format!("{n} · {place}"),
-                        None if !t.who.trim().is_empty() => format!("{} · {place}", t.who.trim()),
-                        None => place,
-                    };
-                    let tint = owner.map_or(if t.state >= 2 { theme::ACCENT } else { theme::DECORATION }, |o| o.1);
-                    if row(ui, tint, &t.title, &side).clicked() {
-                        if t.line > 0 {
-                            acts.push(Do::OpenCode(t.file.clone(), t.line));
-                        } else if let Some(m) = suite::module("board") {
-                            acts.push(Do::OpenFile(m, t.file.clone()));
-                        }
-                    }
-                }
-                if data.tasks.is_empty() {
-                    quiet(ui, "No open tasks");
-                    if crate::theme::btn(ui, "Open Board").clicked() {
-                        open(acts, "board");
-                    }
-                } else if data.tasks.len() > 5 {
-                    quiet(ui, &format!("and {} more", data.tasks.len() - 5));
-                }
-            }),
-        ));
-        if people.members.len() > 1 {
-            let team_now = people.clone();
-            cards.push((
-                "team",
-                Box::new(move |ui, acts| {
-                    for m in team_now.members.iter().filter(|m| !m.name.trim().is_empty()).take(8) {
-                        let solo = team::Team { members: vec![m.clone()], me: m.name.clone() };
-                        let open_cards = data.tasks.iter().filter(|t| mine(&solo, &t.who, "")).count();
-                        let commits = data.git.as_ref().map_or(0, |g| g.commits.iter().filter(|c| mine(&solo, &c.who, &c.email)).count());
-                        let name = if m.name == team_now.me { format!("{} (you)", m.name) } else { m.name.clone() };
-                        let side = format!("{open_cards} open · {commits} commit{}", if commits == 1 { "" } else { "s" });
-                        if row(ui, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]), &name, &side)
-                            .on_hover_text(if m.role.is_empty() { "Open Team".to_string() } else { format!("{}. Open Team", m.role) })
-                            .clicked()
-                        {
-                            open(acts, "team");
-                        }
-                    }
-                }),
-            ));
+        if shows("jam")
+            && let Some((title, end)) = &data.jam_end
+            && let Some(go) = module("jams")
+        {
+            let left = end - now;
+            let sub = if left <= 0 {
+                "Over".to_string()
+            } else if left > 172_800 {
+                format!("{} days left", left / 86_400)
+            } else {
+                format!("{} hours left", left / 3600)
+            };
+            add(if left < 86_400 { 2 } else { 4_000_002 }, "bolt", title.clone(), sub, left < 86_400, go);
         }
-        let who = people.clone();
-        cards.push((
-            "mine",
-            Box::new(move |ui, acts| {
-                let Some(me) = who.mine() else {
-                    quiet(ui, "Who are you? Your commits and cards will carry your name.");
-                    ui.horizontal_wrapped(|ui| {
-                        for m in who.members.iter().filter(|m| !m.name.trim().is_empty()).take(6) {
-                            if crate::theme::btn_any(ui, format!("I'm {}", m.name)).clicked() {
-                                let mut picked = who.clone();
-                                picked.me = m.name.clone();
-                                if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {
-                                    crate::modules::notify(crate::modules::Level::Error, format!("{e:#}"));
-                                }
-                            }
-                        }
-                        if crate::theme::btn(ui, "Someone else…").clicked() {
-                            open(acts, "team");
-                        }
-                    });
-                    return;
+        if shows("mine")
+            && people.mine().is_none()
+            && people.members.len() > 1
+            && let Some(go) = module("team")
+        {
+            add(3, "user", "Choose your name".into(), "So your commits and cards carry it".into(), false, go);
+        }
+        if shows("bugs")
+            && let Some((_, severity, file)) = data.bugs.first()
+            && let Some(m) = suite::module("playtest")
+        {
+            let n = data.bugs.len();
+            let title = crate::util::text::pl(format!("{n} playtest bug(s)"));
+            add(5_000_000, "warning", title, "Open".into(), *severity >= 3, Do::OpenFile(m, file.clone()));
+        }
+        if shows("tasks") {
+            for t in data.tasks.iter().take(40) {
+                let due = crate::util::time::days(&t.due).map(|d| d - today);
+                let (rank, mut sub, urgent) = match due {
+                    // Dated cards: by day, the overdue first.
+                    Some(d) if d < 0 => (1_000_000 + d, "Overdue".to_string(), true),
+                    Some(0) => (1_000_000, "Due today".to_string(), true),
+                    Some(1) => (1_000_001, "Due tomorrow".to_string(), false),
+                    Some(d) => (1_000_000 + d.min(900_000), format!("Due {}", t.due), false),
+                    None if t.line > 0 => (7_000_000, t.column.clone(), false),
+                    None if mine(people, &t.who, "") => (5_500_000, t.column.clone(), false),
+                    None => (6_000_000, t.column.clone(), false),
                 };
-                quiet(ui, &format!("You are {}", me.name));
-                let cards: Vec<&Task> = data.tasks.iter().filter(|t| mine(&who, &t.who, "")).collect();
-                for t in cards.iter().take(4) {
-                    if row(ui, theme::ACCENT, &t.title, &t.column).clicked() {
-                        if t.line > 0 {
-                            acts.push(Do::OpenCode(t.file.clone(), t.line));
-                        } else if let Some(m) = suite::module("board") {
-                            acts.push(Do::OpenFile(m, t.file.clone()));
-                        }
-                    }
+                if let Some((who, _)) = name_of(people, &t.who, "") {
+                    sub = format!("{sub} · {who}");
                 }
-                if cards.is_empty() {
-                    quiet(ui, "No open cards with your name");
-                }
-                if let Some(git) = &data.git {
-                    let done = git.commits.iter().filter(|c| mine(&who, &c.who, &c.email)).count();
-                    quiet(ui, &crate::util::text::pl(format!("{done} of the last {} commit(s) are yours", git.commits.len())));
-                }
-            }),
-        ));
-        if !data.bugs.is_empty() {
-            cards.push((
-                "bugs",
-                Box::new(|ui, acts| {
-                    for (title, severity, file) in data.bugs.iter().take(5) {
-                        let tint = match severity {
-                            3 => theme::DANGER,
-                            2 => theme::WARNING,
-                            _ => theme::TEXT_MUTED,
-                        };
-                        if row(ui, tint, title, ["Low", "Normal", "High", "Blocker"][(*severity).min(3) as usize]).clicked()
-                            && let Some(m) = suite::module("playtest")
-                        {
-                            acts.push(Do::OpenFile(m, file.clone()));
-                        }
-                    }
-                    quiet(ui, &format!("{} open", data.bugs.len()));
-                }),
-            ));
-        }
-        if let Some((title, end)) = &data.jam_end {
-            cards.push((
-                "jam",
-                Box::new(move |ui, acts| {
-                    let left = end - now();
-                    ui.label(
-                        RichText::new(if left <= 0 {
-                            "Over".to_string()
-                        } else if left > 172_800 {
-                            format!("{} days left", left / 86_400)
-                        } else {
-                            format!("{} hours left", left / 3600)
-                        })
-                        .size(crate::theme::text::TITLE)
-                        .color(if left < 86_400 { theme::WARNING } else { theme::TEXT }),
-                    );
-                    quiet(ui, title);
-                    if crate::suite::reachable("jams") && crate::theme::btn(ui, "Open Jams").clicked() {
-                        open(acts, "jams");
-                    }
-                }),
-            ));
-        }
-        cards.retain(|c| !hidden.iter().any(|h| h == c.0) && widget_shown(c.0));
-        cards.sort_by_key(|c| WIDGETS.iter().position(|w| w.0 == c.0));
-        let columns = ((width / 300.0).floor() as usize).clamp(1, 4);
-        let each = (width - 10.0 * (columns as f32 - 1.0)) / columns as f32;
-        let mut queue = cards.into_iter().peekable();
-        while queue.peek().is_some() {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                for _ in 0..columns {
-                    let Some((id, body)) = queue.next() else { break };
-                    ui.allocate_ui_with_layout(vec2(each, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        theme::card().show(ui, |ui| {
-                            ui.set_width(each - 24.0);
-                            ui.set_min_height(120.0);
-                            ui.label(
-                                RichText::new(WIDGETS.iter().find(|w| w.0 == id).map_or("", |w| w.1))
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                    .color(theme::TEXT),
-                            );
-                            ui.add_space(2.0);
-                            body(ui, acts);
-                        });
-                    });
-                }
-            });
-            ui.add_space(10.0);
-        }
-    }
-
-    /// The side column with no project open: what "No project" means, and the ways into a project.
-    pub fn no_project(ui: &mut egui::Ui, width: f32, ws: &workspace::Workspace, acts: &mut Vec<Do>) {
-        ui.label(RichText::new("No project").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-        quiet(ui, "For quick one-off work. New files go into the general Kiln folder.");
-        ui.add_space(8.0);
-        theme::card().show(ui, |ui| {
-            ui.set_width(width - 24.0);
-            ui.label(RichText::new("Projects").font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
-            ui.add_space(2.0);
-            // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
-            let list = ws.listed();
-            for p in &list {
-                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "Pinned" } else { "" })
-                    .on_hover_text(format!("Open {}", p.folder.display()))
-                    .clicked()
-                {
-                    acts.push(Do::Project(workspace::Ask::Switch(Some(p.folder.clone()))));
+                let go = if t.line > 0 {
+                    Some(Do::OpenCode(t.file.clone(), t.line))
+                } else {
+                    suite::module("board").map(|m| Do::OpenFile(m, t.file.clone()))
+                };
+                if let Some(go) = go {
+                    add(rank, if t.line > 0 { "text" } else { "grid" }, t.title.clone(), sub, urgent, go);
                 }
             }
-            if list.is_empty() {
-                quiet(ui, "No projects yet");
-            }
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "New project").on_hover_text("Starts an empty project in the default folder").clicked() {
-                    acts.push(Do::Project(workspace::Ask::New));
-                }
-                if crate::theme::btn(ui, "Open folder").on_hover_text("Makes a folder of work you already have a project").clicked() {
-                    acts.push(Do::Project(workspace::Ask::AddFolder));
-                }
-            });
-        });
+        }
+        out.sort_by_key(|x| x.0);
+        out.into_iter().map(|x| x.1).collect()
     }
 
-    fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
+    pub fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
         let data = &self.data;
         egui::Frame::new()
             .fill(theme::DOCK)
@@ -805,38 +611,10 @@ impl Overview {
     }
 }
 
-fn quiet(ui: &mut egui::Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).small().color(theme::TEXT_MUTED)).wrap());
-}
 fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::Color32)> {
     let m = team.who(email).or_else(|| team.who(text))?;
     let name = if m.name == team.me { "you".to_string() } else { m.name.split_whitespace().next().unwrap_or(&m.name).to_string() };
     Some((name, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2])))
-}
-
-fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} {side}")));
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(rect, 4.0, theme::CONTROL);
-    }
-    p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
-    let side_font = egui::FontId::proportional(crate::theme::text::SMALL);
-    let side_text = theme::elide(p, side, &side_font, rect.width() * 0.4, false);
-    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::TEXT_MUTED).size().x;
-    theme::text_fit(
-        p,
-        rect.left_center() + vec2(11.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        title,
-        egui::FontId::proportional(crate::theme::text::BODY),
-        theme::TEXT,
-        (rect.width() - side_width - 26.0).max(20.0),
-        false,
-    );
-    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::TEXT_MUTED);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[cfg(test)]
