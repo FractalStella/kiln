@@ -38,16 +38,10 @@ impl Engine {
                 ui.separator();
             }
             ui.label(egui::RichText::new("Add here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            let order: [kinds::Group; 5] = if is3d {
-                [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]
-            } else {
-                [kinds::Group::Flat, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::World, kinds::Group::Shapes]
-            };
-            for group in order {
-                let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
-                crate::ui::menu::sub(ui, "", &title, |ui| {
-                    for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                        if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
+            for (group, title, _, _) in kinds::GROUPS {
+                crate::ui::menu::sub(ui, "", title, |ui| {
+                    for known in kinds::of_group(group, is3d) {
+                        if crate::ui::menu::item(ui, "", known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {
                                 self.xf.place_at = Some(self.place_text(vx, vy, is3d));
                             }

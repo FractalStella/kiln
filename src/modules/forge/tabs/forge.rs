@@ -141,6 +141,8 @@ mod relations_data;
 mod runtime_xform;
 #[path = "forge/core/scene_def.rs"]
 mod scene_def;
+#[path = "forge/core/scene_tree.rs"]
+mod scene_tree;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/shots.rs"]
 pub(crate) mod shots;

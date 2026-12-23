@@ -316,7 +316,7 @@ pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
 
 /// What the closure `draw` adds to `p`, scaled by `s` about `c`. Icons are drawn for one size, so their shapes are scaled
 /// afterwards (line widths too) rather than every icon taking a size.
-fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
+pub fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
     let first = p.add(Shape::Noop);
     let out = draw();
     let end = p.add(Shape::Noop);

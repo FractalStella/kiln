@@ -34,6 +34,7 @@ pub struct Row<'a> {
     eye_right: bool,
     fold: Option<(Option<bool>, &'a str)>,
     lock: Option<bool>,
+    column: Option<(&'a str, f32, &'a str)>,
     renaming: bool,
 }
 
@@ -56,6 +57,7 @@ impl<'a> Row<'a> {
             eye_right: false,
             fold: None,
             lock: None,
+            column: None,
             renaming: false,
         }
     }
@@ -108,6 +110,12 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// A quiet word in a column of `width` before the right eye, like the kind of a thing. `tip` says it in full.
+    pub fn column(mut self, text: &'a str, width: f32, tip: &'a str) -> Self {
+        self.column = Some((text, width, tip));
+        self
+    }
+
     pub fn renaming(mut self, on: bool) -> Self {
         self.renaming = on;
         self
@@ -151,6 +159,14 @@ impl<'a> Row<'a> {
         tail.add_space(size::GAP_S);
         if self.eye_right {
             part(tail, Part::Eye);
+        }
+        if let Some((text, width, tip)) = self.column {
+            let (r, resp) = tail.allocate_exact_size(vec2(width, self.height), Sense::hover());
+            let font = egui::FontId::proportional(theme::text::BODY);
+            theme::text_fit(tail.painter(), r.left_center(), egui::Align2::LEFT_CENTER, text, font, theme::TEXT_MUTED, width, false);
+            if !tip.is_empty() {
+                resp.on_hover_text(tip);
+            }
         }
         if let Some(locked) = self.lock {
             if locked || hovered {

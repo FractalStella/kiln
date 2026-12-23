@@ -7,7 +7,8 @@ pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
 pub use glyphs::{
-    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, scaled,
+    switch_icon,
 };
 mod colours;
 pub use colours::*;

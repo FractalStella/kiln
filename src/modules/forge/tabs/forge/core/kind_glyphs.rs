@@ -239,25 +239,6 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
     }
 }
 
-pub fn lock(painter: &Painter, c: Pos2, locked: bool, color: Color32) {
-    let stroke: Stroke = Stroke::new(1.4, color);
-    painter.rect_filled(Rect::from_center_size(c + vec2(0.0, 2.5), vec2(10.0, 7.0)), 1.5, color.gamma_multiply(0.35));
-    square(painter, c + vec2(0.0, 2.5), 10.0, 7.0, 1.5, stroke);
-    let shackle: Vec<Pos2> = (0..=10)
-        .map(|step| {
-            let angle: f32 = std::f32::consts::PI * step as f32 / 10.0;
-            let lift: f32 = if locked { 0.0 } else { -3.0 };
-            c + vec2(-3.2 + 3.2 * (1.0 - angle.cos()), -1.0 - angle.sin() * 4.0 + lift * 0.0)
-        })
-        .collect();
-    if locked {
-        line(painter, &shackle, stroke);
-    } else {
-        let shifted: Vec<Pos2> = shackle.iter().map(|point| *point + vec2(3.0, -1.5)).collect();
-        line(painter, &shifted, stroke);
-    }
-}
-
 pub fn eye(painter: &Painter, c: Pos2, visible: bool, color: Color32) {
     let stroke: Stroke = Stroke::new(1.3, color);
     let outline: Vec<Pos2> = (0..=16)
@@ -274,34 +255,4 @@ pub fn eye(painter: &Painter, c: Pos2, visible: bool, color: Color32) {
     } else {
         segment(painter, c + vec2(-6.0, 5.0), c + vec2(6.0, -5.0), Stroke::new(1.5, color));
     }
-}
-
-pub fn script_mark(painter: &Painter, c: Pos2, color: Color32) {
-    let stroke: Stroke = Stroke::new(1.4, color);
-    line(painter, &[c + vec2(-2.5, -4.0), c + vec2(-6.0, 0.0), c + vec2(-2.5, 4.0)], stroke);
-    line(painter, &[c + vec2(2.5, -4.0), c + vec2(6.0, 0.0), c + vec2(2.5, 4.0)], stroke);
-}
-
-pub fn signal_mark(painter: &Painter, c: Pos2, color: Color32) {
-    let stroke: Stroke = Stroke::new(1.3, color);
-    painter.circle_filled(c, 1.7, color);
-    for (reach, spread) in [(3.6_f32, 0.8_f32), (6.2, 0.75)] {
-        for side in [0.0_f32, std::f32::consts::PI] {
-            let points: Vec<Pos2> = (0..=8)
-                .map(|k| {
-                    let a = side - spread + spread * 2.0 * k as f32 / 8.0;
-                    c + vec2(a.cos() * reach, a.sin() * reach)
-                })
-                .collect();
-            line(painter, &points, stroke);
-        }
-    }
-}
-
-pub fn group_mark(painter: &Painter, c: Pos2, color: Color32) {
-    let stroke: Stroke = Stroke::new(1.3, color);
-    painter.circle_stroke(c + vec2(-2.0, -2.2), 2.4, stroke);
-    line(painter, &[c + vec2(-6.0, 5.0), c + vec2(-4.8, 2.4), c + vec2(-2.0, 1.6), c + vec2(0.8, 2.4), c + vec2(2.0, 5.0)], stroke);
-    painter.circle_stroke(c + vec2(3.8, -2.6), 1.9, stroke);
-    line(painter, &[c + vec2(3.4, 1.0), c + vec2(5.6, 2.0), c + vec2(6.4, 4.4)], stroke);
 }

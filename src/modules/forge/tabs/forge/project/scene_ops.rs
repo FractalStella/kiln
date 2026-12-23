@@ -682,7 +682,7 @@ impl Engine {
     }
 
     /// Cut/Copy/Paste/Duplicate/Delete naming what they act on, greyed when nothing is picked (user, 2026-12-21).
-    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and "+ Node" keep it.
+    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and Add a node keep it.
     pub(super) fn menu_edit_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(scene) = &self.scene else { return };
         let targets: Vec<String> = self.edit_targets();

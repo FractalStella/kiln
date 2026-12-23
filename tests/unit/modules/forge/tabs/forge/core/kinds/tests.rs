@@ -58,8 +58,23 @@ fn presets_become_json() {
 
 #[test]
 fn the_catalog_covers_each_group() {
-    for (group, _, _) in GROUPS {
+    for (group, _, _, _) in GROUPS {
         assert!(KINDS.iter().any(|candidate| candidate.group == group));
     }
     assert!(KINDS.len() >= 50);
+}
+
+#[test]
+fn a_purpose_lists_what_fits_the_scene_first() {
+    let names = |scene3: bool| of_group(Group::Light, scene3).iter().map(|kind| kind.name).collect::<Vec<_>>();
+    assert_eq!(names(false)[..3], ["Sky and fog", "Light 2D", "Camera 2D"]);
+    assert_eq!(names(true)[..2], ["Sun", "Lamp"]);
+    assert_eq!(names(true).len(), names(false).len(), "the others are still there");
+}
+
+#[test]
+fn ancestry_runs_from_node_to_the_class() {
+    assert_eq!(ancestry("Sprite2D"), ["Node", "CanvasItem", "Node2D", "Sprite2D"]);
+    assert_eq!(ancestry("Node"), ["Node"]);
+    assert!(ancestry("BoxMesh").is_empty() && ancestry("NoSuchThing").is_empty());
 }
