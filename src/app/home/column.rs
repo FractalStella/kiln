@@ -90,7 +90,7 @@ impl Home {
     pub(super) fn todo_row(&mut self, ui: &mut egui::Ui, aw: f32, items: Vec<crate::overview::Item>, acts: &mut Vec<Act>) {
         let q = ui.painter().clone();
         ui.horizontal(|ui| {
-            heading(ui, &q, (aw - 90.0).max(80.0), "To do", "");
+            heading(ui, &q, (aw - 90.0).max(80.0), "To do");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::kit::menu_button(ui, ("Show", crate::theme::kit::arrow()), |ui| {
                     for (id, title) in crate::overview::WIDGETS.into_iter().filter(|w| crate::overview::widget_shown(w.0)) {
@@ -157,7 +157,7 @@ impl Home {
         }
         let q = ui.painter().clone();
         let ctx = ui.ctx().clone();
-        heading(ui, &q, aw, "Recent files", "");
+        heading(ui, &q, aw, "Recent files");
         let gap = 10.0;
         let cols = (((aw + gap) / (170.0 + gap)).floor() as usize).clamp(1, 7);
         let cw = (aw - (cols as f32 - 1.0) * gap) / cols as f32;

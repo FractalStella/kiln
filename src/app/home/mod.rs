@@ -71,6 +71,8 @@ pub struct Home {
     // To do shows one row until asked for the rest.
     todo_all: bool,
     pub used: std::collections::BTreeMap<&'static str, usize>,
+    /// The project's files are still being read for the first time, so `used` says nothing yet.
+    pub counting: bool,
     sparks: Vec<Spark>,
     // Where this frame's page holds content: the pattern and sparks stay out of it.
     filled: Vec<Rect>,
@@ -98,6 +100,7 @@ impl Default for Home {
             picked: vec![],
             todo_all: false,
             used: Default::default(),
+            counting: false,
             sparks: vec![],
             filled: vec![],
             seed: 0x2545_F491,
@@ -228,16 +231,16 @@ impl Home {
                     let n = crate::team::load().members.len();
                     if n == 1 { "1 person".into() } else { format!("{n} people") }
                 }
-                // Nothing is claimed until the folder has been read, or if it is no repository.
+                // Nothing is claimed until git has read the folder, or if it is no repository.
                 "projects" => match self.overview.data.git.as_ref() {
                     Some(g) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
-                    Some(_) => "No changes".into(),
-                    None => String::new(),
+                    Some(_) if crate::platform::git::ready() => "No changes".into(),
+                    _ => String::new(),
                 },
                 _ => match used.get(suite::base_id(m.id)) {
                     Some(n) => file_count(*n),
                     // A module with no file type of its own has nothing to count.
-                    None if m.ext.is_empty() && m.id != "engine" => String::new(),
+                    None if self.counting || (m.ext.is_empty() && m.id != "engine") => String::new(),
                     None => "Not used yet".into(),
                 },
             }
@@ -285,7 +288,7 @@ impl Home {
                 }
                 if !wall.is_empty() {
                     ui.horizontal(|ui| {
-                        heading(ui, &q, (aw - 170.0).max(80.0), if pin_row { "Pinned" } else { "Modules" }, "");
+                        heading(ui, &q, (aw - 170.0).max(80.0), if pin_row { "Pinned" } else { "Modules" });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if !self.arranging
                                 && crate::theme::btn(ui, "Arrange modules")
@@ -337,7 +340,7 @@ impl Home {
                     let count = rest.len() + usize::from(hole);
                     if count > 0 {
                         if pin_row {
-                            heading(ui, &q, aw, "More modules", "");
+                            heading(ui, &q, aw, "More modules");
                         }
                         let per = (((aw + gap) / (140.0 + gap)).floor() as usize).clamp(2, 7);
                         let zone = grid(ui, aw, count, per, TILE_H, gap);
@@ -531,7 +534,7 @@ impl Home {
                 }
                 ui.add_space(12.0);
             });
-            self.filled.push(filled(&out, aw, 40.0));
+            self.filled.push(filled(&out, aw, 12.0));
         });
         if let Some(m) = self.drag.and_then(|id| wall.iter().copied().find(|m| m.id == id)) {
             if ctx.input(|i| i.pointer.any_released()) {

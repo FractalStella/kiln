@@ -13,27 +13,15 @@ pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
 }
-pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
+pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), egui::Sense::hover());
-    let t = p.text(
+    p.text(
         pos2(r.left() + 2.0, r.center().y),
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::new(crate::theme::text::BODY, theme::logo_font()),
         theme::TEXT,
     );
-    if !hint.is_empty() {
-        theme::text_fit(
-            p,
-            pos2(t.right() + 12.0, r.center().y),
-            egui::Align2::LEFT_CENTER,
-            hint,
-            egui::FontId::proportional(crate::theme::text::BODY),
-            theme::TEXT_MUTED,
-            r.right() - t.right() - 14.0,
-            false,
-        );
-    }
     ui.add_space(6.0);
 }
 pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {

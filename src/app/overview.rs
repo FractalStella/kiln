@@ -529,7 +529,7 @@ impl Overview {
             add(5_000_000, "warning", title, "Open".into(), *severity >= 3, Do::OpenFile(m, file.clone()));
         }
         if shows("tasks") {
-            for t in data.tasks.iter().take(40) {
+            for t in &data.tasks {
                 let due = crate::util::time::days(&t.due).map(|d| d - today);
                 let (rank, mut sub, urgent) = match due {
                     // Dated cards: by day, the overdue first.

@@ -27,6 +27,7 @@ impl Shell {
             self.home.overview.tick(folder.as_deref(), &jam, ctx);
         }
         self.home.used.clear();
+        self.home.counting = false;
         if let (Some(files), Some(folder)) = (here, self.ws.current.clone()) {
             for (_, _, m) in files {
                 *self.home.used.entry(m.id).or_default() += 1;
@@ -35,6 +36,7 @@ impl Shell {
             if !games.is_empty() {
                 *self.home.used.entry("engine").or_default() += 1;
             }
+            self.home.counting = self.home.used.is_empty() && self.ws_files.busy();
             if self.ws_files.busy() {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
@@ -130,9 +132,10 @@ impl Shell {
         }
     }
 
-    // Typing on Home, with no box or window to take it, opens Search holding what was typed.
+    // Typing on Home, with no box, window or dialog to take it, opens Search holding what was typed.
     fn search_as_you_type(&mut self, ctx: &egui::Context) {
-        if self.palette.is_some() || self.info.is_some() || ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
+        let covered = egui::Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer()).is_some();
+        if covered || self.palette.is_some() || self.info.is_some() || ctx.text_edit_focused() {
             return;
         }
         if let Some(query) = ctx.input(|i| home::search_start(&i.events)) {
