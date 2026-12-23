@@ -48,8 +48,7 @@ impl Paint {
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
         let view = self.view.canvas_rect;
         let tall = size::TOOL_BUTTON + size::GAP_M;
-        // The zoom pill owns the strip along the canvas's bottom edge, so the bar never goes down into it.
-        let floor = view.bottom() - status_bar::PILL_ROOM - size::GAP_M;
+        let floor = view.bottom() - size::GAP_M;
         let (top, bottom) = (a.y.max(view.top()), b.y.min(floor));
         let below = bottom + size::GAP_M;
         let above = top - tall - size::GAP_M;

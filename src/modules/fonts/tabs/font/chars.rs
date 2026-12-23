@@ -5,6 +5,13 @@ pub struct Set {
     pub chars: &'static str,
 }
 
+impl Set {
+    /// The name without what stands in brackets, for a narrow list; the whole name goes in the tooltip.
+    pub fn short(&self) -> &'static str {
+        self.name.split(" (").next().unwrap_or(self.name)
+    }
+}
+
 pub const SETS: &[Set] = &[
     Set { group: "Alphabets", id: "latin", name: "Letters A-Z a-z", chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" },
     Set { group: "Alphabets", id: "digits", name: "Numbers", chars: "0123456789" },
