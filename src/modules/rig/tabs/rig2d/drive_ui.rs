@@ -200,6 +200,7 @@ impl Rig2d {
         let mut open = true;
         window::Window::new("Drive controls")
             .open(&mut open)
+            .esc_closes(false)
             .default_pos(pos2(1500.0, 60.0))
             .default_width(380.0)
             .default_height(560.0)

@@ -1,6 +1,6 @@
 use super::*;
 use crate::theme;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use std::time::Instant;
 
 pub struct Qa {
@@ -214,20 +214,44 @@ impl Rig2d {
         let images = files.iter().all(|p| images::is_image(p));
         let name = |p: &PathBuf| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
         let mut act: Option<u8> = None;
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            act = Some(0);
+        let one = files.len() == 1;
+        // What each button does, in the order they are added. The one that keeps the open rig comes first.
+        let mut choices: Vec<(&str, &str, u8)> = Vec::new();
+        if images {
+            let label = if one { "Add as a new layer" } else { "Add as new layers" };
+            choices.push((label, "Keeps the current rig and adds the picture(s) on top", 1));
         }
-        window::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(if files.len() == 1 { format!("Open '{}'", name(&files[0])) } else { format!("Open {} files", files.len()) });
+        if one && super::sync::syncable(&files[0]) {
+            choices.push((
+                "Follow it as the rig's source",
+                "Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)",
+                3,
+            ));
+        }
+        if one {
+            choices.push((
+                "Replace the current rig",
+                "Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.",
+                2,
+            ));
+        }
+        let title = if one { format!("Open {}", name(&files[0])) } else { format!("Open {} files", files.len()) };
+        let answer = Dialog::new(title).wide().show(ctx, |ui, buttons| {
             crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if images && crate::theme::btn_any(ui, if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }
-                if files.len() == 1 && super::sync::syncable(&files[0]) && crate::theme::btn(ui, "Follow it as the rig's source").on_hover_text("Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)").clicked() { act = Some(3); }
-                if files.len() == 1 && crate::theme::btn(ui, "Replace the current rig").on_hover_text("Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.").clicked() { act = Some(2); }
-                if crate::theme::btn(ui, "Cancel  (Esc)").clicked() { act = Some(0); }
-            });
+            for (i, (label, tip, _)) in choices.iter().enumerate() {
+                if i == 0 {
+                    buttons.main(*label);
+                } else {
+                    buttons.other(*label, *tip);
+                }
+            }
         });
+        match answer {
+            Answer::Waiting => {}
+            Answer::Cancel => act = Some(0),
+            Answer::Main => act = choices.first().map(|c| c.2),
+            Answer::Other(i) => act = choices.get(i + 1).map(|c| c.2),
+        }
         match act {
             Some(1) => {
                 self.qa.open_ask.clear();

@@ -1,5 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::dialog::{self, Answer};
 use crate::ui::window::StillPanel as _;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -43,6 +44,8 @@ pub struct ShadersTab {
     editing: bool,
     edit_buf: String,
     rename: Option<(usize, String)>,
+    /// The shader in hand, while Kiln asks about deleting it.
+    ask_delete: bool,
     shape: usize,
     spin: bool,
     fog: bool,
@@ -71,6 +74,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
         editing: false,
         edit_buf: String::new(),
         rename: None,
+        ask_delete: false,
         shape: 0,
         spin: true,
         fog: false,
@@ -126,6 +130,16 @@ impl ShadersTab {
         self.shaders.push(d);
         let n = self.shaders.len() - 1;
         self.select(Some(n));
+    }
+    fn delete_question(&mut self, ctx: &egui::Context) {
+        let Some(name) = self.cur.and_then(|i| self.shaders.get(i)).filter(|_| self.ask_delete).map(|s| s.name.clone()) else {
+            return;
+        };
+        let answer = dialog::confirm(ctx, "Delete shader", format!("Delete \"{name}\"?"), "Delete");
+        self.ask_delete = answer.waiting();
+        if answer == Answer::Main {
+            self.delete();
+        }
     }
     fn delete(&mut self) {
         let Some(i) = self.cur else { return };
@@ -221,10 +235,10 @@ impl ShadersTab {
             if self.shaders.is_empty() {
                 ui.label(RichText::new("No shaders yet: + New starts one from a preset.").small().color(theme::TEXT_MUTED));
             }
-            if let Some(name) = self.cur.and_then(|i| self.shaders.get(i)).map(|s| s.name.clone()) {
-                if theme::delete_twice(ui, "shader", &name) {
-                    act = self.cur.map(|i| (i, "del"));
-                }
+            if let Some(i) = self.cur
+                && theme::delete_here(ui)
+            {
+                act = Some((i, "del"));
             }
         });
         if let Some((i, n)) = commit {
@@ -247,7 +261,7 @@ impl ShadersTab {
             match a {
                 "rename" => self.rename = Some((i, self.shaders[i].name.clone())),
                 "dup" => self.duplicate(),
-                _ => self.delete(),
+                _ => self.ask_delete = true,
             }
         }
     }
@@ -600,6 +614,7 @@ impl Tab for ShadersTab {
         "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.delete_question(ui.ctx());
         publish_shaders(&self.shaders);
         let mut fx = self.fx_mode;
         let fx0 = fx;
@@ -689,7 +704,7 @@ impl Tab for ShadersTab {
                 }
             }
             Some("dup") => self.duplicate(),
-            Some("del") => self.delete(),
+            Some("del") => self.ask_delete = true,
             Some("reset") => {
                 if let Some(i) = self.cur {
                     self.shaders[i].custom = None;

@@ -1,7 +1,7 @@
 use super::{Bottom, Code, Row, tree};
 use crate::ui::code::text::hash_of;
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -330,42 +330,23 @@ impl Code {
 
     pub(super) fn file_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.file_ask.clone() else { return };
-        let mut ok = false;
-        let mut close = false;
-        let title = match &ask {
-            FileAsk::NewFile(..) => "New file",
-            FileAsk::NewFolder(..) => "New folder",
-            FileAsk::Rename(..) => "Rename",
-            FileAsk::Delete(..) => "Delete",
+        let ask_name = |title: &str, name: &mut String, verb: &str| {
+            Dialog::new(title).main(verb).show(ctx, |ui, buttons| {
+                ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("Name").desired_width(f32::INFINITY));
+                buttons.off_when(!valid_name(name), "A name cannot be empty or hold a slash");
+            })
         };
-        window::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            match &mut ask {
-                FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(280.0));
-                    r.request_focus();
-                    if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        ok = valid_name(name);
-                    }
-                }
-                FileAsk::Delete(p) => {
-                    ui.label(format!("Delete {} for good?", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                }
+        let answer = match &mut ask {
+            FileAsk::NewFile(_, name) => ask_name("New file", name, "Create"),
+            FileAsk::NewFolder(_, name) => ask_name("New folder", name, "Create"),
+            FileAsk::Rename(_, name) => ask_name("Rename", name, "Rename"),
+            FileAsk::Delete(p) => {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                dialog::confirm(ctx, &format!("Delete {name}?"), "It is deleted from this computer for good.", "Delete")
             }
-            ui.horizontal(|ui| {
-                let label = if matches!(ask, FileAsk::Delete(_)) { theme::danger("Delete") } else { RichText::new("OK") };
-                if crate::theme::btn_any(ui, label).clicked() {
-                    ok = match &ask {
-                        FileAsk::NewFile(_, n) | FileAsk::NewFolder(_, n) | FileAsk::Rename(_, n) => valid_name(n),
-                        FileAsk::Delete(_) => true,
-                    };
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
-        });
-        if ok {
+        };
+        let mut close = answer == Answer::Cancel;
+        if answer == Answer::Main {
             let result: anyhow::Result<()> = match &ask {
                 FileAsk::NewFile(dir, name) => {
                     let p = dir.join(name.trim());

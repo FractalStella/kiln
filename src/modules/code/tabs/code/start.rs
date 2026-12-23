@@ -1,6 +1,6 @@
 use super::Code;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
 use std::path::{Path, PathBuf};
 
@@ -204,59 +204,40 @@ impl Code {
             }
         }
         let Some(mut n) = self.new_project.clone() else { return };
-        let mut make = false;
-        let mut close = false;
         let mut choose = false;
-        window::Window::new("New project")
-            .room(crate::theme::ROW_H)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
-                    ui.label("Name");
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(300.0));
-                    r.request_focus();
-                    ui.end_row();
-                    ui.label("Kind");
-                    crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(300.0).show_ui(
-                        ui,
-                        |ui| {
-                            for t in Template::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut n.template, t, t.label());
-                            }
-                        },
-                    );
-                    ui.end_row();
-                    ui.label("Folder");
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(n.parent.display().to_string()).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                        if theme::quiet_button(ui, "Change", "Choose where to make it").clicked() {
-                            choose = true;
+        let answer = Dialog::new("New project").main("Create").room(crate::theme::ROW_H).show(ctx, |ui, buttons| {
+            egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
+                ui.label("Name");
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(300.0));
+                ui.end_row();
+                ui.label("Kind");
+                crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(300.0).show_ui(
+                    ui,
+                    |ui| {
+                        for t in Template::ALL {
+                            crate::theme::kit::selectable_value(ui, &mut n.template, t, t.label());
                         }
-                    });
-                    ui.end_row();
-                });
-                if !n.error.is_empty() {
-                    ui.label(RichText::new(&n.error).color(theme::DANGER));
-                }
-                ui.add_space(6.0);
-                window::footer(ui, |ui| {
-                    if crate::theme::primary_button(ui, "", "Create", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                        make = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        close = true;
+                    },
+                );
+                ui.end_row();
+                ui.label("Folder");
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(n.parent.display().to_string()).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+                    if theme::quiet_button(ui, "Change", "Choose where to make it").clicked() {
+                        choose = true;
                     }
                 });
+                ui.end_row();
             });
+            buttons.error(n.error.clone());
+        });
+        let mut close = answer == Answer::Cancel;
         if choose {
             crate::ui::files::pick_folder("code_new_parent", || {
                 crate::ui::files::Dialog::new().outside_projects().set_title("Where to make the project")
             });
         }
-        if make {
+        if answer == Answer::Main {
             match create(&n) {
                 Ok(dir) => {
                     let first = first_file(n.template).map(|f| dir.join(f));

@@ -5,7 +5,7 @@ use crate::sfx::{
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1852,12 +1852,7 @@ impl Studio {
         if self.export_scope == 0 && self.sel.is_empty() {
             self.export_scope = 1;
         }
-        let mut go = false;
-        let mut close = false;
-        let m = window::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(TEXT));
-            ui.add_space(8.0);
+        let answer = Dialog::new("Export clips").main("Export").icon("export").tip("Pick a folder").show(ctx, |ui, buttons| {
             theme::section(ui, "Which clips");
             crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {
                 crate::theme::kit::radio_value(ui, &mut self.export_scope, 0, format!("The selected clips ({})", self.sel.len()))
@@ -1877,46 +1872,23 @@ impl Studio {
                     .small()
                     .color(TEXT_MUTED),
             );
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let n = match self.export_scope {
-                        0 => self.sel.len(),
-                        1 => session.len(),
-                        _ => every.len(),
-                    };
-                    if crate::theme::enabled_group(ui, n > 0, "There is nothing to export yet", |ui| {
-                        theme::primary_button(
-                            ui,
-                            "export",
-                            &format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }),
-                            "Pick a folder",
-                        )
-                    })
-                    .inner
-                    .clicked()
-                    {
-                        go = true;
-                    }
-                    if theme::quiet_button(ui, "Cancel", "").clicked() {
-                        close = true;
-                    }
-                });
-            });
+            let n = match self.export_scope {
+                0 => self.sel.len(),
+                1 => session.len(),
+                _ => every.len(),
+            };
+            buttons.main(format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }));
+            buttons.off_when(n == 0, "There is nothing to export yet");
         });
-        if m.should_close() {
-            close = true;
-        }
-        if go {
+        if answer == Answer::Main {
             self.export_ids = match self.export_scope {
                 0 => self.sel.iter().copied().collect(),
                 1 => session,
                 _ => every,
             };
             crate::ui::files::export_folder("st_export", || crate::ui::files::Dialog::new().set_title("Export clips to this folder"));
-            close = true;
         }
-        if close {
+        if !answer.waiting() {
             self.export_open = false;
         }
     }
@@ -2011,36 +1983,14 @@ impl Studio {
     }
     fn confirm(&mut self, ctx: &egui::Context) {
         let Some(ids) = self.confirm_del.clone() else { return };
-        let mut close = None;
-        window::Window::new("Delete sounds?").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.label(format!(
-                    "Delete {} sound{} from the project? Clips cut from a deleted take keep working.",
-                    ids.len(),
-                    if ids.len() == 1 { "" } else { "s" }
-                ));
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
-                        close = Some(true);
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = Some(false);
-                    }
-                });
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    close = Some(false);
-                }
-                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    close = Some(true);
-                }
-            },
-        );
-        if let Some(ok) = close {
+        let many = if ids.len() == 1 { "" } else { "s" };
+        let title = format!("Delete {} sound{many}?", ids.len());
+        let answer = dialog::confirm(ctx, &title, "They leave the project. Clips cut from a deleted take keep working.", "Delete");
+        if answer == Answer::Main {
+            self.delete(&ids);
+        }
+        if !answer.waiting() {
             self.confirm_del = None;
-            if ok {
-                self.delete(&ids);
-            }
         }
     }
 }

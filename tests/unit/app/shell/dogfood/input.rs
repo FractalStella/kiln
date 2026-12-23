@@ -239,7 +239,7 @@ fn e2e_shell_game_receives_every_key_except_escape_and_the_shell_keeps_out() {
     }
     let s = &p.h.state().app;
     assert!(s.palette.is_none(), "Ctrl+K, Ctrl+P or F3 opened the palette over a playing game");
-    assert!(!s.help, "F1 opened Help over a playing game");
+    assert!(s.info.is_none(), "F1 opened Help over a playing game");
     assert_eq!(s.module.map(|m| m.id), Some("engine"), "a global shortcut moved away from the playing game");
     assert!(s.popped.is_empty() && s.unsaved.is_none(), "Ctrl+Shift+P or Ctrl+W acted on the Engine while playing");
     p.click_label("Esc stops the game");

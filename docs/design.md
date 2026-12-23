@@ -27,7 +27,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
 - What opens how:
-  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right. Esc closes it.
+  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right (`ui::dialog`). It alone hears the keyboard and starts in its first field. Esc is Cancel, Enter the main button; a click outside does nothing. A button that deletes for good is red (DANGER_FILL) and Enter does not press it. One question names the thing: never two in a row for the same action.
   - Popup: a few settings opened from a button (Export, a colour, brush settings). It has a pin when it is useful to keep open: pinned, it is a panel that can move and dock.
   - Panel: a tool panel or a list to work in. A module or a document is a tab, never a popup. What a thing is stays the same between versions.
 - Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
@@ -132,6 +132,7 @@ Accents:
 
 States:
 - DANGER #ff7b76: errors
+- DANGER_FILL #b3322e: only the button that deletes for good, with TEXT_ON_ACCENT on it
 - WARNING #f0b840: warnings
 - SUCCESS #88c868: done
 - INFO #3fc4b2: information
@@ -214,7 +215,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Everything fits at normal window sizes without scrolling and without a visible scrollbar.
 - No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
 - Top bar, as in the accepted pictures: Kiln, ☰, Home, the open modules' tabs (with their icon) and the project drop-down at the left; Play in the middle (Forge); Undo, Redo, Search (Ctrl K), Settings, account, Help and Export at the right. Version and update status keep a place (task 3.1 picks it).
-- Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
+- Dialogs name the thing. The update toast never blocks (Later, Restart to update).
 
 ### Background picture and pattern
 - The heat-line pattern with sparks shows, faint, only in Home's empty areas, never behind text, windows, menus or work (owner, 2026-12-22; the code still draws it in modules until task 2.15). The picture sits behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.

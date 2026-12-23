@@ -100,22 +100,6 @@ pub fn delete_here(ui: &egui::Ui) -> bool {
     ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
 }
 
-pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
-    if !delete_here(ui) {
-        return false;
-    }
-    let id = egui::Id::unique(("delete_twice", what.to_string()));
-    let now = ui.input(|i| i.time);
-    let before: Option<(String, f64)> = ui.data(|d| d.get_temp(id));
-    if before.is_some_and(|(n, at)| n == name && now - at < 4.0) {
-        ui.data_mut(|d| d.remove_temp::<(String, f64)>(id));
-        return true;
-    }
-    ui.data_mut(|d| d.insert_temp(id, (name.to_string(), now)));
-    crate::modules::notify(crate::modules::Level::Info, format!("Press Delete again to delete “{name}”"));
-    false
-}
-
 pub fn focus_field(ctx: &egui::Context, id: &str) {
     ctx.memory_mut(|m| m.request_focus(egui::Id::unique(id)));
 }
@@ -124,18 +108,6 @@ pub fn dialog_look(ui: &mut egui::Ui) {
     window_heat(ui);
     spacing_rules(ui.style_mut());
     ui.add_space(2.0);
-}
-
-/// A small question or settings window: centred, not collapsible, `width` wide. Every Paint dialog starts from this
-/// frame, so they match (critique part 3); the body adds its fields and the footer buttons. Only the width is set: a
-/// fixed height of 0 left scroll areas inside (New canvas size list) only the first rows tall.
-pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> crate::ui::window::Window<'static> {
-    window::Window::new(title)
-        .collapsible(false)
-        .resizable(false)
-        .min_width(width)
-        .max_width(width)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
 }
 
 /// A one pixel line across a panel body between two groups of rows (Clip Studio style rows).

@@ -1,6 +1,6 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::window::StillPanel as _;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -1123,48 +1123,26 @@ impl DialogueTab {
             self.dirty = true;
         }
         if self.pick.is_some() {
-            let mut open = true;
-            let mut add = false;
-            let mut close = false;
-            window::Window::new("Add expression")
-                .open(&mut open)
-                .collapsible(false)
-                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-                .show(ctx, |ui| {
-                    let p = self.pick.as_mut().unwrap();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("name");
-                        let name_box = crate::theme::kit::text_edit_singleline(ui, &mut p.name);
-                        crate::theme::autofocus(&name_box);
-                        if p.sel.is_some() && crate::theme::submitted(ui, &name_box) {
-                            add = true;
-                        }
-                    });
-                    egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                        for (i, t) in cx.shared.textures.iter().enumerate() {
-                            if crate::theme::kit::selectable_label(ui, p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() {
-                                p.sel = Some(i);
-                            }
-                        }
-                        if cx.shared.textures.is_empty() {
-                            ui.label(RichText::new("No shared textures yet - draw some in Paint, or use Import image.").color(DIM));
-                        }
-                    });
-                    ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
-                    ui.horizontal_wrapped(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
-                        if ui
-                            .add_enabled(p.sel.is_some(), crate::theme::kit::Button::new("Add"))
-                            .on_disabled_hover_text("Select something first")
-                            .clicked()
-                        {
-                            add = true;
-                        }
-                    });
+            let answer = Dialog::new("Add expression").main("Add").show(ctx, |ui, buttons| {
+                let p = self.pick.as_mut().unwrap();
+                ui.horizontal(|ui| {
+                    ui.label("Name");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY));
                 });
-            if add {
+                egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
+                    for (i, t) in cx.shared.textures.iter().enumerate() {
+                        if crate::theme::kit::selectable_label(ui, p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() {
+                            p.sel = Some(i);
+                        }
+                    }
+                    if cx.shared.textures.is_empty() {
+                        ui.label(RichText::new("No shared textures yet - draw some in Paint, or use Import image.").color(DIM));
+                    }
+                });
+                ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
+                buttons.off_when(p.sel.is_none(), "Pick a picture first");
+            });
+            if answer == Answer::Main {
                 let p = self.pick.take().unwrap();
                 if let Some(t) = p.sel.and_then(|i| cx.shared.textures.get(i)) {
                     let id = self.images.add(&t.name, t.w, t.h, (*t.rgba).clone());
@@ -1698,56 +1676,43 @@ impl DialogueTab {
 
     fn export_window(&mut self, ctx: &egui::Context) {
         let Some(name) = &mut self.export else { return };
-        let mut open = true;
-        let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
         let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        window::Window::new("Export the dialogue")
-            .open(&mut open)
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.label(format!(
-                    "{} conversations - {} nodes - {} characters - {} portraits",
-                    self.d.graphs.len(),
-                    nodes,
-                    self.d.characters.len(),
-                    ports
-                ));
-                ui.horizontal(|ui| {
-                    ui.label("file name");
-                    crate::theme::kit::text_edit_singleline(ui, name);
-                });
-                {
-                    crate::theme::note(ui, crate::theme::Tone::Teal, "Kiln writes these into the game folder:");
-                    ui.label(
-                        RichText::new(
-                            "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
-                        )
-                        .monospace()
-                        .small(),
-                    );
-                    crate::theme::note(
-                        ui,
-                        crate::theme::Tone::Teal,
-                        "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
-                    );
-                }
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Export…", "").clicked() {
-                        run = Some(1);
-                    }
-                    if crate::theme::btn(ui, "Save .zip…").clicked() {
-                        run = Some(2);
-                    }
-                });
+        let form = Dialog::new("Export the dialogue")
+            .main("Export…")
+            .tip("Pick the game folder")
+            .other("Save .zip…", "The same files in one archive");
+        let answer = form.show(ctx, |ui, _| {
+            ui.label(format!(
+                "{} conversations - {} nodes - {} characters - {} portraits",
+                self.d.graphs.len(),
+                nodes,
+                self.d.characters.len(),
+                ports
+            ));
+            ui.horizontal(|ui| {
+                ui.label("File name");
+                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY));
             });
+            {
+                crate::theme::note(ui, crate::theme::Tone::Teal, "Kiln writes these into the game folder:");
+                ui.label(
+                    RichText::new(
+                        "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
+                    )
+                    .monospace()
+                    .small(),
+                );
+                crate::theme::note(
+                    ui,
+                    crate::theme::Tone::Teal,
+                    "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
+                );
+            }
+        });
         let nm = addon::slug(name);
-        if !open {
-            self.export = None;
-        }
-        match run {
-            Some(1) => {
+        match answer {
+            Answer::Main => {
                 let files = self.files(&nm);
                 self.export = None;
                 let game = crate::workspace::current_folder().and_then(|f| crate::workspace::games_in(&f).into_iter().next());
@@ -1766,7 +1731,7 @@ impl DialogueTab {
                     },
                 );
             }
-            Some(2) => {
+            Answer::Other(_) => {
                 let files = self.files(&nm);
                 self.export = None;
                 crate::ui::files::save(
@@ -1778,7 +1743,8 @@ impl DialogueTab {
                     },
                 );
             }
-            _ => {}
+            Answer::Cancel => self.export = None,
+            Answer::Waiting => {}
         }
     }
 
@@ -1903,34 +1869,13 @@ impl DialogueTab {
             self.prompt = Some(Prompt { kind, title, text: String::new() });
         }
         let Some(p) = &mut self.prompt else { return };
-        let mut open = true;
-        let mut ok = false;
-        let mut cancel = false;
-        window::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(
-            ctx,
-            |ui| {
-                let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
-                if !r.has_focus() && !r.lost_focus() {
-                    r.request_focus();
-                }
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    ok = true;
-                }
-                ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "OK").clicked() {
-                        ok = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
-            },
-        );
-        if !open || cancel {
+        let verb = if matches!(p.kind, PromptKind::RenameGraph) { "Rename" } else { "Create" };
+        let answer = dialog::ask_text(ctx, p.title, &mut p.text, "Name", verb);
+        if answer == Answer::Cancel {
             self.prompt = None;
             return;
         }
-        if ok {
+        if answer == Answer::Main {
             let again = ctx.input(|i| i.modifiers.command);
             let p = self.prompt.take().unwrap();
             if again && !p.text.trim().is_empty() && !matches!(p.kind, PromptKind::RenameGraph) {

@@ -2,6 +2,7 @@ use super::Code;
 use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::ViewPrefs;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
 use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
@@ -221,27 +222,12 @@ impl Code {
             self.finish_leave(leave);
             return;
         }
-        let mut choice: Option<u8> = None;
-        window::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Save", "").clicked() {
-                        choice = Some(0);
-                    }
-                    if crate::theme::btn_any(ui, theme::danger("Don't save")).clicked() {
-                        choice = Some(1);
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        choice = Some(2);
-                    }
-                });
-            },
-        );
-        match choice {
-            Some(0) => {
+        let form = Dialog::new("Save changes?").main("Save").other("Don't save", "The changes are lost");
+        let answer = form.show(ctx, |ui, _| {
+            ui.label(RichText::new(format!("Not saved yet: {}", names.join(", "))).color(theme::TEXT));
+        });
+        match answer {
+            Answer::Main => {
                 match &leave {
                     Leave::Close(i) => {
                         if let Err(e) = self.save(*i) {
@@ -255,7 +241,7 @@ impl Code {
                 self.leave = None;
                 self.finish_leave(leave);
             }
-            Some(1) => {
+            Answer::Other(_) => {
                 if let Leave::Folder(_) = &leave {
                     for d in &mut self.docs {
                         d.text = d.saved.clone();
@@ -269,8 +255,8 @@ impl Code {
                 self.leave = None;
                 self.finish_leave(leave);
             }
-            Some(_) => self.leave = None,
-            None => {}
+            Answer::Cancel => self.leave = None,
+            Answer::Waiting => {}
         }
     }
 

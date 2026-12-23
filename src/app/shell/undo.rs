@@ -203,7 +203,7 @@ impl Shell {
                 new_file = true;
             }
             if kf1 {
-                s.help = !s.help;
+                s.toggle_help();
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;

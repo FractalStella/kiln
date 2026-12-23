@@ -1,4 +1,4 @@
-//! Kiln's windows and modals. They mirror egui's builders method for method, so a call site reads the same, and add one
+//! Kiln's windows. They mirror egui's builder method for method, so a call site reads the same, and add one
 //! rule: a window never resizes itself (owner, 2026-12-22). egui's own window grows to the tallest thing it ever held
 //! and keeps that height, or follows its content and jumps with every page and message.
 //!
@@ -16,7 +16,7 @@ use eframe::egui::{
     style::ScrollStyle, vec2,
 };
 use egui::collapsing_header::CollapsingState;
-use egui::containers::{ModalResponse, scroll_area::ScrollBarVisibility};
+use egui::containers::scroll_area::ScrollBarVisibility;
 
 /// egui's own sizes for a window that names none.
 const DEFAULT_SIZE: Vec2 = vec2(340.0, 420.0);
@@ -213,6 +213,9 @@ pub struct Window<'a> {
     window: egui::Window<'a>,
     id: Id,
     frame: Option<Frame>,
+    open: Option<&'a mut bool>,
+    esc_closes: bool,
+    order: Order,
     width: Option<f32>,
     height: Option<f32>,
     fixed: Option<Vec2>,
@@ -231,6 +234,9 @@ impl<'a> Window<'a> {
             window: egui::Window::new(title).id(id),
             id,
             frame: None,
+            open: None,
+            esc_closes: true,
+            order: Order::Middle,
             width: None,
             height: None,
             fixed: None,
@@ -251,8 +257,21 @@ impl<'a> Window<'a> {
         self.with(|w| w.id(id))
     }
 
-    pub fn open(self, open: &'a mut bool) -> Self {
-        self.with(|w| w.open(open))
+    /// Gives it a cross. Esc closes it too, the top one first when several are open.
+    pub fn open(mut self, open: &'a mut bool) -> Self {
+        self.open = Some(open);
+        self
+    }
+
+    /// `false` for a tool panel that floats beside the work, where Esc means something else, or while a key is recorded.
+    pub fn esc_closes(mut self, closes: bool) -> Self {
+        self.esc_closes = closes;
+        self
+    }
+
+    pub fn order(mut self, order: Order) -> Self {
+        self.order = order;
+        self.with(|w| w.order(order))
     }
 
     pub fn collapsible(self, collapsible: bool) -> Self {
@@ -343,7 +362,12 @@ impl<'a> Window<'a> {
     }
 
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<Option<R>>> {
-        let Self { window, id, frame, width, height, fixed, room, min, max, resizable } = self;
+        let Self { mut window, id, frame, open, esc_closes, order, width, height, fixed, room, min, max, resizable } = self;
+        let mut stays = open.as_deref().copied().unwrap_or(true);
+        let menu_was_open = egui::Popup::is_any_open(ctx);
+        if open.is_some() {
+            window = window.open(&mut stays);
+        }
         let key = id.with("kiln_held_size");
         // A size the user dragged is kept between runs, as egui does.
         let by_hand_key = id.with("kiln_size_by_hand");
@@ -354,7 +378,7 @@ impl<'a> Window<'a> {
         let asked = fixed.is_some() && fixed != held.size;
         held.size = fixed.or(held.size);
         let settled = held.size.is_some();
-        let edge = Id::unique(LayerId::new(Order::Middle, id)).with("edge_drag");
+        let edge = Id::unique(LayerId::new(order, id)).with("edge_drag");
         let by_hand = settled && resizable && ctx.dragged_id().is_some_and(|d| EDGES.iter().any(|e| d == edge.with(e)));
         let given = vec2(width.unwrap_or(DEFAULT_SIZE.x), height.unwrap_or(DEFAULT_SIZE.y)).max(min).min(max);
         // Held to one size except under a drag. Not egui's `fixed_size`, which would take the drag handles away.
@@ -376,7 +400,14 @@ impl<'a> Window<'a> {
                     ui.set_min_width(ui.min_rect().width() + more.x);
                 }
                 (inner, more, sizing)
-            })?;
+            });
+        if let Some(open) = open {
+            if out.is_some() && esc_closes && crate::ui::dialog::keys::esc_closes(ctx, LayerId::new(order, id), menu_was_open) {
+                stays = false;
+            }
+            *open = stays;
+        }
+        let out = out?;
         let outer = out.response.rect.size();
         // Folded to its title, or on its way: the size is kept for when it is open again.
         let folded = CollapsingState::load(ctx, id.with("collapsing")).is_some_and(|c| c.openness(ctx) < 1.0);
@@ -404,32 +435,6 @@ impl<'a> Window<'a> {
         }
         ctx.data_mut(|d| d.insert_temp(key, held));
         Some(InnerResponse::new(inner, out.response))
-    }
-}
-
-/// egui's `Modal` with the size rule.
-#[must_use = "You should call .show()"]
-pub struct Modal {
-    id: Id,
-    room: f32,
-}
-
-impl Modal {
-    pub fn new(id: Id) -> Self {
-        Self { id, room: 0.0 }
-    }
-
-    /// Extra height, over what it opens with, for a message or a list that shows up later.
-    pub fn room(mut self, height: f32) -> Self {
-        self.room = height;
-        self
-    }
-
-    pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
-        let frame = Frame::popup(&ctx.global_style());
-        egui::Modal::new(self.id)
-            .frame(frame.inner_margin(Margin::ZERO))
-            .show(ctx, |ui| still(ui, self.id, frame.inner_margin, self.room, add))
     }
 }
 

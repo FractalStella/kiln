@@ -4,7 +4,7 @@ pub mod rich;
 mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -669,36 +669,26 @@ impl Tab for Scribe {
             ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), true));
         }
         if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
-            let mut open = true;
-            let mut done = false;
-            window::Window::new("Link")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0))
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    if !self.ed.has_sel() {
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0));
-                    }
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0));
-                    r.request_focus();
-                    ui.horizontal(|ui| {
-                        if theme::primary_button(ui, "link", "Apply", "Put the link on the text").clicked()
-                            || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                        {
-                            done = true;
-                        }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove link").color(crate::theme::DANGER)).clicked() {
-                            self.link.1.clear();
-                            done = true;
-                        }
-                    });
-                });
-            if done {
+            let has_link = self.ed.link_at_caret().is_some();
+            let answer = Dialog::new("Link").main("Apply").icon("link").tip("Put the link on the text").show(ui.ctx(), |ui, buttons| {
+                if !self.ed.has_sel() {
+                    ui.add(
+                        crate::theme::kit::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(f32::INFINITY),
+                    );
+                }
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(f32::INFINITY));
+                if has_link {
+                    buttons.other("Remove link", "");
+                }
+            });
+            if matches!(answer, Answer::Other(_)) {
+                self.link.1.clear();
+            }
+            if matches!(answer, Answer::Main | Answer::Other(_)) {
                 let (t, u) = self.link.clone();
                 self.ed.set_link(&t, &u);
             }
-            if done || !open {
+            if !answer.waiting() {
                 ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), false));
                 self.ed.want_focus = true;
             }

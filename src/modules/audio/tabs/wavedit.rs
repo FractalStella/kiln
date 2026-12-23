@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
@@ -1124,27 +1124,15 @@ impl Tab for WaveEdit {
                 Fx::Speed => ("Change speed", "Times as fast (pitch changes too)", 0.25..=4.0, "×"),
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
-            let (mut go, mut close) = (false, false);
-            let window = window::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
-                ui.set_width(340.0);
-                ui.heading(title);
+            let answer = Dialog::new(title).main("Apply").show(&ctx, |ui, _| {
                 ui.label(label);
                 ui.add(theme::slider(&mut value, range).suffix(suffix));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "Apply").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        go = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
             });
             self.ask = Some((fx, value));
-            if go {
+            if answer == Answer::Main {
                 self.ask = None;
                 self.effect(fx, value);
-            } else if close || window.should_close() {
+            } else if answer == Answer::Cancel {
                 self.ask = None;
             }
         }

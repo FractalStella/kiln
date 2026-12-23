@@ -56,8 +56,8 @@ const RULES: &[Rule] = &[
     Rule {
         job: "window",
         marks: &["Window::new(", "Modal::new("],
-        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
-        instead: "ui::dialog (today theme::dialog_window), or a dock panel",
+        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/"],
+        instead: "ui::dialog, or a dock panel",
     },
     Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },
     Rule {
@@ -112,7 +112,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "key",
         marks: &["key_pressed(", "consume_key(", "consume_shortcut("],
-        home: &["src/ui/keymap.rs", "src/ui/actions.rs", "src/ui/shortcuts_window.rs"],
+        home: &["src/ui/keymap.rs", "src/ui/actions.rs", "src/ui/shortcuts_window.rs", "src/ui/dialog"],
         instead: "Tab::actions, or theme::esc_pressed and its neighbours",
     },
     Rule { job: "old-help", marks: &["fn help(&self)", "fn commands(&self)"], home: &["src/modules/mod.rs"], instead: "Tab::actions" },
