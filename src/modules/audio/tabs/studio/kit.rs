@@ -1,44 +1,5 @@
-use crate::theme::{self, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
-use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2};
-
-pub fn bar3(
-    ui: &mut egui::Ui,
-    id: &str,
-    left: impl FnOnce(&mut egui::Ui),
-    center: impl FnOnce(&mut egui::Ui),
-    right: impl FnOnce(&mut egui::Ui),
-) {
-    egui::Panel::top(egui::Id::unique(id).with("kiln_bar3")).frame(theme::bar_card()).show(ui, |ui| {
-        let h = 30.0;
-        let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), h));
-        let key = egui::Id::unique(id).with("bar3_cw");
-        let mut l = ui.new_child(UiBuilder::new().max_rect(row).layout(Layout::left_to_right(Align::Center)));
-        l.spacing_mut().item_spacing.x = 6.0;
-        left(&mut l);
-        let le = if l.min_rect().width() > 0.5 { l.min_rect().right() } else { row.left() };
-        let mut r = ui.new_child(UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
-        r.spacing_mut().item_spacing.x = 6.0;
-        right(&mut r);
-        let rs = if r.min_rect().width() > 0.5 { r.min_rect().left() } else { row.right() };
-        let cw: f32 = ui.data(|d| d.get_temp(key)).unwrap_or(300.0);
-        let (crect, total) = if rs - le - 32.0 >= cw {
-            let x = (row.center().x - cw / 2.0).clamp(le + 16.0, rs - 16.0 - cw);
-            (Rect::from_min_size(pos2(x, row.min.y), vec2(cw.max(10.0), h)), row)
-        } else {
-            let r2 = row.translate(vec2(0.0, h + 4.0));
-            (Rect::from_min_size(pos2((r2.center().x - cw / 2.0).max(r2.left()), r2.min.y), vec2(cw.max(10.0), h)), row.union(r2))
-        };
-        let mut c = ui.new_child(UiBuilder::new().max_rect(crect).layout(Layout::left_to_right(Align::Center)));
-        c.spacing_mut().item_spacing.x = 6.0;
-        center(&mut c);
-        let w = c.min_rect().width();
-        if (w - cw).abs() > 0.5 {
-            ui.data_mut(|d| d.insert_temp(key, w));
-            ui.ctx().request_repaint();
-        }
-        ui.allocate_rect(total, Sense::hover());
-    });
-}
+use crate::theme::{BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
+use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> egui::Response {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(d, d), Sense::click(), tip);
@@ -120,30 +81,18 @@ pub fn draw_rewind(p: &egui::Painter, at: egui::Pos2, c: egui::Color32) {
     ));
 }
 
+/// The width of a clock in a module bar: the time and one short fact beside it.
+pub const LCD_W: f32 = 180.0;
+
 pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, crate::theme::size::CONTROL), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 6.0, BACKGROUND);
     p.rect_stroke(rect, 6.0, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
-    if sub.is_empty() {
-        // A pad readout, like a small display: heading size so the value reads at a glance.
-        p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::HEADING), DECORATION);
-    } else {
-        p.text(
-            pos2(rect.center().x, rect.top() + 11.0),
-            Align2::CENTER_CENTER,
-            main,
-            FontId::monospace(crate::theme::text::BODY),
-            DECORATION,
-        );
-        p.text(
-            pos2(rect.center().x, rect.bottom() - 7.0),
-            Align2::CENTER_CENTER,
-            sub,
-            FontId::proportional(crate::theme::text::SMALL),
-            TEXT_MUTED,
-        );
-    }
+    let inner = rect.shrink2(vec2(crate::theme::size::GAP_M, 0.0));
+    let (at, align) = if sub.is_empty() { (inner.center(), Align2::CENTER_CENTER) } else { (inner.left_center(), Align2::LEFT_CENTER) };
+    p.text(at, align, main, FontId::monospace(crate::theme::text::BODY), DECORATION);
+    p.text(inner.right_center(), Align2::RIGHT_CENTER, sub, FontId::proportional(crate::theme::text::SMALL), TEXT_MUTED);
     resp
 }
 

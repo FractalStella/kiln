@@ -10,7 +10,7 @@ Board tabs, columns, card detail on the right.
 
 ## Code map
 - `src/modules/desk/board.rs`: `Board` (`fresh()`), `Tab::ui` -> `tab_strip()` (board tabs), the top bar, then `card_panel()` / `bulk_panel()` (right), and `board_view` / `list_view` / `calendar_view` / `archive_view` per pane (Split shows two). `apply()` runs `Act`s, `run()` commands, `settings_window()`.
-- Layout (Linear/Jira): board tabs row; top bar = segmented Board/List/Calendar/Archive, Search (/), Filter popover (quick filters, owner, types, count on the button), Clear | Split, Display popover (swimlanes + card fields), ⋯ (board settings, new/duplicate board, CSV, save/open board files), New card (primary). Card detail on the right when one card is picked.
+- Layout (Linear/Jira): board tabs row; top bar = segmented Board/List/Calendar/Archive, Search (/), Filter popover (quick filters, owner, types, count on the button), Clear | Split, Display popover (swimlanes + card fields), ☰ (board settings, new/duplicate board, CSV, save/open board files), New card (primary). Card detail on the right when one card is picked.
 
 ## Status
 - 2026-11-27: live board files. Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::background` while the tab is hidden) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes. Lets an outside tool (Claude) read and move cards. Both changing within 0.7 s loses the local edit. Untested in the GUI.

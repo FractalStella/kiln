@@ -314,7 +314,7 @@ impl Scribe {
             (Align::Left, "⬅", "Align left (Ctrl+Shift+L)"),
             (Align::Center, "↔", "Centre (Ctrl+Shift+E)"),
             (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
-            (Align::Justify, "☰", "Justify (Ctrl+Shift+J)"),
+            (Align::Justify, "≡", "Justify (Ctrl+Shift+J)"),
         ] {
             if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
@@ -504,6 +504,9 @@ impl Tab for Scribe {
     fn id(&self) -> &'static str {
         "scribe"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.menu_rows(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = crate::ui::files::take("scribe_open") {
             self.load(&p);
@@ -529,7 +532,7 @@ impl Tab for Scribe {
         let mut title = self.ed.doc.title.clone();
         let mut title_changed = false;
         let (w, c) = self.ed.doc.word_count();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "scribe",
             |ui| {
@@ -574,21 +577,6 @@ impl Tab for Scribe {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "open", "Open a document (.docx, .md, .txt)…")
-                        .on_hover_text("Replaces what is in Scribe now")
-                        .clicked()
-                    {
-                        self.todo.push("open");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "search", "Find and replace   Ctrl+H").clicked() {
-                        self.todo.push("replace");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut self.outline, "Show the outline");
-                });
                 let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
                 crate::ui::menu::of(&r).stays_open().show(|ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
@@ -601,9 +589,6 @@ impl Tab for Scribe {
             self.ed.doc.title = title;
             self.ed.rev += 1;
         }
-        egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2)))
-            .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| {
@@ -612,7 +597,7 @@ impl Tab for Scribe {
         if self.ed.find.open {
             egui::Panel::top("scribe_find").frame(egui::Frame::NONE).show(ui, |ui| self.find_bar(ui));
         }
-        egui::Panel::bottom("scribe_status_bar").frame(theme::bar_card()).show(ui, |ui| self.status_bar(ui));
+        self.status_bar(ui);
         if ui.input(|i| i.key_pressed(egui::Key::F7)) {
             self.proofing.open = !self.proofing.open;
         }
@@ -736,7 +721,7 @@ impl Tab for Scribe {
         Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty())
     }
     fn help(&self) -> &'static str {
-        "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nMenus along the top hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ⋯: open .docx / .md / .txt"
+        "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nThe menus in ☰ (Document, Edit, View...) hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ☰: open .docx / .md / .txt"
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension()

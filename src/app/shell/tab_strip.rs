@@ -742,13 +742,35 @@ impl Shell {
 
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0);
+        self.open_rows(ui, ctx);
+        ui.separator();
+        self.undo_rows(ui, ctx);
+        ui.separator();
+        self.save_row(ui, ctx);
+        self.file_rows(ui, ctx);
+    }
+
+    fn undo_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "undo", "Undo", "Ctrl+Z") {
+            self.undo_redo(ctx, false);
+            ui.close();
+        }
+        if file_row(ui, "redo", "Redo", "Ctrl+Shift+Z") {
+            self.undo_redo(ctx, true);
+            ui.close();
+        }
+    }
+
+    /// New, open and recent: whole files of the module.
+    fn open_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let m = self.module;
-        let row = |ui: &mut egui::Ui, icon: &str, l: &str, k: &str| crate::ui::menu::item(ui, icon, &format!("{l}  {k}")).clicked();
-        if row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
+        // A module whose Ctrl+N makes one of its own documents (a canvas) keeps the keys on that row.
+        let own_new = m.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
+        if file_row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), if own_new { "" } else { "Ctrl+N" }) {
             self.request(Act::New, ctx);
             ui.close();
         }
-        if row(ui, "open", "Open…", "Ctrl+O") {
+        if file_row(ui, "open", "Open…", "Ctrl+O") {
             match self.tabs.get_mut(self.cur).filter(|t| m.is_some() && t.claims_open_key()) {
                 // Forge's own Open: a scene of this game.
                 Some(tab) => tab.run_command("key:open_scene"),
@@ -788,21 +810,18 @@ impl Shell {
                 }
             });
         });
-        ui.separator();
-        if row(ui, "undo", "Undo", "Ctrl+Z") {
-            self.undo_redo(ctx, false);
-            ui.close();
-        }
-        if row(ui, "redo", "Redo", "Ctrl+Shift+Z") {
-            self.undo_redo(ctx, true);
-            ui.close();
-        }
-        ui.separator();
-        if row(ui, "", "Save", "Ctrl+S") {
+    }
+
+    fn save_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "", "Save", "Ctrl+S") {
             self.save_project(ctx, false);
             ui.close();
         }
-        if row(ui, "", "Save as…", "Ctrl+Shift+S") {
+    }
+
+    /// Save as, single file and rename: what is done to the file itself.
+    fn file_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "", "Save as…", "Ctrl+Shift+S") {
             self.save_project(ctx, true);
             ui.close();
         }
@@ -850,20 +869,31 @@ impl Shell {
             ui.set_min_width(MENU_W);
             crate::ui::menu::sub(ui, "folder", "File", |ui| {
                 ui.set_width(theme::MENU_SECTION_MAX_W);
-                if has_file {
-                    crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
-                }
-                let own = module.is_some() && tab_ready && self.tabs[cur].has_file_items();
-                if has_file && !own {
-                    ui.separator();
-                }
-                if let Some(m) = module
-                    && own
-                {
-                    theme::section(ui, m.title);
-                    let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
-                    self.tabs[cur].file_items(ui, &mut cx);
-                    ui.separator();
+                const BUSY: &str = "Kiln is busy. Wait a moment";
+                match module.filter(|_| tab_ready && self.tabs[cur].has_file_items()) {
+                    // The module has documents of its own (canvases): one New, one Open and one Rename, all about them.
+                    // The file that holds them is one row further.
+                    Some(m) => {
+                        let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+                        self.tabs[cur].file_items(ui, &mut cx);
+                        ui.separator();
+                        crate::theme::enabled_group(ui, !busy, BUSY, |ui| {
+                            self.undo_rows(ui, ctx);
+                            ui.separator();
+                            self.save_row(ui, ctx);
+                            crate::ui::menu::sub(ui, "folder", &format!("{} file", m.title), |ui| {
+                                self.open_rows(ui, ctx);
+                                ui.separator();
+                                self.file_rows(ui, ctx);
+                            });
+                        });
+                        ui.separator();
+                    }
+                    None if has_file => {
+                        crate::theme::enabled_group(ui, !busy, BUSY, |ui| self.file_menu(ui, ctx, busy));
+                        ui.separator();
+                    }
+                    None => {}
                 }
                 self.app_items(ui);
             });
@@ -893,6 +923,11 @@ impl Shell {
             ui.close();
         }
     }
+}
+
+/// A row of the File menu with its keys. Returns true when it was picked.
+fn file_row(ui: &mut egui::Ui, icon: &str, label: &str, keys: &str) -> bool {
+    crate::ui::menu::item(ui, icon, format!("{label}  {keys}").trim_end()).clicked()
 }
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.

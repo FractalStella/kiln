@@ -593,7 +593,7 @@ impl Database {
         let mut pick_sheet = None;
         let mut new_sheet = false;
         let mut del_sheet = false;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "database",
             |ui| {
@@ -646,40 +646,6 @@ impl Database {
                 {
                     self.todo.push("import");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    for (what, icon, label) in [
-                        ("undo", "undo", "Undo   Ctrl+Z"),
-                        ("redo", "redo", "Redo   Ctrl+Y"),
-                        ("filldown", "down", "Fill down   Ctrl+D"),
-                        ("fillright", "right", "Fill right   Ctrl+R"),
-                    ] {
-                        if crate::ui::menu::item(ui, icon, label).clicked() {
-                            self.todo.push(what);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    let mut item = |ui: &mut egui::Ui, on: bool, icon: &str, t: &str, id: &'static str| {
-                        if crate::ui::menu::item_if(ui, on, icon, t)
-                            .on_disabled_hover_text(match id {
-                                "delrow" => "The last row has to stay",
-                                "delcol" => "The last column has to stay",
-                                _ => "The only sheet has to stay",
-                            })
-                            .clicked()
-                        {
-                            self.todo.push(id);
-                            ui.close();
-                        }
-                    };
-                    item(ui, true, "plus", "Add a row under the selected one", "row");
-                    item(ui, true, "plus", "Add a column right of the selected one", "col");
-                    item(ui, nr > 1, "delete", "Delete the selected row", "delrow");
-                    item(ui, nc > 1, "delete", "Delete the selected column", "delcol");
-                    ui.separator();
-                    item(ui, true, "plus", "New sheet", "sheet");
-                    item(ui, multi, "delete", "Delete this sheet", "delsheet");
-                });
             },
         );
         if let Some(i) = pick_sheet {
@@ -1323,6 +1289,44 @@ impl Tab for Database {
             ],
             charts: vec![],
         }];
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let multi = self.book.sheets.len() > 1;
+        if self.book.sheets.is_empty() {
+            return;
+        }
+        self.sheet = self.sheet.min(self.book.sheets.len() - 1);
+        let (nr, nc) = {
+            let s = self.sh();
+            (s.rows.len(), s.cols.len())
+        };
+        for (what, icon, label) in [("filldown", "down", "Fill down   Ctrl+D"), ("fillright", "right", "Fill right   Ctrl+R")] {
+            if crate::ui::menu::item(ui, icon, label).clicked() {
+                self.todo.push(what);
+                ui.close();
+            }
+        }
+        ui.separator();
+        let mut item = |ui: &mut egui::Ui, on: bool, icon: &str, t: &str, id: &'static str| {
+            if crate::ui::menu::item_if(ui, on, icon, t)
+                .on_disabled_hover_text(match id {
+                    "delrow" => "The last row has to stay",
+                    "delcol" => "The last column has to stay",
+                    _ => "The only sheet has to stay",
+                })
+                .clicked()
+            {
+                self.todo.push(id);
+                ui.close();
+            }
+        };
+        item(ui, true, "plus", "Add a row under the selected one", "row");
+        item(ui, true, "plus", "Add a column right of the selected one", "col");
+        item(ui, nr > 1, "delete", "Delete the selected row", "delrow");
+        item(ui, nc > 1, "delete", "Delete the selected column", "delcol");
+        ui.separator();
+        item(ui, true, "plus", "New sheet", "sheet");
+        item(ui, multi, "delete", "Delete this sheet", "delsheet");
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.view(ui);

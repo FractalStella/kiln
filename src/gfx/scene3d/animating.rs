@@ -178,7 +178,7 @@ impl BuildTab {
 
     fn anim_top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut *cx));
-        crate::theme::top_bar(
+        crate::theme::module_bar(
             ui,
             "model_animate",
             |ui| {
@@ -209,26 +209,6 @@ impl BuildTab {
                 if crate::theme::quiet_button(ui, "Import…", "Import a 3D file (or drop one on the window)").clicked() {
                     panels::ask_import_dialog();
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    let (back, forward) = (this.undo_idx > 0, this.undo_idx + 1 < this.undo.len());
-                    if crate::ui::menu::item_if(ui, back, "undo", "Undo  Ctrl+Z").on_disabled_hover_text("Nothing to undo yet").clicked() {
-                        this.pending = Some("undo".into());
-                        ui.ctx().request_repaint();
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, forward, "redo", "Redo  Ctrl+Shift+Z")
-                        .on_disabled_hover_text("Nothing to redo")
-                        .clicked()
-                    {
-                        this.pending = Some("redo".into());
-                        ui.ctx().request_repaint();
-                        ui.close();
-                    }
-                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
-                        this.history = !this.history;
-                        ui.close();
-                    }
-                });
                 ui.add_space(6.0);
                 this.workspace_box(ui, scene);
             },

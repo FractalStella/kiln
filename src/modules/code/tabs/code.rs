@@ -562,7 +562,7 @@ impl Code {
         let mut settings = false;
         let mut new_project = false;
         let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "code_top",
             |ui| {

@@ -141,7 +141,7 @@ impl BuildTab {
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
-        crate::theme::top_bar(
+        crate::theme::module_bar(
             ui,
             if level { "level" } else { "model" },
             |ui| {
@@ -386,38 +386,6 @@ impl BuildTab {
                     this.export_menu(ui, scene, cx);
                 });
                 if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item_if(ui, this.undo_idx > 0, "undo", "Undo  Ctrl+Z")
-                        .on_disabled_hover_text("Nothing to undo yet")
-                        .clicked()
-                    {
-                        this.do_undo(scene);
-                    }
-                    if crate::ui::menu::item_if(ui, this.undo_idx + 1 < this.undo.len(), "redo", "Redo  Ctrl+Shift+Z")
-                        .on_disabled_hover_text("Nothing to redo")
-                        .clicked()
-                    {
-                        this.do_redo(scene);
-                    }
-                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
-                        this.history = !this.history;
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::tick(ui, this.uv.open, "UV editor")
-                        .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
-                        .clicked()
-                    {
-                        this.uv.open = !this.uv.open;
-                        ui.close();
-                    }
-                    if crate::ui::menu::tick(ui, !this.hide_tools, "Tool column").on_hover_text("T").clicked() {
-                        this.hide_tools = !this.hide_tools;
-                    }
-                    if crate::ui::menu::tick(ui, !this.hide_side, "Side panel").on_hover_text("N").clicked() {
-                        this.hide_side = !this.hide_side;
-                    }
-                });
                 ui.add_space(6.0);
                 let mut gs = scene.grid;
                 crate::theme::kit::ComboBox::from_id_salt("grid")
@@ -3057,11 +3025,33 @@ impl Tab for BuildTab {
         match self.kind {
             Kind::Model if self.animating => crate::gfx::scene3d::animate::HELP,
             Kind::Model => {
-                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / local view, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nW move, E rotate, R scale: drag the gizmo, as in every 3D view. G moves freely with the pointer, then E or R turns or scales instead: X Y Z lock an axis (Y is up; press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+W E R clear (in edit mode Alt+E is the extrude menu)\nEdit: Shift+E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, Ctrl+Shift+E crease, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool\nGeometry and material nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
+                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / shows the selection alone, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nTab switches between object and edit mode. A skinned mesh shows in its rest pose while you edit it, and its weights follow the edit\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nW move, E rotate, R scale: drag the gizmo, as in every 3D view. G moves freely with the pointer, then E or R turns or scales instead: X Y Z lock an axis (Y is up; press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+W E R clear (in edit mode Alt+E is the extrude menu)\nEdit: Shift+E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, Ctrl+Shift+E crease, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool\nGeometry and material nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
             }
             Kind::Level => {
                 "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste\nMaterial nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
             }
+        }
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {
+            self.history = !self.history;
+            ui.close();
+        }
+        if self.animating {
+            return;
+        }
+        if crate::ui::menu::tick(ui, self.uv.open, "UV editor")
+            .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
+            .clicked()
+        {
+            self.uv.open = !self.uv.open;
+            ui.close();
+        }
+        if crate::ui::menu::tick(ui, !self.hide_tools, "Tool column").on_hover_text("T").clicked() {
+            self.hide_tools = !self.hide_tools;
+        }
+        if crate::ui::menu::tick(ui, !self.hide_side, "Side panel").on_hover_text("N").clicked() {
+            self.hide_side = !self.hide_side;
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {

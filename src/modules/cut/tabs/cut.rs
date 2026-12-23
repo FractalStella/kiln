@@ -465,6 +465,19 @@ impl Tab for Cut {
     fn id(&self) -> &'static str {
         "cut"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "merge", "Close gaps on the video track")
+            .on_hover_text("Move the video clips together so nothing black shows between them")
+            .clicked()
+        {
+            self.todo.push("pack");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
+            self.export_open = true;
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = crate::ui::files::take_many("cut_media") {
@@ -572,7 +585,7 @@ impl Tab for Cut {
         }
         let mut act: Option<&'static str> = None;
         let mut act_r: Option<&'static str> = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "cut_top",
             |ui| {
@@ -592,19 +605,6 @@ impl Tab for Cut {
                 if theme::primary_button(ui, "export", "Export", "Make an MP4 video (H.264 + AAC)").clicked() {
                     act_r = Some("export_sheet");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "merge", "Close gaps on the video track")
-                        .on_hover_text("Move the video clips together so nothing black shows between them")
-                        .clicked()
-                    {
-                        act_r = Some("pack");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
-                        act_r = Some("export_sheet");
-                        ui.close();
-                    }
-                });
             },
         );
         match act.or(act_r) {

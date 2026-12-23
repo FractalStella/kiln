@@ -813,6 +813,23 @@ impl Tab for Pixel {
     fn id(&self) -> &'static str {
         "pixel"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "open", "Open a picture…").on_hover_text("Starts a new sprite from a picture").clicked() {
+            self.todo.push("import");
+            ui.close();
+        }
+        ui.separator();
+        ui.label(egui::RichText::new("New sprite (starts over)").small().color(theme::TEXT_MUTED));
+        ui.horizontal(|ui| {
+            ui.add(theme::drag_value(&mut self.new_size.0).range(1..=1024));
+            ui.label("×");
+            ui.add(theme::drag_value(&mut self.new_size.1).range(1..=1024));
+            if crate::theme::btn(ui, "New sprite").clicked() {
+                self.todo.push("new");
+                ui.close();
+            }
+        });
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = crate::ui::files::take("pixel_png") {
             self.open_image(&p);
@@ -859,114 +876,100 @@ impl Tab for Pixel {
             }
             ctx.request_repaint_after(std::time::Duration::from_millis(15));
         }
-        egui::Panel::top("pixel_top").frame(theme::bar_card()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+        let me = std::cell::RefCell::new(&mut *self);
+        theme::module_bar(
+            ui,
+            "pixel_top",
+            |ui| {
+                let this = &mut **me.borrow_mut();
                 ui.label(
-                    egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h))
-                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                    egui::RichText::new(format!("{} × {}", this.meta.w, this.meta.h))
+                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                         .color(theme::TEXT),
                 )
-                .on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
-                ui.label(egui::RichText::new(format!("{:.0}x", self.view.zoom)).color(theme::TEXT_MUTED))
+                .on_hover_text("Sprite size in pixels. New sprite in ☰ changes it");
+                ui.label(egui::RichText::new(format!("{:.0}x", this.view.zoom)).color(theme::TEXT_MUTED))
                     .on_hover_text("Zoom. Scroll on the canvas to change it");
                 ui.separator();
-                ui.separator();
-                crate::forge_ui::toggle(ui, &mut self.mirror, "Mirror", "Draw the same on the other half");
+                crate::forge_ui::toggle(ui, &mut this.mirror, "Mirror", "Draw the same on the other half");
                 crate::forge_ui::toggle(
                     ui,
-                    &mut self.fill_box,
+                    &mut this.fill_box,
                     "Filled box",
                     "The Box tool paints a solid rectangle instead of an outline",
                 );
-                crate::forge_ui::toggle(ui, &mut self.onion, "Onion skin", "Show the previous frame faintly");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let r = theme::primary_button(ui, "export", "Export", "Save the sprite as a PNG, a sprite sheet or an animated GIF");
-                    let mut want: Option<&'static str> = None;
-                    let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len());
-                    crate::theme::export_window(&r, |ui| {
-                        ui.set_min_width(260.0);
-                        theme::section(ui, "Size");
-                        theme::segmented(ui, &mut self.scale, &[(1, "1x", "Actual pixels"), (2, "2x", ""), (4, "4x", ""), (8, "8x", "")]);
-                        let s = self.scale.max(1);
-                        ui.label(
-                            egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s))
-                                .small()
-                                .color(theme::TEXT_MUTED),
-                        );
-                        theme::section(ui, "Save as");
-                        let big = |ui: &mut egui::Ui, t: &str| ui.add(crate::theme::kit::Button::new(t).wide(ui.available_width()));
-                        if big(ui, "This frame (PNG)…").clicked() {
-                            want = Some("png");
-                            ui.close();
-                        }
-                        if big(ui, "This frame with layers (PSD)…").clicked() {
-                            want = Some("psd");
-                            ui.close();
-                        }
-                        if big(ui, &format!("Sprite sheet, {n} {} (PNG + JSON)…", if n == 1 { "frame" } else { "frames" }))
-                            .on_hover_text("All frames side by side, with a JSON of where each one is and how long it shows")
-                            .clicked()
-                        {
-                            want = Some("sheet");
-                            ui.close();
-                        }
-                        if big(ui, "Animation (GIF)…").clicked() {
-                            want = Some("gif");
-                            ui.close();
-                        }
-                    });
-                    let mut size = self.new_size;
-                    crate::ui::menu::more(ui, "More", |ui| {
-                        if crate::ui::menu::item(ui, "open", "Open a picture…")
-                            .on_hover_text("Starts a new sprite from a picture")
-                            .clicked()
-                        {
-                            want = Some("import");
-                            ui.close();
-                        }
-                        ui.separator();
-                        ui.label(egui::RichText::new("New sprite (starts over)").small().color(theme::TEXT_MUTED));
-                        ui.horizontal(|ui| {
-                            ui.add(theme::drag_value(&mut size.0).range(1..=1024));
-                            ui.label("×");
-                            ui.add(theme::drag_value(&mut size.1).range(1..=1024));
-                            if crate::theme::btn(ui, "New sprite").clicked() {
-                                want = Some("new");
-                                ui.close();
-                            }
-                        });
-                    });
-                    self.new_size = size;
-                    if let Some(w) = want {
-                        self.todo.push(w);
+                crate::forge_ui::toggle(ui, &mut this.onion, "Onion skin", "Show the previous frame faintly");
+            },
+            |ui| {
+                let this = &mut **me.borrow_mut();
+
+                let r = theme::primary_button(ui, "export", "Export", "Save the sprite as a PNG, a sprite sheet or an animated GIF");
+                let mut want: Option<&'static str> = None;
+                let (w, h, n) = (this.meta.w, this.meta.h, this.cels.len());
+                crate::theme::export_window(&r, |ui| {
+                    ui.set_min_width(260.0);
+                    theme::section(ui, "Size");
+                    theme::segmented(ui, &mut this.scale, &[(1, "1x", "Actual pixels"), (2, "2x", ""), (4, "4x", ""), (8, "8x", "")]);
+                    let s = this.scale.max(1);
+                    ui.label(
+                        egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s))
+                            .small()
+                            .color(theme::TEXT_MUTED),
+                    );
+                    theme::section(ui, "Save as");
+                    let big = |ui: &mut egui::Ui, t: &str| ui.add(crate::theme::kit::Button::new(t).wide(ui.available_width()));
+                    if big(ui, "This frame (PNG)…").clicked() {
+                        want = Some("png");
+                        ui.close();
+                    }
+                    if big(ui, "This frame with layers (PSD)…").clicked() {
+                        want = Some("psd");
+                        ui.close();
+                    }
+                    if big(ui, &format!("Sprite sheet, {n} {} (PNG + JSON)…", if n == 1 { "frame" } else { "frames" }))
+                        .on_hover_text("All frames side by side, with a JSON of where each one is and how long it shows")
+                        .clicked()
+                    {
+                        want = Some("sheet");
+                        ui.close();
+                    }
+                    if big(ui, "Animation (GIF)…").clicked() {
+                        want = Some("gif");
+                        ui.close();
                     }
                 });
-            })
-        });
+                if let Some(w) = want {
+                    this.todo.push(w);
+                }
+            },
+        );
         egui::Panel::left("pixel_tools")
-            .exact_size(46.0)
+            .exact_size(theme::rail_width(&ctx, "pixel_tools"))
             .resizable(false)
-            .frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
+            .frame(theme::flush_dock())
             .show(ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for (t, name, key) in TOOLS {
-                        if theme::tool_button_drawn(
-                            ui,
-                            self.tool == t,
-                            name,
-                            key,
-                            "The right mouse button erases with any tool",
-                            |p, c, ink| tool_icon(p, t, c, ink),
-                        )
-                        .clicked()
-                        {
-                            self.tool = t;
+                theme::rail(
+                    ui,
+                    "pixel_tools",
+                    0.0,
+                    |ui, _| {
+                        for (t, name, key) in TOOLS {
+                            if theme::tool_button_drawn(
+                                ui,
+                                self.tool == t,
+                                name,
+                                key,
+                                "The right mouse button erases with any tool",
+                                |p, c, ink| tool_icon(p, t, c, ink),
+                            )
+                            .clicked()
+                            {
+                                self.tool = t;
+                            }
                         }
-                    }
-                })
+                    },
+                    |_| {},
+                )
             });
         egui::Panel::left("pixel_pal").default_size(176.0).size_range(150.0..=280.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             theme::section(ui, "Colour");

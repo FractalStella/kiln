@@ -554,6 +554,27 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
     let _ = When::Always;
 }
 
+impl ShadersTab {
+    /// Rename, duplicate, delete or reset the open shader.
+    fn act(&mut self, what: &str) {
+        match what {
+            "rename" => {
+                if let Some(i) = self.cur {
+                    self.rename = Some((i, self.shaders[i].name.clone()));
+                }
+            }
+            "dup" => self.duplicate(),
+            "del" => self.delete(),
+            "reset" => {
+                if let Some(i) = self.cur {
+                    self.shaders[i].custom = None;
+                    self.editing = false;
+                }
+            }
+            _ => {}
+        }
+    }
+}
 impl Tab for ShadersTab {
     fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         self.shaders
@@ -599,16 +620,44 @@ impl Tab for ShadersTab {
     fn help(&self) -> &'static str {
         "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        // Screen effects have no shader of their own.
+        if self.fx_mode {
+            return;
+        }
+        let cur = self.cur.and_then(|i| self.shaders.get(i)).map(|s| s.custom.is_some());
+        crate::ui::menu::sub(ui, "plus", "New from preset", |ui| {
+            for (k, l) in PRESETS {
+                if crate::ui::menu::item(ui, "", &l).clicked() {
+                    self.create(k, l);
+                    ui.close();
+                }
+            }
+        });
+        crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
+            for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
+                if crate::ui::menu::item(ui, icon, l).clicked() {
+                    self.act(a);
+                    ui.close();
+                }
+            }
+        });
+        ui.separator();
+        crate::theme::enabled_group(ui, cur == Some(true), "The code has not been changed by hand", |ui| {
+            if crate::ui::menu::item(ui, "undo", "Reset to generated code").clicked() {
+                self.act("reset");
+                ui.close();
+            }
+        });
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         publish_shaders(&self.shaders);
         let mut fx = self.fx_mode;
         let fx0 = fx;
         let mut exp = None;
-        let mut act: Option<&str> = None;
-        let mut new: Option<(&str, &str)> = None;
         let mut code = self.show_code;
         let cur = self.cur.and_then(|i| self.shaders.get(i)).map(|s| (s.name.clone(), s.custom.is_some()));
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "shaders",
             |ui| {
@@ -635,31 +684,6 @@ impl Tab for ShadersTab {
                     return;
                 }
                 exp = Some(theme::primary_button(ui, "export", "Export", "Save the shader for your engine, or copy its code"));
-                crate::ui::menu::more(ui, "Shader", |ui| {
-                    crate::ui::menu::sub(ui, "plus", "New from preset", |ui| {
-                        for (k, l) in PRESETS {
-                            if crate::ui::menu::item(ui, "", &l).clicked() {
-                                new = Some((k, l));
-                                ui.close();
-                            }
-                        }
-                    });
-                    crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
-                        for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
-                            if crate::ui::menu::item(ui, icon, l).clicked() {
-                                act = Some(a);
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.separator();
-                    crate::theme::enabled_group(ui, cur.as_ref().is_some_and(|c| c.1), "The code has not been changed by hand", |ui| {
-                        if crate::ui::menu::item(ui, "undo", "Reset to generated code").clicked() {
-                            act = Some("reset");
-                            ui.close();
-                        }
-                    });
-                });
                 if ui
                     .add(crate::theme::kit::Button::selectable(code, "Code"))
                     .on_hover_text("Show the shader code under the preview (read it, copy it, or edit it by hand)")
@@ -671,32 +695,12 @@ impl Tab for ShadersTab {
         );
         self.fx_mode = fx;
         self.show_code = code;
-        if let Some((k, l)) = new {
-            self.create(k, l);
-        }
-        if act.is_none()
-            && !self.fx_mode
+        if !self.fx_mode
             && self.rename.is_none()
             && !ui.ctx().text_edit_focused()
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2))
         {
-            act = Some("rename");
-        }
-        match act {
-            Some("rename") => {
-                if let Some(i) = self.cur {
-                    self.rename = Some((i, self.shaders[i].name.clone()));
-                }
-            }
-            Some("dup") => self.duplicate(),
-            Some("del") => self.delete(),
-            Some("reset") => {
-                if let Some(i) = self.cur {
-                    self.shaders[i].custom = None;
-                    self.editing = false;
-                }
-            }
-            _ => {}
+            self.act("rename");
         }
         if let Some(r) = exp {
             crate::theme::export_window(&r, |ui| {

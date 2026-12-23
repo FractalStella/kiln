@@ -604,13 +604,13 @@ impl Tab for Paint {
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
         if doc.is_some() {
-            crate::theme::edge_bar(ui, "paint_tool_bar", true, |ui| self.tool_bar(ui, &mut doc));
+            crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
         let here = match (doc.as_mut(), self.mouse) {
             (Some(d), Some((x, y))) if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h => Some(((x, y), d.seen(x, y))),
             _ => None,
         };
-        crate::theme::edge_bar(ui, "paint_status", false, |ui| self.status_bar(ui, doc.as_ref(), here));
+        self.status_bar(ui, doc.as_ref(), here);
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))

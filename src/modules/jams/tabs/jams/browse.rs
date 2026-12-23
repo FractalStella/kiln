@@ -531,7 +531,7 @@ impl Browse {
             }
         }
         let rows = self.shown(t, mine);
-        egui::Panel::top("browse_top").frame(theme::bar_card()).show(ui, |ui| {
+        theme::tool_row(ui, "browse_top", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.add(crate::theme::kit::TextEdit::search(&mut self.q, "Search titles, themes, hosts").desired_width(220.0));
                 let combo = |ui: &mut egui::Ui, id: &str, v: &mut u8, opts: &[&str], w: f32| {

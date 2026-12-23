@@ -862,111 +862,115 @@ impl Studio {
         } else {
             format!("LINE {} OF {}", self.s.cur + 1, self.s.lines.len())
         };
-        kit::bar3(
+        theme::module_bar_slots(
             ui,
             "st_top",
-            |ui| {
-                theme::segmented(
-                    ui,
-                    &mut v,
-                    &[
-                        (View::Record, "Record", "Read the line, press the red button, cut clips out of the take"),
-                        (View::Clips, "Clips", "Every clip: play, rename, tag, process, send to Arrange"),
-                        (View::Bank, "Sound bank", "The project sound bank: edit, trim and split any sound"),
-                    ],
-                );
-                if rec_view {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("Mic").color(TEXT_MUTED));
-                    crate::theme::kit::ComboBox::from_id_salt("st_dev")
-                        .width(190.0)
-                        .selected_text(cur)
-                        .show_ui(ui, |ui| {
-                            if crate::theme::kit::selectable_label(ui, dev.is_none(), "System default").clicked() {
-                                pick = Some(None);
-                            }
-                            for i in &inputs {
-                                if crate::theme::kit::selectable_label(
-                                    ui,
-                                    dev.as_deref() == Some(&i.id),
-                                    format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate),
-                                )
-                                .on_hover_text(&i.id)
-                                .clicked()
-                                {
-                                    pick = Some(Some(i.id.clone()));
-                                }
-                            }
-                            if inputs.is_empty() {
-                                ui.weak("No input devices found");
-                            }
-                        })
-                        .response
-                        .on_hover_text("The microphone to record from (more mic options in ⋯)");
-                    if nch > 1 {
-                        crate::theme::kit::ComboBox::from_id_salt("st_ch")
-                            .width(84.0)
-                            .selected_text(if chan == 0 { "All inputs".to_string() } else { format!("Input {chan}") })
+            theme::Slots {
+                left: Some(Box::new(|ui| {
+                    theme::segmented(
+                        ui,
+                        &mut v,
+                        &[
+                            (View::Record, "Record", "Read the line, press the red button, cut clips out of the take"),
+                            (View::Clips, "Clips", "Every clip: play, rename, tag, process, send to Arrange"),
+                            (View::Bank, "Sound bank", "The project sound bank: edit, trim and split any sound"),
+                        ],
+                    );
+                    if rec_view {
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("Mic").color(TEXT_MUTED));
+                        crate::theme::kit::ComboBox::from_id_salt("st_dev")
+                            .width(190.0)
+                            .selected_text(cur)
                             .show_ui(ui, |ui| {
-                                for c in 0..=nch as usize {
-                                    crate::theme::kit::selectable_value(
+                                if crate::theme::kit::selectable_label(ui, dev.is_none(), "System default").clicked() {
+                                    pick = Some(None);
+                                }
+                                for i in &inputs {
+                                    if crate::theme::kit::selectable_label(
                                         ui,
-                                        &mut chan,
-                                        c,
-                                        if c == 0 { "Mix all inputs".to_string() } else { format!("Input {c} only") },
-                                    );
+                                        dev.as_deref() == Some(&i.id),
+                                        format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate),
+                                    )
+                                    .on_hover_text(&i.id)
+                                    .clicked()
+                                    {
+                                        pick = Some(Some(i.id.clone()));
+                                    }
+                                }
+                                if inputs.is_empty() {
+                                    ui.weak("No input devices found");
                                 }
                             })
                             .response
-                            .on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into");
-                    }
-                }
-            },
-            |ui| {
-                if rec_view {
-                    kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, 118.0)
-                        .on_hover_text("Length of the take (counts up while recording)");
-                }
-            },
-            |ui| {
-                if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() {
-                    self.export_open = true;
-                }
-                if rec_view {
-                    let on = self.rec.is_some();
-                    if ui
-                        .add_enabled(!self.recording(), crate::theme::kit::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on))
-                        .on_disabled_hover_text("Stop recording first")
-                        .on_hover_text(if on {
-                            "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module"
-                        } else {
-                            "Click to open the microphone"
-                        })
-                        .clicked()
-                    {
-                        if on {
-                            self.rec = None;
-                            self.prefs.mic_off = true;
-                        } else {
-                            self.prefs.mic_off = false;
-                            self.rec_err = None;
-                            self.open_mic();
+                            .on_hover_text("The microphone to record from (more mic options in ☰)");
+                        if nch > 1 {
+                            crate::theme::kit::ComboBox::from_id_salt("st_ch")
+                                .width(84.0)
+                                .selected_text(if chan == 0 { "All inputs".to_string() } else { format!("Input {chan}") })
+                                .show_ui(ui, |ui| {
+                                    for c in 0..=nch as usize {
+                                        crate::theme::kit::selectable_value(
+                                            ui,
+                                            &mut chan,
+                                            c,
+                                            if c == 0 { "Mix all inputs".to_string() } else { format!("Input {c} only") },
+                                        );
+                                    }
+                                })
+                                .response
+                                .on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into");
                         }
                     }
-                }
-                crate::ui::menu::more(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
-                if self.view != View::Bank
-                    && theme::icon_text_button(
-                        ui,
-                        "effect",
-                        "Effects",
-                        self.show_fx,
-                        "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...",
-                    )
-                    .clicked()
-                {
-                    self.show_fx = !self.show_fx;
-                }
+                })),
+                centre: Some(Box::new(|ui| {
+                    if rec_view {
+                        kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, kit::LCD_W)
+                            .on_hover_text("Length of the take (counts up while recording)");
+                    }
+                })),
+                right: Some(Box::new(|ui| {
+                    if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() {
+                        self.export_open = true;
+                    }
+                    if rec_view {
+                        let on = self.rec.is_some();
+                        if ui
+                            .add_enabled(
+                                !self.recording(),
+                                crate::theme::kit::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on),
+                            )
+                            .on_disabled_hover_text("Stop recording first")
+                            .on_hover_text(if on {
+                                "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module"
+                            } else {
+                                "Click to open the microphone"
+                            })
+                            .clicked()
+                        {
+                            if on {
+                                self.rec = None;
+                                self.prefs.mic_off = true;
+                            } else {
+                                self.prefs.mic_off = false;
+                                self.rec_err = None;
+                                self.open_mic();
+                            }
+                        }
+                    }
+                    if self.view != View::Bank
+                        && theme::icon_text_button(
+                            ui,
+                            "effect",
+                            "Effects",
+                            self.show_fx,
+                            "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...",
+                        )
+                        .clicked()
+                    {
+                        self.show_fx = !self.show_fx;
+                    }
+                })),
             },
         );
         self.view = v;
@@ -1282,7 +1286,7 @@ impl Studio {
         ui.horizontal(|ui| {
             let playing = self.playhead().is_some();
             if crate::theme::enabled_group(ui, !recording, "Stop the recording first", |ui| {
-                kit::play_button(ui, playing, 32.0, "Space - play the selection, the picked clip or the take")
+                kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play the selection, the picked clip or the take")
             })
             .inner
             .clicked()
@@ -2096,6 +2100,9 @@ impl Tab for Studio {
     }
     fn help(&self) -> &'static str {
         "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script\nCtrl+Z / Ctrl+Shift+Z - undo / redo takes, clips, the script and effects"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.more_items(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

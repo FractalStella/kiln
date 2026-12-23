@@ -434,6 +434,16 @@ impl Tab for NodesTab {
     fn help(&self) -> &'static str {
         "Right click or Shift+A - add a node      Drag a node - move it      Del / Backspace - delete\nDrag from a right dot to a left dot - connect      Click or drag a wired left dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom\nShift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item_if(ui, self.graph().is_some(), "delete", "Remove animation")
+            .on_disabled_hover_text("This texture has no animation")
+            .on_hover_text("The texture becomes static again")
+            .clicked()
+        {
+            self.set_graph(None);
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("nodes") {
             if kind != "graph" {
@@ -463,7 +473,6 @@ impl Tab for NodesTab {
         let mut graph = self.graph();
         let mut exp = None;
         let mut preset: Option<&str> = None;
-        let mut remove = false;
         let mut add: Option<Pos2> = None;
         let mut pick_tex: Option<u32> = None;
         let texs: Vec<(u32, String)> = cx
@@ -474,7 +483,7 @@ impl Tab for NodesTab {
             .collect();
         let cur_name = self.sel_tex.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
         let (has_tex, has_graph) = (self.sel_tex.is_some(), graph.is_some());
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "nodes",
             |ui| {
@@ -516,16 +525,6 @@ impl Tab for NodesTab {
                 crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
                     exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader"));
                 });
-                crate::ui::menu::more(ui, "Animation", |ui| {
-                    if crate::ui::menu::item_if(ui, has_graph, "delete", "Remove animation")
-                        .on_disabled_hover_text("This texture has no animation")
-                        .on_hover_text("The texture becomes static again")
-                        .clicked()
-                    {
-                        remove = true;
-                        ui.close();
-                    }
-                });
             },
         );
         if let Some(id) = pick_tex {
@@ -537,10 +536,6 @@ impl Tab for NodesTab {
             graph = Some(Graph::preset(k));
             self.set_graph(graph.clone());
             self.view = Default::default();
-        }
-        if remove {
-            graph = None;
-            self.set_graph(None);
         }
         if let Some(at) = add {
             self.view.open_add(at);
