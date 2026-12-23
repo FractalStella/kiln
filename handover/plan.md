@@ -12,7 +12,7 @@ This plan fixes all 885 findings, from the reviews of every window, the second l
 
 ## Split with the other Claude
 
-Tasks marked **other Claude** are done by the user's second Claude: 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3. Nobody else starts them.
+Tasks marked **other Claude** are done by the user's second Claude: 2.6, 2.7, 2.12, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3. Nobody else starts them.
 
 - Its brief and its status file are in `handover/` on the temporary branch `claude/project-thread-9p2t9z` of the kiln repository. After one of our tasks merges, update "This side" in `handover/status.md` there.
 - That branch is public, never merges into release, and **must be deleted in the final clean-up (9.3)**.
@@ -305,7 +305,7 @@ Paint's dock host becomes the only one. It looks at height as well as width, fol
 
 ### 2.7 Popups that can float
 
-*Opus · medium · after 2.5, 2.6*
+*Opus · medium · after 2.5, 2.6* · **other Claude** (start from the branch of pull request 299)
 
 A shared pop-out: small cards get a pin that turns them into a floating panel, which can then dock. Used for brush settings, filters, colour, export, 3D preview, UV editor, node editors, history, checker and card details.
 
@@ -350,7 +350,7 @@ One table for pictures, scenes, scripts, sounds and so on, one for statuses, one
 
 ### 2.12 One colour picker
 
-*Sonnet · medium · after 2.7*
+*Sonnet · medium · after 2.7* · **other Claude** (after your 2.7)
 
 Paint's wheel is large and centred, with the two colours small in the corner and one row of swatches below. Every colour button opens that wheel, with one hex field, swatches and "no colour". The five wrappers and three stock pickers go.
 
