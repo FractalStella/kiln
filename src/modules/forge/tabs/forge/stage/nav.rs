@@ -7,7 +7,7 @@ use std::time::Instant;
 pub const GIZMO_KINDS: [(&str, &str, &str); 8] = [
     ("lights", "Lights", "Suns, lamps, spotlights and 2D lights"),
     ("cameras", "Cameras", "What each camera sees"),
-    ("shapes", "Collision shapes", "Collision shapes, rays, joints and on-screen areas"),
+    ("shapes", "Collision shapes", "Collision shapes, rays and joints, and on-screen areas when selected"),
     ("sounds", "Sounds", "Sounds placed in the scene"),
     ("paths", "Paths and markers", "Paths, markers and walkable areas"),
     ("effects", "Effects", "Particles, probes, decals and fog, when selected"),

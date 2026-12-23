@@ -167,16 +167,19 @@ impl Engine {
     fn gizmos_menu(&mut self, ui: &mut egui::Ui, is3d: bool) {
         let resp = crate::theme::kit::MenuButton::new("Gizmos  ▾").stays_open().ui(ui, |ui| {
             crate::theme::section(ui, "In the view");
-            crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Gizmos");
-            ui.add_enabled_ui(self.xf.nav.gizmos, |ui| {
-                for ((_, name, covers), shown) in nav::GIZMO_KINDS.iter().zip(&mut self.xf.nav.gizmo_kinds) {
-                    crate::ui::menu::check(ui, shown, name).on_hover_text(*covers);
-                }
-            });
             if !is3d {
                 crate::ui::menu::check(ui, &mut self.xf.nav.show_frame, "Screen edge")
                     .on_hover_text("The area the game window shows at the start");
             }
+            crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Show gizmos");
+            ui.add_enabled_ui(self.xf.nav.gizmos, |ui| {
+                for ((kind, name, covers), shown) in nav::GIZMO_KINDS.iter().zip(&mut self.xf.nav.gizmo_kinds) {
+                    // Nothing is drawn for a sound in 2D.
+                    if is3d || *kind != "sounds" {
+                        crate::ui::menu::check(ui, shown, name).on_hover_text(*covers).on_disabled_hover_text("Turn on Show gizmos first");
+                    }
+                }
+            });
             crate::theme::section(ui, "In the running game");
             self.running_game_toggles(ui);
         });

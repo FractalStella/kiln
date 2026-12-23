@@ -16,7 +16,7 @@ const KILN_ACCENT := Color("#ff7a2e")
 const KILN_AXIS_X := Color("#eb4e42")
 const KILN_AXIS_Y := Color("#6ecd50")
 const KILN_AXIS_Z := Color("#508cf5")
-# One colour per kind of thing, as its icon has in the scene tree (theme::Thing).
+# One colour per kind of thing (theme::Thing).
 const KILN_LIGHT := Color("#afb151")
 const KILN_FILM := Color("#ed8b8b")
 const KILN_ZONE := Color("#6fc082")

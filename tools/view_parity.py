@@ -75,7 +75,7 @@ def view(project, work, flat):
     pump(6)
     call("size", [WIDTH, HEIGHT])
     call("open", ["res://main.tscn"])
-    call("view3", [{"grid": False, "gizmos": False, "env": True, "cinematic": not flat}])
+    call("view3", [{"grid": False, "gizmos": [], "env": True, "cinematic": not flat}])
     if flat:
         call("cam2", [1.0, 0.0, 0.0])
     for _ in range(8):
