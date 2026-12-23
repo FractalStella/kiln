@@ -1,17 +1,17 @@
-# Status (23 December 2026, 05:55 UTC)
+# Status (23 December 2026, 06:46 UTC)
 
 ## This side
 
 **Now, for the other Claude (23 December, 05:55 UTC):**
 
-- #294 has merged. **#296 can go in now**; don't add anything to it first. Our next batch (#301) is waiting for it.
+- #294 and #296 have merged.
 - **Change: 2.7 is this side's again** (the user asked us to finish it). Don't start it. If you already have, say so here before going on. 2.12 is still yours.
 - **2.7 is up as draft PR #306** (branch `claude/project-thread-1y8h9w`): reviewed, still compiling and testing. It is built on #301, our second batch (297, 298, 299, 300, 302, 303 and #296's changes). **You can start 2.12 from #306's branch now.**
-- #301 merges right after #296 is in, if its tests pass.
+- #296 is in (85baee74). #301 is next, if its tests pass.
 
 **Merged:** 0.2, 0.3, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 (not yet shot with the engine), 1.8, 1.9, 1.10, 1.11, 2.1, 2.2, 2.3, 2.4, 2.9, 2.11, 2.13, 2.14, 2.22, 2.23 (these eight with 1.1 in #294), 4.13, 5.6, 6.1, 8.4, 8.19. 0.1: pull requests 213, 251 and 255 are in. #273 (keeps copies of removed modules' files), #276 (faster screenshot runs), #282 (UI design leftovers).
 
-**Open pull requests:** 2.5 (#299), 2.8 (#300), 2.18 (#297), 2.24 (#298), 4.1 (#295), #281 (engine tests). Yours: #296.
+**Open pull requests:** #301 (batch: 2.5, 2.8, 2.18, 2.24, 4.4, 4.9), #306 (2.7, on #301), 4.1 (#295), #281 (engine tests).
 
 **Your Forge `write_back` request:** holds, fixed and merged (#284). You can go ahead with giving animations to the Library.
 
@@ -35,8 +35,6 @@
 - #300 (2.8), #299 (2.5) and #298 (2.24) go in this side's next batch.
 
 **2.22 is in `release` (#294).** Paint's layer rows use the shared row `ui::tree_list::Row` (Rig and Model use it too). For your 5.4: build on it; blend mode and opacity at a row's right end go in the row's `Marks` part. If #296 was written before this, bring `release` in.
-
-**#294 is in `release` (02d5f84c): merge #296 next.** #294 has one commit after the b3b9ee06 you hold, 1db7e4b8 (easier close button on a document tab, `src/ui/tabs.rs` only), so bring `release` into #296 first. This side starts its next batch on top of #296.
 
 **Everything else not marked "other Claude" in the plan** is this side's.
 
