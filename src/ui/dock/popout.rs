@@ -5,7 +5,8 @@
 //! folded or behind another tab. A pinned panel stays on Esc: it is there to be kept.
 //!
 //! The panel is one of the module's `Host::panels`, and its `Content::body` draws the same rows, through `scrolled`.
-//! Call `button` where the button is drawn, then `show` in the same frame.
+//! Call `button` where the button is drawn, then `show` in the same frame, both outside `Host::show`: they change the
+//! saved tree. While the docks are hidden (Tab) it is only a card, without a pin.
 use super::host::{self, Host};
 use super::tree::{Drop, Tree};
 use super::{PanelSpec, Parts};
@@ -34,6 +35,10 @@ fn open_id(module: &str) -> egui::Id {
     egui::Id::unique(("popout_open", module))
 }
 
+fn pressed_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("popout_pressed", module, panel))
+}
+
 impl Popout<'_> {
     fn card(&self, ctx: &egui::Context) -> Option<Card> {
         ctx.data(|d| d.get_temp::<Card>(open_id(self.host.module))).filter(|c| c.panel == self.panel)
@@ -43,23 +48,47 @@ impl Popout<'_> {
         ctx.data_mut(|d| d.remove::<Card>(open_id(self.host.module)));
     }
 
+    /// Whether it is a panel of the docks that show now.
+    fn is_panel(&self, ctx: &egui::Context, tree: &Tree) -> bool {
+        tree.shown(self.panel) && !host::hidden(ctx, self.host.module)
+    }
+
+    /// Whether the panel was in view when the button was pressed. The press may itself close it (the card of an icon
+    /// strip closes on any press outside), so by the click it is too late to look.
+    fn in_view(&self, r: &egui::Response) -> bool {
+        let ctx = &r.ctx;
+        let key = pressed_id(self.host.module, self.panel);
+        let now = host::drawn(ctx, self.host.module, self.panel);
+        if r.clicked() {
+            return ctx.data_mut(|d| d.remove_temp::<bool>(key)).unwrap_or(now);
+        }
+        let pressed = ctx.input(|i| i.pointer.any_pressed());
+        if !r.is_pointer_button_down_on() {
+            ctx.data_mut(|d| d.remove::<bool>(key));
+        } else if pressed {
+            ctx.data_mut(|d| d.insert_temp(key, now));
+        }
+        now
+    }
+
     /// Whether it is open, as a card or as a panel: its button is lit then.
     pub fn is_open(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree) -> bool {
-        self.card(ctx).is_some() || self.host.load(ctx, default).shown(self.panel)
+        self.card(ctx).is_some() || self.is_panel(ctx, &self.host.load(ctx, default))
     }
 
     /// Wires the button `r` to it. `default` is the module's own dock tree, as for `Host::show`.
     pub fn button(&self, r: &egui::Response, default: impl Fn() -> Tree) {
         let ctx = &r.ctx;
         let mut open = self.card(ctx).is_some();
+        let in_view = self.in_view(r);
         if r.clicked() {
             let mut tree = self.host.load(ctx, &default);
             if open {
                 self.close_card(ctx);
                 open = false;
-            } else if !tree.shown(self.panel) {
+            } else if !self.is_panel(ctx, &tree) {
                 open = true;
-            } else if host::drawn(ctx, self.host.module, self.panel) {
+            } else if in_view {
                 tree.hide(self.panel);
                 host::write(ctx, self.host.module, &tree);
             } else {
@@ -78,21 +107,27 @@ impl Popout<'_> {
         let Some(card) = self.card(ctx) else { return };
         let mut tree = self.host.load(ctx, default);
         // Its button went, or a saved layout that has the panel was picked meanwhile.
-        if card.seen != ctx.cumulative_pass_nr() || tree.shown(self.panel) {
+        if card.seen != ctx.cumulative_pass_nr() || self.is_panel(ctx, &tree) {
             self.close_card(ctx);
             return;
         }
         let id = format!("{}_popout_{}", self.host.module, self.panel);
         let tabs = [self.host.tab(self.panel)];
-        let spec = PanelSpec { id: &id, tabs: &tabs, active: 0, menu: false, fold: true, control_rows: 0, footer: false };
+        // Pinned while the docks are hidden it would vanish with them.
+        let can_pin = !host::hidden(ctx, self.host.module);
+        let spec = PanelSpec { id: &id, tabs: &tabs, active: 0, menu: false, fold: can_pin, control_rows: 0, footer: false };
         let width = crate::theme::fit_width(ctx, self.width);
         let (mut pinned, mut dragged) = (false, false);
         let (open, rect) = super::dropped(ctx, &id, card.anchor, width, |ui| {
             let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
-            let (head, _) = ui.allocate_exact_size(vec2(width, size::HEADER), Sense::hover());
+            // Sensed before the tab and pin drawn over it, so they keep their own clicks.
+            let (head, empty) = ui.allocate_exact_size(vec2(width, size::HEADER), if can_pin { Sense::drag() } else { Sense::hover() });
+            if can_pin && empty.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
             let mut header = ui.new_child(UiBuilder::new().max_rect(head));
-            let out = super::show(&mut header, &spec, Parts { pin: Some(&mut pinned), ..Default::default() }, |_| ());
-            dragged = out.drag.is_some_and(|d| d.dragged());
+            let out = super::show(&mut header, &spec, Parts { pin: can_pin.then_some(&mut pinned), ..Default::default() }, |_| ());
+            dragged = can_pin && (empty.dragged() || out.drag.is_some_and(|d| d.dragged()));
             // The same margins as a docked panel's body, so nothing in it moves when it is pinned.
             let inset = size::INSET as i8;
             let margin = Margin { left: inset, right: inset, top: size::GAP_S as i8, bottom: inset };

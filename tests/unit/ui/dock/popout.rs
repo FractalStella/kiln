@@ -25,6 +25,9 @@ struct Seen {
     buttons: Vec<Rect>,
     cards: Vec<(String, Rect)>,
     panels: Vec<(String, Rect)>,
+    /// Whether Esc was there to read before and after the cards were drawn.
+    esc_before: bool,
+    esc_after: bool,
 }
 
 impl Content for Seen {
@@ -39,13 +42,15 @@ struct Module {
     ctx: egui::Context,
     /// How many of the buttons are drawn.
     buttons: usize,
+    /// Whether the docks are hidden (Tab).
+    hidden: bool,
 }
 
 impl Module {
     fn new() -> Self {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
-        let me = Module { ctx, buttons: SAMPLES.len() };
+        let me = Module { ctx, buttons: SAMPLES.len(), hidden: false };
         me.frame(vec![]);
         me.frame(vec![]);
         me
@@ -68,13 +73,15 @@ impl Module {
                     out.button(&r, Tree::default);
                 }
             });
+            seen.esc_before = theme::esc_pressed(&ctx);
             for out in &outs {
                 out.show(&ctx, Tree::default, |ui| {
                     seen.cards.push((out.panel.to_string(), ui.max_rect()));
                     rows(ui, out.panel);
                 });
             }
-            host.show(ui, Tree::default, false, &mut seen);
+            seen.esc_after = theme::esc_pressed(&ctx);
+            host.show(ui, Tree::default, self.hidden, &mut seen);
         });
         seen
     }
@@ -104,8 +111,12 @@ impl Module {
         }
     }
 
+    fn press_key(&self, key: Key) -> Seen {
+        self.frame(vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }])
+    }
+
     fn key(&self, key: Key) -> Seen {
-        self.frame(vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+        self.press_key(key);
         self.frame(vec![])
     }
 
@@ -212,6 +223,63 @@ fn a_card_closes_on_a_press_outside_and_with_its_button() {
     assert!(m.click(pos2(200.0, 700.0)).cards.is_empty());
     assert_eq!(names(&m.click_button(0).cards), ["colour"]);
     assert_eq!(names(&m.click_button(1).cards), ["checker"], "one card at a time");
-    let without = Module { ctx: m.ctx.clone(), buttons: 0 };
+    let without = Module { ctx: m.ctx.clone(), buttons: 0, hidden: false };
     assert!(without.frame(vec![]).cards.is_empty(), "the button went with its tool");
+}
+
+#[test]
+fn the_empty_part_of_the_header_floats_a_card_too() {
+    let m = Module::new();
+    let from = card_corner(m.click_button(0).cards[0].1) + vec2(WIDTH / 2.0, size::HEADER / 2.0);
+    let to = pos2(400.0, 500.0);
+    m.drag(from, to);
+    m.press(to, false);
+    m.frame(vec![]);
+    assert_eq!(m.tree().floats.len(), 1);
+}
+
+#[test]
+fn with_the_docks_hidden_it_is_only_a_card() {
+    let mut m = Module::new();
+    let body = m.click_button(0).cards[0].1;
+    m.click(pin_of(body));
+    m.hidden = true;
+    m.frame(vec![]);
+    // Pinned before the docks were hidden: the button still shows its settings, and leaves the panel where it was.
+    let body = m.click_button(0).cards[0].1;
+    let before = m.tree();
+    assert_eq!(names(&m.click(pin_of(body)).cards), ["colour"], "there is no pin to press");
+    assert!(m.key(Key::Escape).cards.is_empty());
+    assert_eq!(m.tree(), before);
+}
+
+#[test]
+fn the_button_closes_a_panel_open_from_an_icon_strip_however_slow_the_click() {
+    let m = Module::new();
+    let mut tree = Tree::default();
+    tree.set_edge(Side::Right, Node::tabs(&["colour"]), size::DOCK_SIDE.default);
+    host::write(&m.ctx, "popouts", &tree);
+    super::super::adaptive::set_fit(&m.ctx, super::super::adaptive::Fit::Strips);
+    m.frame(vec![]);
+    assert_eq!(names(&m.click_button(0).panels), ["colour"], "its strip card opens");
+    let at = m.frame(vec![Event::PointerMoved(Pos2::ZERO)]).buttons[0].center();
+    m.frame(vec![Event::PointerMoved(at)]);
+    m.press(at, true);
+    for _ in 0..6 {
+        m.frame(vec![]);
+    }
+    m.press(at, false);
+    assert!(m.frame(vec![]).panels.is_empty());
+    assert!(!m.tree().shown("colour"));
+}
+
+#[test]
+fn the_esc_that_closes_a_card_does_nothing_else() {
+    let m = Module::new();
+    m.click_button(0);
+    let seen = m.press_key(Key::Escape);
+    assert!(seen.esc_before && !seen.esc_after);
+    m.frame(vec![]);
+    let seen = m.press_key(Key::Escape);
+    assert!(seen.esc_before && seen.esc_after, "with no card open the work area gets it");
 }

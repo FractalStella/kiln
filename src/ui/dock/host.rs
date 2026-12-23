@@ -117,6 +117,15 @@ pub(super) fn lift(ctx: &egui::Context, module: &str, panel: &str, live: usize, 
     ctx.data_mut(|d| d.insert_temp(drag_id(module), state));
 }
 
+fn hidden_id(module: &str) -> egui::Id {
+    egui::Id::unique(("dock_hidden", module))
+}
+
+/// Whether the module's docks and floats are all hidden (Tab), as of its last `Host::show`.
+pub(super) fn hidden(ctx: &egui::Context, module: &str) -> bool {
+    ctx.data(|d| d.get_temp(hidden_id(module))).unwrap_or(false)
+}
+
 fn drawn_id(module: &str, panel: &str) -> egui::Id {
     egui::Id::unique(("dock_drawn", module, panel))
 }
@@ -268,6 +277,7 @@ impl Host<'_> {
         let ctx = ui.ctx().clone();
         let mut tree = self.load(&ctx, default);
         let before = tree.clone();
+        ctx.data_mut(|d| d.insert_temp(hidden_id(self.module), hidden));
         let area = ui.available_rect_before_wrap();
         let used_before = used(&ctx, self.module);
         let body = |p: &str| content.least_body(p);
