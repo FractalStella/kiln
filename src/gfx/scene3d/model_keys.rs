@@ -407,7 +407,7 @@ pub(super) fn pie_spots(count: usize) -> Vec<egui::Vec2> {
 }
 
 fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: &mut Option<Cmd>) -> egui::Rect {
-    let screen = ctx.content_rect();
+    let screen = crate::ui::menu::work_area(ctx);
     let middle = pos2(
         at.x.clamp(screen.left() + 270.0, (screen.right() - 270.0).max(screen.left() + 270.0)),
         at.y.clamp(screen.top() + 150.0, (screen.bottom() - 150.0).max(screen.top() + 150.0)),
@@ -417,19 +417,14 @@ fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: 
         let shown = egui::Area::new(egui::Id::unique(("model_pie", i)))
             .pivot(Align2::CENTER_CENTER)
             .fixed_pos(middle + spot)
+            .constrain_to(screen)
             .order(egui::Order::Foreground)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let hint = key.map_or(String::new(), |k| k.name().to_string());
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(*label)
-                                .shortcut_text(hint)
-                                .frame_when_inactive(false)
-                                .min_size(egui::vec2(132.0, 0.0)),
-                        )
-                        .clicked()
-                    {
+                    ui.set_width(132.0);
+                    let keys = key.map_or("", |k| k.name());
+                    if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
                         *chosen = Some(*cmd);
                     }
                 });
@@ -1116,7 +1111,7 @@ impl BuildTab {
             return;
         }
         if let Some(why) = info(cmd).and_then(|i| self.missing(scene, i.3)) {
-            self.toast(why);
+            crate::modules::notify_brief(why);
             return;
         }
         if !matches!(cmd, Cmd::Undo | Cmd::Redo | Cmd::Move | Cmd::Rotate | Cmd::Scale | Cmd::MoveFreely) {
@@ -1136,7 +1131,7 @@ impl BuildTab {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
                         let faces = emesh::faces_of_verts(&o.mesh, &self.sel.sel_verts(&o.mesh), true);
                         if faces.is_empty() {
-                            self.toast("Select whole faces to duplicate them");
+                            crate::modules::notify_brief("Select whole faces to duplicate them");
                             return;
                         }
                         self.sel.clear_sub();
@@ -1151,12 +1146,12 @@ impl BuildTab {
                         self.commit(scene, l);
                         self.start_move(scene);
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Cmd::DuplicateLinked => {
                 if edit {
-                    self.toast("Linked duplicates are whole objects. Press Tab first");
+                    crate::modules::notify_brief("Linked duplicates are whole objects. Press Tab first");
                     return;
                 }
                 let from = self.sel.objs.clone();
@@ -1170,7 +1165,7 @@ impl BuildTab {
                         self.commit(scene, "linked duplicate");
                         self.start_move(scene);
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Cmd::RenderImage => {
@@ -1340,7 +1335,7 @@ impl BuildTab {
             Cmd::ApplyAll => self.run(scene, |s, _| apply_transform(s, &objects, true, true, true)),
             Cmd::ClearLocation | Cmd::ClearRotation | Cmd::ClearScale => {
                 if edit {
-                    self.toast("Clearing works on whole objects. Press Tab first");
+                    crate::modules::notify_brief("Clearing works on whole objects. Press Tab first");
                     return;
                 }
                 for id in objects {
@@ -1432,12 +1427,12 @@ impl BuildTab {
             Cmd::EdgeSlide => self.start_keyed(scene, ctx, tools::DragKind::Slide),
             Cmd::AdjustLast => match &mut self.mk.adjust {
                 Some(last) => last.open = !last.open,
-                None => self.toast("Nothing to adjust yet"),
+                None => crate::modules::notify_brief("Nothing to adjust yet"),
             },
             Cmd::PivotNext => {
                 let at = model_ops::Pivot::ALL.iter().position(|p| *p == self.mk.pivot).unwrap_or(0);
                 self.mk.pivot = model_ops::Pivot::ALL[(at + 1) % model_ops::Pivot::ALL.len()];
-                self.toast(format!("Pivot: {}", self.mk.pivot.label()));
+                crate::modules::notify_brief(format!("Pivot: {}", self.mk.pivot.label()));
             }
             Cmd::MergeFirst | Cmd::MergeLast => {
                 let chosen = if cmd == Cmd::MergeFirst { self.mk.first } else { self.mk.clicked };
@@ -1447,7 +1442,7 @@ impl BuildTab {
                         from.remove(&to);
                         self.run(scene, |s, sel| ops::merge_into(s, sel, &from, to));
                     }
-                    _ => self.toast("Click the vertices one by one in vertex mode first"),
+                    _ => crate::modules::notify_brief("Click the vertices one by one in vertex mode first"),
                 }
             }
             Cmd::Inset => self.start_keyed(scene, ctx, tools::DragKind::Inset),
@@ -1595,13 +1590,13 @@ impl BuildTab {
             Cmd::BoxSelect => {
                 self.set_tool(Tool::Select);
                 self.box_next = true;
-                self.toast("Drag to box select");
+                crate::modules::notify_brief("Drag to box select");
             }
             Cmd::CircleSelect => {
                 if !edit {
                     self.set_tool(Tool::Select);
                     self.box_next = true;
-                    self.toast("Circle select works on mesh parts. Drag to box select objects");
+                    crate::modules::notify_brief("Circle select works on mesh parts. Drag to box select objects");
                 } else {
                     self.set_tool(Tool::Select);
                     self.mk.circle = Some(30.0);
@@ -1677,7 +1672,7 @@ impl BuildTab {
             Cmd::Wireframe => self.view.wire = !self.view.wire,
             Cmd::XRay => {
                 self.view.xray = !self.view.xray;
-                self.toast(if self.view.xray { "X-ray on" } else { "X-ray off" });
+                crate::modules::notify_brief(if self.view.xray { "X-ray on" } else { "X-ray off" });
             }
             Cmd::ShadeTextured => self.view.shading = 0,
             Cmd::ShadeUnlit => self.view.shading = 1,
@@ -1710,11 +1705,11 @@ impl BuildTab {
             Cmd::ToggleToolbar => self.hide_tools = !self.hide_tools,
             Cmd::ToggleProportional => {
                 self.soft_on = !self.soft_on;
-                self.toast(if self.soft_on { "Proportional editing on" } else { "Proportional editing off" });
+                crate::modules::notify_brief(if self.soft_on { "Proportional editing on" } else { "Proportional editing off" });
             }
             Cmd::ToggleSnap => {
                 self.snap = !self.snap;
-                self.toast(if self.snap { "Snapping on" } else { "Snapping off" });
+                crate::modules::notify_brief(if self.snap { "Snapping on" } else { "Snapping off" });
             }
             Cmd::Undo => {
                 if !(self.tool == Tool::ModelPaint && self.paint_undo(cx)) {
@@ -1730,7 +1725,7 @@ impl BuildTab {
             self.set_tool(Tool::Select);
             self.move_freely();
         } else {
-            self.toast("Select something first");
+            crate::modules::notify_brief("Select something first");
         }
     }
 
@@ -1753,7 +1748,7 @@ impl BuildTab {
                         self.mk.axis = normal;
                         self.move_freely();
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Mode::Edge => {
@@ -1775,7 +1770,7 @@ impl BuildTab {
                 let Some(o) = scene.obj(id) else { return };
                 let verts = self.sel.verts.clone();
                 if verts.is_empty() {
-                    self.toast("Select something to extrude");
+                    crate::modules::notify_brief("Select something to extrude");
                     return;
                 }
                 let whole = emesh::faces_of_verts(&o.mesh, &verts, true);
@@ -1814,7 +1809,7 @@ impl BuildTab {
                 self.set_tool(Tool::Select);
                 self.move_freely();
             }
-            Mode::Object => self.toast("Switch to edit mode (Tab) to extrude"),
+            Mode::Object => crate::modules::notify_brief("Switch to edit mode (Tab) to extrude"),
         }
     }
 
@@ -1959,7 +1954,7 @@ impl BuildTab {
             if let Some(p) = favourites_path() {
                 if let Ok(b) = serde_json::to_vec_pretty(&list) {
                     if let Err(e) = std::fs::write(p, b) {
-                        self.toast(format!("Could not remember favourites: {e}"));
+                        crate::modules::notify_brief(format!("Could not remember favourites: {e}"));
                     }
                 }
             }
@@ -2084,7 +2079,7 @@ impl BuildTab {
             K::C if ctrl => {
                 if !edit {
                     self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                    self.toast(format!("Copied {}", self.clip.len()));
+                    crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
                 }
                 None
             }
@@ -2130,7 +2125,7 @@ impl BuildTab {
                 if edit {
                     Some(Cmd::Inset)
                 } else {
-                    self.toast("Keyframes: switch to Animate in the top bar, or press I with the Pose tool");
+                    crate::modules::notify_brief("Keyframes: switch to Animate in the top bar, or press I with the Pose tool");
                     None
                 }
             }
@@ -2188,7 +2183,7 @@ impl BuildTab {
             K::R if shift => match self.mk.last {
                 Some(last) => Some(last),
                 None => {
-                    self.toast("Nothing to repeat yet");
+                    crate::modules::notify_brief("Nothing to repeat yet");
                     None
                 }
             },
@@ -2231,7 +2226,7 @@ impl BuildTab {
             }
             K::Q if plain => {
                 if self.favourites().is_empty() {
-                    self.toast("No favourites yet: press F3 and click the star beside a tool");
+                    crate::modules::notify_brief("No favourites yet: press F3 and click the star beside a tool");
                 } else {
                     menu(self, MenuKind::Favourites);
                 }
@@ -2302,7 +2297,7 @@ impl BuildTab {
                     self.cam.flat = false;
                 }
                 self.cam.through = None;
-                self.toast(if self.cam.flat { "Orthographic" } else { "Perspective" });
+                crate::modules::notify_brief(if self.cam.flat { "Orthographic" } else { "Perspective" });
                 None
             }
             K::Num0 => Some(Cmd::ViewPersp),
@@ -2354,13 +2349,13 @@ impl BuildTab {
             return;
         }
         let Some(at) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) else {
-            self.toast("Point at a part of the mesh, then press L");
+            crate::modules::notify_brief("Point at a part of the mesh, then press L");
             return;
         };
         let ray = self.ray(self.vp_rect, at);
         let Some(id) = self.sel.active() else { return };
         let Some(face) = self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face) else {
-            self.toast("Point at a part of the mesh, then press L");
+            crate::modules::notify_brief("Point at a part of the mesh, then press L");
             return;
         };
         let Some(o) = scene.obj(id) else { return };
@@ -2501,7 +2496,7 @@ impl BuildTab {
             let (a, b) = (k as f32 * std::f32::consts::FRAC_PI_4, (k as f32 + 1.0) * std::f32::consts::FRAC_PI_4);
             painter.line_segment(
                 [c + vec2(a.cos(), a.sin()) * 8.0, c + vec2(b.cos(), b.sin()) * 8.0],
-                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::DANGER } else { crate::theme::TEXT }),
+                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::GROUP_1 } else { crate::theme::TEXT }),
             );
         }
         for d in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {
@@ -2518,35 +2513,15 @@ impl BuildTab {
             let area = if menu.kind.is_pie() {
                 pie_menu(ctx, menu.at, title, &list, &mut chosen)
             } else {
-                egui::Area::new(egui::Id::unique("model_menu"))
-                    .fixed_pos(menu.at + vec2(-12.0, -12.0))
-                    .constrain(true)
-                    .order(egui::Order::Foreground)
-                    .show(ctx, |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.set_width(210.0);
-                            ui.label(egui::RichText::new(title).strong());
-                            ui.separator();
-                            for (label, key, cmd) in &list {
-                                let hint = key.map_or(String::new(), |k| {
-                                    if k == egui::Key::Enter { "Enter".to_string() } else { k.name().to_string() }
-                                });
-                                if ui
-                                    .add(
-                                        crate::theme::kit::Button::new(*label)
-                                            .shortcut_text(hint)
-                                            .frame_when_inactive(false)
-                                            .min_size(egui::vec2(210.0, 0.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    chosen = Some(*cmd);
-                                }
-                            }
-                        });
-                    })
-                    .response
-                    .rect
+                let at = menu.at + vec2(-12.0, -12.0);
+                crate::ui::menu::at_point(ctx, egui::Id::unique("model_menu"), at, title, |ui| {
+                    for (label, key, cmd) in &list {
+                        let keys = key.map_or("", |k| if k == egui::Key::Enter { "Enter" } else { k.name() });
+                        if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
+                            chosen = Some(*cmd);
+                        }
+                    }
+                })
             };
             let away =
                 !fresh && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.expand(4.0).contains(p)));
@@ -2710,8 +2685,7 @@ impl BuildTab {
         for (label, cmd) in list {
             let known = info(cmd);
             let off = known.and_then(|i| self.missing(scene, i.3));
-            let r = ui
-                .add_enabled(off.is_none(), crate::theme::kit::Button::new(label).shortcut_text(known.map_or("", |i| i.2)))
+            let r = crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
                 .on_disabled_hover_text(off.unwrap_or(""));
             if r.clicked() {
                 self.exec(cmd, scene, cx, &ctx);
@@ -2719,7 +2693,7 @@ impl BuildTab {
             }
         }
         ui.separator();
-        if ui.add(crate::theme::kit::Button::new("Search…").shortcut_text("F3")).clicked() {
+        if crate::ui::menu::item(ui, "search", "Search…  F3").clicked() {
             let at = self.pointer_or_middle(&ctx);
             self.mk.search = Some(Search { text: String::new(), at, pick: 0 });
             ui.close();

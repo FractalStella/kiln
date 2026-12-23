@@ -40,7 +40,7 @@ pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, fold
 impl BuildTab {
     pub(super) fn ask_format_export(&mut self, kind: &'static str) {
         if self.formats.job.is_some() {
-            self.toast("Still writing the last export");
+            crate::modules::notify_brief("Still writing the last export");
             return;
         }
         if !matches!(kind, "obj" | "stl" | "ply") && !crate::platform::blender::ui::require("Exporting this format") {
@@ -55,8 +55,8 @@ impl BuildTab {
             if let Some(kind) = self.formats.want.take() {
                 if matches!(kind, "obj" | "stl" | "ply") {
                     match write_format(scene, shared, kind, &folder) {
-                        Ok(name) => self.toast(format!("Wrote {name} to {}", folder.display())),
-                        Err(e) => self.toast(format!("Export failed: {e}")),
+                        Ok(name) => crate::modules::notify_brief(format!("Wrote {name} to {}", folder.display())),
+                        Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
                     }
                 } else {
                     match glb::export_glb_plain(scene, shared) {
@@ -67,9 +67,9 @@ impl BuildTab {
                                 let _ = tx.send(formats::convert_out(&bytes, &to).map(|()| to.display().to_string()));
                             });
                             self.formats.job = Some(rx);
-                            self.toast("Converting…");
+                            crate::modules::notify_brief("Converting…");
                         }
-                        Err(e) => self.toast(format!("Export failed: {e}")),
+                        Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
                     }
                 }
             }
@@ -79,14 +79,14 @@ impl BuildTab {
                 Ok(done) => {
                     self.formats.job = None;
                     match done {
-                        Ok(path) => self.toast(format!("Wrote {path}")),
-                        Err(e) => self.toast(format!("Export failed: {e}")),
+                        Ok(path) => crate::modules::notify_brief(format!("Wrote {path}")),
+                        Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.formats.job = None;
-                    self.toast("The export stopped unexpectedly");
+                    crate::modules::notify_brief("The export stopped unexpectedly");
                 }
             }
         }

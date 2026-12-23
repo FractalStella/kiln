@@ -51,6 +51,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Everything about the main action sits behind its button.
 - Module bar: tools and the current tool's values on the left, view controls on the right. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
 - Rarely used actions go under More in their menu.
+- A menu row is 22 high: a 14 icon (or a tick box, or a ring for one of several), the name, key caps or › at the right. A menu opens under its button, never covers the top bar and scrolls when it is taller than its room (`ui::menu`).
 - Show tools for the current mode and properties for the current selection.
 - Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
@@ -137,8 +138,15 @@ States:
 - PLAY #4a803e: Play
 - STOP #a63e30: Stop
 
-Groups (one colour per kind of thing: node families, file types; same brightness so none looks more important):
-- GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf
+Groups (same brightness, so none looks more important): GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf. Used directly only for a series with no kind (chart lines, tags, branches).
+
+Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.rs`; files, nodes, layers, badges and the 3D view all ask it.
+- Things (`theme::Thing`): pictures GROUP_8, models GROUP_6, materials GROUP_2, lights GROUP_3, sounds GROUP_7, zones (colliders, areas, spawn points, paths) GROUP_4, effects (shaders, particles) GROUP_5, films (cameras, videos, animations) GROUP_1. Scenes, scripts, text, data and folders are neutral. Kiln's own documents take their module's colour (`suite::colour_of`).
+- Changes in git (`theme::Change`): added SUCCESS, changed DECORATION, renamed INFO, removed and conflict DANGER.
+- Wires of a node graph (`theme::Port`), by what they carry.
+- Timeline rows (`theme::Track`). The keys on them are light: their shape says how they move on (see the timeline rules).
+- Tools and actions are not things: `theme::TOOL`, ACCENT while current; `theme::icon_ink` makes only delete, stop and record red and play green.
+- WARNING and DANGER only mean a warning, an error, or something that destroys or records; never decoration (the `warning_and_danger_are_never_decoration` test checks it).
 
 3D axes (red, green, blue, as in other 3D tools):
 - AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
@@ -167,15 +175,21 @@ Every gap comes from this scale, by name; nothing in between.
 - INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
+## Timeline (`ui::timeline`, from the accepted Rig picture)
+- Names at the left, a BAR lane per row; the row of what is selected is SELECTED. The ruler counts frames (Cut: minutes and seconds), with dots between the numbers.
+- The playhead is the only orange: a line, and its frame on an orange plate on the ruler. A key is light, a selected one has an orange outline. Its shape says how the value moves on: diamond for straight or eased, square for held until the next key, round for a curve with handles.
+- The bar above it is the same everywhere: the clip and views at the left; the play buttons, then "Frame 9 of 24 at 24 fps" in the middle; keys, options and zoom at the right.
+- Press the ruler to move the playhead, drag a key to move it, drag beside the keys for a selection box, drag the bar at the end of the ruler for the length. The wheel zooms (over the names it scrolls the rows), a double-click on the ruler fits the clip.
+
 ## Key caps
-- A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
+- A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `ui::menu::item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
 - A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
 
 ## Forge (the engine) must not read as Godot
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.
 - Play and Stop are always visible.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
-- Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
+- Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colours by kind used where Godot uses its colours, no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
 
 ## Redesign system (Fractal, 2026-12-14; all kept modules)
 Where this part and "The rules that come first" differ, those win.

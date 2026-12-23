@@ -168,8 +168,7 @@ impl BuildTab {
                         this.lgen.open = !this.lgen.open;
                     }
                     let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
-                        if ui
-                            .add(crate::theme::kit::Button::new("Play from here").shortcut_text("F5"))
+                        if crate::ui::menu::item(ui, "play", "Play from here  F5")
                             .on_hover_text("Walk the level in first person from the camera, with collision")
                             .clicked()
                         {
@@ -177,14 +176,13 @@ impl BuildTab {
                             this.start_play(scene, &c, false);
                             ui.close();
                         }
-                        if ui.add(crate::theme::kit::Button::new("Play from the spawn").shortcut_text("Shift+F5")).clicked() {
+                        if crate::ui::menu::item(ui, "play", "Play from the spawn  Shift+F5").clicked() {
                             let c = ui.ctx().clone();
                             this.start_play(scene, &c, true);
                             ui.close();
                         }
                         ui.separator();
-                        if ui
-                            .add(crate::theme::kit::Button::new("Run in Godot").shortcut_text("Ctrl+F5"))
+                        if crate::ui::menu::item(ui, "play", "Run in Godot  Ctrl+F5")
                             .on_hover_text("Export into your Godot project and open it there with a simple first-person player")
                             .clicked()
                         {
@@ -254,7 +252,7 @@ impl BuildTab {
                     ui.spacing_mut().item_spacing.x = 6.0;
                 }
                 ui.add_space(4.0);
-                crate::theme::icon_menu_text(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
+                crate::ui::menu::named(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
                 if this.kind == Kind::Level
                     && crate::theme::kit::selectable_label(ui, this.view.game, "Game look")
                         .on_hover_text("The level with its own sun, fog and sky, as in the game. Set them under Scene > Environment. Top, Front and Side stay evenly lit")
@@ -263,9 +261,9 @@ impl BuildTab {
                     this.view.game = !this.view.game;
                 }
                 if this.kind == Kind::Level {
-                    crate::theme::icon_menu_text(ui, "world", "World", |ui| {
+                    crate::ui::menu::named(ui, "world", "World", |ui| {
                         for (name, env) in crate::gfx::scene3d::world::presets() {
-                            if crate::theme::btn_any(ui, name)
+                            if crate::ui::menu::item(ui, "", &name)
                                 .on_hover_text("Start from this sky, fog and light. Everything stays editable in Env")
                                 .clicked()
                             {
@@ -276,9 +274,9 @@ impl BuildTab {
                             }
                         }
                     });
-                    crate::theme::icon_menu_text(ui, "camera", "Camera", |ui| {
+                    crate::ui::menu::named(ui, "camera", "Camera", |ui| {
                         for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
-                            if ui.add(crate::theme::kit::Button::selectable(this.cam.view == v, v.label())).clicked() {
+                            if crate::ui::menu::choice(ui, this.cam.view == v, &v.label()).clicked() {
                                 this.cam.set_view(v);
                                 ui.close();
                             }
@@ -289,7 +287,7 @@ impl BuildTab {
                             ui.separator();
                         }
                         for (id, name) in cams {
-                            if crate::theme::btn_any(ui, format!("Look through {name}")).clicked() {
+                            if crate::ui::menu::item(ui, "camera", &format!("Look through {name}")).clicked() {
                                 if let Some(o) = scene.obj(id) {
                                     let fov = o.cam.as_ref().map_or(50.0, |c| c.fov);
                                     let w = scene.world_of(id);
@@ -304,7 +302,7 @@ impl BuildTab {
                     this.select_menu(ui, scene);
                     if edit && this.kind == Kind::Model {
                         ui.separator();
-                        crate::theme::kit::menu_button(ui, "More ways to select", |ui| {
+                        crate::ui::menu::sub(ui, "select", "More ways to select", |ui| {
                             let list = super::model_keys::entries(super::model_keys::MenuKind::SelectTools)
                                 .1
                                 .into_iter()
@@ -341,12 +339,12 @@ impl BuildTab {
                         if this.kind == Kind::Model {
                             use super::model_keys::MenuKind;
                             for (title, kind) in [("Apply", MenuKind::Apply), ("Snap", MenuKind::Snap), ("Mirror", MenuKind::Mirror)] {
-                                crate::theme::kit::menu_button(ui, title, |ui| {
+                                crate::ui::menu::sub(ui, "", &title, |ui| {
                                     let list = super::model_keys::entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
                                     this.command_buttons(ui, scene, cx, list);
                                 });
                             }
-                            crate::theme::kit::menu_button(ui, "Set Origin", |ui| {
+                            crate::ui::menu::sub(ui, "pivot", "Set Origin", |ui| {
                                 use super::model_keys::Cmd;
                                 this.command_buttons(
                                     ui,
@@ -388,43 +386,35 @@ impl BuildTab {
                     this.export_menu(ui, scene, cx);
                 });
                 if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .add_enabled(this.undo_idx > 0, crate::theme::kit::Button::new("Undo").shortcut_text("Ctrl+Z"))
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item_if(ui, this.undo_idx > 0, "undo", "Undo  Ctrl+Z")
                         .on_disabled_hover_text("Nothing to undo yet")
                         .clicked()
                     {
                         this.do_undo(scene);
                     }
-                    if ui
-                        .add_enabled(
-                            this.undo_idx + 1 < this.undo.len(),
-                            crate::theme::kit::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"),
-                        )
+                    if crate::ui::menu::item_if(ui, this.undo_idx + 1 < this.undo.len(), "redo", "Redo  Ctrl+Shift+Z")
                         .on_disabled_hover_text("Nothing to redo")
                         .clicked()
                     {
                         this.do_redo(scene);
                     }
-                    if crate::theme::kit::selectable_label(ui, this.history, "History…")
-                        .on_hover_text("Every step you can go back to")
-                        .clicked()
-                    {
+                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
                         this.history = !this.history;
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::kit::selectable_label(ui, this.uv.open, "UV editor")
+                    if crate::ui::menu::tick(ui, this.uv.open, "UV editor")
                         .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
                         .clicked()
                     {
                         this.uv.open = !this.uv.open;
                         ui.close();
                     }
-                    if crate::theme::kit::selectable_label(ui, !this.hide_tools, "Tool column").on_hover_text("T").clicked() {
+                    if crate::ui::menu::tick(ui, !this.hide_tools, "Tool column").on_hover_text("T").clicked() {
                         this.hide_tools = !this.hide_tools;
                     }
-                    if crate::theme::kit::selectable_label(ui, !this.hide_side, "Side panel").on_hover_text("N").clicked() {
+                    if crate::ui::menu::tick(ui, !this.hide_side, "Side panel").on_hover_text("N").clicked() {
                         this.hide_side = !this.hide_side;
                     }
                 });
@@ -525,13 +515,13 @@ impl BuildTab {
         self.normal_bake_ui(ui.ctx(), scene, cx.shared);
         if let Some(p) = crate::ui::files::take("build_import") {
             match self.import_path(scene, cx, &p) {
-                Ok(m) => self.toast(m),
-                Err(e) => self.toast(format!("Import failed: {e}")),
+                Ok(m) => crate::modules::notify_brief(m),
+                Err(e) => crate::modules::notify_brief(format!("Import failed: {e}")),
             }
         }
         if let Some(d) = crate::ui::files::take("build_bundle") {
             self.bundling = Some(start_bundle(scene, cx.shared, d));
-            self.toast("Writing the bundle…".to_string());
+            crate::modules::notify_brief("Writing the bundle…".to_string());
         }
         if let Some(finished) = crate::auto_export::done(&mut self.bundling) {
             self.export_msg = match finished {
@@ -542,7 +532,7 @@ impl BuildTab {
                 Some((_, Err(e))) => format!("Export failed: {e}"),
                 None => "Export failed: it stopped unexpectedly".to_string(),
             };
-            self.toast(self.export_msg.clone());
+            crate::modules::notify_brief(self.export_msg.clone());
         }
         self.poll_refs(scene, cx);
     }
@@ -589,7 +579,7 @@ impl BuildTab {
                     );
                     ui.close();
                 }
-                Err(why) => self.toast(format!("{why:#}")),
+                Err(why) => crate::modules::notify_brief(format!("{why:#}")),
             }
         }
         let bundle = |ui: &mut egui::Ui| {
@@ -603,7 +593,7 @@ impl BuildTab {
         };
         let gltf = |ui: &mut egui::Ui| {
             let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
             r.clicked()
         };
         let (b, g) = if level {
@@ -619,7 +609,7 @@ impl BuildTab {
             crate::theme::kit::menu_button(ui, "Other formats…", |ui| {
                 for (key, label, tip) in OTHER_FORMATS {
                     let clicked = if matches!(key, "obj" | "stl" | "ply") {
-                        crate::theme::btn_any(ui, label).on_hover_text(tip).clicked()
+                        crate::ui::menu::item(ui, "", &label).on_hover_text(tip).clicked()
                     } else {
                         crate::platform::blender::ui::button(ui, label, tip, "Exporting this format")
                     };
@@ -643,7 +633,7 @@ impl BuildTab {
                         bytes,
                     );
                 }
-                Err(e) => self.toast(format!("Export failed: {e}")),
+                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
             }
             ui.close();
         }
@@ -696,26 +686,19 @@ impl BuildTab {
             (ViewName::Front, if model { "Numpad 1" } else { "" }),
             (ViewName::Right, if model { "Numpad 3" } else { "" }),
         ] {
-            if ui.add(crate::theme::kit::Button::selectable(self.cam.view == v, v.label()).shortcut_text(k)).clicked() {
+            if crate::ui::menu::choice(ui, self.cam.view == v, &format!("{}  {}", &v.label(), k)).clicked() {
                 self.cam.set_view(v);
                 ui.close();
             }
         }
         if model {
-            if ui
-                .add(
-                    crate::theme::kit::Button::selectable(self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic")
-                        .shortcut_text("Numpad 5"),
-                )
-                .clicked()
-            {
+            if crate::ui::menu::tick(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
                 self.cam.free();
                 self.cam.flat = !self.cam.flat;
                 ui.close();
             }
         }
-        if ui
-            .add(crate::theme::kit::Button::new("Render image…").shortcut_text(if model { "F12" } else { "" }))
+        if crate::ui::menu::item(ui, "portrait", &format!("Render image…  {}", if model { "F12" } else { "" }))
             .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
             .clicked()
         {
@@ -723,24 +706,20 @@ impl BuildTab {
             self.still.status.clear();
             ui.close();
         }
-        if ui
-            .add(crate::theme::kit::Button::selectable(self.quad, "Four views").shortcut_text("Alt+Q"))
-            .on_hover_text("Top, front, side and 3D at once")
-            .clicked()
-        {
+        if crate::ui::menu::tick(ui, self.quad, "Four views  Alt+Q").on_hover_text("Top, front, side and 3D at once").clicked() {
             self.toggle_quad();
             ui.close();
         }
         ui.separator();
-        if ui.add(crate::theme::kit::Button::new("Frame selected").shortcut_text(if model { "Numpad ." } else { "F" })).clicked() {
+        if crate::ui::menu::item(ui, "select", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
             self.focus(scene);
             ui.close();
         }
-        if ui.add(crate::theme::kit::Button::selectable(self.iso.is_some(), "Isolate selection").shortcut_text("/")).clicked() {
+        if crate::ui::menu::tick(ui, self.iso.is_some(), "Isolate selection  /").clicked() {
             self.toggle_isolate(scene);
             ui.close();
         }
-        if ui.add(crate::theme::kit::Button::new("Show hidden").shortcut_text("Alt+H")).clicked() {
+        if crate::ui::menu::item(ui, "eye", "Show hidden  Alt+H").clicked() {
             for o in scene.objects.iter_mut() {
                 o.visible = true;
             }
@@ -750,19 +729,15 @@ impl BuildTab {
         }
         if model {
             self.overlay_menu(ui);
-            if ui.add(crate::theme::kit::Button::new("Walk through the scene").shortcut_text("Shift+`")).clicked() {
+            if crate::ui::menu::item(ui, "move", "Walk through the scene  Shift+`").clicked() {
                 self.start_walk();
                 ui.close();
             }
         }
         crate::theme::section(ui, "Overlays and look");
         render::view_ui(ui, "build", &mut self.view, render::ViewUi { game: true, xray: true, shading: true });
-        crate::forge_ui::toggle(
-            ui,
-            &mut self.view.colliders,
-            "Colliders",
-            "Green wire over every mesh with a collider. Collider-only meshes always show as wire",
-        );
+        crate::ui::menu::check(ui, &mut self.view.colliders, "Colliders")
+            .on_hover_text("Green wire over every mesh with a collider. Collider-only meshes always show as wire");
         ui.horizontal(|ui| {
             ui.label("Gizmo axes");
             crate::theme::kit::selectable_value(ui, &mut self.local_space, false, "World");
@@ -776,25 +751,21 @@ impl BuildTab {
         ui.set_min_width(220.0);
         let edit = self.sel.mode != Mode::Object;
         let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
-        if ui.add(crate::theme::kit::Button::new("All").shortcut_text("A")).clicked() {
+        if crate::ui::menu::item(ui, "select", "All  A").clicked() {
             ops::select_all(scene, &mut self.sel);
             ui.close();
         }
-        if ui.add(crate::theme::kit::Button::new("None").shortcut_text("Alt+A")).clicked() {
+        if crate::ui::menu::item(ui, "close", "None  Alt+A").clicked() {
             ops::select_none(scene, &mut self.sel);
             ui.close();
         }
-        if ui.add(crate::theme::kit::Button::new("Invert").shortcut_text("Ctrl+I")).clicked() {
+        if crate::ui::menu::item(ui, "invert", "Invert  Ctrl+I").clicked() {
             ops::invert(scene, &mut self.sel);
             ui.close();
         }
         ui.separator();
         if edit {
-            if ui
-                .add_enabled(
-                    n > 0,
-                    crate::theme::kit::Button::new("Grow").shortcut_text(if self.kind == Kind::Model { "Ctrl+Num +" } else { "=" }),
-                )
+            if crate::ui::menu::item_if(ui, n > 0, "grow", &format!("Grow  {}", if self.kind == Kind::Model { "Ctrl+Num +" } else { "=" }))
                 .on_disabled_hover_text("Select something first")
                 .on_hover_text("Adds the elements around the selection")
                 .clicked()
@@ -802,8 +773,7 @@ impl BuildTab {
                 ops::grow(scene, &mut self.sel);
                 ui.close();
             }
-            if ui
-                .add_enabled(n > 0, crate::theme::kit::Button::new("Linked").shortcut_text("Ctrl+L"))
+            if crate::ui::menu::item_if(ui, n > 0, "linked", "Linked  Ctrl+L")
                 .on_disabled_hover_text("Select something first")
                 .on_hover_text("Everything connected to the selection")
                 .clicked()
@@ -813,22 +783,18 @@ impl BuildTab {
             }
         } else {
             let kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
-            if ui
-                .add_enabled(kids, crate::theme::kit::Button::new("Children"))
-                .on_disabled_hover_text("The selection has no children")
-                .clicked()
-            {
+            if crate::ui::menu::item_if(ui, kids, "group", "Children").on_disabled_hover_text("The selection has no children").clicked() {
                 ops::select_children(scene, &mut self.sel);
                 ui.close();
             }
         }
-        if ui
-            .add(
-                crate::theme::kit::Button::selectable(self.tool == Tool::Linked, "Linked under the pointer…")
-                    .shortcut_text(if self.kind == Kind::Level { "L" } else { "" }),
-            )
-            .on_hover_text("Tool: click a part to select everything connected to it")
-            .clicked()
+        if crate::ui::menu::choice(
+            ui,
+            self.tool == Tool::Linked,
+            &format!("Linked under the pointer…  {}", if self.kind == Kind::Level { "L" } else { "" }),
+        )
+        .on_hover_text("Tool: click a part to select everything connected to it")
+        .clicked()
         {
             self.set_tool(Tool::Linked);
             ui.close();
@@ -838,13 +804,13 @@ impl BuildTab {
         ui.set_min_width(220.0);
         let level = self.kind == Kind::Level;
         if level {
-            if ui.add(crate::theme::kit::Button::new("Block brush").shortcut_text("B")).on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
-            if ui.add(crate::theme::kit::Button::new("Room").shortcut_text("N")).on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
-            if ui.add(crate::theme::kit::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
+            if crate::ui::menu::item(ui, "cube", "Block brush  B").on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
+            if crate::ui::menu::item(ui, "room", "Room  N").on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
+            if crate::ui::menu::item(ui, "fog", "Fog wall  Shift+F").clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
-        } else if crate::theme::btn(ui, "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
+        } else if crate::ui::menu::item(ui, "user", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         if !level
-            && crate::theme::btn(ui, "Single vertex")
+            && crate::ui::menu::item(ui, "vertex", "Single vertex")
                 .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
                 .clicked()
         {
@@ -852,14 +818,14 @@ impl BuildTab {
             ui.close();
         }
         if !level {
-            crate::theme::kit::menu_button(ui, "Curve", |ui| {
+            crate::ui::menu::sub(ui, "curve", "Curve", |ui| {
                 for (key, label) in curves::PRESETS {
-                    if crate::theme::btn_any(ui, label).clicked() {
+                    if crate::ui::menu::item(ui, "", &label).clicked() {
                         self.add_curve(scene, key);
                         ui.close();
                     }
                 }
-                if crate::theme::btn(ui, "From the selected loose edges").clicked() {
+                if crate::ui::menu::item(ui, "edge", "From the selected loose edges").clicked() {
                     self.curve_from_wires(scene);
                     ui.close();
                 }
@@ -868,9 +834,9 @@ impl BuildTab {
         if !level {
             let list = scene.collections.clone();
             if !list.is_empty() {
-                crate::theme::kit::menu_button(ui, "Collection instance", |ui| {
+                crate::ui::menu::sub(ui, "group", "Collection instance", |ui| {
                     for c in list {
-                        if crate::theme::btn_any(ui, &c.name).clicked() {
+                        if crate::ui::menu::item(ui, "", &c.name).clicked() {
                             self.add_instance(scene, c.id);
                             ui.close();
                         }
@@ -878,37 +844,37 @@ impl BuildTab {
                 });
             }
         }
-        if !level && crate::theme::btn(ui, "3D text").clicked() {
+        if !level && crate::ui::menu::item(ui, "text", "3D text").clicked() {
             self.add_text(scene, cx);
             ui.close();
         }
         if !level
-            && crate::theme::btn_any(ui, "Lattice")
+            && crate::ui::menu::item(ui, "grid", "Lattice")
                 .on_hover_text("A cage that bends a mesh. With a mesh selected it is fitted round it and wired up")
                 .clicked()
         {
             self.add_lattice(scene);
             ui.close();
         }
-        crate::theme::kit::menu_button(ui, "Shape", |ui| {
+        crate::ui::menu::sub(ui, "cube", "Shape", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) {
-                if crate::theme::btn_any(ui, p.short).clicked() {
+                if crate::ui::menu::item(ui, "", &p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
             }
         });
-        crate::theme::kit::menu_button(ui, "Foliage", |ui| {
+        crate::ui::menu::sub(ui, "scatter", "Foliage", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") {
-                if crate::theme::btn_any(ui, p.short).clicked() {
+                if crate::ui::menu::item(ui, "", &p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
             }
         });
-        crate::theme::kit::menu_button(ui, "Character part", |ui| {
+        crate::ui::menu::sub(ui, "user", "Character part", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group == "character") {
-                if crate::theme::btn_any(ui, p.short).clicked() {
+                if crate::ui::menu::item(ui, "", &p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
@@ -923,7 +889,7 @@ impl BuildTab {
             ("spawn", "Player spawn"),
             ("empty", "Marker"),
         ] {
-            if crate::theme::btn_any(ui, l).clicked() {
+            if crate::ui::menu::item(ui, "", &l).clicked() {
                 let pl = self.place(self.view_center(), 0.0);
                 self.set_tool(Tool::Select);
                 ops::add_entity(scene, &mut self.sel, k, &pl);
@@ -931,29 +897,28 @@ impl BuildTab {
                 ui.close();
             }
         }
-        if ui
-            .add(crate::theme::kit::Button::new("Camera").shortcut_text(if level { "Shift+K" } else { "" }))
+        if crate::ui::menu::item(ui, "camera", &format!("Camera  {}", if level { "Shift+K" } else { "" }))
             .on_hover_text("Click in the view to place it")
             .clicked()
         {
             self.set_tool(Tool::Camera);
             ui.close();
         }
-        if !level && ui.add(crate::theme::kit::Button::new("Bone")).on_hover_text("Drag in the view to draw a bone chain").clicked() {
+        if !level && crate::ui::menu::item(ui, "bone", "Bone").on_hover_text("Drag in the view to draw a bone chain").clicked() {
             self.set_tool(Tool::Bone);
             ui.close();
         }
         ui.separator();
-        crate::theme::kit::menu_button(ui, "Reference image", |ui| {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
+        crate::ui::menu::sub(ui, "portrait", "Reference image", |ui| {
+            crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
-                if crate::theme::btn_any(ui, l).clicked() {
+                if crate::ui::menu::item(ui, "", &l).clicked() {
                     crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                     ui.close();
                 }
             }
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) {
         let pl = self.place(self.view_center(), 0.0);
@@ -1009,7 +974,7 @@ impl BuildTab {
             ui.separator();
         }
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
-            let r = ui.add_enabled(on, crate::theme::kit::Button::new(l).shortcut_text(k));
+            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1067,7 +1032,7 @@ impl BuildTab {
         let picked = self.sel.sub_count() > 0;
         let mut anchor = None;
         crate::theme::enabled_group(ui, meshes > 0, "The scene has no meshes yet", |ui| {
-            crate::theme::kit::menu_button(ui, "Anchor point", |ui| {
+            crate::ui::menu::sub(ui, "anchor", "Anchor point", |ui| {
                 use ops::Anchor as A;
                 for (a, label, tip, on) in [
                     (A::Bottom, "Bottom centre", "Stands on the floor: handy for props, doors and characters", true),
@@ -1082,8 +1047,7 @@ impl BuildTab {
                     ),
                     (A::World, "World origin", "The middle of the scene", true),
                 ] {
-                    if ui
-                        .add_enabled(on, crate::theme::kit::Button::new(label))
+                    if crate::ui::menu::item_if(ui, on, "", &label)
                         .on_hover_text(tip)
                         .on_disabled_hover_text("Pick points, edges or faces first")
                         .clicked()
@@ -1143,7 +1107,7 @@ impl BuildTab {
     pub(super) fn set_subdivision(&mut self, scene: &mut BuildScene, level: u8) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
         if ids.is_empty() {
-            self.toast("Select a mesh object first");
+            crate::modules::notify_brief("Select a mesh object first");
             return;
         }
         for id in ids {
@@ -1171,7 +1135,7 @@ impl BuildTab {
         }
         scene.touch();
         self.commit(scene, "subdivision level");
-        self.toast(format!("Subdivision level {level}"));
+        crate::modules::notify_brief(format!("Subdivision level {level}"));
     }
     pub(super) fn obj_op(&mut self, scene: &mut BuildScene, op: ObjOp) {
         match op {
@@ -1218,7 +1182,7 @@ impl BuildTab {
             }
             ObjOp::ApplyMods => {
                 if let Err(e) = super::model_keys::own_shape(scene, &self.sel.objs) {
-                    self.toast(format!("{e:#}"));
+                    crate::modules::notify_brief(format!("{e:#}"));
                     return;
                 }
                 for id in self.sel.objs.clone() {
@@ -1254,7 +1218,7 @@ impl BuildTab {
         let mut out = None;
         let some = "Select something first";
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| {
-            let r = ui.add_enabled(on, crate::theme::kit::Button::new(l).shortcut_text(k));
+            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1288,7 +1252,7 @@ impl BuildTab {
             "In edge mode, select two edge loops",
             MeshOp::Bridge,
         );
-        crate::theme::kit::menu_button(ui, "Merge", |ui| {
+        crate::ui::menu::sub(ui, "merge", "Merge", |ui| {
             ui.set_min_width(170.0);
             row(
                 ui,
@@ -1379,8 +1343,7 @@ impl BuildTab {
         for (label, cmd) in list {
             let known = super::model_keys::info(cmd);
             let off = known.and_then(|i| self.missing(scene, i.3));
-            if ui
-                .add_enabled(off.is_none(), crate::theme::kit::Button::new(label).shortcut_text(known.map_or("", |i| i.2)))
+            if crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
                 .on_disabled_hover_text(off.unwrap_or(""))
                 .clicked()
             {
@@ -1491,7 +1454,7 @@ impl BuildTab {
         let converted = match rx.try_recv() {
             Ok(done) => done,
             Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.toast(format!("Reading {}…", source.file_name().and_then(|n| n.to_str()).unwrap_or("the FBX file")));
+                crate::modules::notify_brief(format!("Reading {}…", source.file_name().and_then(|n| n.to_str()).unwrap_or("the FBX file")));
                 ctx.request_repaint_after(std::time::Duration::from_millis(150));
                 return;
             }
@@ -1503,9 +1466,9 @@ impl BuildTab {
         match converted.and_then(|glb| import::import_converted(scene, shared, &source, &glb)) {
             Ok(done) => {
                 let message = self.finish_import(scene, &source, done);
-                self.toast(message);
+                crate::modules::notify_brief(message);
             }
-            Err(e) => self.toast(format!("Import failed: {e}")),
+            Err(e) => crate::modules::notify_brief(format!("Import failed: {e}")),
         }
     }
     fn finish_import(&mut self, scene: &mut BuildScene, p: &std::path::Path, (rep, roots): (import::Report, Vec<ObjId>)) -> String {
@@ -1625,7 +1588,7 @@ impl BuildTab {
         ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::SHADOW, 190));
         ui.painter().add(egui::Shape::convex_polygon(
             vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)],
-            crate::theme::WARNING,
+            crate::theme::Thing::Film.colour(),
             egui::Stroke::NONE,
         ));
     }
@@ -1665,14 +1628,14 @@ impl BuildTab {
                         ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity);
                         self.commit(scene, "add reference");
                     }
-                    None => self.toast("That file is not an image Kiln can read"),
+                    None => crate::modules::notify_brief("That file is not an image Kiln can read"),
                 }
             }
         }
     }
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Reference images");
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For tracing in Front, Side or Top view. Never exported.");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "For tracing in Front, Side or Top view. Never exported.");
         ui.horizontal_wrapped(|ui| {
             ui.label("Add");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
@@ -1700,7 +1663,7 @@ impl BuildTab {
             }
         });
         if any {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "To move or size one, unlock it in the outliner.");
         }
     }
     pub(super) fn shapes_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -1781,14 +1744,14 @@ impl BuildTab {
             if r.drag_stopped() {
                 self.drop_on_model(ui.ctx(), scene, DropMat::Existing(id));
             }
-            r.context_menu(|ui| {
-                if crate::theme::btn(ui, "Use as active (no assign)").clicked() {
+            crate::ui::menu::right_click(&r, |ui| {
+                if crate::ui::menu::item(ui, "select", "Use as active (no assign)").clicked() {
                     self.active_mat = Some(id);
                     ui.close();
                 }
                 if level {
                     let fav = scene.mat(id).is_some_and(|m| m.fav);
-                    if crate::theme::btn_any(ui, if fav { "Unstar" } else { "Star" })
+                    if crate::ui::menu::item(ui, "star", if fav { "Unstar" } else { "Star" })
                         .on_hover_text("Starred textures have their own filter in the browser")
                         .clicked()
                     {
@@ -1800,18 +1763,18 @@ impl BuildTab {
                     }
                     if let Some(a) = self.active_mat.filter(|a| *a != id) {
                         let an = scene.mat(a).map(|m| m.name.clone()).unwrap_or_default();
-                        if crate::theme::btn_any(ui, format!("Replace everywhere with {an}"))
+                        if crate::ui::menu::item(ui, "switch", &format!("Replace everywhere with {an}"))
                             .on_hover_text("Every face in the level that uses this texture gets the active one")
                             .clicked()
                         {
                             let n = self.replace_material(scene, id, a);
                             self.commit(scene, "replace texture");
-                            self.toast(crate::pl(format!("{n} face(s) changed")));
+                            crate::modules::notify_brief(crate::pl(format!("{n} face(s) changed")));
                             ui.close();
                         }
                     }
                 }
-                if crate::theme::btn(ui, "Select faces with this material").clicked() {
+                if crate::ui::menu::item(ui, "select", "Select faces with this material").clicked() {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
                         let fs: HashSet<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| f.m == Some(id)).map(|(i, _)| i).collect();
                         let _ = ops::set_mode(scene, &mut self.sel, Mode::Face);
@@ -1820,13 +1783,13 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Edit material…").clicked() {
+                if crate::ui::menu::item(ui, "shaders", "Edit material…").clicked() {
                     self.active_mat = Some(id);
                     self.side = SideTab::Look;
                     self.hide_side = false;
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Duplicate").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                     if let Some(m) = scene.mat(id).cloned() {
                         let nid = scene.new_material(&format!("{}_copy", m.name), m.tex);
                         let n = scene.mat_mut(nid).unwrap();
@@ -1837,7 +1800,7 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if crate::theme::btn_if(ui, scene.materials.len() > 1, crate::theme::danger("Delete"))
+                if crate::ui::menu::item_if(ui, scene.materials.len() > 1, "delete", "Delete")
                     .on_disabled_hover_text("The last one has to stay")
                     .clicked()
                 {
@@ -1909,14 +1872,14 @@ impl BuildTab {
                 }
             }
         }
-        crate::theme::icon_menu(ui, "plus", "", |ui| {
+        crate::ui::menu::icon(ui, "plus", "", |ui| {
             ui.label("New material from shared texture:");
             let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
             if texs.is_empty() {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "(no textures yet - make some in Paint)");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
             }
             for (id, name) in texs {
-                if crate::theme::btn_any(ui, &name).clicked() {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
                     let m = scene.new_material(&name, Some(id));
                     self.active_mat = Some(m);
                     self.commit(scene, "new material");
@@ -1924,14 +1887,13 @@ impl BuildTab {
                 }
             }
             ui.separator();
-            if crate::theme::btn(ui, "Flat color material").clicked() {
+            if crate::ui::menu::item(ui, "shaders", "Flat color material").clicked() {
                 let m = scene.new_material("colour", None);
                 self.active_mat = Some(m);
                 self.commit(scene, "new material");
                 ui.close();
             }
         })
-        .response
         .on_hover_text("New material");
     }
 
@@ -2016,9 +1978,9 @@ impl BuildTab {
                 );
             } else {
                 let col = match ent {
-                    Some("spawn") => crate::theme::SUCCESS,
-                    Some("empty") => crate::theme::GROUP_6,
-                    _ => crate::theme::WARNING,
+                    Some("spawn") => crate::theme::Thing::Zone.colour(),
+                    Some("empty") => crate::theme::Thing::Other.colour(),
+                    _ => crate::theme::Thing::Light.colour(),
                 };
                 p.circle_filled(c, 9.0, col);
                 p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
@@ -2083,41 +2045,32 @@ impl BuildTab {
                 for k in range {
                     let (i, depth) = order[k];
                     let Some(o) = scene.objects.get(i) else { continue };
-                    let slot = crate::theme::look::row_slot(ui);
-                    let row = ui.horizontal(|ui| {
-                        ui.set_min_height(crate::theme::size::CONTROL);
-                        ui.add_space(crate::theme::size::GAP_S + depth as f32 * crate::theme::size::GAP_L);
-                        let kind = match o.kind {
-                            ObjKind::Mesh => "mesh",
-                            ObjKind::Light => "light",
-                            ObjKind::Spawn => "spawn",
-                            ObjKind::Empty => "empty",
-                            ObjKind::Bone => "bone",
-                            ObjKind::Camera => "camera",
-                        };
-                        crate::theme::kind_icon(
-                            ui,
-                            kind,
-                            if self.sel.objs.contains(&o.id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED },
-                        );
-                        let on = self.sel.objs.contains(&o.id);
-                        let r = crate::theme::kit::selectable_label(ui, false, o.name.as_str());
-                        if r.clicked() || (r.secondary_clicked() && !on) {
-                            clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
-                        }
-                        r.context_menu(|ui| {
-                            if let Some(op) = self.object_items(ui, scene) {
-                                ctx_op = Some(op);
-                            }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add_space(6.0);
-                            if crate::theme::lock_toggle(ui, o.locked).clicked() {
-                                toggles.push((o.id, 1));
-                            }
+                    use crate::ui::tree_list::{Part, Row};
+                    let kind = match o.kind {
+                        ObjKind::Mesh => "mesh",
+                        ObjKind::Light => "light",
+                        ObjKind::Spawn => "spawn",
+                        ObjKind::Empty => "empty",
+                        ObjKind::Bone => "bone",
+                        ObjKind::Camera => "camera",
+                    };
+                    let on = self.sel.objs.contains(&o.id);
+                    let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
+                        .depth(depth)
+                        .selected(on)
+                        .ink(if o.visible { crate::theme::TEXT } else { crate::theme::TEXT_MUTED })
+                        .eye_right()
+                        .lock(o.locked);
+                    let hr = line.show(ui, |ui, part| match part {
+                        Part::Eye => {
                             if crate::theme::eye_toggle(ui, o.visible).clicked() {
                                 toggles.push((o.id, 0));
                             }
+                        }
+                        Part::Picture => {
+                            crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                        }
+                        Part::Marks => {
                             if o.fog.is_some() {
                                 ui.small("fog");
                             } else if o.cutter {
@@ -2132,16 +2085,18 @@ impl BuildTab {
                                 if r.clicked() {
                                     colliders.push((o.id, Some((c.role() + 1) % 3), None));
                                 }
-                                r.context_menu(|ui| {
+                                crate::ui::menu::right_click(&r, |ui| {
                                     for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] {
-                                        if crate::theme::kit::selectable_label(ui, c.role() == k, l).clicked() {
+                                        if crate::ui::menu::choice(ui, c.role() == k, &l).clicked() {
                                             colliders.push((o.id, Some(k), None));
                                             ui.close();
                                         }
                                     }
                                     ui.separator();
                                     if ui
-                                        .add_enabled(c.role() != 0, crate::theme::kit::Button::selectable(c.convex(), "Convex shape"))
+                                        .add_enabled(c.role() != 0, |ui: &mut egui::Ui| {
+                                            crate::ui::menu::tick(ui, c.convex(), "Convex shape")
+                                        })
                                         .on_disabled_hover_text("Give it a collider first")
                                         .clicked()
                                     {
@@ -2150,16 +2105,26 @@ impl BuildTab {
                                     }
                                 });
                             }
-                        });
+                        }
+                        Part::Name => {}
                     });
-                    if self.sel.objs.contains(&o.id) {
-                        crate::theme::look::row_in_slot(ui, slot, row.response.rect, crate::theme::look::State::Selected);
+                    if hr.lock_clicked {
+                        toggles.push((o.id, 1));
                     }
+                    let r = hr.row;
+                    if r.clicked() || (r.secondary_clicked() && !on) {
+                        clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
+                    }
+                    crate::ui::menu::right_click(&r, |ui| {
+                        if let Some(op) = self.object_items(ui, scene) {
+                            ctx_op = Some(op);
+                        }
+                    });
                 }
             },
         );
         if scene.objects.is_empty() {
-            crate::forge_ui::empty(ui, "plus", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            crate::theme::empty_note(ui, "star", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
@@ -2321,7 +2286,7 @@ impl BuildTab {
     fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else {
             ui.add_space(12.0);
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
                 "select",
                 "Nothing selected",
@@ -2616,7 +2581,7 @@ impl BuildTab {
 
     fn uv_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some((id, faces)) = ops::target_faces(scene, &self.sel) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select faces (3) or an object to edit mapping.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Select faces (3) or an object to edit mapping.");
             return;
         };
         let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else {
@@ -2881,7 +2846,7 @@ impl BuildTab {
             {
                 let made = cx.shared.add_texture(&format!("{name}_normal"), w, h, px);
                 m.set_normal_map(Some(made));
-                self.toast(format!("Made {name}_normal"));
+                crate::modules::notify_brief(format!("Made {name}_normal"));
             }
         }
         self.material_extras(ui, cx.shared, &mut m);
@@ -2967,7 +2932,7 @@ impl BuildTab {
         }
         let changed = ui.scope(|ui| crate::gfx::scene3d::world::env_ui(ui, scene, cx.shared)).inner;
         ui.add_space(crate::theme::size::GAP_M);
-        if crate::theme::btn_icon(ui, "export", crate::theme::GROUP_6, "Export .tres")
+        if crate::theme::btn_icon(ui, "export", "Export .tres")
             .on_hover_text("Save the sky, sun, ambient light and fog as a Godot Environment (_env.tres) for your own scene")
             .clicked()
         {
@@ -3224,11 +3189,11 @@ impl Tab for BuildTab {
         let scene: &mut BuildScene = &mut g;
         match self.import_path(scene, cx, p) {
             Ok(m) => {
-                self.toast(m);
+                crate::modules::notify_brief(m);
                 true
             }
             Err(e) => {
-                self.toast(format!("Import failed: {e}"));
+                crate::modules::notify_brief(format!("Import failed: {e}"));
                 false
             }
         }

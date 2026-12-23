@@ -615,7 +615,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     crate::theme::kit::menu_button(ui, "Start from…", |ui| {
                         for (key, label) in PRESETS {
-                            if crate::theme::btn_any(ui, label).clicked() {
+                            if crate::ui::menu::item(ui, "", &label).clicked() {
                                 replaced = Some(preset(key));
                                 ui.close();
                             }

@@ -219,7 +219,7 @@ impl Rig2d {
         }
         window::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(if files.len() == 1 { format!("Open '{}'", name(&files[0])) } else { format!("Open {} files", files.len()) });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if images && crate::theme::btn_any(ui, if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }

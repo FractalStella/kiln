@@ -400,19 +400,21 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     }
     ui.separator();
     // Short labels of the same shape (QA-0002): the tooltips carry the explanation.
-    if crate::theme::menu_item(ui, "New project…").on_hover_text("Starts an empty project in the default folder").clicked() {
+    if crate::ui::menu::item(ui, "plus", "New project…").on_hover_text("Starts an empty project in the default folder").clicked() {
         ask = Some(Ask::New);
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
+    if crate::ui::menu::item(ui, "git", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
         ask = Some(Ask::FromGit);
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
+    if crate::ui::menu::item(ui, "folder", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Open Godot game…").on_hover_text("Pick the game's folder: it becomes a Kiln game where it is").clicked()
+    if crate::ui::menu::item(ui, "import", "Open Godot game…")
+        .on_hover_text("Pick the game's folder: it becomes a Kiln game where it is")
+        .clicked()
     {
         ask = Some(Ask::ImportGodot);
         ui.close();
@@ -438,7 +440,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             for game in new {
                 let name =
                     godot_name(game).unwrap_or_else(|| game.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
-                if crate::theme::btn_any(ui, name).on_hover_text(game.display().to_string()).clicked() {
+                if crate::ui::menu::item(ui, "", &name).on_hover_text(game.display().to_string()).clicked() {
                     ask = Some(Ask::Import(game.clone()));
                     ui.close();
                 }
@@ -446,12 +448,12 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     });
     if let Some(p) = ws.active()
-        && crate::theme::menu_item(ui, "Project settings…").clicked()
+        && crate::ui::menu::item(ui, "gear", "Project settings…").clicked()
     {
         ask = Some(Ask::Settings(p.folder.clone()));
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Change default folder…")
+    if crate::ui::menu::item(ui, "folder", "Change default folder…")
         .on_hover_text(format!("Change where files outside a project, and new projects, go. Now: {}", ws.root().display()))
         .clicked()
     {

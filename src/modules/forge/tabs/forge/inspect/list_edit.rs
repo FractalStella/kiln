@@ -115,24 +115,6 @@ fn blank_for(literal: &Literal) -> String {
     if literal.keyed { format!("\"key{}\": {value}", literal.items.len() + 1) } else { value }
 }
 
-/// A full-width, field-looking dropdown (text on the left, ▾ on the right), the way Godot draws its pickers.
-pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let width = ui.available_width().max(60.0);
-    let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
-        .right_text(crate::theme::kit::arrow())
-        .min_size(egui::vec2(width, theme::size::CONTROL))
-        .fill(theme::BAR)
-        .corner_radius(2.0)
-        .truncate();
-    crate::theme::kit::MenuButton::from_button(button)
-        .config(crate::theme::kit::settings_menu_config())
-        .ui(ui, |ui| {
-            ui.set_min_width(width.max(200.0));
-            add(ui)
-        })
-        .0
-}
-
 pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str, choices: &[String]) -> Option<String> {
     let mut literal = read(text)?;
     let before = literal.clone();
@@ -150,7 +132,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
     let kind: String = text.split('(').next().unwrap_or("").trim().to_string();
     let kind = if kind.is_empty() { if literal.keyed { "Dictionary".to_string() } else { "Array".to_string() } } else { kind };
     let _ = title;
-    field_menu(ui, &format!("{kind} (size {count})"), |ui| {
+    crate::ui::menu::field(ui, &format!("{kind} (size {count})"), |ui| {
         ui.set_min_width(300.0);
         egui::ScrollArea::vertical().id_salt(id.with("list")).max_height(280.0).show(ui, |ui| {
             let mut remove = None;
@@ -183,12 +165,12 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                         if !choices.is_empty() {
                             crate::theme::kit::menu_button(ui, "▾", |ui| {
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                                    if crate::theme::btn(ui, "<empty>").clicked() {
+                                    if crate::ui::menu::item(ui, "", "<empty>").clicked() {
                                         literal.items[i] = "null".to_string();
                                         ui.close();
                                     }
                                     for c in choices {
-                                        if crate::theme::btn_any(ui, c).clicked() {
+                                        if crate::ui::menu::item(ui, "", c).clicked() {
                                             literal.items[i] = format!("Resource(\"{c}\")");
                                             ui.close();
                                         }
@@ -212,7 +194,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                 literal.items.remove(i);
             }
         });
-        if crate::theme::btn(ui, "+ Add").clicked() {
+        if crate::ui::menu::item(ui, "plus", "Add").clicked() {
             let next = if choices.is_empty() { blank_for(&literal) } else { "null".to_string() };
             literal.items.push(next);
         }
@@ -240,10 +222,10 @@ pub(crate) fn flags_editor(ui: &mut egui::Ui, value: i64, names: &[(String, i64)
     let chosen: Vec<&str> = names.iter().filter(|f| f.1 != 0 && value & f.1 == f.1).map(|f| f.0.as_str()).collect();
     let title = if chosen.is_empty() { "None".to_string() } else { chosen.join(", ") };
     let short: String = if title.chars().count() > 28 { format!("{}…", title.chars().take(27).collect::<String>()) } else { title };
-    field_menu(ui, &short, |ui| {
+    crate::ui::menu::field(ui, &short, |ui| {
         for (name, bits) in names {
             let mut on = *bits != 0 && now & bits == *bits;
-            if crate::theme::kit::checkbox(ui, &mut on, name).changed() {
+            if crate::ui::menu::check(ui, &mut on, &name).changed() {
                 now = if on { now | bits } else { now & !bits };
             }
         }
@@ -259,7 +241,7 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
         1..=6 => format!("Layers {}", on.join(", ")),
         n => format!("{n} layers"),
     };
-    field_menu(ui, &title, |ui| {
+    crate::ui::menu::field(ui, &title, |ui| {
         egui::Grid::new("layer_bits").spacing(egui::vec2(2.0, 2.0)).show(ui, |ui| {
             for i in 0..32 {
                 let bit = 1i64 << i;

@@ -1,6 +1,10 @@
 use super::*;
+use crate::ui::timeline::{self, Axis};
 use crate::ui::window::StillPanel as _;
 use egui::{Pos2, Stroke};
+
+/// Room for the time and the length beside the play buttons.
+const TIME_W: f32 = 120.0;
 
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) {
     theme::kit::prop_row(ui, l, "", |ui| {
@@ -95,8 +99,6 @@ impl Cut {
                     ui.separator();
                     crate::theme::kit::toggle_value(ui, &mut self.snapping, "Snap")
                         .on_hover_text("N - edges stick to other edges and the playhead");
-                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(crate::theme::text::BODY).color(theme::ACCENT))
-                        .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::btn(ui, "Fit").on_hover_text("Show the whole timeline").clicked() {
                             self.pps = ((ui.ctx().content_rect().width() - 160.0) / (self.doc.end() + 2.0)).clamp(8.0, 240.0);
@@ -114,7 +116,7 @@ impl Cut {
                     .chain([("Sound 1".to_string(), 1, 0), ("Sound 2".to_string(), 2, 0), ("Titles".to_string(), 3, 0)])
                     .collect();
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                    let (lab, ruler) = (64.0, 20.0);
+                    let (lab, ruler) = (64.0, timeline::RULER_H);
                     let row = ((ui.available_height() - ruler - 8.0) / rows.len() as f32).clamp(28.0, 56.0);
                     let width = (lab + (self.doc.end() + 20.0) * self.pps).max(ui.available_width());
                     let (rect, bg) =
@@ -122,20 +124,19 @@ impl Cut {
                     let p = ui.painter_at(rect);
                     let x0 = rect.left() + lab;
                     let pps = self.pps;
-                    let step = [0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(120.0);
-                    let mut t = 0.0;
-                    while x0 + t * pps < rect.right() {
-                        let x = x0 + t * pps;
-                        p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::SEPARATOR));
-                        p.text(
-                            pos2(x + 4.0, rect.top() + 2.0),
-                            egui::Align2::LEFT_TOP,
-                            clock(t),
-                            egui::FontId::proportional(crate::theme::text::SMALL),
-                            theme::TEXT_MUTED,
-                        );
-                        t += step;
-                    }
+                    // Only what is on screen: a long film zoomed in is thousands of marks wide.
+                    let left = x0.max(ui.clip_rect().left());
+                    let right = rect.right().min(ui.clip_rect().right());
+                    let axis = Axis {
+                        left,
+                        right,
+                        start: (left - x0) / pps,
+                        scale: pps,
+                        length: (rect.right() - x0) / pps,
+                        fps: self.doc.fps.max(1) as f32,
+                    };
+                    let strip = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + ruler));
+                    timeline::ruler(&p, strip, &axis, &clock);
                     let row_y = |k: usize| rect.top() + ruler + 4.0 + k as f32 * row;
                     let row_of = |track: u8, layer: u8| rows.iter().position(|r| r.1 == track && (track != 0 || r.2 == layer)).unwrap_or(1);
                     for (k, (n, _, _)) in rows.iter().enumerate() {
@@ -199,12 +200,7 @@ impl Cut {
                         );
                         for kf in &c.keys {
                             let kx = r.left() + kf.t * pps;
-                            let kc = pos2(kx, r.bottom() - 7.0);
-                            p.add(egui::Shape::convex_polygon(
-                                vec![kc + vec2(0.0, -4.5), kc + vec2(4.5, 0.0), kc + vec2(0.0, 4.5), kc + vec2(-4.5, 0.0)],
-                                theme::DECORATION,
-                                Stroke::NONE,
-                            ));
+                            timeline::key(&p, pos2(kx, r.bottom() - 7.0), timeline::Shape::Diamond, true, false, false);
                         }
                         if let Some(tr) = &c.trans {
                             let w = (tr.dur * pps).max(6.0);
@@ -263,15 +259,15 @@ impl Cut {
                                 self.trimming = Some((i, false));
                             }
                         }
-                        resp.context_menu(|ui| {
+                        crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Clip(i));
-                            for (what, label, keys) in [
-                                ("split", "Split at the playhead", "S"),
-                                ("duplicate", "Duplicate", "Ctrl+D"),
-                                ("delete", "Delete", "Del"),
-                                ("ripple", "Delete and close the gap", "Shift+Del"),
+                            for (what, icon, label, keys) in [
+                                ("split", "", "Split at the playhead", "S"),
+                                ("duplicate", "duplicate", "Duplicate", "Ctrl+D"),
+                                ("delete", "delete", "Delete", "Del"),
+                                ("ripple", "delete", "Delete and close the gap", "Shift+Del"),
                             ] {
-                                if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
+                                if crate::ui::menu::item(ui, icon, &format!("{label}  {keys}")).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -314,10 +310,10 @@ impl Cut {
                             pick = Some(Sel::Adjust(i));
                             moved = Some((Sel::Adjust(i), resp.drag_delta().x / pps, None));
                         }
-                        resp.context_menu(|ui| {
+                        crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Adjust(i));
                             for (what, label) in [("duplicate", "Duplicate"), ("delete", "Delete")] {
-                                if crate::theme::btn_any(ui, label).clicked() {
+                                if crate::ui::menu::item(ui, what, label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -412,7 +408,7 @@ impl Cut {
                         self.drop_item(i, &it);
                     }
                     let hx = x0 + self.head * pps;
-                    let strip = ui.interact(
+                    let scrub = ui.interact(
                         Rect::from_min_max(pos2(x0, rect.top()), pos2(rect.right(), rect.top() + ruler + 2.0)),
                         ui.scope_id().with("cut_ruler"),
                         egui::Sense::click_and_drag(),
@@ -422,25 +418,18 @@ impl Cut {
                         ui.scope_id().with("cut_playhead"),
                         egui::Sense::click_and_drag(),
                     );
-                    if grab.hovered() || grab.dragged() || strip.hovered() {
+                    if grab.hovered() || grab.dragged() || scrub.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
-                    for r in [&strip, &grab] {
+                    for r in [&scrub, &grab] {
                         if (r.dragged() || r.clicked())
                             && let Some(q) = r.interact_pointer_pos()
                         {
                             self.head = ((q.x - x0) / pps).max(0.0);
                         }
                     }
-                    p.line_segment(
-                        [pos2(hx, rect.top()), pos2(hx, rect.bottom())],
-                        Stroke::new(if grab.hovered() || grab.dragged() { 3.0 } else { 2.0 }, theme::ACCENT),
-                    );
-                    p.add(egui::Shape::convex_polygon(
-                        vec![pos2(hx - 7.0, rect.top()), pos2(hx + 7.0, rect.top()), pos2(hx, rect.top() + 11.0)],
-                        theme::ACCENT,
-                        Stroke::NONE,
-                    ));
+                    timeline::playhead_line(&p, &axis, strip.bottom(), rect.bottom(), self.head);
+                    timeline::playhead(&p, strip, &axis, self.head, &clock(self.head));
                 });
             },
         );
@@ -491,8 +480,8 @@ impl Cut {
                         .on_hover_text(format!("{tip}\nDrag onto a clip, or double-click to use it on the selected clip"));
                     ui.data_mut(|d| d.insert_temp(hot_id, r.contains_pointer()));
                     if let Some(effect) = id.strip_prefix("fx:") {
-                        r.context_menu(|ui| {
-                            if crate::theme::btn(ui, "Add to the FX row at the playhead").clicked() {
+                        crate::ui::menu::right_click(&r, |ui| {
+                            if crate::ui::menu::item(ui, "plus", "Add to the FX row at the playhead").clicked() {
                                 adjust = Some(effect.to_string());
                                 ui.close();
                             }
@@ -674,7 +663,7 @@ impl Cut {
                         match self.insp {
                             1 => {
                                 if c.fx.is_empty() {
-                                    crate::forge_ui::empty(ui, "plus", "No effects yet", "Drag one from Effects (left) onto the clip.");
+                                    crate::theme::empty_note(ui, "star", "No effects yet", "Drag one from Effects (left) onto the clip.");
                                 }
                                 let mut del = None;
                                 let mut up = None;
@@ -708,7 +697,7 @@ impl Cut {
                                 }
                                 crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
                                     for d in FX {
-                                        if crate::theme::btn_any(ui, d.name).on_hover_text(d.tip).clicked() {
+                                        if crate::ui::menu::item(ui, "", &d.name).on_hover_text(d.tip).clicked() {
                                             c.fx.push(Fx::new(d.id));
                                             ui.close();
                                         }
@@ -1077,47 +1066,16 @@ impl Cut {
             let fps = self.doc.fps.max(1) as f32;
             let end = self.doc.end();
             ui.scope_builder(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                let cw = 5.0 * 36.0 + 200.0;
+                let cw = 4.0 * theme::size::ICON_BUTTON + theme::size::TOOL_BUTTON + TIME_W;
                 ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
-                let b = |ui: &mut egui::Ui, t: &str, tip: &str| {
-                    ui.add(crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).wide(32.0)).on_hover_text(tip).clicked()
-                };
-                if b(ui, "|◀", "Home - to the start") {
-                    self.head = 0.0;
-                }
-                if b(ui, "‹", "Left arrow - one frame back") {
-                    self.head = (self.head - 1.0 / fps).max(0.0);
-                }
+                let hints = timeline::Hints { start: "Home", back: "Left", play: "Space", on: "Right", end: "End", ..Default::default() };
                 let playing = self.playing.is_some();
-                if ui
-                    .add(
-                        crate::theme::kit::Button::new(
-                            egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
-                        )
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .wide(40.0),
-                    )
-                    .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
-                    .clicked()
-                {
+                if timeline::play_buttons(ui, &mut self.head, playing, (end, fps), None, &hints).play {
                     self.toggle_play(ui.ctx());
                 }
-                let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover());
-                ui.painter().rect_filled(lr, 6.0, theme::BAR);
-                ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
-                ui.painter().text(
-                    lr.center(),
-                    egui::Align2::CENTER_CENTER,
-                    format!("{}  /  {}", clock(self.head), clock(end)),
-                    egui::FontId::monospace(crate::theme::text::BODY),
-                    theme::DECORATION,
-                );
-                if b(ui, "›", "Right arrow - one frame on") {
-                    self.head += 1.0 / fps;
-                }
-                if b(ui, "▶|", "End - to the end") {
-                    self.head = end;
-                }
+                ui.add_space(theme::size::GAP_M);
+                ui.label(clock(self.head));
+                ui.label(egui::RichText::new(format!("of {}", clock(end))).color(theme::TEXT_MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.available_width() < 130.0 {
                         return;

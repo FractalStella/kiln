@@ -269,7 +269,7 @@ impl Engine {
                             self.xf.x.settings.style = styles[i];
                         }
                         ui.add_space(4.0);
-                        f::callout(ui, f::Tone::Teal, self.xf.x.settings.style.blurb());
+                        crate::theme::note(ui, crate::theme::Tone::Teal, self.xf.x.settings.style.blurb());
                         // Fly speed and smooth fly live in the 3D Camera menu only (user, 2026-12-21).
                         f::toggle(
                             ui,
@@ -315,9 +315,9 @@ impl Engine {
                     }
                     3 => self.import_defaults_page(ui),
                     _ => {
-                        crate::forge_ui::callout(
+                        crate::theme::note(
                             ui,
-                            crate::forge_ui::Tone::Teal,
+                            crate::theme::Tone::Teal,
                             "These are saved in the project and apply the next time the engine starts.",
                         );
                         for (section, key, label, tip, default) in FEATURES {

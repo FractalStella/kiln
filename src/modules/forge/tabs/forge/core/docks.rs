@@ -19,20 +19,20 @@ const AUDIO: &str = "audio";
 const OUTPUT: &str = "output";
 const CHANGES: &str = "changes";
 
-const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> PanelTab<'static> {
-    PanelTab { glyph, name, colour }
+const fn tab(glyph: &'static str, name: &'static str) -> PanelTab<'static> {
+    PanelTab { glyph, name, colour: theme::TOOL }
 }
 
 const PANELS: [(&str, PanelTab<'static>); 9] = [
-    (PARTS, tab("nodes", "Parts", theme::GROUP_6)),
-    (TRAITS, tab("setup", "Traits", theme::GROUP_3)),
-    (LINKS, tab("linked", "Links", theme::GROUP_4)),
-    (FILES, tab("folder", "Files", theme::WARNING)),
-    (ANIMATE, tab("animate", "Animate", theme::GROUP_4)),
-    (TILES, tab("grid", "Tiles", theme::GROUP_7)),
-    (AUDIO, tab("music", "Audio", theme::INFO)),
-    (OUTPUT, tab("rows_compact", "Output", theme::GROUP_6)),
-    (CHANGES, tab("git", "Changes", theme::GROUP_2)),
+    (PARTS, tab("nodes", "Parts")),
+    (TRAITS, tab("setup", "Traits")),
+    (LINKS, tab("linked", "Links")),
+    (FILES, tab("folder", "Files")),
+    (ANIMATE, tab("animate", "Animate")),
+    (TILES, tab("grid", "Tiles")),
+    (AUDIO, tab("music", "Audio")),
+    (OUTPUT, tab("rows_compact", "Output")),
+    (CHANGES, tab("git", "Changes")),
 ];
 
 const DETAILS: [&str; 2] = [TRAITS, LINKS];
@@ -264,10 +264,10 @@ impl Engine {
     pub(super) fn windows_menu(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let tree = HOST.load(&ctx, default_tree);
-        crate::theme::kit::menu_button(ui, "Windows", |ui| {
+        crate::ui::menu::sub(ui, "docks", "Windows", |ui| {
             for (panel, tab) in PANELS.iter().filter(|(panel, _)| !TOOLS.contains(panel)) {
                 let shown = self.asked(panel).unwrap_or_else(|| tree.shown(panel));
-                if crate::theme::kit::selectable_label(ui, shown, tab.name).clicked() {
+                if crate::ui::menu::tick(ui, shown, tab.name).clicked() {
                     self.xf.x.dock_asks.push(if shown { Ask::Hide(*panel) } else { Ask::Show(*panel) });
                     ui.close();
                 }
@@ -275,7 +275,7 @@ impl Engine {
             ui.separator();
             for (_, title, tool) in super::stage_cmds::BOTTOM_PANELS {
                 let shown = self.tool_open(tool);
-                if crate::theme::kit::selectable_label(ui, shown, title).clicked() {
+                if crate::ui::menu::tick(ui, shown, title).clicked() {
                     if shown {
                         self.hide_tool(tool);
                     } else {

@@ -498,14 +498,15 @@ impl Projects {
 fn kind_col(k: Kind) -> Color32 {
     match k {
         Kind::Godot => crate::theme::GROUP_6,
-        Kind::Web => crate::theme::SUCCESS,
-        Kind::Software => crate::theme::WARNING,
+        Kind::Web => crate::theme::GROUP_4,
+        Kind::Software => crate::theme::GROUP_3,
         Kind::Blender => crate::theme::GROUP_2,
         Kind::Other => theme::TEXT_MUTED,
     }
 }
 fn lane_col(i: usize) -> Color32 {
-    [theme::ACCENT, crate::theme::GROUP_6, crate::theme::SUCCESS, crate::theme::GROUP_7, crate::theme::WARNING, crate::theme::INFO][i % 6]
+    use crate::theme::*;
+    [GROUP_2, GROUP_6, GROUP_4, GROUP_7, GROUP_3, GROUP_5][i % 6]
 }
 
 impl Tab for Projects {
@@ -530,7 +531,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
-        crate::forge_ui::git_missing(ui);
+        crate::theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();
             let fresh = net::load();
@@ -606,29 +607,26 @@ impl Tab for Projects {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
                     want_new = true;
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Clone from GitHub…").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "git", "Clone from GitHub…").clicked() {
                         want_clone = true;
                         ui.close();
                     }
-                    if crate::theme::btn_any(
-                        ui,
-                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) },
-                    )
-                    .clicked()
-                    {
+                    let account =
+                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
+                    if crate::ui::menu::item(ui, "git", &account).clicked() {
                         want_account = true;
                         ui.close();
                     }
                     ui.separator();
                     crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
                         for (tab, name, tip) in tools::PAGES {
-                            if crate::theme::btn(ui, &format!("{name}…")).on_hover_text(tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &format!("{name}…")).on_hover_text(tip).clicked() {
                                 want_tools = Some(tab);
                                 ui.close();
                             }
                         }
-                        if crate::theme::btn(ui, "Open in terminal")
+                        if crate::ui::menu::item(ui, "open", "Open in terminal")
                             .on_hover_text("A shell in the project folder, for any other git command")
                             .clicked()
                         {
@@ -637,7 +635,7 @@ impl Tab for Projects {
                         }
                     });
                     ui.separator();
-                    if crate::theme::btn(ui, "Refresh").clicked() {
+                    if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
                         want_refresh = true;
                         ui.close();
                     }
@@ -948,7 +946,7 @@ impl Tab for Projects {
                     }
                     Page::History => {
                         if self.rows.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
                             return;
                         }
                         let lw = 14.0;
@@ -972,22 +970,22 @@ impl Tab for Projects {
                             if hit.hovered() {
                                 ui.painter().rect_filled(rect, 4.0, theme::DOCK);
                             }
-                            hit.context_menu(|ui| {
-                                if crate::theme::btn(ui, "Revert this commit…")
+                            crate::ui::menu::right_click(&hit, |ui| {
+                                if crate::ui::menu::item(ui, "undo", "Revert this commit…")
                                     .on_hover_text("A new commit that undoes it (git revert)")
                                     .clicked()
                                 {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if theme::btn(ui, "Reset hard to here…")
+                                if crate::ui::menu::item(ui, "undo", "Reset hard to here…")
                                     .on_hover_text("Move the branch back to this commit (git reset --hard)")
                                     .clicked()
                                 {
                                     undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if crate::theme::btn(ui, "Copy hash").clicked() {
+                                if crate::ui::menu::item(ui, "duplicate", "Copy hash").clicked() {
                                     ui.ctx().copy_text(r.hash.clone());
                                     ui.close();
                                 }
@@ -1096,7 +1094,7 @@ impl Tab for Projects {
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
-                                    crate::forge_ui::empty(ui, "plus", "Nothing open", "");
+                                    crate::theme::empty_note(ui, "star", "Nothing open", "");
                                 }
                                 for i in v {
                                     ui.horizontal(|ui| {
@@ -1117,9 +1115,9 @@ impl Tab for Projects {
                     Page::Release => {
                         theme::section(ui, "Build with Godot");
                         if self.presets.is_empty() {
-                            crate::forge_ui::empty(
+                            crate::theme::empty_note(
                                 ui,
-                                "plus",
+                                "star",
                                 "No export presets in this project yet",
                                 "Add them in Godot (Project > Export).",
                             );
@@ -1197,7 +1195,7 @@ impl Tab for Projects {
                             ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
                         }
                         if self.changelog.1.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
                         }
                         let text = self.changelog.1.join("\n");
                         let ver = net::version(&p.path);
@@ -1436,9 +1434,9 @@ impl Projects {
                 .show(&ctx, |ui| {
                     match &self.repos {
                         _ if self.cfg.token.is_empty() => {
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::theme::Tone::Teal,
                                 "Sign in to GitHub (More) to pick from your repositories, or paste an https URL.",
                             );
                         }
@@ -1568,9 +1566,9 @@ impl Projects {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(&ctx, |ui| {
-                    crate::forge_ui::callout(
+                    crate::theme::note(
                         ui,
-                        crate::forge_ui::Tone::Teal,
+                        crate::theme::Tone::Teal,
                         "Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.",
                     );
                     ui.add(crate::theme::kit::TextEdit::singleline(k).password(true).desired_width(320.0));

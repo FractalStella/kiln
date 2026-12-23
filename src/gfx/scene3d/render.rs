@@ -293,32 +293,23 @@ pub struct ViewUi {
 }
 pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) -> bool {
     let mut ch = false;
-    ch |= crate::forge_ui::toggle(
-        ui,
-        &mut v.helpers,
-        "Helpers",
-        "Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models",
-    );
+    ch |= crate::ui::menu::check(ui, &mut v.helpers, "Helpers")
+        .on_hover_text("Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models")
+        .changed();
     ch |= ui
         .add_enabled(v.helpers, crate::theme::kit::Checkbox::new(&mut v.grid, "Grid"))
         .on_disabled_hover_text("The grid is hidden together with the helpers: turn Helpers on to show it")
         .changed();
     if show.game {
-        ch |= crate::forge_ui::toggle(
-            ui,
-            &mut v.game,
-            "Game lighting",
-            "Sun, lights, fog and sky as set under Environment. Off = neutral editor light",
-        );
+        ch |= crate::ui::menu::check(ui, &mut v.game, "Game lighting")
+            .on_hover_text("Sun, lights, fog and sky as set under Environment. Off = neutral editor light")
+            .changed();
     }
-    ch |= crate::forge_ui::toggle(ui, &mut v.wire, "Wireframe", "");
+    ch |= crate::ui::menu::check(ui, &mut v.wire, "Wireframe").changed();
     if show.xray {
-        ch |= crate::forge_ui::toggle(
-            ui,
-            &mut v.xray,
-            "Select through mesh",
-            "Edit mode: vertices and edges behind the surface are shown and can be clicked / box-selected",
-        );
+        ch |= crate::ui::menu::check(ui, &mut v.xray, "Select through mesh")
+            .on_hover_text("Edit mode: vertices and edges behind the surface are shown and can be clicked / box-selected")
+            .changed();
     }
     ui.horizontal_wrapped(|ui| {
         ch |= crate::forge_ui::toggle(ui, &mut v.psx, "PSX look", "Low resolution, affine UVs, vertex snapping, 15-bit dither");

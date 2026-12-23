@@ -2,7 +2,6 @@ use super::Code;
 use crate::ui::code::external;
 use crate::ui::code::text::line_col;
 use crate::ui::code::widget::Lang;
-use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers};
 use std::path::{Path, PathBuf};
 
@@ -146,7 +145,7 @@ impl Code {
                 "diff" | "blame" | "history" => "git",
                 _ => "menu",
             };
-            if theme::editor_entry(ui, glyph, label, keys, on).clicked() {
+            if crate::ui::menu::item_if(ui, on, glyph, &format!("{label}  {keys}")).clicked() {
                 *pick = Some(id);
                 ui.close();
             }
@@ -178,7 +177,7 @@ impl Code {
             self.script_menu(ui);
         }
         ui.separator();
-        crate::theme::kit::menu_button(ui, "Breakpoint", |ui| {
+        crate::ui::menu::sub(ui, "record", "Breakpoint", |ui| {
             entry(ui, &mut pick, "bp", if has_bp { "Delete Breakpoint" } else { "Insert Breakpoint" }, "F9", true);
             entry(ui, &mut pick, "bp_if", "Conditions...", "", true);
         });
@@ -188,22 +187,22 @@ impl Code {
         entry(ui, &mut pick, "copy", "Copy", "Ctrl+C", true);
         entry(ui, &mut pick, "paste", "Paste", "Ctrl+V", true);
         ui.separator();
-        crate::theme::kit::menu_button(ui, "Outlining", |ui| {
+        crate::ui::menu::sub(ui, "rows", "Outlining", |ui| {
             entry(ui, &mut pick, "fold_toggle", "Toggle Outlining Expansion", "", true);
             entry(ui, &mut pick, "fold_all", "Collapse to Definitions", "", true);
             entry(ui, &mut pick, "unfold_all", "Expand All Outlining", "", true);
         });
-        crate::theme::kit::menu_button(ui, "Whitespace", |ui| {
+        crate::ui::menu::sub(ui, "text", "Whitespace", |ui| {
             entry(ui, &mut pick, "tabs", "Indent with Tabs", "", true);
             entry(ui, &mut pick, "spaces", "Indent with Spaces", "", true);
             entry(ui, &mut pick, "trim", "Trim Spaces at Line Ends", "", true);
         });
-        crate::theme::kit::menu_button(ui, "Bookmarks", |ui| {
+        crate::ui::menu::sub(ui, "star", "Bookmarks", |ui| {
             entry(ui, &mut pick, "mark", "Mark This Line", "Ctrl+Alt+B", true);
             entry(ui, &mut pick, "mark_next", "Next Bookmark", "Ctrl+B", true);
             entry(ui, &mut pick, "mark_back", "Previous Bookmark", "Ctrl+Shift+B", true);
         });
-        crate::theme::kit::menu_button(ui, "Git", |ui| {
+        crate::ui::menu::sub(ui, "git", "Git", |ui| {
             entry(ui, &mut pick, "diff", "Compare with Last Commit", "", true);
             entry(ui, &mut pick, "blame", "Show Who Changed Each Line", "", true);
             entry(ui, &mut pick, "history", "Earlier Versions of This File", "", true);

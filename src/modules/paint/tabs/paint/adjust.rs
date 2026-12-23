@@ -197,7 +197,7 @@ pub struct Params {
     pub balance_luma: bool,
     pub tone: usize,
     /// Gradient map: the colours from dark to light, as stops (opaque).
-    pub gmap: Vec<super::gradient::Stop>,
+    pub gmap: Vec<crate::ui::gradient::Stop>,
     pub threshold: f32,
     pub blur_px: f32,
     pub sharp_amt: f32,
@@ -238,7 +238,7 @@ impl Default for Params {
             balance: [[0.0; 3]; 3],
             balance_luma: true,
             tone: 1,
-            gmap: super::gradient::two([0, 0, 0], [255, 255, 255]),
+            gmap: crate::ui::gradient::two([0, 0, 0], [255, 255, 255]),
             threshold: 128.0,
             blur_px: 2.0,
             sharp_amt: 100.0,
@@ -538,9 +538,9 @@ pub fn balance(img: &mut Img, b: &[[f32; 3]; 3], keep_luma: bool) {
 }
 
 /// Colours every pixel by its lightness along the stops (dark at 0, light at 1); alpha stays.
-pub fn gradient_map_stops(img: &mut Img, stops: &[super::gradient::Stop]) {
-    let stops = super::gradient::tidy(stops, ([0, 0, 0, 255], [255, 255, 255, 255]));
-    let lut: Vec<[u8; 4]> = (0..=255).map(|i| super::gradient::sample(&stops, i as f32 / 255.0)).collect();
+pub fn gradient_map_stops(img: &mut Img, stops: &[crate::ui::gradient::Stop]) {
+    let stops = crate::ui::gradient::tidy(stops, ([0, 0, 0, 255], [255, 255, 255, 255]));
+    let lut: Vec<[u8; 4]> = (0..=255).map(|i| crate::ui::gradient::sample(&stops, i as f32 / 255.0)).collect();
     img.d.par_chunks_mut(4).for_each(|px| {
         let c = lut[(luma(px) * 255.0).round().clamp(0.0, 255.0) as usize];
         px[..3].copy_from_slice(&c[..3]);

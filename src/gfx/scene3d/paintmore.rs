@@ -78,7 +78,7 @@ impl BuildTab {
                     if let Some(o) = scene.obj(hit.id) {
                         if let Some(c) = vpaint::sample(&o.mesh, scene.world_of(hit.id).inverse().transform_point3(hit.point)) {
                             self.paint_color = c.map(render::srgb_of);
-                            self.toast("Colour picked from the vertex");
+                            crate::modules::notify_brief("Colour picked from the vertex");
                         }
                     }
                 }
@@ -327,21 +327,21 @@ impl BuildTab {
             let ray = self.ray(rect, p);
             let Some(hit) = self.pick_obj(scene, ray) else { return };
             let Some(spot) = modelpaint::uv_at(scene, cx.shared, &hit) else {
-                self.toast("That part has no texture: use Make paintable in the Material tab");
+                crate::modules::notify_brief("That part has no texture: use Make paintable in the Material tab");
                 return;
             };
             if tool == TexTool::Clone && (mods.ctrl || mods.command) {
                 self.pm.source = Some([spot.x, spot.y]);
                 self.pm.offset = None;
-                self.toast("Clone source set");
+                crate::modules::notify_brief("Clone source set");
                 return;
             }
             if tool == TexTool::Clone && self.pm.source.is_none() {
-                self.toast("Ctrl click the spot to copy from first");
+                crate::modules::notify_brief("Ctrl click the spot to copy from first");
                 return;
             }
             if tool == TexTool::Stencil && self.pm.stencil.is_none() {
-                self.toast("Choose a stencil picture first");
+                crate::modules::notify_brief("Choose a stencil picture first");
                 return;
             }
             let Some(live) = self.project_for(scene, cx.shared, spot.tex) else { return };

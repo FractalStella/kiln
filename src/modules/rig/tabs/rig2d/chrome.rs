@@ -1,25 +1,10 @@
 use super::*;
 use crate::theme;
-use egui::{Align2, FontId, RichText, Sense};
+use egui::{RichText, Sense};
 
 pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
     theme::glyph(ui.painter(), id, r.center(), col);
-}
-pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().max(200.0), 24.0), Sense::click(), "Field");
-    let p = ui.painter();
-    let hot = resp.hovered();
-    theme::look::row(p, rect, theme::look::State::row(false, hot));
-    theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { theme::TEXT } else { theme::TEXT_SECONDARY });
-    p.text(
-        pos2(rect.min.x + 30.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(crate::theme::text::BODY),
-        if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
-    );
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 pub fn chan_name(c: Chan) -> &'static str {
     match c {
@@ -82,28 +67,28 @@ impl Rig2d {
                 }
                 let creating = matches!(self.tool, Tool::Liquid | Tool::Text | Tool::Mask | Tool::Hole);
                 let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras.")).on_disabled_hover_text("Open a file first");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| { ui.set_min_width(250.0);
+                crate::ui::menu::of(&r).show(|ui| { ui.set_min_width(250.0);
                     for (t, g, title, key, desc) in [
                         (Tool::Text, "text", "Text & bubble", "T", "Click to place a speech bubble, thought, shout, caption or lettering, then type"),
                         (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it"),
                         (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag across the opening: moved near it, it bends in and disappears inside"),
                         (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path: a glossy liquid layer that grows, sags and drips"),
-                    ] { if menu_item(ui, g, &format!("{title}   ({key})"), desc).clicked() { self.set_tool(t); } }
+                    ] { if crate::ui::menu::item(ui, g, &format!("{title}  {key}")).on_hover_text(desc).clicked() { self.set_tool(t); } }
                     ui.separator();
-                    if menu_item(ui, "fxlayer", "Effect layer", "Applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); }
-                    if menu_item(ui, "switch", "Swap set", "Wraps the selected layer as one of several options of which only one shows (mouths, hands)").clicked() { self.new_switch(self.dr.wrap_sibs); }
-                    if menu_item(ui, "camera", "Camera (1920 x 1080)", "Frames the shot: exports and Camera view render through it").clicked() { self.add_camera(1920, 1080); }
+                    if crate::ui::menu::item(ui, "fxlayer", "Effect layer").on_hover_text("Applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); }
+                    if crate::ui::menu::item(ui, "switch", "Swap set").on_hover_text("Wraps the selected layer as one of several options of which only one shows (mouths, hands)").clicked() { self.new_switch(self.dr.wrap_sibs); }
+                    if crate::ui::menu::item(ui, "camera", "Camera (1920 x 1080)").on_hover_text("Frames the shot: exports and Camera view render through it").clicked() { self.add_camera(1920, 1080); }
                 });
             });
             if !simple { vsep(ui);
             cluster(ui, "Scene", |ui| {
                 let cur = if has { fx_layers::current_filter(self) } else { None };
                 let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it.")).on_disabled_hover_text("Open a file first");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
+                crate::ui::menu::of(&r).stays_open().show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
                 let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in Animate mode.");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
+                crate::ui::menu::of(&r).stays_open().show(|ui| self.wind_panel(ui));
                 let r = theme::tool_button(ui, "camera", false, "Cameras", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.camera_panel(ui));
+                crate::ui::menu::of(&r).stays_open().show(|ui| self.camera_panel(ui));
                 if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).on_disabled_hover_text("Open a file first").clicked() {
                     if self.doc.as_ref().is_some_and(|d| d.active_camera().is_some()) { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; } else { self.status = "Add a camera first (Create > Camera)".into(); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
@@ -123,18 +108,18 @@ impl Rig2d {
                 if theme::tool_button(ui, "eye", !self.clean, "Helpers", "H", "Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos. Off = clean view; clicking and dragging still work.").clicked() { self.clean = !self.clean; }
                 if simple { if theme::tool_button(ui, "onion", self.onion, "Onion skin", "", "Ghost the previous (red) and next (blue) frames while posing in Animate mode").clicked() { self.onion = !self.onion; self.dirty = true; } }
                 else { let r = theme::tool_button(ui, "overlays", false, "Overlays & preview", "", "Which helpers to draw, and what the preview simulates");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(230.0);
+                crate::ui::menu::of(&r).stays_open().show(|ui| { ui.set_min_width(230.0);
                     ui.label(RichText::new("Draw").small().color(theme::TEXT_MUTED));
-                    crate::forge_ui::toggle(ui, &mut self.show_bones, "Bones", "While hidden, bones cannot be picked or box-selected");
-                    crate::forge_ui::toggle(ui, &mut self.show_mesh, "Mesh wireframe of the selection", "");
-                    crate::forge_ui::toggle(ui, &mut self.qa.show_names, "Bone names", "");
+                    crate::ui::menu::check(ui, &mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
+                    crate::ui::menu::check(ui, &mut self.show_mesh, "Mesh wireframe of the selection");
+                    crate::ui::menu::check(ui, &mut self.qa.show_names, "Bone names");
                     ui.separator(); ui.label(RichText::new("Posing").small().color(theme::TEXT_MUTED));
-                    crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
-                    ui.add_enabled(self.qa.ik, crate::theme::kit::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
+                    crate::ui::menu::check(ui, &mut self.qa.ik, "IK drag").on_hover_text("Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
+                    ui.add_enabled(self.qa.ik, |ui: &mut egui::Ui| crate::ui::menu::check(ui, &mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::TEXT_MUTED));
-                    if crate::forge_ui::toggle(ui, &mut self.fx_on, "Effects", "Layer effects and effect layers while playing or in Animate mode") { self.dirty = true; }
-                    if crate::forge_ui::toggle(ui, &mut self.x.phys_on, "Bone physics", "Jiggle, gravity and wind in the preview. Exports always bake it in.") { self.dirty = true; }
-                    if crate::forge_ui::toggle(ui, &mut self.onion, "Onion skin", "Ghost the previous (red) and next (blue) frames while posing in Animate mode") { self.dirty = true; }
+                    if crate::ui::menu::check(ui, &mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
+                    if crate::ui::menu::check(ui, &mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }
+                    if crate::ui::menu::check(ui, &mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in Animate mode").changed() { self.dirty = true; }
                     if self.onion { ui.horizontal(|ui| {
                         if ui.add(crate::theme::drag_value(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
                         if ui.add(crate::theme::slider(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
@@ -151,12 +136,12 @@ impl Rig2d {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
                 if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "plus", "New rig", false, "Put the open file away and start an empty rig (Ctrl+N). You are asked to save first if it has changes.")).on_disabled_hover_text("Nothing is open").clicked() { crate::modules::request_new_file(); }
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");
-                    crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
-                    crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
-                    crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
-                    crate::forge_ui::toggle(ui, &mut self.opts.paper, "Paper layer", "Include the white paper / background layer of CLIP files");
+                crate::ui::menu::of(&r).stays_open().show(|ui| {
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Applies the next time you open a file");
+                    crate::ui::menu::check(ui, &mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
+                    crate::ui::menu::check(ui, &mut self.opts.clip, "Clipping groups").on_hover_text("Keep clipping relationships (a layer drawn only where the one below is opaque)");
+                    crate::ui::menu::check(ui, &mut self.opts.hidden, "Hidden layers").on_hover_text("Also import layers that are switched off in the file");
+                    crate::ui::menu::check(ui, &mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
                     ui.separator(); self.source_ui(ui);
                 }); }
             });
@@ -231,65 +216,14 @@ impl Rig2d {
     }
     pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let loading = self.loading.as_ref().map(|l| l.0.clone());
-        let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0);
-        let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
-        ui.scope_builder(
-            egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))),
-            |ui| {
-                egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new("Rig 2D").font(FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT),
-                            );
-                        });
-                    });
-                    ui.add_space(10.0);
-                    if let Some(p) = loading {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy()));
-                        });
-                    } else {
-                        ui.horizontal(|ui| {
-                            if crate::theme::primary_button(ui, "", "Open file…", "")
-                                .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")
-                                .clicked()
-                            {
-                                self.open_dialog(ui.ctx());
-                            }
-                            ui.label(
-                                egui::RichText::new("or drop a PSD, CLIP or PNG on this window")
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        });
-                    }
-                    ui.add_space(12.0);
-                    ui.label(RichText::new("First steps").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                    for (n, g, head, body) in [
-                        ("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
-                        ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
-                        ("3", "animate", "Switch to Animate (Tab)", "Move parts to record keys."),
-                        ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video."),
-                    ] {
-                        ui.horizontal_top(|ui| {
-                            ui.label(RichText::new(n).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::ACCENT));
-                            chrome_glyph(ui, g);
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(head).strong().color(theme::TEXT));
-                                ui.label(RichText::new(body).small().color(theme::TEXT_SECONDARY));
-                            });
-                        });
-                        ui.add_space(3.0);
-                    }
-                });
-            },
-        );
+        if let Some(p) = self.loading.as_ref().map(|l| l.0.clone()) {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            theme::state_card(ui, rect, theme::StateKind::Loading, "", &format!("Loading {name}…"), "", &[], "", "");
+            return;
+        }
+        let body = "Drop a PSD, CLIP or PNG on this window, draw bones (B), then animate (Tab).";
+        if theme::empty_state(ui, rect, "Open a layered picture", body, &["Open file…"]) == Some(0) {
+            self.open_dialog(ui.ctx());
+        }
     }
-}
-fn chrome_glyph(ui: &mut egui::Ui, g: &str) {
-    inline_glyph(ui, g, theme::ACCENT);
 }

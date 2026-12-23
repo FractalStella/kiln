@@ -202,7 +202,8 @@ impl Tab for Customize {
         "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        use crate::forge_ui::{self as f, Tone};
+        use crate::forge_ui as f;
+        use crate::theme::Tone;
         if let Some(list) = crate::ui::files::take_many("customize_own") {
             let mut added = 0;
             for p in list {
@@ -319,7 +320,7 @@ impl Tab for Customize {
                         }
                     });
                     if !self.msg.is_empty() {
-                        f::callout(ui, Tone::Moss, &self.msg.clone());
+                        crate::theme::note(ui, Tone::Moss, &self.msg.clone());
                     }
                 })
             },
@@ -378,7 +379,7 @@ impl Tab for Customize {
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
-                            if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
+                            if id.starts_with("own:") { crate::ui::menu::right_click(&response, |ui| { if crate::ui::menu::item(ui, "delete", "Remove this picture").clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
                                 if cfg.builtin_random { if on { cfg.builtin_pool.retain(|p| *p != id); } else { cfg.builtin_pool.push(id); } } else { cfg.builtin = id; }
                             }
@@ -419,7 +420,7 @@ impl Tab for Customize {
                             wallpaper::solid(ui, swatch, kind);
                             ui.label(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                crate::theme::kit::chip(ui, "Always solid", f::Tone::Plain);
+                                crate::theme::kit::chip(ui, "Always solid", crate::theme::Tone::Plain);
                             });
                         });
                     }

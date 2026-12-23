@@ -139,11 +139,7 @@ fn split_rows(ui: &mut egui::Ui, patch: &str) {
 
 fn badge(c: Option<char>) -> RichText {
     match c {
-        Some(x) => RichText::new(x.to_string()).monospace().color(match x {
-            'A' => crate::theme::SUCCESS,
-            'D' => crate::theme::DANGER,
-            _ => crate::theme::WARNING,
-        }),
+        Some(x) => RichText::new(x.to_string()).monospace().color(crate::theme::Change::of(x).colour()),
         None => RichText::new(" ").monospace(),
     }
 }
@@ -507,7 +503,7 @@ impl GitTools {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
-                        if crate::theme::btn_icon(ui, "duplicate", crate::theme::INFO, "Copy it here")
+                        if crate::theme::btn_icon(ui, "duplicate", "Copy it here")
                             .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
                             .clicked()
                         {

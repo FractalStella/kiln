@@ -74,14 +74,14 @@ impl Engine {
             acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
         };
         let mut changed: bool = false;
-        if crate::theme::btn_any(ui, if on { "Switch off" } else { "Switch on" }).clicked() {
+        if crate::ui::menu::item(ui, "switch", if on { "Switch off" } else { "Switch on" }).clicked() {
             send(acts, "enabled", json!(!on));
             changed = true;
         }
         let interp: i64 = track["interp"].as_i64().unwrap_or(1);
-        crate::theme::kit::menu_button(ui, "Blending between keys", |ui| {
+        crate::ui::menu::sub(ui, "curve", "Blending between keys", |ui| {
             for (value, label) in INTERPOLATIONS.iter().enumerate() {
-                if crate::theme::kit::radio(ui, interp == value as i64, *label).clicked() {
+                if crate::ui::menu::choice(ui, interp == value as i64, &label).clicked() {
                     send(acts, "interp", json!(value));
                     changed = true;
                 }
@@ -89,17 +89,17 @@ impl Engine {
         });
         if kind == 0 {
             let update: i64 = track["update"].as_i64().unwrap_or(0);
-            crate::theme::kit::menu_button(ui, "Update mode", |ui| {
+            crate::ui::menu::sub(ui, "sync", "Update mode", |ui| {
                 for (value, label) in UPDATES.iter().enumerate() {
-                    if crate::theme::kit::radio(ui, update == value as i64, *label).clicked() {
+                    if crate::ui::menu::choice(ui, update == value as i64, &label).clicked() {
                         send(acts, "update", json!(value));
                         changed = true;
                     }
                 }
             });
         }
-        for (label, action) in [("Move up", "up"), ("Move down", "down"), ("Remove track", "remove")] {
-            if crate::theme::btn_any(ui, label).clicked() {
+        for (label, icon, action) in [("Move up", "up", "up"), ("Move down", "down", "down"), ("Remove track", "delete", "remove")] {
+            if crate::ui::menu::item(ui, icon, label).clicked() {
                 send(acts, action, Value::Null);
                 changed = true;
             }
@@ -211,7 +211,7 @@ impl Engine {
                                 if names.len() > 1 {
                                     crate::theme::kit::menu_button(ui, "Move to", |ui| {
                                         for other in names.iter().filter(|n| **n != title) {
-                                            if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() })
+                                            if crate::ui::menu::item(ui, "", if other.is_empty() { "(unnamed)" } else { other.as_str() })
                                                 .clicked()
                                             {
                                                 calls.push(json!([player, "move", title, item, other]));
@@ -243,7 +243,7 @@ impl Engine {
                             let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
                                 .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
                                 .unwrap_or(true);
-                            if text && crate::theme::btn_any(ui, &file).clicked() {
+                            if text && crate::ui::menu::item(ui, "", &file).clicked() {
                                 calls.push(json!([player, "load", self.xf.x.anim.new_library.trim(), "", file]));
                                 ui.close();
                             }
@@ -412,7 +412,7 @@ impl Engine {
                     "AnimationNodeBlendSpace1D",
                     "AnimationNodeBlendSpace2D",
                 ] {
-                    if crate::theme::btn_any(ui, class.trim_start_matches("AnimationNode")).clicked() {
+                    if crate::ui::menu::item(ui, "", &class.trim_start_matches("AnimationNode")).clicked() {
                         calls.push(json!([selected, "node_add", class, 40.0, 40.0]));
                         ui.close();
                     }
@@ -487,8 +487,8 @@ impl Engine {
                 }
             }
             if name != "output" {
-                title.context_menu(|ui| {
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
+                crate::ui::menu::right_click(&title, |ui| {
+                    if crate::ui::menu::item(ui, "delete", "Delete this node").clicked() {
                         calls.push(json!([selected, "node_remove", name]));
                         ui.close();
                     }
@@ -538,7 +538,7 @@ impl Engine {
                     ),
                     |ui| {
                         for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                            if crate::theme::btn_any(ui, clip).clicked() {
+                            if crate::ui::menu::item(ui, "", &clip).clicked() {
                                 calls.push(json!([selected, "node_anim", name, clip]));
                                 ui.close();
                             }

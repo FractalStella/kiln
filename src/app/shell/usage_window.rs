@@ -17,8 +17,6 @@ const BAR_H: f32 = 4.0;
 const MARK_SCALE: f32 = 0.42;
 const COUNT_W: f32 = 64.0;
 const DEFAULT_SIZE: [f32; 2] = [820.0, 560.0];
-// Same colour as the Feature usage row in Preferences, where the button leads.
-const PREFS_INK: egui::Color32 = theme::GROUP_3;
 const ASK_MORE: &str = "You can then see, in File > Feature usage, what you use in each module and what you never touch. \
      Controls named after your files or layers count under a general name, and the counts leave this computer \
      only if you export them. Preferences > Feature usage turns it on or off";
@@ -79,10 +77,10 @@ impl Shell {
                 ui.add_space(theme::SPACE_M);
                 ui.horizontal(|ui| {
                     // The safe choice first.
-                    if theme::btn_icon(ui, "close", theme::TEXT_MUTED, "No thanks").clicked() {
+                    if theme::btn_icon(ui, "close", "No thanks").clicked() {
                         answer = Some(false);
                     }
-                    if theme::btn_icon(ui, "check", theme::SUCCESS, "Yes, count").on_hover_text(ASK_MORE).clicked() {
+                    if theme::btn_icon(ui, "check", "Yes, count").on_hover_text(ASK_MORE).clicked() {
                         answer = Some(true);
                     }
                 });
@@ -143,7 +141,7 @@ impl Shell {
                     status(ui, "check", USED_INK, "Counting");
                 } else {
                     status(ui, "close", theme::TEXT_MUTED, "Not counting");
-                    if theme::btn_icon(ui, "gear", PREFS_INK, "Turn on in Preferences").clicked() {
+                    if theme::btn_icon(ui, "gear", "Turn on in Preferences").clicked() {
                         to_prefs = true;
                     }
                 }
@@ -196,14 +194,14 @@ impl Shell {
                 usage::reset();
                 self.usage.confirm_reset = false;
             }
-            if theme::btn_icon(ui, "close", theme::TEXT_MUTED, "Keep").clicked() {
+            if theme::btn_icon(ui, "close", "Keep").clicked() {
                 self.usage.confirm_reset = false;
             }
         } else if theme::btn(ui, "Reset counts").on_hover_text("Forget everything counted on this computer").clicked() {
             self.usage.confirm_reset = true;
         }
         let busy = crate::ui::files::busy(IMPORT_KEY);
-        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "import", theme::GROUP_6, "Add tester files"))
+        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "import", "Add tester files"))
             .inner
             .on_hover_text("Open feature usage files that testers exported, to see them together")
             .clicked()
@@ -212,7 +210,7 @@ impl Shell {
                 crate::ui::files::Dialog::new().set_title("Feature usage files").add_filter("Feature usage", &["json"]).outside_projects()
             });
         }
-        if theme::btn_icon(ui, "export", theme::GROUP_4, "Export counts")
+        if theme::btn_icon(ui, "export", "Export counts")
             .on_hover_text("Save this computer's counts as a file you can send. Your own file and layer names are never in it")
             .clicked()
         {

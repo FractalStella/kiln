@@ -422,15 +422,15 @@ impl Foley {
                     act_r = Some("export_sheet");
                 }
                 crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
-                    theme::more_menu(ui, "More", |ui| {
-                        if crate::theme::btn_any(ui, "Send to the sound bank")
+                    crate::ui::menu::more(ui, "More", |ui| {
+                        if crate::ui::menu::item(ui, "export", "Send to the sound bank")
                             .on_hover_text("The project's sound bank: Rig, Model, Story and Audio can use these sounds")
                             .clicked()
                         {
                             act_r = Some("bank");
                             ui.close();
                         }
-                        if theme::btn(ui, &format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).clicked() {
+                        if crate::ui::menu::item(ui, "delete", &format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).clicked() {
                             act_r = Some("delete");
                             ui.close();
                         }
@@ -584,7 +584,7 @@ impl Foley {
     fn editor(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.sel.filter(|id| self.doc.sounds.iter().any(|s| s.id == *id)) else {
             ui.centered_and_justified(|ui| {
-                crate::forge_ui::empty(ui, "select", "Pick a sound on the left", "Space plays it.");
+                crate::theme::empty_note(ui, "select", "Pick a sound on the left", "Space plays it.");
             });
             return;
         };

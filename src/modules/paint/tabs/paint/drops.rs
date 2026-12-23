@@ -12,6 +12,7 @@ use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, RAND, ROUND_TIP, Vals, find};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
+use crate::ui::gradient;
 use eframe::egui::{self, Rect, Sense, vec2};
 
 /// Which drop-down is open.
@@ -294,21 +295,24 @@ impl Paint {
         let o = &mut self.opts;
         theme::section(ui, "Gradient");
         if o.gstops.len() >= 2 {
-            super::gradient::editor(ui, &mut o.gstops, egui::Id::unique("paint_gradient_stops"));
+            let view = gradient::Editor { stops: &o.gstops, preview: None, min: 2, ordered: false };
+            if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_stops"), &view) {
+                gradient::apply(&mut o.gstops, edit);
+            }
             if theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
                 o.gstops.clear();
             }
         } else {
             let (s, e) = super::gradient::ends(o.gmode, ends.0, ends.1);
-            let two = [super::gradient::Stop { at: 0.0, col: s }, super::gradient::Stop { at: 1.0, col: e }];
+            let two = [gradient::Stop { at: 0.0, col: s }, gradient::Stop { at: 1.0, col: e }];
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP_H), Sense::hover());
-            super::gradient::strip(&ui.painter_at(rect), rect, &two);
+            gradient::strip(&ui.painter_at(rect), rect, &two);
             if theme::icon_text_button(ui, "plus", "Add stops", false, "Edit the gradient with several colours").clicked() {
                 o.gstops = two.to_vec();
             }
         }
         theme::section(ui, "Presets");
-        super::gradient::preset_row(ui, &mut o.gstops);
+        gradient::preset_row(ui, &mut o.gstops);
     }
 }
 
@@ -392,8 +396,8 @@ fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
         d.src = if jitter > 0.0 { d.src | RAND } else { d.src & !RAND };
         b.d.insert(key::ANGLE_DYN.0.into(), d);
     }
-    r.context_menu(|ui| {
-        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
+    crate::ui::menu::right_click(&r, |ui| {
+        if crate::ui::menu::item(ui, "undo", "Back to default").clicked() {
             let mut d = b.dynm(key::ANGLE_DYN);
             (d.src, d.jitter) = (d.src & !RAND, Dyn::default().jitter);
             b.d.insert(key::ANGLE_DYN.0.into(), d);

@@ -4,8 +4,8 @@ use super::{
     open_url,
 };
 use crate::modules::{Level, notify};
+use crate::theme;
 use crate::ui::files;
-use crate::{forge_ui, theme};
 use eframe::egui::{self, Rect, vec2};
 use std::path::PathBuf;
 
@@ -200,9 +200,9 @@ impl Projects {
                     ui.label(egui::RichText::new(&repo.desc).color(theme::TEXT));
                 }
                 ui.add_space(10.0);
-                forge_ui::callout(
+                theme::note(
                     ui,
-                    forge_ui::Tone::Teal,
+                    theme::Tone::Teal,
                     &format!("This repository is not on this computer. Clone downloads it into {}.", destination.display()),
                 );
                 if let Some(error) = &name_error {

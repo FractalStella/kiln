@@ -722,36 +722,45 @@ impl Code {
         let mut beside: Option<PathBuf> = None;
         let mut order: Vec<usize> = (0..self.docs.len()).collect();
         order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
-        ui.horizontal_wrapped(|ui| {
-            for i in order {
-                let d = &self.docs[i];
-                let pinned = self.pinned.contains(&d.path);
-                let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let name = if pinned { format!("▪ {name}") } else { name };
-                let label = if d.dirty() { format!("{name} ●") } else { name };
-                let tint = files::badge_of(&d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).1;
-                let r = crate::forge_ui::tab_chip_icon(ui, i == self.cur, "text", tint, &label, &d.path.display().to_string());
-                if r.clicked() {
-                    self.cur = i;
-                }
-                if r.middle_clicked() && !pinned {
-                    close = Some(i);
-                }
-                r.context_menu(|ui| {
-                    if crate::theme::btn_any(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
-                        pin = Some(d.path.clone());
-                        ui.close();
-                    }
-                    if i != self.cur && crate::theme::btn(ui, "Show beside the open file").clicked() {
-                        beside = Some(d.path.clone());
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Close").clicked() {
+        crate::ui::tabs::strip(ui, |ui| {
+            crate::ui::tabs::scroll(ui, "code_file_tabs", |ui| {
+                for i in order {
+                    let d = &self.docs[i];
+                    let pinned = self.pinned.contains(&d.path);
+                    let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let label = if pinned { format!("▪ {name}") } else { name };
+                    let out = crate::ui::tabs::document(
+                        ui,
+                        &crate::ui::tabs::Document {
+                            name: &label,
+                            open: i == self.cur,
+                            unsaved: d.dirty(),
+                            close: (!pinned).then_some("Close  (middle click)"),
+                        },
+                        crate::ui::tabs::icon("text"),
+                    );
+                    let r = out.tab.on_hover_text(d.path.display().to_string());
+                    if out.closed {
                         close = Some(i);
-                        ui.close();
+                    } else if r.clicked() {
+                        self.cur = i;
                     }
-                });
-            }
+                    crate::ui::menu::right_click(&r, |ui| {
+                        if crate::ui::menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
+                            pin = Some(d.path.clone());
+                            ui.close();
+                        }
+                        if i != self.cur && crate::ui::menu::item(ui, "docks", "Show beside the open file").clicked() {
+                            beside = Some(d.path.clone());
+                            ui.close();
+                        }
+                        if crate::ui::menu::item(ui, "close", "Close").clicked() {
+                            close = Some(i);
+                            ui.close();
+                        }
+                    });
+                }
+            });
         });
         if beside.is_some() {
             self.views.split = beside;
@@ -770,35 +779,26 @@ impl Code {
 
     fn bottom_ui(&mut self, ui: &mut egui::Ui) {
         let problems = self.problems();
-        ui.horizontal(|ui| {
+        crate::ui::tabs::strip(ui, |ui| {
             let n = problems.len();
-            let chips = [
-                (Bottom::Output, "Output".to_string()),
-                (Bottom::Problems, if n > 0 { format!("Problems {n}") } else { "Problems".into() }),
-                (Bottom::Debug, "Debug".to_string()),
-                (Bottom::Terminal, "Terminal".to_string()),
-                (Bottom::Tests, "Tests".to_string()),
-                (Bottom::Search, "Search".to_string()),
-                (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
-                (Bottom::Tasks, "Tasks".to_string()),
-                (Bottom::Snippets, "Snippets".to_string()),
-                (Bottom::Sizes, "Sizes".to_string()),
+            let found = if self.found_title.is_empty() { "Found" } else { self.found_title.as_str() };
+            let problems_name = if n > 0 { format!("Problems {n}") } else { "Problems".into() };
+            let pages = [
+                (Bottom::Output, "Output"),
+                (Bottom::Problems, problems_name.as_str()),
+                (Bottom::Debug, "Debug"),
+                (Bottom::Terminal, "Terminal"),
+                (Bottom::Tests, "Tests"),
+                (Bottom::Search, "Search"),
+                (Bottom::Found, found),
+                (Bottom::Tasks, "Tasks"),
+                (Bottom::Snippets, "Snippets"),
+                (Bottom::Sizes, "Sizes"),
             ];
-            for (b, label) in chips {
-                let (glyph, tint) = match b {
-                    Bottom::Output => ("menu", theme::GROUP_6),
-                    Bottom::Problems => ("help", theme::WARNING),
-                    Bottom::Debug => ("step_over", theme::GROUP_6),
-                    Bottom::Terminal => ("text", theme::GROUP_4),
-                    Bottom::Tests => ("check", theme::SUCCESS),
-                    Bottom::Search | Bottom::Found => ("search", theme::WARNING),
-                    Bottom::Tasks => ("play", theme::GROUP_6),
-                    Bottom::Snippets => ("text", theme::GROUP_6),
-                    Bottom::Sizes => ("menu", theme::GROUP_6),
-                };
-                if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, tint, &label, "").clicked() {
-                    self.bottom = b;
-                }
+            let tabs = pages.map(|(_, name)| crate::ui::tabs::Panel { name, ..Default::default() });
+            let active = pages.iter().position(|(b, _)| *b == self.bottom).unwrap_or(0);
+            if let Some(i) = crate::ui::tabs::panel_tabs(ui, &tabs, active) {
+                self.bottom = pages[i].0;
             }
             let room = ui.available_width() > 260.0;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1106,7 +1106,7 @@ impl Code {
         self.script_popups(ui.ctx(), out.caret_top);
         self.cs_popups(ui.ctx(), out.caret);
         if let Some(r) = &out.response {
-            r.context_menu(|ui| self.editor_menu(ui));
+            crate::ui::menu::right_click(&r, |ui| self.editor_menu(ui));
         }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {

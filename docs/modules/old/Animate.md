@@ -21,3 +21,4 @@ Model's viewport, timeline across the bottom with transport centred, keyframe tr
 ## Status
 - 2026-11-17: redesigned. Object list moved from the left to the right outliner; gizmo/auto-key/view from the inspector to the top bar and transport; clip buttons into combo + ⋯; key buttons into the Keys menu; added an Export primary (Animate had none) and Shift+Left/Right jump to start/end.
 - Hand-test: transport buttons, frame field, Keys menu easing, Export glTF + bundle, rename clip inline.
+- 2026-12-23 (plan 2.23): the keys are on the shared `ui::timeline` (`animate/keys_view.rs`); markers have their own row on top. A drag beside the keys selects with a box, the ruler moves the playhead.

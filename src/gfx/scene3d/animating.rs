@@ -105,9 +105,6 @@ impl BuildTab {
             }
             a.after_undo(scene);
         }
-        if let Some(t) = self.toast.take() {
-            a.toast = Some(t);
-        }
         self.key = (scene.sgen, scene.xgen);
     }
 
@@ -115,9 +112,6 @@ impl BuildTab {
         let mut a = self.take_animator();
         a.key_requested(scene, asked);
         self.absorb_steps(&mut a, scene);
-        if let Some(t) = a.toast.take() {
-            self.toast = Some(t);
-        }
         self.anim = Some(a);
     }
 
@@ -215,19 +209,14 @@ impl BuildTab {
                 if crate::theme::quiet_button(ui, "Import…", "Import a 3D file (or drop one on the window)").clicked() {
                     panels::ask_import_dialog();
                 }
-                crate::theme::more_menu(ui, "More", |ui| {
+                crate::ui::menu::more(ui, "More", |ui| {
                     let (back, forward) = (this.undo_idx > 0, this.undo_idx + 1 < this.undo.len());
-                    if ui
-                        .add_enabled(back, crate::theme::kit::Button::new("Undo").shortcut_text("Ctrl+Z"))
-                        .on_disabled_hover_text("Nothing to undo yet")
-                        .clicked()
-                    {
+                    if crate::ui::menu::item_if(ui, back, "undo", "Undo  Ctrl+Z").on_disabled_hover_text("Nothing to undo yet").clicked() {
                         this.pending = Some("undo".into());
                         ui.ctx().request_repaint();
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(forward, crate::theme::kit::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"))
+                    if crate::ui::menu::item_if(ui, forward, "redo", "Redo  Ctrl+Shift+Z")
                         .on_disabled_hover_text("Nothing to redo")
                         .clicked()
                     {
@@ -235,10 +224,7 @@ impl BuildTab {
                         ui.ctx().request_repaint();
                         ui.close();
                     }
-                    if crate::theme::kit::selectable_label(ui, this.history, "History…")
-                        .on_hover_text("Every step you can go back to")
-                        .clicked()
-                    {
+                    if crate::ui::menu::tick(ui, this.history, "History…").on_hover_text("Every step you can go back to").clicked() {
                         this.history = !this.history;
                         ui.close();
                     }

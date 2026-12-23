@@ -68,13 +68,13 @@ impl Engine {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut want_all = false;
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                    crate::theme::kit::menu_button(ui, "+ Add", |ui| {
-                        crate::theme::kit::menu_button(ui, "Child node", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "Add", |ui| {
+                        crate::ui::menu::sub(ui, "entity", "Child node", |ui| {
                             want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
                         });
                     });
                     ui.separator();
-                    if crate::theme::btn(ui, "New resource…").on_hover_text("Make a new resource file").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "New resource…").on_hover_text("Make a new resource file").clicked() {
                         match &classes {
                             Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
                                 title: "New resource".into(),
@@ -89,7 +89,8 @@ impl Engine {
                         }
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Open resource…").on_hover_text("Edit a resource file in the inspector").clicked() {
+                    if crate::ui::menu::item(ui, "open", "Open resource…").on_hover_text("Edit a resource file in the inspector").clicked()
+                    {
                         acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
                             title: "Edit resource".into(),
                             items: scene_ops::project_files(&project, &["tres", "res"]),
@@ -99,7 +100,7 @@ impl Engine {
                         ui.close();
                     }
                     let editing_resource: bool = selected.starts_with("@res:");
-                    if crate::theme::btn(ui, "Save")
+                    if crate::ui::menu::item(ui, "", "Save")
                         .on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" })
                         .clicked()
                     {
@@ -111,7 +112,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Expand All").clicked() {
+                    if crate::ui::menu::item(ui, "down", "Expand All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, true);
@@ -119,7 +120,7 @@ impl Engine {
                         });
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Collapse All").clicked() {
+                    if crate::ui::menu::item(ui, "up", "Collapse All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, false);
@@ -128,12 +129,12 @@ impl Engine {
                         ui.close();
                     }
                     let clip_id = egui::Id::unique("insp_props_clip");
-                    if crate::theme::btn(ui, "Copy Properties").clicked() {
+                    if crate::ui::menu::item(ui, "duplicate", "Copy Properties").clicked() {
                         ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
                         ui.close();
                     }
                     let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
-                    if crate::theme::btn_if(ui, clip.is_some(), "Paste Properties")
+                    if crate::ui::menu::item_if(ui, clip.is_some(), "import", "Paste Properties")
                         .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
                         .clicked()
                     {
@@ -147,14 +148,14 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    crate::theme::kit::menu_button(ui, "History", |ui| {
+                    crate::ui::menu::sub(ui, "rows", "History", |ui| {
                         if history.is_empty() {
                             ui.label("Nothing selected yet");
                         }
                         let mut seen: HashSet<&str> = HashSet::new();
                         for path in &history {
                             if seen.insert(path.as_str())
-                                && crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked()
+                                && crate::ui::menu::item(ui, "", if path == "." { "The scene root" } else { path.as_str() }).clicked()
                             {
                                 acts.push(Act::Select(path.clone()));
                                 ui.close();

@@ -235,24 +235,20 @@ impl BuildTab {
     pub(super) fn overlay_menu(&mut self, ui: &mut egui::Ui) {
         let o = &mut self.mk.over;
         crate::theme::section(ui, "Measurements and checks");
-        crate::forge_ui::toggle(ui, &mut o.stats, "Statistics", "Counts in the corner of the view");
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.orientation,
-            "Face orientation",
-            "Blue faces point at you, red ones point away and will look hollow in the game",
-        );
-        crate::forge_ui::toggle(ui, &mut o.wire, "Wire over solid", "Every edge drawn over the shaded model");
-        crate::forge_ui::toggle(ui, &mut o.face_normals, "Face normals", "A line out of each face of the selection");
-        crate::forge_ui::toggle(ui, &mut o.vert_normals, "Vertex normals", "A line out of each vertex of the selection");
+        crate::ui::menu::check(ui, &mut o.stats, "Statistics").on_hover_text("Counts in the corner of the view");
+        crate::ui::menu::check(ui, &mut o.orientation, "Face orientation")
+            .on_hover_text("Blue faces point at you, red ones point away and will look hollow in the game");
+        crate::ui::menu::check(ui, &mut o.wire, "Wire over solid").on_hover_text("Every edge drawn over the shaded model");
+        crate::ui::menu::check(ui, &mut o.face_normals, "Face normals").on_hover_text("A line out of each face of the selection");
+        crate::ui::menu::check(ui, &mut o.vert_normals, "Vertex normals").on_hover_text("A line out of each vertex of the selection");
         if o.face_normals || o.vert_normals {
             ui.horizontal(|ui| {
                 ui.label("Normal length");
                 ui.add(crate::theme::drag_value(&mut o.normal_size).speed(0.005).range(0.01..=10.0).suffix(" m"));
             });
         }
-        crate::forge_ui::toggle(ui, &mut o.edge_len, "Edge lengths", "In edit mode, on the selected edges");
-        crate::forge_ui::toggle(ui, &mut o.face_area, "Face areas", "In edit mode, on the selected faces");
+        crate::ui::menu::check(ui, &mut o.edge_len, "Edge lengths").on_hover_text("In edit mode, on the selected edges");
+        crate::ui::menu::check(ui, &mut o.face_area, "Face areas").on_hover_text("In edit mode, on the selected faces");
     }
 
     pub(super) fn annotate_input(
@@ -417,7 +413,9 @@ impl BuildTab {
         self.cam.flat = false;
         self.cam.through = None;
         self.mk.walk = Some(Walk { cam: self.cam.clone(), last: None, speed: 4.0 });
-        self.toast("Walk: move the mouse to look, W A S D to move, Q and E down and up, wheel for speed, click to stay, Esc to go back");
+        crate::modules::notify_brief(
+            "Walk: move the mouse to look, W A S D to move, Q and E down and up, wheel for speed, click to stay, Esc to go back",
+        );
     }
 
     pub(super) fn walk_step(&mut self, ctx: &egui::Context, dt: f32) -> bool {

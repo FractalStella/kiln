@@ -1,10 +1,11 @@
 use super::clip::*;
 use crate::gfx::scene3d::model::{BuildScene, ObjId};
+use crate::ui::timeline::{self, Axis};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use std::collections::HashSet;
 
 const LEFT: f32 = 190.0;
-const TOP: f32 = 24.0;
+const TOP: f32 = timeline::RULER_H;
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Curve {
@@ -74,7 +75,7 @@ fn colour(chan: &Chan, part: usize) -> Color32 {
         Chan::Pos => axis[part],
         Chan::Rot => axis[part].lerp_to_gamma(crate::theme::TEXT, 0.35),
         Chan::Scl => axis[part].lerp_to_gamma(crate::theme::BACKGROUND, 0.3),
-        Chan::Morph(_) => crate::theme::WARNING,
+        Chan::Morph(_) => crate::theme::Track::Shape.colour(),
     }
 }
 
@@ -224,22 +225,17 @@ pub fn show(
         }
     }
     let clip = painter.with_clip_rect(plot);
-    let tstep = nice_step(g.to - g.from, plot.width() / 70.0);
-    let mut t = (g.from / tstep).floor() * tstep;
-    while t <= g.to {
-        let x = tx(t, g);
-        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, crate::theme::DOCK));
-        if x > plot.left() + 4.0 && (x - tx(*time, g)).abs() > 34.0 {
-            painter.text(
-                pos2(x + 3.0, rect.top() + 5.0),
-                egui::Align2::LEFT_TOP,
-                format!("{t:.2}s"),
-                egui::FontId::monospace(crate::theme::text::SMALL),
-                crate::theme::TEXT_MUTED,
-            );
-        }
-        t += tstep;
-    }
+    let axis = Axis {
+        left: plot.left(),
+        right: plot.right(),
+        start: g.from,
+        scale: plot.width() / (g.to - g.from).max(1e-4),
+        length: anim.length,
+        fps: anim.fps.max(1.0),
+    };
+    let strip = Rect::from_min_max(pos2(plot.left(), rect.top()), pos2(plot.right(), plot.top()));
+    timeline::ruler(&painter, strip, &axis, &|t| axis.frame(t).to_string());
+    timeline::grid(&clip, plot, &axis);
     let vstep = nice_step(g.high - g.low, plot.height() / 34.0);
     let mut v = (g.low / vstep).floor() * vstep;
     while v <= g.high {
@@ -252,7 +248,7 @@ pub fn show(
             pos2(plot.left() + 4.0, y - 2.0),
             egui::Align2::LEFT_BOTTOM,
             format!("{}", (v * 1000.0).round() / 1000.0),
-            egui::FontId::monospace(crate::theme::text::SMALL),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             crate::theme::TEXT_MUTED,
         );
         v += vstep;
@@ -296,18 +292,9 @@ pub fn show(
             dots.push((p, c.clone(), id));
         }
     }
-    let px = tx(*time, g);
-    if px >= plot.left() && px <= plot.right() {
-        painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
-    }
+    timeline::playhead_line(&clip, &axis, plot.top(), plot.bottom(), *time);
+    timeline::playhead(&painter, strip, &axis, *time, &axis.frame(*time).to_string());
     painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, crate::theme::DOCK);
-    painter.text(
-        rect.min + vec2(8.0, 6.0),
-        egui::Align2::LEFT_TOP,
-        "CURVES",
-        egui::FontId::monospace(crate::theme::text::SMALL),
-        crate::theme::TEXT_MUTED,
-    );
     let mut toggle: Option<Curve> = None;
     let rows = ((rect.height() - TOP) / 17.0).floor() as usize;
     for (i, c) in curves.iter().take(rows).enumerate() {
@@ -319,8 +306,8 @@ pub fn show(
         painter.with_clip_rect(r.shrink2(vec2(2.0, 0.0))).text(
             pos2(r.left() + 20.0, r.center().y),
             egui::Align2::LEFT_CENTER,
-            format!("{name}  {}{part}", c.chan.label()),
-            egui::FontId::monospace(crate::theme::text::SMALL),
+            format!("{name} · {}{part}", c.chan.label()),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             if on { crate::theme::TEXT } else { crate::theme::SEPARATOR },
         );
         if resp.clicked() && ptr.is_some_and(|p| r.contains(p)) {
@@ -466,8 +453,8 @@ pub fn show(
         }
     }
     let picked: HashSet<KeyId> = g.chosen.iter().map(|(c, id)| KeyId { obj: c.obj, chan: c.chan.clone(), ms: *id }).collect();
-    resp.context_menu(|ui| {
-        if crate::theme::btn(ui, "Frame all curves").clicked() {
+    crate::ui::menu::right_click(&resp, |ui| {
+        if crate::ui::menu::item(ui, "fit", "Frame all curves").clicked() {
             g.framed = None;
             ui.close();
         }
@@ -478,7 +465,7 @@ pub fn show(
         ui.separator();
         ui.label("Curve into the next key");
         for e in Ease::ALL {
-            if crate::theme::btn_any(ui, e.label()).clicked() {
+            if crate::ui::menu::item(ui, "", &e.label()).clicked() {
                 anim.set_ease(&picked, e);
                 out.changed = true;
                 out.commit = true;
@@ -486,7 +473,7 @@ pub fn show(
             }
         }
         ui.separator();
-        if crate::theme::btn(ui, "Flatten handles").clicked() {
+        if crate::ui::menu::item(ui, "curve", "Flatten handles").clicked() {
             for (c, id) in &g.chosen {
                 if let Some(keys) = anim.tracks.get_mut(&c.obj).map(|tr| tr.chan_mut(&c.chan)) {
                     if let Some(i) = keys.iter().position(|k| ms(k.t) == *id) {
@@ -504,7 +491,7 @@ pub fn show(
             out.commit = true;
             ui.close();
         }
-        if crate::theme::btn_any(ui, egui::RichText::new("Delete keys").color(crate::theme::DANGER)).clicked() {
+        if crate::ui::menu::item(ui, "delete", "Delete keys").clicked() {
             anim.delete_keys(&picked);
             g.chosen.clear();
             out.changed = true;

@@ -4,6 +4,8 @@
 //! and the preview stays out of the shared texture until Apply.
 use super::adjust::{self, ADJUSTMENTS, FILTERS, Kind};
 use super::*;
+use crate::ui::curve::CurveView;
+use crate::ui::gradient;
 
 pub(super) struct Live {
     pub kind: Kind,
@@ -29,9 +31,8 @@ const AUTO_CLIP: f32 = 0.001;
 impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::GROUP_5;
-        crate::theme::menu_text(ui, "portrait", "Image", |ui| {
-            crate::theme::sub_menu(ui, "Adjustments", "curve", |ui| {
+        crate::ui::menu::named(ui, "portrait", "Image", |ui| {
+            crate::ui::menu::sub(ui, "curve", "Adjustments", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
                         Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -40,26 +41,22 @@ impl Paint {
                         Kind::Balance => actions::menu_label(&actions::BALANCE),
                         k => format!("{}…", k.name()),
                     };
-                    if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &label).on_hover_text(kind.tip()).clicked() {
+                    if crate::ui::menu::item(ui, kind.icon(), &label).on_hover_text(kind.tip()).clicked() {
                         self.adjust_open(d, kind);
                         ui.close();
                     }
                 }
             });
-            if crate::theme::menu_item_icon(ui, "fit", GROUP_5, "Trim edges")
-                .on_hover_text("Cut off the see-through edges, on every layer")
-                .clicked()
-            {
+            if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
                 self.trim(d);
                 ui.close();
             }
-            crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
+            crate::ui::menu::sub(ui, "rotate", "Turn and flip", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
                 let part = self.pick.sel.is_some();
                 let flip_tip =
                     |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
-                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked()
-                {
+                if crate::ui::menu::item(ui, "mirror", "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked() {
                     if part {
                         // A filter on a hidden layer would change what can't be seen (F18).
                         if self.refuse(d, layers::Edit::Filter) {
@@ -79,8 +76,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked()
-                {
+                if crate::ui::menu::item(ui, "mirror_h", "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
                     if part {
                         if !self.refuse(d, layers::Edit::Filter) {
                             self.filter(d, false, |i| ops::flip_v(&i));
@@ -90,7 +86,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "rotate", GROUP_5, "Rotate 90°")
+                if crate::ui::menu::item(ui, "rotate", "Rotate 90°")
                     .on_hover_text("Turn the whole canvas, every layer, a quarter")
                     .clicked()
                 {
@@ -103,24 +99,18 @@ impl Paint {
 
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::{GROUP_6, GROUP_7};
-        crate::theme::menu_text(ui, "filter", "Filter", |ui| {
+        crate::ui::menu::named(ui, "filter", "Filter", |ui| {
             for (i, kind) in FILTERS.into_iter().enumerate() {
                 if i > 0 && kind.section() != FILTERS[i - 1].section() {
                     ui.separator();
                 }
-                if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
-                    .on_hover_text(kind.tip())
-                    .clicked()
-                {
+                if crate::ui::menu::item(ui, kind.icon(), &format!("{}…", kind.name())).on_hover_text(kind.tip()).clicked() {
                     self.adjust_open(d, kind);
                     ui.close();
                 }
             }
             ui.separator();
-            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours")
-                .on_hover_text("Swap every colour for its opposite")
-                .clicked()
+            if crate::ui::menu::item(ui, "invert", "Invert colours").on_hover_text("Swap every colour for its opposite").clicked()
                 && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, false, |mut i| {
@@ -129,7 +119,7 @@ impl Paint {
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "rows", GROUP_6, "PSX 15-bit")
+            if crate::ui::menu::item(ui, "rows", "PSX 15-bit")
                 .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
                 .clicked()
                 && !self.refuse(d, layers::Edit::Filter)
@@ -140,16 +130,14 @@ impl Paint {
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "assets", GROUP_7, "Snap to palette")
+            if crate::ui::menu::item(ui, "assets", "Snap to palette")
                 .on_hover_text("Move every colour to the nearest palette colour")
                 .clicked()
             {
                 self.snap_to_palette(d);
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "wrap", crate::theme::GROUP_8, "Offset by half")
-                .on_hover_text("Slide by half and wrap round, to see seams")
-                .clicked()
+            if crate::ui::menu::item(ui, "wrap", "Offset by half").on_hover_text("Slide by half and wrap round, to see seams").clicked()
                 && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
@@ -353,7 +341,7 @@ impl Paint {
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let at = pos2(ui.cursor().min.x + 8.0, ui.max_rect().center().y);
-                crate::theme::glyph(ui.painter(), kind.icon(), at, kind_tint(kind));
+                crate::theme::glyph(ui.painter(), kind.icon(), at, crate::theme::TOOL);
                 ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
                 ui.add(
                     egui::Label::new(
@@ -370,17 +358,11 @@ impl Paint {
         self.adjust_body(ui, kind);
         // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
         ui.horizontal(|ui| {
-            if crate::theme::btn_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset")
-                .on_hover_text("Put this window's settings back to doing nothing")
-                .clicked()
-            {
+            if crate::theme::btn_icon(ui, "undo", "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
                 self.adjust.reset(kind);
             }
             ui.add_space(crate::theme::size::GAP_L);
-            if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc")
-                .on_hover_text("Close and put every pixel back")
-                .clicked()
-            {
+            if crate::theme::btn_icon(ui, "close", "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
                 *act = Some(false);
             }
             let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
@@ -402,7 +384,7 @@ impl Paint {
             Kind::Levels => {
                 ui.horizontal(|ui| {
                     crate::theme::segmented(ui, &mut p.channel, &channels);
-                    if crate::theme::btn_icon(ui, "sparkle", tint, "Auto")
+                    if crate::theme::btn_icon(ui, "sparkle", "Auto")
                         .on_hover_text("Set the black and white points from the picture, so its tones fill the whole range")
                         .clicked()
                         && let Some((lo, hi)) = adjust::auto_levels(&hist[p.channel], AUTO_CLIP)
@@ -433,7 +415,19 @@ impl Paint {
                         }
                     }
                 });
-                curve_editor(ui, &mut p.curves[p.channel], &hist[p.channel], channel_colour(p.channel));
+                let pts = &mut p.curves[p.channel];
+                let line: Vec<[f32; 2]> = adjust::curve_lut(pts).iter().enumerate().map(|(x, y)| [x as f32, *y as f32]).collect();
+                let (_, edit) = CurveView::new(0.0..=255.0, 0.0..=255.0, &line, CURVE_SIDE)
+                    .square(CURVE_SIDE)
+                    .points(pts)
+                    .keep_ends()
+                    .histogram(&hist[p.channel])
+                    .diagonal()
+                    .colour(channel_colour(p.channel))
+                    .show(ui);
+                if let Some(edit) = edit {
+                    crate::ui::curve::apply(pts, edit);
+                }
             }
             Kind::HueSat => {
                 let tip = "Colorize: every pixel takes the one hue and saturation, keeping how light it is (a tinted picture)";
@@ -467,7 +461,10 @@ impl Paint {
                     .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
             }
             Kind::GradientMap => {
-                super::gradient::editor(ui, &mut p.gmap, egui::Id::unique("paint_gradient_map"));
+                let view = gradient::Editor { stops: &p.gmap, preview: None, min: 2, ordered: false };
+                if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_map"), &view) {
+                    gradient::apply(&mut p.gmap, edit);
+                }
                 for s in p.gmap.iter_mut() {
                     s.col[3] = 255;
                 }
@@ -476,10 +473,10 @@ impl Paint {
                         .on_hover_text("Dark from the second colour, light from the brush colour")
                         .clicked()
                     {
-                        p.gmap = super::gradient::two(brush[0], brush[1]);
+                        p.gmap = gradient::two(brush[0], brush[1]);
                     }
                 });
-                super::gradient::preset_row(ui, &mut p.gmap);
+                gradient::preset_row(ui, &mut p.gmap);
             }
             Kind::Threshold => {
                 histogram_picture(ui, &hist[0], &[p.threshold]);
@@ -656,81 +653,5 @@ fn histogram_picture(ui: &mut egui::Ui, hist: &[u32; 256], marks: &[f32]) {
     for &m in marks {
         let x = rect.left() + m / 255.0 * rect.width();
         p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], EStroke::new(1.0, crate::theme::TEXT));
-    }
-}
-
-/// The Curves picture: drag a point, click to add one, right-click a point to take it away (the two ends stay).
-fn curve_editor(ui: &mut egui::Ui, pts: &mut Vec<[f32; 2]>, hist: &[u32; 256], ink: Color32) {
-    let side = CURVE_SIDE.min(ui.available_width());
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), side), Sense::click_and_drag());
-    let rect = ERect::from_center_size(rect.center(), vec2(side, side));
-    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Preview);
-    let to_screen = |q: [f32; 2]| pos2(rect.left() + q[0] / 255.0 * side, rect.bottom() - q[1] / 255.0 * side);
-    let to_value =
-        |s: Pos2| [((s.x - rect.left()) / side * 255.0).clamp(0.0, 255.0), ((rect.bottom() - s.y) / side * 255.0).clamp(0.0, 255.0)];
-    let grab_id = resp.id.with("grab");
-    let reach = crate::theme::size::SNAP_REACH;
-    let near = |s: Pos2, pts: &[[f32; 2]]| pts.iter().position(|q| to_screen(*q).distance(s) <= reach);
-    if resp.drag_started()
-        && let Some(s) = resp.interact_pointer_pos()
-    {
-        let i = near(s, pts).unwrap_or_else(|| {
-            pts.push(to_value(s));
-            pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            near(s, pts).unwrap_or(0)
-        });
-        ui.data_mut(|m| m.insert_temp(grab_id, i));
-    }
-    if resp.dragged()
-        && let (Some(i), Some(s)) = (ui.data(|m| m.get_temp::<usize>(grab_id)), resp.interact_pointer_pos())
-        && i < pts.len()
-    {
-        let mut v = to_value(s);
-        let lo = if i == 0 { 0.0 } else { pts[i - 1][0] + 1.0 };
-        let hi = if i + 1 == pts.len() { 255.0 } else { pts[i + 1][0] - 1.0 };
-        v[0] = v[0].clamp(lo, hi.max(lo));
-        pts[i] = v;
-    }
-    if resp.clicked()
-        && let Some(s) = resp.interact_pointer_pos()
-        && near(s, pts).is_none()
-    {
-        pts.push(to_value(s));
-        pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    }
-    if resp.secondary_clicked()
-        && let Some(s) = resp.interact_pointer_pos()
-        && let Some(i) = near(s, pts)
-        && i > 0
-        && i + 1 < pts.len()
-    {
-        pts.remove(i);
-    }
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
-    let top = hist.iter().copied().max().unwrap_or(0).max(1) as f32;
-    for (i, &n) in hist.iter().enumerate() {
-        if n > 0 {
-            let x = rect.left() + i as f32 / 255.0 * side;
-            let h = (n as f32 / top).sqrt() * side * 0.5;
-            p.line_segment(
-                [pos2(x, rect.bottom()), pos2(x, rect.bottom() - h)],
-                EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 60)),
-            );
-        }
-    }
-    let faint = EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 50));
-    for k in 1..4 {
-        let t = k as f32 / 4.0 * side;
-        p.line_segment([pos2(rect.left() + t, rect.top()), pos2(rect.left() + t, rect.bottom())], faint);
-        p.line_segment([pos2(rect.left(), rect.top() + t), pos2(rect.right(), rect.top() + t)], faint);
-    }
-    p.line_segment([rect.left_bottom(), rect.right_top()], faint);
-    let lut = adjust::curve_lut(pts);
-    let line: Vec<Pos2> = lut.iter().enumerate().map(|(x, y)| to_screen([x as f32, *y as f32])).collect();
-    p.add(egui::Shape::line(line, EStroke::new(1.5, ink)));
-    for q in pts.iter() {
-        p.circle_filled(to_screen(*q), 3.5, ink);
-        p.circle_stroke(to_screen(*q), 3.5, EStroke::new(1.0, crate::theme::BACKGROUND));
     }
 }

@@ -320,7 +320,7 @@ impl BuildTab {
             self.lv.check.items.iter().map(|p| p.obj.and_then(|id| scene.obj(id)).map(|o| o.name.clone())).collect();
         let mut outdoor = self.lv.check.outdoor;
         let mut controls = |ui: &mut egui::Ui| {
-            if theme::btn_icon(ui, "redo", theme::GROUP_4, "Check again").clicked() {
+            if theme::btn_icon(ui, "redo", "Check again").clicked() {
                 rerun = true;
             }
             if crate::forge_ui::toggle(ui, &mut outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") {

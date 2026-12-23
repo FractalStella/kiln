@@ -24,7 +24,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         crate::theme::kit::menu_button(ui, title, |ui| {
             ui.label(RichText::new(tip).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
+                if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));
                     ui.close();
                 }
@@ -118,7 +118,7 @@ fn class_row(
         &painter,
         pos2(x + 28.0, rect.center().y),
         kinds::glyph_of(class),
-        if instantiable { kinds::family_color(kinds::family(class)) } else { theme::TEXT_MUTED },
+        if instantiable { kinds::thing_of(class).colour() } else { theme::TEXT_MUTED },
     );
     let colour: Color32 = if selected {
         crate::theme::TEXT
@@ -289,7 +289,7 @@ pub(super) fn window(
                                 tree.iter().filter(|e| e.2 && e.0.to_lowercase().contains(&needle)).collect();
                             found.sort_by_key(|e| (!e.0.to_lowercase().starts_with(&needle), e.0.len(), e.0.clone()));
                             if found.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No matching nodes", "Try another word.");
+                                crate::theme::empty_note(ui, "star", "No matching nodes", "Try another word.");
                             }
                             for entry in found.into_iter().take(80) {
                                 let (resp, _) = class_row(ui, &entry.0, true, 0, false, false, *selected == entry.0);

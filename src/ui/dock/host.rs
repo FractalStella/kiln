@@ -815,7 +815,7 @@ fn place_menu(ui: &mut egui::Ui, name: &str, own_window: bool) -> Option<Go> {
     rows.push(("eye", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
     let mut out = None;
     for (icon, label, tip, go) in rows {
-        if theme::icon_text_button(ui, icon, &label, false, tip).clicked() {
+        if crate::ui::menu::item(ui, icon, &label).on_hover_text(tip).clicked() {
             out = Some(go);
             ui.close();
         }

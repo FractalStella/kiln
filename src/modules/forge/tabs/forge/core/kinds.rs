@@ -1,4 +1,3 @@
-use eframe::egui::Color32;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -214,12 +213,20 @@ pub fn family(class: &str) -> Family {
     Family::Other
 }
 
-pub fn family_color(family: Family) -> Color32 {
-    match family {
-        Family::ThreeD => crate::theme::GROUP_1,
-        Family::TwoD => crate::theme::GROUP_7,
-        Family::Screen => crate::theme::GROUP_4,
-        Family::Other => crate::theme::TEXT_SECONDARY,
+/// What a node is, for its colour (`theme::Thing`). Nodes that only hold or arrange others stay neutral.
+pub fn thing_of(class: &str) -> crate::theme::Thing {
+    use crate::theme::Thing;
+    match glyph_of(class) {
+        Glyph::Mesh | Glyph::Sphere | Glyph::Cylinder | Glyph::Capsule | Glyph::Plane | Glyph::Solid => Thing::Model,
+        Glyph::Lamp | Glyph::Sun | Glyph::Spot | Glyph::Sky => Thing::Light,
+        Glyph::Zone | Glyph::Shape | Glyph::Marker | Glyph::Path => Thing::Zone,
+        Glyph::Sprite | Glyph::Tiles => Thing::Picture,
+        Glyph::Camera | Glyph::Animator => Thing::Film,
+        Glyph::Sound => Thing::Sound,
+        Glyph::Particles => Thing::Effect,
+        Glyph::Folder => Thing::Folder,
+        Glyph::Script => Thing::Script,
+        _ => Thing::Scene,
     }
 }
 

@@ -62,7 +62,10 @@ pub fn window(ctx: &egui::Context) {
     } else if TELL_WHEN_DONE.swap(false, Ordering::Relaxed) {
         match &job {
             Job::Done => notify(Level::Success, "Blender is ready. The dimmed features work now"),
-            Job::Failed(e) => notify(Level::Warn, format!("Blender was not set up: {e}")),
+            Job::Failed(e) => {
+                let what = format!("Blender was not set up. {}", crate::util::text::network_advice(e));
+                crate::modules::notify_detail(Level::Warn, what, Some(e.clone()));
+            }
             _ => {}
         }
     }
@@ -114,7 +117,7 @@ pub fn window(ctx: &egui::Context) {
                 }
                 other => {
                     if let Job::Failed(why) = other {
-                        ui.add(egui::Label::new(RichText::new(why).color(theme::DANGER)).wrap());
+                        theme::failure(ui, "Blender was not set up.", why);
                         ui.add_space(8.0);
                     }
                     if get::supported() {

@@ -191,7 +191,7 @@ impl BuildTab {
                 scene.touch();
                 self.commit(scene, "bake normal map");
                 self.nbake.status = format!("Done. \"{name}\" is on the simple model's material");
-                self.toast("Normal map baked");
+                crate::modules::notify_brief("Normal map baked");
             }
         }
     }

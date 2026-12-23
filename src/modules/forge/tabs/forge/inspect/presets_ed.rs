@@ -364,9 +364,9 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                 );
             }
         }
-        crate::forge_ui::callout(
+        crate::theme::note(
             ui,
-            crate::forge_ui::Tone::Gold,
+            crate::theme::Tone::Gold,
             "Keep a backup of the key file. A store refuses updates signed with a different key. The password is kept in the project's .godot folder, which is not shared.",
         );
         ui.horizontal(|ui| {
@@ -513,7 +513,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         }
     });
     if ed.list.is_empty() {
-        crate::forge_ui::empty(ui, "export", "No export presets yet", "");
+        crate::theme::empty_note(ui, "export", "No export presets yet", "");
     }
     theme::row(ui, |ui| {
         for (i, p) in ed.list.clone().iter().enumerate() {

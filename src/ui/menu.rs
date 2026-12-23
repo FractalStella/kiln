@@ -1,0 +1,400 @@
+//! The one menu (docs/architecture.md, "Shared pieces"): drop-downs, submenus and right-click menus, and every row in
+//! them. Each row has the same columns: an icon or a mark, the name, key caps or › at the right. A menu opens under its
+//! button, never covers the top bar, and scrolls when it is taller than its room.
+//!
+//! - Open one: `of(&button).show(..)`, `more`, `icon`, `named`, `field`, or `right_click`. `kit::menu_button` and the list of
+//!   `kit::ComboBox` use the same container.
+//! - Fill it: `item`, `item_if`, `check` (on or off), `choice` and `value` (one of several), `sub` (a submenu).
+//!
+//! The caller names each icon; none is guessed from the label. A name the user typed gets the icon of its kind, or "".
+use crate::theme::{ACCENT, DANGER, SPACE_L, SPACE_M, SPACE_XS, TEXT, TEXT_MUTED, TEXT_SECONDARY, glyph_sized, look, size};
+use eframe::egui::{
+    self, Color32, FontId, Id, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Stroke, StrokeKind, Ui, UiStack,
+    containers::menu::{MenuConfig, MenuState, SubMenu, find_menu_root, is_in_menu, menu_style},
+    pos2, vec2,
+};
+
+/// A row's icon: smaller than `size::ICON`, so a long menu stays light (owner, 2026-12-22).
+const ICON: f32 = 14.0;
+/// The middle of the icon column, and where names start.
+const ICON_X: f32 = 13.0;
+const TEXT_X: f32 = 26.0;
+/// Room at the right for a submenu's ›.
+const ARROW_W: f32 = 14.0;
+/// A longer name is cut with … and shown whole in its tooltip.
+const NAME_MAX_W: f32 = 320.0;
+/// The least width of a menu.
+const MIN_W: f32 = 160.0;
+/// Side of a `badge`.
+const BADGE: f32 = 14.0;
+/// Room kept between a menu and the window's edge.
+const EDGE: f32 = 4.0;
+/// A menu is never lower than this, however little room there is.
+const LEAST_H: f32 = 80.0;
+
+/// What stands in a row's icon column.
+#[derive(Clone, Copy)]
+enum Mark<'a> {
+    Icon(&'a str, Option<Color32>),
+    /// A box with a tick when on.
+    Check(bool),
+    /// A ring with a dot when picked.
+    Choice(bool),
+}
+
+/// One row. `text` may end in a shortcut ("Duplicate  Ctrl+D"), drawn as key caps at the right.
+fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
+    let (name, keys) = crate::theme::split_keys(text);
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        name.to_string(),
+        FontId::proportional(crate::theme::text::BODY),
+        Color32::PLACEHOLDER, // the state decides, once the row is placed
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(NAME_MAX_W);
+    let gal = ui.painter().layout_job(job);
+    let right = if submenu {
+        ARROW_W
+    } else if keys.is_empty() {
+        0.0
+    } else {
+        SPACE_L + crate::theme::keycaps_width(ui.painter(), keys)
+    };
+    let wanted = vec2(TEXT_X + gal.size().x + right + SPACE_M, size::MENU_ROW);
+    let click = egui::Sense::click();
+    let resp = match mark {
+        Mark::Icon(..) => crate::theme::kit::hand_drawn(ui, wanted, click, name).1,
+        Mark::Check(on) | Mark::Choice(on) => crate::theme::kit::hand_drawn_selected(ui, wanted, click, name, on).1,
+    };
+    // The whole row of the menu, not only the width of its text.
+    let rect = resp.rect;
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let on = ui.is_enabled();
+    let hot = on && (resp.hovered() || (submenu && submenu_open(ui, &resp)));
+    let p = ui.painter();
+    look::row(p, rect, if on && resp.is_pointer_button_down_on() { look::State::Pressed } else { look::State::row(false, hot) });
+    let at = pos2(rect.left() + ICON_X, rect.center().y);
+    let quiet = if hot { TEXT } else { TEXT_SECONDARY };
+    let removes = matches!(mark, Mark::Icon(id, None) if id == "delete" || crate::theme::destroys(name));
+    match mark {
+        Mark::Icon("", _) => {}
+        Mark::Icon(id, tint) => {
+            let ink = tint.unwrap_or(if removes { DANGER } else { quiet });
+            glyph_sized(p, id, at, if on { ink } else { TEXT_MUTED }, ICON);
+        }
+        Mark::Check(ticked) => {
+            let line = Stroke::new(1.0, if ticked && on { ACCENT } else { TEXT_MUTED });
+            p.rect_stroke(Rect::from_center_size(at, vec2(12.0, 12.0)), 2.0, line, StrokeKind::Inside);
+            if ticked {
+                glyph_sized(p, "check", at, if on { ACCENT } else { TEXT_MUTED }, 10.0);
+            }
+        }
+        Mark::Choice(picked) => {
+            let ink = if picked && on { ACCENT } else { TEXT_MUTED };
+            p.circle_stroke(at, 5.5, Stroke::new(1.0, ink));
+            if picked {
+                p.circle_filled(at, 3.0, ink);
+            }
+        }
+    }
+    // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
+    let ink = match (on, removes && !hot) {
+        (false, _) => TEXT_MUTED,
+        (_, true) => DANGER,
+        _ => TEXT,
+    };
+    let cut = gal.elided;
+    p.galley(pos2(rect.left() + TEXT_X, rect.center().y - gal.size().y / 2.0), gal, ink);
+    if submenu {
+        glyph_sized(p, "right", pos2(rect.right() - SPACE_M, rect.center().y), if on { quiet } else { TEXT_MUTED }, 10.0);
+    } else if !keys.is_empty() {
+        let caps = if hot { TEXT_SECONDARY } else { TEXT_MUTED };
+        crate::theme::keycaps(p, pos2(rect.right() - SPACE_M, rect.center().y), keys, caps);
+    }
+    crate::theme::focus_ring(ui, &resp);
+    if cut { resp.on_hover_text(name) } else { resp }
+}
+
+/// A row that does something. `icon` is the action's, the same one everywhere, or "" to leave the column empty.
+pub fn item(ui: &mut Ui, icon: &str, text: &str) -> Response {
+    row(ui, Mark::Icon(icon, None), text, false)
+}
+
+/// `item`, greyed when it does not apply now. Its `on_disabled_hover_text` says why.
+pub fn item_if(ui: &mut Ui, applies: bool, icon: &str, text: &str) -> Response {
+    ui.add_enabled(applies, |ui: &mut Ui| item(ui, icon, text))
+}
+
+/// A row that stands for a thing (a card, a node, a kind of file): its icon takes the colour of its kind.
+pub fn thing(ui: &mut Ui, icon: &str, tint: Color32, text: &str) -> Response {
+    row(ui, Mark::Icon(icon, Some(tint)), text, false)
+}
+
+/// `thing` with a badge of its own instead of an icon: `draw` gets the square of the icon column.
+pub fn badge(ui: &mut Ui, text: &str, draw: impl FnOnce(&egui::Painter, Rect)) -> Response {
+    let resp = item(ui, "", text);
+    draw(ui.painter(), Rect::from_center_size(pos2(resp.rect.left() + ICON_X, resp.rect.center().y), vec2(BADGE, BADGE)));
+    resp
+}
+
+/// A setting that is on or off. Flips `on` when clicked.
+pub fn check(ui: &mut Ui, on: &mut bool, text: &str) -> Response {
+    let mut resp = tick(ui, *on, text);
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    resp
+}
+
+/// `check` for a setting kept elsewhere: shows `on`, and the caller changes it when clicked.
+pub fn tick(ui: &mut Ui, on: bool, text: &str) -> Response {
+    row(ui, Mark::Check(on), text, false)
+}
+
+/// One of several, `picked` or not.
+pub fn choice(ui: &mut Ui, picked: bool, text: &str) -> Response {
+    row(ui, Mark::Choice(picked), text, false)
+}
+
+/// `choice` that writes `this` into `current` when clicked.
+pub fn value<V: PartialEq>(ui: &mut Ui, current: &mut V, this: V, text: &str) -> Response {
+    let mut resp = choice(ui, *current == this, text);
+    if resp.clicked() && *current != this {
+        *current = this;
+        resp.mark_changed();
+    }
+    resp
+}
+
+/// A row that opens a submenu beside it. A click in the submenu closes the menu when it does in the menu around it.
+pub fn sub<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    sub_with(ui, icon, text, SubMenu::new(), add)
+}
+
+/// A `sub` that a click inside does not close: switches to set, or a list where a click may become a double-click.
+pub fn sub_stays<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    let stays = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside).style(style);
+    sub_with(ui, icon, text, SubMenu::new().config(stays), add)
+}
+
+fn sub_with<R>(ui: &mut Ui, icon: &str, text: &str, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    let resp = row(ui, Mark::Icon(icon, None), text, true);
+    let height = beside_height(work_area(&resp.ctx), resp.rect);
+    let id = SubMenu::id_from_widget_id(resp.id);
+    let inner = menu.show(ui, &resp, |ui| body(ui, id, height, add)).map(|r| r.inner);
+    egui::InnerResponse::new(inner, resp)
+}
+
+fn submenu_open(ui: &Ui, resp: &Response) -> bool {
+    MenuState::from_ui(ui, |state, _: &UiStack| state.open_item == Some(SubMenu::id_from_widget_id(resp.id)))
+}
+
+/// A menu opened by a click on `button`.
+#[must_use = "call `show`"]
+pub struct Menu<'a> {
+    button: &'a Response,
+    id: Id,
+    stays: bool,
+    beside: bool,
+    switch_to: bool,
+}
+
+pub fn of(button: &Response) -> Menu<'_> {
+    Menu { button, id: Popup::default_response_id(button), stays: false, beside: false, switch_to: false }
+}
+
+impl Menu<'_> {
+    /// A click inside keeps it open, so several settings can be changed in a row; rows that act call `ui.close()`.
+    pub fn stays_open(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+
+    /// Opens at the right of the button instead of under it.
+    pub fn beside(mut self) -> Self {
+        self.beside = true;
+        self
+    }
+
+    /// Its own id, for a menu something else opens too.
+    pub fn id(mut self, id: Id) -> Self {
+        self.id = id;
+        self
+    }
+
+    pub fn show<R>(self, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+        let ctx = &self.button.ctx;
+        let (area, anchor) = (work_area(ctx), self.button.rect);
+        let (aligns, height): (&[RectAlign], f32) = if self.beside {
+            (&[RectAlign::RIGHT_START, RectAlign::RIGHT_END, RectAlign::LEFT_START, RectAlign::LEFT_END], beside_height(area, anchor))
+        } else {
+            let (below, height) = place(area, anchor, full_height(ctx, self.id));
+            let aligns: &[RectAlign] =
+                if below { &[RectAlign::BOTTOM_START, RectAlign::BOTTOM_END] } else { &[RectAlign::TOP_START, RectAlign::TOP_END] };
+            (aligns, height)
+        };
+        let close = if self.stays { PopupCloseBehavior::CloseOnClickOutside } else { PopupCloseBehavior::CloseOnClick };
+        let mut popup = Popup::menu(self.button).id(self.id).close_behavior(close).style(style);
+        popup = popup.align(aligns[0]).align_alternatives(&aligns[1..]);
+        if self.switch_to {
+            popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
+        }
+        let id = self.id;
+        let out = popup.show(|ui| body(ui, id, height, add));
+        // egui leaves a menu open when a click outside closes one of its submenus: it only sees a click while no
+        // submenu is open (QA-0261).
+        if crate::theme::pressed_outside_windows(ctx) && Popup::is_id_open(ctx, id) {
+            Popup::close_id(ctx, id);
+        }
+        out
+    }
+}
+
+/// The menu of a right click on `resp`, at the pointer.
+pub fn right_click<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    let id = Popup::default_response_id(resp);
+    // With no room below the pointer egui moves the menu up; no taller than the work area, it stays under the top bar.
+    let height = work_area(&resp.ctx).height();
+    Popup::context_menu(resp)
+        .style(style)
+        .align(RectAlign::BOTTOM_START)
+        .align_alternatives(&[RectAlign::BOTTOM_END])
+        .show(|ui| body(ui, id, height, add))
+}
+
+/// A menu a key opens at a point of the window (Add, Merge, Insert key), with no button to hang from. It is shown while
+/// it is called: the caller closes it, on a choice, Esc or a press outside the returned rectangle.
+pub fn at_point(ctx: &egui::Context, id: Id, at: egui::Pos2, title: &str, add: impl FnOnce(&mut Ui)) -> Rect {
+    let area = work_area(ctx);
+    let shown = egui::Area::new(id)
+        .fixed_pos(at)
+        .constrain_to(area)
+        .order(egui::Order::Foreground)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .show(ctx, |ui| {
+            style(ui.style_mut());
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                body(ui, id, area.height(), |ui| {
+                    ui.label(egui::RichText::new(title).strong());
+                    add(ui);
+                });
+            });
+        });
+    shown.response.rect
+}
+
+/// What `kit::menu_button` does once its button is drawn: a menu under it. In an `egui::MenuBar`, moving to the next
+/// button while a menu is open opens that one.
+pub(super) fn under_button<R>(ui: &Ui, button: &Response, stays: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    let mut menu = of(button);
+    menu.stays = stays;
+    let root = find_menu_root(ui);
+    let in_bar = !is_in_menu(ui) && root.info.tags.contains(MenuConfig::MENU_CONFIG_TAG);
+    let open_key = root.unique_id.with("kiln_open_menu");
+    let id = menu.id;
+    if in_bar && button.hovered() && !button.clicked() {
+        let open: Option<Id> = ui.data(|d| d.get_temp(open_key));
+        menu.switch_to = open.is_some_and(|o| o != id && Popup::is_id_open(ui.ctx(), o));
+    }
+    let out = menu.show(add);
+    if in_bar && out.is_some() {
+        ui.data_mut(|d| d.insert_temp(open_key, id));
+    }
+    out
+}
+
+/// The ☰ of a panel or bar, for what is needed rarely.
+pub fn more(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui)) {
+    let button = crate::theme::tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
+    of(&button).stays_open().show(add);
+}
+
+/// An icon button that opens a menu.
+pub fn icon(ui: &mut Ui, id: &str, tip: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    let button = crate::theme::icon_btn(ui, id, tip);
+    of(&button).stays_open().show(add);
+    button
+}
+
+/// A menu with its icon and name on a bar (View, World, Camera). Inside a menu (the ☰, where `Tab::menus` draws) it is
+/// a submenu.
+pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    if is_in_menu(ui) {
+        return sub(ui, icon, text, add).response;
+    }
+    let button = crate::theme::icon_text_button(ui, icon, text, false, &format!("{text} menu"));
+    of(&button).stays_open().show(add);
+    button
+}
+
+/// A drop-down the width of its panel whose list holds more than plain choices (submenus, actions, a search field).
+/// A plain list of choices is `kit::ComboBox`.
+pub fn field(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    let width = ui.available_width().max(60.0);
+    let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
+        .right_text(crate::theme::kit::arrow())
+        .min_size(vec2(width, size::CONTROL))
+        .fill(crate::theme::BAR)
+        .corner_radius(2.0)
+        .truncate();
+    let button = ui.add(button);
+    of(&button).stays_open().show(|ui| {
+        ui.set_min_width(width);
+        add(ui)
+    });
+    button
+}
+
+/// How everything in a menu is spaced, plain controls (a slider, a field) included.
+pub(super) fn style(style: &mut egui::Style) {
+    menu_style(style);
+    style.spacing.button_padding = vec2(SPACE_M, 0.0);
+    style.spacing.interact_size.y = size::MENU_ROW;
+    style.spacing.item_spacing.y = SPACE_XS;
+    // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
+    style.spacing.scroll.floating = true;
+    style.spacing.scroll.floating_allocated_width = 0.0;
+}
+
+/// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.
+fn body<R>(ui: &mut Ui, id: Id, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let around = egui::Frame::popup(ui.style()).total_margin().sum().y;
+    // egui gives a new popup 400 points at most, whatever room there is.
+    ui.set_max_height((height - around).max(LEAST_H));
+    let out = egui::ScrollArea::vertical().id_salt("menu").max_height((height - around).max(LEAST_H)).show(ui, |ui| {
+        ui.set_min_width(MIN_W);
+        add(ui)
+    });
+    ui.data_mut(|d| d.insert_temp(id.with("full_height"), out.content_size.y + around));
+    out.inner
+}
+
+fn full_height(ctx: &egui::Context, id: Id) -> f32 {
+    ctx.data(|d| d.get_temp(id.with("full_height"))).unwrap_or(0.0)
+}
+
+/// Where menus may be: the window, without the top bar in Kiln's main window.
+pub fn work_area(ctx: &egui::Context) -> Rect {
+    let mut area = ctx.content_rect().shrink(EDGE);
+    if ctx.viewport_id() == egui::ViewportId::ROOT {
+        area.min.y = ctx.content_rect().top() + size::TOP_BAR;
+    }
+    area
+}
+
+/// Whether a menu `wanted` high opens below `anchor` or above it, and the height it may take there. Pure.
+fn place(area: Rect, anchor: Rect, wanted: f32) -> (bool, f32) {
+    let (below, above) = (area.bottom() - anchor.bottom(), anchor.top() - area.top());
+    if wanted <= below || below >= above { (true, below) } else { (false, above) }
+}
+
+/// The height a menu beside `anchor` may take: down from its top or up from its bottom, whichever is more. Pure.
+fn beside_height(area: Rect, anchor: Rect) -> f32 {
+    (area.bottom() - anchor.top()).max(anchor.bottom() - area.top()).min(area.height())
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/menu/tests.rs"]
+mod tests;
