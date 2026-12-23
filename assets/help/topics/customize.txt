@@ -3,3 +3,6 @@ Pick a background, and choose for every module whether it shows and which pictur
 
 # Storage
 See what you brought into Kiln and how much space it takes, and remove it.
+
+# This computer
+Your name and GitHub account.

@@ -137,3 +137,47 @@ fn every_module_bar_is_as_high_whatever_is_in_it() {
         })
     );
 }
+
+#[test]
+fn a_slot_wider_than_the_bar_stays_wrapped_on_every_frame() {
+    let ctx = context();
+    let mut heights = vec![];
+    for _ in 0..6 {
+        draw(&ctx, |ui| {
+            let top = ui.cursor().top();
+            let left = |ui: &mut egui::Ui| {
+                for _ in 0..12 {
+                    ui.allocate_exact_size(vec2(100.0, 20.0), egui::Sense::hover());
+                }
+            };
+            bar(ui, "too_wide", 30.0, Slots { left: Some(Box::new(left)), ..Default::default() });
+            heights.push(ui.cursor().top() - top);
+        });
+    }
+    let settled = &heights[heights.len() - 3..];
+    assert!(settled.iter().all(|h| *h > 45.0), "two lines each time: {heights:?}");
+}
+
+#[test]
+fn an_empty_right_slot_takes_no_line_when_the_bar_wraps() {
+    let high = |right: bool| {
+        let ctx = context();
+        let mut used = 0.0;
+        for _ in 0..4 {
+            draw(&ctx, |ui| {
+                let top = ui.cursor().top();
+                let left = |ui: &mut egui::Ui| {
+                    for _ in 0..12 {
+                        ui.allocate_exact_size(vec2(100.0, 20.0), egui::Sense::hover());
+                    }
+                };
+                let slots = Slots { left: Some(Box::new(left)), ..Default::default() };
+                let slots = if right { Slots { right: Some(Box::new(|_| {})), ..slots } } else { slots };
+                bar(ui, "no_right", 30.0, slots);
+                used = ui.cursor().top() - top;
+            });
+        }
+        used
+    };
+    assert_eq!(high(true), high(false));
+}

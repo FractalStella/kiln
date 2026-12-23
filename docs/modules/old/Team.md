@@ -1,6 +1,10 @@
 # Team
 
-src/project/team.rs (team.json in the data folder), src/modules/teamtab.rs.
+src/project/team.rs (team.json in the data folder); src/modules/team/tabs/team.rs with team/{table,person,docks}.rs; who you are on this computer is also in Settings > This computer (src/modules/settings/tabs/customize/computer.rs).
+
+- The list is called People by its count ("4 people"); Add person is the only add button. A new person is a draft until something is typed.
+- The people are a table in the work area (what each is doing, last commit, open cards). The chosen person (right) and "Can open the project" (below) are panels on ui::dock::host; a panel with nothing to say takes no room.
+- The list is read again whenever it changes elsewhere (Settings, Home).
 
 ## Changes from the 2026-11-29 sweeps
 

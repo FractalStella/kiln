@@ -1,0 +1,40 @@
+use super::*;
+
+#[test]
+fn a_place_shows_once_it_is_added_or_filled_in() {
+    let mut pc = net::ProjCfg::default();
+    let shown = |pc: &net::ProjCfg| PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>();
+    assert!(shown(&pc).is_empty());
+    // Filled in before there were cards.
+    pc.steam_app = "1".into();
+    assert_eq!(shown(&pc), [Place::Steam]);
+    pc.places.push(Place::Zip.id().into());
+    assert_eq!(shown(&pc), [Place::Steam, Place::Zip]);
+}
+
+#[test]
+fn every_step_draws_and_talks_about_forge() {
+    let dir = std::env::temp_dir().join(format!("kiln-release-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(crate::project::godot::settings_file(&dir), "config_version=5\n").unwrap();
+    let mut page = with_root(dir.clone());
+    let p = core::in_workspace(&dir);
+    let mut pc = net::ProjCfg::default();
+    pc.places = PLACES.iter().map(|p| p.id().to_string()).collect();
+    page.cfg.projects.insert(Projects::key(&dir), pc);
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(620.0, 900.0))), ..Default::default() };
+    for (step, shows) in [(Step::Build, "Open in Forge"), (Step::Online, "Upload to Steam"), (Step::Tell, "Copy changelog")] {
+        page.step = step;
+        let mut text = vec![];
+        for _ in 0..2 {
+            let out = theme::run_headless(&ctx, input(), |ui| page.release_panel(ui, &p));
+            text = theme::long_text(&out, 0);
+        }
+        assert!(text.iter().any(|t| t == shows), "{shows} is not on screen: {text:?}");
+        assert!(!text.iter().any(|t| t.contains("Godot")), "{text:?}");
+    }
+    assert!(page.acts.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
