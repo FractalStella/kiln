@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
@@ -294,9 +294,6 @@ impl WaveEdit {
         self.rev += 1;
     }
     fn track_bar(&mut self, ui: &mut egui::Ui) {
-        if self.audio.is_empty() && self.others.is_empty() {
-            return;
-        }
         let names: Vec<String> =
             self.all_strips().iter().map(|s| if s.mute { format!("{} (muted)", s.name) } else { s.name.clone() }).collect();
         let mut chosen = None;
@@ -736,7 +733,8 @@ impl WaveEdit {
         }
         self.peaks.as_ref().map_or(&[], |p| &p.1)
     }
-    fn menus(&mut self, ui: &mut egui::Ui) {
+    /// Edit sound's menus in the ☰ (`Tab::menus`).
+    fn menu_rows(&mut self, ui: &mut egui::Ui) {
         let mut act: Vec<&'static str> = vec![];
         let mut fx = None;
         let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
@@ -746,74 +744,73 @@ impl WaveEdit {
                 ui.close();
             }
         };
-        egui::MenuBar::new().ui(ui, |ui| {
-            crate::theme::kit::menu_button(ui, "Sound", |ui| {
-                ui.set_min_width(250.0);
-                item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O");
-                item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E");
-                item(ui, &mut act, "bank", "Send to the sound bank", "");
-            });
-            crate::theme::kit::menu_button(ui, "Edit", |ui| {
-                ui.set_min_width(250.0);
-                item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z");
-                item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y");
-                ui.separator();
-                item(ui, &mut act, "cut", "Cut", "Ctrl+X");
-                item(ui, &mut act, "copy", "Copy", "Ctrl+C");
-                item(ui, &mut act, "paste", "Paste", "Ctrl+V");
-                item(ui, &mut act, "duplicate", "Duplicate", "Ctrl+D");
-                item(ui, &mut act, "delete", "Delete", "Del");
-                ui.separator();
-                item(ui, &mut act, "trim", "Trim to selection", "Ctrl+T");
-                item(ui, &mut act, "silence", "Silence audio", "Ctrl+L");
-            });
-            crate::theme::kit::menu_button(ui, "Select", |ui| {
-                ui.set_min_width(250.0);
-                item(ui, &mut act, "all", "All", "Ctrl+A");
-                item(ui, &mut act, "none", "None", "Ctrl+Shift+A");
-                item(ui, &mut act, "from_start", "Start of track to cursor", "Shift+Home");
-                item(ui, &mut act, "to_end", "Cursor to end of track", "Shift+End");
-            });
-            crate::theme::kit::menu_button(ui, "View", |ui| {
-                ui.set_min_width(250.0);
-                item(ui, &mut act, "zoom_in", "Zoom in", "Ctrl+1");
-                item(ui, &mut act, "zoom_normal", "Zoom normal", "Ctrl+2");
-                item(ui, &mut act, "zoom_out", "Zoom out", "Ctrl+3");
-                item(ui, &mut act, "zoom_sel", "Zoom to selection", "Ctrl+E");
-                item(ui, &mut act, "fit", "Fit to width", "Ctrl+Shift+F");
-            });
-            crate::theme::kit::menu_button(ui, "Transport", |ui| {
-                ui.set_min_width(250.0);
-                item(ui, &mut act, "play", "Play / stop", "Space");
-                item(ui, &mut act, "loop", "Loop play", "Shift+Space");
-                item(ui, &mut act, "pause", "Pause", "P");
-                item(ui, &mut act, "record", "Record", "R");
-                item(ui, &mut act, "start", "Skip to start", "Home");
-                item(ui, &mut act, "end", "Skip to end", "End");
-            });
-            crate::theme::kit::menu_button(ui, "Effect", |ui| {
-                ui.set_min_width(230.0);
-                for (f, label, ask) in [
-                    (Fx::Amplify, "Amplify…", Some(3.0)),
-                    (Fx::Normalise, "Normalise…", Some(-1.0)),
-                    (Fx::FadeIn, "Fade in", None),
-                    (Fx::FadeOut, "Fade out", None),
-                    (Fx::Reverse, "Reverse", None),
-                    (Fx::Invert, "Invert", None),
-                    (Fx::Speed, "Change speed…", Some(1.25)),
-                    (Fx::Gate, "Noise gate…", Some(-40.0)),
-                ] {
-                    if crate::ui::menu::item(ui, "", &label)
-                        .on_hover_text("Works on the selection, or on everything when nothing is selected")
-                        .clicked()
-                    {
-                        fx = Some((f, ask));
-                        ui.close();
-                    }
-                }
-                item(ui, &mut act, "trim_quiet", "Cut silence off both ends", "");
-            });
+        crate::ui::menu::named(ui, "volume", "Sound", |ui| {
+            ui.set_min_width(250.0);
+            item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O");
+            item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E");
+            item(ui, &mut act, "bank", "Send to the sound bank", "");
         });
+        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
+            ui.set_min_width(250.0);
+            item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z");
+            item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y");
+            ui.separator();
+            item(ui, &mut act, "cut", "Cut", "Ctrl+X");
+            item(ui, &mut act, "copy", "Copy", "Ctrl+C");
+            item(ui, &mut act, "paste", "Paste", "Ctrl+V");
+            item(ui, &mut act, "duplicate", "Duplicate", "Ctrl+D");
+            item(ui, &mut act, "delete", "Delete", "Del");
+            ui.separator();
+            item(ui, &mut act, "trim", "Trim to selection", "Ctrl+T");
+            item(ui, &mut act, "silence", "Silence audio", "Ctrl+L");
+        });
+        crate::ui::menu::named(ui, "select", "Select", |ui| {
+            ui.set_min_width(250.0);
+            item(ui, &mut act, "all", "All", "Ctrl+A");
+            item(ui, &mut act, "none", "None", "Ctrl+Shift+A");
+            item(ui, &mut act, "from_start", "Start of track to cursor", "Shift+Home");
+            item(ui, &mut act, "to_end", "Cursor to end of track", "Shift+End");
+        });
+        crate::ui::menu::named(ui, "eye", "View", |ui| {
+            ui.set_min_width(250.0);
+            item(ui, &mut act, "zoom_in", "Zoom in", "Ctrl+1");
+            item(ui, &mut act, "zoom_normal", "Zoom normal", "Ctrl+2");
+            item(ui, &mut act, "zoom_out", "Zoom out", "Ctrl+3");
+            item(ui, &mut act, "zoom_sel", "Zoom to selection", "Ctrl+E");
+            item(ui, &mut act, "fit", "Fit to width", "Ctrl+Shift+F");
+        });
+        crate::ui::menu::named(ui, "play", "Transport", |ui| {
+            ui.set_min_width(250.0);
+            item(ui, &mut act, "play", "Play / stop", "Space");
+            item(ui, &mut act, "loop", "Loop play", "Shift+Space");
+            item(ui, &mut act, "pause", "Pause", "P");
+            item(ui, &mut act, "record", "Record", "R");
+            item(ui, &mut act, "start", "Skip to start", "Home");
+            item(ui, &mut act, "end", "Skip to end", "End");
+        });
+        crate::ui::menu::named(ui, "effect", "Effect", |ui| {
+            ui.set_min_width(230.0);
+            for (f, label, ask) in [
+                (Fx::Amplify, "Amplify…", Some(3.0)),
+                (Fx::Normalise, "Normalise…", Some(-1.0)),
+                (Fx::FadeIn, "Fade in", None),
+                (Fx::FadeOut, "Fade out", None),
+                (Fx::Reverse, "Reverse", None),
+                (Fx::Invert, "Invert", None),
+                (Fx::Speed, "Change speed…", Some(1.25)),
+                (Fx::Gate, "Noise gate…", Some(-40.0)),
+            ] {
+                if crate::ui::menu::item(ui, "", &label)
+                    .on_hover_text("Works on the selection, or on everything when nothing is selected")
+                    .clicked()
+                {
+                    fx = Some((f, ask));
+                    ui.close();
+                }
+            }
+            item(ui, &mut act, "trim_quiet", "Cut silence off both ends", "");
+        });
+
         if let Some((f, ask)) = fx {
             match ask {
                 Some(v) => self.ask = Some((f, v)),
@@ -1017,6 +1014,9 @@ impl Tab for WaveEdit {
     fn id(&self) -> &'static str {
         "wavedit"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.menu_rows(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = crate::ui::files::take("wave_open") {
@@ -1036,49 +1036,57 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2))).show(
+
+        let mut act = vec![];
+        let recording = self.rec.is_some();
+        let playing = self.playing.is_some();
+        let secs = self.rec.as_ref().map(|r| r.take_secs());
+        let name = &mut self.name;
+        let left = |ui: &mut egui::Ui| {
+            let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
+                if ui
+                    .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    act.push(what);
+                }
+            };
+            button(ui, "pause", "Pause", "P", false);
+            button(ui, "play", "▶ Play", "Space", playing);
+            button(ui, "stop", "■ Stop", "Space", false);
+            button(ui, "start", "⏮ Start", "Home", false);
+            button(ui, "end", "End ⏭", "End", false);
+            button(ui, "record", "● Record", "R", recording);
+            button(ui, "loop", "Loop", "Shift+Space", playing && self.looping);
+            ui.separator();
+            button(ui, "zoom_in", "Zoom +", "Ctrl+1", false);
+            button(ui, "zoom_out", "Zoom −", "Ctrl+3", false);
+            button(ui, "fit", "Fit", "Ctrl+Shift+F", false);
+            if let Some(s) = secs {
+                ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));
+            }
+            ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
+        };
+        theme::module_bar(ui, "wave_transport", left, |_| {});
+        self.todo.extend(act);
+        if !(self.audio.is_empty() && self.others.is_empty()) {
+            theme::tool_row(ui, "wave_tracks", |ui| self.track_bar(ui));
+        }
+        theme::status_bar(
             ui,
+            "wave",
             |ui| {
-                self.menus(ui);
-                self.track_bar(ui);
+                let (a, b) = (self.from.min(self.to), self.from.max(self.to));
+                theme::fact(ui, "length", format!("{} selected", clock(self.secs(b - a))));
+                theme::fact(ui, "total", format!("{} long", clock(self.secs(self.audio.len()))));
+            },
+            |ui| {
+                theme::fact(ui, "rate", format!("{} Hz mono", self.rate));
             },
         );
-        egui::Panel::top("wave_transport").frame(theme::bar_card()).show(ui, |ui| {
-            let mut act = vec![];
-            let recording = self.rec.is_some();
-            let playing = self.playing.is_some();
-            let secs = self.rec.as_ref().map(|r| r.take_secs());
-            let name = &mut self.name;
-            ui.horizontal_wrapped(|ui| {
-                let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
-                    if ui
-                        .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
-                        .on_hover_text(tip)
-                        .clicked()
-                    {
-                        act.push(what);
-                    }
-                };
-                button(ui, "pause", "Pause", "P", false);
-                button(ui, "play", "▶ Play", "Space", playing);
-                button(ui, "stop", "■ Stop", "Space", false);
-                button(ui, "start", "⏮ Start", "Home", false);
-                button(ui, "end", "End ⏭", "End", false);
-                button(ui, "record", "● Record", "R", recording);
-                button(ui, "loop", "Loop", "Shift+Space", playing && self.looping);
-                ui.separator();
-                button(ui, "zoom_in", "Zoom +", "Ctrl+1", false);
-                button(ui, "zoom_out", "Zoom −", "Ctrl+3", false);
-                button(ui, "fit", "Fit", "Ctrl+Shift+F", false);
-                if let Some(s) = secs {
-                    ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));
-                }
-                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
-            });
-            self.todo.extend(act);
-        });
-        egui::Panel::bottom("wave_selection").frame(theme::bar_card()).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+        theme::edge_bar(ui, "wave_selection", false, |ui| {
+            let left = |ui: &mut egui::Ui| {
                 let rate = self.rate as f64;
                 let n = self.audio.len();
                 let (a, b) = (self.from.min(self.to), self.from.max(self.to));
@@ -1103,18 +1111,9 @@ impl Tab for WaveEdit {
                     self.from = (start * rate) as usize;
                     self.to = ((end * rate) as usize).max(self.from).min(n);
                 }
-                ui.separator();
-                ui.label(
-                    RichText::new(format!(
-                        "length {}   ·   total {}   ·   {} Hz mono",
-                        clock(self.secs(b - a)),
-                        clock(self.secs(n)),
-                        self.rate
-                    ))
-                    .monospace()
-                    .color(theme::TEXT_MUTED),
-                );
-            });
+            };
+            let slots = theme::Slots { left: Some(Box::new(left)), ..Default::default() };
+            theme::bar(ui, "wave_selection", theme::size::BAR, slots);
         });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.wave(ui));
         if let Some((fx, mut value)) = self.ask {
@@ -1124,27 +1123,15 @@ impl Tab for WaveEdit {
                 Fx::Speed => ("Change speed", "Times as fast (pitch changes too)", 0.25..=4.0, "×"),
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
-            let (mut go, mut close) = (false, false);
-            let window = window::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
-                ui.set_width(340.0);
-                ui.heading(title);
+            let answer = Dialog::new(title).main("Apply").show(&ctx, |ui, _| {
                 ui.label(label);
                 ui.add(theme::slider(&mut value, range).suffix(suffix));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "Apply").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        go = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
             });
             self.ask = Some((fx, value));
-            if go {
+            if answer == Answer::Main {
                 self.ask = None;
                 self.effect(fx, value);
-            } else if close || window.should_close() {
+            } else if answer == Answer::Cancel {
                 self.ask = None;
             }
         }

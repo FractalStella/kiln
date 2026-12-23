@@ -53,6 +53,8 @@ pub const TEXT_ON_ACCENT: Color32 = hex(0xfff7f0);
 pub const ACCENT: Color32 = hex(0xff7a2e);
 /// The one filled main action per screen, at the right of the module bar.
 pub const ACCENT_FILL: Color32 = hex(0xc24a08);
+/// The filled button of a dialog that removes something for good, in place of ACCENT_FILL. Its label is TEXT_ON_ACCENT.
+pub const DANGER_FILL: Color32 = hex(0xb3322e);
 /// Small details only: outlines, ornaments.
 pub const DECORATION: Color32 = hex(0xe8b65e);
 
@@ -83,6 +85,9 @@ pub const AXIS_Z: Color32 = hex(0x508cf5);
 // A printed page (Scribe's paper, the vector page).
 pub const PAPER: Color32 = hex(0xfdfbf7);
 pub const PAPER_TEXT: Color32 = hex(0x1c1816);
+
+/// A sticky note's paper: soft, so it stands beside pictures and not over them. Its text is PAPER_TEXT.
+pub const NOTE: Color32 = hex(0xd8c08c);
 
 /// Draws an image with its own colours (an image tint, not a colour).
 pub const NO_TINT: Color32 = Color32::WHITE;

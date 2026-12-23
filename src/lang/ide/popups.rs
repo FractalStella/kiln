@@ -1,4 +1,5 @@
 use super::{Host, Ide, Level, Peek};
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
 use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
@@ -27,58 +28,32 @@ impl Ide {
     fn fixes_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
         let Some((file, actions)) = self.actions.clone() else { return };
         let mut run: Option<serde_json::Value> = None;
-        let mut close = false;
-        window::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                ui.set_min_width(360.0);
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for a in &actions {
-                        let title = a.get("title").and_then(|t| t.as_str()).unwrap_or("Fix");
-                        if crate::theme::btn_any(ui, title).clicked() {
-                            run = Some(a.clone());
-                        }
+        let answer = Dialog::new("Quick fixes").show(ctx, |ui, buttons| {
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for a in &actions {
+                    let title = a.get("title").and_then(|t| t.as_str()).unwrap_or("Fix");
+                    if crate::theme::btn_any(ui, title).clicked() {
+                        run = Some(a.clone());
+                        buttons.pick(Answer::Main);
                     }
-                });
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
                 }
-            },
-        );
+            });
+        });
         if let Some(a) = run {
             self.run_action(host, &file, &a);
-            close = true;
         }
-        if close {
+        if !answer.waiting() {
             self.actions = None;
         }
     }
 
     fn rename_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
         let Some(mut to) = self.rename.clone() else { return };
-        let (mut go, mut close) = (false, false);
-        window::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut to).desired_width(280.0));
-            r.request_focus();
-            if ui.input(|i| i.key_pressed(Key::Enter)) {
-                go = true;
-            }
-            ui.horizontal(|ui| {
-                if crate::theme::primary_button(ui, "", "Rename", "").clicked() {
-                    go = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
-        });
-        if go && !to.trim().is_empty() {
+        let answer = dialog::ask_text(ctx, "Rename", &mut to, "New name", "Rename");
+        if answer == Answer::Main {
             self.rename_to(host, to.trim());
-            close = true;
         }
-        self.rename = if close { None } else { Some(to) };
+        self.rename = answer.waiting().then_some(to);
     }
 
     fn peek_window(&mut self, ctx: &egui::Context, host: &mut dyn Host, caret: Option<egui::Pos2>) {
@@ -169,46 +144,32 @@ impl Ide {
 
     fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
         let Some(edits) = self.rename_preview.clone() else { return };
-        let (mut apply, mut close) = (false, false);
         let root = host.root();
-        window::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
-                ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
-                egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                    for (file, list) in &edits {
-                        let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
-                        let lines: Vec<&str> = text.lines().collect();
-                        ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
-                        for e in list.iter().take(30) {
-                            let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
-                            ui.label(
-                                RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
-                                    .monospace()
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        }
+        let answer = Dialog::new("Check the new names").main("Rename").wide().show(ctx, |ui, _| {
+            let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
+            ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                for (file, list) in &edits {
+                    let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
+                    let lines: Vec<&str> = text.lines().collect();
+                    ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
+                    for e in list.iter().take(30) {
+                        let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
+                        ui.label(
+                            RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
+                                .monospace()
+                                .size(crate::theme::text::BODY)
+                                .color(theme::TEXT_MUTED),
+                        );
                     }
-                });
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Apply", "").clicked() {
-                        apply = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        close = true;
-                    }
-                });
-            },
-        );
-        if apply {
+                }
+            });
+        });
+        if answer == Answer::Main {
             let n = self.apply_files(host, edits);
             host.say(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));
-            close = true;
         }
-        if close {
+        if !answer.waiting() {
             self.rename_preview = None;
         }
     }

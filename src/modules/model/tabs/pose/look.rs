@@ -436,13 +436,13 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
                 }
             });
             if let Some(c) = col {
-                crate::theme::kit::color_edit_button_srgb(ui, c);
+                crate::ui::colour::button(ui, c);
             }
         });
     }
     theme::section(ui, "Skin");
     crate::theme::kit::prop_row(ui, "Skin tone", "", |ui| {
-        crate::theme::kit::color_edit_button_srgb(ui, &mut p.color);
+        crate::ui::colour::button(ui, &mut p.color);
         for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] {
             if crate::theme::small(ui, n).clicked() {
                 p.color = c;
@@ -456,7 +456,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     l.hair = hc;
     crate::theme::kit::prop_row(ui, "Eyes", "", |ui| {
         crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes");
-        crate::theme::kit::color_edit_button_srgb(ui, &mut l.eyes);
+        crate::ui::colour::button(ui, &mut l.eyes);
     });
     theme::section(ui, "Clothes");
     let (mut a, mut b, mut c) = (l.top_col, l.bottom_col, l.shoes_col);

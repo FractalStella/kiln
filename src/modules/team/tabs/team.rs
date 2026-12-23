@@ -153,7 +153,7 @@ impl Tab for TeamTab {
         let mut claim: Option<String> = None;
         let mut add_me = false;
         let known_me = !self.team.me.is_empty();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "team",
             |ui| {
@@ -392,18 +392,7 @@ impl Tab for TeamTab {
                                 self.team.me = m.name.clone();
                             }
                             ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
-                            ui.horizontal(|ui| {
-                                for c in team::COLOURS {
-                                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(22.0, 22.0), egui::Sense::click(), "Person");
-                                    ui.painter().circle_filled(r.center(), 8.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
-                                    if m.colour == c {
-                                        ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT));
-                                    }
-                                    if resp.clicked() {
-                                        m.colour = c;
-                                    }
-                                }
-                            });
+                            crate::ui::colour::choice(ui, &team::COLOURS, &mut m.colour);
                             ui.end_row();
                             ui.label(egui::RichText::new("Notes").color(theme::TEXT_SECONDARY));
                             ui.add(crate::theme::kit::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(320.0));

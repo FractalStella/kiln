@@ -560,7 +560,7 @@ impl BuildTab {
             row(ui, "Index of refraction", &mut c.ior, 1.0..=3.0, "Water 1.33, glass 1.5, diamond 2.42");
             row(ui, "Specular", &mut c.specular, 0.0..=1.0, "How strong reflections are on things that are not metal. 0.5 is normal");
             crate::theme::kit::prop_row(ui, "Specular tint", "", |ui| {
-                crate::theme::color_rgb(ui, &mut c.specular_tint);
+                crate::ui::colour::button(ui, &mut c.specular_tint);
             });
             if ui
                 .add_enabled(!c.plain(), crate::theme::kit::Button::new("Reset these"))

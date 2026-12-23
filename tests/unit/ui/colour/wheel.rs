@@ -41,3 +41,13 @@ fn points_outside_a_shape_are_held_on_its_edge() {
     assert!(close(lay.sv_at(Shape::Triangle, white).1, 1.0) && close(lay.sv_at(Shape::Triangle, white).0, 0.0));
     assert!(close(lay.sv_at(Shape::Triangle, black).1, 0.0));
 }
+
+#[test]
+fn a_grey_picked_elsewhere_keeps_the_hue() {
+    let mut hsv = [0.6, 1.0, 1.0];
+    follow(&mut hsv, [128, 128, 128]);
+    assert_eq!(hsv[0], 0.6);
+    assert_eq!(rgb_from_hsv(hsv), [128, 128, 128]);
+    follow(&mut hsv, [255, 0, 0]);
+    assert_eq!(rgb_from_hsv(hsv), [255, 0, 0]);
+}

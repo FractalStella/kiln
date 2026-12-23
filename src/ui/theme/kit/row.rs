@@ -21,6 +21,9 @@ const LABEL_SHARE: f32 = 0.36;
 const AXES: [Color32; 3] = [AXIS_X, AXIS_Y, AXIS_Z];
 /// The air at each side of a number in the joined fields of a `VecRow`: three of them share one column.
 const VEC_PAD: f32 = 6.0;
+/// The dot at the end of a changed setting's name, and the room it takes from the name.
+const DOT_R: f32 = 2.0;
+const DOT_ROOM: f32 = 8.0;
 
 /// One row of settings. `prop_row` and `form_row` are the short ways to make one.
 #[must_use]
@@ -31,11 +34,12 @@ pub struct PropRow<'a> {
     icon: Option<(&'a str, Color32)>,
     ink: Color32,
     wide: bool,
+    changed: bool,
 }
 
 impl<'a> PropRow<'a> {
     pub fn new(label: &'a str) -> Self {
-        PropRow { label, help: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false }
+        PropRow { label, help: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false, changed: false }
     }
     /// The tooltip on the name.
     pub fn help(mut self, help: &'a str) -> Self {
@@ -54,6 +58,12 @@ impl<'a> PropRow<'a> {
     /// A brighter name: the setting differs from its default.
     pub fn strong(self, strong: bool) -> Self {
         if strong { self.ink(TEXT) } else { self }
+    }
+    /// A small dot after the name: the setting differs from its default. For a long list of settings, where a brighter
+    /// name alone does not say why.
+    pub fn changed(mut self, changed: bool) -> Self {
+        self.changed = changed;
+        self
     }
     /// The name in another colour, for what the module marks (a value with a key at the playhead).
     pub fn ink(mut self, ink: Color32) -> Self {
@@ -84,8 +94,7 @@ impl<'a> PropRow<'a> {
             let names = if self.wide { LABEL_W } else { label_width(width) };
             let icon = self.icon;
             let left = if icon.is_some() { size::ICON + size::GAP_S } else { 0.0 };
-            ui.allocate_ui_with_layout(vec2(names, height), Layout::left_to_right(Align::Center), |ui| {
-                ui.set_min_size(vec2(names, height));
+            let name = |ui: &mut Ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 if let Some((id, tint)) = icon {
                     let (at, _) = ui.allocate_exact_size(vec2(left - size::GAP_S, height), Sense::hover());
@@ -98,6 +107,16 @@ impl<'a> PropRow<'a> {
                 if !self.unit.is_empty() {
                     ui.add(egui::Label::new(RichText::new(self.unit).color(TEXT_MUTED)).truncate());
                 }
+            };
+            ui.allocate_ui_with_layout(vec2(names, height), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_size(vec2(names, height));
+                if !self.changed {
+                    return name(ui);
+                }
+                let mut room = ui.max_rect();
+                ui.painter().circle_filled(room.right_center() - vec2(DOT_R, 0.0), DOT_R, TEXT);
+                room.max.x -= DOT_ROOM;
+                name(&mut ui.new_child(egui::UiBuilder::new().max_rect(room).layout(Layout::left_to_right(Align::Center))));
             });
             let values = (width - names - size::GAP_M).max(ROW_RAIL_MIN);
             // The room that stood after the slider or drop-down last frame (a reset button, a key): it gives way to it.

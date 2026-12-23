@@ -670,7 +670,7 @@ impl Pose {
                     }
                     theme::section(ui, "Colour");
                     theme::kit::prop_row(ui, "Colour", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
+                        crate::ui::colour::button(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
                             "White keeps the mesh's own colours"
                         } else {
                             ""
@@ -724,9 +724,9 @@ impl Pose {
                     );
                 });
                 theme::kit::prop_row(ui, "Floor", "", |ui| {
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.floor);
+                    crate::ui::colour::button(ui, &mut s.floor);
                     ui.label(egui::RichText::new("walls").color(theme::TEXT_SECONDARY));
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.walls);
+                    crate::ui::colour::button(ui, &mut s.walls);
                 });
                 ui.horizontal(|ui| {
                     crate::forge_ui::toggle(ui, &mut s.grid, "Grid", "");

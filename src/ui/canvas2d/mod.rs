@@ -7,7 +7,7 @@ pub use draw::{
     checker, checker_with, guide_pos, guides, marquee, nice_step, ruler_h, ruler_h_at, ruler_ticks, ruler_v, ruler_v_at, unit_grid,
 };
 pub use tool::{Tool, ToolEvent, UndoHook};
-pub use zoom::zoom_about;
+pub use zoom::{ZOOM_STEP, Zoom, zoom_about, zoom_buttons};
 
 use eframe::egui::{self, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 
@@ -97,6 +97,16 @@ impl View2D {
     pub fn actual_size(&mut self, rect: Rect) {
         let c = rect.center();
         self.set_zoom(rect, c, 1.0);
+    }
+    /// Does what a `zoom_buttons` button asks for, about the middle of the view.
+    pub fn press(&mut self, zoom: Zoom) {
+        let (rect, at) = (self.rect, self.rect.center());
+        match zoom {
+            Zoom::In => self.zoom_by(rect, at, ZOOM_STEP),
+            Zoom::Out => self.zoom_by(rect, at, 1.0 / ZOOM_STEP),
+            Zoom::Actual => self.actual_size(rect),
+            Zoom::Fit => self.request_fit(),
+        }
     }
     pub fn input(&mut self, ui: &Ui, resp: &Response, rect: Rect) -> bool {
         self.rect = rect;

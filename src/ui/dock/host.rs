@@ -111,6 +111,44 @@ struct Dragging {
     whole: Vec<String>,
     /// Where the `live` float was when the drag began, so Esc puts it back.
     start: Option<[f32; 4]>,
+    /// Begun on the header of a pop-out's card (`lift`): that header is gone, so no group reports the release.
+    lifted: bool,
+}
+
+/// Goes on with a drag begun on a pop-out's card, now that the card is the float at `live`.
+pub(super) fn lift(ctx: &egui::Context, module: &str, panel: &str, live: usize, rect: [f32; 4]) {
+    let state = Dragging { panel: panel.to_string(), live: Some(live), whole: Vec::new(), start: Some(rect), lifted: true };
+    ctx.data_mut(|d| d.insert_temp(drag_id(module), state));
+}
+
+fn hidden_id(module: &str) -> egui::Id {
+    egui::Id::unique(("dock_hidden", module))
+}
+
+/// Whether the module's docks and floats are all hidden (Tab), as of its last `Host::show`.
+pub(super) fn hidden(ctx: &egui::Context, module: &str) -> bool {
+    ctx.data(|d| d.get_temp(hidden_id(module))).unwrap_or(false)
+}
+
+fn drawn_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_drawn", module, panel))
+}
+
+fn note_drawn(ctx: &egui::Context, module: &str, panel: &str) {
+    // Read before data_mut: the context is locked inside it.
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(drawn_id(module, panel), pass));
+}
+
+/// Whether the body of `panel` is on screen: not folded, behind another tab, or closed to an icon.
+pub(super) fn drawn(ctx: &egui::Context, module: &str, panel: &str) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(drawn_id(module, panel))).is_some_and(|n| n + 2 >= now)
+}
+
+/// Where a panel was when it was last put away.
+fn place_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_place_kept", module, panel))
 }
 
 fn drag_id(module: &str) -> egui::Id {
@@ -157,7 +195,7 @@ impl Host<'_> {
         tree
     }
 
-    fn tab(&self, panel: &str) -> PanelTab<'_> {
+    pub(super) fn tab(&self, panel: &str) -> PanelTab<'_> {
         self.panels.iter().find(|(id, _)| *id == panel).map_or(PanelTab { glyph: "docks", name: "Panel", colour: theme::TEXT }, |p| p.1)
     }
 
@@ -249,12 +287,88 @@ impl Host<'_> {
         }
     }
 
+    /// Takes away a panel that is only there while it has something to show, and keeps its place for `bring`.
+    pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
+        let mut tree = self.load(ctx, default);
+        let Some(place) = tree.place_of(panel) else { return };
+        tree.hide(panel);
+        // The tab it was put in front of comes back to the front.
+        if let Drop::Into(other) = &place
+            && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(other)
+        {
+            *active = tabs.iter().position(|p| p == other).unwrap_or(0);
+        }
+        ctx.data_mut(|d| d.insert_persisted(place_id(self.module, panel), place));
+        write(ctx, self.module, &tree);
+    }
+
+    /// Shows `panel` in front where `put_away` found it, or at `home` the first time and when the docks there are gone.
+    pub fn bring(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
+        let mut tree = self.load(ctx, &default);
+        if !tree.shown(panel) {
+            let kept = ctx.data_mut(|d| d.get_persisted::<Drop>(place_id(self.module, panel)));
+            let to = kept.filter(|to| tree.takes(to)).unwrap_or_else(|| home(&tree));
+            let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
+            tree.move_panel(panel, to, size);
+            write(ctx, self.module, &tree);
+        }
+        self.front(ctx, default, panel);
+    }
+
+    /// A Show menu's row for each panel, ticked while it is shown: one that was hidden comes back in front, where it was
+    /// or at `home`. `tip` says what a panel is for ("" for none).
+    pub fn show_rows(
+        &self,
+        ui: &mut egui::Ui,
+        default: impl Fn() -> Tree,
+        home: impl Fn(&Tree, &str) -> Drop,
+        tip: impl Fn(&str) -> &'static str,
+    ) {
+        let ctx = ui.ctx().clone();
+        let tree = self.load(&ctx, &default);
+        for (panel, tab) in self.panels {
+            let shown = tree.shown(panel);
+            let mut row = crate::ui::menu::tick(ui, shown, tab.name);
+            if !tip(panel).is_empty() {
+                row = row.on_hover_text(tip(panel));
+            }
+            match (row.clicked(), shown) {
+                (true, true) => self.put_away(&ctx, &default, panel),
+                (true, false) => self.bring(&ctx, &default, panel, |t| home(t, panel)),
+                _ => {}
+            }
+        }
+    }
+
+    /// The last row of a Show menu.
+    pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
+        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+            write(ui.ctx(), self.module, &default());
+            ui.close();
+        }
+    }
+
+    /// Draws `panel` as a card at `at` while its dock is out of sight (hidden with Tab, or shut to an icon in a narrow
+    /// window), for a panel the user must be able to reach. Call it after `show`, with the plan that gave.
+    pub fn keep_in_sight(&self, ctx: &egui::Context, plan: &Plan, panel: &str, at: Rect, body: impl FnOnce(&mut egui::Ui)) {
+        let strips = [plan.left, plan.right].contains(&adaptive::Side::Strip);
+        if !plan.hidden && !(strips && !drawn(ctx, self.module, panel)) {
+            return;
+        }
+        let id = format!("{}_card_{panel}", self.module);
+        // With the windows, so that one opened later is over it.
+        super::movable::float_area(ctx, &id, egui::Order::Middle, at.min, at.size(), |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, body);
+        });
+    }
+
     /// Draws the docks around what is left of `ui` (the module adds its work area after). `hidden` hides every dock
     /// (Tab). Changes to the tree are kept.
     pub fn show(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree, hidden: bool, content: &mut dyn Content) -> Plan {
         let ctx = ui.ctx().clone();
         let mut tree = self.load(&ctx, default);
         let before = tree.clone();
+        ctx.data_mut(|d| d.insert_temp(hidden_id(self.module), hidden));
         let area = ui.available_rect_before_wrap();
         let used_before = used(&ctx, self.module);
         let body = |p: &str| content.least_body(p);
@@ -512,6 +626,9 @@ impl Host<'_> {
         let counts: Vec<usize> = shown.iter().map(|i| content.borrow().count(&tabs[*i])).collect();
         let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
         let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
+        if out.inner.is_some() {
+            note_drawn(&ctx, self.module, &front);
+        }
         if let Some(i) = out.picked.and_then(|i| shown.get(i).copied()) {
             *active = i;
             super::set_active(&ctx, &id, i);
@@ -587,6 +704,8 @@ impl Host<'_> {
                 });
                 ui.ctx().input(|i| i.viewport().close_requested())
             });
+            // Out here: every window counts its own passes, and the module asks in the main one.
+            note_drawn(ctx, self.module, &torn.panel);
             match go {
                 Some(go) => self.go(ctx, torn.panel.clone(), go, at, frame),
                 None if shut => frame.closes.push(torn.panel.clone()),
@@ -619,11 +738,13 @@ impl Host<'_> {
                     // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
                     // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
                     let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));
-                    let head = ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::drag());
+                    let head = super::grab_area(head, 2);
+                    let head =
+                        ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::click_and_drag());
                     if head.hovered() || head.dragged() {
                         ctx.set_cursor_icon(if head.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                     }
-                    if head.dragged() {
+                    if super::moves(&head) {
                         frame.picked_up = Some((first.clone(), Some(n)));
                         frame.whole = f.node.names();
                     }
@@ -674,9 +795,12 @@ impl Host<'_> {
                 Some(s) if s.panel == panel && s.live == live => s.start,
                 _ => live.and_then(|n| tree.floats.get(n)).map(|f| f.rect),
             };
-            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start });
+            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start, lifted: false });
         }
         let Some(st) = state.clone() else { return };
+        if st.lifted {
+            frame.dropped |= ctx.input(|i| i.pointer.any_released()) || theme::esc_pressed(ctx);
+        }
         // A release no group saw (its group was not drawn that frame) still ends the drag.
         if !frame.dropped && !ctx.input(|i| i.pointer.any_down()) {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
@@ -782,6 +906,7 @@ impl Host<'_> {
                 let content = &mut *frame.content;
                 let name = names[i].clone();
                 let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| content.body(ui, &name));
+                note_drawn(&ctx, self.module, &names[i]);
                 state.pinned = pinned;
                 if !keep {
                     state = Default::default();

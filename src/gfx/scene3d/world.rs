@@ -84,7 +84,7 @@ pub fn presets() -> Vec<(&'static str, Env)> {
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool {
-    crate::theme::kit::prop_row(ui, label, "", |ui| crate::theme::color_rgb(ui, c).changed())
+    crate::theme::kit::prop_row(ui, label, "", |ui| crate::ui::colour::button(ui, c).changed())
 }
 fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool {
     ui.label(label);
@@ -127,7 +127,7 @@ fn env_row<R>(ui: &mut egui::Ui, label: &str, tip: &str, add: impl FnOnce(&mut e
 }
 
 fn swatch_hex(ui: &mut egui::Ui, c: &mut [f32; 3]) -> bool {
-    let changed = crate::theme::color_rgb(ui, c).changed();
+    let changed = crate::ui::colour::button(ui, c).changed();
     let code = hex_of(*c);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.label(RichText::new(code).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
@@ -155,7 +155,7 @@ pub fn env_rows(ui: &mut egui::Ui, e: &mut Env) -> bool {
         "Sky",
         "The sky from its top to the horizon. Exports as a ProceduralSkyMaterial. Fog hides the sky: turn it off to see the gradient",
         |ui| {
-            ch |= crate::theme::color_rgb(ui, &mut e.sky.top).changed();
+            ch |= crate::ui::colour::button(ui, &mut e.sky.top).changed();
             ui.label(RichText::new("to").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
             ch |= swatch_hex(ui, &mut e.sky.horizon);
         },

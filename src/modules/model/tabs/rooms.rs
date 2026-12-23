@@ -1406,12 +1406,12 @@ impl Rooms {
                 theme::section(ui, "Look");
                 if it.mesh.is_some() {
                     theme::kit::prop_row(ui, "Tint", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
                     });
                 } else {
                     theme::kit::prop_row(ui, "Colours", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("Main colour");
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color2).on_hover_text("Second colour");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("Main colour");
+                        crate::ui::colour::button(ui, &mut it.color2).on_hover_text("Second colour");
                     });
                 }
                 if it.mesh.is_none() && matches!(it.kind, 17 | 18) {
@@ -1440,7 +1440,7 @@ impl Rooms {
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] {
                     theme::kit::prop_row(ui, l, "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut s.color);
+                        crate::ui::colour::button(ui, &mut s.color);
                         crate::theme::kit::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(
                             ui,
                             |ui| {
@@ -1645,11 +1645,31 @@ impl Rooms {
             self.seen = self.doc.clone();
         }
     }
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let d = &self.doc;
+        let (count, size) = if d.mode == 0 {
+            (format!("{} rooms, {} openings, {} blocks", d.plan.areas.len(), d.plan.openings.len(), d.plan.blocks.len()), None)
+        } else {
+            (format!("{} things", d.items.len()), Some(format!("{:.1} × {:.1} m, {:.1} m high", d.w, d.d, d.h)))
+        };
+        theme::status_bar(
+            ui,
+            "rooms",
+            |ui| {
+                theme::fact(ui, "count", count);
+            },
+            |ui| {
+                if let Some(size) = size {
+                    theme::fact(ui, "size", size);
+                }
+            },
+        );
+    }
     fn plan_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut mode = self.doc.mode;
         let mut todo: Vec<&'static str> = vec![];
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "rooms_plan",
             |ui| {
@@ -1673,6 +1693,7 @@ impl Rooms {
             },
             |_ui| {},
         );
+        self.status_bar(ui);
         self.plan_mode(ui);
         if !ctx.text_edit_focused() {
             ctx.input_mut(|i| {
@@ -1714,6 +1735,17 @@ impl Tab for Rooms {
     fn id(&self) -> &'static str {
         "rooms"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        // The floor plan is another document: it has nothing to empty here.
+        if self.doc.mode == 0 {
+            return;
+        }
+
+        if crate::ui::menu::item(ui, "delete", "Empty the room").on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() {
+            self.todo.push("empty");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");
@@ -1738,7 +1770,7 @@ impl Tab for Rooms {
         let mut todo: Vec<&'static str> = vec![];
         let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         let mut mode = self.doc.mode;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "rooms",
             |ui| {
@@ -1809,17 +1841,9 @@ impl Tab for Rooms {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "delete", "Empty the room")
-                        .on_hover_text("Take every piece out (Ctrl+Z brings them back)")
-                        .clicked()
-                    {
-                        todo.push("empty");
-                        ui.close();
-                    }
-                });
             },
         );
+        self.status_bar(ui);
         (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) =
             (view, cam, fov, light, style, guides, size, guides_file);
         self.todo.extend(todo);

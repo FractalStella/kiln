@@ -718,6 +718,15 @@ impl Tab for Playtest {
         self.doc.next = 6;
         self.sel = Some(1);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "export", "Send open reports to Board")
+            .on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card")
+            .clicked()
+        {
+            self.todo.push("sendall");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
@@ -737,7 +746,7 @@ impl Tab for Playtest {
         }
         let open = self.doc.reports.iter().filter(|r| r.status < 2).count();
         let all = self.doc.reports.len();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "playtest",
             |ui| {
@@ -787,15 +796,6 @@ impl Tab for Playtest {
                 {
                     self.todo.push("new");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "export", "Send open reports to Board")
-                        .on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card")
-                        .clicked()
-                    {
-                        self.todo.push("sendall");
-                        ui.close();
-                    }
-                });
                 let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
                 theme::export_window(&r, |ui| {
                     if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked()

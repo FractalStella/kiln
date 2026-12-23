@@ -421,7 +421,6 @@ impl Rig2d {
             ui.weak("Open a file first.");
             return;
         }
-        ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         crate::theme::note(ui, crate::theme::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {

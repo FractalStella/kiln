@@ -154,6 +154,62 @@ pub fn toggle_task(src: &str, nth: usize) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+/// Where the `[[name]]` links of `text` stand: the bytes of the whole link, and the name without spaces around it.
+pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+    let (mut out, mut at) = (vec![], 0);
+    while let Some(a) = text[at..].find("[[") {
+        let a = at + a;
+        let Some(b) = text[a + 2..].find("]]") else { break };
+        at = a + 2 + b + 2;
+        let name = text[a + 2..a + 2 + b].trim();
+        if !name.is_empty() && !name.contains('\n') {
+            out.push((a..at, name));
+        }
+    }
+    out
+}
+
+/// `spans` that also tells a `[[name]]` link apart: its run is the name alone and the last value is true. A link
+/// written inside code stays as typed.
+pub fn linked_spans(text: &str) -> Vec<(String, u8, bool)> {
+    // The two marks stand in for the brackets, so bold and italics still pair up across a link.
+    const OPEN: char = '\u{1}';
+    const CLOSE: char = '\u{2}';
+    let (mut marked, mut from) = (String::new(), 0);
+    for (at, name) in wiki_links(text) {
+        marked.push_str(&text[from..at.start]);
+        marked.push(OPEN);
+        marked.push_str(name);
+        marked.push(CLOSE);
+        from = at.end;
+    }
+    marked.push_str(&text[from..]);
+    let (mut out, mut link) = (vec![], false);
+    for (run, style) in spans(&marked) {
+        let mut piece = String::new();
+        let mut put = |piece: &mut String, link: bool| {
+            if !piece.is_empty() {
+                let words = std::mem::take(piece);
+                if link && style & 4 != 0 {
+                    out.push((format!("[[{words}]]"), style, false));
+                } else {
+                    out.push((words, style, link));
+                }
+            }
+        };
+        for c in run.chars() {
+            if c == OPEN || c == CLOSE {
+                put(&mut piece, link);
+                link = c == OPEN;
+            } else {
+                piece.push(c);
+            }
+        }
+        put(&mut piece, link);
+    }
+    out
+}
+
 pub fn spans(text: &str) -> Vec<(String, u8)> {
     let c: Vec<char> = text.chars().collect();
     let (mut out, mut cur, mut f, mut i) = (vec![], String::new(), 0u8, 0);

@@ -1,4 +1,4 @@
-use crate::ui::window::StillPanel as _;
+use crate::ui::canvas2d;
 use crate::util::picture_link::{Link, picture_link};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
@@ -8,6 +8,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod actions;
 mod docks;
 mod pur;
 
@@ -30,6 +31,8 @@ struct Item {
     crop: [f32; 4],
     stretch: f32,
     comment: String,
+    /// A picture's file name, for the list.
+    name: String,
 }
 impl Default for Item {
     fn default() -> Self {
@@ -50,6 +53,7 @@ impl Default for Item {
             crop: [0.0, 0.0, 1.0, 1.0],
             stretch: 1.0,
             comment: String::new(),
+            name: String::new(),
         }
     }
 }
@@ -79,6 +83,10 @@ pub struct RefBoard {
     on_top: bool,
     filter: String,
     editing: Option<u32>,
+    /// The note being written was just opened: its text takes the keys.
+    focus_note: bool,
+    /// A note added since the last frame: it takes the height of its text when it is first drawn.
+    new_note: Option<u32>,
     todo: Vec<&'static str>,
     loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<Fetched>>>,
 }
@@ -94,13 +102,39 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(RefBoard::fresh())
 }
 
+/// The size of a note at scale 1 and stretch 1, on the board.
+const NOTE_SIZE: Vec2 = vec2(220.0, 90.0);
+/// A new note is this much of `NOTE_SIZE` high: one line. It grows with its text.
+const NEW_NOTE: f32 = 0.4;
+/// The room around a note's text, and the text's size, at scale 1.
+const NOTE_PAD: f32 = 8.0;
+const NOTE_TEXT: f32 = 15.0;
+/// How far the board zooms.
+const ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
+
 impl Item {
+    fn is_note(&self) -> bool {
+        self.w == 0
+    }
+    /// Makes a note high enough for `text` of this height (at scale 1). It never shrinks: the user may have wanted the room.
+    fn grow(&mut self, text: f32) {
+        self.stretch = self.stretch.max((text + 2.0 * NOTE_PAD) / NOTE_SIZE.y);
+    }
+    /// A picture turns by its pixels, so its box stays upright; a note turns as a whole.
+    fn quarter_turn(&mut self) {
+        if self.is_note() {
+            self.angle = (self.angle + 90.0) % 360.0;
+        } else {
+            self.turn = (self.turn + 1) % 4;
+        }
+    }
     fn size(&self) -> Vec2 {
-        let (w, h) = if self.text.is_empty() || self.w > 0 { (self.w as f32, self.h as f32) } else { (220.0, 90.0) };
+        let (w, h) = if self.is_note() { (NOTE_SIZE.x, NOTE_SIZE.y) } else { (self.w as f32, self.h as f32) };
         let (cw, ch) = ((self.crop[2] - self.crop[0]).max(0.01), (self.crop[3] - self.crop[1]).max(0.01));
         let mut s = vec2(w * cw, h * ch) * self.scale;
         s.y *= self.stretch;
-        if self.turn % 2 == 1 { vec2(s.y, s.x) } else { s }
+        // A note turns with its angle, text and all.
+        if self.turn % 2 == 1 && !self.is_note() { vec2(s.y, s.x) } else { s }
     }
     fn rect(&self) -> Rect {
         Rect::from_min_size(pos2(self.x, self.y), self.size())
@@ -120,6 +154,8 @@ impl RefBoard {
             on_top: false,
             filter: String::new(),
             editing: None,
+            focus_note: false,
+            new_note: None,
             todo: vec![],
             loading: vec![],
         }
@@ -172,13 +208,8 @@ impl RefBoard {
                 grey: it.grey,
                 opacity: it.opacity.clamp(0.05, 1.0) as f32,
                 locked: it.locked,
-                comment: if it.comment.is_empty() {
-                    it.name.clone()
-                } else if it.name.is_empty() {
-                    it.comment.clone()
-                } else {
-                    format!("{}\n{}", it.name, it.comment)
-                },
+                comment: it.comment.clone(),
+                name: it.name.clone(),
                 ..Item::default()
             };
             let size = vec2(it.size[0] as f32, it.size[1] as f32);
@@ -187,8 +218,8 @@ impl RefBoard {
             item.y = centre.y - size.y / 2.0;
             if let Some(text) = &it.note {
                 item.text = text.clone();
-                item.scale = (size.x / 220.0).max(0.05);
-                item.stretch = (size.y / 90.0 / item.scale).max(0.05);
+                item.scale = (size.x / NOTE_SIZE.x).max(0.05);
+                item.stretch = (size.y / NOTE_SIZE.y / item.scale).max(0.05);
                 self.doc.items.push(item);
                 notes += 1;
                 continue;
@@ -236,6 +267,9 @@ impl RefBoard {
                     crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
                 };
                 self.add_picture(w, h, px, png);
+                if let (Some(it), Some(name)) = (self.doc.items.last_mut(), p.file_name()) {
+                    it.name = name.to_string_lossy().into_owned();
+                }
                 true
             }
             None => {
@@ -261,9 +295,17 @@ impl RefBoard {
     fn note(&mut self, text: &str, at: Pos2) -> u32 {
         self.doc.next += 1;
         let id = self.doc.next;
-        self.doc.items.push(Item { id, x: at.x - 110.0, y: at.y - 45.0, text: text.to_string(), ..Item::default() });
+        self.new_note = Some(id);
+        let mut it = Item { id, text: text.to_string(), stretch: NEW_NOTE, ..Item::default() };
+        let size = it.size();
+        (it.x, it.y) = (at.x - size.x / 2.0, at.y - size.y / 2.0);
+        self.doc.items.push(it);
         self.sel = Some(id);
         id
+    }
+    fn edit(&mut self, id: u32) {
+        self.editing = Some(id);
+        self.focus_note = true;
     }
     fn paste_text(&mut self, text: &str) {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -310,6 +352,38 @@ impl RefBoard {
             }
         }
     }
+    /// Gives the note being written, and one just added, the height its text needs.
+    fn grow_notes(&mut self, ui: &egui::Ui) {
+        for id in [self.editing, self.new_note.take()].into_iter().flatten() {
+            if let Some(it) = self.doc.items.iter_mut().find(|i| i.id == id && i.is_note()) {
+                let font = egui::FontId::proportional(NOTE_TEXT);
+                let text = ui.painter().layout(it.text.clone(), font, theme::PAPER_TEXT, NOTE_SIZE.x - 2.0 * NOTE_PAD);
+                it.grow(text.size().y);
+            }
+        }
+    }
+    /// The text field over the note being written.
+    fn note_editor(&mut self, ui: &mut egui::Ui, org: Pos2) {
+        let Some(k) = self.editing.and_then(|id| self.doc.items.iter().position(|i| i.id == id)) else { return };
+        let z = self.zoom * self.doc.items[k].scale;
+        let board = self.doc.items[k].rect();
+        let r = Rect::from_min_max(self.to_screen(org, board.min), self.to_screen(org, board.max)).shrink(NOTE_PAD * z);
+        let it = &mut self.doc.items[k];
+        let field = crate::theme::kit::TextEdit::multiline(&mut it.text)
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .desired_rows(1)
+            .text_color(theme::PAPER_TEXT)
+            .font(egui::FontId::proportional(NOTE_TEXT * z));
+        let field = ui.put(r, field);
+        if std::mem::take(&mut self.focus_note) {
+            field.request_focus();
+        }
+        // Esc or a press elsewhere: from then on the keys are the board's again.
+        if field.lost_focus() {
+            self.editing = None;
+        }
+    }
     fn sample(&self, it: &Item, at: Pos2) -> Option<[u8; 3]> {
         let pic = self.pics.get(&it.id)?;
         let r = it.rect();
@@ -331,49 +405,40 @@ impl RefBoard {
         let i = ((y * it.w + x) * 4) as usize;
         pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
-    fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
-        let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, icon: &str, label: &str, key: &str, id: &'static str| {
-            if crate::ui::menu::item(ui, icon, &format!("{label}  {key}")).clicked() {
-                todo.push(id);
+    /// The commands of one item. Its settings (greyscale, lock, opacity) are in the bar.
+    fn item_menu(&mut self, ui: &mut egui::Ui, k: usize) {
+        let note = self.doc.items[k].is_note();
+        let rows: [(&str, &crate::ui::actions::Action, bool); 6] = [
+            ("pen", &actions::EDIT, note),
+            ("mirror", &actions::FLIP, !note),
+            ("rotate", &actions::TURN, true),
+            ("up", &actions::FRONT, true),
+            ("down", &actions::BACK, true),
+            ("delete", &actions::DELETE, true),
+        ];
+        for (icon, action, _) in rows.iter().filter(|r| r.2) {
+            if [actions::FRONT.id, actions::DELETE.id].contains(&action.id) {
+                ui.separator();
+            }
+            if actions::row(ui, icon, action).clicked() {
+                self.todo.push(action.id);
                 ui.close();
             }
-        };
-        if let Some(k) = k {
-            let note = self.doc.items[k].w == 0;
-            if note && crate::ui::menu::item(ui, "pen", "Edit text").clicked() {
-                self.editing = Some(self.doc.items[k].id);
-                ui.close();
-            }
-            go(ui, &mut self.todo, "mirror", "Flip", "H", "flip");
-            go(ui, &mut self.todo, "rotate", "Turn 90\u{b0}", "R", "turn");
-            let it = &mut self.doc.items[k];
-            if ui.add(crate::theme::kit::Checkbox::new(&mut it.grey, "Greyscale")).clicked() {
-                ui.close();
-            }
-            if crate::ui::menu::check(ui, &mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() {
-                ui.close();
-            }
-            ui.horizontal(|ui| {
-                ui.label("Opacity");
-                ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).show_value(false));
-            });
-            ui.separator();
-            go(ui, &mut self.todo, "up", "Bring to front", "Ctrl+]", "front");
-            go(ui, &mut self.todo, "down", "Send to back", "Ctrl+[", "back");
-            go(ui, &mut self.todo, "delete", "Remove", "Del", "delete");
-            ui.separator();
         }
-        go(ui, &mut self.todo, "plus", "Add pictures…", "", "import");
-        go(ui, &mut self.todo, "import", "Paste a picture", "Ctrl+V", "paste");
-        go(ui, &mut self.todo, "text", "Add a note", "", "note");
-        ui.separator();
-        go(ui, &mut self.todo, "fit", "Fit everything in view", "F", "fit");
-        go(ui, &mut self.todo, "grid", "Arrange in a grid", "", "arrange");
-        let mut on = self.on_top;
-        if crate::ui::menu::check(ui, &mut on, "Keep Kiln on top").clicked() {
-            self.todo.push("ontop");
+    }
+    /// The menu of the empty board: a paste has no button elsewhere.
+    fn board_menu(&mut self, ui: &mut egui::Ui) {
+        let keys = crate::ui::keymap::reserved_label("paste").unwrap_or_default();
+        if crate::ui::menu::item(ui, "import", &format!("Paste  {keys}")).clicked() {
+            self.todo.push(actions::PASTE.id);
             ui.close();
         }
+    }
+    /// Zooms to `zoom` and keeps the point `at` (from the board's corner) where it is.
+    fn zoom_to(&mut self, zoom: f32, at: Vec2) {
+        let z = zoom.max(*ZOOM.start()).min(*ZOOM.end());
+        self.pan = canvas2d::zoom_about(self.pan, at, self.zoom, z);
+        self.zoom = z;
     }
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
@@ -385,13 +450,17 @@ impl RefBoard {
             }),
             "paste" => self.paste(),
             "note" => {
-                self.doc.next += 1;
-                let id = self.doc.next;
-                let c = self.to_board(view.min, view.center());
-                self.doc.items.push(Item { id, x: c.x - 110.0, y: c.y - 45.0, text: "Note".into(), ..Item::default() });
-                self.sel = Some(id);
-                self.editing = Some(id);
+                let id = self.note("", self.to_board(view.min, view.center()));
+                self.edit(id);
             }
+            "edit" => {
+                if let Some(id) = sel.map(|k| &self.doc.items[k]).filter(|i| i.is_note()).map(|i| i.id) {
+                    self.edit(id);
+                }
+            }
+            "zoom_in" => self.zoom_to(self.zoom * canvas2d::ZOOM_STEP, view.size() / 2.0),
+            "zoom_out" => self.zoom_to(self.zoom / canvas2d::ZOOM_STEP, view.size() / 2.0),
+            "actual_size" => self.zoom_to(1.0, view.size() / 2.0),
             "fit" => {
                 let all = self.doc.items.iter().map(|i| i.rect()).reduce(|a, b| a.union(b));
                 if let Some(b) = all {
@@ -423,7 +492,7 @@ impl RefBoard {
             }
             "turn" => {
                 if let Some(k) = sel {
-                    self.doc.items[k].turn = (self.doc.items[k].turn + 1) % 4;
+                    self.doc.items[k].quarter_turn();
                 }
             }
             "grey" => {
@@ -467,6 +536,61 @@ impl RefBoard {
         }
     }
 }
+impl RefBoard {
+    /// What is done to the whole board, then the settings of the selected item; the view at the right.
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        let want = std::cell::RefCell::new(vec![]);
+        let push = |a: &crate::ui::actions::Action| want.borrow_mut().push(a.id);
+        let (on_top, zoom, some) = (self.on_top, self.zoom, !self.doc.items.is_empty());
+        let picked = self.sel.and_then(|id| self.doc.items.iter_mut().find(|i| i.id == id));
+        theme::module_bar(
+            ui,
+            "ref_bar",
+            |ui| {
+                // The empty board has this button in its middle.
+                if some && theme::quiet_button(ui, actions::IMPORT.label, "Dropping files on the window works too").clicked() {
+                    push(&actions::IMPORT);
+                }
+                if theme::icon_btn_if(ui, some, "grid", &actions::tip(&actions::ARRANGE)).clicked() {
+                    push(&actions::ARRANGE);
+                }
+                let Some(it) = picked else { return };
+                ui.separator();
+                let mut locked = it.locked;
+                if theme::icon_toggle(ui, &mut locked, "lock", &actions::tip(&actions::LOCK)).clicked() {
+                    push(&actions::LOCK);
+                }
+                // A note is not drawn with these.
+                if it.is_note() {
+                    return;
+                }
+                let mut grey = it.grey;
+                if theme::icon_toggle(ui, &mut grey, "blend", &actions::tip(&actions::GREY)).clicked() {
+                    push(&actions::GREY);
+                }
+                ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0;
+                ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).percent().text("Opacity"));
+            },
+            |ui| {
+                let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::ACTUAL_SIZE, &actions::FIT].map(actions::tip);
+                match canvas2d::zoom_buttons(ui, zoom, some, tips.each_ref().map(String::as_str)) {
+                    Some(canvas2d::Zoom::In) => push(&actions::ZOOM_IN),
+                    Some(canvas2d::Zoom::Out) => push(&actions::ZOOM_OUT),
+                    Some(canvas2d::Zoom::Actual) => push(&actions::ACTUAL_SIZE),
+                    Some(canvas2d::Zoom::Fit) => push(&actions::FIT),
+                    None => {}
+                }
+                ui.separator();
+                docks::show_menu(ui);
+                let mut top = on_top;
+                if theme::icon_toggle(ui, &mut top, "pin", "Keep Kiln above other windows, over the program you draw in").clicked() {
+                    push(&actions::ON_TOP);
+                }
+            },
+        );
+        self.todo.extend(want.into_inner());
+    }
+}
 impl Tab for RefBoard {
     fn shell_undo(&self) -> bool {
         true
@@ -481,7 +605,13 @@ impl Tab for RefBoard {
         self.on_top = top;
     }
     fn id(&self) -> &'static str {
-        "ref"
+        actions::TAB
+    }
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &actions::ACTIONS
+    }
+    fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
+        self.todo.push(action.id);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -494,86 +624,230 @@ impl Tab for RefBoard {
         if !self.loading.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
-        egui::Panel::bottom("ref_status").frame(theme::dock_bar()).show(ui, |ui| self.status_bar(ui));
-        egui::Panel::right("ref_side")
-            .default_size(theme::size::CARD_W)
-            .size_range(theme::size::CARD_W..=theme::size::CARD_W * 1.5)
-            .frame(theme::flush_dock())
-            .show_still(ui, |ui| self.side_docks(ui));
+        self.bar(ui);
+        self.status_bar(ui);
+        self.docks_ui(ui);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
-            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas); let p = ui.painter_at(rect); let org = rect.min;
-            let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::CONTROL); x += step; } y += step; } }
-            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
-            let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
-            if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - org, self.zoom, z); self.zoom = z; } } }
-            let mut hit: Option<(u32, bool)> = None; let mut hovered_comment: Option<String> = None;
+            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+            crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
+            let p = ui.painter_at(rect);
+            let org = rect.min;
+            let step = 40.0 * self.zoom;
+            if step > 8.0 {
+                let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step));
+                let mut y = rect.top() + off.y;
+                while y < rect.bottom() {
+                    let mut x = rect.left() + off.x;
+                    while x < rect.right() {
+                        p.circle_filled(pos2(x, y), 1.0, theme::CONTROL);
+                        x += step;
+                    }
+                    y += step;
+                }
+            }
+            if self.doc.items.is_empty() {
+                let (title, note) = ("Nothing on the board yet", "or drop files here, or paste with Ctrl+V");
+                if theme::state_card(ui, rect, theme::StateKind::Empty, "paint", title, "", &[actions::IMPORT.label], note, "").is_some() {
+                    self.todo.push(actions::IMPORT.id);
+                }
+            }
+            let idle: bool = !ctx.text_edit_focused();
+            let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
+            if bg.hovered() {
+                let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
+                if scroll != 0.0 {
+                    if let Some(at) = at {
+                        self.zoom_to(self.zoom * (1.0 + scroll * 0.0022), at - org);
+                    }
+                }
+            }
+            let mut hit: Option<(u32, bool)> = None;
+            let mut hovered_comment: Option<String> = None;
             for it in &self.doc.items {
-                let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)); if !r.expand(r.size().max_elem()).intersects(rect) { continue; }
-                let (sn, cs) = it.angle.to_radians().sin_cos(); let mid = r.center(); let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs); let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
-                if it.w == 0 { if it.angle == 0.0 { p.rect_filled(r, 6.0, crate::theme::DECORATION); } else { p.add(egui::Shape::convex_polygon(corners.to_vec(), crate::theme::DECORATION, Stroke::NONE)); } if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
-                else if let Some(pic) = self.pics.get_mut(&it.id) {
-                    let size = [it.w as usize, it.h as usize]; let rgba = pic.rgba.clone();
-                    let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR) }) }
-                        else { pic.tex.get_or_insert_with(|| crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)) };
-                    let mut uv = [pos2(it.crop[0], it.crop[1]), pos2(it.crop[2], it.crop[1]), pos2(it.crop[2], it.crop[3]), pos2(it.crop[0], it.crop[3])]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
+                let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max));
+                if !r.expand(r.size().max_elem()).intersects(rect) {
+                    continue;
+                }
+                // A note is written upright.
+                let angle = if self.editing == Some(it.id) { 0.0 } else { it.angle };
+                let (sn, cs) = angle.to_radians().sin_cos();
+                let mid = r.center();
+                let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs);
+                let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
+                if it.is_note() {
+                    if angle == 0.0 {
+                        p.rect_filled(r, 6.0, theme::NOTE);
+                    } else {
+                        p.add(egui::Shape::convex_polygon(corners.to_vec(), theme::NOTE, Stroke::NONE));
+                    }
+                    if self.editing != Some(it.id) {
+                        let z = it.scale * self.zoom;
+                        let font = egui::FontId::proportional(NOTE_TEXT * z);
+                        let text = p.layout(it.text.clone(), font, theme::PAPER_TEXT, r.width() - 2.0 * NOTE_PAD * z);
+                        let at = rotp(r.min + Vec2::splat(NOTE_PAD * z));
+                        p.add(egui::epaint::TextShape::new(at, text, theme::PAPER_TEXT).with_angle(angle.to_radians()));
+                    }
+                } else if let Some(pic) = self.pics.get_mut(&it.id) {
+                    let size = [it.w as usize, it.h as usize];
+                    let rgba = pic.rgba.clone();
+                    let tex = if it.grey {
+                        pic.grey.get_or_insert_with(|| {
+                            let g: Vec<u8> = rgba
+                                .chunks_exact(4)
+                                .flat_map(|c| {
+                                    let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8;
+                                    [l, l, l, c[3]]
+                                })
+                                .collect();
+                            crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR)
+                        })
+                    } else {
+                        pic.tex.get_or_insert_with(|| {
+                            crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)
+                        })
+                    };
+                    let mut uv = [
+                        pos2(it.crop[0], it.crop[1]),
+                        pos2(it.crop[2], it.crop[1]),
+                        pos2(it.crop[2], it.crop[3]),
+                        pos2(it.crop[0], it.crop[3]),
+                    ];
+                    if it.flip {
+                        uv.swap(0, 1);
+                        uv.swap(2, 3);
+                    }
+                    uv.rotate_left((4 - it.turn as usize % 4) % 4);
                     let tint = crate::theme::NO_TINT.gamma_multiply(it.opacity);
                     let mut mesh = egui::Mesh::with_texture(tex.id());
-                    for (c, u) in corners.iter().zip(uv) { mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint }); } mesh.add_triangle(0, 1, 2); mesh.add_triangle(0, 2, 3); p.add(mesh);
+                    for (c, u) in corners.iter().zip(uv) {
+                        mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint });
+                    }
+                    mesh.add_triangle(0, 1, 2);
+                    mesh.add_triangle(0, 2, 3);
+                    p.add(mesh);
                 }
-                if self.sel == Some(it.id) { if it.angle == 0.0 { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside); } else { p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::ACCENT))); } if !it.locked { p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::ACCENT); } }
-                if let Some(q) = pointer { let back = mid + vec2((q.x - mid.x) * cs + (q.y - mid.y) * sn, -(q.x - mid.x) * sn + (q.y - mid.y) * cs); if r.contains(back) { hit = Some((it.id, false)); if !it.comment.is_empty() { hovered_comment = Some(it.comment.clone()); } } if self.sel == Some(it.id) && Rect::from_center_size(corners[2], vec2(16.0, 16.0)).contains(q) && !it.locked { hit = Some((it.id, true)); } }
+                if self.sel == Some(it.id) {
+                    if angle == 0.0 {
+                        p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
+                    } else {
+                        p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::ACCENT)));
+                    }
+                    if !it.locked {
+                        p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::ACCENT);
+                    }
+                }
+                if let Some(q) = pointer {
+                    let back = mid + vec2((q.x - mid.x) * cs + (q.y - mid.y) * sn, -(q.x - mid.x) * sn + (q.y - mid.y) * cs);
+                    if r.contains(back) {
+                        hit = Some((it.id, false));
+                        if !it.comment.is_empty() {
+                            hovered_comment = Some(it.comment.clone());
+                        }
+                    }
+                    if self.sel == Some(it.id) && Rect::from_center_size(corners[2], vec2(16.0, 16.0)).contains(q) && !it.locked {
+                        hit = Some((it.id, true));
+                    }
+                }
             }
-            if let Some(c) = hovered_comment { let _ = bg.clone().on_hover_text(c); }
-            if picking { if let Some(q) = pointer { let b = self.to_board(org, q); let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
-                if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::TEXT));
-                    p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(crate::theme::text::BODY), theme::TEXT);
-                    if ctx.input(|i| i.pointer.primary_clicked()) { ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])); self.doc.picks.retain(|x| *x != c); self.doc.picks.push(c); if self.doc.picks.len() > 16 { self.doc.picks.remove(0); } notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2])); } }
-                ctx.set_cursor_icon(egui::CursorIcon::Crosshair); } }
-            else if bg.drag_started() { self.drag = hit.and_then(|(id, corner)| self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))); if let Some((id, _)) = hit { self.sel = Some(id); } }
-            if bg.dragged() && !picking { let d = bg.drag_delta();
-                match self.drag { Some((id, corner, _)) => if let Some(it) = self.doc.items.iter_mut().find(|i| i.id == id) { if corner { let s = it.size(); it.scale = (it.scale * (1.0 + (d.x + d.y) / self.zoom / (s.x + s.y).max(1.0))).clamp(0.02, 20.0); } else { it.x += d.x / self.zoom; it.y += d.y / self.zoom; } },
-                    None => self.pan += d } }
-            if bg.drag_stopped() { self.drag = None; }
-            if bg.clicked() && !picking { self.sel = hit.map(|h| h.0); if self.editing.is_some() && self.editing != self.sel { self.editing = None; } }
-            if bg.double_clicked() { if let Some((id, _)) = hit { if self.doc.items.iter().any(|i| i.id == id && i.w == 0) { self.editing = Some(id); } } }
-            if let Some(id) = self.editing { if let Some(k) = self.doc.items.iter().position(|i| i.id == id) { let it = &self.doc.items[k]; let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)).shrink(8.0); let z = self.zoom * it.scale;
-                let e = ui.put(r, crate::theme::kit::TextEdit::multiline(&mut self.doc.items[k].text).frame(egui::Frame::NONE).text_color(hearth_ink()).font(egui::FontId::proportional(15.0 * z))); if e.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.editing = None; } } }
-            if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
+            if let Some(c) = hovered_comment {
+                let _ = bg.clone().on_hover_text(c);
+            }
+            if picking {
+                if let Some(q) = pointer {
+                    let b = self.to_board(org, q);
+                    let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
+                    if let Some(c) = c {
+                        let col = Color32::from_rgb(c[0], c[1], c[2]);
+                        p.circle_filled(q + vec2(26.0, -26.0), 16.0, col);
+                        p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::TEXT));
+                        p.text(
+                            q + vec2(46.0, -26.0),
+                            egui::Align2::LEFT_CENTER,
+                            format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]),
+                            egui::FontId::proportional(theme::text::BODY),
+                            theme::TEXT,
+                        );
+                        if ctx.input(|i| i.pointer.primary_clicked()) {
+                            ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
+                            self.doc.picks.retain(|x| *x != c);
+                            self.doc.picks.push(c);
+                            if self.doc.picks.len() > 16 {
+                                self.doc.picks.remove(0);
+                            }
+                            notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
+                        }
+                    }
+                    ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                }
+            } else if bg.drag_started() {
+                self.drag = hit.and_then(|(id, corner)| {
+                    self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))
+                });
+                if let Some((id, _)) = hit {
+                    self.sel = Some(id);
+                }
+            }
+            if bg.dragged() && !picking {
+                let d = bg.drag_delta();
+                match self.drag {
+                    Some((id, corner, _)) => {
+                        if let Some(it) = self.doc.items.iter_mut().find(|i| i.id == id) {
+                            if corner {
+                                let s = it.size();
+                                it.scale = (it.scale * (1.0 + (d.x + d.y) / self.zoom / (s.x + s.y).max(1.0))).clamp(0.02, 20.0);
+                            } else {
+                                it.x += d.x / self.zoom;
+                                it.y += d.y / self.zoom;
+                            }
+                        }
+                    }
+                    None => self.pan += d,
+                }
+            }
+            if bg.drag_stopped() {
+                self.drag = None;
+            }
+            if bg.clicked() && !picking {
+                self.sel = hit.map(|h| h.0);
+                if self.editing.is_some() && self.editing != self.sel {
+                    self.editing = None;
+                }
+            }
+            if bg.double_clicked() {
+                if let Some((id, _)) = hit {
+                    if self.doc.items.iter().any(|i| i.id == id && i.is_note()) {
+                        self.edit(id);
+                    }
+                }
+            }
+            self.grow_notes(ui);
+            self.note_editor(ui, org);
+            if bg.secondary_clicked() {
+                self.sel = hit.map(|h| h.0);
+            }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
-            crate::ui::menu::right_click(&bg, |ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
-            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(theme::size::GAP_L).inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = theme::size::GAP_S; add(ui); })); };
-            let mut want: Option<&'static str> = None; let on_top = self.on_top;
-            egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
-                let mut ot = on_top; if crate::theme::kit::checkbox(ui, &mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
-                if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
-                crate::ui::menu::more(ui, "More", |ui| {
-                        if crate::ui::menu::item(ui, "import", "Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
-                        if crate::ui::menu::item(ui, "plus", "Add a note").clicked() { want = Some("note"); ui.close(); }
-                        ui.separator();
-                        if crate::ui::menu::item(ui, "grid", "Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
-                    });
-                if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
-            }));
-            if let Some(k) = k {
-                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
-                    let it = &self.doc.items[k];
-                    for (g, id, tip, on) in [("mirror", "flip", "Mirror left to right (H)", it.flip), ("rotate", "turn", "Quarter turn (R)", it.turn != 0), ("blend", "grey", "Show in greyscale, to judge values (G)", it.grey), ("lock", "lock", "Locked pictures cannot be moved", it.locked)] { if theme::tool_button(ui, g, on, tip, "", "").clicked() { want = Some(id); } }
-                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
-                    if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
-                }));
+            crate::ui::menu::right_click(&bg, |ui| match k {
+                Some(k) => self.item_menu(ui, k),
+                None => self.board_menu(ui),
+            });
+            // Every other key comes through `actions`; a paste reaches the board as an event.
+            // Without text on the clipboard it comes as a picture, or as the bare key.
+            let is_paste = |e: &egui::Event| match e {
+                egui::Event::Paste(_) | egui::Event::PasteImage(_) => true,
+                egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. } => modifiers.command,
+                _ => false,
+            };
+            if idle && self.editing.is_none() && ctx.input(|i| i.events.iter().any(is_paste)) {
+                self.todo.push(actions::PASTE.id);
             }
-            if let Some(w) = want { self.todo.push(w); }
-            if !ctx.text_edit_focused() && self.editing.is_none() { let (del, f, h, r, g, fr, bk, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.modifiers.command && i.key_pressed(egui::Key::CloseBracket), i.modifiers.command && i.key_pressed(egui::Key::OpenBracket), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
-                if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if fr { self.todo.push("front"); } if bk { self.todo.push("back"); } if v { self.todo.push("paste"); } }
-            for t in std::mem::take(&mut self.todo) { self.run(t, &ctx, rect); }
+            for t in std::mem::take(&mut self.todo) {
+                self.run(t, &ctx, rect);
+            }
         });
         if self.doc != self.seen {
             self.rev += 1;
             self.seen = self.doc.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "Drop pictures on the board, paste with Ctrl+V, or Add pictures\nDrag a picture to move it, its orange corner to scale it; drag the empty board to move around; scroll to zoom\nH flip, R quarter turn, G greyscale, Del remove, F fit everything in view\nHold I over a picture to read its colour; click to copy the hex code\nDouble-click a note to type in it, Esc to finish\nKeep Kiln on top lets the board float over the program you are drawing in"
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
@@ -637,29 +911,7 @@ impl Tab for RefBoard {
     fn revision(&self) -> Option<u64> {
         Some(self.rev)
     }
-    fn commands(&self) -> Vec<(String, String)> {
-        [
-            ("Add pictures", "import"),
-            ("Paste a picture", "paste"),
-            ("Add a note", "note"),
-            ("Fit everything in view", "fit"),
-            ("Arrange in a grid", "arrange"),
-            ("Keep Kiln on top", "ontop"),
-        ]
-        .iter()
-        .map(|(l, i)| (l.to_string(), i.to_string()))
-        .collect()
-    }
-    fn run_command(&mut self, id: &str) {
-        if let Some(t) = ["import", "paste", "note", "fit", "arrange", "ontop"].iter().find(|t| **t == id) {
-            self.todo.push(t);
-        }
-    }
 }
-fn hearth_ink() -> Color32 {
-    crate::hearth::INK
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/refboard/tabs/refboard/tests.rs"]
 mod tests;

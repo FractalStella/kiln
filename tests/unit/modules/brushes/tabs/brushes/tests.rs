@@ -1,5 +1,5 @@
 use super::*;
-use crate::gfx::brush::settings::{Dyn, K, SOURCES};
+use crate::gfx::brush::settings::{Dyn, K, SOURCES, TABLE};
 #[test]
 fn a_brush_saves_and_opens_as_a_kbrush() {
     let b = model::preset("Pencil");
@@ -47,12 +47,12 @@ fn every_setting_changed(high: bool) -> Brush {
     b
 }
 
-/// The panel check only sees the first section of a fresh tab, without Kiln's theme. This opens every section and
+/// The panel check only sees the first section of a fresh tab, without Kiln's theme. This opens every group and
 /// the search, themed (solid scroll bars, Kiln's spacing), for a fresh brush and for brushes with every setting
 /// changed.
 #[test]
 #[ignore = "slow: drives the tab headless, run by tools/test.sh window"]
-fn every_settings_section_fits_its_panel() {
+fn every_settings_group_fits_its_panel() {
     let (gpu, rs) = crate::test_support::gpu::headless();
     let mut shared = crate::modules::Shared::default();
     let mut bad = vec![];
@@ -62,14 +62,15 @@ fn every_settings_section_fits_its_panel() {
             ("all changed, high", Some(every_setting_changed(true))),
             ("all changed, low", Some(every_setting_changed(false))),
         ] {
-            for i in 0..=SECTIONS.len() {
+            for i in 0..=panel::groups().count() {
                 let mut tab = Brushes::fresh();
                 if let Some(b) = &brush {
                     tab.set = vec![b.clone()];
                 }
-                tab.section = i.min(SECTIONS.len() - 1);
-                if i == SECTIONS.len() {
-                    tab.search = "e".into();
+                let group = panel::groups().nth(i);
+                match group {
+                    Some(name) => tab.editor.go_to(name),
+                    None => tab.editor.find("e"),
                 }
                 let ctx = egui::Context::default();
                 crate::theme::apply(&ctx);
@@ -85,7 +86,7 @@ fn every_settings_section_fits_its_panel() {
                         tab.ui(ui, &mut cx);
                     });
                 }
-                let what = if i == SECTIONS.len() { "search" } else { SECTIONS[i] };
+                let what = group.unwrap_or("search");
                 for (x, over) in crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).iter() {
                     bad.push(format!("{sw}x{sh} {what} ({look}): panel at x{x:.0} is {over:.1} px too wide"));
                 }

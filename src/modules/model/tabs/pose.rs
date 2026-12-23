@@ -141,6 +141,23 @@ impl Tab for Pose {
     fn id(&self) -> &'static str {
         "pose"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "fit", "Frame the picked thing   F").clicked() {
+            self.todo.push("frame");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "undo", "Reset the camera   Home").clicked() {
+            self.todo.push("home");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "mirror", "Mirror the pose   M").clicked() {
+            self.todo.push("mirror");
+            ui.close();
+        }
+        ui.separator();
+        ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::TEXT_MUTED));
+        ui.add(theme::slider(&mut self.speed, 0.3..=12.0).show_value(false));
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         clips::forget_if_moved();
         if crate::theme::rename_key(ui.ctx()) {
@@ -303,13 +320,13 @@ impl Tab for Pose {
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect();
         let cur = self.cur();
         let nsc = names.len();
-        let (mut gizmo, mut style, mut guides, mut size, mut guides_file, mut speed) =
-            (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file, self.speed);
+        let (mut gizmo, mut style, mut guides, mut size, mut guides_file) =
+            (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file);
         let mut todo: Vec<&'static str> = vec![];
         let mut todo_l: Vec<&'static str> = vec![];
         let mut go = None;
         let guides_on = guides;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "pose",
             |ui| {
@@ -386,28 +403,11 @@ impl Tab for Pose {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "fit", "Frame the picked thing   F").clicked() {
-                        todo.push("frame");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "undo", "Reset the camera   Home").clicked() {
-                        todo.push("home");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "mirror", "Mirror the pose   M").clicked() {
-                        todo.push("mirror");
-                        ui.close();
-                    }
-                    ui.separator();
-                    ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::TEXT_MUTED));
-                    ui.add(theme::slider(&mut speed, 0.3..=12.0).show_value(false));
-                });
             },
         );
+        self.status_bar(ui);
         self.gizmo = gizmo;
         self.doc.size = size;
-        self.speed = speed;
         {
             let s = self.sc_mut();
             s.style = style;

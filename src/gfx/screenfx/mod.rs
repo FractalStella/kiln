@@ -95,9 +95,7 @@ pub fn stack_from_shader_def(def: &crate::gfx::shaderdef::ShaderDef) -> FxStack 
 }
 
 fn hex3(h: &str) -> [f32; 3] {
-    let h = h.trim_start_matches('#');
-    let g = |i: usize| h.get(i..i + 2).and_then(|x| u8::from_str_radix(x, 16).ok()).unwrap_or(255) as f32 / 255.0;
-    [g(0), g(2), g(4)]
+    crate::util::color::parse_rgb(h).unwrap_or([255; 3]).map(|v| f32::from(v) / 255.0)
 }
 
 fn slug(s: &str) -> String {

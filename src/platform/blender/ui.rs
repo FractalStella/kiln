@@ -1,5 +1,5 @@
 use super::get::{self, Job};
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, notify},
     theme,
@@ -71,81 +71,62 @@ pub fn window(ctx: &egui::Context) {
     }
     let Some(what) = WANTED.lock().ok().and_then(|w| w.clone()) else { return };
     let ready = super::ready_version();
-    let mut open = true;
-    let mut done = false;
-    window::Window::new("Set up Blender")
-        .room(2.0 * theme::ROW_H)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .show(ctx, |ui| {
-            ui.set_width(420.0);
-            if let Some(version) = &ready {
-                ui.add(egui::Label::new(format!("{version} is ready.")).wrap());
-                ui.add_space(8.0);
-                window::footer(ui, |ui| {
-                    done |= crate::theme::btn(ui, "Done").clicked();
-                    if crate::theme::btn(ui, "Use another copy…").clicked() {
-                        pick();
-                    }
+    // A click acts on the job that was drawn.
+    let supported = get::supported();
+    let form = Dialog::new("Set up Blender").cancel("Not now").room(2.0 * theme::ROW_H);
+    let answer = form.show(ctx, |ui, buttons| {
+        if let Some(version) = &ready {
+            ui.add(egui::Label::new(format!("{version} is ready.")).wrap());
+            buttons.main("Done");
+            buttons.cancel("");
+            buttons.other("Use another copy…", "Pick another Blender program on this computer");
+            return;
+        }
+        ui.add(egui::Label::new(format!("{what} needs Blender, a free program made by others. Everything else in Kiln works without it.")).wrap());
+        match &job {
+            Job::Downloading => {
+                let at = get::fraction();
+                let text = format!("Downloading {:.0} of {} MB. It carries on when this closes", at * get::DOWNLOAD_MB as f32, get::DOWNLOAD_MB);
+                ui.add(crate::theme::look::progress(at).text(text));
+                buttons.cancel("Keep working");
+                buttons.other("Stop the download", "");
+            }
+            Job::Unpacking => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Unpacking. This takes a minute");
                 });
-                return;
+                buttons.cancel("Keep working");
             }
-            ui.add(egui::Label::new(format!("{what} needs Blender, a free program made by others. Everything else in Kiln works without it.")).wrap());
-            ui.add_space(10.0);
-            match &job {
-                Job::Downloading => {
-                    let at = get::fraction();
-                    let text = format!("Downloading {:.0} of {} MB", at * get::DOWNLOAD_MB as f32, get::DOWNLOAD_MB);
-                    ui.add(crate::theme::look::progress(at).text(text));
-                    ui.add_space(8.0);
-                    window::footer(ui, |ui| {
-                        done |= crate::theme::btn(ui, "Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();
-                        if crate::theme::btn(ui, "Cancel download").clicked() {
-                            get::cancel();
-                        }
-                    });
+            other => {
+                if let Job::Failed(why) = other {
+                    theme::failure(ui, "Blender was not set up.", why);
                 }
-                Job::Unpacking => {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Unpacking. This takes a minute");
-                    });
-                    ui.add_space(8.0);
-                    window::footer(ui, |ui| done |= crate::theme::btn(ui, "Keep working").clicked());
+                if supported {
+                    let note = format!(
+                        "Blender {} ({} MB) comes from download.blender.org and is checked before use. It takes about {} GB, stays in Kiln's own folder and changes nothing else on this computer. Remove it any time in Settings > Storage.",
+                        get::VERSION,
+                        get::DOWNLOAD_MB,
+                        get::DISK_GB
+                    );
+                    ui.add(egui::Label::new(RichText::new(note).small().color(theme::TEXT_SECONDARY)).wrap());
                 }
-                other => {
-                    if let Job::Failed(why) = other {
-                        theme::failure(ui, "Blender was not set up.", why);
-                        ui.add_space(8.0);
-                    }
-                    if get::supported() {
-                        let label = format!("Download Blender {} ({} MB)", get::VERSION, get::DOWNLOAD_MB);
-                        if theme::primary_button(ui, "export", &label, "From download.blender.org").clicked() {
-                            get::start(ui.ctx().clone());
-                        }
-                        ui.add_space(4.0);
-                        let note = format!(
-                            "From download.blender.org, and checked before use. It takes about {} GB, stays in Kiln's own folder and changes nothing else on this computer. Remove it any time in Settings > Storage.",
-                            get::DISK_GB
-                        );
-                        ui.add(egui::Label::new(RichText::new(note).small().color(theme::TEXT_SECONDARY)).wrap());
-                    } else if crate::theme::btn(ui, "Open Blender's download page").clicked() {
-                        let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
-                    }
-                    ui.add_space(10.0);
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn(ui, "I already have it…").on_hover_text("Pick the Blender program on this computer").clicked() {
-                            pick();
-                        }
-                        done |= crate::theme::btn(ui, "Not now").clicked();
-                    });
-                }
+                buttons.main(if supported { "Download Blender" } else { "Open Blender's download page" });
+                buttons.other("I already have it…", "Pick the Blender program on this computer");
             }
-        });
-    if done || !open {
-        close();
+        }
+    });
+    let is_ready = ready.is_some();
+    match answer {
+        Answer::Waiting => {}
+        Answer::Main if is_ready => close(),
+        Answer::Main if supported => get::start(ctx.clone()),
+        Answer::Main => {
+            let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
+        }
+        Answer::Other(_) if !is_ready && matches!(job, Job::Downloading) => get::cancel(),
+        Answer::Other(_) => pick(),
+        Answer::Cancel => close(),
     }
 }
 

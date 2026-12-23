@@ -89,7 +89,7 @@ impl Engine {
                                         match kind {
                                             "color" => {
                                                 let mut rgba: [f32; 4] = colour(&value);
-                                                if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut rgba).changed() {
+                                                if crate::ui::colour::button(ui, &mut rgba).changed() {
                                                     calls.push(("theme_set", json!([path, ty, kind, name, rgba])));
                                                 }
                                             }
@@ -107,8 +107,8 @@ impl Engine {
                                                 let mut margin: [f32; 4] = four(&value["margin"]);
                                                 let mut changed: bool = false;
                                                 if value["class"].as_str() == Some("StyleBoxFlat") {
-                                                    changed |= crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut background).on_hover_text("Fill").changed();
-                                                    changed |= crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut border_color).on_hover_text("Border colour").changed();
+                                                    changed |= crate::ui::colour::button(ui, &mut background).on_hover_text("Fill").changed();
+                                                    changed |= crate::ui::colour::button(ui, &mut border_color).on_hover_text("Border colour").changed();
                                                     crate::theme::kit::menu_button(ui, "Edges", |ui| {
                                                         for (label, values) in [("Border widths (left, top, right, bottom)", &mut border), ("Corner radius (top-left, top-right, bottom-right, bottom-left)", &mut radius), ("Inner space (left, top, right, bottom; -1 = default)", &mut margin)] {
                                                             ui.label(RichText::new(label).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));

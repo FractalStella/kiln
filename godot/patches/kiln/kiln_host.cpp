@@ -259,8 +259,10 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 		} else if (sscanf(line.c_str(), "gsize %d %d", &kc, &u) == 2) {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt && gt->get_root()) {
-				gt->get_root()->set_size(Vector2i(MAX(kc, 64), MAX(u, 64)));
+				// The display server's size first: since Godot 4.8 set_size reads it back, so the old order left every
+				// resize one step behind.
 				DisplayServerKiln::kiln_win_size = Size2i(MAX(kc, 64), MAX(u, 64));
+				gt->get_root()->set_size(DisplayServerKiln::kiln_win_size);
 			}
 		} else if (line.rfind("greload ", 0) == 0) {
 			String rp = String::utf8(line.c_str() + 8).strip_edges();

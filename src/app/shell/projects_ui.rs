@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::window;
-use crate::workspace::{self, Ask, Session, rgb};
+use crate::ui::dialog::{self, Answer, Dialog};
+use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
 /// What Git says while it downloads.
@@ -339,34 +339,19 @@ impl Shell {
     }
     pub(super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((mut name, mut error)) = self.renaming.take() else { return };
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_rename_file")).room(theme::ROW_H).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_width(380.0);
-            ui.heading("Rename the file");
-            let field = ui.add(
+        let answer = Dialog::new("Rename the file").main("Rename").room(theme::ROW_H).show(ctx, |ui, buttons| {
+            ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut name).id(egui::Id::unique("rename_file_name")).desired_width(f32::INFINITY),
             );
-            theme::autofocus(&field);
-            if !error.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
-            }
-            window::footer(ui, |ui| {
-                if crate::theme::primary_button(ui, "", "Rename", "").clicked() || theme::enter_ctx(ui.ctx()) {
-                    go = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    close = true;
-                }
-            });
+            buttons.error(error.clone());
         });
-        if go {
+        if answer == Answer::Main {
             match self.rename_file(&name) {
                 Ok(()) => return,
                 Err(e) => error = format!("{e:#}"),
             }
         }
-        if !(close || window.should_close()) {
+        if matches!(answer, Answer::Waiting | Answer::Main) {
             self.renaming = Some((name, error));
         }
     }
@@ -429,11 +414,7 @@ impl Shell {
     fn story_ready_window(&mut self, ctx: &egui::Context) {
         let Some(sample) = self.projects_ui.story_ready.clone() else { return };
         let name = sample.trim_start_matches("kiln_samples/story/").trim_end_matches(".tscn").to_string();
-        let (mut open, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_story_ready")).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
-            ui.heading("Your Story is in the game");
+        let answer = Dialog::new("Your Story is in the game").main("Open it in Forge").cancel("Later").wide().show(ctx, |ui, _| {
             ui.label("Kiln added what the game needs. Every save keeps it up to date.");
             ui.add_space(6.0);
             for (what, at) in [
@@ -449,17 +430,14 @@ impl Shell {
             }
             ui.add_space(6.0);
             ui.label("Open that scene and press “Play this scene” to hear it.");
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                open = crate::theme::primary_button(ui, "", "Open it in Forge", "").clicked();
-                close = crate::theme::btn(ui, "Later").clicked();
-            });
         });
-        if open && let Some(m) = suite::module("engine") {
+        if answer == Answer::Main
+            && let Some(m) = suite::module("engine")
+        {
             self.switch_to(Some(m));
             crate::modules::mailbox::post("engine_scene", "open", format!("res://{sample}"));
         }
-        if open || close || window.should_close() {
+        if !answer.waiting() {
             self.projects_ui.story_ready = None;
         }
     }
@@ -472,19 +450,10 @@ impl Shell {
         let Some((game, dir)) = self.projects_ui.kit_ask.first().cloned() else { return };
         let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
         let name = crate::project::godot::plugin_name(&game, dir);
-        let (mut on, mut later) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_width(theme::MODAL_W.min(ui.ctx().content_rect().width() - theme::GAP * 4.0));
-            ui.heading(format!("Switch on the {name} plugin?"));
+        let answer = Dialog::new(format!("Switch on the {name} plugin?")).main("Switch on").cancel("Not now").show(ctx, |ui, _| {
             ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
-            ui.add_space(theme::GAP);
-            ui.horizontal(|ui| {
-                on = crate::theme::primary_button(ui, "", "Switch on", "").clicked();
-                later = crate::theme::btn(ui, "Not now").clicked();
-            });
         });
-        if on {
+        if answer == Answer::Main {
             if crate::project::godot::enable_plugin(&game, dir) {
                 notify(Level::Success, format!("{name} plugin switched on. Restart the engine in Forge to use it"));
             } else {
@@ -496,12 +465,12 @@ impl Shell {
                 );
             }
         }
-        if later {
+        if answer == Answer::Cancel {
             // Only for this run: the next export after restarting Kiln asks again, so
             // switching it on from Kiln stays possible.
             self.projects_ui.kit_later.push((game.clone(), dir));
         }
-        if on || later || window.should_close() {
+        if !answer.waiting() {
             self.projects_ui.kit_ask.remove(0);
         }
     }
@@ -511,22 +480,13 @@ impl Shell {
             .ok()
             .and_then(|game| crate::workspace::godot_name(&game).or_else(|| game.file_name().map(|n| n.to_string_lossy().into_owned())))
             .unwrap_or_default();
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_import_godot")).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_width(420.0);
-            ui.heading(format!("Make {name} a Kiln game?"));
+        let answer = Dialog::new(format!("Make {name} a Kiln game?")).main("Make it a Kiln game").show(ctx, |ui, _| {
             ui.label("Its files stay where they are. Afterwards it opens in Forge, not in plain Godot.");
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                go = crate::theme::primary_button(ui, "", "Make it a Kiln game", "").clicked();
-                close = crate::theme::btn(ui, "Cancel").clicked();
-            });
         });
-        if go || close || window.should_close() {
+        if !answer.waiting() {
             self.projects_ui.import_ask = None;
         }
-        if go {
+        if answer == Answer::Main {
             self.import_now(&picked, ctx);
         }
     }
@@ -710,6 +670,7 @@ impl Shell {
         }
         self.switch_to(None);
         self.start_clean();
+        self.home.find.clear();
         self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
     }
     fn from_git_window(&mut self, ctx: &egui::Context) {
@@ -754,22 +715,16 @@ impl Shell {
         } else {
             None
         };
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("kiln_from_git")).room(2.0 * theme::ROW_H).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
-            ui.heading("Clone from Git");
-            let busy = form.job.is_some();
-            let field = ui
-                .add_enabled(
-                    !busy,
-                    crate::theme::kit::TextEdit::singleline(&mut form.url)
-                        .id(egui::Id::unique("from_git_url"))
-                        .hint_text("https://github.com/someone/their-game.git")
-                        .desired_width(f32::INFINITY),
-                )
-                .on_disabled_hover_text("Wait until the current job is done");
-            theme::autofocus(&field);
+        let busy = form.job.is_some();
+        let answer = Dialog::new("Clone from Git").main("Download and open").wide().room(2.0 * theme::ROW_H).show(ctx, |ui, buttons| {
+            ui.add_enabled(
+                !busy,
+                crate::theme::kit::TextEdit::singleline(&mut form.url)
+                    .id(egui::Id::unique("from_git_url"))
+                    .hint_text("https://github.com/someone/their-game.git")
+                    .desired_width(f32::INFINITY),
+            )
+            .on_disabled_hover_text("Wait until the current job is done");
             if !url.is_empty() && problem.is_none() {
                 ui.add(
                     egui::Label::new(egui::RichText::new(format!("Downloads into {}", target.display())).small().color(theme::TEXT_MUTED))
@@ -791,21 +746,12 @@ impl Shell {
             // Its place is there from the start, so the first line of the download moves nothing.
             let lines = form.log.lock().map(|l| l.clone()).unwrap_or_default();
             theme::terminal(ui, "from_git_terminal", &lines, "What Git says shows here", GIT_LOG_H);
-            ui.add_space(8.0);
-            window::footer(ui, |ui| {
-                if crate::theme::primary_button_if(ui, !busy && !url.is_empty() && problem.is_none(), "", "Download and open")
-                    .on_disabled_hover_text("Paste a Git address first, or wait for the download")
-                    .clicked()
-                    || (!busy && !url.is_empty() && problem.is_none() && theme::enter_ctx(ui.ctx()))
-                {
-                    go = true;
-                }
-                if crate::theme::btn_any(ui, if busy { "Hide" } else { "Cancel" }).clicked() {
-                    close = true;
-                }
-            });
+            buttons.off_when(busy || url.is_empty() || problem.is_some(), "Paste a Git address first, or wait for the download");
+            if busy {
+                buttons.cancel("Hide");
+            }
         });
-        if go {
+        if answer == Answer::Main {
             form.error.clear();
             let (tx, rx) = std::sync::mpsc::channel();
             form.job = Some(rx);
@@ -835,7 +781,7 @@ impl Shell {
         if form.job.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        if !(close || window.should_close() && form.job.is_none()) {
+        if answer != Answer::Cancel {
             self.projects_ui.from_git = Some(form);
         }
     }
@@ -939,20 +885,14 @@ impl Shell {
             }
         }
         if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
-            let (mut make, mut close) = (false, false);
-            let window = window::Modal::new(egui::Id::unique("kiln_new_project")).show(ctx, |ui| {
-                theme::window_heat(ui);
-                ui.set_width(440.0);
-                ui.heading("New project");
+            let answer = Dialog::new("New project").main("Create").show(ctx, |ui, buttons| {
                 ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::TEXT_SECONDARY));
-                ui.add_space(6.0);
-                let field = ui.add(
+                ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut name)
                         .id(egui::Id::unique("new_project_name"))
                         .hint_text("Name")
                         .desired_width(f32::INFINITY),
                 );
-                theme::autofocus(&field);
                 ui.horizontal(|ui| {
                     if crate::theme::btn(ui, "In…").clicked() {
                         let start = parent.clone();
@@ -969,24 +909,12 @@ impl Shell {
                         .truncate(),
                     );
                 });
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button_if(ui, !name.trim().is_empty(), "", "Create")
-                        .on_disabled_hover_text("Fill in the box first")
-                        .clicked()
-                        || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx()))
-                    {
-                        make = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = true;
-                    }
-                });
+                buttons.off_when(name.trim().is_empty(), "Type a name first");
             });
             if let Some(new) = &mut self.projects_ui.new {
                 new.0 = name.clone();
             }
-            if make {
+            if answer == Answer::Main {
                 match self.ws.create(&name, &parent, git) {
                     Ok(f) => {
                         self.projects_ui.new = None;
@@ -995,7 +923,7 @@ impl Shell {
                     }
                     Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
-            } else if close || window.should_close() {
+            } else if answer == Answer::Cancel {
                 self.projects_ui.new = None;
             }
         }
@@ -1004,14 +932,21 @@ impl Shell {
                 self.projects_ui.settings = None;
                 return;
             };
+            if self.projects_ui.confirm_off {
+                self.take_off_list(&folder, &p.about.name, ctx);
+                return;
+            }
             let mut about = p.about.clone();
             let (mut pinned, mut colour, mut notes) = (p.pinned, p.colour, p.notes.clone());
-            let (mut close, mut forget) = (false, false);
-            let window = window::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
-                ui.set_width(460.0); ui.heading("Project settings");
+            // Every change is kept at once, so there is nothing to cancel.
+            let form = Dialog::new("Project settings")
+                .main("Done")
+                .cancel("")
+                .other("Take off the list…", "You are asked first. The folder and its files are not touched");
+            let answer = form.width(460.0).show(ctx, |ui, _| {
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
-                    ui.vertical(|ui| { ui.label("Colour"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = crate::theme::kit::hand_drawn(ui, egui::vec2(22.0, 22.0), egui::Sense::click(), "Colour swatch"); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { colour = c; } } }); ui.end_row();
+                    ui.vertical(|ui| { ui.label("Colour"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); crate::ui::colour::choice(ui, &workspace::COLOURS, &mut colour); ui.end_row();
                     ui.label("Jam"); ui.add(crate::theme::kit::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
                     ui.vertical(|ui| { ui.label("Notes"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.add(crate::theme::kit::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(320.0)); ui.end_row();
                     ui.label("Pinned"); crate::theme::kit::checkbox(ui, &mut pinned, ""); ui.end_row();
@@ -1058,19 +993,6 @@ impl Shell {
                     if crate::theme::btn(ui, "Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() { about.own_kinds.push(Default::default()); }
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
-                ui.add_space(8.0);
-                window::footer_block(ui, |ui| {
-                ui.horizontal(|ui| { if crate::theme::primary_button(ui, "", "Done", "").clicked() { close = true; }
-                    if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
-                if self.projects_ui.confirm_off {
-                    ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARNING));
-                    ui.horizontal(|ui| {
-                        if crate::theme::btn_any(ui, egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
-                        if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }
-                    });
-                }
-                });
             });
             if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
                 if about != p.about
@@ -1091,18 +1013,29 @@ impl Shell {
                 }
                 self.save_workspace();
             }
-            if forget {
-                self.projects_ui.settings = None;
-                if self.ws.current.as_ref() == Some(&folder) {
-                    self.request(Act::Project(None), ctx);
-                }
-                self.ws.forget(&folder);
-                self.save_workspace();
-                self.projects_ui.confirm_off = false;
-            } else if close || window.should_close() {
-                self.projects_ui.confirm_off = false;
-                self.projects_ui.settings = None;
+            match answer {
+                Answer::Waiting => {}
+                Answer::Other(_) => self.projects_ui.confirm_off = true,
+                _ => self.projects_ui.settings = None,
             }
+        }
+    }
+
+    /// Asks before a project leaves the list. Cancel goes back to its settings.
+    fn take_off_list(&mut self, folder: &std::path::Path, name: &str, ctx: &egui::Context) {
+        let question = "Its folder and files stay on your computer.";
+        let answer = dialog::confirm(ctx, &format!("Take {name} off the list?"), question, "Take it off");
+        if answer.waiting() {
+            return;
+        }
+        self.projects_ui.confirm_off = false;
+        if answer == Answer::Main {
+            self.projects_ui.settings = None;
+            if self.ws.current.as_deref() == Some(folder) {
+                self.request(Act::Project(None), ctx);
+            }
+            self.ws.forget(folder);
+            self.save_workspace();
         }
     }
 }

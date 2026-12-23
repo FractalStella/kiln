@@ -113,7 +113,7 @@ impl Paint {
             }
             let label = keymap::from_text(keys).map(|k| keymap::label(&k)).unwrap_or_default();
             // What it does, as a tool button's tip says (Clone stamp: how to set the source).
-            let resp = crate::theme::steady_tip(resp, |ui| crate::ui::dock::flyout::tip(ui, &brush.name, &label, &brush.note));
+            let resp = crate::theme::steady_tip(resp, |ui| crate::ui::tip::card(ui, &brush.name, &label, &brush.note));
             if resp.clicked() {
                 act = Some(PinAct::Pick(brush.uuid.clone()));
             }

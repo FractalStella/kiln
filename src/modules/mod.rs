@@ -370,13 +370,6 @@ pub fn back_is_undo(ctx: &egui::Context) -> bool {
     let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
     at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
 }
-static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn request_new_file() {
-    NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
-}
-pub fn take_new_file() -> bool {
-    NEW_FILE.swap(false, std::sync::atomic::Ordering::Relaxed)
-}
 static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
 pub fn request_new_tab(id: &str, path: &Path) {
     if let Ok(mut n) = NEW_TAB.lock() {
@@ -696,15 +689,17 @@ pub trait Tab {
     }
     /// Runs one of `actions` (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
-    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
-    /// and so on. Draw each with `ui::menu::named`; inside the shell's menu it opens as a submenu. A tab without
-    /// menus leaves this empty and the shell's menu shows just File.
+    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File. It is
+    /// the only ☰: a module bar never has one of its own. Draw each menu (Edit, View) with `ui::menu::named`; inside
+    /// the shell's menu it opens as a submenu. A few rows need no submenu: draw them with `ui::menu::item`. A tab
+    /// without menus leaves this empty and the shell's menu shows just File.
     fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
-    /// True when `file_items` draws something: the shell then puts them in File under the module's name.
+    /// True when `file_items` draws something: a tab with documents of its own (canvases) inside its file.
     fn has_file_items(&self) -> bool {
         false
     }
-    /// The tab's own entries of the shell's File menu (New canvas…, Delete canvas…), under the shell's own.
+    /// The tab's own entries at the top of the shell's File menu (New canvas…, Delete canvas…). The shell's New, Open
+    /// and Rename, which are about the file that holds them, then move into a submenu named after the module.
     fn file_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
     /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.

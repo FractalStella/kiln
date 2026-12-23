@@ -1,7 +1,7 @@
 use super::chrome;
 use super::*;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::tree_list::{Part, Row};
-use crate::ui::window;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
@@ -385,13 +385,12 @@ impl Rig2d {
             ui.separator();
         }
         let mut done = true;
-        if crate::ui::menu::item(ui, "lock", "Lock selected")
+        let locked = nodes.iter().all(|i| self.node_locked(*i)) && bones.iter().all(|b| self.bone_locked(*b));
+        if crate::ui::menu::item(ui, "lock", if locked { "Unlock" } else { "Lock" })
             .on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas")
             .clicked()
         {
-            self.set_locks(&nodes, &bones, true);
-        } else if crate::ui::menu::item(ui, "lock", "Unlock selected").clicked() {
-            self.set_locks(&nodes, &bones, false);
+            self.set_locks(&nodes, &bones, !locked);
         } else if crate::ui::menu::item(ui, "lock", "Lock all other layers")
             .on_hover_text("Lock every layer except the selected ones, handy for working on one part")
             .clicked()
@@ -443,7 +442,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            crate::ui::menu::sub(ui, "", "Opacity", |ui| {
+            crate::ui::menu::sub(ui, "overlays", "Opacity", |ui| {
                 for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] {
                     if crate::ui::menu::item(ui, "", &format!("{v:.0}%")).clicked() {
                         self.set_opacity(&nodes, v);
@@ -452,13 +451,9 @@ impl Rig2d {
                     }
                 }
             });
-            if crate::ui::menu::item(ui, "eye", "Hide selected").clicked() {
-                self.selection_set_hidden(&nodes, true);
-                ui.close();
-                return;
-            }
-            if crate::ui::menu::item(ui, "eye", "Show selected").clicked() {
-                self.selection_set_hidden(&nodes, false);
+            let hidden = nodes.iter().all(|i| !self.own_visible(*i));
+            if crate::ui::menu::item(ui, "eye", if hidden { "Show" } else { "Hide" }).clicked() {
+                self.selection_set_hidden(&nodes, !hidden);
                 ui.close();
                 return;
             }
@@ -519,8 +514,8 @@ impl Rig2d {
         };
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::ACCENT);
-                crate::theme::kit::chip(ui, "Selection", theme::ACCENT);
+                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
+                crate::theme::kit::chip(ui, "Selection", theme::TEXT_SECONDARY);
                 ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });
             ui.horizontal(|ui| {
@@ -642,35 +637,18 @@ impl Rig2d {
             return;
         }
         let (n, b) = self.sel_items();
-        let mut act: Option<bool> = None;
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            act = Some(false);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
-            act = Some(true);
-        }
-        window::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
-                crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
-                        act = Some(true);
-                    }
-                    if crate::theme::btn(ui, "Cancel  (Esc)").clicked() {
-                        act = Some(false);
-                    }
-                });
-            },
-        );
-        match act {
-            Some(true) => {
+        let title = crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len()));
+        // Undo brings them back, so Enter may answer.
+        let answer = Dialog::new(title).main("Delete").show(ctx, |ui, _| {
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
+        });
+        match answer {
+            Answer::Main => {
                 self.multi.confirm = false;
                 self.delete_selection();
             }
-            Some(false) => self.multi.confirm = false,
-            None => {}
+            Answer::Waiting => {}
+            _ => self.multi.confirm = false,
         }
     }
 }

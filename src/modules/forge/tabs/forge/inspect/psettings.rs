@@ -530,7 +530,7 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         }
         Kind::Color => {
             let mut c = pcfg::color_parse(&r.val);
-            if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut c).changed() {
+            if crate::ui::colour::button(ui, &mut c).changed() {
                 ev = Some(Ev::Val(pcfg::color_fmt(c), false));
             }
         }

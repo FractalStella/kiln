@@ -263,7 +263,7 @@ impl Runner {
         self.state = State::Idle;
         self.graph.clear();
         self.node.clear();
-        self.log.push("- reset -".into());
+        self.log.push("Variables are what they start as".into());
         self.events.push(Event::Vars);
     }
     fn ev(&mut self, e: &str) -> Option<V> {
@@ -312,7 +312,7 @@ impl Runner {
     pub fn finish(&mut self) {
         self.state = State::Idle;
         self.events.push(Event::Finished);
-        self.log.push("- end -".into());
+        self.log.push("The end".into());
     }
     fn coerce(&self, d: &Dialogue, name: &str, v: V) -> V {
         let Some(var) = d.variables.iter().find(|x| x.name == name) else { return v };

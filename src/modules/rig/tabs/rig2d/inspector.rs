@@ -1,9 +1,6 @@
 use super::*;
 use egui::RichText;
 
-const KEY_CAP_PAD: f32 = crate::theme::SPACE_L;
-const SHORTCUT_GAP: f32 = crate::theme::SPACE_XS;
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum SelKind {
     None,
@@ -136,8 +133,8 @@ impl Rig2d {
         let (w, h, nb, na) = (d.width, d.height, d.bones.len(), d.anims.len());
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::ACCENT);
-                crate::theme::kit::chip(ui, "Document", theme::ACCENT);
+                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
+                crate::theme::kit::chip(ui, "Document", theme::TEXT_SECONDARY);
                 ui.add(egui::Label::new(RichText::new(format!("{w} × {h} px")).strong().color(theme::TEXT)).truncate());
             });
             ui.add(
@@ -153,48 +150,6 @@ impl Rig2d {
             );
         });
         crate::theme::empty_note(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
-        theme::section(ui, "Shortcuts");
-        ui.add_space(4.0);
-        {
-            let tools: &[(&str, &str)] = if self.qa.simple {
-                &[("Q B M O", "select, bone, mesh, pivot")]
-            } else {
-                &[("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text")]
-            };
-            let mut shortcut_rows = Vec::new();
-            for (k, t) in tools.iter().copied().chain([
-                ("1-9", "pick a swap-set option"),
-                ("Tab", "Setup / Animate"),
-                ("Space", "play / stop"),
-                ("I / Shift+I", "key the selection / key all"),
-                ("R", "set a bone's parent (click it)"),
-                ("Drag bone", "rotate (Alt = move)"),
-                ("Ctrl+G / D", "group / duplicate"),
-                ("Del", "delete"),
-                ("H", "hide helpers"),
-                ("F", "fit to window"),
-                ("Alt+drag origin", "move the pivot"),
-                ("F1", "all shortcuts"),
-            ]) {
-                shortcut_rows.push((k, t));
-            }
-            let font = egui::FontId::monospace(crate::theme::text::BODY);
-            let widest = shortcut_rows
-                .iter()
-                .map(|(k, _)| ui.painter().layout_no_wrap(k.to_string(), font.clone(), theme::TEXT).size().x)
-                .fold(0.0, f32::max);
-            let keys = widest + KEY_CAP_PAD;
-            for (k, t) in shortcut_rows {
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(vec2(keys, 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                        ui.set_min_width(keys);
-                        crate::theme::kit::shown_value(ui, k, true)
-                    });
-                    ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
-                });
-                ui.add_space(SHORTCUT_GAP);
-            }
-        }
     }
 
     fn header_card(&mut self, ui: &mut egui::Ui, id: Id, kind: SelKind) {
@@ -207,8 +162,8 @@ impl Rig2d {
         let keyed = self.has_vis_keys(id);
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, kind.glyph(), theme::ACCENT);
-                crate::theme::kit::chip(ui, kind.label(), theme::ACCENT);
+                chrome::inline_glyph(ui, kind.glyph(), theme::TEXT_SECONDARY);
+                crate::theme::kit::chip(ui, kind.label(), theme::TEXT_SECONDARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, own_lock).clicked() {
                         self.set_locks(&[id], &[], !own_lock);
@@ -488,9 +443,7 @@ impl Rig2d {
                     }
                 }
                 if fx.ty == "tint" {
-                    let mut c = Color32::from_rgb((fx.color[0] * 255.0) as u8, (fx.color[1] * 255.0) as u8, (fx.color[2] * 255.0) as u8);
-                    if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                        fx.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+                    if crate::ui::colour::button(ui, &mut fx.color).changed() {
                         changed = true;
                         committed = true;
                     }
@@ -531,8 +484,8 @@ impl Rig2d {
         let locked = self.bone_locked(b);
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "bone", theme::ACCENT);
-                crate::theme::kit::chip(ui, "Bone", theme::ACCENT);
+                chrome::inline_glyph(ui, "bone", theme::TEXT_SECONDARY);
+                crate::theme::kit::chip(ui, "Bone", theme::TEXT_SECONDARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, locked).clicked() {
                         self.set_locks(&[], &[b], !locked);

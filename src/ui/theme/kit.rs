@@ -324,31 +324,6 @@ pub fn text_edit_singleline<S: TextBuffer>(ui: &mut Ui, text: &mut S) -> Respons
     ui.add(TextEdit::singleline(text))
 }
 
-pub fn color_edit_button_srgba(ui: &mut Ui, srgba: &mut Color32) -> Response {
-    let resp = ui.color_edit_button_srgba(srgba);
-    finish(ui, resp)
-}
-
-pub fn color_edit_button_srgb(ui: &mut Ui, srgb: &mut [u8; 3]) -> Response {
-    let resp = ui.color_edit_button_srgb(srgb);
-    finish(ui, resp)
-}
-
-pub fn color_edit_button_rgb(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response {
-    let resp = ui.color_edit_button_rgb(rgb);
-    finish(ui, resp)
-}
-
-pub fn color_edit_button_rgba_unmultiplied(ui: &mut Ui, rgba: &mut [f32; 4]) -> Response {
-    let resp = ui.color_edit_button_rgba_unmultiplied(rgba);
-    finish(ui, resp)
-}
-
-pub fn color_edit_button_srgba_unmultiplied(ui: &mut Ui, srgba: &mut [u8; 4]) -> Response {
-    let resp = ui.color_edit_button_srgba_unmultiplied(srgba);
-    finish(ui, resp)
-}
-
 /// A button that opens a menu under it. In a menu it is a submenu row: give that one its icon with `ui::menu::sub`.
 pub fn menu_button<'a, R>(ui: &mut Ui, atoms: impl IntoAtoms<'a>, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let atoms = atoms.into_atoms();

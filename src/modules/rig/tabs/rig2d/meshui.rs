@@ -14,6 +14,11 @@ pub struct MDrag {
     jinv: Vec<[f32; 4]>,
     animate: bool,
 }
+/// How strong the mesh's lines and its outline are: light, so that the picture stays readable under them.
+const MESH_LINE: f32 = 0.35;
+const MESH_EDGE: f32 = 0.7;
+/// The bone picker of the Weights tool: a longer name is cut.
+const WEIGHTS_BONE_W: f32 = 110.0;
 pub const CURVES: [&str; 3] = ["smooth", "linear", "sharp"];
 pub fn falloff(curve: u8, x: f32) -> f32 {
     let s = (1.0 - x).clamp(0.0, 1.0);
@@ -28,11 +33,6 @@ fn inv2(m: [f32; 4]) -> [f32; 4] {
     let det = if det.abs() < 1e-9 { 1e-9 } else { det };
     [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det]
 }
-fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 {
-    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
-    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
-}
-
 impl Rig2d {
     pub(super) fn nearest_vert(&self, origin: Pos2, p: Pos2, id: Id) -> Option<usize> {
         let (_, v) = self.layer_world.iter().find(|(i, _)| *i == id)?;
@@ -127,15 +127,6 @@ impl Rig2d {
     }
     pub(super) fn mesh_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
-            if self.tool == Tool::Mesh {
-                painter.text(
-                    painter.clip_rect().left_top() + vec2(12.0, 12.0),
-                    egui::Align2::LEFT_TOP,
-                    "Mesh: click a layer, then drag its vertex dots (soft radius in the inspector)",
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::ACCENT,
-                );
-            }
             return;
         };
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
@@ -152,8 +143,8 @@ impl Rig2d {
                 *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
             }
         }
-        let wire = Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.62));
-        let edge = Stroke::new(1.5, theme::ACCENT);
+        let wire = Stroke::new(1.0, theme::TEXT.gamma_multiply(MESH_LINE));
+        let edge = Stroke::new(1.0, theme::TEXT.gamma_multiply(MESH_EDGE));
         for ((a, b), n) in &edges {
             if *a as usize >= s.len() || *b as usize >= s.len() {
                 continue;
@@ -173,7 +164,7 @@ impl Rig2d {
                 _ => 0.0,
             };
             if wgt > 0.0 {
-                painter.circle_filled(*q, 2.5 + 4.0 * wgt, lerp_col(theme::ACCENT, theme::ACCENT, wgt));
+                painter.circle_filled(*q, 2.5 + 4.0 * wgt, theme::ACCENT);
             } else {
                 painter.rect_filled(Rect::from_center_size(*q, vec2(4.0, 4.0)), 0.0, theme::TEXT.gamma_multiply(0.8));
             }
@@ -184,36 +175,12 @@ impl Rig2d {
                 painter.circle_filled(s[a], 4.0, theme::ACCENT);
                 if soft > 0.0 {
                     painter.circle(s[a], soft, theme::ACCENT.gamma_multiply(0.08), Stroke::new(1.5, theme::ACCENT));
-                    for f in [0.5f32, 0.25] {
-                        let _ = f;
-                    }
-                    painter.text(
-                        s[a] + vec2(soft * 0.72, -soft * 0.72),
-                        egui::Align2::LEFT_BOTTOM,
-                        format!("soft {:.0}px · {}", soft, CURVES[curve as usize % 3]),
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::ACCENT,
-                    );
                 }
             }
         } else if let (Some(p), true) = (hover, soft > 0.0) {
             painter.circle_stroke(p, soft, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.5)));
         }
-        painter.text(
-            painter.clip_rect().left_top() + vec2(12.0, 12.0),
-            egui::Align2::LEFT_TOP,
-            format!(
-                "Mesh · {} · {} vertices, {} triangles · {}",
-                if self.mode == Mode::Animate { "Animate: drags key a deform" } else { "Setup: drags reshape the rest mesh" },
-                s.len(),
-                tris.len() / 3,
-                if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }
-            ),
-            egui::FontId::proportional(crate::theme::text::BODY),
-            theme::ACCENT,
-        );
     }
-
     pub(super) fn weights_prepare(&mut self) {
         if self.tool != Tool::Weights {
             return;
@@ -257,37 +224,27 @@ impl Rig2d {
             self.commit();
         }
     }
-    pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
-        let clip = painter.clip_rect();
-        let hint = |t: &str| {
-            painter.text(
-                clip.left_top() + vec2(12.0, 12.0),
-                egui::Align2::LEFT_TOP,
-                t,
-                egui::FontId::proportional(crate::theme::text::BODY),
-                theme::ACCENT,
-            )
-        };
-        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
-            hint("Weights: click a layer to paint its skin weights");
-            return;
-        };
+    /// What to do next with the Weights tool.
+    pub(super) fn weights_step(&self) -> &'static str {
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return "Click the layer to paint on." };
         if doc.bones.is_empty() {
-            hint("Weights: draw bones first (B in Setup), then skin and paint");
-            return;
+            return "Draw bones first (B), then skin the layer to them.";
         }
-        let Some(l) = doc.layer(id) else {
-            hint("Weights: select a layer (not a group)");
-            return;
+        let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own." };
+        let (Some(bound), Some(bone)) = (&l.bind, self.wp_bone) else {
+            return "Click the bone to paint for. The layer has to be skinned to it (Rig, in the inspector).";
         };
-        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else {
-            hint("Weights: pick the paint bone in the tool bar above (or click a bone)");
-            return;
-        };
-        let Some(slot) = bd.bones.iter().position(|b| *b == bone) else {
-            hint("Weights: this bone does not influence the layer yet - paint with add to give it weight");
-            return;
-        };
+        if !bound.bones.contains(&bone) {
+            return "This bone does not move the layer yet: paint with Add to give it weight.";
+        }
+        "Paint over the layer: blue is no weight, red is all of it. Click another bone to paint for that one."
+    }
+
+    pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return };
+        let Some(l) = doc.layer(id) else { return };
+        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { return };
+        let Some(slot) = bd.bones.iter().position(|b| *b == bone) else { return };
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
         let w_of = |k: usize| -> f32 {
             (0..4).filter(|m| bd.idx.get(k * 4 + m).copied().map(|x| x as usize) == Some(slot)).map(|m| bd.wt[k * 4 + m]).sum()
@@ -305,21 +262,11 @@ impl Rig2d {
         }
         m.indices = tris.iter().copied().collect();
         painter.add(egui::Shape::mesh(m));
-        let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
         if let Some((h, t, _)) = self.bone_ends(bone) {
             let (a, b) = (self.w2s(origin, h), self.w2s(origin, t));
             painter.line_segment([a, b], Stroke::new(7.0, theme::a(theme::ACCENT, 200)));
             painter.circle_filled(a, 5.0, theme::TEXT);
         }
-        hint(&format!(
-            "Weights · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1",
-            {
-                let m = if (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2 { 1 - self.wp_mode } else { self.wp_mode };
-                ["add", "subtract", "smooth"][m as usize % 3]
-            },
-            self.wp_radius,
-            self.wp_strength
-        ));
     }
     pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
         let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
@@ -585,7 +532,7 @@ impl Rig2d {
                 "mesh",
                 "Edit points",
                 self.tool == Tool::Mesh,
-                "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the tool bar)",
+                "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the row above)",
             )
             .clicked()
             {
@@ -608,36 +555,56 @@ impl Rig2d {
         self.shade_ui(ui, id);
     }
     pub(super) fn mesh_options(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong("Mesh");
-            ui.separator();
-            ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point");
-            ui.add(crate::theme::slider(&mut self.soft, 0.0..=400.0).suffix(" px"));
-            ui.label("Falloff");
-            for (k, n) in CURVES.iter().enumerate() {
-                crate::theme::kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
-            }
-            let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
-            CurveView::new(0.0..=1.0, 0.0..=1.0, &line, 22.0).width(60.0).show(ui);
-            ui.separator();
-            ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
-        });
+        use crate::theme::{kit, slider};
+        ui.add(slider(&mut self.soft, 0.0..=400.0).suffix(" px").text("Soft radius"))
+            .on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point");
+        ui.label("Falloff");
+        for (k, n) in CURVES.iter().enumerate() {
+            kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
+        }
+        let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
+        CurveView::new(0.0..=1.0, 0.0..=1.0, &line, theme::size::CONTROL).width(60.0).show(ui);
     }
     pub(super) fn weights_options(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::{kit, slider};
         let bones: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
-        ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
-            if bones.is_empty() { crate::theme::note(ui, crate::theme::Tone::Gold, "Draw bones first (B in Setup)."); return; }
-            ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
-            crate::theme::kit::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if crate::theme::kit::selectable_label(ui, self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
-            for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { crate::theme::kit::selectable_value(ui, &mut self.wp_mode, m, l).on_hover_text(tip); }
-            ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
-            ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
-            if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");
-                let mut pc = self.qa.wp_cap * 100.0; if ui.add(crate::theme::slider(&mut pc, 5.0..=100.0).suffix("%")).changed() { self.qa.wp_cap = pc / 100.0; }
-                for v in [50.0f32, 100.0] { if crate::theme::small(ui, format!("{v:.0}%")).clicked() { self.qa.wp_cap = v / 100.0; } } }
-            if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(crate::theme::slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
-        });
+        if bones.is_empty() {
+            theme::hint(ui, "Draw bones first (B)");
+            return;
+        }
+        let painted = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("Bone", |x| x.1.as_str());
+        let pick = kit::ComboBox::from_id_salt("wp_bone").selected_text(painted).width(WEIGHTS_BONE_W).truncate();
+        pick.show_ui(ui, |ui| {
+            for (id, name) in &bones {
+                if kit::selectable_label(ui, self.wp_bone == Some(*id), name).clicked() {
+                    self.wp_bone = Some(*id);
+                }
+            }
+        })
+        .response
+        .on_hover_text("The bone you paint for (or click a bone on the canvas)");
+        for (mode, name, tip) in [
+            (0u8, "Add", "More influence of this bone (hold Ctrl to remove)"),
+            (1, "Remove", "Less influence of this bone (hold Ctrl to add)"),
+            (2, "Smooth", "Even out the weights between neighbours"),
+        ] {
+            kit::selectable_value(ui, &mut self.wp_mode, mode, name).on_hover_text(tip);
+        }
+        ui.add(slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px").text("Size"));
+        ui.add(slider(&mut self.wp_strength, 0.02..=1.0).percent().text("Strength"));
+        ui.add_enabled(self.wp_mode == 0, slider(&mut self.qa.wp_cap, 0.05..=1.0).percent().text("Up to"))
+            .on_disabled_hover_text("Only while adding")
+            .on_hover_text(
+                "Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones \
+                 already there (paint each bone up to 50% for an even blend)",
+            );
+        let bend = slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("\u{b0}").text("Bend");
+        let bend = ui
+            .add_enabled(self.mode == Mode::Setup, bend)
+            .on_disabled_hover_text("Only in Setup")
+            .on_hover_text("Turns the bone for a moment, to see the picture bend while you paint");
+        self.dirty |= bend.changed();
     }
 }
 fn jacobians(doc: &Doc, pose: &Pose, id: Id, n: usize) -> Vec<[f32; 4]> {

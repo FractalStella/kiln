@@ -21,12 +21,6 @@ pub(super) fn save(project: &Path, cast: &[Value]) -> bool {
     super::tres_data::save(project, FILE, &to_tres(cast), "Characters")
 }
 
-fn hex_rgb(hex: &str) -> Option<[f32; 3]> {
-    let h = hex.trim_start_matches('#');
-    let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok().map(|b| b as f32 / 255.0);
-    Some([byte(0)?, byte(2)?, byte(4)?])
-}
-
 pub(super) fn to_tres(cast: &[Value]) -> String {
     let mut tres = Tres::new(PACKAGE_RES);
     let mut ids = vec![];
@@ -37,8 +31,8 @@ pub(super) fn to_tres(cast: &[Value]) -> String {
             literal(&v)
         };
         let mut props = vec![("id", s("id")), ("name", s("name"))];
-        if let Some(rgb) = c["color"].as_str().and_then(hex_rgb) {
-            props.push(("color", color(&rgb, 1.0)));
+        if let Some(rgb) = c["color"].as_str().and_then(crate::util::color::parse_rgb) {
+            props.push(("color", color(&rgb.map(|v| f32::from(v) / 255.0), 1.0)));
         }
         props.push(("portraits", raw("portraits", json!({}))));
         props.push(("text_speed", num(c["text_speed"].as_f64().unwrap_or(1.0) as f32)));
