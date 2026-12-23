@@ -681,7 +681,7 @@ pub static FX: &[FxDef] = &[
         id: "tint",
         label: "Tint pulse",
         group: "Look",
-        desc: "Pulses a color over the sprite. Preview / sprite sheets only.",
+        desc: "Pulses a colour over the sprite. Preview / sprite sheets only.",
         params: &[n("amount", "Amount", 0.0, 1.0, 0.01, 0.6), n("speed", "Speed", 0.05, 10.0, 0.05, 2.0)],
     },
 ];

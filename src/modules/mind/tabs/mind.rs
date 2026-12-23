@@ -1458,7 +1458,7 @@ impl Tab for Mind {
             },
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "PNG picture, SVG, or the mind map as a Markdown outline");
-                crate::theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     for (a, l) in [
                         ("png", "Whole board as PNG"),
                         ("pngframe", "Selected frame as PNG"),

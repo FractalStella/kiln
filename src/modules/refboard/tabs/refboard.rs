@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
-mod actions;
+pub(crate) mod actions;
 mod docks;
 mod pur;
 
@@ -610,9 +610,6 @@ impl Tab for RefBoard {
     fn id(&self) -> &'static str {
         actions::TAB
     }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
-    }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);
     }
@@ -655,7 +652,8 @@ impl Tab for RefBoard {
                 }
             }
             let idle: bool = !ctx.text_edit_focused();
-            let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
+            let pick_key = actions::KEYS.key(actions::PICK.id);
+            let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), pick_key.is_some_and(|k| i.key_down(k)) && idle));
             if bg.hovered() {
                 let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
                 if scroll != 0.0 {

@@ -52,7 +52,7 @@ impl Count {
 fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<Count> {
     let mut out = vec![];
     if s.points && c.points > 0 {
-        out.push(Count::new("", format!("{} points", c.points), "Estimate"));
+        out.push(Count::new("", crate::util::text::pl(format!("{} point(s)", c.points)), "Estimate"));
     }
     if s.blocks && !done && !c.blocks.is_empty() {
         let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.title.as_str()));

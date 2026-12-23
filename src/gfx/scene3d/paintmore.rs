@@ -222,7 +222,10 @@ impl BuildTab {
     pub(super) fn mask_buttons(&mut self, ui: &mut egui::Ui) {
         if let Some((_, faces)) = &self.pm.mask {
             let n = faces.len();
-            if crate::theme::btn_any(ui, format!("Unmask ({n} faces only)")).on_hover_text("Paint everywhere again").clicked() {
+            if crate::theme::btn_any(ui, crate::util::text::pl(format!("Unmask ({n} face(s) only)")))
+                .on_hover_text("Paint everywhere again")
+                .clicked()
+            {
                 self.pm.mask = None;
             }
         } else {

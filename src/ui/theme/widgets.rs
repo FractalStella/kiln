@@ -63,16 +63,6 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
     crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
 }
 
-pub const EXPORT_WIDTH: f32 = 300.0;
-
-pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
-    crate::ui::menu::of(button).stays_open().show(|ui| {
-        ui.set_width(EXPORT_WIDTH);
-        section(ui, "Export");
-        add(ui);
-    });
-}
-
 /// The icon a button label asks for, so plain text buttons still get one.
 pub fn infer_glyph(text: &str) -> &'static str {
     let t = text.trim().to_lowercase();
@@ -227,7 +217,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "shade ramp",
         "default colour",
         "colours",
-        "flat color",
+        "flat colour",
         "re-skin",
     ]) {
         "sparkle"

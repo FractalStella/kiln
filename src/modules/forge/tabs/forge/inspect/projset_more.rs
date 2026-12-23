@@ -165,7 +165,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
         );
     }
     theme::row(ui, |ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.global_name).hint_text("name").desired_width(theme::LABEL_W));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.global_name).hint_text("Name").desired_width(theme::LABEL_W));
         let current: usize = more.global_type.min(GLOBAL_TYPES.len() - 1);
         crate::theme::kit::ComboBox::from_id_salt("ps_global_type").selected_text(GLOBAL_TYPES[current].0).show_ui(ui, |ui| {
             for (index, (label, _)) in GLOBAL_TYPES.iter().enumerate() {
@@ -214,7 +214,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
             let wanted: String = more.over_setting.to_lowercase();
             ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut more.over_setting)
-                    .hint_text("setting, e.g. rendering/renderer/rendering_method")
+                    .hint_text("Setting, e.g. rendering/renderer/rendering_method")
                     .desired_width(330.0),
             );
             crate::theme::kit::menu_button(ui, "Pick ▾", |ui| {
@@ -239,7 +239,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
                 });
             ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut more.over_value)
-                    .hint_text("value as written in the file")
+                    .hint_text("Value as written in the file")
                     .desired_width(180.0),
             );
             let ready: bool = more.over_setting.contains('/') && !more.over_feature.is_empty() && !more.over_value.trim().is_empty();

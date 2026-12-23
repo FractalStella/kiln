@@ -7,7 +7,7 @@ use eframe::egui::{self, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-mod actions;
+pub(crate) mod actions;
 mod docks;
 
 /// The widest the written page gets: a longer line is hard to read.
@@ -422,7 +422,7 @@ impl Notes {
                                 .map_err(|e| e.to_string())
                                 .map_err(anyhow::Error::msg)?;
                         }
-                        Ok(format!("Wrote {} notes to {}", notes.len(), dir.display()))
+                        Ok(crate::util::text::pl(format!("Wrote {} note(s) to {}", notes.len(), dir.display())))
                     },
                 );
             }
@@ -531,12 +531,12 @@ impl Notes {
             "notes",
             |ui| {
                 if let Some(n) = self.doc.notes.get(self.cur) {
-                    theme::fact(ui, "words", format!("{} words", n.text.split_whitespace().count()));
+                    theme::fact(ui, "words", crate::util::text::pl(format!("{} word(s)", n.text.split_whitespace().count())));
                 }
             },
             |ui| {
                 theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
-                theme::fact(ui, "notes", format!("{} notes", self.doc.notes.len()));
+                theme::fact(ui, "notes", crate::util::text::pl(format!("{} note(s)", self.doc.notes.len())));
             },
         );
     }
@@ -642,7 +642,11 @@ impl Notes {
         }
         notify(
             if n > 0 { Level::Success } else { Level::Warn },
-            if n > 0 { format!("Added {n} notes from {}", root.display()) } else { "No .md or .txt files in that folder".to_string() },
+            if n > 0 {
+                crate::util::text::pl(format!("Added {n} note(s) from {}", root.display()))
+            } else {
+                "No .md or .txt files in that folder".to_string()
+            },
         );
     }
 }
@@ -700,9 +704,6 @@ impl Tab for Notes {
     fn id(&self) -> &'static str {
         actions::TAB
     }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
-    }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);
     }
@@ -758,13 +759,19 @@ impl Tab for Notes {
             self.todo.push(actions::IMPORT.id);
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.doc.notes.is_empty(), "export", "Export as files…")
-            .on_disabled_hover_text("Write a note first")
-            .on_hover_text("Writes every note as its own .md file")
-            .clicked()
-        {
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let count = self.doc.notes.len();
+        let card = ExportCard::new("notes", "Every note as a file").nothing_when(count == 0, "Write a note first");
+        let pressed = card.show(ui, |ui, end| {
+            let about = format!("{count} {}, a file each. Folders stay folders", if count == 1 { "note" } else { "notes" });
+            export_card::formats(ui, &mut (), &[Format::new((), "Markdown files (.md)", &about)]);
+            end.place("Into a folder you choose next");
+            end.main("Export notes…");
+        });
+        if pressed {
             self.todo.push(actions::EXPORT.id);
-            ui.close();
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

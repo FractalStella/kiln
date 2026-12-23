@@ -126,10 +126,11 @@ impl Engine {
 
     // print output is only visible on the Output tab
     pub(super) fn show_output_on_play(&mut self) {
-        if matches!(self.bottom, Bottom::Library | Bottom::States | Bottom::Tiles | Bottom::Frames | Bottom::Audio) {
-            self.bottom = Bottom::Output;
+        // These stay useful while the game runs; anything else gives way to the output.
+        let stays = [Bottom::Output, Bottom::Problems, Bottom::Debug, Bottom::Profiler, Bottom::Anim, Bottom::Git];
+        if !stays.iter().any(|tool| self.tool_open(*tool)) {
+            self.open_tool(Bottom::Output);
         }
-        self.show_bottom = true;
     }
 
     pub(super) fn heat_tick(&mut self, ctx: &egui::Context) {

@@ -470,7 +470,7 @@ impl BuildTab {
                     ui.horizontal(|ui| {
                         ui.label("Seed");
                         ui.add(crate::theme::kit::DragValue::new(&mut g.seed));
-                        if crate::theme::btn(ui, "🎲 Reroll").on_hover_text("A new random layout").clicked() {
+                        if crate::theme::btn(ui, "🎲 Shuffle").on_hover_text("A new random layout").clicked() {
                             g.edit = None;
                             g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;
                         }
@@ -535,13 +535,13 @@ impl BuildTab {
                         }
                     });
                     ui.label(
-                        egui::RichText::new(format!(
-                            "{:.0} × {:.0} m · {} floor cells · {} rooms",
+                        egui::RichText::new(crate::util::text::pl(format!(
+                            "{:.0} × {:.0} m · {} floor cells · {} room(s)",
                             plan.w as f32 * g.cell,
                             plan.h as f32 * g.cell,
                             n,
                             plan.rooms.len()
-                        ))
+                        )))
                         .small()
                         .color(crate::theme::TEXT_MUTED),
                     );

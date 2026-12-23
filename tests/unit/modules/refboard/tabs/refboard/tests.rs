@@ -79,17 +79,6 @@ fn zooming_keeps_the_point_and_the_limits() {
 }
 
 #[test]
-fn every_action_has_its_own_id_and_keys() {
-    for (k, a) in actions::ACTIONS.iter().enumerate() {
-        for b in &actions::ACTIONS[k + 1..] {
-            assert_ne!(a.id, b.id);
-            assert!(a.keys.is_none() || a.keys != b.keys, "{} and {} share their keys", a.id, b.id);
-        }
-        assert!(a.keys.is_none_or(|k| crate::ui::keymap::reserved_for(&k).is_none()), "{} takes a key of Kiln's", a.id);
-    }
-}
-
-#[test]
 fn the_bar_status_and_docks_draw_with_a_picture_a_note_and_nothing() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);

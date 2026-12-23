@@ -61,7 +61,7 @@ impl Engine {
             .map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect())
             .unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("state name").desired_width(120.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("State name").desired_width(120.0));
             crate::theme::kit::ComboBox::from_id_salt("sm_anim")
                 .selected_text(if self.xf.x.states.new_anim.is_empty() { "animation" } else { self.xf.x.states.new_anim.as_str() })
                 .show_ui(ui, |ui| {

@@ -399,7 +399,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
             ui.horizontal(|ui| {
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut ed.key_path)
-                        .hint_text("key file (.keystore or .jks)")
+                        .hint_text("Key file (.keystore or .jks)")
                         .desired_width(260.0),
                 );
                 if theme::sbtn(ui, "Browse").clicked() {
@@ -407,9 +407,9 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                 }
             });
             ui.horizontal(|ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.key_user).hint_text("key name (alias)").desired_width(150.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.key_user).hint_text("Key name (alias)").desired_width(150.0));
                 ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("password").desired_width(150.0),
+                    crate::theme::kit::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("Password").desired_width(150.0),
                 );
                 let ready = Path::new(&ed.key_path).is_file() && !ed.key_user.trim().is_empty() && !ed.key_password.is_empty();
                 if crate::theme::btn_if(ui, ready, "Save").on_disabled_hover_text("Pick the file and fill in both fields").clicked() {

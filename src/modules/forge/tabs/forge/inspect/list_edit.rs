@@ -239,7 +239,7 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
     let title = match on.len() {
         0 => "No layers".to_string(),
         1..=6 => format!("Layers {}", on.join(", ")),
-        n => format!("{n} layers"),
+        n => crate::util::text::pl(format!("{n} layer(s)")),
     };
     crate::ui::menu::field(ui, &title, |ui| {
         egui::Grid::new("layer_bits").spacing(egui::vec2(2.0, 2.0)).show(ui, |ui| {

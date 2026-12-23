@@ -193,19 +193,7 @@ impl BuildTab {
             },
             |ui| {
                 let mut g = me.borrow_mut();
-                let (this, scene, cx) = &mut *g;
-                let r = crate::theme::primary_button(
-                    ui,
-                    "export",
-                    "Export",
-                    "Export the model with its clips: glTF for any 3D app, or a ready-to-drag engine bundle",
-                );
-                if std::mem::take(&mut this.export_asked) {
-                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&r));
-                }
-                crate::theme::export_window(&r, |ui| {
-                    this.export_menu(ui, scene, cx);
-                });
+                let (this, scene, _) = &mut *g;
                 if crate::theme::quiet_button(ui, "Import…", "Import a 3D file (or drop one on the window)").clicked() {
                     panels::ask_import_dialog();
                 }

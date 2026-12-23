@@ -35,7 +35,7 @@ impl GView<'_> {
 pub const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// The key that picks each gizmo, the same in every 3D view (docs/design.md, Shortcuts).
-pub fn mode_key(mode: GizmoMode) -> egui::Key {
+pub const fn mode_key(mode: GizmoMode) -> egui::Key {
     match mode {
         GizmoMode::Translate => egui::Key::W,
         GizmoMode::Rotate => egui::Key::E,

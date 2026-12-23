@@ -79,7 +79,7 @@ const MASK_THUMB: u32 = 1 << 31;
 
 /// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
 pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
-    if n > 1 { format!("{verb} {n} layers") } else { format!("{verb} {what}") }
+    if n > 1 { crate::util::text::pl(format!("{verb} {n} layer(s)")) } else { format!("{verb} {what}") }
 }
 
 /// The layers a menu entry or a key acts on: every picked layer when the row is one of two or more picks, else the

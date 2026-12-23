@@ -43,8 +43,8 @@ fn reserved_keys_and_clashes() {
     assert_eq!(reserved_for(&KeyboardShortcut::new(Modifiers::COMMAND, Key::T)), None);
     let list = [TRANSFORM, GRID, FIT];
     let h = KeyboardShortcut::new(Modifiers::NONE, Key::H);
-    assert_eq!(clashes("keymap_clash_tab", &list, &FIT, &h).len(), 1);
-    assert!(clashes("keymap_clash_tab", &list, &GRID, &h).is_empty());
+    assert_eq!(clashes("keymap_clash_tab", list.iter(), &FIT, &h).len(), 1);
+    assert!(clashes("keymap_clash_tab", list.iter(), &GRID, &h).is_empty());
 }
 
 #[test]

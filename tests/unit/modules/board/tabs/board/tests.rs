@@ -168,17 +168,6 @@ fn settings_stay_on_screen_and_close_with_esc() {
     frame(&mut b, vec![esc]);
     assert_eq!(b.settings, None);
 }
-
-#[test]
-fn every_action_has_its_own_id_and_keys() {
-    for (k, a) in actions::ACTIONS.iter().enumerate() {
-        for b in &actions::ACTIONS[k + 1..] {
-            assert_ne!(a.id, b.id);
-            assert!(a.keys.is_none() || a.keys != b.keys, "{} and {} share their keys", a.id, b.id);
-        }
-        assert!(a.keys.is_none_or(|k| crate::ui::keymap::reserved_for(&k).is_none()), "{} takes a key of Kiln's", a.id);
-    }
-}
 #[test]
 fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
     let mut b = Board::fresh();

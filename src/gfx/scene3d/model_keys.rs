@@ -195,111 +195,111 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Move, "Move", "W", Needs::Nothing),
     (Cmd::Rotate, "Rotate", "E", Needs::Nothing),
     (Cmd::Scale, "Scale", "R", Needs::Nothing),
-    (Cmd::MoveFreely, "Move Freely", "G", Needs::Object),
+    (Cmd::MoveFreely, "Move freely", "G", Needs::Object),
     (Cmd::Duplicate, "Duplicate", "Shift D", Needs::Object),
-    (Cmd::DuplicateLinked, "Duplicate Linked", "Alt D", Needs::Object),
-    (Cmd::WeightPaint, "Weight Paint Mode", "", Needs::Mesh),
-    (Cmd::RenderImage, "Render Image", "F12", Needs::Nothing),
-    (Cmd::MakeSingleUser, "Make Single User", "", Needs::Mesh),
+    (Cmd::DuplicateLinked, "Duplicate linked", "Alt D", Needs::Object),
+    (Cmd::WeightPaint, "Weight paint mode", "", Needs::Mesh),
+    (Cmd::RenderImage, "Render image", "F12", Needs::Nothing),
+    (Cmd::MakeSingleUser, "Make single user", "", Needs::Mesh),
     (Cmd::Subdivision(1), "Subdivision Surface: Level 1", "Ctrl 1", Needs::Mesh),
     (Cmd::Subdivision(2), "Subdivision Surface: Level 2", "Ctrl 2", Needs::Mesh),
     (Cmd::Subdivision(3), "Subdivision Surface: Level 3", "Ctrl 3", Needs::Mesh),
     (Cmd::Subdivision(0), "Subdivision Surface: Level 0", "Ctrl 0", Needs::Mesh),
     (Cmd::DeleteNow, "Delete", "X", Needs::Object),
     (Cmd::Join, "Join", "Ctrl J", Needs::Object),
-    (Cmd::ParentActive, "Set Parent (to active)", "Ctrl P", Needs::Object),
-    (Cmd::ClearParent, "Clear Parent", "Alt P", Needs::Object),
-    (Cmd::Hide, "Hide Selected", "H", Needs::Object),
-    (Cmd::HideOthers, "Hide Unselected", "Shift H", Needs::Object),
-    (Cmd::Reveal, "Show Hidden", "Alt H", Needs::Nothing),
+    (Cmd::ParentActive, "Set parent (to active)", "Ctrl P", Needs::Object),
+    (Cmd::ClearParent, "Clear parent", "Alt P", Needs::Object),
+    (Cmd::Hide, "Hide selected", "H", Needs::Object),
+    (Cmd::HideOthers, "Hide unselected", "Shift H", Needs::Object),
+    (Cmd::Reveal, "Show hidden", "Alt H", Needs::Nothing),
     (Cmd::Rename, "Rename", "F2", Needs::Object),
-    (Cmd::ShadeSmooth, "Shade Smooth", "", Needs::Mesh),
-    (Cmd::ShadeFlat, "Shade Flat", "", Needs::Mesh),
-    (Cmd::ApplyLocation, "Apply Location", "", Needs::Mesh),
-    (Cmd::ApplyRotation, "Apply Rotation", "", Needs::Mesh),
-    (Cmd::ApplyScale, "Apply Scale", "", Needs::Mesh),
-    (Cmd::ApplyAll, "Apply All Transforms", "", Needs::Mesh),
-    (Cmd::ClearLocation, "Clear Location", "Alt W", Needs::Object),
-    (Cmd::ClearRotation, "Clear Rotation", "Alt E", Needs::Object),
-    (Cmd::ClearScale, "Clear Scale", "Alt R", Needs::Object),
-    (Cmd::OriginToGeometry, "Set Origin: Origin to Geometry", "", Needs::Mesh),
-    (Cmd::OriginToCursor, "Set Origin: Origin to 3D Cursor", "", Needs::Mesh),
-    (Cmd::GeometryToOrigin, "Set Origin: Geometry to Origin", "", Needs::Mesh),
-    (Cmd::CursorToOrigin, "Cursor to World Origin", "Shift C", Needs::Nothing),
-    (Cmd::CursorToSelected, "Cursor to Selected", "", Needs::Object),
-    (Cmd::CursorToActive, "Cursor to Active", "", Needs::Object),
-    (Cmd::CursorToGrid, "Cursor to Grid", "", Needs::Nothing),
-    (Cmd::SelectionToCursor, "Selection to Cursor", "", Needs::Object),
-    (Cmd::SelectionToGrid, "Selection to Grid", "", Needs::Object),
+    (Cmd::ShadeSmooth, "Shade smooth", "", Needs::Mesh),
+    (Cmd::ShadeFlat, "Shade flat", "", Needs::Mesh),
+    (Cmd::ApplyLocation, "Apply location", "", Needs::Mesh),
+    (Cmd::ApplyRotation, "Apply rotation", "", Needs::Mesh),
+    (Cmd::ApplyScale, "Apply scale", "", Needs::Mesh),
+    (Cmd::ApplyAll, "Apply all transforms", "", Needs::Mesh),
+    (Cmd::ClearLocation, "Clear location", "Alt W", Needs::Object),
+    (Cmd::ClearRotation, "Clear rotation", "Alt E", Needs::Object),
+    (Cmd::ClearScale, "Clear scale", "Alt R", Needs::Object),
+    (Cmd::OriginToGeometry, "Set Origin: Origin to geometry", "", Needs::Mesh),
+    (Cmd::OriginToCursor, "Set Origin: Origin to 3D cursor", "", Needs::Mesh),
+    (Cmd::GeometryToOrigin, "Set Origin: Geometry to origin", "", Needs::Mesh),
+    (Cmd::CursorToOrigin, "Cursor to world origin", "Shift C", Needs::Nothing),
+    (Cmd::CursorToSelected, "Cursor to selected", "", Needs::Object),
+    (Cmd::CursorToActive, "Cursor to active", "", Needs::Object),
+    (Cmd::CursorToGrid, "Cursor to grid", "", Needs::Nothing),
+    (Cmd::SelectionToCursor, "Selection to cursor", "", Needs::Object),
+    (Cmd::SelectionToGrid, "Selection to grid", "", Needs::Object),
     (Cmd::MirrorX, "Mirror X", "", Needs::Object),
     (Cmd::MirrorY, "Mirror Y", "", Needs::Object),
     (Cmd::MirrorZ, "Mirror Z", "", Needs::Object),
     (Cmd::Extrude, "Extrude", "Shift E", Needs::EditSel),
-    (Cmd::ExtrudeIndividual, "Extrude Individual Faces", "", Needs::EditSel),
-    (Cmd::Inset, "Inset Faces", "I", Needs::EditSel),
-    (Cmd::Bevel, "Bevel Edges", "Ctrl B", Needs::EditSel),
-    (Cmd::LoopCut, "Loop Cut and Slide", "Ctrl R", Needs::Mesh),
+    (Cmd::ExtrudeIndividual, "Extrude individual faces", "", Needs::EditSel),
+    (Cmd::Inset, "Inset faces", "I", Needs::EditSel),
+    (Cmd::Bevel, "Bevel edges", "Ctrl B", Needs::EditSel),
+    (Cmd::LoopCut, "Loop cut and slide", "Ctrl R", Needs::Mesh),
     (Cmd::Knife, "Knife", "K", Needs::Mesh),
     (Cmd::Subdivide, "Subdivide", "", Needs::Mesh),
-    (Cmd::SubdivideSmooth, "Subdivide Smooth", "", Needs::Mesh),
-    (Cmd::SmoothVerts, "Smooth Vertices", "", Needs::EditSel),
-    (Cmd::ShrinkFatten, "Shrink / Fatten", "Alt S", Needs::EditSel),
+    (Cmd::SubdivideSmooth, "Subdivide smooth", "", Needs::Mesh),
+    (Cmd::SmoothVerts, "Smooth vertices", "", Needs::EditSel),
+    (Cmd::ShrinkFatten, "Shrink / fatten", "Alt S", Needs::EditSel),
     (Cmd::Split, "Split", "Y", Needs::EditSel),
-    (Cmd::Connect, "Connect Vertex Path", "J", Needs::EditSel),
-    (Cmd::Fill, "Make Edge / Face", "F", Needs::EditSel),
-    (Cmd::Bridge, "Bridge Edge Loops", "", Needs::EditSel),
-    (Cmd::Dissolve, "Dissolve Selection", "Ctrl X", Needs::EditSel),
-    (Cmd::DeleteVerts, "Delete Vertices", "", Needs::EditSel),
-    (Cmd::DeleteEdges, "Delete Edges", "", Needs::EditSel),
-    (Cmd::DeleteFaces, "Delete Faces", "", Needs::EditSel),
-    (Cmd::DeleteOnlyFaces, "Delete Only Faces, Keep Edges", "", Needs::EditSel),
-    (Cmd::SingleVertex, "Add Single Vertex", "", Needs::Nothing),
-    (Cmd::Plus(meshplus::Plus::Poke), "Poke Faces", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Beautify), "Beautify Faces", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::GridFill), "Grid Fill", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::FillHoles), "Fill Holes", "", Needs::Mesh),
-    (Cmd::Plus(meshplus::Plus::LimitedDissolve), "Limited Dissolve", "", Needs::Mesh),
+    (Cmd::Connect, "Connect vertex path", "J", Needs::EditSel),
+    (Cmd::Fill, "Make edge / face", "F", Needs::EditSel),
+    (Cmd::Bridge, "Bridge edge loops", "", Needs::EditSel),
+    (Cmd::Dissolve, "Dissolve selection", "Ctrl X", Needs::EditSel),
+    (Cmd::DeleteVerts, "Delete vertices", "", Needs::EditSel),
+    (Cmd::DeleteEdges, "Delete edges", "", Needs::EditSel),
+    (Cmd::DeleteFaces, "Delete faces", "", Needs::EditSel),
+    (Cmd::DeleteOnlyFaces, "Delete only faces, keep edges", "", Needs::EditSel),
+    (Cmd::SingleVertex, "Add single vertex", "", Needs::Nothing),
+    (Cmd::Plus(meshplus::Plus::Poke), "Poke faces", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Beautify), "Beautify faces", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::GridFill), "Grid fill", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::FillHoles), "Fill holes", "", Needs::Mesh),
+    (Cmd::Plus(meshplus::Plus::LimitedDissolve), "Limited dissolve", "", Needs::Mesh),
     (Cmd::Plus(meshplus::Plus::UnSubdivide), "Un-Subdivide", "", Needs::Mesh),
-    (Cmd::Plus(meshplus::Plus::OffsetLoops), "Offset Edge Loops", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::ToSphere), "To Sphere", "Alt Shift S", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::OffsetLoops), "Offset edge loops", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::ToSphere), "To sphere", "Alt Shift S", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::Shear), "Shear", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Bend), "Bend Selection", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::PushPull), "Push / Pull", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Randomise), "Randomise Vertices", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Bend), "Bend selection", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::PushPull), "Push / pull", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Randomise), "Randomise vertices", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::Spin), "Spin", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::Screw), "Screw", "", Needs::EditSel),
     (Cmd::Plus(meshplus::Plus::Bisect), "Bisect", "", Needs::Edit),
     (Cmd::Plus(meshplus::Plus::Symmetrize), "Symmetrize", "", Needs::Mesh),
-    (Cmd::Plus(meshplus::Plus::AlongNormals), "Extrude Along Normals", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SelectRing), "Select Edge Ring", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SelectBoundary), "Select Boundary Loop", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectSimilar), "Select Similar", "Shift G", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SelectNonManifold), "Select Non Manifold", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectLoose), "Select Loose Geometry", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectSides), "Select Faces by Sides", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectSharp), "Select Sharp Edges", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectInterior), "Select Interior Faces", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::SelectRandom), "Select Random", "", Needs::Edit),
-    (Cmd::Plus(meshplus::Plus::CheckerDeselect), "Checker Deselect", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SelectMirror), "Select Mirror", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SelectMaterial), "Select Same Material", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Flatten), "Make Faces Flat", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::Crease), "Edge Crease", "Ctrl Shift E", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::BevelWeight), "Edge Bevel Weight", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::MarkSharp), "Mark Sharp", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::ClearSharp), "Clear Sharp", "", Needs::EditSel),
-    (Cmd::Plus(meshplus::Plus::SharpByAngle), "Mark Sharp by Angle", "", Needs::Mesh),
+    (Cmd::Plus(meshplus::Plus::AlongNormals), "Extrude along normals", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SelectRing), "Select edge ring", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SelectBoundary), "Select boundary loop", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectSimilar), "Select similar", "Shift G", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SelectNonManifold), "Select non manifold", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectLoose), "Select loose geometry", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectSides), "Select faces by sides", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectSharp), "Select sharp edges", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectInterior), "Select interior faces", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::SelectRandom), "Select random", "", Needs::Edit),
+    (Cmd::Plus(meshplus::Plus::CheckerDeselect), "Checker deselect", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SelectMirror), "Select mirror", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SelectMaterial), "Select same material", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Flatten), "Make faces flat", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::Crease), "Edge crease", "Ctrl Shift E", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::BevelWeight), "Edge bevel weight", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::MarkSharp), "Mark sharp", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::ClearSharp), "Clear sharp", "", Needs::EditSel),
+    (Cmd::Plus(meshplus::Plus::SharpByAngle), "Mark sharp by angle", "", Needs::Mesh),
     (Cmd::ModeTo(0), "Mode: Object", "", Needs::Nothing),
     (Cmd::ModeTo(1), "Mode: Edit", "", Needs::Mesh),
     (Cmd::ModeTo(2), "Mode: Sculpt", "", Needs::Mesh),
-    (Cmd::ModeTo(3), "Mode: Vertex Paint", "", Needs::Mesh),
-    (Cmd::ModeTo(4), "Mode: Weight Paint", "", Needs::Mesh),
-    (Cmd::ModeTo(5), "Mode: Texture Paint", "", Needs::Mesh),
-    (Cmd::SetPivot(0), "Pivot: Median Point", "", Needs::Nothing),
-    (Cmd::SetPivot(1), "Pivot: 3D Cursor", "", Needs::Nothing),
-    (Cmd::SetPivot(2), "Pivot: Individual Origins", "", Needs::Nothing),
-    (Cmd::SetPivot(3), "Pivot: Active Element", "", Needs::Nothing),
-    (Cmd::SetPivot(4), "Pivot: Bounding Box Centre", "", Needs::Nothing),
+    (Cmd::ModeTo(3), "Mode: Vertex paint", "", Needs::Mesh),
+    (Cmd::ModeTo(4), "Mode: Weight paint", "", Needs::Mesh),
+    (Cmd::ModeTo(5), "Mode: Texture paint", "", Needs::Mesh),
+    (Cmd::SetPivot(0), "Pivot: Median point", "", Needs::Nothing),
+    (Cmd::SetPivot(1), "Pivot: 3D cursor", "", Needs::Nothing),
+    (Cmd::SetPivot(2), "Pivot: Individual origins", "", Needs::Nothing),
+    (Cmd::SetPivot(3), "Pivot: Active element", "", Needs::Nothing),
+    (Cmd::SetPivot(4), "Pivot: Bounding box centre", "", Needs::Nothing),
     (Cmd::SetOrient(0), "Orientation: Global", "", Needs::Nothing),
     (Cmd::SetOrient(1), "Orientation: Local", "", Needs::Nothing),
     (Cmd::SetOrient(2), "Orientation: Normal", "", Needs::Nothing),
@@ -308,85 +308,85 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::SetFalloff(0), "Falloff: Smooth", "", Needs::Nothing),
     (Cmd::SetFalloff(1), "Falloff: Sphere", "", Needs::Nothing),
     (Cmd::SetFalloff(2), "Falloff: Root", "", Needs::Nothing),
-    (Cmd::SetFalloff(3), "Falloff: Inverse Square", "", Needs::Nothing),
+    (Cmd::SetFalloff(3), "Falloff: Inverse square", "", Needs::Nothing),
     (Cmd::SetFalloff(4), "Falloff: Sharp", "", Needs::Nothing),
     (Cmd::SetFalloff(5), "Falloff: Linear", "", Needs::Nothing),
     (Cmd::SetFalloff(6), "Falloff: Constant", "", Needs::Nothing),
     (Cmd::SetFalloff(7), "Falloff: Random", "", Needs::Nothing),
     (Cmd::Workspace(0), "Workspace: Modelling", "", Needs::Nothing),
     (Cmd::Workspace(1), "Workspace: Sculpting", "", Needs::Nothing),
-    (Cmd::Workspace(2), "Workspace: UV Editing", "", Needs::Nothing),
-    (Cmd::Workspace(3), "Workspace: Texture Painting", "", Needs::Nothing),
+    (Cmd::Workspace(2), "Workspace: UV editing", "", Needs::Nothing),
+    (Cmd::Workspace(3), "Workspace: Texture painting", "", Needs::Nothing),
     (Cmd::Workspace(4), "Workspace: Materials", "", Needs::Nothing),
     (Cmd::Workspace(5), "Workspace: Rigging", "", Needs::Nothing),
     (Cmd::Workspace(6), "Workspace: Animation", "", Needs::Nothing),
     (Cmd::Workspace(7), "Workspace: Rendering", "", Needs::Nothing),
-    (Cmd::Walk, "Walk Navigation", "Shift `", Needs::Nothing),
-    (Cmd::ImportFile, "Import a Model File", "", Needs::Nothing),
+    (Cmd::Walk, "Walk navigation", "Shift `", Needs::Nothing),
+    (Cmd::ImportFile, "Import a model file", "", Needs::Nothing),
     (Cmd::ExportAsk, "Export", "", Needs::Nothing),
-    (Cmd::AddCurve, "Add Bezier Curve", "", Needs::Nothing),
-    (Cmd::AddText, "Add 3D Text", "", Needs::Nothing),
-    (Cmd::AddLattice, "Add Lattice", "", Needs::Nothing),
-    (Cmd::ConvertToMesh, "Convert to Mesh", "", Needs::Object),
-    (Cmd::WiresToCurve, "Convert Edges to Curve", "", Needs::Mesh),
-    (Cmd::SeparateMaterial, "Separate by Material", "", Needs::Mesh),
-    (Cmd::MergeCenter, "Merge at Center", "", Needs::EditSel),
-    (Cmd::MergeCursor, "Merge at Cursor", "", Needs::EditSel),
+    (Cmd::AddCurve, "Add Bezier curve", "", Needs::Nothing),
+    (Cmd::AddText, "Add 3D text", "", Needs::Nothing),
+    (Cmd::AddLattice, "Add lattice", "", Needs::Nothing),
+    (Cmd::ConvertToMesh, "Convert to mesh", "", Needs::Object),
+    (Cmd::WiresToCurve, "Convert edges to curve", "", Needs::Mesh),
+    (Cmd::SeparateMaterial, "Separate by material", "", Needs::Mesh),
+    (Cmd::MergeCenter, "Merge at centre", "", Needs::EditSel),
+    (Cmd::MergeCursor, "Merge at cursor", "", Needs::EditSel),
     (Cmd::MergeCollapse, "Merge: Collapse", "", Needs::EditSel),
-    (Cmd::MergeDistance, "Merge by Distance", "", Needs::Mesh),
-    (Cmd::SeparateSelection, "Separate Selection", "", Needs::EditSel),
-    (Cmd::SeparateLoose, "Separate by Loose Parts", "", Needs::Mesh),
-    (Cmd::MergeFirst, "Merge at First", "", Needs::EditSel),
-    (Cmd::MergeLast, "Merge at Last", "", Needs::EditSel),
+    (Cmd::MergeDistance, "Merge by distance", "", Needs::Mesh),
+    (Cmd::SeparateSelection, "Separate selection", "", Needs::EditSel),
+    (Cmd::SeparateLoose, "Separate by loose parts", "", Needs::Mesh),
+    (Cmd::MergeFirst, "Merge at first", "", Needs::EditSel),
+    (Cmd::MergeLast, "Merge at last", "", Needs::EditSel),
     (Cmd::Rip, "Rip", "V", Needs::EditSel),
-    (Cmd::RipFill, "Rip and Fill", "Alt V", Needs::EditSel),
-    (Cmd::VertexBevel, "Bevel Vertices", "Ctrl Shift B", Needs::EditSel),
-    (Cmd::EdgeSlide, "Edge Slide", "G G", Needs::EditSel),
-    (Cmd::AdjustLast, "Adjust Last Operation", "F9", Needs::Nothing),
+    (Cmd::RipFill, "Rip and fill", "Alt V", Needs::EditSel),
+    (Cmd::VertexBevel, "Bevel vertices", "Ctrl Shift B", Needs::EditSel),
+    (Cmd::EdgeSlide, "Edge slide", "G G", Needs::EditSel),
+    (Cmd::AdjustLast, "Adjust last operation", "F9", Needs::Nothing),
     (Cmd::PivotNext, "Pivot Point: Next", "", Needs::Nothing),
-    (Cmd::Triangulate, "Triangulate Faces", "Ctrl T", Needs::Mesh),
-    (Cmd::TrisToQuads, "Tris to Quads", "Alt J", Needs::Mesh),
-    (Cmd::RecalcOutside, "Recalculate Outside", "Shift N", Needs::Mesh),
-    (Cmd::FlipNormals, "Flip Normals", "", Needs::Mesh),
-    (Cmd::SelectAll, "Select All", "A", Needs::Nothing),
-    (Cmd::SelectNone, "Select None", "Alt A", Needs::Nothing),
-    (Cmd::Invert, "Select Inverse", "Ctrl I", Needs::Nothing),
-    (Cmd::Linked, "Select Linked", "Ctrl L", Needs::EditSel),
-    (Cmd::Grow, "Select More", "Ctrl +", Needs::EditSel),
-    (Cmd::Shrink, "Select Less", "Ctrl -", Needs::EditSel),
-    (Cmd::BoxSelect, "Box Select", "B", Needs::Nothing),
-    (Cmd::CircleSelect, "Circle Select", "C", Needs::Nothing),
+    (Cmd::Triangulate, "Triangulate faces", "Ctrl T", Needs::Mesh),
+    (Cmd::TrisToQuads, "Tris to quads", "Alt J", Needs::Mesh),
+    (Cmd::RecalcOutside, "Recalculate outside", "Shift N", Needs::Mesh),
+    (Cmd::FlipNormals, "Flip normals", "", Needs::Mesh),
+    (Cmd::SelectAll, "Select all", "A", Needs::Nothing),
+    (Cmd::SelectNone, "Select none", "Alt A", Needs::Nothing),
+    (Cmd::Invert, "Select inverse", "Ctrl I", Needs::Nothing),
+    (Cmd::Linked, "Select linked", "Ctrl L", Needs::EditSel),
+    (Cmd::Grow, "Select more", "Ctrl +", Needs::EditSel),
+    (Cmd::Shrink, "Select less", "Ctrl -", Needs::EditSel),
+    (Cmd::BoxSelect, "Box select", "B", Needs::Nothing),
+    (Cmd::CircleSelect, "Circle select", "C", Needs::Nothing),
     (Cmd::Unwrap, "UV: Unwrap", "U U", Needs::Mesh),
-    (Cmd::LightmapPack, "UV: Lightmap Pack (one island per face)", "", Needs::Mesh),
-    (Cmd::MarkSeam, "Mark Seam", "", Needs::EditSel),
-    (Cmd::ClearSeam, "Clear Seam", "", Needs::EditSel),
-    (Cmd::UvCylinder, "UV: Cylinder Projection", "", Needs::Mesh),
-    (Cmd::UvSphere, "UV: Sphere Projection", "", Needs::Mesh),
-    (Cmd::UvFromView, "UV: Project from View", "", Needs::Mesh),
-    (Cmd::UvEditor, "UV Editor", "Shift U", Needs::Nothing),
-    (Cmd::ViewFront, "View Front", "Numpad 1", Needs::Nothing),
-    (Cmd::ViewBack, "View Back", "Ctrl Numpad 1", Needs::Nothing),
-    (Cmd::ViewRight, "View Right", "Numpad 3", Needs::Nothing),
-    (Cmd::ViewLeft, "View Left", "Ctrl Numpad 3", Needs::Nothing),
-    (Cmd::ViewTop, "View Top", "Numpad 7", Needs::Nothing),
-    (Cmd::ViewBottom, "View Bottom", "Ctrl Numpad 7", Needs::Nothing),
-    (Cmd::ViewPersp, "View Perspective", "Numpad 0", Needs::Nothing),
-    (Cmd::FrameSelected, "Frame Selected", "Numpad .", Needs::Nothing),
-    (Cmd::FrameAll, "Frame All", "Home", Needs::Nothing),
-    (Cmd::LocalView, "Local View", "/", Needs::Nothing),
-    (Cmd::Wireframe, "Toggle Wireframe", "Shift Z", Needs::Nothing),
+    (Cmd::LightmapPack, "UV: Lightmap pack (one island per face)", "", Needs::Mesh),
+    (Cmd::MarkSeam, "Mark seam", "", Needs::EditSel),
+    (Cmd::ClearSeam, "Clear seam", "", Needs::EditSel),
+    (Cmd::UvCylinder, "UV: Cylinder projection", "", Needs::Mesh),
+    (Cmd::UvSphere, "UV: Sphere projection", "", Needs::Mesh),
+    (Cmd::UvFromView, "UV: Project from view", "", Needs::Mesh),
+    (Cmd::UvEditor, "UV editor", "Shift U", Needs::Nothing),
+    (Cmd::ViewFront, "View front", "Numpad 1", Needs::Nothing),
+    (Cmd::ViewBack, "View back", "Ctrl Numpad 1", Needs::Nothing),
+    (Cmd::ViewRight, "View right", "Numpad 3", Needs::Nothing),
+    (Cmd::ViewLeft, "View left", "Ctrl Numpad 3", Needs::Nothing),
+    (Cmd::ViewTop, "View top", "Numpad 7", Needs::Nothing),
+    (Cmd::ViewBottom, "View bottom", "Ctrl Numpad 7", Needs::Nothing),
+    (Cmd::ViewPersp, "View perspective", "Numpad 0", Needs::Nothing),
+    (Cmd::FrameSelected, "Frame selected", "Numpad .", Needs::Nothing),
+    (Cmd::FrameAll, "Frame all", "Home", Needs::Nothing),
+    (Cmd::LocalView, "Local view", "/", Needs::Nothing),
+    (Cmd::Wireframe, "Toggle wireframe", "Shift Z", Needs::Nothing),
     (Cmd::XRay, "Toggle X-Ray", "Alt Z", Needs::Nothing),
     (Cmd::ShadeTextured, "Viewport: Textured", "", Needs::Nothing),
     (Cmd::ShadeUnlit, "Viewport: Unlit", "", Needs::Nothing),
-    (Cmd::ShadeFlatColor, "Viewport: Solid Colour", "", Needs::Nothing),
-    (Cmd::ToggleEdit, "Toggle Edit Mode", "Tab", Needs::Mesh),
-    (Cmd::VertexMode, "Vertex Select Mode", "1", Needs::Mesh),
-    (Cmd::EdgeMode, "Edge Select Mode", "2", Needs::Mesh),
-    (Cmd::FaceMode, "Face Select Mode", "3", Needs::Mesh),
-    (Cmd::ToggleSidebar, "Toggle Sidebar", "N", Needs::Nothing),
-    (Cmd::ToggleToolbar, "Toggle Toolbar", "T", Needs::Nothing),
-    (Cmd::ToggleProportional, "Proportional Editing", "O", Needs::Nothing),
-    (Cmd::ToggleSnap, "Toggle Snapping", "Shift Tab", Needs::Nothing),
+    (Cmd::ShadeFlatColor, "Viewport: Solid colour", "", Needs::Nothing),
+    (Cmd::ToggleEdit, "Toggle edit mode", "Tab", Needs::Mesh),
+    (Cmd::VertexMode, "Vertex select mode", "1", Needs::Mesh),
+    (Cmd::EdgeMode, "Edge select mode", "2", Needs::Mesh),
+    (Cmd::FaceMode, "Face select mode", "3", Needs::Mesh),
+    (Cmd::ToggleSidebar, "Toggle sidebar", "N", Needs::Nothing),
+    (Cmd::ToggleToolbar, "Toggle toolbar", "T", Needs::Nothing),
+    (Cmd::ToggleProportional, "Proportional editing", "O", Needs::Nothing),
+    (Cmd::ToggleSnap, "Toggle snapping", "Shift Tab", Needs::Nothing),
     (Cmd::Undo, "Undo", "Ctrl Z", Needs::Nothing),
     (Cmd::Redo, "Redo", "Ctrl Shift Z", Needs::Nothing),
 ];
@@ -456,7 +456,12 @@ pub(super) fn favourite_entries(names: &[String]) -> Vec<Entry> {
         egui::Key::Num8,
         egui::Key::Num9,
     ];
-    names.iter().filter_map(|n| COMMANDS.iter().find(|c| c.1 == n)).enumerate().map(|(i, c)| (c.1, KEYS.get(i).copied(), c.0)).collect()
+    names
+        .iter()
+        .filter_map(|n| COMMANDS.iter().find(|c| c.1.eq_ignore_ascii_case(n)))
+        .enumerate()
+        .map(|(i, c)| (c.1, KEYS.get(i).copied(), c.0))
+        .collect()
 }
 
 pub(super) fn info(c: Cmd) -> Option<&'static (Cmd, &'static str, &'static str, Needs)> {
@@ -468,7 +473,7 @@ type Entry = (&'static str, Option<egui::Key>, Cmd);
 pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
     use egui::Key as K;
     match kind {
-        MenuKind::Favourites => ("Quick Favourites", vec![]),
+        MenuKind::Favourites => ("Quick favourites", vec![]),
         MenuKind::Delete => (
             "Delete",
             vec![
@@ -484,20 +489,20 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
         MenuKind::Merge => (
             "Merge",
             vec![
-                ("At Center", Some(K::C), Cmd::MergeCenter),
-                ("At First", Some(K::F), Cmd::MergeFirst),
-                ("At Last", Some(K::A), Cmd::MergeLast),
-                ("At Cursor", Some(K::U), Cmd::MergeCursor),
+                ("At centre", Some(K::C), Cmd::MergeCenter),
+                ("At first", Some(K::F), Cmd::MergeFirst),
+                ("At last", Some(K::A), Cmd::MergeLast),
+                ("At cursor", Some(K::U), Cmd::MergeCursor),
                 ("Collapse", Some(K::L), Cmd::MergeCollapse),
-                ("By Distance", Some(K::B), Cmd::MergeDistance),
+                ("By distance", Some(K::B), Cmd::MergeDistance),
             ],
         ),
         MenuKind::Separate => (
             "Separate",
             vec![
                 ("Selection", Some(K::S), Cmd::SeparateSelection),
-                ("By Material", Some(K::M), Cmd::SeparateMaterial),
-                ("By Loose Parts", Some(K::L), Cmd::SeparateLoose),
+                ("By material", Some(K::M), Cmd::SeparateMaterial),
+                ("By loose parts", Some(K::L), Cmd::SeparateLoose),
             ],
         ),
         MenuKind::Apply => (
@@ -506,45 +511,45 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Location", Some(K::L), Cmd::ApplyLocation),
                 ("Rotation", Some(K::R), Cmd::ApplyRotation),
                 ("Scale", Some(K::S), Cmd::ApplyScale),
-                ("All Transforms", Some(K::A), Cmd::ApplyAll),
+                ("All transforms", Some(K::A), Cmd::ApplyAll),
             ],
         ),
         MenuKind::Snap => (
             "Snap",
             vec![
-                ("Selection to Grid", Some(K::Num1), Cmd::SelectionToGrid),
-                ("Selection to Cursor", Some(K::Num2), Cmd::SelectionToCursor),
-                ("Cursor to Selected", Some(K::Num3), Cmd::CursorToSelected),
-                ("Cursor to World Origin", Some(K::Num4), Cmd::CursorToOrigin),
-                ("Cursor to Grid", Some(K::Num5), Cmd::CursorToGrid),
-                ("Cursor to Active", Some(K::Num6), Cmd::CursorToActive),
+                ("Selection to grid", Some(K::Num1), Cmd::SelectionToGrid),
+                ("Selection to cursor", Some(K::Num2), Cmd::SelectionToCursor),
+                ("Cursor to selected", Some(K::Num3), Cmd::CursorToSelected),
+                ("Cursor to world origin", Some(K::Num4), Cmd::CursorToOrigin),
+                ("Cursor to grid", Some(K::Num5), Cmd::CursorToGrid),
+                ("Cursor to active", Some(K::Num6), Cmd::CursorToActive),
             ],
         ),
         MenuKind::Normals => {
-            ("Normals", vec![("Recalculate Outside", Some(K::R), Cmd::RecalcOutside), ("Flip", Some(K::F), Cmd::FlipNormals)])
+            ("Normals", vec![("Recalculate outside", Some(K::R), Cmd::RecalcOutside), ("Flip", Some(K::F), Cmd::FlipNormals)])
         }
         MenuKind::Uv => (
-            "UV Mapping",
+            "UV mapping",
             vec![
                 ("Unwrap", Some(K::U), Cmd::Unwrap),
-                ("Lightmap Pack", Some(K::L), Cmd::LightmapPack),
-                ("Mark Seam", Some(K::M), Cmd::MarkSeam),
-                ("Clear Seam", Some(K::X), Cmd::ClearSeam),
-                ("Cylinder Projection", Some(K::C), Cmd::UvCylinder),
-                ("Sphere Projection", Some(K::S), Cmd::UvSphere),
-                ("Project from View", Some(K::P), Cmd::UvFromView),
-                ("UV Editor", Some(K::E), Cmd::UvEditor),
+                ("Lightmap pack", Some(K::L), Cmd::LightmapPack),
+                ("Mark seam", Some(K::M), Cmd::MarkSeam),
+                ("Clear seam", Some(K::X), Cmd::ClearSeam),
+                ("Cylinder projection", Some(K::C), Cmd::UvCylinder),
+                ("Sphere projection", Some(K::S), Cmd::UvSphere),
+                ("Project from view", Some(K::P), Cmd::UvFromView),
+                ("UV editor", Some(K::E), Cmd::UvEditor),
             ],
         ),
         MenuKind::Mirror => (
             "Mirror",
-            vec![("X Global", Some(K::X), Cmd::MirrorX), ("Y Global", Some(K::Y), Cmd::MirrorY), ("Z Global", Some(K::Z), Cmd::MirrorZ)],
+            vec![("X global", Some(K::X), Cmd::MirrorX), ("Y global", Some(K::Y), Cmd::MirrorY), ("Z global", Some(K::Z), Cmd::MirrorZ)],
         ),
         MenuKind::Shading => (
-            "Viewport Shading",
+            "Viewport shading",
             vec![
                 ("Wireframe", Some(K::Num4), Cmd::Wireframe),
-                ("Solid Colour", Some(K::Num6), Cmd::ShadeFlatColor),
+                ("Solid colour", Some(K::Num6), Cmd::ShadeFlatColor),
                 ("Unlit", Some(K::Num2), Cmd::ShadeUnlit),
                 ("Textured", Some(K::Num8), Cmd::ShadeTextured),
                 ("X-Ray", Some(K::X), Cmd::XRay),
@@ -560,55 +565,55 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Left", Some(K::Num4), Cmd::ViewLeft),
                 ("Bottom", Some(K::Num8), Cmd::ViewBottom),
                 ("Perspective", Some(K::Num0), Cmd::ViewPersp),
-                ("Frame Selected", Some(K::Period), Cmd::FrameSelected),
+                ("Frame selected", Some(K::Period), Cmd::FrameSelected),
             ],
         ),
         MenuKind::Extrude => (
             "Extrude",
             vec![
                 ("Extrude", Some(K::E), Cmd::Extrude),
-                ("Individual Faces", Some(K::I), Cmd::ExtrudeIndividual),
-                ("Along Normals", Some(K::N), Cmd::Plus(meshplus::Plus::AlongNormals)),
+                ("Individual faces", Some(K::I), Cmd::ExtrudeIndividual),
+                ("Along normals", Some(K::N), Cmd::Plus(meshplus::Plus::AlongNormals)),
             ],
         ),
         MenuKind::MeshTools => (
             "Shape tools",
             vec![
-                ("Make Faces Flat", None, Cmd::Plus(meshplus::Plus::Flatten)),
-                ("Poke Faces", None, Cmd::Plus(meshplus::Plus::Poke)),
-                ("Beautify Faces", None, Cmd::Plus(meshplus::Plus::Beautify)),
-                ("Grid Fill", None, Cmd::Plus(meshplus::Plus::GridFill)),
-                ("Fill Holes", None, Cmd::Plus(meshplus::Plus::FillHoles)),
-                ("Limited Dissolve", None, Cmd::Plus(meshplus::Plus::LimitedDissolve)),
+                ("Make faces flat", None, Cmd::Plus(meshplus::Plus::Flatten)),
+                ("Poke faces", None, Cmd::Plus(meshplus::Plus::Poke)),
+                ("Beautify faces", None, Cmd::Plus(meshplus::Plus::Beautify)),
+                ("Grid fill", None, Cmd::Plus(meshplus::Plus::GridFill)),
+                ("Fill holes", None, Cmd::Plus(meshplus::Plus::FillHoles)),
+                ("Limited dissolve", None, Cmd::Plus(meshplus::Plus::LimitedDissolve)),
                 ("Un-Subdivide", None, Cmd::Plus(meshplus::Plus::UnSubdivide)),
-                ("Offset Edge Loops", None, Cmd::Plus(meshplus::Plus::OffsetLoops)),
-                ("To Sphere", None, Cmd::Plus(meshplus::Plus::ToSphere)),
+                ("Offset edge loops", None, Cmd::Plus(meshplus::Plus::OffsetLoops)),
+                ("To sphere", None, Cmd::Plus(meshplus::Plus::ToSphere)),
                 ("Shear", None, Cmd::Plus(meshplus::Plus::Shear)),
-                ("Bend Selection", None, Cmd::Plus(meshplus::Plus::Bend)),
-                ("Push / Pull", None, Cmd::Plus(meshplus::Plus::PushPull)),
-                ("Randomise Vertices", None, Cmd::Plus(meshplus::Plus::Randomise)),
+                ("Bend selection", None, Cmd::Plus(meshplus::Plus::Bend)),
+                ("Push / pull", None, Cmd::Plus(meshplus::Plus::PushPull)),
+                ("Randomise vertices", None, Cmd::Plus(meshplus::Plus::Randomise)),
                 ("Spin", None, Cmd::Plus(meshplus::Plus::Spin)),
                 ("Screw", None, Cmd::Plus(meshplus::Plus::Screw)),
                 ("Bisect", None, Cmd::Plus(meshplus::Plus::Bisect)),
                 ("Symmetrize", None, Cmd::Plus(meshplus::Plus::Symmetrize)),
-                ("Extrude Along Normals", None, Cmd::Plus(meshplus::Plus::AlongNormals)),
+                ("Extrude along normals", None, Cmd::Plus(meshplus::Plus::AlongNormals)),
             ],
         ),
         MenuKind::SelectTools => (
             "Select by",
             vec![
-                ("Select Edge Ring", None, Cmd::Plus(meshplus::Plus::SelectRing)),
-                ("Select Boundary Loop", None, Cmd::Plus(meshplus::Plus::SelectBoundary)),
-                ("Select Similar", None, Cmd::Plus(meshplus::Plus::SelectSimilar)),
-                ("Select Non Manifold", None, Cmd::Plus(meshplus::Plus::SelectNonManifold)),
-                ("Select Loose Geometry", None, Cmd::Plus(meshplus::Plus::SelectLoose)),
-                ("Select Faces by Sides", None, Cmd::Plus(meshplus::Plus::SelectSides)),
-                ("Select Sharp Edges", None, Cmd::Plus(meshplus::Plus::SelectSharp)),
-                ("Select Interior Faces", None, Cmd::Plus(meshplus::Plus::SelectInterior)),
-                ("Select Random", None, Cmd::Plus(meshplus::Plus::SelectRandom)),
-                ("Checker Deselect", None, Cmd::Plus(meshplus::Plus::CheckerDeselect)),
-                ("Select Mirror", None, Cmd::Plus(meshplus::Plus::SelectMirror)),
-                ("Select Same Material", None, Cmd::Plus(meshplus::Plus::SelectMaterial)),
+                ("Select edge ring", None, Cmd::Plus(meshplus::Plus::SelectRing)),
+                ("Select boundary loop", None, Cmd::Plus(meshplus::Plus::SelectBoundary)),
+                ("Select similar", None, Cmd::Plus(meshplus::Plus::SelectSimilar)),
+                ("Select non manifold", None, Cmd::Plus(meshplus::Plus::SelectNonManifold)),
+                ("Select loose geometry", None, Cmd::Plus(meshplus::Plus::SelectLoose)),
+                ("Select faces by sides", None, Cmd::Plus(meshplus::Plus::SelectSides)),
+                ("Select sharp edges", None, Cmd::Plus(meshplus::Plus::SelectSharp)),
+                ("Select interior faces", None, Cmd::Plus(meshplus::Plus::SelectInterior)),
+                ("Select random", None, Cmd::Plus(meshplus::Plus::SelectRandom)),
+                ("Checker deselect", None, Cmd::Plus(meshplus::Plus::CheckerDeselect)),
+                ("Select mirror", None, Cmd::Plus(meshplus::Plus::SelectMirror)),
+                ("Select same material", None, Cmd::Plus(meshplus::Plus::SelectMaterial)),
             ],
         ),
         MenuKind::PieMode => (
@@ -617,19 +622,19 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Object", Some(K::Num1), Cmd::ModeTo(0)),
                 ("Edit", Some(K::Num2), Cmd::ModeTo(1)),
                 ("Sculpt", Some(K::Num3), Cmd::ModeTo(2)),
-                ("Vertex Paint", Some(K::Num4), Cmd::ModeTo(3)),
-                ("Weight Paint", Some(K::Num5), Cmd::ModeTo(4)),
-                ("Texture Paint", Some(K::Num6), Cmd::ModeTo(5)),
+                ("Vertex paint", Some(K::Num4), Cmd::ModeTo(3)),
+                ("Weight paint", Some(K::Num5), Cmd::ModeTo(4)),
+                ("Texture paint", Some(K::Num6), Cmd::ModeTo(5)),
             ],
         ),
         MenuKind::PiePivot => (
-            "Pivot Point",
+            "Pivot point",
             vec![
-                ("Median Point", Some(K::Num1), Cmd::SetPivot(0)),
-                ("3D Cursor", Some(K::Num2), Cmd::SetPivot(1)),
-                ("Individual Origins", Some(K::Num3), Cmd::SetPivot(2)),
-                ("Active Element", Some(K::Num4), Cmd::SetPivot(3)),
-                ("Bounding Box Centre", Some(K::Num5), Cmd::SetPivot(4)),
+                ("Median point", Some(K::Num1), Cmd::SetPivot(0)),
+                ("3D cursor", Some(K::Num2), Cmd::SetPivot(1)),
+                ("Individual origins", Some(K::Num3), Cmd::SetPivot(2)),
+                ("Active element", Some(K::Num4), Cmd::SetPivot(3)),
+                ("Bounding box centre", Some(K::Num5), Cmd::SetPivot(4)),
             ],
         ),
         MenuKind::PieOrient => (
@@ -648,7 +653,7 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Smooth", Some(K::Num1), Cmd::SetFalloff(0)),
                 ("Sphere", Some(K::Num2), Cmd::SetFalloff(1)),
                 ("Root", Some(K::Num3), Cmd::SetFalloff(2)),
-                ("Inverse Square", Some(K::Num4), Cmd::SetFalloff(3)),
+                ("Inverse square", Some(K::Num4), Cmd::SetFalloff(3)),
                 ("Sharp", Some(K::Num5), Cmd::SetFalloff(4)),
                 ("Linear", Some(K::Num6), Cmd::SetFalloff(5)),
                 ("Constant", Some(K::Num7), Cmd::SetFalloff(6)),
@@ -660,22 +665,22 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
             vec![
                 ("Import…", Some(K::I), Cmd::ImportFile),
                 ("Export…", Some(K::E), Cmd::ExportAsk),
-                ("Render Image…", Some(K::R), Cmd::RenderImage),
-                ("Convert to Mesh", Some(K::C), Cmd::ConvertToMesh),
+                ("Render image…", Some(K::R), Cmd::RenderImage),
+                ("Convert to mesh", Some(K::C), Cmd::ConvertToMesh),
             ],
         ),
         MenuKind::VertexMenu => (
             "Vertex",
             vec![
-                ("Bevel Vertices", None, Cmd::VertexBevel),
+                ("Bevel vertices", None, Cmd::VertexBevel),
                 ("Rip", None, Cmd::Rip),
-                ("Rip and Fill", None, Cmd::RipFill),
+                ("Rip and fill", None, Cmd::RipFill),
                 ("Slide", None, Cmd::EdgeSlide),
-                ("Connect Vertex Path", None, Cmd::Connect),
+                ("Connect vertex path", None, Cmd::Connect),
                 ("Merge…", None, Cmd::Menu(MenuKind::Merge)),
-                ("Make Edge / Face", None, Cmd::Fill),
+                ("Make edge / face", None, Cmd::Fill),
                 ("Smooth", None, Cmd::SmoothVerts),
-                ("Shrink / Fatten", None, Cmd::ShrinkFatten),
+                ("Shrink / fatten", None, Cmd::ShrinkFatten),
                 ("Dissolve", None, Cmd::Dissolve),
                 ("Delete…", None, Cmd::Menu(MenuKind::Delete)),
             ],
@@ -684,20 +689,20 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
             "Edge",
             vec![
                 ("Extrude", None, Cmd::Extrude),
-                ("Edge Crease", None, Cmd::Plus(meshplus::Plus::Crease)),
-                ("Edge Bevel Weight", None, Cmd::Plus(meshplus::Plus::BevelWeight)),
-                ("Mark Sharp", None, Cmd::Plus(meshplus::Plus::MarkSharp)),
-                ("Clear Sharp", None, Cmd::Plus(meshplus::Plus::ClearSharp)),
-                ("Mark Sharp by Angle", None, Cmd::Plus(meshplus::Plus::SharpByAngle)),
+                ("Edge crease", None, Cmd::Plus(meshplus::Plus::Crease)),
+                ("Edge bevel weight", None, Cmd::Plus(meshplus::Plus::BevelWeight)),
+                ("Mark sharp", None, Cmd::Plus(meshplus::Plus::MarkSharp)),
+                ("Clear sharp", None, Cmd::Plus(meshplus::Plus::ClearSharp)),
+                ("Mark sharp by angle", None, Cmd::Plus(meshplus::Plus::SharpByAngle)),
                 ("Bevel", None, Cmd::Bevel),
-                ("Loop Cut and Slide", None, Cmd::LoopCut),
-                ("Edge Slide", None, Cmd::EdgeSlide),
+                ("Loop cut and slide", None, Cmd::LoopCut),
+                ("Edge slide", None, Cmd::EdgeSlide),
                 ("Rip", None, Cmd::Rip),
-                ("Mark Seam", None, Cmd::MarkSeam),
-                ("Clear Seam", None, Cmd::ClearSeam),
-                ("Bridge Edge Loops", None, Cmd::Bridge),
+                ("Mark seam", None, Cmd::MarkSeam),
+                ("Clear seam", None, Cmd::ClearSeam),
+                ("Bridge edge loops", None, Cmd::Bridge),
                 ("Subdivide", None, Cmd::Subdivide),
-                ("Make Edge / Face", None, Cmd::Fill),
+                ("Make edge / face", None, Cmd::Fill),
                 ("Dissolve", None, Cmd::Dissolve),
                 ("Delete…", None, Cmd::Menu(MenuKind::Delete)),
             ],
@@ -706,11 +711,11 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
             "Face",
             vec![
                 ("Extrude", None, Cmd::Extrude),
-                ("Extrude Individual", None, Cmd::ExtrudeIndividual),
+                ("Extrude individual", None, Cmd::ExtrudeIndividual),
                 ("Inset", None, Cmd::Inset),
                 ("Subdivide", None, Cmd::Subdivide),
                 ("Triangulate", None, Cmd::Triangulate),
-                ("Tris to Quads", None, Cmd::TrisToQuads),
+                ("Tris to quads", None, Cmd::TrisToQuads),
                 ("Separate…", None, Cmd::Menu(MenuKind::Separate)),
                 ("Normals…", None, Cmd::Menu(MenuKind::Normals)),
                 ("Dissolve", None, Cmd::Dissolve),
@@ -974,11 +979,11 @@ fn keeping_children(scene: &mut BuildScene, id: ObjId, change: impl FnOnce(&mut 
 
 pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     if let Some(o) = ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.curve.is_some() || o.text.is_some()) {
-        return Err(anyhow::anyhow!("{} is a {}: use Convert to Mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
+        return Err(anyhow::anyhow!("{} is a {}: use Convert to mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
     }
     match ids.iter().find(|id| !scene.sharers(**id).is_empty()) {
         Some(id) => Err(anyhow::anyhow!(
-            "{} shares its shape with another object. Use Make Single User first",
+            "{} shares its shape with another object. Use Make single user first",
             scene.obj(*id).map_or("This object", |o| o.name.as_str())
         )),
         None => Ok(()),
@@ -1175,7 +1180,7 @@ impl BuildTab {
             Cmd::WeightPaint => {
                 self.set_mode(scene, Mode::Object);
                 self.set_tool(Tool::Weights);
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
                 self.hide_side = false;
             }
             Cmd::MakeSingleUser => self.run(scene, |s, sel| {
@@ -1245,8 +1250,7 @@ impl BuildTab {
             Cmd::Walk => self.start_walk(),
             Cmd::ImportFile => self.ask_import(),
             Cmd::ExportAsk => {
-                self.export_asked = true;
-                ctx.request_repaint();
+                crate::ui::export_card::open(ctx, self.id());
             }
             Cmd::Workspace(i) => self.workspace(scene, i),
             Cmd::AddCurve => self.add_curve(scene, "bezier"),
@@ -1836,7 +1840,7 @@ impl BuildTab {
                     4 => Tool::Weights,
                     _ => Tool::ModelPaint,
                 });
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
         }
     }
@@ -1878,12 +1882,12 @@ impl BuildTab {
             }
             4 => {
                 self.go_to_mode(scene, 0);
-                self.side = SideTab::Look;
+                self.want_panel = Some(super::docks::LOOK);
             }
             5 => {
                 self.go_to_mode(scene, 0);
                 self.set_tool(Tool::Bone);
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
             7 => {
                 self.go_to_mode(scene, 0);
@@ -1896,7 +1900,7 @@ impl BuildTab {
                 } else {
                     self.set_tool(Tool::Select);
                 }
-                self.side = SideTab::Edit;
+                self.want_panel = Some(super::docks::OBJECT);
             }
         }
     }
@@ -1943,7 +1947,8 @@ impl BuildTab {
     }
     pub(super) fn toggle_favourite(&mut self, name: &str) {
         let list = self.favourites();
-        match list.iter().position(|n| n == name) {
+        // Ignoring case: favourites saved before names became sentence case still match.
+        match list.iter().position(|n| n.eq_ignore_ascii_case(name)) {
             Some(i) => {
                 list.remove(i);
             }
@@ -1961,7 +1966,7 @@ impl BuildTab {
         }
     }
     fn menu_list(&mut self, kind: MenuKind) -> (&'static str, Vec<Entry>) {
-        if kind == MenuKind::Favourites { ("Quick Favourites", favourite_entries(self.favourites())) } else { entries(kind) }
+        if kind == MenuKind::Favourites { ("Quick favourites", favourite_entries(self.favourites())) } else { entries(kind) }
     }
 
     pub(super) fn model_key(
@@ -2599,7 +2604,7 @@ impl BuildTab {
                                         if r.clicked() {
                                             chosen = Some(entry.0);
                                         }
-                                        let on = starred.iter().any(|n| n == entry.1);
+                                        let on = starred.iter().any(|n| n.eq_ignore_ascii_case(entry.1));
                                         if ui
                                             .add(
                                                 crate::theme::kit::Button::new(
@@ -2613,9 +2618,9 @@ impl BuildTab {
                                                 .min_size(egui::vec2(22.0, 0.0)),
                                             )
                                             .on_hover_text(if on {
-                                                "Remove from Quick Favourites (Q)"
+                                                "Remove from quick favourites (Q)"
                                             } else {
-                                                "Add to Quick Favourites (Q)"
+                                                "Add to quick favourites (Q)"
                                             })
                                             .clicked()
                                         {
@@ -2655,20 +2660,20 @@ impl BuildTab {
         let list: Vec<(&str, Cmd)> = match self.sel.mode {
             Mode::Object => vec![
                 ("Duplicate", Cmd::Duplicate),
-                ("Duplicate Linked", Cmd::DuplicateLinked),
-                ("Make Single User", Cmd::MakeSingleUser),
+                ("Duplicate linked", Cmd::DuplicateLinked),
+                ("Make single user", Cmd::MakeSingleUser),
                 ("Rename", Cmd::Rename),
                 ("Delete", Cmd::DeleteNow),
                 ("Join", Cmd::Join),
-                ("Shade Smooth", Cmd::ShadeSmooth),
-                ("Shade Flat", Cmd::ShadeFlat),
-                ("Origin to Geometry", Cmd::OriginToGeometry),
-                ("Origin to 3D Cursor", Cmd::OriginToCursor),
+                ("Shade smooth", Cmd::ShadeSmooth),
+                ("Shade flat", Cmd::ShadeFlat),
+                ("Origin to geometry", Cmd::OriginToGeometry),
+                ("Origin to 3D cursor", Cmd::OriginToCursor),
                 ("Apply…", Cmd::Menu(MenuKind::Apply)),
                 ("Mirror…", Cmd::Menu(MenuKind::Mirror)),
                 ("Snap…", Cmd::Menu(MenuKind::Snap)),
-                ("Set Parent", Cmd::ParentActive),
-                ("Clear Parent", Cmd::ClearParent),
+                ("Set parent", Cmd::ParentActive),
+                ("Clear parent", Cmd::ClearParent),
                 ("Hide", Cmd::Hide),
             ],
             mode => entries(match mode {

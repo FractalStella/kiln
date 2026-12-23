@@ -261,7 +261,7 @@ impl Projects {
                 }
             },
             |ui| {
-                theme::fact(ui, "projects", format!("{} projects", self.list.len()));
+                theme::fact(ui, "projects", crate::util::text::pl(format!("{} project(s)", self.list.len())));
             },
         );
     }
@@ -690,7 +690,7 @@ impl Tab for Projects {
                         egui::RichText::new(if f == Filter::Cloud {
                             format!("{} not cloned", self.cloud_matches().len())
                         } else {
-                            format!("{} projects", shown.len())
+                            crate::util::text::pl(format!("{} project(s)", shown.len()))
                         })
                         .color(theme::TEXT_MUTED),
                     );

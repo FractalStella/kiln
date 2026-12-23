@@ -1,7 +1,7 @@
 //! Actions: what a tab can do, described once (docs/refactor.md, "Review the Tab
-//! trait"). From a tab's `Tab::actions` list the shell fills the command palette and
-//! the F1 window, runs an action when its keys are pressed, and buttons build their
-//! tooltip from it, so the label, the keys and the code cannot drift apart.
+//! trait"). A module groups them in a `ui::key_list::KeyList`. From it the shell fills the
+//! command palette and the F1 window, answers the keys, and buttons build their tooltip, so
+//! the label, the keys and the code cannot drift apart.
 
 use egui::{Context, InputState, Key, KeyboardShortcut, Modifiers};
 
@@ -13,6 +13,13 @@ pub struct Action {
     pub label: &'static str,
     /// Keys that run it, if any.
     pub keys: Option<KeyboardShortcut>,
+    /// More default keys that do the same (Backspace beside Delete). They stop working when the user changes the keys.
+    pub also: &'static [KeyboardShortcut],
+    /// Keys the tab's own code waits for that never reach it, because Kiln or the system takes them first (Ctrl+Tab,
+    /// Ctrl+X): the action shows no keys until the user gives it some (`ui::key_list`).
+    pub waits_for: Option<KeyboardShortcut>,
+    /// Works while the key is down (flying): one key, whatever Ctrl, Alt and Shift do.
+    pub held: bool,
     /// A mouse gesture that does it, shown in F1 only ("Scroll", "Right-drag"):
     /// the tab handles the mouse itself.
     pub mouse: Option<&'static str>,
@@ -24,13 +31,43 @@ pub struct Action {
 
 impl Action {
     pub const fn new(id: &'static str, label: &'static str) -> Action {
-        Action { id, label, keys: None, mouse: None, in_palette: true, repeats: false }
+        Action { id, label, keys: None, also: &[], waits_for: None, held: false, mouse: None, in_palette: true, repeats: false }
     }
 
     /// Keys that run the action, e.g. `.keys(Modifiers::COMMAND, Key::L)` for Ctrl+L.
     pub const fn keys(mut self, mods: Modifiers, key: Key) -> Action {
         self.keys = Some(KeyboardShortcut::new(mods, key));
         self
+    }
+
+    /// More default keys that do the same.
+    pub const fn also(mut self, keys: &'static [KeyboardShortcut]) -> Action {
+        self.also = keys;
+        self
+    }
+
+    /// Keys the tab's code waits for but never gets.
+    pub const fn waits_for(mut self, mods: Modifiers, key: Key) -> Action {
+        self.waits_for = Some(KeyboardShortcut::new(mods, key));
+        self
+    }
+
+    /// Works while `key` is down.
+    pub const fn held(mut self, key: Key) -> Action {
+        self.keys = Some(KeyboardShortcut::new(Modifiers::NONE, key));
+        self.held = true;
+        self.in_palette = false;
+        self
+    }
+
+    /// A row of F1 that only says what the mouse does.
+    pub const fn gesture(id: &'static str, label: &'static str, gesture: &'static str) -> Action {
+        Action::new(id, label).mouse(gesture).not_in_palette()
+    }
+
+    /// The keys the tab's own code looks for.
+    pub fn code_keys(&self) -> Option<KeyboardShortcut> {
+        self.waits_for.or(self.keys)
     }
 
     /// A mouse gesture that also does it, for F1.

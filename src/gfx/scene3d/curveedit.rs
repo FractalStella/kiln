@@ -11,6 +11,13 @@ pub struct CurveState {
     owner: Option<ObjId>,
 }
 
+impl CurveState {
+    /// Points are being moved.
+    pub(super) fn moving(&self) -> bool {
+        self.drag.is_some()
+    }
+}
+
 struct Moving {
     anchor: Vec3,
     start: Vec<(Spot, Vec3)>,

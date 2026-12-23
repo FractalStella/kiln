@@ -2332,11 +2332,11 @@ impl Engine {
                                 }
                             }
                             if let Some((rows, probs, _)) = self.xf.flags.clone() {
-                                crate::theme::kit::Fold::new(format!(
-                                    "Variables and search ({} names, {} problems)",
+                                crate::theme::kit::Fold::new(crate::util::text::pl(format!(
+                                    "Variables and search ({} names, {} problem(s))",
                                     rows.len(),
                                     probs.len()
-                                ))
+                                )))
                                 .default_open(false)
                                 .show(ui, |ui| {
                                     super::flags::ui(ui, &rows, &probs, &mut self.xf.flag_q, &mut self.xf.flag_hits, &proj);
@@ -2381,7 +2381,7 @@ impl Engine {
                                 },
                             );
                             ui.add(
-                                crate::theme::kit::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0),
+                                crate::theme::kit::TextEdit::singleline(&mut hs.new_ev).hint_text("New event name").desired_width(170.0),
                             );
                             if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));

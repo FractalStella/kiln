@@ -238,7 +238,7 @@ pub fn problems(m: &Machine, size: (u32, u32), colours: &[(Rgba, usize)]) -> Vec
         out.push(format!("{off} colour{} the machine cannot show", if off == 1 { "" } else { "s" }));
     }
     if colours.len() > m.colours {
-        out.push(format!("{} colours used, the limit is {}", colours.len(), m.colours));
+        out.push(crate::util::text::pl(format!("{} colour(s) used, the limit is {}", colours.len(), m.colours)));
     }
     if size.0 % 8 != 0 || size.1 % 8 != 0 {
         out.push(format!("{} × {} does not divide into 8 × 8 tiles", size.0, size.1));

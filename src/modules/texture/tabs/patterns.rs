@@ -47,10 +47,10 @@ enum Tool {
     Pattern,
 }
 const TOOLS: &[(Tool, &str, char, &str)] = &[
-    (Tool::Pencil, "Pencil", 'B', "Hard pixels in the primary color (right mouse: secondary)"),
-    (Tool::Soft, "Airbrush", 'A', "Soft round brush that builds up color with a falloff - good on big cells"),
+    (Tool::Pencil, "Pencil", 'B', "Hard pixels in the primary colour (right mouse: secondary)"),
+    (Tool::Soft, "Airbrush", 'A', "Soft round brush that builds up colour with a falloff - good on big cells"),
     (Tool::Eraser, "Eraser", 'E', "Makes pixels transparent"),
-    (Tool::Smudge, "Smudge", 'U', "Drags colors along the stroke"),
+    (Tool::Smudge, "Smudge", 'U', "Drags colours along the stroke"),
     (Tool::Line, "Line", 'L', "Straight line"),
     (Tool::Rect, "Rect", 'R', "Rectangle, Shift = filled"),
     (Tool::Ellipse, "Ellipse", 'O', "Ellipse, Shift = filled"),
@@ -60,15 +60,15 @@ const TOOLS: &[(Tool, &str, char, &str)] = &[
     (Tool::Dither, "Dither", 'D', "Ordered Bayer dither at the chosen density"),
     (Tool::Hatch, "Hatch", 'N', "Diagonal hatching lines at the chosen spacing"),
     (Tool::Fill, "Fill", 'G', "Flood fill the connected area (follows the tiling, half-drop / brick included)"),
-    (Tool::Recolor, "Recolor", 'C', "Replace every pixel of the clicked color with the primary"),
+    (Tool::Recolor, "Recolour", 'C', "Replace every pixel of the clicked colour with the primary"),
     (Tool::Shade, "Shade", 'W', "Lighten what is there (right mouse darkens), once per stroke"),
-    (Tool::Picker, "Picker", 'I', "Pick a color (or hold Alt / hold I with any tool)"),
+    (Tool::Picker, "Picker", 'I', "Pick a colour (or hold Alt / hold I with any tool)"),
 ];
 const TOOL_GROUPS: &[(&str, &[Tool])] = &[
     ("Draw", &[Tool::Pencil, Tool::Soft, Tool::Eraser, Tool::Smudge]),
     ("Shapes", &[Tool::Line, Tool::Rect, Tool::Ellipse, Tool::Stamp]),
     ("Texture", &[Tool::Spray, Tool::Dither, Tool::Hatch, Tool::Pattern]),
-    ("Color", &[Tool::Fill, Tool::Recolor, Tool::Shade, Tool::Picker]),
+    ("Colour", &[Tool::Fill, Tool::Recolor, Tool::Shade, Tool::Picker]),
 ];
 fn tool_info(t: Tool) -> &'static (Tool, &'static str, char, &'static str) {
     TOOLS.iter().find(|x| x.0 == t).unwrap_or(&TOOLS[0])
@@ -112,7 +112,7 @@ const VARY: &[(&str, &str)] = &[
     ("Same", "Every tile identical"),
     ("Mirror", "Neighbours mirrored left-right / top-bottom: edges always meet"),
     ("Pinwheel", "2x2 blocks turned 0 / 90 / 270 / 180 deg"),
-    ("Random flips", "Each tile flipped at random (Reroll for another mix)"),
+    ("Random flips", "Each tile flipped at random (Shuffle for another mix)"),
     ("Random turns", "Each tile turned by a random quarter turn"),
     ("Random flips + turns", "Both at random - breaks up visible repetition"),
 ];
@@ -1434,7 +1434,7 @@ impl PatternsTab {
                 let id = cx.shared.add_texture(if self.g.name.trim().is_empty() { "pattern" } else { self.g.name.trim() }, w, h, rgba);
                 self.g.linked = Some(id);
                 self.anim_g.apply_to(id);
-                self.status = format!("Created \"{}\" ({w}x{h})", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
+                self.status = format!("Created \"{}\" ({w} × {h})", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
             }
         }
     }
@@ -1532,43 +1532,43 @@ impl PatternsTab {
             let t = d.tool; let sized = !matches!(t, Tool::Fill | Tool::Recolor | Tool::Picker | Tool::Stamp); let set_op = matches!(t, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse);
             ui.add_space(4.0); ui.separator();
             theme::section(ui, &format!("{} options", tool_info(t).1));
-            if sized { let mx = d.max_size(); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.size).range(1..=mx)).on_hover_text(format!("[ and ] change it while drawing (up to {mx} px for this cell)")); if t != Tool::Spray { crate::forge_ui::toggle(ui, &mut d.round, "round", ""); } }); }
-            if set_op { crate::forge_ui::toggle(ui, &mut d.aa, "anti-alias", "Smooth brush and shape edges. Off = hard pixels for pixel art"); }
-            if matches!(t, Tool::Rect | Tool::Ellipse) { crate::forge_ui::toggle(ui, &mut d.filled, "filled (or hold Shift)", ""); }
+            if sized { let mx = d.max_size(); ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(theme::drag_value(&mut d.size).range(1..=mx)).on_hover_text(format!("[ and ] change it while drawing (up to {mx} px for this cell)")); if t != Tool::Spray { crate::forge_ui::toggle(ui, &mut d.round, "Round", ""); } }); }
+            if set_op { crate::forge_ui::toggle(ui, &mut d.aa, "Anti-alias", "Smooth brush and shape edges. Off = hard pixels for pixel art"); }
+            if matches!(t, Tool::Rect | Tool::Ellipse) { crate::forge_ui::toggle(ui, &mut d.filled, "Filled (or hold Shift)", ""); }
             match t {
-                Tool::Dither => { ui.add(theme::slider(&mut d.dens, 1..=15).text("density")); } Tool::Hatch => { ui.add(theme::slider(&mut d.gap, 2..=16).text("spacing")); } Tool::Soft => { ui.add(theme::slider(&mut d.flow, 0.05..=1.0).text("flow")); }
+                Tool::Dither => { ui.add(theme::slider(&mut d.dens, 1..=15).text("Density")); } Tool::Hatch => { ui.add(theme::slider(&mut d.gap, 2..=16).text("Spacing")); } Tool::Soft => { ui.add(theme::slider(&mut d.flow, 0.05..=1.0).text("Flow")); }
                 Tool::Stamp => {
                     ui.horizontal_wrapped(|ui| { if crate::theme::kit::selectable_label(ui, d.hd, "HD shapes").on_hover_text("Smooth vector shapes at any size and angle").clicked() { d.hd = true; } if crate::theme::kit::selectable_label(ui, !d.hd, "Pixel stamps").on_hover_text("The small pixel-art motifs").clicked() { d.hd = false; } });
                     if d.hd {
                         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0); for (i, tex) in d.st_icons.iter().enumerate() {
                             if ui.add(crate::theme::kit::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(24.0, 24.0))).selected(d.hds == i)).on_hover_text(hd::HD[i].0).clicked() { d.hds = i; } } });
                         ui.label(egui::RichText::new(hd::HD[d.hds].0).strong());
-                        let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); crate::forge_ui::toggle(ui, &mut d.st_flip, "mirror", ""); });
-                        ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if crate::theme::small(ui, "+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
-                        ui.add(theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("outline")).on_hover_text("Ring around the shape in the other color");
+                        let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); crate::forge_ui::toggle(ui, &mut d.st_flip, "Mirror", ""); });
+                        ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("Turn")); if crate::theme::small(ui, "+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
+                        ui.add(theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("Outline")).on_hover_text("Ring around the shape in the other colour");
                         ui.separator(); ui.label(egui::RichText::new("Drag to scatter").small().weak());
-                        ui.add(theme::slider(&mut d.st_space, 0.0..=3.0).text("spacing")).on_hover_text("0 = one stamp per click. Otherwise one stamp every (spacing x size) px along the drag");
-                        if d.st_space > 0.0 { ui.add(theme::slider(&mut d.st_jrot, 0.0..=180.0).suffix(" deg").text("random turn")); ui.add(theme::slider(&mut d.st_jsize, 0.0..=0.8).text("random size")); ui.add(theme::slider(&mut d.st_jpos, 0.0..=1.5).text("spread")); }
+                        ui.add(theme::slider(&mut d.st_space, 0.0..=3.0).text("Spacing")).on_hover_text("0 = one stamp per click. Otherwise one stamp every (spacing x size) px along the drag");
+                        if d.st_space > 0.0 { ui.add(theme::slider(&mut d.st_jrot, 0.0..=180.0).suffix(" deg").text("Random turn")); ui.add(theme::slider(&mut d.st_jsize, 0.0..=0.8).text("Random size")); ui.add(theme::slider(&mut d.st_jpos, 0.0..=1.5).text("Spread")); }
                         ui::hint(ui, "Left click: primary with secondary details / outline. Right click: the other way round.");
                     } else {
                         ui.horizontal_wrapped(|ui| { for (i, s) in defs::STAMPS.iter().enumerate() { if crate::theme::kit::selectable_label(ui, d.stamp == i, s.0).clicked() { d.stamp = i; } } });
-                        ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Rotate").clicked() { d.srot = (d.srot + 1) % 4; } crate::forge_ui::toggle(ui, &mut d.sflip, "flip", ""); ui.label("scale"); ui.add(theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
-                        ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colors", d.srot * 90));
+                        ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Rotate").clicked() { d.srot = (d.srot + 1) % 4; } crate::forge_ui::toggle(ui, &mut d.sflip, "Flip", ""); ui.label("Scale"); ui.add(theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
+                        ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colours", d.srot * 90));
                     }
                 }
                 Tool::Pattern => { pattern_ui(ui, d); }
-                Tool::Fill => { crate::forge_ui::toggle(ui, &mut d.fill_pat, "fill with a pattern", ""); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one color; continues across tile edges the way the tiles repeat."); }
-                Tool::Recolor => ui::hint(ui, "Swaps every pixel of the clicked color for the primary (right mouse: secondary)."),
+                Tool::Fill => { crate::forge_ui::toggle(ui, &mut d.fill_pat, "Fill with a pattern", ""); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one colour; continues across tile edges the way the tiles repeat."); }
+                Tool::Recolor => ui::hint(ui, "Swaps every pixel of the clicked colour for the primary (right mouse: secondary)."),
                 Tool::Picker => ui::hint(ui, "Left click: primary - right click: secondary. Hold Alt or I to pick with any tool."),
                 _ => {}
             }
-            if d.freehand() { ui.add(theme::slider(&mut d.stab, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).text("stabilizer")).on_hover_text("Smooths shaky strokes: the brush follows the pointer on a string and only moves once it is pulled taut. Higher = smoother, more lag"); }
-            ui::hint(ui, "Right mouse: secondary color · hold Alt: pick · [ ] size · X swap");
+            if d.freehand() { ui.add(theme::slider(&mut d.stab, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).text("Stabiliser")).on_hover_text("Smooths shaky strokes: the brush follows the pointer on a string and only moves once it is pulled taut. Higher = smoother, more lag"); }
+            ui::hint(ui, "Right mouse: secondary colour · hold Alt: pick · [ ] size · X swap");
         }); }));
         egui::Panel::right("pd_right").default_size((w * 0.23).clamp(250.0, 320.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let d = &mut self.d;
-            theme::section(ui, "Colors");
-            ui.horizontal_wrapped(|ui| { ui.label("primary"); crate::ui::colour::button(ui, &mut d.c1); ui.label("secondary"); crate::ui::colour::button(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
+            theme::section(ui, "Colours");
+            ui.horizontal_wrapped(|ui| { ui.label("Primary"); crate::ui::colour::button(ui, &mut d.c1); ui.label("Secondary"); crate::ui::colour::button(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
             palette_menus(ui, d);
             match crate::ui::colour::Swatches::new(&d.palette, theme::size::ICON).second().removable().show(ui) {
                 Some(Press::Pick(c)) => d.set_color(1, c),
@@ -1577,12 +1577,12 @@ impl PatternsTab {
                 None => {}
             }
             ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if crate::theme::btn(ui, "Clear").clicked() { d.palette.clear(); } });
-            ui.horizontal_wrapped(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
-                if ui.add_enabled(!d.palette.is_empty(), crate::theme::kit::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
+            ui.horizontal_wrapped(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_name).hint_text("Name").desired_width(110.0));
+                if ui.add_enabled(!d.palette.is_empty(), crate::theme::kit::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colours under 'Your palettes' (saved with the project)").clicked() {
                     let nm = if d.pal_name.trim().is_empty() { format!("Palette {}", d.custom.len() + 1) } else { d.pal_name.trim().to_string() }; d.custom.retain(|c| c.0 != nm); d.custom.push((nm, d.palette.clone())); d.pal_name.clear(); } });
             theme::section(ui, "Tile");
             ui.horizontal_wrapped(|ui| {
-                ui.label("size"); let mut n = d.n; crate::theme::kit::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { crate::theme::kit::selectable_value(ui, &mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
+                ui.label("Size"); let mut n = d.n; crate::theme::kit::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { crate::theme::kit::selectable_value(ui, &mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
                 crate::theme::kit::menu_button(ui, "Edit tile", |ui| {
                     if crate::ui::menu::item(ui, "wrap", "Shift by half").on_hover_text("Moves the tile seams to the middle so you can paint over them").clicked() { d.transform(|x, y, n| (x + n / 2, y + n / 2)); ui.close(); }
                     if crate::ui::menu::item(ui, "mirror", "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::ui::menu::item(ui, "mirror", "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
@@ -1592,15 +1592,15 @@ impl PatternsTab {
                 });
             });
             if d.n >= 1024 { ui::hint(ui, &format!("Large cell: each undo step keeps a {} MB copy and big brushes get slower.", d.n as u64 * d.n as u64 * 4 >> 20)); }
-            ui.horizontal_wrapped(|ui| { ui.label("symmetry"); crate::theme::kit::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(150.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.sym, i, s.1); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("Symmetry"); crate::theme::kit::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(150.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.sym, i, s.1); } }); })
                 .response.on_hover_text("Every stroke is mirrored / rotated inside the tile");
-            if SYMS[d.sym].0.starts_with("kal") { ui.horizontal_wrapped(|ui| { ui.label("folds"); ui.add(theme::drag_value(&mut d.kal).range(2..=12)); }); }
+            if SYMS[d.sym].0.starts_with("kal") { ui.horizontal_wrapped(|ui| { ui.label("Folds"); ui.add(theme::drag_value(&mut d.kal).range(2..=12)); }); }
             let (lay, vary) = (d.layout, d.vary);
-            ui.horizontal_wrapped(|ui| { ui.label("layout"); crate::theme::kit::ComboBox::from_id_salt("pd_layout").selected_text(D_LAYOUTS[d.layout as usize].0).width(150.0).show_ui(ui, |ui| { for (i, s) in D_LAYOUTS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.layout, i as u32, s.0); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("Layout"); crate::theme::kit::ComboBox::from_id_salt("pd_layout").selected_text(D_LAYOUTS[d.layout as usize].0).width(150.0).show_ui(ui, |ui| { for (i, s) in D_LAYOUTS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.layout, i as u32, s.0); } }); })
                 .response.on_hover_text("How tiles sit next to each other: a straight grid, or every other row / column shifted by a half, third or quarter tile");
-            ui.horizontal_wrapped(|ui| { ui.label("neighbours"); crate::theme::kit::ComboBox::from_id_salt("pd_vary").selected_text(VARY[d.vary as usize].0).width(150.0).show_ui(ui, |ui| { for (i, v) in VARY.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.vary, i as u32, v.0).on_hover_text(v.1); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("Neighbours"); crate::theme::kit::ComboBox::from_id_salt("pd_vary").selected_text(VARY[d.vary as usize].0).width(150.0).show_ui(ui, |ui| { for (i, v) in VARY.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.vary, i as u32, v.0).on_hover_text(v.1); } }); })
                 .response.on_hover_text(VARY[d.vary as usize].1);
-            if d.vary >= 3 { ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Reroll").on_hover_text("Another random arrangement").clicked() { d.seed = d.seed.wrapping_add(1).max(1); d.rebake(); } ui.weak(format!("seed {}", d.seed)); }); }
+            if d.vary >= 3 { ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Shuffle").on_hover_text("Another random arrangement").clicked() { d.seed = d.seed.wrapping_add(1).max(1); d.rebake(); } ui.weak(format!("seed {}", d.seed)); }); }
             if d.layout != lay || d.vary != vary { d.rebake(); }
             ui.add_space(6.0);
             theme::kit::Fold::new("Animation").default_open(false).show(ui, |ui| { anim_ui(ui, &mut self.anim_d); });
@@ -1654,7 +1654,7 @@ impl PatternsTab {
                     continue;
                 }
                 if crate::theme::kit::selectable_label(ui, d.bake_size() == px, format!("{px}"))
-                    .on_hover_text(format!("{} tiles of {} px across", px / d.n, d.n))
+                    .on_hover_text(crate::util::text::pl(format!("{} tile(s) of {} px across", px / d.n, d.n)))
                     .clicked()
                 {
                     b = (px / d.n).max(1);
@@ -1662,7 +1662,7 @@ impl PatternsTab {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("tiles across");
+            ui.label("Tiles across");
             ui.add(theme::drag_value(&mut b).range(1..=cap).speed(0.2))
                 .on_hover_text("How many tiles the texture holds per side (it always tiles seamlessly)");
         });
@@ -1673,12 +1673,12 @@ impl PatternsTab {
         let k = d.bake_k();
         ui::hint(
             ui,
-            &format!(
-                "{0} × {0} px, {1} × {1} tiles{2}",
+            &crate::util::text::pl(format!(
+                "{0} × {0} px, {1} × {1} tile(s){2}",
                 d.bake_size(),
                 k,
                 if k as u32 != d.bake { format!(" (rounded to {k} so the layout repeats cleanly)") } else { String::new() }
-            ),
+            )),
         );
         theme::section(ui, "Image");
         if crate::theme::btn(ui, "PNG image…").on_hover_text("Save the texture as a picture").clicked() {
@@ -1814,7 +1814,7 @@ impl PatternsTab {
             painter.text(
                 out.left_top() + vec2(0.0, -4.0),
                 egui::Align2::LEFT_BOTTOM,
-                format!("output {0} x {0} px  ({1} x {1} tiles)", k * n, k),
+                crate::util::text::pl(format!("output {0} × {0} px  ({1} × {1} tile(s))", k * n, k)),
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 c,
             );
@@ -2091,7 +2091,7 @@ impl PatternsTab {
                         let mut released = false;
                         inspector_title(ui, if is_f { defs::FILTERS[sel - np].name } else { defs::PATTERNS[sel].name });
                         ui.horizontal_wrapped(|ui| {
-                            if !is_f && theme::quiet_button(ui, "Randomize", "Random settings").clicked() {
+                            if !is_f && theme::quiet_button(ui, "Shuffle", "Random settings").clicked() {
                                 let d = &defs::PATTERNS[sel];
                                 let mut r = self.rng;
                                 self.g.pvals[sel].randomize(d.params, &["dir", "style"], &mut r);
@@ -2301,7 +2301,7 @@ impl Tab for PatternsTab {
         "patterns"
     }
     fn help(&self) -> &'static str {
-        "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary color\nHold Alt or I - pick a color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group"
+        "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolour, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary colour\nHold Alt or I - pick a colour (tap I = Picker tool)      X - swap colours\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) {
@@ -2347,7 +2347,7 @@ impl Tab for PatternsTab {
             }
         }
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| match self.mode {
+            crate::ui::export_card::buttons_under(&r, |ui| match self.mode {
                 Mode::Design => self.design_export(ui, cx),
                 Mode::Generate => self.gen_export(ui, cx),
             });
@@ -2717,7 +2717,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
         let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
         crate::theme::kit::menu_button(ui, format!("{cur}…"), |ui| {
             ui.set_min_width(330.0);
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_q).hint_text("search palettes").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::search(&mut d.pal_q, "Search palettes").desired_width(f32::INFINITY));
             let q = d.pal_q.to_lowercase();
             let mut pick: Option<Vec<[u8; 3]>> = None;
             let mut del = None;
@@ -2748,7 +2748,11 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                     ui.horizontal(|ui| {
                         let sel = d.pal == i;
                         let l = ui.add_sized([110.0, 14.0], crate::theme::kit::Button::selectable(sel, egui::RichText::new(*nm).small()));
-                        if swatch_strip(ui, &cols, 190.0).on_hover_text(format!("{} colors", cols.len())).clicked() || l.clicked() {
+                        if swatch_strip(ui, &cols, 190.0)
+                            .on_hover_text(crate::util::text::pl(format!("{} colour(s)", cols.len())))
+                            .clicked()
+                            || l.clicked()
+                        {
                             d.pal = i;
                             pick = Some(cols);
                         }
@@ -2764,12 +2768,12 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             }
         })
         .response
-        .on_hover_text("Choose a palette: every preset shows its colors");
+        .on_hover_text("Choose a palette: every preset shows its colours");
         crate::theme::kit::menu_button(ui, "Make…", |ui| {
             let (h, s, _) = rgb_hsv(d.c1);
             let s = s.max(0.25);
             let mut out: Option<Vec<[u8; 3]>> = None;
-            ui.label(egui::RichText::new("From the primary color").small().weak());
+            ui.label(egui::RichText::new("From the primary colour").small().weak());
             if crate::ui::menu::item(ui, "sparkle", "Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() {
                 out = Some(ramp(h, s, 8, false));
             }
@@ -2793,7 +2797,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             ui.separator();
             ui.label(egui::RichText::new("From the picture").small().weak());
             if crate::ui::menu::item(ui, "sparkle", "Colours of the tile")
-                .on_hover_text("Up to 16 colors that cover the most of the tile")
+                .on_hover_text("Up to 16 colours that cover the most of the tile")
                 .clicked()
             {
                 out = Some(tile_palette(&d.img));
@@ -2804,7 +2808,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             }
         })
         .response
-        .on_hover_text("Generate a palette from the primary color or from the tile");
+        .on_hover_text("Generate a palette from the primary colour or from the tile");
     });
 }
 
@@ -2835,17 +2839,17 @@ fn pattern_ui(ui: &mut egui::Ui, d: &mut Design) {
     });
     let n = d.n as i32;
     ui.horizontal(|ui| {
-        ui.label("repeat");
+        ui.label("Repeat");
         ui.add(crate::theme::drag_value(&mut d.pat_size).range(2..=n.max(2)).suffix(" px"));
     })
     .response
     .on_hover_text("Size of one repeat; it is fitted so a whole number of repeats spans the tile");
-    ui.add(crate::theme::slider(&mut d.pat_w, 0.05..=0.95).text("weight")).on_hover_text("Line / dot thickness");
+    ui.add(crate::theme::slider(&mut d.pat_w, 0.05..=0.95).text("Weight")).on_hover_text("Line / dot thickness");
     crate::forge_ui::toggle(
         ui,
         &mut d.pat_two,
-        "over the secondary color",
-        "Off: the gaps keep what is already painted. On: the gaps get the secondary color",
+        "over the secondary colour",
+        "Off: the gaps keep what is already painted. On: the gaps get the secondary colour",
     );
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(200.0), 40.0), egui::Sense::hover());
     let px = 4.0;

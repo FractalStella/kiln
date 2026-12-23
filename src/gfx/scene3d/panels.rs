@@ -1,4 +1,3 @@
-use super::formatui::OTHER_FORMATS;
 use super::*;
 use anyhow::Context as _;
 use std::cell::RefCell;
@@ -162,7 +161,7 @@ impl BuildTab {
                     }
                     if ui
                         .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
-                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, reroll, build")
+                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, shuffle, build")
                         .clicked()
                     {
                         this.lgen.open = !this.lgen.open;
@@ -194,18 +193,13 @@ impl BuildTab {
                     let n = this.lv.check.items.iter().filter(|p| p.level > 0).count();
                     let lab = if this.lv.check.ran && n > 0 { format!("Check ({n})") } else { "Check".to_string() };
                     if ui
-                        .add(crate::theme::kit::Button::new(lab).selected(this.lv.check.open))
+                        .add(crate::theme::kit::Button::new(lab).selected(this.checker_shown(ui.ctx())))
                         .on_hover_text(
                             "Find problems: no spawn, spawn in a wall, no colliders, leaks, flickering faces, missing textures (F7)",
                         )
                         .clicked()
                     {
-                        this.lv.check.open = !this.lv.check.open;
-                        if this.lv.check.open {
-                            this.run_checks(scene, cx.shared);
-                        } else {
-                            this.lv.check.leak.clear();
-                        }
+                        this.toggle_checker(ui.ctx(), scene, cx.shared);
                     }
                     ui.separator();
                 }
@@ -367,24 +361,7 @@ impl BuildTab {
             },
             |ui| {
                 let mut g = me.borrow_mut();
-                let (this, scene, cx) = &mut *g;
-                let label = "Export".to_string();
-                let r = crate::theme::primary_button(
-                    ui,
-                    "export",
-                    &label,
-                    if level {
-                        "Export the level: a ready-to-drag engine bundle or a plain glTF"
-                    } else {
-                        "Export the model: glTF for any 3D app, or a ready-to-drag engine bundle"
-                    },
-                );
-                if std::mem::take(&mut this.export_asked) {
-                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&r));
-                }
-                crate::theme::export_window(&r, |ui| {
-                    this.export_menu(ui, scene, cx);
-                });
+                let (this, scene, _) = &mut *g;
                 if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
                 ui.add_space(6.0);
                 let mut gs = scene.grid;
@@ -461,7 +438,7 @@ impl BuildTab {
     }
     pub(super) fn workspace_box(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         const NAMES: [&str; 8] =
-            ["Modelling", "Sculpting", "UV Editing", "Texture Painting", "Materials", "Rigging", "Animation", "Rendering"];
+            ["Modelling", "Sculpting", "UV editing", "Texture painting", "Materials", "Rigging", "Animation", "Rendering"];
         let now = self.mk.workspace.min(7) as usize;
         crate::theme::kit::ComboBox::from_id_salt("model_workspace")
             .selected_text(NAMES[now])
@@ -495,7 +472,7 @@ impl BuildTab {
             self.export_msg = match finished {
                 Some((d, Ok(n))) => {
                     scene.godot_dir = Some(d.clone());
-                    format!("Wrote {n} files to {}", d.display())
+                    crate::util::text::pl(format!("Wrote {n} file(s) to {}", d.display()))
                 }
                 Some((_, Err(e))) => format!("Export failed: {e}"),
                 None => "Export failed: it stopped unexpectedly".to_string(),
@@ -503,147 +480,6 @@ impl BuildTab {
             crate::modules::notify_brief(self.export_msg.clone());
         }
         self.poll_refs(scene, cx);
-    }
-    pub(super) fn export_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let engine = "Godot";
-        let level = self.kind == Kind::Level;
-        let animating = self.animating;
-        let owner = if animating { Some("animate") } else { None };
-        if self.kind == Kind::Model && (animating || !scene.anims.is_empty()) {
-            crate::theme::section(ui, "Clips in this export");
-            if scene.anims.is_empty() {
-                ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::TEXT_MUTED));
-            }
-            for a in &scene.anims {
-                ui.label(
-                    egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" }))
-                        .color(crate::theme::TEXT_SECONDARY),
-                );
-            }
-        }
-        crate::theme::section(ui, "File name");
-        let name = ui
-            .add(crate::theme::kit::TextEdit::singleline(&mut scene.name).desired_width(f32::INFINITY).hint_text("scene name"))
-            .on_hover_text("Scene name. Also the name of the exported files");
-        if name.lost_focus() && self.undo.get(self.undo_idx).is_some_and(|p| p.scene.name != scene.name) {
-            scene.touch();
-            self.commit(scene, "rename scene");
-        }
-        crate::theme::section(ui, "Export as");
-        if self.kind == Kind::Model
-            && scene.objects.iter().any(|o| o.skin.is_some())
-            && crate::theme::btn_any(ui, "VRM character (.vrm)…")
-                .on_hover_text("VRM 1.0: needs a humanoid skeleton. Shape keys become expressions")
-                .clicked()
-        {
-            let made = glb::export_glb_plain(scene, cx.shared)
-                .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::gfx::gfx3d::humanoid::bone_role));
-            match made {
-                Ok(bytes) => {
-                    let n = format!("{}.vrm", glb::slug(&scene.name));
-                    crate::ui::files::save_bytes(
-                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("VRM", &["vrm"]).set_file_name(&n),
-                        bytes,
-                    );
-                    ui.close();
-                }
-                Err(why) => crate::modules::notify_brief(format!("{why:#}")),
-            }
-        }
-        let bundle = |ui: &mut egui::Ui| {
-            let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)");
-            ui.label(
-                egui::RichText::new(format!("Ready to drag into {engine}: colliders, materials, lights, clips"))
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
-            r.clicked()
-        };
-        let gltf = |ui: &mut egui::Ui| {
-            let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
-            crate::theme::note(ui, crate::theme::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
-            r.clicked()
-        };
-        let (b, g) = if level {
-            let b = bundle(ui);
-            ui.add_space(4.0);
-            (b, gltf(ui))
-        } else {
-            let g = gltf(ui);
-            ui.add_space(4.0);
-            (bundle(ui), g)
-        };
-        if !level {
-            crate::theme::kit::menu_button(ui, "Other formats…", |ui| {
-                for (key, label, tip) in OTHER_FORMATS {
-                    let clicked = if matches!(key, "obj" | "stl" | "ply") {
-                        crate::ui::menu::item(ui, "", &label).on_hover_text(tip).clicked()
-                    } else {
-                        crate::platform::blender::ui::button(ui, label, tip, "Exporting this format")
-                    };
-                    if clicked {
-                        self.ask_format_export(key);
-                        ui.close();
-                    }
-                }
-            });
-        }
-        if g {
-            match glb::export_glb_plain(scene, cx.shared) {
-                Ok(bytes) => {
-                    let note = glb::export_note(scene);
-                    if !note.is_empty() {
-                        notify(Level::Warn, note.trim_start_matches(" - ").to_string());
-                    }
-                    let n = format!("{}.glb", glb::slug(&scene.name));
-                    crate::ui::files::save_bytes(
-                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("glTF binary", &["glb"]).set_file_name(&n),
-                        bytes,
-                    );
-                }
-                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
-            }
-            ui.close();
-        }
-        if b {
-            crate::ui::files::export_folder("build_bundle", move || {
-                crate::ui::files::Dialog::new()
-                    .for_module(owner)
-                    .set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))
-            });
-            ui.close();
-        }
-        crate::theme::section(ui, "Bundle options");
-        crate::theme::kit::checkbox(ui, &mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
-        if level {
-            if crate::theme::btn_any(ui, "Environment only (_env.tres)…")
-                .on_hover_text("Just a WorldEnvironment resource, for your own scene")
-                .clicked()
-            {
-                crate::gfx::scene3d::world::save_env_only(scene, cx.shared);
-                ui.close();
-            }
-            {
-                crate::theme::kit::Fold::new("The .tres text").id_salt("env_tres_text").show(ui, |ui| {
-                    let mut t = glb::env_tres(&scene.env);
-                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                        ui.add(crate::theme::kit::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).interactive(false))
-                    });
-                });
-            }
-        }
-        let sync_tip =
-            scene.godot_dir.as_ref().map_or(String::new(), |d| format!("Saving the project re-exports the bundle to {}", d.display()));
-        ui.add_enabled(
-            scene.godot_dir.is_some(),
-            crate::theme::kit::Checkbox::new(&mut scene.godot_sync, format!("Sync with {engine} on save")),
-        )
-        .on_hover_text(sync_tip)
-        .on_disabled_hover_text(format!("Export a {engine} bundle first: saving then re-exports to that folder"));
-        if !self.export_msg.is_empty() {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::TEXT_SECONDARY));
-        }
     }
     fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.set_min_width(290.0);
@@ -922,7 +758,7 @@ impl BuildTab {
         self.sel.set_objs(vec![id], scene);
         self.sel.mode = Mode::Face;
         self.set_tool(Tool::Extrude);
-        self.side = SideTab::Edit;
+        self.want_panel = Some(super::docks::OBJECT);
         self.commit(scene, "new character");
         self.focus(scene);
     }
@@ -1145,7 +981,7 @@ impl BuildTab {
             ObjOp::Hollow => self.hollow(scene),
             ObjOp::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Intersect)),
             ObjOp::Modifiers => {
-                self.side = SideTab::Mods;
+                self.want_panel = Some(super::docks::MODIFIERS);
                 self.hide_side = false;
             }
             ObjOp::ApplyMods => {
@@ -1225,7 +1061,7 @@ impl BuildTab {
             row(
                 ui,
                 vs >= 2,
-                "At center",
+                "At centre",
                 "",
                 "All selected vertices become one, in their middle",
                 "Select two or more vertices",
@@ -1450,21 +1286,21 @@ impl BuildTab {
         let warn = match rep.warnings.len() {
             0 => String::new(),
             1 => format!(" - warning: {}", rep.warnings[0]),
-            n => format!(" - {n} warnings, first: {}", rep.warnings[0]),
+            n => crate::util::text::pl(format!(" - {n} warning(s), first: {}", rep.warnings[0])),
         };
         let vrm = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vrm") || e.eq_ignore_ascii_case("glb")) {
             std::fs::read(p)
                 .ok()
                 .and_then(|b| crate::import::vrm::parse(&b))
                 .map(|v| {
-                    format!(
-                        " - VRM {} \"{}\" by {}: {} humanoid bones, {} expressions",
+                    crate::util::text::pl(format!(
+                        " - VRM {} \"{}\" by {}: {} humanoid bone(s), {} expressions",
                         v.version,
                         v.name,
                         v.author,
                         v.bones.len(),
                         v.expressions.len()
-                    )
+                    ))
                 })
                 .unwrap_or_default()
         } else {
@@ -1536,8 +1372,8 @@ impl BuildTab {
             grid(ui, &mut |ui| {
                 if tb(ui, self.tool == Tool::TexPaint, "brush", if level { "Texture faces" } else { "Texture" }, key("", "T"), "Click faces to apply the active texture") { self.set_tool(Tool::TexPaint); }
                 if !level {
-                    if tb(ui, self.tool == Tool::Weights, "bone", "Weights", "", "Paint which bones move which parts of a mesh") { self.set_tool(Tool::Weights); self.side = SideTab::Edit; self.hide_side = false; }
-                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex color", "", "Paint colors onto vertices") { self.set_tool(Tool::VPaint); }
+                    if tb(ui, self.tool == Tool::Weights, "bone", "Weights", "", "Paint which bones move which parts of a mesh") { self.set_tool(Tool::Weights); self.want_panel = Some(super::docks::OBJECT); self.hide_side = false; }
+                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex colour", "", "Paint colours onto vertices") { self.set_tool(Tool::VPaint); }
                     if tb(ui, self.tool == Tool::ModelPaint, "paint3d", "Paint 3D", "", "Paint directly on the model's texture") { self.set_tool(Tool::ModelPaint); }
                 }
                 if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") { self.uv.open = !self.uv.open; }
@@ -1637,7 +1473,7 @@ impl BuildTab {
     pub(super) fn shapes_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         for group in ["", "foliage", "character"] {
             if !group.is_empty() {
-                ui.separator();
+                ui.add_space(crate::theme::size::GAP_M);
             }
             let shown: Vec<&emesh::Prim> =
                 emesh::PRIMS.iter().filter(|p| p.group == group && (self.shelf_shows(p.label) || self.shelf_shows(p.short))).collect();
@@ -1645,7 +1481,7 @@ impl BuildTab {
                 self.tile(ui, scene, cx, p.key, p.short, Some(p.key), None);
             }
         }
-        ui.separator();
+        ui.add_space(crate::theme::size::GAP_M);
         for (k, l) in [("omni", "Light"), ("spot", "Spot"), ("dir", "Sun"), ("spawn", "Spawn"), ("empty", "Marker")] {
             if !self.shelf_shows(l) {
                 continue;
@@ -1658,15 +1494,11 @@ impl BuildTab {
     }
     pub(super) fn texture_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
-        if level {
-            self.shelf_filter_ui(ui, scene);
-            ui.separator();
-        }
         let mut mats: Vec<(MatId, String, Option<u32>, [f32; 3])> = scene
             .materials
             .iter()
             .map(|m| (m.id, m.name.clone(), m.tex, m.color))
-            .filter(|(id, n, _, _)| self.shelf_shows(n) && (!level || self.shelf_keep(scene, *id, n)))
+            .filter(|(id, n, _, _)| self.shelf_shows(n) && (!level || self.shelf_keep(scene, *id)))
             .collect();
         if level && self.lv.tex_filter == 2 {
             mats.sort_by_key(|m| self.lv.recent.iter().position(|r| *r == m.0).unwrap_or(usize::MAX));
@@ -1753,7 +1585,7 @@ impl BuildTab {
                 }
                 if crate::ui::menu::item(ui, "shaders", "Edit material…").clicked() {
                     self.active_mat = Some(id);
-                    self.side = SideTab::Look;
+                    self.want_panel = Some(super::docks::LOOK);
                     self.hide_side = false;
                     ui.close();
                 }
@@ -1792,24 +1624,18 @@ impl BuildTab {
                 }
             });
         }
-        let q = self.lv.tex_q.trim().to_lowercase();
         let show_free = !level || self.lv.tex_filter == 0;
         let free: Vec<(u32, String)> = cx
             .shared
             .textures
             .iter()
-            .filter(|t| {
-                show_free && (q.is_empty() || t.name.to_lowercase().contains(&q)) && !scene.materials.iter().any(|m| m.tex == Some(t.id))
-            })
+            .filter(|t| show_free && self.shelf_shows(&t.name) && !scene.materials.iter().any(|m| m.tex == Some(t.id)))
             .map(|t| (t.id, t.name.clone()))
             .collect();
         if !free.is_empty() {
-            ui.separator();
+            ui.add_space(crate::theme::size::GAP_M);
         }
         for (tid, name) in free {
-            if !self.shelf_shows(&name) {
-                continue;
-            }
             let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
                 ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
@@ -1855,7 +1681,7 @@ impl BuildTab {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "shaders", "Flat color material").clicked() {
+            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
                 let m = scene.new_material("colour", None);
                 self.active_mat = Some(m);
                 self.commit(scene, "new material");
@@ -1865,48 +1691,49 @@ impl BuildTab {
         .on_hover_text("New material");
     }
 
-    pub(super) fn side_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let level = self.kind == Kind::Level;
-        match self.side {
-            SideTab::Mods => self.modifiers_panel(ui, scene),
-            SideTab::Edit if self.tool == Tool::Weights => self.weight_panel(ui, scene),
-            SideTab::Edit => {
-                self.inspector(ui, scene, cx);
-                if level {
-                    self.shape_ui(ui, scene);
-                    self.terrain_ui(ui, scene, cx);
-                }
-                self.fog_panel(ui, scene);
-                self.sprite_panel(ui, scene, cx);
-                self.mesh_panel(ui, scene);
-                self.shape_keys(ui, scene);
-                if self.kind == Kind::Model {
-                    self.curve_panel(ui, scene);
-                    self.text_panel(ui, scene);
-                    self.lattice_panel(ui, scene);
-                    self.vertex_group_panel(ui, scene);
-                    self.rig_panel(ui, scene);
-                    crate::theme::kit::Fold::new("Multiresolution").id_salt("model_multires").show(ui, |ui| self.multires_rows(ui, scene));
-                    self.physics_panel(ui, scene);
-                }
-            }
-            SideTab::Look => {
-                self.material_panel(ui, scene, cx);
-                self.uv_section(ui, scene, cx);
-                if !level {
-                    self.paint_panel(ui, scene, cx);
-                    self.vcolor_panel(ui, scene);
-                }
-            }
-            SideTab::Scene => {
-                if level {
-                    self.layers_ui(ui, scene);
-                    self.level_scene_ui(ui, scene, cx);
-                }
-                self.world_picture(ui, scene, cx.shared);
-                self.references_ui(ui, scene, cx);
-            }
+    /// The Object panel: what is selected, its place first.
+    pub(super) fn object_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.tool == Tool::Weights {
+            self.weight_panel(ui, scene);
+            return;
         }
+        self.inspector(ui, scene, cx);
+        if self.kind == Kind::Level {
+            self.shape_ui(ui, scene);
+            self.terrain_ui(ui, scene, cx);
+        }
+        self.fog_panel(ui, scene);
+        self.sprite_panel(ui, scene, cx);
+        self.mesh_panel(ui, scene);
+        self.shape_keys(ui, scene);
+        if self.kind == Kind::Model {
+            self.curve_panel(ui, scene);
+            self.text_panel(ui, scene);
+            self.lattice_panel(ui, scene);
+            self.vertex_group_panel(ui, scene);
+            self.rig_panel(ui, scene);
+            crate::theme::kit::Fold::new("Multiresolution").id_salt("model_multires").show(ui, |ui| self.multires_rows(ui, scene));
+            self.physics_panel(ui, scene);
+        }
+    }
+
+    /// The Material panel (Texture in Level).
+    pub(super) fn look_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        self.material_panel(ui, scene, cx);
+        self.uv_section(ui, scene, cx);
+        if self.kind == Kind::Model {
+            self.paint_panel(ui, scene, cx);
+            self.vcolor_panel(ui, scene);
+        }
+    }
+
+    pub(super) fn scene_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.kind == Kind::Level {
+            self.layers_ui(ui, scene);
+            self.level_scene_ui(ui, scene, cx);
+        }
+        self.world_picture(ui, scene, cx.shared);
+        self.references_ui(ui, scene, cx);
     }
     pub(super) fn tile(
         &mut self,
@@ -2168,26 +1995,26 @@ impl BuildTab {
         let (true, Some(mut f)) = (all, cur) else { return };
         let (mut ch, mut done) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.label("colour");
+            ui.label("Colour");
             if crate::ui::colour::button(ui, &mut f.color).changed() {
                 ch = true;
                 done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("density");
+            ui.label("Density");
             let r = ui.add(crate::theme::drag_value(&mut f.density).speed(0.02).range(0.0..=8.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("edge softness");
+            ui.label("Edge softness");
             let r = ui.add(crate::theme::drag_value(&mut f.edge).speed(0.01).range(0.0..=1.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("shape");
+            ui.label("Shape");
             for (k, l) in [(0u8, "Box"), (1, "Ellipsoid"), (2, "Cylinder"), (3, "Cone")] {
                 if crate::theme::kit::selectable_label(ui, f.kind() == k, l).clicked() && f.kind() != k {
                     f.shape = k;
@@ -2198,7 +2025,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("emission");
+            ui.label("Emission");
             if crate::ui::colour::button(ui, &mut f.emission).changed() {
                 ch = true;
                 done = true;
@@ -2210,7 +2037,7 @@ impl BuildTab {
                 ui,
                 &mut on,
                 "density noise",
-                "Godot's density texture, as generated 3D noise. Exports to Godot only; not shown in this preview",
+                "A density texture of generated 3D noise. It shows in the game, not in this preview",
             ) {
                 f.noise = if on { 0.05 } else { 0.0 };
                 ch = true;
@@ -2223,7 +2050,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("height falloff");
+            ui.label("Height falloff");
             let r = ui.add(crate::theme::drag_value(&mut f.height_falloff).speed(0.01).range(0.0..=64.0));
             ch |= r.changed();
             done |= r.drag_stopped() || r.lost_focus();
@@ -2237,7 +2064,7 @@ impl BuildTab {
             ch = true;
             done = true;
         }
-        ui.small("Godot needs the Forward+ renderer for volumetric fog");
+        ui.small("Volumetric fog needs the Forward+ renderer");
         if ch {
             for id in &ids {
                 if let Some(o) = scene.obj_mut(*id) {
@@ -2253,7 +2080,6 @@ impl BuildTab {
 
     fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else {
-            ui.add_space(12.0);
             crate::theme::empty_note(
                 ui,
                 "select",
@@ -2265,8 +2091,7 @@ impl BuildTab {
         crate::theme::section(ui, "Object");
         let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return };
         let (mut changed, mut done, mut structural) = (false, false, false);
-        ui.horizontal_wrapped(|ui| {
-            ui.label("name");
+        crate::theme::kit::prop_row(ui, "Name", "", |ui| {
             if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) {
                 o.name = scene.unique_name(&n, Some(id));
                 scene.reindex();
@@ -2281,74 +2106,38 @@ impl BuildTab {
         changed |= c1 | c2 | c3;
         done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("kind");
+            use crate::theme::{drag_value, kit::prop_row};
+            // A number of the light: whether it changed, and whether the change is finished.
+            let mut number = |r: egui::Response| {
+                changed |= r.changed();
+                structural |= r.changed();
+                done |= r.drag_stopped() || r.lost_focus();
+            };
+            let mut picked = false;
+            prop_row(ui, "Kind", "", |ui| {
                 for (k, n) in [(LightKind::Omni, "Omni"), (LightKind::Spot, "Spot"), (LightKind::Dir, "Sun"), (LightKind::Area, "Area")] {
-                    if crate::theme::kit::selectable_value(ui, &mut l.kind, k, n).changed() {
-                        changed = true;
-                        done = true;
-                        structural = true;
-                    }
+                    picked |= crate::theme::kit::selectable_value(ui, &mut l.kind, k, n).changed();
                 }
             });
-            ui.horizontal_wrapped(|ui| {
-                ui.label("color");
-                if crate::ui::colour::button(ui, &mut l.color).changed() {
-                    changed = true;
-                    done = true;
-                    structural = true;
-                }
-                ui.label("energy");
-                let r = ui.add(crate::theme::drag_value(&mut l.energy).speed(0.05).range(0.0..=100.0));
-                if r.changed() {
-                    changed = true;
-                    structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
-            });
+            prop_row(ui, "Colour", "", |ui| picked |= crate::ui::colour::button(ui, &mut l.color).changed());
+            prop_row(ui, "Energy", "", |ui| number(ui.add(drag_value(&mut l.energy).speed(0.05).range(0.0..=100.0))));
             if self.kind == Kind::Model {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(if l.kind == LightKind::Area { "size" } else { "softness" });
-                    let r = ui
-                        .add(crate::theme::drag_value(&mut l.size).speed(0.005).range(0.0..=100.0))
-                        .on_hover_text("Bigger lights make softer shadows in the path traced render");
-                    if r.changed() {
-                        changed = true;
-                        structural = true;
-                    }
-                    if r.drag_stopped() || r.lost_focus() {
-                        done = true;
-                    }
-                });
+                let (name, tip) = (
+                    if l.kind == LightKind::Area { "Size" } else { "Softness" },
+                    "Bigger lights make softer shadows in the path traced render",
+                );
+                prop_row(ui, name, tip, |ui| number(ui.add(drag_value(&mut l.size).speed(0.005).range(0.0..=100.0))));
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.label("range");
-                let r = ui.add(crate::theme::drag_value(&mut l.range).speed(0.1).range(0.1..=500.0));
-                if r.changed() {
-                    changed = true;
-                    structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
-                if l.kind == LightKind::Spot {
-                    ui.label("angle");
-                    let r = ui.add(crate::theme::drag_value(&mut l.angle).range(1.0..=89.0));
-                    if r.changed() {
-                        changed = true;
-                        structural = true;
-                    }
-                    if r.drag_stopped() || r.lost_focus() {
-                        done = true;
-                    }
-                }
-            });
+            prop_row(ui, "Range", "", |ui| number(ui.add(drag_value(&mut l.range).speed(0.1).range(0.1..=500.0))));
+            if l.kind == LightKind::Spot {
+                prop_row(ui, "Angle", "", |ui| number(ui.add(drag_value(&mut l.angle).range(1.0..=89.0))));
+            }
+            changed |= picked;
+            done |= picked;
+            structural |= picked;
         }
         if o.kind == ObjKind::Empty && o.instance.is_none() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("shown as");
+            crate::theme::kit::prop_row(ui, "Shown as", "", |ui| {
                 let at = (o.empty_shape as usize).min(collections::EMPTY_SHAPES.len() - 1);
                 crate::theme::kit::ComboBox::from_id_salt(("empty_shape", id)).selected_text(collections::EMPTY_SHAPES[at]).show_ui(
                     ui,
@@ -2369,8 +2158,7 @@ impl BuildTab {
             ui.small("A collection instance: move it like any object. Edit the originals and it follows.");
         }
         if o.kind == ObjKind::Bone {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("length");
+            crate::theme::kit::prop_row(ui, "Length", "", |ui| {
                 let r = ui.add(crate::theme::drag_value(&mut o.length).speed(0.02).range(0.02..=100.0));
                 if r.changed() {
                     changed = true;
@@ -2394,7 +2182,7 @@ impl BuildTab {
                 _ => &[],
             };
             if !classes.is_empty() {
-                crate::theme::kit::Fold::new("All Godot settings").id_salt(("obj_engine", id)).show(ui, |ui| {
+                crate::theme::kit::Fold::new("All engine settings").id_salt(("obj_engine", id)).show(ui, |ui| {
                     if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
                         done = true;
@@ -2407,34 +2195,18 @@ impl BuildTab {
             }
         }
         if let Some(c) = &mut o.cam {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("fov");
-                let r = ui.add(crate::theme::drag_value(&mut c.fov).range(5.0..=120.0));
-                if r.changed() {
-                    changed = true;
-                    structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
-                ui.label("near");
-                let r = ui.add(crate::theme::drag_value(&mut c.near).speed(0.01).range(0.01..=10.0));
-                if r.changed() {
-                    changed = true;
-                    structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
-                ui.label("far");
-                let r = ui.add(crate::theme::drag_value(&mut c.far).speed(1.0).range(1.0..=5000.0));
-                if r.changed() {
-                    changed = true;
-                    structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
-                }
+            use crate::theme::{drag_value, kit::prop_row};
+            let mut number = |r: egui::Response| {
+                changed |= r.changed();
+                structural |= r.changed();
+                done |= r.drag_stopped() || r.lost_focus();
+            };
+            prop_row(ui, "Field of view", "", |ui| number(ui.add(drag_value(&mut c.fov).range(5.0..=120.0))));
+            prop_row(ui, "Near", "Nothing closer than this shows", |ui| {
+                number(ui.add(drag_value(&mut c.near).speed(0.01).range(0.01..=10.0)));
+            });
+            prop_row(ui, "Far", "Nothing farther than this shows", |ui| {
+                number(ui.add(drag_value(&mut c.far).speed(1.0).range(1.0..=5000.0)));
             });
             let fov = c.fov;
             if crate::theme::btn(ui, "Look through").clicked() {
@@ -2477,8 +2249,8 @@ impl BuildTab {
                 structural = true;
             }
             ui.horizontal_wrapped(|ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0));
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("Key").desired_width(70.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("Value").desired_width(70.0));
                 if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
@@ -2540,11 +2312,14 @@ impl BuildTab {
         }
     }
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        crate::theme::section(ui, "Texture mapping");
-        self.uv_panel(ui, scene, cx);
-        if crate::theme::btn(ui, "UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
-            self.uv.open = true;
-        }
+        // Open in Level, where every wall needs it; in Model it is one of the material's groups.
+        let level = self.kind == Kind::Level;
+        crate::theme::kit::Fold::new("Texture mapping").id_salt("texture_mapping").default_open(level).show(ui, |ui| {
+            self.uv_panel(ui, scene, cx);
+            if crate::theme::btn(ui, "UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
+                self.uv.open = true;
+            }
+        });
     }
 
     fn uv_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -2559,7 +2334,7 @@ impl BuildTab {
         let mut tx = f0.tx;
         let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
         ui.horizontal_wrapped(|ui| {
-            ui.label("texture");
+            ui.label("Texture");
             ui.label(mname);
             if crate::theme::small(ui, "Assign active").clicked() {
                 if let Some(m) = self.active_mat {
@@ -2571,7 +2346,7 @@ impl BuildTab {
         ui.small(crate::pl(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel)));
         let mut ch = false;
         let mut done = false;
-        for (l, a, b, sp) in [("offset", 0, 1, 1.0), ("scale", 2, 3, 0.05)] {
+        for (l, a, b, sp) in [("Offset", 0, 1, 1.0), ("Scale", 2, 3, 0.05)] {
             ui.horizontal_wrapped(|ui| {
                 ui.label(l);
                 for k in [a, b] {
@@ -2592,7 +2367,7 @@ impl BuildTab {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("rotate");
+            ui.label("Rotation");
             let r = ui.add(crate::theme::drag_value(&mut tx.rot).speed(1.0));
             if r.changed() {
                 ch = true;
@@ -2646,7 +2421,7 @@ impl BuildTab {
             self.uv_extras(ui, scene, cx, &f0);
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("density px/u");
+            ui.label("Density px/u");
             let mut t = scene.texel;
             let r = ui.add(crate::theme::drag_value(&mut t).range(1.0..=512.0));
             if r.changed() {
@@ -2701,133 +2476,122 @@ impl BuildTab {
         });
     }
 
+    /// The material picked: the everyday rows first, the rest folded in groups.
     fn material_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        crate::theme::section(ui, if self.kind == Kind::Level { "Texture" } else { "Material" });
+        use crate::theme::kit::{ComboBox, Fold, prop_row, selectable_value};
+        use crate::theme::{drag_value, size};
+        let title = if self.kind == Kind::Level { "Texture" } else { "Material" };
         self.material_slots(ui, scene);
-        self.material_ball(ui, scene, cx.shared);
-        let Some(mid) = self.active_mat else { return };
-        let Some(mut m) = scene.mat(mid).cloned() else { return };
+        let Some((mid, mut m)) = self.active_mat.and_then(|id| Some((id, scene.mat(id)?.clone()))) else {
+            crate::theme::empty_note(
+                ui,
+                "paint",
+                if self.kind == Kind::Level { "No texture picked" } else { "No material picked" },
+                "Click one in the Textures shelf to see its settings here.",
+            );
+            return;
+        };
         let before = m.clone();
-        ui.horizontal_wrapped(|ui| {
-            ui.label("name");
-            crate::theme::kit::text_edit_singleline(ui, &mut m.name);
-        });
-        crate::theme::kit::Fold::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
-            crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
-            crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("texture");
-            let cur = m.tex.and_then(|t| cx.shared.texture(t)).map(|t| t.name.clone()).unwrap_or("- none -".into());
-            crate::theme::kit::ComboBox::from_id_salt("mtex").selected_text(cur).show_ui(ui, |ui| {
-                crate::theme::kit::selectable_value(ui, &mut m.tex, None, "- none -");
-                for t in &cx.shared.textures {
-                    crate::theme::kit::selectable_value(ui, &mut m.tex, Some(t.id), &t.name);
+        // A row that picks one of the project's textures, or none.
+        let texture_pick = |ui: &mut egui::Ui, shared: &Shared, salt: &str, tex: &mut Option<u32>| {
+            let shown = tex.and_then(|t| shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
+            ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
+                selectable_value(ui, tex, None, "- none -");
+                for t in &shared.textures {
+                    selectable_value(ui, tex, Some(t.id), &t.name);
                 }
             });
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("tint");
-            crate::ui::colour::button(ui, &mut m.color);
-            ui.label("emissive");
-            crate::ui::colour::button(ui, &mut m.emissive);
-            ui.add(crate::theme::drag_value(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0));
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("alpha");
-            crate::theme::kit::ComboBox::from_id_salt("malpha").selected_text(m.alpha.label()).show_ui(ui, |ui| {
-                for a in [AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend] {
-                    crate::theme::kit::selectable_value(ui, &mut m.alpha, a, a.label());
+        };
+        crate::theme::section(ui, title);
+        prop_row(ui, "Name", "", |ui| crate::theme::kit::text_edit_singleline(ui, &mut m.name));
+        prop_row(ui, "Texture", "", |ui| texture_pick(ui, cx.shared, "mtex", &mut m.tex));
+        prop_row(ui, "Tint", "", |ui| crate::ui::colour::button(ui, &mut m.color));
+        prop_row(ui, "Roughness", "", |ui| ui.add(drag_value(&mut m.roughness).speed(0.01).range(0.0..=1.0)));
+        prop_row(ui, "Metallic", "", |ui| ui.add(drag_value(&mut m.metallic).speed(0.01).range(0.0..=1.0)));
+        if m.shader_id.is_none() && m.tex.is_some_and(|t| crate::texgen::anim::store_get(t).is_some()) {
+            ui.small("animated texture: plays live, exported as a ShaderMaterial");
+        }
+        self.material_ball(ui, scene, cx.shared);
+        Fold::new("Maps").id_salt("material_maps").show(ui, |ui| {
+            prop_row(ui, "Normal map", "", |ui| {
+                let mut pick = m.normal_map();
+                texture_pick(ui, cx.shared, "mnormal", &mut pick);
+                if pick != m.normal_map() {
+                    m.set_normal_map(pick);
+                }
+                if m.normal_map().is_some() {
+                    let mut s = m.normal_strength();
+                    let r = ui.add(drag_value(&mut s).speed(0.02).range(0.0..=4.0)).on_hover_text("How deep the bumps look");
+                    if r.changed() {
+                        m.set_normal_strength(s);
+                    }
                 }
             });
-            if m.alpha == AlphaMode::Cutout {
-                ui.add(crate::theme::drag_value(&mut m.cutoff).speed(0.01).range(0.0..=1.0));
+            self.material_maps(ui, cx.shared, &mut m);
+            let bake_bumps = m.tex.is_some()
+                && crate::theme::btn_any(ui, "Bumps from the texture")
+                    .on_hover_text("Makes a normal map from the texture: light parts stick out, dark parts sink in")
+                    .clicked();
+            if bake_bumps {
+                if let Some((name, w, h, px)) =
+                    m.tex.and_then(|t| cx.shared.texture(t)).map(|t| (t.name.clone(), t.w, t.h, normal_from_height(t.w, t.h, &t.rgba, 2.0)))
+                {
+                    let made = cx.shared.add_texture(&format!("{name}_normal"), w, h, px);
+                    m.set_normal_map(Some(made));
+                    crate::modules::notify_brief(format!("Made {name}_normal"));
+                }
             }
         });
-        {
+        Fold::new("Light and see-through").id_salt("material_light").show(ui, |ui| {
+            prop_row(ui, "Emissive", "The light it gives off, and how strong", |ui| {
+                crate::ui::colour::button(ui, &mut m.emissive);
+                ui.add(drag_value(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0));
+            });
+            prop_row(ui, "Alpha", "", |ui| {
+                ComboBox::from_id_salt("malpha").selected_text(m.alpha.label()).show_ui(ui, |ui| {
+                    for a in [AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend] {
+                        selectable_value(ui, &mut m.alpha, a, a.label());
+                    }
+                });
+                if m.alpha == AlphaMode::Cutout {
+                    ui.add(drag_value(&mut m.cutoff).speed(0.01).range(0.0..=1.0));
+                }
+            });
+            crate::forge_ui::toggle(ui, &mut m.unlit, "Unlit (vertex colours only)", "");
+            crate::forge_ui::toggle(ui, &mut m.double_sided, "Double sided", "");
+        });
+        self.material_coat(ui, &mut m);
+        Fold::new(if self.kind == Kind::Model { "Shader and nodes" } else { "Shader" }).id_salt("material_shader").show(ui, |ui| {
             let (_, list) = crate::gfx::shaderdef::published_shaders();
-            let cur =
-                m.shader_id.as_ref().and_then(|id| list.iter().find(|s| &s.id == id)).map(|s| s.name.clone()).unwrap_or("- none -".into());
-            ui.horizontal_wrapped(|ui| {
-                ui.label("shader");
-                crate::theme::kit::ComboBox::from_id_salt("mshader").selected_text(cur).show_ui(ui, |ui| {
-                    crate::theme::kit::selectable_value(ui, &mut m.shader_id, None, "- none -");
+            let shown =
+                m.shader_id.as_ref().and_then(|id| list.iter().find(|s| &s.id == id)).map_or("- none -".to_string(), |s| s.name.clone());
+            prop_row(ui, "Shader", "", |ui| {
+                ComboBox::from_id_salt("mshader").selected_text(shown).show_ui(ui, |ui| {
+                    selectable_value(ui, &mut m.shader_id, None, "- none -");
                     for s in list.iter() {
-                        crate::theme::kit::selectable_value(ui, &mut m.shader_id, Some(s.id.clone()), &s.name);
+                        selectable_value(ui, &mut m.shader_id, Some(s.id.clone()), &s.name);
                     }
                 });
             });
             if list.is_empty() && crate::suite::reachable("shaders") {
                 ui.small("Create shaders in the Shaders tab; they appear here.");
             }
-            if m.shader_id.is_none() {
-                if let Some(t) = m.tex {
-                    if crate::texgen::anim::store_get(t).is_some() {
-                        ui.small("animated texture: plays live, exported as a ShaderMaterial");
-                    }
-                }
-            }
-        }
-        ui.horizontal_wrapped(|ui| {
-            crate::forge_ui::toggle(ui, &mut m.unlit, "Unlit (vertex colors only)", "");
-            crate::forge_ui::toggle(ui, &mut m.double_sided, "double sided", "");
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("rough");
-            ui.add(crate::theme::drag_value(&mut m.roughness).speed(0.01).range(0.0..=1.0));
-            ui.label("metal");
-            ui.add(crate::theme::drag_value(&mut m.metallic).speed(0.01).range(0.0..=1.0));
-        });
-        let mut bake_bumps = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label("normal map");
-            let cur = m.normal_map();
-            let shown = cur.and_then(|t| cx.shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
-            let mut pick = cur;
-            crate::theme::kit::ComboBox::from_id_salt("mnormal").selected_text(shown).show_ui(ui, |ui| {
-                crate::theme::kit::selectable_value(ui, &mut pick, None, "- none -");
-                for t in &cx.shared.textures {
-                    crate::theme::kit::selectable_value(ui, &mut pick, Some(t.id), &t.name);
-                }
-            });
-            if pick != cur {
-                m.set_normal_map(pick);
-            }
-            if m.normal_map().is_some() {
-                let mut s = m.normal_strength();
-                if ui.add(crate::theme::drag_value(&mut s).speed(0.02).range(0.0..=4.0)).on_hover_text("How deep the bumps look").changed()
-                {
-                    m.set_normal_strength(s);
-                }
-            }
-        });
-        if m.tex.is_some()
-            && crate::theme::btn_any(ui, "Bumps from the texture")
-                .on_hover_text("Makes a normal map from the texture: light parts stick out, dark parts sink in")
-                .clicked()
-        {
-            bake_bumps = true;
-        }
-        if bake_bumps {
-            if let Some((name, w, h, px)) =
-                m.tex.and_then(|t| cx.shared.texture(t)).map(|t| (t.name.clone(), t.w, t.h, normal_from_height(t.w, t.h, &t.rgba, 2.0)))
+            if self.kind == Kind::Model
+                && crate::theme::btn_any(ui, if m.nodes.is_some() { "Edit the material nodes…" } else { "Build it with nodes…" })
+                    .on_hover_text("Wire patterns, colours and maths together; the result becomes this material's textures")
+                    .clicked()
             {
-                let made = cx.shared.add_texture(&format!("{name}_normal"), w, h, px);
-                m.set_normal_map(Some(made));
-                crate::modules::notify_brief(format!("Made {name}_normal"));
+                self.open_material_nodes(scene, mid);
+                if let Some(fresh) = scene.mat(mid) {
+                    m.nodes = fresh.nodes.clone();
+                }
             }
-        }
-        self.material_extras(ui, cx.shared, &mut m);
-        if self.kind == Kind::Model
-            && crate::theme::btn_any(ui, if m.nodes.is_some() { "Edit the material nodes…" } else { "Build it with nodes…" })
-                .on_hover_text("Wire patterns, colours and maths together; the result becomes this material's textures")
-                .clicked()
-        {
-            self.open_material_nodes(scene, mid);
-            if let Some(fresh) = scene.mat(mid) {
-                m.nodes = fresh.nodes.clone();
-            }
-        }
+        });
+        Fold::new("All engine settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
+            crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
+            crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
+        });
+        ui.add_space(size::GAP_S);
         if m != before {
             if let Some(t) = scene.mat_mut(mid) {
                 *t = m;
@@ -2837,10 +2601,9 @@ impl BuildTab {
         }
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.separator();
-        crate::theme::kit::Fold::new("Vertex color (painted light)").show(ui, |ui| {
+        crate::theme::kit::Fold::new("Vertex colour (painted light)").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label("color");
+                ui.label("Colour");
                 crate::ui::colour::button(ui, &mut self.paint_color);
                 if crate::theme::btn(ui, "Apply to selection").clicked() {
                     let c = render::lin3(self.paint_color);
@@ -2848,9 +2611,9 @@ impl BuildTab {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("radius");
+                ui.label("Radius");
                 ui.add(crate::theme::drag_value(&mut self.paint_radius).speed(0.05).range(0.05..=20.0));
-                ui.label("strength");
+                ui.label("Strength");
                 ui.add(crate::theme::slider(&mut self.paint_strength, 0.05..=1.0));
             });
             ui.small("Brush: press C then drag. Shift lightens, Alt resets.");
@@ -2866,7 +2629,7 @@ impl BuildTab {
                     let s = self.sel.clone();
                     self.run(scene, |sc, _| ops::bake_light(sc, &s, true));
                 }
-                crate::forge_ui::toggle(ui, &mut self.view.colors_on, "show colors", "");
+                crate::forge_ui::toggle(ui, &mut self.view.colors_on, "Show colours", "");
             });
         });
     }
@@ -3012,6 +2775,9 @@ impl Tab for BuildTab {
         files.push(crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res)));
         files
     }
+    fn key_lists(&self, ctx: &egui::Context) -> &'static [&'static crate::ui::key_list::KeyList] {
+        self.lists_now(ctx)
+    }
     fn id(&self) -> &'static str {
         match self.kind {
             Kind::Model => "model",
@@ -3031,6 +2797,11 @@ impl Tab for BuildTab {
                 "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste\nMaterial nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
             }
         }
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let handle = self.handle.clone();
+        let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
+        self.export_card(ui, &mut scene, cx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {
@@ -3053,6 +2824,7 @@ impl Tab for BuildTab {
         if crate::ui::menu::tick(ui, !self.hide_side, "Side panel").on_hover_text("N").clicked() {
             self.hide_side = !self.hide_side;
         }
+        self.panel_rows(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone();
@@ -3100,7 +2872,7 @@ impl Tab for BuildTab {
         if self.lv.play.is_none() {
             self.top_bar(ui, scene, cx);
         }
-        // Playing shows the game alone: play already hides the side column and the tools.
+        // Playing shows the game alone: play already hides the tools, and `docks_ui` every panel.
         let editing = self.lv.play.is_none();
         if editing {
             self.status_bar(ui, scene);
@@ -3108,12 +2880,7 @@ impl Tab for BuildTab {
         if !self.hide_tools {
             self.tool_column(ui, scene);
         }
-        if !self.hide_side {
-            self.side_column(ui, scene, cx);
-        }
-        if editing {
-            self.shelf_dock(ui, scene, cx);
-        }
+        self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             if editing && self.has_options(scene) {
                 self.tool_bar_row(ui, scene);
@@ -3242,7 +3009,7 @@ impl Tab for BuildTab {
             (g.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id, ..Default::default() }, d.clone());
         drop(g);
         crate::auto_export::in_background(move || match write_bundle(&copy, &textures, &d) {
-            Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())),
+            Ok(n) => notify(Level::Success, crate::util::text::pl(format!("Synced {n} file(s) to {}", d.display()))),
             Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")),
         });
     }

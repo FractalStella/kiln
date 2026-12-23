@@ -228,7 +228,7 @@ fn station(h: &mut H, tip: &str) {
 }
 /// Project › Game settings… (the bar's Settings button was removed, owner 2026-12-21).
 fn project_page(h: &mut H) {
-    h.state_mut().eng.apply_workspace(docking::WORKSPACE_PROJECT);
+    h.state_mut().eng.apply_workspace(workspaces::WORKSPACE_PROJECT);
     h.run_steps(5);
 }
 /// Code's message when a breakpoint is set. The line counts from 0.
@@ -1169,7 +1169,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     station(&mut h, STAGE);
     click(&mut h, "Animate");
     assert!(
-        matches!(h.state().eng.bottom, Bottom::Anim | Bottom::States | Bottom::Frames),
+        [Bottom::Anim, Bottom::States, Bottom::Frames].iter().any(|tool| h.state().eng.tool_open(*tool)),
         "the Animate tab should open the animation panels"
     );
     {
@@ -1177,7 +1177,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
         n.click();
         h.run_steps(3);
     }
-    assert!(matches!(h.state().eng.bottom, Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
+    assert!(h.state().eng.tool_open(Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
     click(&mut h, "Files");
     click(&mut h, "Pictures");
     assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
@@ -1614,8 +1614,7 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
             })
             .unwrap_or_default()
     };
-    h.state_mut().eng.bottom = Bottom::Profiler;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Profiler);
     let t2 = Instant::now();
     while probe(&h).len() < 4 && t2.elapsed() < Duration::from_secs(25) {
         h.run_steps(2);
@@ -1994,8 +1993,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
     for width in [420.0f32, 700.0, 1400.0] {
         let mut eng = make();
         eng.playing = true;
-        eng.bottom = Bottom::Profiler;
-        eng.show_bottom = true;
+        eng.open_tool(Bottom::Profiler);
         for i in 0..90 {
             let t = i as f32 * 0.1;
             eng.xf.x.prof.push(super::profiler::Sample {
@@ -2199,7 +2197,7 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Project settings {sub:?}, width {width}: {bad:?}");
         }
-        for tab in 0..4u8 {
+        for tab in 0..3u8 {
             let mut eng = make();
             eng.proj = Some(dir.clone());
             eng.xf.x.settings_open = true;
@@ -2219,27 +2217,6 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             h.run_steps(4);
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Stage settings tab {tab}, width {width}: {bad:?}");
-        }
-        for tab in 0..2u8 {
-            let mut eng = make();
-            eng.proj = Some(dir.clone());
-            eng.xf.x.help_open = true;
-            eng.xf.x.help_tab = tab;
-            let mut h = Harness::builder()
-                .with_size(egui::vec2(width.max(560.0), 800.0))
-                .with_context_setup(|ctx| theme::apply(ctx))
-                .allow_missing_glyphs()
-                .with_accessibility_check(false)
-                .build_ui_state(
-                    |ui, w: &mut W| {
-                        let c = ui.ctx().clone();
-                        w.eng.help_window(&c);
-                    },
-                    mk(eng),
-                );
-            h.run_steps(4);
-            let bad = theme::text_overlaps(h.output());
-            assert!(bad.is_empty(), "Stage help tab {tab}, width {width}: {bad:?}");
         }
     }
 }
@@ -2459,198 +2436,6 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
-    let dir = tmp("docks");
-    for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("game.kgame", "")] {
-        let path = dir.join(rel);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, body).unwrap();
-    }
-    fn tab(name: &str) -> egui_kittest::kittest::By<'_> {
-        egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label(name)
-    }
-    struct Docks {
-        eng: Engine,
-    }
-    let mut eng = make();
-    eng.proj = Some(dir.clone());
-    eng.scan_files();
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(1400.0, 900.0))
-        .with_context_setup(|ctx| theme::apply(ctx))
-        .allow_missing_glyphs()
-        .with_accessibility_check(false)
-        .build_ui_state(
-            |ui, st: &mut Docks| {
-                let mut acts = vec![];
-                st.eng.xf.x.dock_area = ui.max_rect();
-                st.eng.draw_left(ui, &mut acts);
-                st.eng.draw_right(ui, &mut acts);
-                st.eng.draw_bottom(ui, &mut acts);
-                egui::CentralPanel::default().show(ui, |_| {});
-                st.eng.dock_overlay(ui);
-                for a in acts {
-                    st.eng.run(a);
-                }
-            },
-            Docks { eng },
-        );
-    h.run_steps(4);
-    for l in ["Parts", "Traits", "Files"] {
-        assert!(h.query_all(tab(l)).next().is_some(), "a dock has no tab to drag {l:?}");
-    }
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps in the default layout: {bad:?}");
-    let grab = |h: &mut Harness<Docks>, name: &str| -> egui::Pos2 {
-        let grip = format!("Move the {name} panel");
-        match h.query_all_by_label(&grip).next() {
-            Some(node) => node.rect().center(),
-            None => h.query_all(tab(name)).next().unwrap_or_else(|| panic!("no tab or handle {name:?}")).rect().center(),
-        }
-    };
-    let drag = |h: &mut Harness<Docks>, from: egui::Pos2, to: egui::Pos2, release: bool| {
-        h.event(egui::Event::PointerMoved(from));
-        h.run_steps(1);
-        h.event(egui::Event::PointerButton {
-            pos: from,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        });
-        h.run_steps(1);
-        for k in 1..=8 {
-            let t = k as f32 / 8.0;
-            h.event(egui::Event::PointerMoved(from + (to - from) * t));
-            h.run_steps(1);
-        }
-        if release {
-            h.event(egui::Event::PointerButton {
-                pos: to,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run_steps(3);
-        }
-    };
-    let area = h.state().eng.xf.x.dock_area;
-    let right_edge = egui::pos2(area.right() - 30.0, area.center().y);
-    let left_edge = egui::pos2(area.left() + 30.0, area.center().y);
-    let middle = area.center();
-    let from = grab(&mut h, "Parts");
-    drag(&mut h, from, right_edge, false);
-    assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
-    h.event(egui::Event::PointerButton {
-        pos: right_edge,
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    h.run_steps(3);
-    assert_eq!(
-        h.state().eng.xf.x.layout.side(docking::Dock::Parts),
-        docking::Side::Right,
-        "dropping on the right edge did not dock Nodes on the right"
-    );
-    assert!(h.state().eng.xf.x.dock_drag.is_none());
-    assert!(grab(&mut h, "Parts").x > area.center().x, "the Nodes panel is not on the right side after the drop");
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps with Nodes on the right: {bad:?}");
-    let from = grab(&mut h, "Files");
-    drag(&mut h, from, left_edge, true);
-    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Shelf), docking::Side::Left, "the Library did not dock on the left");
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps with the Library on the left: {bad:?}");
-    let from = grab(&mut h, "Traits");
-    drag(&mut h, from, middle, true);
-    assert!(
-        h.state().eng.xf.x.layout.mode(docking::Dock::Traits) == docking::Mode::Floating,
-        "dropping in the middle did not float the panel"
-    );
-    h.run_steps(3);
-    assert!(h.query_all_by_label("Move the Traits panel").next().is_some(), "a floating dock lost its handle");
-    let from = grab(&mut h, "Traits");
-    drag(&mut h, from, egui::pos2(area.center().x, area.bottom() - 20.0), true);
-    assert_eq!(
-        (h.state().eng.xf.x.layout.mode(docking::Dock::Traits), h.state().eng.xf.x.layout.side(docking::Dock::Traits)),
-        (docking::Mode::Docked, docking::Side::Bottom),
-        "a floating panel could not be docked back"
-    );
-    let json = h.state().eng.xf.x.layout.to_json();
-    assert_eq!(docking::Layout::from_json(&json), h.state().eng.xf.x.layout, "the arranged layout is not saved faithfully");
-    let from = grab(&mut h, "Parts");
-    drag(&mut h, from, right_edge, false);
-    h.event(egui::Event::Key {
-        key: egui::Key::Escape,
-        physical_key: Some(egui::Key::Escape),
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    h.run_steps(2);
-    h.event(egui::Event::PointerButton {
-        pos: right_edge,
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    h.run_steps(3);
-    assert!(h.state().eng.xf.x.dock_drag.is_none(), "Esc left the drag running");
-    h.state_mut().eng.apply_layout_cmd("reset");
-    h.run_steps(3);
-    let layout = &h.state().eng.xf.x.layout;
-    assert_eq!(
-        (layout.side(docking::Dock::Parts), layout.side(docking::Dock::Traits), layout.side(docking::Dock::Shelf)),
-        (docking::Side::Left, docking::Side::Right, docking::Side::Bottom),
-        "Reset the layout did not restore the classic sides"
-    );
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps after the reset: {bad:?}");
-    let left = docking::Side::Left as usize;
-    {
-        let layout = &mut h.state_mut().eng.xf.x.layout;
-        layout.set_side(docking::Dock::Traits, docking::Side::Left);
-        layout.split[left] = true;
-    }
-    h.run_steps(4);
-    let upper = grab(&mut h, "Parts");
-    let lower = grab(&mut h, "Traits");
-    assert!(lower.y > upper.y + 100.0 && (lower.x - upper.x).abs() < 60.0, "split panels are not stacked: {upper:?} {lower:?}");
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps in a split side: {bad:?}");
-    println!("SPLIT grips {upper:?} {lower:?}");
-    let divider = (4..40)
-        .map(|up| egui::pos2(lower.x, lower.y - up as f32))
-        .find(|at| {
-            h.event(egui::Event::PointerMoved(*at));
-            h.run_steps(2);
-            h.output().platform_output.cursor_icon == egui::CursorIcon::ResizeVertical
-        })
-        .expect("a divider sits above the lower panel");
-    drag(&mut h, divider, divider + egui::vec2(0.0, -120.0), true);
-    let moved = grab(&mut h, "Traits");
-    assert!(moved.y < lower.y - 60.0, "dragging the divider did not resize the split: {lower:?} {moved:?}");
-    {
-        let layout = &mut h.state_mut().eng.xf.x.layout;
-        layout.split[left] = false;
-        layout.tabbed[left] = true;
-    }
-    h.run_steps(4);
-    assert_eq!(h.query_all(tab("Traits")).count(), 1, "the tabbed side does not show Traits as a header tab");
-    h.query_all(tab("Traits")).next().expect("a Traits tab").click();
-    h.run_steps(4);
-    assert_eq!(h.state().eng.xf.x.layout.front[left], docking::Dock::Traits.index(), "clicking the tab did not bring Traits forward");
-    let bad = theme::text_overlaps(h.output());
-    assert!(bad.is_empty(), "text overlaps in a tabbed side: {bad:?}");
-    h.query_all(tab("Traits")).next().expect("a Traits tab").focus();
-    h.run_steps(2);
-    h.key_press(egui::Key::ArrowRight);
-    h.run_steps(4);
-    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Traits), docking::Side::Right, "the keyboard did not move the panel");
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
     if !need_engine() {
         return;
@@ -2788,27 +2573,25 @@ fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
     new_game(&mut h, "2D project", "DockSize");
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
-    let strip = h.state().eng.xf.x.dock_strips[2];
-    assert!(strip.width() > 50.0, "the bottom dock has no resize handle: {strip:?}");
-    let start = strip.center();
-    let before = h.state().eng.xf.x.layout.sizes[2];
-    h.event(egui::Event::PointerMoved(start));
-    h.run_steps(2);
-    h.event(egui::Event::PointerButton { pos: start, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
-    h.run_steps(2);
-    h.event(egui::Event::PointerMoved(start - egui::vec2(0.0, 40.0)));
-    h.run_steps(2);
-    h.event(egui::Event::PointerMoved(start - egui::vec2(0.0, 120.0)));
-    h.run_steps(3);
-    h.event(egui::Event::PointerButton {
-        pos: start - egui::vec2(0.0, 120.0),
+    let files = |h: &Harness<App>| {
+        let tab = egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label("Files");
+        h.query_all(tab).next().expect("the Files dock has no tab").rect()
+    };
+    let before = files(&h);
+    let start = egui::pos2(before.right() + 300.0, before.top() - 1.0);
+    let end = start - egui::vec2(0.0, 40.0);
+    let press = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+        pos,
         button: egui::PointerButton::Primary,
-        pressed: false,
+        pressed,
         modifiers: Default::default(),
-    });
-    h.run_steps(3);
-    let after = h.state().eng.xf.x.layout.sizes[2];
-    assert!(after > 300.0 && after > before, "dragging the top edge up did not make the bottom dock taller: {before} -> {after}");
+    };
+    for event in [egui::Event::PointerMoved(start), press(start, true), egui::Event::PointerMoved(end), press(end, false)] {
+        h.event(event);
+        h.run_steps(2);
+    }
+    let after = files(&h);
+    assert!(after.top() < before.top() - 30.0, "dragging the top edge up did not make the bottom dock taller: {before:?} -> {after:?}");
 }
 
 #[test]
@@ -3531,8 +3314,7 @@ fn e2e_running_game_tree_and_properties_can_be_inspected_and_edited() {
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nposition = Vector2(7, 9)\nscript = ExtResource(\"1\")\n\n[node name=\"Kid\" type=\"Sprite2D\" parent=\".\"]\n").unwrap();
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
-    h.state_mut().eng.bottom = Bottom::Debug;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Debug);
     click(&mut h, "Play");
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
@@ -3565,8 +3347,7 @@ fn e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back() {
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nposition = Vector2(7, 9)\nscript = ExtResource(\"1\")\n").unwrap();
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
-    h.state_mut().eng.bottom = Bottom::Debug;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Debug);
     click(&mut h, "Play");
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
@@ -3602,8 +3383,7 @@ fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
     click(&mut h, "Play");
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     h.state_mut().eng.xf.x.prof.watches = vec!["position.y".into(), "nothing_here".into()];
-    h.state_mut().eng.bottom = Bottom::Profiler;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Profiler);
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
     h.state_mut().eng.remote_sel = "Main".into();
     h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
@@ -3675,8 +3455,7 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://tex.png\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Ball\" type=\"Sprite2D\" parent=\".\"]\nposition = Vector2(200, 150)\ntexture = ExtResource(\"1\")\n").unwrap();
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
-    h.state_mut().eng.bottom = Bottom::Debug;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Debug);
     click(&mut h, "Play");
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| !k.is_empty()));
@@ -4463,13 +4242,13 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
     animation_screen(&mut h);
     wait_frames(&mut h, 2);
     assert!(
-        h.state().eng.xf.station == forge::Station::Stage && h.state().eng.bottom == Bottom::Anim && h.state().eng.show_bottom,
+        h.state().eng.xf.station == forge::Station::Stage && h.state().eng.tool_open(Bottom::Anim),
         "Animation did not set up the scene view with the timeline"
     );
     assert!(has(&h, "+ Node"), "the node tree is missing in the Animation workspace");
     station(&mut h, "Scene");
     wait_frames(&mut h, 1);
-    assert!(h.state().eng.bottom == Bottom::Library && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
+    assert!(h.state().eng.tool_open(Bottom::Library) && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
     // Ship is a button on the right of the bar, not part of the centre selector; game settings are in the Project menu
     station(&mut h, "Ship");
     wait_frames(&mut h, 1);
@@ -5533,7 +5312,7 @@ fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
     call(&mut h, "bus_set", serde_json::json!([2, "fx_add", "AudioEffectReverb"]));
     call(&mut h, "bus_set", serde_json::json!([2, "fx_set", 0, "room_size", 0.9]));
     call(&mut h, "bus_set", serde_json::json!([2, "fx_on", 0, false]));
-    h.state_mut().eng.bottom = super::Bottom::Audio;
+    h.state_mut().eng.open_tool(super::Bottom::Audio);
     until(&mut h, 30, "the bus list", |h| {
         let bus = &h.state().eng.xf.ainfo["buses"][2];
         bus["send"] == "Music"
@@ -5795,8 +5574,7 @@ fn e2e_network_page_measures_a_running_multiplayer_game() {
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    h.state_mut().eng.bottom = Bottom::Profiler;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Profiler);
     h.state_mut().eng.xf.x.netdbg.page = 1;
     until(&mut h, 60, "traffic and remote calls", |h| {
         let seen = &h.state().eng.xf.x.netdbg;
@@ -6145,8 +5923,7 @@ fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     h.state_mut().eng.xf.x.prof.watches = vec!["position.x".into()];
     h.state_mut().eng.xf.x.prof.stop_on_change.insert("position.x".into());
-    h.state_mut().eng.bottom = Bottom::Profiler;
-    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.open_tool(Bottom::Profiler);
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
     h.state_mut().eng.remote_sel = "Main".into();
     until(&mut h, 30, "the first value", |h| h.state().eng.xf.x.prof.results.get("position.x").is_some_and(|r| r.0));

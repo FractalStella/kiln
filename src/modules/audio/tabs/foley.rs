@@ -269,7 +269,7 @@ impl Foley {
                                 n.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
                             std::fs::write(dir.join(format!("{}.wav", safe.trim())), b)?;
                         }
-                        Ok(format!("Exported {} sounds to {}", list.len(), dir.display()))
+                        Ok(crate::util::text::pl(format!("Exported {} sound(s) to {}", list.len(), dir.display())))
                     },
                 );
             }
@@ -424,7 +424,7 @@ impl Foley {
                     egui::RichText::new(if self.picked.len() > 1 {
                         format!("{} chosen", self.picked.len())
                     } else {
-                        format!("{} sounds", self.doc.sounds.len())
+                        crate::util::text::pl(format!("{} sound(s)", self.doc.sounds.len()))
                     })
                     .color(theme::TEXT_MUTED),
                 );
@@ -659,7 +659,7 @@ impl Foley {
             if let Some(i) = drop {
                 s.tags.remove(i);
             }
-            let e = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_tag).hint_text("add a tag, Enter").desired_width(120.0));
+            let e = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_tag).hint_text("Add a tag, Enter").desired_width(120.0));
             if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let t = self.new_tag.trim().to_lowercase();
                 if !t.is_empty() && !s.tags.contains(&t) {

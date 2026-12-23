@@ -441,7 +441,7 @@ impl Animator {
                     row(ui, "Starts at", crate::theme::kit::DragValue::new(&mut s.start).range(0.0..=600.0).speed(0.02).suffix(" s"));
                     row(ui, "Speed", crate::theme::kit::DragValue::new(&mut s.speed).range(0.05..=20.0).speed(0.01).suffix("×"));
                     row(ui, "Repeats", crate::theme::kit::DragValue::new(&mut s.repeat).range(0.05..=100.0).speed(0.02));
-                    ui.add(crate::theme::kit::Slider::new(&mut s.weight, 0.0..=1.0).text("weight"));
+                    ui.add(crate::theme::kit::Slider::new(&mut s.weight, 0.0..=1.0).text("Weight"));
                     row(ui, "Fade in", crate::theme::kit::DragValue::new(&mut s.fade_in).range(0.0..=60.0).speed(0.01).suffix(" s"));
                     row(ui, "Fade out", crate::theme::kit::DragValue::new(&mut s.fade_out).range(0.0..=60.0).speed(0.01).suffix(" s"));
                     ui.horizontal(|ui| {

@@ -10,7 +10,18 @@ fn frame(ctx: &egui::Context, engine: &mut Engine, events: Vec<Event>) {
     raw.screen_rect = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0)));
     let held: Option<Modifiers> =
         events.iter().find_map(|event| if let Event::Key { modifiers, .. } = event { Some(*modifiers) } else { None });
+    // Let go again, or the next press of the same key counts as the keyboard repeating it.
+    let released: Vec<Event> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Key { key, modifiers, .. } => {
+                Some(Event::Key { key: *key, physical_key: Some(*key), pressed: false, repeat: false, modifiers: *modifiers })
+            }
+            _ => None,
+        })
+        .collect();
     raw.events = events;
+    raw.events.extend(released);
     if let Some(modifiers) = held {
         raw.events.insert(0, Event::ModifiersChanged(modifiers));
     }

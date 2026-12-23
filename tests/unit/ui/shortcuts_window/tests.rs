@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::key_list::Runs;
 use egui::{Event, Modifiers};
 
 const TRANSFORM: Action = Action::new("transform", "Transform").keys(Modifiers::COMMAND, Key::T);
@@ -10,9 +11,12 @@ fn pressed(ctrl: bool, alt: bool, shift: bool) -> Modifiers {
     Modifiers { ctrl, command: ctrl, alt, shift, ..Modifiers::NONE }
 }
 
-fn record(tab: &str, action: &Action, mods: Modifiers, key: Key) {
+static RECORDED: KeyList = KeyList::new("shortcuts_record_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
+static TICKED: KeyList = KeyList::new("shortcuts_tick_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
+
+fn record(list: &'static KeyList, action: &Action, mods: Modifiers, key: Key) {
     let ctx = egui::Context::default();
-    let mut w = ShortcutsWindow { open: true, waiting: Some(action.id), ..Default::default() };
+    let mut editor = KeyEditor { waiting: Some((list.id, action.id)), refused: None };
     let raw = egui::RawInput {
         events: vec![
             Event::ModifiersChanged(mods),
@@ -20,15 +24,15 @@ fn record(tab: &str, action: &Action, mods: Modifiers, key: Key) {
         ],
         ..Default::default()
     };
-    let _ = ctx.run_ui(raw, |ui| w.show(ui.ctx(), "Test shortcuts", tab, &[*action]));
+    let _ = ctx.run_ui(raw, |ui| editor.listen(ui.ctx(), &[list]));
 }
 
 #[test]
 fn keys_with_ctrl_alt_and_shift_can_be_recorded_and_then_run_the_action() {
     for (ctrl, alt, shift) in [(true, false, false), (true, false, true), (false, true, false), (true, true, false), (false, false, true)] {
-        let tab = "shortcuts_record_test";
+        let tab = RECORDED.id;
         let mods = pressed(ctrl, alt, shift);
-        record(tab, &TILE, mods, Key::J);
+        record(&RECORDED, &TILE, mods, Key::J);
         let keys = keymap::keys(tab, &TILE).unwrap_or_else(|| panic!("nothing recorded for {mods:?}"));
         assert_eq!(keys.logical_key, Key::J);
         assert!(mods.matches_exact(keys.modifiers), "recorded {keys:?} does not match what was pressed ({mods:?})");
@@ -70,10 +74,11 @@ fn ctrl_t_runs_the_action_that_has_it_and_not_the_one_on_plain_t() {
 fn the_tick_boxes_add_modifiers_to_the_key() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
-    let tab = "shortcuts_tick_test";
-    let mut w = ShortcutsWindow { open: true, ..Default::default() };
+    let tab = TICKED.id;
+    let mut editor = KeyEditor::default();
     let mut h = Harness::builder().with_size(egui::vec2(900.0, 500.0)).build_ui(move |ui| {
-        w.show(ui.ctx(), "Test shortcuts", tab, &[TILE]);
+        let action = TICKED.find("tile").unwrap();
+        editor.row(ui, &TICKED, action);
     });
     h.run_steps(3);
     h.get_by_label("Shift").click();
@@ -84,4 +89,15 @@ fn the_tick_boxes_add_modifiers_to_the_key() {
     assert_eq!(k.logical_key, Key::T);
     assert!(k.modifiers.shift && k.modifiers.command && !k.modifiers.alt, "{k:?}");
     keymap::reset_tab(tab);
+}
+
+#[test]
+fn a_key_kiln_keeps_is_refused_with_the_reason() {
+    let ctx = egui::Context::default();
+    let mut editor = KeyEditor { waiting: Some((RECORDED.id, "tile")), refused: None };
+    let mods = pressed(true, false, false);
+    let event = Event::Key { key: Key::S, physical_key: None, pressed: true, repeat: false, modifiers: mods };
+    let _ = ctx.run_ui(egui::RawInput { events: vec![event], ..Default::default() }, |ui| editor.listen(ui.ctx(), &[&RECORDED]));
+    assert!(editor.refused.as_deref().is_some_and(|why| why.contains("save")), "{:?}", editor.refused);
+    assert!(editor.waiting.is_none());
 }

@@ -14,7 +14,7 @@ const CAP_ROUND: f32 = 3.0;
 /// Alpha of a key cap's outline, drawn in its text colour (docs/design.md, Key caps).
 const CAP_OUTLINE_ALPHA: u8 = 140;
 
-fn is_function_key(word: &str) -> bool {
+pub(crate) fn is_function_key(word: &str) -> bool {
     word.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
 

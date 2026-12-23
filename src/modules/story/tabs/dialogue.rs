@@ -1,6 +1,7 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
-use crate::ui::dialog::{self, Answer, Dialog};
+use crate::ui::dialog::{self, Answer};
+use crate::ui::export_card::{self, ExportCard, Format};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Color32, RichText, pos2, vec2};
@@ -29,6 +30,28 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 use crate::theme::{DANGER as RED, TEXT, TEXT_SECONDARY as DIM};
 /// Why a control of the bar is greyed.
 const NO_GRAPH: &str = "Make a conversation first";
+/// What is left to do in the game after an export.
+const PLUGIN: &str = "Turn on Kiln Dialogue in Forge, under Settings, Plugins";
+
+/// What the Export card can write.
+#[derive(Clone, Copy, PartialEq)]
+enum StoryFile {
+    Folder,
+    Zip,
+    Json,
+    Ink,
+}
+
+/// What the Export card was set to last.
+struct ExportPick {
+    file: StoryFile,
+    name: String,
+}
+impl Default for ExportPick {
+    fn default() -> Self {
+        ExportPick { file: StoryFile::Folder, name: "story".into() }
+    }
+}
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 pub struct Img {
@@ -76,8 +99,8 @@ impl Images {
     }
 }
 
-use crate::util::text::b64;
 pub(crate) use crate::util::text::unb64_lossy as unb64;
+use crate::util::text::{b64, pl};
 /// The picture of a speaker for a mood, or any picture it has.
 fn portrait_tex(speaker: Option<&Character>, expr: &str) -> Option<u32> {
     let c = speaker?;
@@ -140,7 +163,7 @@ pub struct DialogueTab {
     rlog: Vec<String>,
     seed: u64,
     status: String,
-    export: Option<String>,
+    export: ExportPick,
     prompt: Option<Prompt>,
     reopen: Option<(PromptKind, &'static str)>,
     pick: Option<PickTex>,
@@ -183,7 +206,7 @@ impl DialogueTab {
             rlog: vec![],
             seed: 0x2545F4914F6CDD1D,
             status: String::new(),
-            export: None,
+            export: ExportPick::default(),
             prompt: None,
             reopen: None,
             pick: None,
@@ -783,32 +806,6 @@ impl DialogueTab {
                 });
             },
             |ui| {
-                let tip = "Your story with the Godot addon, or a JSON file";
-                let r = crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| crate::theme::primary_button(ui, "export", "Export", tip));
-                let r = r.inner;
-                crate::theme::export_window(&r, |ui| {
-                    if crate::theme::btn_any(ui, "Game files (story + addon)…")
-                        .on_hover_text("Writes everything your game needs into the project folder, or a .zip")
-                        .clicked()
-                    {
-                        act = Some("export");
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "JSON file (all conversations)…")
-                        .on_hover_text("Kiln's own format, for other tools or a backup")
-                        .clicked()
-                    {
-                        act = Some("json");
-                        ui.close();
-                    }
-                    if crate::theme::btn_any(ui, "Ink script (.ink)…")
-                        .on_hover_text("inkle's ink: one knot per conversation, for Inky, Unity/Godot ink runtimes")
-                        .clicked()
-                    {
-                        act = Some("ink");
-                        ui.close();
-                    }
-                });
                 let tip = "Play the conversation from its start, as the player sees it";
                 let r = crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
                     crate::theme::icon_text_button(ui, "play", "Play test", false, tip)
@@ -825,21 +822,6 @@ impl DialogueTab {
         match act {
             Some("tidy") => self.auto_layout(),
             Some("fit") => self.cv.view.fit(),
-            Some("export") => self.export = Some(addon::slug("story")),
-            Some("json") => {
-                let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default();
-                crate::ui::files::save_bytes(
-                    || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"),
-                    b,
-                );
-            }
-            Some("ink") => {
-                let b = ink::to_ink(&self.d, "story", "").into_bytes();
-                crate::ui::files::save_bytes(
-                    || crate::ui::files::Dialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"),
-                    b,
-                );
-            }
             Some("play") => {
                 // A play test out of sight goes on where it was.
                 let in_sight = std::mem::take(&mut self.panels.play_test);
@@ -852,77 +834,81 @@ impl DialogueTab {
         }
     }
 
-    fn export_window(&mut self, ctx: &egui::Context) {
-        let Some(name) = &mut self.export else { return };
-        let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
-        let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        let form = Dialog::new("Export the dialogue")
-            .main("Export…")
-            .tip("Pick the game folder")
-            .other("Save .zip…", "The same files in one archive");
-        let answer = form.show(ctx, |ui, _| {
-            ui.label(format!(
-                "{} conversations - {} nodes - {} characters - {} portraits",
-                self.d.graphs.len(),
-                nodes,
-                self.d.characters.len(),
-                ports
-            ));
-            ui.horizontal(|ui| {
-                ui.label("File name");
-                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY));
-            });
-            {
-                crate::theme::note(ui, crate::theme::Tone::Teal, "Kiln writes these into the game folder:");
-                ui.label(
-                    RichText::new(
-                        "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
-                    )
-                    .monospace()
-                    .small(),
-                );
-                crate::theme::note(
-                    ui,
-                    crate::theme::Tone::Teal,
-                    "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
-                );
+    /// Export at the right end of the top bar (`Tab::bar_end`): the story for a game, or as a file of its own.
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        let card = ExportCard::new("dialogue", "Your story for a game, or as a file").nothing_when(self.gi().is_none(), NO_GRAPH);
+        let mut what = StoryFile::Folder;
+        let pressed = card.show(ui, |ui, end| {
+            let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
+            let (graphs, people) = (self.d.graphs.len(), self.d.characters.len());
+            let counts = pl(format!("{graphs} conversation(s), {nodes} node(s), {people} character(s)"));
+            export_card::name_row(ui, &mut self.export.name, "story").on_hover_text(counts);
+            let list = [
+                Format::new(
+                    StoryFile::Folder,
+                    "Game files",
+                    "The story, its portraits and the Kiln Dialogue addon that plays it, in your game's folder",
+                ),
+                Format::new(StoryFile::Zip, "Game files as a .zip", "The same files in one archive"),
+                Format::new(StoryFile::Json, "JSON", "Kiln's own format with every conversation, for other tools or a backup"),
+                Format::new(StoryFile::Ink, "Ink script (.ink)", "One knot for each conversation, for Inky and the ink players"),
+            ];
+            what = export_card::formats(ui, &mut self.export.file, &list);
+            if what == StoryFile::Folder {
+                end.place("Your game's folder, picked next");
             }
+            end.main(match what {
+                StoryFile::Folder => "Export game files…",
+                StoryFile::Zip => "Export .zip…",
+                StoryFile::Json => "Export .json…",
+                StoryFile::Ink => "Export .ink…",
+            });
         });
-        let nm = addon::slug(name);
-        match answer {
-            Answer::Main => {
-                let files = self.files(&nm);
-                self.export = None;
+        if pressed {
+            self.export_as(what);
+        }
+    }
+
+    fn export_as(&mut self, what: StoryFile) {
+        use crate::ui::files::{self, Dialog};
+        let name = addon::slug(&self.export.name);
+        let named = |ext: &str| format!("{name}.{ext}");
+        match what {
+            StoryFile::Folder => {
+                let written = self.files(&name);
                 let game = crate::workspace::current_folder().and_then(|f| crate::workspace::games_in(&f).into_iter().next());
-                crate::ui::files::save_into(
+                files::save_into(
                     move || {
-                        let d = crate::ui::files::Dialog::new().set_title("The game folder");
+                        let d = Dialog::new().set_title("The game folder");
                         match game {
                             Some(g) => d.set_directory(g),
                             None => d,
                         }
                     },
                     move |dir| {
-                        addon::write_dir(dir, &files)
-                            .map(|_| format!("Wrote {} files into {}", files.len(), dir.display()))
-                            .map_err(|e| anyhow::anyhow!("Export failed: {e}"))
+                        let wrote = pl(format!("Wrote {} file(s) into {}. {PLUGIN}", written.len(), dir.display()));
+                        addon::write_dir(dir, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Export failed: {e}"))
                     },
                 );
             }
-            Answer::Other(_) => {
-                let files = self.files(&nm);
-                self.export = None;
-                crate::ui::files::save(
-                    || crate::ui::files::Dialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"),
+            StoryFile::Zip => {
+                let (written, file) = (self.files(&name), format!("{name}_dialogue.zip"));
+                files::save(
+                    move || Dialog::new().add_filter("zip", &["zip"]).set_file_name(file),
                     move |p| {
-                        addon::write_zip(p, &files)
-                            .map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display()))
-                            .map_err(|e| anyhow::anyhow!("Zip failed: {e}"))
+                        let wrote = pl(format!("Wrote {} file(s) to {}. {PLUGIN}", written.len(), p.display()));
+                        addon::write_zip(p, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Zip failed: {e}"))
                     },
                 );
             }
-            Answer::Cancel => self.export = None,
-            Answer::Waiting => {}
+            StoryFile::Json => {
+                let (bytes, file) = (serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(), named("json"));
+                files::save_bytes(move || Dialog::new().add_filter("Kiln dialogue", &["json"]).set_file_name(file), bytes);
+            }
+            StoryFile::Ink => {
+                let (bytes, file) = (ink::to_ink(&self.d, &name, "").into_bytes(), named("ink"));
+                files::save_bytes(move || Dialog::new().add_filter("Ink script", &["ink"]).set_file_name(file), bytes);
+            }
         }
     }
 
@@ -983,18 +969,26 @@ impl DialogueTab {
             "story",
             |ui| {
                 if let Some(g) = open {
-                    crate::theme::fact(ui, "nodes", format!("{} nodes, {} selected", g.nodes.len(), self.picked_ids().len()));
+                    crate::theme::fact(
+                        ui,
+                        "nodes",
+                        crate::util::text::pl(format!("{} node(s), {} selected", g.nodes.len(), self.picked_ids().len())),
+                    );
                 }
                 if !self.test_result.is_empty() {
                     crate::theme::hint(ui, &self.test_result);
                 }
             },
             |ui| {
-                crate::theme::fact(ui, "characters", format!("{} characters", self.d.characters.len()));
+                crate::theme::fact(ui, "characters", crate::util::text::pl(format!("{} character(s)", self.d.characters.len())));
                 crate::theme::fact(ui, "conversations", format!("{} conversations", self.d.graphs.len()));
                 if crate::theme::dev() {
                     let (nodes, wires) = self.cv.view.drawn;
-                    crate::theme::fact(ui, "drawn", format!("{nodes} nodes, {wires} wires in {:.2} ms", self.canvas_ms));
+                    crate::theme::fact(
+                        ui,
+                        "drawn",
+                        crate::util::text::pl(format!("{nodes} node(s), {wires} wires in {:.2} ms", self.canvas_ms)),
+                    );
                 }
             },
         );
@@ -1055,6 +1049,9 @@ impl Tab for DialogueTab {
             crate::wallpaper::apply_look(ui.ctx());
         }
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.prompt.is_none() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) {
             self.ask_rename_graph();
@@ -1111,7 +1108,6 @@ impl Tab for DialogueTab {
         if std::mem::take(&mut self.sample_asked) {
             self.load_sample(cx);
         }
-        self.export_window(&ctx);
         self.prompt_window(&ctx);
         self.flush_undo(&ctx);
         flush_status(&mut self.status);
@@ -1259,7 +1255,7 @@ impl Tab for DialogueTab {
         self.runner = None;
         self.stage = Stage::default();
         self.rlog.clear();
-        self.export = None;
+        self.export = ExportPick::default();
         self.prompt = None;
         self.pick = None;
         self.test_result.clear();
@@ -1305,10 +1301,13 @@ impl DialogueTab {
         let lines = r.events.iter().filter(|e| matches!(e, Event::Line { .. })).count();
         r.advance(&self.d);
         assert_eq!(r.vars.get("gold"), Some(&expr::V::Int(5)), "bribe should cost 5 gold");
-        report.push(format!("playtest ok ({lines} lines, gold={})", r.vars.get("gold").map(|v| v.display()).unwrap_or_default()));
+        report.push(crate::util::text::pl(format!(
+            "playtest ok ({lines} line(s), gold={})",
+            r.vars.get("gold").map(|v| v.display()).unwrap_or_default()
+        )));
         let files = self.files("story");
         let kdlg = files.iter().find(|f| f.0.ends_with(".kdlg")).map(|f| f.1.len()).unwrap_or(0);
-        report.push(format!("export {} files ({} byte kdlg)", files.len(), kdlg));
+        report.push(crate::util::text::pl(format!("export {} file(s) ({} byte kdlg)", files.len(), kdlg)));
         if let Ok(dir) = crate::dev_env("KILN_DLG_EXPORT") {
             match addon::write_dir(Path::new(&dir), &files) {
                 Ok(_) => report.push(format!("wrote addon to {dir}")),
@@ -1331,7 +1330,7 @@ impl DialogueTab {
                     40.0 + (i / 30) as f32 * 190.0,
                 );
                 nd.speaker = spk.clone();
-                nd.text = format!("Stress line number {i} with some words to wrap onto several rows of text.");
+                nd.text = crate::util::text::pl(format!("Stress line number {i} with some word(s) to wrap onto several rows of text."));
                 let id = nd.id.clone();
                 if let Some(p) = g.node_mut(&prev) {
                     let pid = p.port_id(0);
@@ -1349,7 +1348,7 @@ impl DialogueTab {
                 self.cv.view.full_size(pos2(4350.0, 950.0));
             }
             self.mark_struct();
-            report.push(format!("stress graph {n} nodes"));
+            report.push(crate::util::text::pl(format!("stress graph {n} node(s)")));
         } else {
             if let Some(gi) = self.gi() {
                 if let Some(n) = self.d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Choice) {

@@ -447,7 +447,7 @@ impl Tab for TeamTab {
                             let cards: Vec<&crate::overview::Task> =
                                 data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
                             ui.add_space(crate::theme::size::GAP_M);
-                            theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
+                            theme::section(ui, &crate::util::text::pl(format!("{whose} open card(s) in this project: {}", cards.len())));
                             if cards.is_empty() {
                                 ui.label(
                                     egui::RichText::new("None. Give them a card on Board to make the work theirs.")
@@ -464,7 +464,7 @@ impl Tab for TeamTab {
                             if let Some(git) = &data.git {
                                 let own: Vec<&crate::overview::Commit> =
                                     git.commits.iter().filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
-                                theme::section(ui, &format!("{whose} recent commits: {}", own.len()));
+                                theme::section(ui, &crate::util::text::pl(format!("{whose} recent commit(s): {}", own.len())));
                                 if own.is_empty() && m.email.trim().is_empty() {
                                     ui.label(
                                         egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.")

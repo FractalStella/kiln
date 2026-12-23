@@ -38,7 +38,7 @@ impl Row {
     }
 }
 
-const WINDOW_MODES: &[(i64, &str)] = &[(0, "Windowed"), (1, "Minimized"), (2, "Maximized"), (3, "Fullscreen"), (4, "Exclusive fullscreen")];
+const WINDOW_MODES: &[(i64, &str)] = &[(0, "Windowed"), (1, "Minimised"), (2, "Maximised"), (3, "Fullscreen"), (4, "Exclusive fullscreen")];
 const FILTERS: &[(i64, &str)] = &[(0, "Nearest"), (1, "Linear"), (2, "Linear mipmap"), (3, "Nearest mipmap")];
 const MSAA: &[(i64, &str)] = &[(0, "Disabled"), (1, "2x"), (2, "4x"), (3, "8x")];
 const VSYNC: &[(i64, &str)] = &[(0, "Disabled"), (1, "Enabled"), (2, "Adaptive"), (3, "Mailbox")];

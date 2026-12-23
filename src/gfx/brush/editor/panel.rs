@@ -83,7 +83,7 @@ const fn part(name: &'static str, keys: &'static [Key], lock: &'static [&'static
 }
 
 /// The everyday lock keeps table sections that reach past the everyday rows, and the stabilizer is not in them.
-const EVERYDAY_KEEPS: &str = "stroke, size and opacity settings (not the stabilizer)";
+const EVERYDAY_KEEPS: &str = "stroke, size and opacity settings (not the stabiliser)";
 
 /// The group of what the pen changes: one dynamic at a time, picked from a list.
 pub const PEN: &str = "Pen and motion";
@@ -239,7 +239,7 @@ static GROUPS: [Group; 10] = [
         parts: &[part(
             "",
             &[key::COLOR_SRC, key::HUE_JIT, key::SAT_JIT, key::BRI_JIT, key::COLOR_PER_TIP, key::DARKEN],
-            &["Color dynamics"],
+            &["Colour dynamics"],
         )],
     },
     Group {
@@ -285,7 +285,7 @@ static GROUPS: [Group; 10] = [
                 ],
                 &[],
             ),
-            part("Stabilizer", &[key::STAB_MODE, key::STAB_RADIUS, key::STAB_MASS, key::STAB_DRAG], &[]),
+            part("Stabiliser", &[key::STAB_MODE, key::STAB_RADIUS, key::STAB_MASS, key::STAB_DRAG], &[]),
             part("Thin ends", &[key::TAPER_START, key::TAPER_END, key::TAPER_SIZE, key::TAPER_OPACITY], &[]),
         ],
     },

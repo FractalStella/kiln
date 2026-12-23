@@ -1,4 +1,3 @@
-use super::docking::Layout;
 use super::*;
 use std::hash::{Hash, Hasher};
 
@@ -8,19 +7,12 @@ fn file(project: &Path) -> PathBuf {
 
 impl Engine {
     fn prefs_json(&self) -> Value {
-        let layouts: serde_json::Map<String, Value> =
-            self.xf.x.layouts.iter().map(|(name, layout)| (name.clone(), layout.to_json())).collect();
         let bookmarks: Vec<Value> = self.xf.nav.bookmarks.iter().map(|(name, cam)| json!({"n": name, "c": cam})).collect();
         let guides: Vec<Value> = self.xf.nav.guides.iter().map(|guide| json!({"v": guide.vertical, "a": guide.at})).collect();
-        json!({"layout": self.xf.x.layout.to_json(), "layouts": layouts, "bookmarks": bookmarks, "guides": guides})
+        json!({"bookmarks": bookmarks, "guides": guides})
     }
 
     fn apply_prefs(&mut self, value: &Value) {
-        self.xf.x.layout = Layout::from_json(&value["layout"]);
-        self.xf.x.layouts = value["layouts"]
-            .as_object()
-            .map(|map| map.iter().map(|(name, layout)| (name.clone(), Layout::from_json(layout))).collect())
-            .unwrap_or_default();
         self.xf.nav.bookmarks = value["bookmarks"]
             .as_array()
             .map(|list| {

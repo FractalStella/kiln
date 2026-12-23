@@ -34,7 +34,7 @@ impl DialogueTab {
         };
         let picked = self.picked_ids();
         if picked.len() > 1 {
-            ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
+            ui.label(RichText::new(crate::util::text::pl(format!("{} node(s) picked", picked.len()))).strong());
             if crate::theme::btn(ui, "Group them  Ctrl+G").on_hover_text("A named frame you can drag as one").clicked() {
                 self.group_picked();
             }

@@ -142,6 +142,21 @@ fn a_panel_taken_out_goes_back_where_it_was() {
     assert!(!t.takes(&Drop::Into("gone".into())));
 }
 
+/// A module's Show menu can put away a panel that is in a window of its own (`Host::put_away`).
+#[test]
+fn a_panel_in_its_own_window_has_the_place_it_came_from() {
+    let mut t = mockup();
+    for panel in t.panels() {
+        let was = t.clone();
+        let place = t.place_of(&panel).expect("it is shown");
+        t.tear(&panel);
+        assert_eq!(t.place_of(&panel), Some(place), "{panel}");
+        assert!(!t.takes(&Drop::Into(panel.clone())), "{panel} is in no dock");
+        assert!(t.shown(&panel) && !t.docked(&panel), "{panel}");
+        t = was;
+    }
+}
+
 #[test]
 fn emptied_edges_and_floats_disappear() {
     let mut t = mockup();
@@ -425,4 +440,67 @@ fn the_tightest_column_is_its_tallest_dock_and_the_headers_of_the_rest() {
     assert_eq!(col.tightest(&body), least);
     let row = Node::split(Axis::Row, vec![Node::tabs(&["colour"]), col]);
     assert_eq!(row.tightest(&body), least);
+}
+
+#[test]
+fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
+    // A tab of a group, a dock below another, a first dock and a whole edge.
+    for panel in ["library", "preview", "colour", "props"] {
+        let mut t = mockup();
+        let before: Vec<Vec<String>> = Side::ALL.iter().map(|s| t.edge(*s).map(|n| n.names()).unwrap_or_default()).collect();
+        t.tear(panel);
+        assert!(t.shown(panel) && t.fronts().contains(&panel.to_string()));
+        assert!(!t.edges.iter().flatten().any(|n| n.has(panel)));
+        t.untear(panel, |_| 260.0);
+        assert!(t.windows.is_empty());
+        let after: Vec<Vec<String>> = Side::ALL.iter().map(|s| t.edge(*s).map(|n| n.names()).unwrap_or_default()).collect();
+        assert_eq!(after, before, "{panel}");
+    }
+    // The only dock of an edge, and a float.
+    let mut t = Tree::default();
+    t.set_edge(Side::Bottom, Node::tabs(&["log"]), 120.0);
+    t.put("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]), 260.0);
+    // A width the user chose, not the 260 a new column gets.
+    let mut alone = t.clone();
+    alone.sizes[Side::Bottom.index()] = 190.0;
+    alone.tear("log");
+    alone.untear("log", |_| 260.0);
+    assert_eq!(alone.size(Side::Bottom), 190.0);
+    for (panel, back) in [("log", Drop::Edge(Side::Bottom)), ("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]))] {
+        t.tear(panel);
+        assert_eq!(t.windows.last().unwrap().back, [back]);
+    }
+    // Its neighbours may leave too: it still goes back to its edge, wherever the others went.
+    let mut t = Tree::default();
+    t.set_edge(Side::Bottom, Node::tabs(&["files", "animate", "log"]), 120.0);
+    for panel in ["files", "animate", "log"] {
+        t.tear(panel);
+    }
+    t.untear("animate", |_| 120.0);
+    t.untear("files", |_| 120.0);
+    t.hide("log");
+    assert!(t.floats.is_empty() && t.windows.is_empty());
+    assert_eq!(t.edge(Side::Bottom).unwrap().names(), ["animate", "files"]);
+}
+
+#[test]
+fn an_edge_gets_its_own_size_back_after_a_restart_too() {
+    let mut t = mockup();
+    let own = t.sizes;
+    assert!(!t.lend(Side::Right, None));
+    assert!(t.lend(Side::Right, Some(900.0)));
+    assert!(!t.lend(Side::Right, Some(900.0)), "a second call must not take the lent size for its own");
+    assert_eq!(t.size(Side::Right), 900.0);
+    let mut t: Tree = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+    assert!(t.lend(Side::Right, None));
+    assert_eq!(t.sizes, own);
+}
+
+#[test]
+fn a_layout_saved_before_windows_existed_still_loads() {
+    let mut old = serde_json::to_value(mockup()).unwrap();
+    for field in ["windows", "lent"] {
+        old.as_object_mut().unwrap().remove(field);
+    }
+    assert_eq!(serde_json::from_value::<Tree>(old).unwrap(), mockup());
 }

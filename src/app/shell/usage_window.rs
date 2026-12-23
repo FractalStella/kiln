@@ -10,7 +10,7 @@ const TITLE: &str = "Feature usage";
 // Kiln's own windows by title: controls in them count for Kiln, not for the module under them. A window missing
 // here (the update window and module sheets have titles built at run time) files its controls under the module.
 pub(super) const KILN_WINDOWS: [&str; 6] =
-    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, windows::HELP_TITLE];
+    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, crate::ui::help::TITLE];
 const IMPORT_KEY: &str = "usage_import";
 const LIST_W: f32 = 260.0;
 const BAR_H: f32 = 4.0;
@@ -392,7 +392,7 @@ fn place_detail(ui: &mut egui::Ui, r: &Row, place: Option<&Place>) {
                 theme::TEXT_SECONDARY,
             );
             let keys = if c.keys > 0 { format!(", {} from the keyboard", c.keys) } else { String::new() };
-            let changes = if c.changes > 0 { format!(", {} value changes", c.changes) } else { String::new() };
+            let changes = if c.changes > 0 { crate::util::text::pl(format!(", {} value change(s)", c.changes)) } else { String::new() };
             resp.on_hover_text(format!("{} clicks{keys}{changes}; last used {}", c.clicks, day_text(c.last)));
         });
     }

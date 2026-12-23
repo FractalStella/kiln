@@ -455,7 +455,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     pick(ui, "look_hair", "Hair", &HAIR, &mut l.hair_style, Some(&mut hc));
     l.hair = hc;
     crate::theme::kit::prop_row(ui, "Eyes", "", |ui| {
-        crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes");
+        crate::forge_ui::toggle(ui, &mut l.eyes_on, "Draw eyes", "Adds eyeballs: leave off if the body already has eyes");
         crate::ui::colour::button(ui, &mut l.eyes);
     });
     theme::section(ui, "Clothes");

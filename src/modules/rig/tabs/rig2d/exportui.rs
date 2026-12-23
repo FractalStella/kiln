@@ -1,7 +1,9 @@
 use super::*;
 use crate::texgen::animenc::{Edge, GifOpts, VideoOpts};
-use crate::ui::window;
-use egui::{Align2, FontId, RichText, Sense};
+use crate::theme::kit::{ComboBox, prop_row, selectable_label, selectable_value};
+use crate::ui::export_card::{self, ExportCard};
+use crate::util::text::pl;
+use egui::RichText;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -23,9 +25,18 @@ pub struct Job {
     prog: Arc<export::Progress>,
     picking: Arc<AtomicBool>,
     rx: mpsc::Receiver<anyhow::Result<String>>,
+    /// Shows it at work in the top bar while the card is closed.
+    _work: crate::modules::Working,
+    /// Started by saving, not from the card: it leaves the card alone.
+    after_save: bool,
+}
+impl Job {
+    fn new(label: String, prog: Arc<export::Progress>, picking: Arc<AtomicBool>, rx: mpsc::Receiver<anyhow::Result<String>>) -> Self {
+        let _work = crate::modules::working(format!("Exporting {label}"));
+        Job { label, prog, picking, rx, _work, after_save: false }
+    }
 }
 pub struct ExportUi {
-    pub open: bool,
     pub s: Saved,
     saved: Saved,
     job: Option<Job>,
@@ -36,21 +47,35 @@ pub struct ExportUi {
 impl Default for ExportUi {
     fn default() -> Self {
         let s = load();
-        ExportUi { open: false, s, saved: s, job: None, asset: String::new(), forced: None, rec: Default::default() }
+        ExportUi { s, saved: s, job: None, asset: String::new(), forced: None, rec: Default::default() }
     }
 }
 fn load() -> Saved {
     qa::prefs_json().and_then(|v| v.get("export").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
-const LIST: [(&str, &[(u8, &str)]); 5] = [
-    ("Game engine", &[(0, "export"), (8, "export")]),
-    ("Kiln", &[(10, "assets")]),
-    ("Images", &[(1, "dope"), (2, "layers"), (9, "layers")]),
-    ("Animated", &[(3, "play"), (4, "play")]),
-    ("Video", &[(5, "play"), (6, "play"), (7, "play")]),
-];
-const SIZES: [f32; 3] = [0.25, 0.5, 1.0];
+/// The Export card's id: the tab's.
+const CARD: &str = "rig2d";
+const LIST: [(&str, &[u8]); 5] =
+    [("Game engine", &[0, 8]), ("Kiln", &[10]), ("Pictures", &[1, 2, 9]), ("Animated picture", &[3, 4]), ("Video", &[5, 6, 7])];
+/// The kinds that show a clip: they need one.
+fn needs_clip(k: u8) -> bool {
+    !matches!(k, 0 | 8 | 9)
+}
+/// About how many rows a kind adds to the card, so it opens with room for the longest.
+fn rows_of(k: u8) -> usize {
+    match k {
+        3 => 12,
+        5..=7 => 6,
+        1 | 10 => 5,
+        0 | 8 | 2 | 4 => 3,
+        _ => 0,
+    }
+}
+const PRESETS_GIF: [(&str, [u8; 3]); 3] = [("White", [255, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])];
+const PRESETS_VIDEO: [(&str, [u8; 3]); 3] = [("Black", [0, 0, 0]), ("White", [255, 255, 255]), ("Green screen", [0, 177, 64])];
+const SIZES: [(f32, &str, &str); 3] = [(0.25, "25%", "A quarter"), (0.5, "50%", "Half"), (1.0, "100%", "The rig's own size")];
+const PROGRESS_W: f32 = 200.0;
 fn fmt_of(k: u8) -> Option<Format> {
     match k {
         3 => Some(Format::Gif),
@@ -61,27 +86,26 @@ fn fmt_of(k: u8) -> Option<Format> {
         _ => None,
     }
 }
-fn name(k: u8) -> String {
+fn name(k: u8) -> &'static str {
     match k {
-        0 => "Godot model (.glb)".into(),
-        8 => "glTF model (.glb)".into(),
-        1 => "Sprite sheet + .tres".into(),
-        2 => "PNG frames".into(),
-        9 => "Layered PSD".into(),
-        10 if crate::suite::reachable("scenes") => "Kiln asset (Level, Scenes)".into(),
-        10 => "Kiln asset (Level)".into(),
-        3 => "GIF".into(),
-        4 => "APNG".into(),
-        5 => "MP4 video".into(),
-        6 => "WebM video".into(),
-        _ => "MOV video (ProRes)".into(),
+        0 => "Godot scene and model",
+        8 => "3D model for any program (.glb)",
+        1 => "Sprite sheet",
+        2 => "PNG frames",
+        9 => "Layered PSD",
+        10 => "Kiln asset",
+        3 => "GIF",
+        4 => "APNG",
+        5 => "MP4 video",
+        6 => "WebM video",
+        _ => "MOV video (ProRes)",
     }
 }
 fn about(k: u8) -> &'static str {
     match k {
-        0 => "Skeleton, mesh deforms, clips and sounds in one .glb, saved into a folder with a ready-to-drag scene.",
+        0 => "Skeleton, mesh deforms, clips and sounds in one .glb, with a scene beside it that is ready to drag in.",
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
-        1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres).",
+        1 => "A zip with every frame on one picture, a list of the frames, and a Godot SpriteFrames file to play it.",
         2 => "One PNG per frame in a zip, full transparency.",
         10 if !crate::suite::reachable("scenes") => {
             "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs). Saving again with the same name updates it."
@@ -92,45 +116,28 @@ fn about(k: u8) -> &'static str {
         9 => {
             "The source layers and folders as a PSD (opens in Clip Studio, Photoshop, Krita) to repaint them; live source sync brings the changes back."
         }
-        3 => "Plays everywhere (chats, forums, browsers). Only 256 colours and on / off transparency: pick how the edges look below.",
+        3 => "Plays everywhere (chats, forums, browsers). Only 256 colours and on / off transparency: pick how the edges look.",
         4 => "Like a GIF with full colour and soft transparency. Plays in browsers; most chat apps show only the first frame.",
         5 => "H.264: plays everywhere, no transparency (a background colour fills it).",
         6 => "VP9 with transparency: plays in browsers and video editors.",
         _ => "ProRes 4444 with transparency, for video editors. Large files.",
     }
 }
-fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(
-        ui,
-        vec2(ui.available_width(), 26.0),
-        if enabled { Sense::click() } else { Sense::hover() },
-        "Export option",
-    );
-    let p = ui.painter();
-    let hot = resp.hovered() && enabled;
-    theme::look::row(p, rect, theme::look::State::row(on, hot));
-    let col = if !enabled {
-        theme::TEXT_MUTED
-    } else if on || hot {
-        crate::theme::TEXT
-    } else {
-        theme::TEXT
-    };
-    theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), col);
-    p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(crate::theme::text::BODY), col);
-    resp
-}
-fn head(ui: &mut egui::Ui, t: &str) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(t).size(crate::theme::text::BODY).strong().color(theme::TEXT_SECONDARY));
-}
 fn tip(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(theme::TEXT_MUTED));
 }
+/// The colour behind the picture, and the ones used most.
+fn colour_rows(ui: &mut egui::Ui, colour: &mut [u8; 3], presets: &[(&str, [u8; 3])]) {
+    prop_row(ui, "Background", "", |ui| crate::ui::colour::button(ui, colour));
+    ui.horizontal_wrapped(|ui| {
+        for (name, c) in presets {
+            if theme::small(ui, *name).clicked() {
+                *colour = *c;
+            }
+        }
+    });
+}
 impl Rig2d {
-    pub(super) fn open_export(&mut self) {
-        self.ex.open = !self.ex.open;
-    }
     fn anim_opts(&self) -> export::AnimOpts {
         export::AnimOpts { fps: (self.ex.s.fps > 0.0).then_some(self.ex.s.fps), gif: self.ex.s.gif, vid: self.ex.s.vid }
     }
@@ -140,269 +147,188 @@ impl Rig2d {
         let _ = std::fs::write(p, serde_json::json!({ "simple": self.qa.simple, "export": self.ex.s }).to_string());
     }
 
-    pub(super) fn export_window(&mut self, ctx: &egui::Context) {
-        self.poll_export();
-        if !self.ex.open {
-            return;
-        }
-        let mut open = true;
-        let room = ctx.content_rect().shrink(crate::theme::size::GAP_L);
-        window::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
-            .id(egui::Id::unique("rig2d_export"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(room.center())
-            .constrain_to(room)
-            .show(ctx, |ui| {
-                let mut ready = false;
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(190.0);
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for (g, items) in LIST {
-                            head(ui, g);
-                            for (k, gl) in items.iter() {
-                                let vid_missing = matches!(k, 5..=7) && !fmt_of(*k).is_some_and(Format::video_available_ui);
-                                let label = if vid_missing { format!("{}  ·  needs ffmpeg", name(*k)) } else { name(*k) };
-                                if row(ui, gl, &label, self.ex.s.kind == *k, true).clicked() {
-                                    self.ex.s.kind = *k;
-                                }
-                            }
-                        }
-                    });
-                    // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
-                    ui.add_space(crate::theme::size::GAP_L);
-                    ui.vertical(|ui| {
-                        ui.set_width(380.0);
-                        ready = self.export_options(ui);
-                    });
-                });
-                if ready {
-                    ui.add_space(10.0);
-                    window::footer_block(ui, |ui| self.export_footer(ui));
-                }
-            });
-        if !open {
-            self.ex.open = false;
-        }
+    /// Export at the right end of the top bar (`Tab::bar_end`), with its card.
+    pub(super) fn export_card(&mut self, ui: &mut egui::Ui) {
+        let mut kind = self.ex.s.kind;
+        let longest = LIST.iter().flat_map(|(_, kinds)| kinds.iter()).map(|k| rows_of(*k)).max().unwrap_or(0);
+        let room = (longest - rows_of(kind)) as f32 * theme::ROW_H;
+        let pressed = ExportCard::new(CARD, "A model for a game engine, a sprite sheet, PNG frames, a GIF or a video")
+            .nothing_when(self.doc.is_none(), "Open or make a rig first")
+            .room(room)
+            .show(ui, |ui, end| kind = self.export_rows(ui, end));
         if self.ex.s != self.ex.saved {
             self.ex.saved = self.ex.s;
             self.save_prefs();
         }
+        if pressed {
+            self.run_export(kind);
+        }
     }
 
-    /// False while there is nothing to export yet.
-    fn export_options(&mut self, ui: &mut egui::Ui) -> bool {
-        let k = self.ex.s.kind;
+    /// The rows of the card. The answer is the kind in use.
+    fn export_rows(&mut self, ui: &mut egui::Ui, end: &mut export_card::End) -> u8 {
+        let anims: Vec<(u32, String)> = self.doc.iter().flat_map(|d| &d.anims).map(|a| (a.id, a.name.clone())).collect();
+        let list: Vec<export_card::Format<u8>> = LIST
+            .iter()
+            .flat_map(|(group, kinds)| kinds.iter().map(move |k| (*group, *k)))
+            .map(|(group, k)| {
+                export_card::Format::new(k, name(k), about(k))
+                    .group(group)
+                    .off_when(needs_clip(k) && anims.is_empty(), "Nothing is animated yet: switch to Animate (Tab) and move something")
+            })
+            .collect();
+        let k = export_card::formats(ui, &mut self.ex.s.kind, &list);
         let fmt = fmt_of(k);
-        ui.label(RichText::new(name(k)).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
-        ui.label(RichText::new(about(k)).color(theme::TEXT_SECONDARY));
-        ui.add_space(4.0);
-        let Some(doc) = &self.doc else {
-            tip(ui, "Open a file first.");
-            return false;
-        };
-        let anims: Vec<(u32, String)> = doc.anims.iter().map(|a| (a.id, a.name.clone())).collect();
-        if !matches!(k, 0 | 8) {
-            if anims.is_empty() {
-                tip(ui, "No animation yet: switch to Animate (Tab) and move something first.");
-                return false;
+        if needs_clip(k) {
+            self.clip_rows(ui, &anims, fmt);
+        }
+        match k {
+            0 | 8 => self.model_rows(ui, k),
+            10 => self.asset_rows(ui, anims.len()),
+            3 => self.gif_options(ui),
+            _ => {}
+        }
+        if let Some(f) = fmt.filter(|_| matches!(k, 5..=7)) {
+            self.video_options(ui, f);
+            end.off_when(!Format::video_available_ui(f), "Video needs ffmpeg first");
+        }
+        self.again_row(ui);
+        self.job_row(ui);
+        end.off_when(self.ex.job.is_some(), "Wait for the running export, or cancel it");
+        match k {
+            10 => {
+                end.place("In this Kiln project, with its assets");
+                end.main("Save Kiln asset");
             }
-            let cur = self.cur_anim().cloned().or_else(|| self.doc.as_ref().and_then(|d| d.anims.first().cloned())).unwrap();
-            egui::Grid::new("ex_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                ui.label("Clip");
-                crate::theme::kit::ComboBox::from_id_salt("ex_clip").width(200.0).selected_text(&cur.name).show_ui(ui, |ui| {
-                    for (id, n) in &anims {
-                        if crate::theme::kit::selectable_label(ui, cur.id == *id, n).clicked() {
-                            self.anim = Some(*id);
-                            self.t = 0.0;
-                            self.dirty = true;
-                        }
-                    }
-                });
-                ui.end_row();
-                let b = self.doc.as_ref().and_then(|d| export::anim_bounds(d, &cur));
-                ui.label("Size").on_hover_text("Output size relative to the document. Smaller = much smaller files and smoother playback");
-                ui.horizontal(|ui| {
-                    for v in SIZES {
-                        if crate::theme::kit::selectable_label(ui, (self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0))
-                            .clicked()
-                        {
-                            self.sheet_scale = v;
-                        }
-                    }
-                    // A preset's percentage is on its own button, so the field beside them reads "Other" instead of
-                    // saying it twice. Its width is fixed, so nothing shifts as the text changes.
-                    ui.add_sized(
-                        [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
-                        crate::theme::drag_value(&mut self.sheet_scale)
-                            .range(0.05..=4.0)
-                            .speed(0.01)
-                            .custom_formatter(|v, _| {
-                                if SIZES.iter().any(|s| (v - f64::from(*s)).abs() < 1e-3) {
-                                    "Other".into()
-                                } else {
-                                    format!("{:.0}%", v * 100.0)
-                                }
-                            })
-                            .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
-                    );
-                    if let Some((x0, y0, x1, y1)) = b {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} x {} px",
-                                ((x1 - x0) * self.sheet_scale).round(),
-                                ((y1 - y0) * self.sheet_scale).round()
-                            ))
-                            .color(theme::ACCENT),
-                        );
-                    }
-                });
-                ui.end_row();
-                if let Some(f) = fmt {
-                    ui.label("Frame rate").on_hover_text("Fewer frames per second = smaller files. The motion keeps its real speed");
-                    let (fps, nf) = export::anim_rate(&cur, f, &self.anim_opts());
-                    ui.horizontal(|ui| {
-                        crate::theme::kit::ComboBox::from_id_salt("ex_fps")
-                            .width(120.0)
-                            .selected_text(if self.ex.s.fps > 0.0 {
-                                format!("{:.0} fps", self.ex.s.fps)
-                            } else {
-                                format!("Clip ({:.0} fps)", cur.fps)
-                            })
-                            .show_ui(ui, |ui| {
-                                crate::theme::kit::selectable_value(ui, &mut self.ex.s.fps, 0.0, format!("Clip ({:.0} fps)", cur.fps));
-                                for r in [50.0f32, 30.0, 24.0, 15.0, 12.0, 10.0] {
-                                    if r < cur.fps - 0.5 {
-                                        crate::theme::kit::selectable_value(ui, &mut self.ex.s.fps, r, format!("{r:.0} fps"));
-                                    }
-                                }
-                            });
-                        ui.label(RichText::new(format!("{nf} frames at {fps:.0} fps")).color(theme::TEXT_SECONDARY));
-                    });
-                    ui.end_row();
-                    if f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0 {
-                        ui.label("");
-                        tip(ui, "GIFs top out at 50 fps (viewers slow faster ones down), so this exports at 50.");
-                        ui.end_row();
+            0 => {
+                end.place("Into a folder you choose next");
+                end.main("Export for Godot…");
+            }
+            8 => end.main("Export .glb…"),
+            _ => end.main(format!("Export {}…", name(k))),
+        }
+        // Drawn frame by frame, which takes a while: the card stays to show how far it is.
+        if !matches!(k, 0 | 8) {
+            end.stays();
+        }
+        k
+    }
+
+    /// Which clip, how big and how many frames a second.
+    fn clip_rows(&mut self, ui: &mut egui::Ui, anims: &[(u32, String)], fmt: Option<Format>) {
+        let Some(cur) = self.cur_anim().cloned().or_else(|| self.doc.as_ref().and_then(|d| d.anims.first().cloned())) else { return };
+        prop_row(ui, "Clip", "", |ui| {
+            ComboBox::from_id_salt("ex_clip").width(ui.available_width()).selected_text(&cur.name).show_ui(ui, |ui| {
+                for (id, n) in anims {
+                    if selectable_label(ui, cur.id == *id, n).clicked() {
+                        self.anim = Some(*id);
+                        self.t = 0.0;
+                        self.dirty = true;
                     }
                 }
             });
-        }
-        match k {
-            0 | 8 => {
-                head(ui, "MODEL");
-                ui.horizontal(|ui| {
-                    ui.label("Pixels per unit")
-                        .on_hover_text("How many image pixels make one engine unit: 100 means a 1000 px tall character is 10 units tall");
-                    ui.add(crate::theme::drag_value(&mut self.ppu).range(1.0..=10000.0));
-                });
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.cutout,
-                    "Hard edges (cutout)",
-                    "Alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)",
-                );
-                if k == 0 {
-                    if let Some(r) = fx_layers::glb_warning(self, ui) {
-                        self.ex.s.kind = r;
-                    }
-                }
+        });
+        prop_row(ui, "Size", "Against the size of the rig. Smaller makes much smaller files that play more smoothly", |ui| {
+            theme::segmented(ui, &mut self.sheet_scale, &SIZES)
+        });
+        prop_row(ui, "Other size", "", |ui| {
+            // A preset's percentage is on its own button, so this field does not say it twice.
+            let preset = |v: f64| SIZES.iter().any(|s| (v - f64::from(s.0)).abs() < 1e-3);
+            ui.add_sized(
+                [theme::size::NUMBER_W, theme::size::CONTROL],
+                theme::drag_value(&mut self.sheet_scale)
+                    .range(0.05..=4.0)
+                    .speed(0.01)
+                    .custom_formatter(move |v, _| if preset(v) { "None".into() } else { format!("{:.0}%", v * 100.0) })
+                    .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+            );
+            if let Some((x0, y0, x1, y1)) = self.doc.as_ref().and_then(|d| export::anim_bounds(d, &cur)) {
+                let (w, h) = (((x1 - x0) * self.sheet_scale).round(), ((y1 - y0) * self.sheet_scale).round());
+                ui.label(RichText::new(format!("{w} × {h} px")).color(theme::TEXT_SECONDARY));
             }
-            10 => {
-                head(ui, "ASSET");
-                let nclips = self.doc.as_ref().map_or(0, |d| d.anims.len());
-                if self.ex.asset.is_empty() {
-                    self.ex.asset = self
-                        .doc
-                        .as_ref()
-                        .and_then(|d| d.ext.source.as_ref())
-                        .and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from))
-                        .unwrap_or_else(|| "rig".into());
+        });
+        let Some(f) = fmt else { return };
+        let own = format!("As the clip ({:.0} fps)", cur.fps);
+        prop_row(ui, "Frame rate", "Fewer frames a second make smaller files. The motion keeps its speed", |ui| {
+            let shown = if self.ex.s.fps > 0.0 { format!("{:.0} fps", self.ex.s.fps) } else { own.clone() };
+            ComboBox::from_id_salt("ex_fps").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+                selectable_value(ui, &mut self.ex.s.fps, 0.0, own.as_str());
+                for r in [50.0f32, 30.0, 24.0, 15.0, 12.0, 10.0].into_iter().filter(|r| *r < cur.fps - 0.5) {
+                    selectable_value(ui, &mut self.ex.s.fps, r, format!("{r:.0} fps"));
                 }
-                ui.horizontal(|ui| {
-                    ui.label("Name");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0));
-                });
-                let n = crate::rigasset::list().len();
-                tip(ui, &format!("Every clip is saved ({nclips} clips), at the size above. {n} rig asset(s) saved so far."));
-            }
-            1 => tip(ui, "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres."),
-            3 => self.gif_options(ui),
-            5..=7 => self.video_options(ui, fmt.unwrap()),
-            _ => {}
+            });
+        });
+        let (fps, frames) = export::anim_rate(&cur, f, &self.anim_opts());
+        let most = f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0;
+        let most = if most { ", the most a GIF can show" } else { "" };
+        tip(ui, &pl(format!("{frames} frame(s) at {fps:.0} fps{most}")));
+    }
+
+    fn model_rows(&mut self, ui: &mut egui::Ui, k: u8) {
+        prop_row(
+            ui,
+            "Pixels per unit",
+            "How many picture pixels make one engine unit: 100 means a 1000 px tall character is 10 units tall",
+            |ui| ui.add(theme::drag_value(&mut self.ppu).range(1.0..=10000.0)),
+        );
+        let hard = "Hard edges instead of soft see-through ones: cheaper to draw, and no sorting trouble in the engine";
+        theme::kit::switch(ui, &mut self.cutout, "Hard edges (cutout)", hard);
+        if k == 0
+            && let Some(other) = fx_layers::glb_warning(self, ui)
+        {
+            self.ex.s.kind = other;
         }
-        true
+    }
+
+    fn asset_rows(&mut self, ui: &mut egui::Ui, clips: usize) {
+        if self.ex.asset.is_empty() {
+            let source = self.doc.as_ref().and_then(|d| d.ext.source.as_ref());
+            let stem = source.and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from));
+            self.ex.asset = stem.unwrap_or_else(|| "rig".into());
+        }
+        export_card::name_row(ui, &mut self.ex.asset, "rig");
+        tip(ui, &format!("Every clip is saved ({clips}), at the size above. Rig assets saved so far: {}.", crate::rigasset::list().len()));
     }
 
     fn gif_options(&mut self, ui: &mut egui::Ui) {
-        let g = &mut self.ex.s.gif;
-        head(ui, "EDGES");
-        for (e, t, d) in [
+        const EDGES: [(Edge, &str, &str); 4] = [
             (Edge::Hard, "Hard", "Crisp cut-out edges. Can look jaggy on soft lines"),
             (Edge::Dither, "Dithered", "Soft edges made of a fine dot pattern: looks smooth on any background"),
-            (
-                Edge::Matte,
-                "Matte colour",
-                "Soft edges blended onto a colour: smoothest, when you know the background (a chat theme, a web page)",
-            ),
-            (Edge::Solid, "Solid background", "No transparency, everything over a colour. Smallest files"),
-        ] {
-            ui.horizontal(|ui| {
-                crate::theme::kit::radio_value(ui, &mut g.edge, e, t);
-                ui.label(RichText::new(d).small().color(theme::TEXT_MUTED));
-            });
-        }
-        if matches!(g.edge, Edge::Hard | Edge::Matte) {
-            let mut v = g.cut as f32 / 255.0 * 100.0;
-            ui.horizontal(|ui| {
-                ui.label("Cut at").on_hover_text("Pixels less opaque than this become transparent");
-                if ui.add(crate::theme::slider(&mut v, 1.0..=99.0).suffix("% opacity")).changed() {
-                    g.cut = (v / 100.0 * 255.0).round() as u8;
+            (Edge::Matte, "Blended onto a colour", "The smoothest, when you know the background: a chat theme, a web page"),
+            (Edge::Solid, "Solid background", "No see-through parts, everything over a colour. The smallest files"),
+        ];
+        let g = &mut self.ex.s.gif;
+        let now = EDGES.iter().find(|e| e.0 == g.edge).unwrap_or(&EDGES[0]);
+        prop_row(ui, "Edges", now.2, |ui| {
+            ComboBox::from_id_salt("ex_edges").width(ui.available_width()).selected_text(now.1).show_ui(ui, |ui| {
+                for (edge, name, what) in EDGES {
+                    selectable_value(ui, &mut g.edge, edge, name).on_hover_text(what);
                 }
             });
+        });
+        if matches!(g.edge, Edge::Hard | Edge::Matte) {
+            let mut v = (f32::from(g.cut) / 255.0 * 100.0).round();
+            let cut = theme::slider(&mut v, 1.0..=99.0).integer().suffix("%");
+            if theme::slider_row(ui, "Cut at opacity", "Pixels less opaque than this become see-through", false, cut).changed() {
+                g.cut = (v / 100.0 * 255.0).round() as u8;
+            }
         }
         if matches!(g.edge, Edge::Matte | Edge::Solid) {
-            ui.horizontal(|ui| {
-                ui.label(if g.edge == Edge::Solid { "Background" } else { "Matte colour" });
-                crate::ui::colour::button(ui, &mut g.matte);
-                for (n, c) in [("White", [255u8, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])] {
-                    if crate::theme::small(ui, n).clicked() {
-                        g.matte = c;
-                    }
-                }
-            });
+            colour_rows(ui, &mut g.matte, &PRESETS_GIF);
         }
-        head(ui, "COLOURS");
-        ui.horizontal(|ui| {
-            let mut n = g.colours as f32;
-            if ui
-                .add(crate::theme::slider(&mut n, 8.0..=256.0).logarithmic(true).integer().suffix(" colours"))
-                .on_hover_text("Fewer colours = smaller file")
-                .changed()
-            {
-                g.colours = n.round() as u16;
-            }
-        });
-        crate::forge_ui::toggle(
-            ui,
-            &mut g.dither,
-            "Dither colours",
-            "A fine dot pattern hides colour banding in gradients, but makes the file bigger",
-        );
-        crate::forge_ui::toggle(ui, &mut g.once, "Play once (no loop)", "");
-        ui.add_space(4.0);
-        tip(
-            ui,
-            "Big GIFs stutter in browsers and chat apps. To shrink one: lower the size, use 15-24 fps, fewer colours, Dither off, or a solid background.",
-        );
+        let mut n = f32::from(g.colours);
+        let colours = theme::slider(&mut n, 8.0..=256.0).logarithmic(true).integer();
+        if theme::slider_row(ui, "Colours", "Fewer colours make a smaller file", false, colours).changed() {
+            g.colours = n.round() as u16;
+        }
+        let dither = "A fine dot pattern hides the steps in gradients, but makes the file bigger";
+        theme::kit::switch(ui, &mut g.dither, "Dither colours", dither);
+        theme::kit::switch(ui, &mut g.once, "Play once", "It stops at the end instead of starting again");
+        tip(ui, "Big GIFs stutter in browsers and chats. Smaller ones: a lower size, 15 to 24 fps, fewer colours, no dither.");
     }
 
     fn video_options(&mut self, ui: &mut egui::Ui, f: Format) {
         if !Format::video_available_ui(f) {
-            head(ui, "FFmpeg needed");
             let found = crate::texgen::animenc::ffmpeg_found();
             ui.label(
                 RichText::new(if found {
@@ -430,100 +356,70 @@ impl Rig2d {
             }
             return;
         }
-        head(ui, "VIDEO");
         let v = &mut self.ex.s.vid;
         if f != Format::Mov {
-            ui.horizontal(|ui| {
-                ui.label("Quality");
-                for (q, t, d) in [
-                    (0u8, "Small file", "Lower quality, much smaller"),
-                    (1, "Balanced", "Good for sharing"),
-                    (2, "Best", "Near lossless, big files"),
-                ] {
-                    crate::theme::kit::selectable_value(ui, &mut v.quality, q, t).on_hover_text(d);
-                }
-            });
+            const QUALITY: [(u8, &str, &str); 3] = [
+                (0, "Small", "Lower quality, a much smaller file"),
+                (1, "Balanced", "Good for sharing"),
+                (2, "Best", "Nearly no loss, big files"),
+            ];
+            prop_row(ui, "Quality", "", |ui| theme::segmented(ui, &mut v.quality, &QUALITY));
         }
         if f == Format::Mp4 {
-            ui.horizontal(|ui| {
-                ui.label("Background");
-                crate::ui::colour::button(ui, &mut v.bg);
-                for (n, c) in [("Black", [0u8, 0, 0]), ("White", [255, 255, 255]), ("Green screen", [0, 177, 64])] {
-                    if crate::theme::small(ui, n).clicked() {
-                        v.bg = c;
-                    }
-                }
-            });
+            colour_rows(ui, &mut v.bg, &PRESETS_VIDEO);
         }
         if f == Format::Webm {
-            tip(ui, "Keeps transparency. Some players (and Discord) show the transparent parts black.");
+            tip(ui, "Some players, and Discord, show the see-through parts black.");
         }
     }
 
-    fn export_footer(&mut self, ui: &mut egui::Ui) {
-        if let Some(j) = &self.ex.job {
-            ui.horizontal(|ui| {
-                let (d, t) = (j.prog.done.load(Relaxed), j.prog.total.load(Relaxed));
-                if j.picking.load(Relaxed) {
-                    ui.spinner();
-                    ui.label("Choose where to save…");
-                } else if j.prog.encoding.load(Relaxed) {
-                    ui.spinner();
-                    ui.label(format!("Encoding {}…", j.label));
-                } else {
-                    ui.add(
-                        crate::theme::look::progress(if t > 0 { d as f32 / t as f32 } else { 0.0 })
-                            .desired_width(250.0)
-                            .text(format!("Rendering {d} / {t} frames")),
-                    );
+    /// How far the running export is.
+    fn job_row(&mut self, ui: &mut egui::Ui) {
+        let Some(j) = &self.ex.job else { return };
+        ui.horizontal(|ui| {
+            let (d, t) = (j.prog.done.load(Relaxed), j.prog.total.load(Relaxed));
+            if j.picking.load(Relaxed) {
+                ui.spinner();
+                ui.label("Choose where to save…");
+            } else if j.prog.encoding.load(Relaxed) {
+                ui.spinner();
+                ui.label(format!("Writing {}…", j.label));
+            } else {
+                let part = if t > 0 { d as f32 / t as f32 } else { 0.0 };
+                ui.add(theme::look::progress(part).desired_width(PROGRESS_W).text(format!("Frame {d} of {t}")));
+            }
+            if theme::btn(ui, "Cancel").clicked() {
+                j.prog.cancel.store(true, Relaxed);
+            }
+        });
+    }
+
+    /// The last export of this file, made again after each save when wanted.
+    fn again_row(&mut self, ui: &mut egui::Ui) {
+        let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()) else { return };
+        let file = std::path::Path::new(&t.dest).file_name().map(|f| f.to_string_lossy().to_string());
+        let dest = if t.kind == 10 { "the Kiln asset".to_string() } else { file.unwrap_or_else(|| t.dest.clone()) };
+        ui.horizontal_wrapped(|ui| {
+            let mut on = t.on_save;
+            let label = format!("Export {} to {dest} again after each save", name(t.kind));
+            if theme::kit::checkbox(ui, &mut on, label).on_hover_text(&t.dest).changed() {
+                if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.export_to.as_mut()) {
+                    x.on_save = on;
                 }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    j.prog.cancel.store(true, Relaxed);
+                self.commit();
+            }
+            if theme::icon_btn(ui, "close", "Forget this export").clicked() {
+                if let Some(d) = self.doc.as_mut() {
+                    d.ext.export_to = None;
                 }
-            });
-            return;
-        }
-        let k = self.ex.s.kind;
-        let ok = self.doc.is_some() && (!matches!(k, 5..=7) || fmt_of(k).is_some_and(Format::video_available_ui));
-        if let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()) {
-            ui.horizontal_wrapped(|ui| {
-                let mut on = t.on_save;
-                let dest = if t.kind == 10 {
-                    "the Kiln asset".to_string()
-                } else {
-                    std::path::Path::new(&t.dest).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| t.dest.clone())
-                };
-                if crate::theme::kit::checkbox(ui, &mut on, format!("Export {} to {dest} again after each save", name(t.kind)))
-                    .on_hover_text(&t.dest)
-                    .changed()
-                {
-                    if let Some(d) = self.doc.as_mut() {
-                        if let Some(x) = d.ext.export_to.as_mut() {
-                            x.on_save = on;
-                        }
-                    }
-                    self.commit();
-                }
-                if theme::icon_btn(ui, "close", "Forget this export").clicked() {
-                    if let Some(d) = self.doc.as_mut() {
-                        d.ext.export_to = None;
-                    }
-                    self.commit();
-                }
-            });
-        }
-        if crate::theme::primary_button_if(ui, ok, "", &format!("Export {}…", name(k)))
-            .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")
-            .clicked()
-        {
-            self.run_export(k);
-        }
+                self.commit();
+            }
+        });
     }
 
     pub(super) fn start_export(&mut self, kind: u8) {
         if self.ex.job.is_some() {
             self.status = "An export is already running".into();
-            self.ex.open = true;
             return;
         }
         let Some(doc) = &self.doc else { return };
@@ -536,8 +432,7 @@ impl Rig2d {
             let picking = Arc::new(AtomicBool::new(false));
             let (tx, rx) = mpsc::channel();
             let (p2, ctx) = (prog.clone(), self.ectx.clone());
-            self.ex.job = Some(Job { label: name.clone(), prog, picking, rx });
-            self.ex.open = true;
+            self.ex.job = Some(Job::new(name.clone(), prog, picking, rx));
             if cfg!(test) {
                 self.ex.job = None;
                 return;
@@ -547,14 +442,14 @@ impl Rig2d {
                     if let Ok(mut r) = rec.lock() {
                         *r = Some((10, std::path::PathBuf::new()));
                     }
-                    format!(
-                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite){}",
+                    crate::util::text::pl(format!(
+                        "Saved the Kiln asset '{}' ({} clip(s), {} × {} px frame(s)): add it in Level (Add > Rig sprite){}",
                         a.name,
                         a.clips.len(),
                         a.fw,
                         a.fh,
                         if crate::suite::reachable("scenes") { " or Scenes" } else { "" }
-                    )
+                    ))
                 });
                 let _ = tx.send(r);
                 if let Some(c) = &ctx {
@@ -581,8 +476,7 @@ impl Rig2d {
             let picking = Arc::new(AtomicBool::new(true));
             let (tx, rx) = mpsc::channel();
             let (pk2, ctx) = (picking.clone(), self.ectx.clone());
-            self.ex.job = Some(Job { label: name(kind), prog, picking, rx });
-            self.ex.open = true;
+            self.ex.job = Some(Job::new(name(kind).to_string(), prog, picking, rx));
             if cfg!(test) {
                 self.ex.job = None;
                 return;
@@ -633,8 +527,7 @@ impl Rig2d {
         let (tx, rx) = mpsc::channel();
         let (p2, pk2, ctx) = (prog.clone(), picking.clone(), self.ectx.clone());
         let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
-        self.ex.job = Some(Job { label: name(kind), prog, picking, rx });
-        self.ex.open = true;
+        self.ex.job = Some(Job::new(name(kind).to_string(), prog, picking, rx));
         if cfg!(test) {
             self.ex.job = None;
             return;
@@ -706,15 +599,22 @@ impl Rig2d {
             self.ex.forced = Some(p);
         }
         self.run_export(t.kind);
+        if let Some(job) = &mut self.ex.job {
+            job.after_save = true;
+        }
         self.ex.forced = None;
     }
-    fn poll_export(&mut self) {
+    pub(super) fn poll_export(&mut self) {
         let Some(j) = &self.ex.job else { return };
         match j.rx.try_recv() {
             Ok(r) => {
+                let from_card = !j.after_save;
                 self.ex.job = None;
                 match r {
                     Ok(m) => {
+                        if let Some(ctx) = self.ectx.as_ref().filter(|_| from_card) {
+                            export_card::close(ctx, CARD);
+                        }
                         crate::modules::notify(crate::modules::Level::Success, m.clone());
                         self.status = m;
                     }
