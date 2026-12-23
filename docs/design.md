@@ -167,6 +167,12 @@ Every gap comes from this scale, by name; nothing in between.
 - INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
+## Timeline (`ui::timeline`, from the accepted Rig picture)
+- Names at the left, a BAR lane per row; the row of what is selected is SELECTED. The ruler counts frames (Cut: minutes and seconds), with dots between the numbers.
+- The playhead is the only orange: a line, and its frame on an orange plate on the ruler. A key is light, a selected one has an orange outline. Its shape says how the value moves on: diamond for straight or eased, square for held until the next key, round for a curve with handles.
+- The bar above it is the same everywhere: the clip and views at the left; the play buttons, then "Frame 9 of 24 at 24 fps" in the middle; keys, options and zoom at the right.
+- Press the ruler to move the playhead, drag a key to move it, drag beside the keys for a selection box, drag the bar at the end of the ruler for the length. The wheel zooms (over the names it scrolls the rows), a double-click on the ruler fits the clip.
+
 ## Key caps
 - A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
 - A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.

@@ -13,6 +13,7 @@ use crate::gfx::scene3d::{
 };
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::timeline::{self, Timeline};
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, Key, Rect, Stroke, pos2, vec2};
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -30,6 +31,7 @@ pub mod export;
 mod extras;
 mod graph;
 pub mod ik;
+mod keys_view;
 pub mod layers;
 use clip::*;
 
@@ -72,9 +74,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene
         leave: false,
         pending_commit: false,
         ex: Default::default(),
-        tl_zoom: 1.0,
-        tl_scroll: 0.0,
-        tl_drag: None,
+        tl: Timeline::new("anim_timeline"),
+        tl_folded: HashSet::new(),
         order: (0, vec![]),
         filter: String::new(),
         toast: None,
@@ -91,13 +92,6 @@ struct GDrag {
     d: gizmo::Drag,
     objs: Vec<(ObjId, Mat4, Mat4)>,
 }
-enum TlDrag {
-    Scrub,
-    Keys { last: f32 },
-    Length { pps: f32 },
-    Box { start: egui::Pos2 },
-}
-
 struct IkDrag {
     end: ObjId,
     tip: Vec3,
@@ -134,9 +128,9 @@ pub struct Animator {
     pub(crate) leave: bool,
     pub(crate) pending_commit: bool,
     ex: extras::Extras,
-    tl_zoom: f32,
-    tl_scroll: f32,
-    tl_drag: Option<TlDrag>,
+    tl: Timeline,
+    /// The objects whose channels are folded away on the timeline.
+    tl_folded: HashSet<ObjId>,
     order: (u64, Vec<(usize, usize)>),
     filter: String,
     pub(crate) toast: Option<(String, Instant)>,
@@ -843,7 +837,7 @@ impl Animator {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(label).color(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY }));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if key_dot(ui, has, &format!("Key {label} at the playhead")).clicked() {
+                    if timeline::key_button(ui, has, &format!("Key {label} at the playhead")).clicked() {
                         key = Some(c.clone());
                     }
                 });
@@ -882,7 +876,7 @@ impl Animator {
                         if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
                             morph_edit = Some((i, w));
                         }
-                        if key_dot(ui, has, &format!("Key {} at the playhead", m.name)).clicked() {
+                        if timeline::key_button(ui, has, &format!("Key {} at the playhead", m.name)).clicked() {
                             key = Some(Chan::Morph(m.name.clone()));
                         }
                     });
@@ -1044,17 +1038,6 @@ impl Animator {
         }
     }
 
-    fn jump_key(&mut self, s: &BuildScene, fwd: bool) {
-        if let Some(a) = self.anim(s) {
-            let ts = a.key_times();
-            let t = self.time;
-            let n = if fwd { ts.iter().copied().find(|x| *x > t + 1e-4) } else { ts.iter().rev().copied().find(|x| *x < t - 1e-4) };
-            if let Some(n) = n {
-                self.time = n;
-                self.playing = false;
-            }
-        }
-    }
     fn ik_controls(&mut self, ui: &mut egui::Ui) {
         if crate::theme::icon_text_button(
             ui,
@@ -1075,42 +1058,91 @@ impl Animator {
                 .on_hover_text("How many bones bend: 2 for an arm or a leg");
         }
     }
+    /// Views and auto-key at the left, playing in the middle, keys and zoom at the right.
     fn transport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 30.0));
-        ui.advance_cursor_after_rect(row);
-        let (len, fps) = self.anim(real).map(|a| (a.length, a.fps)).unwrap_or((0.0, 30.0));
-        let has = self.cur.is_some() && self.anim(real).is_some();
-        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        const IK_ROOM: f32 = 1400.0;
+        let (roomy, short) = (ui.available_width() >= IK_ROOM, ui.available_width() < crate::theme::size::LAPTOP);
+        let this = std::cell::RefCell::new((self, real));
+        crate::theme::bar(
+            ui,
+            "anim_timeline_bar",
+            crate::theme::size::BAR,
+            crate::theme::Slots {
+                left: Some(Box::new(|ui| this.borrow_mut().0.bar_views(ui, roomy))),
+                centre: Some(Box::new(|ui| {
+                    let (this, real) = &mut *this.borrow_mut();
+                    this.bar_play(ui, real, short)
+                })),
+                right: Some(Box::new(|ui| {
+                    let (this, real) = &mut *this.borrow_mut();
+                    this.bar_keys(ui, real, roomy)
+                })),
+            },
+        );
+    }
+    fn bar_views(&mut self, ui: &mut egui::Ui, roomy: bool) {
+        let views = [(false, "Keys", "Keys on a lane for each object"), (true, "Curves", "Values over time, with curve handles")];
+        crate::theme::segmented(ui, &mut self.ex.curves, &views);
         if crate::theme::icon_text_button(
-            &mut left,
-            "key",
+            ui,
+            "record",
             "Auto-key",
             self.auto_key,
-            "Auto-key: moving, rotating or scaling keys the change at the playhead. Off = preview only",
+            "Moving, rotating or scaling keys the change at the playhead. Off = preview only",
         )
         .clicked()
         {
             self.auto_key = !self.auto_key;
         }
-        if crate::theme::kit::selectable_label(&mut left, !self.ex.curves, "Keys view").on_hover_text("Keys on tracks").clicked() {
-            self.ex.curves = false;
-        }
-        if crate::theme::kit::selectable_label(&mut left, self.ex.curves, "Curves")
-            .on_hover_text("The graph editor: values over time, with curve handles")
-            .clicked()
-        {
-            self.ex.curves = true;
-        }
-        self.show_menu(&mut left);
-        let roomy = row.width() >= 1400.0;
+        self.show_menu(ui);
         if roomy {
-            self.ik_controls(&mut left);
+            self.ik_controls(ui);
         }
-        if left
-            .add(crate::theme::kit::Button::new("Insert key"))
-            .on_hover_text("I. Keys the current pose of every selected object at the playhead")
-            .clicked()
-        {
+    }
+    fn bar_play(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, short: bool) {
+        let clip = self.anim(real).map(|a| (a.length, a.fps));
+        let keys = self.anim(real).map(|a| a.key_times()).unwrap_or_default();
+        crate::theme::enabled_group(ui, clip.is_some(), "There is no clip to play yet", |ui| {
+            let hints = timeline::Hints {
+                start: "Shift+Left",
+                key_before: ",",
+                back: "Left",
+                play: "Space",
+                on: "Right",
+                key_after: ".",
+                end: "Shift+Right",
+            };
+            let (length, fps) = clip.unwrap_or((0.0, 1.0));
+            let mut moved = timeline::play_buttons(ui, &mut self.time, self.playing, (length, fps), Some(&keys), &hints);
+            let id = self.cur;
+            if let Some(a) = real.anims.iter_mut().find(|a| Some(a.id) == id) {
+                let fields = timeline::Clip { length: &mut a.length, fps: &mut a.fps, looped: &mut a.looped };
+                moved = moved.and(timeline::clip_fields(ui, &mut self.time, fields, None, short));
+                a.fps = a.fps.round().max(1.0);
+            }
+            if moved.time {
+                self.playing = false;
+            }
+            if moved.play {
+                self.playing = !self.playing;
+                if self.playing && self.time >= length - 1e-4 {
+                    self.time = 0.0;
+                }
+            }
+            if moved.clip {
+                self.touch(real);
+                self.pending_commit = true;
+            }
+        });
+    }
+    /// Laid out from the right end.
+    fn bar_keys(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, roomy: bool) {
+        let curves = self.ex.curves;
+        ui.add_enabled_ui(!curves, |ui| timeline::zoom_slider(ui, &mut self.tl.view));
+        let nk = self.selkeys.len();
+        crate::theme::kit::menu_button(ui, "Keys", |ui| self.keys_menu(ui, real, nk, roomy));
+        let tip = "Key the current pose of every selected object at the playhead (I)";
+        if crate::theme::icon_text_button(ui, "key", "Set key", false, tip).clicked() {
             let ids = self.sel.objs.clone();
             if ids.is_empty() {
                 self.toast("select an object first");
@@ -1118,142 +1150,75 @@ impl Animator {
                 self.key_objects(real, &ids);
             }
         }
-        let nk = self.selkeys.len();
-        crate::theme::kit::menu_button(&mut left, "Keys", |ui| {
-            ui.set_min_width(220.0);
-            if !roomy {
-                ui.horizontal(|ui| self.ik_controls(ui));
-                ui.separator();
-            }
-            ui.label(
-                egui::RichText::new(if nk == 0 {
-                    "Click keys on the tracks to select them".to_string()
-                } else {
-                    crate::pl(format!("{nk} key(s) selected"))
-                })
-                .small()
-                .color(crate::theme::TEXT_MUTED),
-            );
-            if ui
-                .add_enabled(nk > 0, crate::theme::kit::Button::new("Copy").shortcut_text("Ctrl+C"))
-                .on_disabled_hover_text("Select keys on the timeline first")
-                .clicked()
-            {
-                self.do_copy(real);
-                ui.close();
-            }
-            if ui
-                .add_enabled(!self.clipboard.is_empty(), crate::theme::kit::Button::new("Paste at playhead").shortcut_text("Ctrl+V"))
-                .on_disabled_hover_text("Copy something first")
-                .clicked()
-            {
-                self.do_paste(real);
-                ui.close();
-            }
-            if crate::theme::btn_if(ui, nk > 0, crate::theme::danger("Delete   Del"))
-                .on_disabled_hover_text("Select keys on the timeline first")
-                .clicked()
-            {
-                self.delete_selected_keys(real);
-                ui.close();
-            }
+    }
+    fn keys_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, nk: usize, roomy: bool) {
+        ui.set_min_width(220.0);
+        if !roomy {
+            ui.horizontal(|ui| self.ik_controls(ui));
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("New keys").small().color(crate::theme::TEXT_MUTED));
-                crate::theme::kit::ComboBox::from_id_salt("anim_new_ease")
-                    .selected_text(self.new_ease.label())
-                    .show_ui(ui, |ui| {
-                        for e in Ease::ALL {
-                            crate::theme::kit::selectable_value(ui, &mut self.new_ease, e, e.label());
-                        }
-                    })
-                    .response
-                    .on_hover_text("How keys you add from now on move to the next one. Auto curve moves smoothly through every key");
-            });
-            ui.separator();
-            ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
-            for e in Ease::ALL {
-                if ui
-                    .add_enabled(nk > 0, crate::theme::kit::Button::new(e.label()))
-                    .on_disabled_hover_text("Select keys on the timeline first")
-                    .clicked()
-                {
-                    let sel = self.selkeys.clone();
-                    if let Some(a) = self.anim_mut(real) {
-                        a.set_ease(&sel, e);
-                    }
-                    self.touch(real);
-                    self.commit(real);
-                    ui.close();
-                }
-            }
-        });
-        let left_end = left.min_rect().right();
-        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        let mut ch = false;
-        if let Some(a) = self.anim_mut(real) {
-            ch |= crate::theme::kit::checkbox(&mut right, &mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
-            ch |= right.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed();
-            a.fps = a.fps.round().max(1.0);
-            right.label(egui::RichText::new("FPS").color(crate::theme::TEXT_MUTED));
-            ch |= right.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix(" s")).changed();
-            right.label(egui::RichText::new("Length").color(crate::theme::TEXT_MUTED));
         }
-        if ch {
-            self.touch(real);
-            self.pending_commit = true;
-        }
-        let right_start = right.min_rect().left();
-        let w = 7.0 * 30.0 + 6.0 * 2.0 + 150.0;
-        let x = (row.center().x - w / 2.0).max(left_end + 16.0).min(right_start - 16.0 - w).max(left_end + 8.0);
-        let mut mid = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_min_size(egui::pos2(x, row.min.y), vec2(w, row.height())))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        ui.label(
+            egui::RichText::new(if nk == 0 {
+                "Click keys on the tracks to select them".to_string()
+            } else {
+                crate::pl(format!("{nk} key(s) selected"))
+            })
+            .small()
+            .color(crate::theme::TEXT_MUTED),
         );
-        mid.spacing_mut().item_spacing.x = 2.0;
-        crate::theme::enabled_group(&mut mid, has, "There is no clip to play yet", |ui| {
-            if transport_btn(ui, 0, false, "Jump to start  Shift+Left").clicked() {
-                self.time = 0.0;
-                self.playing = false;
-            }
-            if transport_btn(ui, 1, false, "Previous key  ,").clicked() {
-                self.jump_key(real, false);
-            }
-            if transport_btn(ui, 2, false, "Back one frame  Left").clicked() {
-                self.time = (self.time - 1.0 / fps).max(0.0);
-                self.playing = false;
-            }
-            if transport_btn(ui, if self.playing { 7 } else { 3 }, self.playing, "Play / pause  Space").clicked() {
-                self.playing = !self.playing;
-                if self.playing && self.time >= len - 1e-4 {
-                    self.time = 0.0;
-                }
-            }
-            if transport_btn(ui, 4, false, "Forward one frame  Right").clicked() {
-                self.time = (self.time + 1.0 / fps).min(len);
-                self.playing = false;
-            }
-            if transport_btn(ui, 5, false, "Next key  .").clicked() {
-                self.jump_key(real, true);
-            }
-            if transport_btn(ui, 6, false, "Jump to end  Shift+Right").clicked() {
-                self.time = len;
-                self.playing = false;
-            }
-            ui.add_space(8.0);
-            let mut f = (self.time * fps).round() as i32;
-            let last = (len * fps).round() as i32;
-            if ui
-                .add(crate::theme::drag_value(&mut f).range(0..=last.max(0)).prefix("frame "))
-                .on_hover_text("The playhead's frame. Drag or type")
-                .changed()
-            {
-                self.time = (f as f32 / fps).clamp(0.0, len);
-                self.playing = false;
-            }
-            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::TEXT_MUTED));
+        if ui
+            .add_enabled(nk > 0, crate::theme::kit::Button::new("Copy").shortcut_text("Ctrl+C"))
+            .on_disabled_hover_text("Select keys on the timeline first")
+            .clicked()
+        {
+            self.do_copy(real);
+            ui.close();
+        }
+        if ui
+            .add_enabled(!self.clipboard.is_empty(), crate::theme::kit::Button::new("Paste at playhead").shortcut_text("Ctrl+V"))
+            .on_disabled_hover_text("Copy something first")
+            .clicked()
+        {
+            self.do_paste(real);
+            ui.close();
+        }
+        if crate::theme::btn_if(ui, nk > 0, crate::theme::danger("Delete   Del"))
+            .on_disabled_hover_text("Select keys on the timeline first")
+            .clicked()
+        {
+            self.delete_selected_keys(real);
+            ui.close();
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("New keys").small().color(crate::theme::TEXT_MUTED));
+            crate::theme::kit::ComboBox::from_id_salt("anim_new_ease")
+                .selected_text(self.new_ease.label())
+                .show_ui(ui, |ui| {
+                    for e in Ease::ALL {
+                        crate::theme::kit::selectable_value(ui, &mut self.new_ease, e, e.label());
+                    }
+                })
+                .response
+                .on_hover_text("How keys you add from now on move to the next one. Auto curve moves smoothly through every key");
         });
+        ui.separator();
+        ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
+        for e in Ease::ALL {
+            if ui
+                .add_enabled(nk > 0, crate::theme::kit::Button::new(e.label()))
+                .on_disabled_hover_text("Select keys on the timeline first")
+                .clicked()
+            {
+                let sel = self.selkeys.clone();
+                if let Some(a) = self.anim_mut(real) {
+                    a.set_ease(&sel, e);
+                }
+                self.touch(real);
+                self.commit(real);
+                ui.close();
+            }
+        }
     }
     fn curves(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let Some(index) = self.cur.and_then(|c| real.anims.iter().position(|a| a.id == c)) else { return };
@@ -1271,466 +1236,6 @@ impl Animator {
             self.commit(real);
         }
     }
-    fn timeline(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        const LW: f32 = 190.0;
-        const RH: f32 = 20.0;
-        const TOP: f32 = 24.0;
-        let avail = ui.available_size();
-        let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
-        let painter = ui.painter_at(rect);
-        let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, crate::theme::BAR);
-        let Some(a) = self.anim(real).cloned() else {
-            if crate::theme::empty_part(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
-                let n = format!("clip{}", real.anims.len() + 1);
-                self.new_anim(real, &n);
-            }
-            return;
-        };
-        let mut ids: Vec<ObjId> =
-            a.tracks.keys().copied().chain(self.sel.objs.iter().copied()).filter(|i| real.obj(*i).is_some()).collect();
-        ids.sort_by_key(|i| real.idx(*i));
-        ids.dedup();
-        let mut rows: Vec<(ObjId, Option<Chan>)> = vec![];
-        for id in ids {
-            rows.push((id, None));
-            if let Some(t) = a.tracks.get(&id) {
-                for c in t.chans() {
-                    rows.push((id, Some(c)));
-                }
-            }
-        }
-        let pps = match &self.tl_drag {
-            // While the end bar is dragged the timeline scale stays fixed, or the clip shrinks under the pointer.
-            Some(TlDrag::Length { pps }) => *pps,
-            _ => ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0),
-        };
-        let x0 = rect.left() + LW + 12.0;
-        if resp.hovered() {
-            let (sc, ctrl, sx) = ctx.input(|i| (i.smooth_scroll_delta.y, i.modifiers.command, i.smooth_scroll_delta.x));
-            if ctrl && sc != 0.0 {
-                self.tl_zoom = (self.tl_zoom * (sc * 0.004).exp()).clamp(1.0, 40.0);
-            } else if sx != 0.0 || sc != 0.0 {
-                self.tl_scroll -= (sx + if self.tl_zoom > 1.0 { sc } else { 0.0 }) / pps;
-            }
-        }
-        self.tl_scroll = self.tl_scroll.clamp(0.0, (a.length - (rect.width() - LW - 40.0) / pps).max(0.0));
-        let sc0 = self.tl_scroll;
-        let t2x = |t: f32| x0 + (t - sc0) * pps;
-        let x2t = |x: f32| (x - x0) / pps + sc0;
-        let row_y = |i: usize| rect.top() + TOP + i as f32 * RH;
-        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, crate::theme::DOCK);
-        painter.rect_filled(
-            Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max),
-            0.0,
-            crate::theme::a(crate::theme::ACCENT, 18),
-        );
-        let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
-        let mut t = (self.tl_scroll / step).floor() * step;
-        while t <= a.length + step {
-            let x = t2x(t);
-            if x > rect.left() + LW && x < rect.right() {
-                painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::DOCK));
-                if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) {
-                    painter.text(
-                        pos2(x + 3.0, rect.top() + 4.0),
-                        egui::Align2::LEFT_TOP,
-                        format!("{t:.2}s"),
-                        egui::FontId::monospace(crate::theme::text::SMALL),
-                        crate::theme::TEXT_SECONDARY,
-                    );
-                }
-            }
-            t += step;
-        }
-        let sel_objs: HashSet<ObjId> = self.sel.objs.iter().copied().collect();
-        let mut key_px: Vec<(egui::Pos2, usize, KeyId)> = vec![];
-        let lane_h = crate::sfx::ui::LANE_H;
-        let vis_rows = ((rect.height() - TOP - lane_h) / RH).floor().max(1.0) as usize;
-        for (ri, (id, ch)) in rows.iter().enumerate().take(vis_rows) {
-            let y = row_y(ri);
-            let Some(o) = real.obj(*id) else { continue };
-            let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
-            if ch.is_none() {
-                painter.rect_filled(rr, 0.0, crate::theme::DOCK);
-            }
-            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, crate::theme::DOCK));
-            let lab = painter.with_clip_rect(Rect::from_min_size(pos2(rect.left(), y), vec2(LW, RH)));
-            match ch {
-                None => {
-                    lab.text(
-                        pos2(rect.left() + 8.0, y + RH / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        &o.name,
-                        egui::FontId::monospace(crate::theme::text::SMALL),
-                        if sel_objs.contains(id) { crate::theme::ACCENT } else { crate::theme::TEXT },
-                    );
-                }
-                Some(c) => {
-                    lab.text(
-                        pos2(rect.left() + 22.0, y + RH / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        c.label(),
-                        egui::FontId::monospace(crate::theme::text::SMALL),
-                        crate::theme::TEXT_MUTED,
-                    );
-                }
-            }
-            let keys: Vec<(Chan, clip::Key)> = match (a.tracks.get(id), ch) {
-                (Some(t), None) => t
-                    .chans()
-                    .into_iter()
-                    .flat_map(|c| t.chan(&c).cloned().unwrap_or_default().into_iter().map(move |k| (c.clone(), k)))
-                    .collect(),
-                (Some(t), Some(c)) => t.chan(c).cloned().unwrap_or_default().into_iter().map(|k| (c.clone(), k)).collect(),
-                _ => vec![],
-            };
-            for (c, k) in keys {
-                let x = t2x(k.t);
-                if x < rect.left() + LW - 4.0 || x > rect.right() + 6.0 {
-                    continue;
-                }
-                let kid = KeyId { obj: *id, chan: c, ms: ms(k.t) };
-                let on = self.selkeys.contains(&kid);
-                let p = pos2(x, y + RH / 2.0);
-                let col = if on {
-                    crate::theme::GROUP_3
-                } else if ch.is_none() {
-                    crate::theme::ACCENT_FILL
-                } else if k.e == Ease::Step {
-                    crate::theme::GROUP_6
-                } else {
-                    crate::theme::ACCENT
-                };
-                painter.add(egui::Shape::convex_polygon(
-                    vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)],
-                    col,
-                    Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)),
-                ));
-                key_px.push((p, ri, kid));
-            }
-        }
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, crate::theme::DOCK);
-        painter.text(
-            rect.min + vec2(8.0, 6.0),
-            egui::Align2::LEFT_TOP,
-            "TRACKS",
-            egui::FontId::monospace(crate::theme::text::SMALL),
-            crate::theme::TEXT_MUTED,
-        );
-        let px = t2x(self.time);
-        if px >= rect.left() + LW - 1.0 && px <= rect.right() {
-            painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
-            painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, crate::theme::GROUP_3);
-            painter.text(
-                pos2(px, rect.top() + 8.0),
-                egui::Align2::CENTER_CENTER,
-                format!("{:.2}", self.time),
-                egui::FontId::monospace(crate::theme::text::SMALL),
-                crate::theme::BACKGROUND,
-            );
-        }
-        {
-            let lane = Rect::from_min_max(pos2(rect.left(), rect.bottom() - lane_h), rect.max);
-            let mut evs = a.sfx.clone();
-            let len = a.length;
-            let o = crate::sfx::ui::lane(ui, lane, &t2x, &|x| x2t(x).clamp(0.0, len), a.length, a.fps, &mut evs, &mut self.sfx_lane);
-            if o.changed {
-                if let Some(m) = self.anim_mut(real) {
-                    m.sfx = evs;
-                }
-            }
-            if o.commit {
-                self.commit(real);
-            }
-        }
-        let on_flag = self.marker_flags(
-            ui,
-            real,
-            Rect::from_min_max(pos2(rect.left() + LW, rect.top()), pos2(rect.right(), rect.top() + TOP)),
-            &t2x,
-            &x2t,
-        );
-        for m in &a.markers {
-            let x = t2x(m.t);
-            if x > rect.left() + LW && x < rect.right() {
-                painter.line_segment(
-                    [pos2(x, rect.top() + TOP), pos2(x, rect.bottom() - lane_h)],
-                    Stroke::new(1.0, crate::theme::a(crate::theme::DECORATION, 60)),
-                );
-            }
-        }
-        let ptr = ctx.input(|i| i.pointer.latest_pos());
-        let mods = ctx.input(|i| i.modifiers);
-        let end_x = t2x(a.length);
-        let over_end =
-            ptr.is_some_and(|p| (p.x - end_x).abs() <= 7.0 && p.y >= rect.top() && p.y < rect.bottom() - lane_h && p.x > rect.left() + LW);
-        if end_x > rect.left() + LW && end_x <= rect.right() + 4.0 {
-            let hot = (over_end && resp.hovered()) || matches!(self.tl_drag, Some(TlDrag::Length { .. }));
-            painter.line_segment(
-                [pos2(end_x, rect.top()), pos2(end_x, rect.bottom() - lane_h)],
-                Stroke::new(if hot { 3.0 } else { 2.0 }, crate::theme::ACCENT),
-            );
-            painter.rect_filled(Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)), 2.0, crate::theme::ACCENT);
-            if hot {
-                ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-                painter.text(
-                    pos2(end_x - 8.0, rect.top() + TOP + 4.0),
-                    egui::Align2::RIGHT_TOP,
-                    format!("ends at {:.2} s", a.length),
-                    egui::FontId::monospace(crate::theme::text::SMALL),
-                    crate::theme::TEXT,
-                );
-            }
-        }
-        let hit_key = |p: egui::Pos2| {
-            key_px
-                .iter()
-                .filter(|(kp, _, _)| (kp.x - p.x).abs() < 7.0 && (kp.y - p.y).abs() < RH / 2.0)
-                .min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs()))
-                .map(|(_, ri, k)| (*ri, k.clone()))
-        };
-        let select_key = |this: &mut Self, ri: usize, k: &KeyId, extend: bool| {
-            if !extend && !this.selkeys.contains(k) {
-                this.selkeys.clear();
-            }
-            this.selkeys.insert(k.clone());
-            if rows[ri].1.is_none() {
-                if let Some(t) = a.tracks.get(&k.obj) {
-                    for c in t.chans() {
-                        if t.chan(&c).is_some_and(|ks| ks.iter().any(|kk| ms(kk.t) == k.ms)) {
-                            this.selkeys.insert(KeyId { obj: k.obj, chan: c, ms: k.ms });
-                        }
-                    }
-                }
-            }
-        };
-        let pressed = !on_flag && resp.hovered() && ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
-        if pressed {
-            if let Some(p) = ptr {
-                self.playing = false;
-                if over_end && hit_key(p).is_none() {
-                    self.tl_drag = Some(TlDrag::Length { pps });
-                } else if p.y < rect.top() + TOP || (p.x < rect.left() + LW) {
-                    if p.x < rect.left() + LW && p.y >= rect.top() + TOP {
-                        if let Some((id, _)) = rows.get(((p.y - rect.top() - TOP) / RH) as usize) {
-                            let id = *id;
-                            let mut v = self.sel.objs.clone();
-                            if mods.shift || mods.command {
-                                if let Some(k) = v.iter().position(|x| *x == id) {
-                                    v.remove(k);
-                                } else {
-                                    v.push(id);
-                                }
-                            } else {
-                                v = vec![id];
-                            }
-                            self.sel.set_objs(v, real);
-                        }
-                    } else {
-                        self.tl_drag = Some(TlDrag::Scrub);
-                        self.time = a.snap(x2t(p.x));
-                    }
-                } else if let Some((ri, k)) = hit_key(p) {
-                    select_key(self, ri, &k, mods.shift || mods.command);
-                    self.tl_drag = Some(TlDrag::Keys { last: x2t(p.x) });
-                } else if mods.shift {
-                    self.tl_drag = Some(TlDrag::Box { start: p });
-                } else {
-                    self.selkeys.clear();
-                    self.tl_drag = Some(TlDrag::Scrub);
-                    self.time = a.snap(x2t(p.x));
-                }
-            }
-        }
-        if let (Some(d), Some(p)) = (&mut self.tl_drag, ptr) {
-            if ctx.input(|i| i.pointer.primary_down()) {
-                match d {
-                    TlDrag::Scrub => {
-                        self.time = a.snap(x2t(p.x));
-                    }
-                    TlDrag::Length { .. } => {
-                        let frame = 1.0 / a.fps.max(1.0);
-                        let wanted = ((x2t(p.x) * a.fps).round() / a.fps).clamp(frame, 600.0);
-                        if (wanted - a.length).abs() > 1e-5 {
-                            if let Some(an) = self.anim_mut(real) {
-                                an.length = wanted;
-                            }
-                            self.time = self.time.min(wanted);
-                            self.touch(real);
-                            self.pending_commit = true;
-                        }
-                        ctx.request_repaint();
-                    }
-                    TlDrag::Keys { last } => {
-                        let dt = ((x2t(p.x) - *last) * a.fps).round() / a.fps;
-                        if dt.abs() > 1e-5 {
-                            *last += dt;
-                            let sel = self.selkeys.clone();
-                            if let Some(an) = self.anim_mut(real) {
-                                let ns = an.move_keys(&sel, dt);
-                                self.selkeys = ns;
-                            }
-                            self.touch(real);
-                            self.pending_commit = true;
-                        }
-                    }
-                    TlDrag::Box { start, .. } => {
-                        let r = Rect::from_two_pos(*start, p);
-                        painter.rect(
-                            r,
-                            0.0,
-                            crate::theme::a(crate::theme::ACCENT, 30),
-                            Stroke::new(1.0, crate::theme::ACCENT),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
-                }
-            }
-        }
-        if ctx.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
-            if let Some(TlDrag::Box { start, .. }) = &self.tl_drag {
-                if let Some(p) = ptr {
-                    let r = Rect::from_two_pos(*start, p);
-                    for (kp, _, k) in &key_px {
-                        if r.contains(*kp) {
-                            self.selkeys.insert(k.clone());
-                        }
-                    }
-                }
-            }
-            self.tl_drag = None;
-        }
-        if resp.secondary_clicked() {
-            if let Some(p) = ptr {
-                if let Some((ri, k)) = hit_key(p) {
-                    if !self.selkeys.contains(&k) {
-                        select_key(self, ri, &k, false);
-                    }
-                }
-            }
-        }
-        let mut act: Option<u8> = None;
-        let mut ease: Option<Ease> = None;
-        resp.context_menu(|ui| {
-            if self.selkeys.is_empty() {
-                ui.label("right-click a key");
-            } else {
-                ui.label(crate::pl(format!("{} key(s)", self.selkeys.len())));
-                for e in Ease::ALL {
-                    if crate::theme::btn_any(ui, format!("ease: {}", e.label())).clicked() {
-                        ease = Some(e);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if crate::theme::btn(ui, "Copy").clicked() {
-                    act = Some(0);
-                    ui.close();
-                }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
-                    act = Some(1);
-                    ui.close();
-                }
-            }
-            if !self.clipboard.is_empty() && crate::theme::btn(ui, "Paste at playhead").clicked() {
-                act = Some(2);
-                ui.close();
-            }
-        });
-        if let Some(e) = ease {
-            let sel = self.selkeys.clone();
-            if let Some(an) = self.anim_mut(real) {
-                an.set_ease(&sel, e);
-            }
-            self.touch(real);
-            self.commit(real);
-        }
-        match act {
-            Some(0) => self.do_copy(real),
-            Some(1) => self.delete_selected_keys(real),
-            Some(2) => self.do_paste(real),
-            _ => {}
-        }
-    }
-}
-
-/// The symbols of the play row that have no glyph yet: 0 start, 1 previous key, 2 back a frame, 3 play, 4 forward a
-/// frame, 5 next key, 6 end, 7 pause.
-fn transport_symbol(p: &egui::Painter, kind: u8, c: egui::Pos2, col: egui::Color32) {
-    let tri = |x: f32, s: f32, right: bool| {
-        let d = if right { 1.0 } else { -1.0 };
-        egui::Shape::convex_polygon(
-            vec![pos2(c.x + x - d * s * 0.5, c.y - s * 0.6), pos2(c.x + x + d * s * 0.5, c.y), pos2(c.x + x - d * s * 0.5, c.y + s * 0.6)],
-            col,
-            Stroke::NONE,
-        )
-    };
-    let bar = |x: f32| p.rect_filled(Rect::from_center_size(pos2(c.x + x, c.y), vec2(2.0, 10.0)), 0.0, col);
-    let dia = |x: f32| {
-        p.add(egui::Shape::convex_polygon(
-            vec![pos2(c.x + x, c.y - 4.5), pos2(c.x + x + 4.5, c.y), pos2(c.x + x, c.y + 4.5), pos2(c.x + x - 4.5, c.y)],
-            col,
-            Stroke::NONE,
-        ))
-    };
-    match kind {
-        0 => {
-            bar(-5.0);
-            p.add(tri(1.5, 10.0, false));
-        }
-        1 => {
-            p.add(tri(-4.0, 8.0, false));
-            dia(4.0);
-        }
-        2 => {
-            p.add(tri(-1.0, 8.0, false));
-            bar(4.5);
-        }
-        3 => {
-            p.add(tri(1.0, 12.0, true));
-        }
-        4 => {
-            bar(-4.5);
-            p.add(tri(1.0, 8.0, true));
-        }
-        5 => {
-            dia(-4.0);
-            p.add(tri(4.0, 8.0, true));
-        }
-        6 => {
-            p.add(tri(-1.5, 10.0, true));
-            bar(5.0);
-        }
-        _ => {
-            p.rect_filled(Rect::from_center_size(pos2(c.x - 3.0, c.y), vec2(3.0, 11.0)), 0.5, col);
-            p.rect_filled(Rect::from_center_size(pos2(c.x + 3.0, c.y), vec2(3.0, 11.0)), 0.5, col);
-        }
-    }
-}
-
-fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
-    crate::theme::symbol_button(ui, on, tip, |p, c, ink| transport_symbol(p, kind, c, ink)).on_hover_text(tip)
-}
-fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
-    let p = ui.painter();
-    let c = rect.center();
-    let hot = resp.hovered();
-    let pts = vec![pos2(c.x, c.y - 5.5), pos2(c.x + 5.5, c.y), pos2(c.x, c.y + 5.5), pos2(c.x - 5.5, c.y)];
-    let col = if hot {
-        crate::theme::TEXT
-    } else if has {
-        crate::theme::DECORATION
-    } else {
-        crate::theme::TEXT_MUTED
-    };
-    if has {
-        p.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
-    } else {
-        p.add(egui::Shape::closed_line(pts, Stroke::new(1.3, col)));
-    }
-    resp.on_hover_text(tip)
 }
 
 impl Animator {
@@ -1820,14 +1325,14 @@ impl Animator {
             .resizable(true)
             .default_size(240.0)
             .size_range(150.0..=520.0)
-            .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6)))
+            .frame(crate::theme::flush_dock())
             .show(ui, |ui| {
                 self.transport(ui, real);
-                ui.add_space(4.0);
+                ui.add_space(crate::theme::size::GAP_S);
                 if self.ex.curves && self.anim(real).is_some() {
                     self.curves(ui, real);
                 } else {
-                    self.timeline(ui, real);
+                    self.keys_view(ui, real);
                 }
             });
         self.key_menu(&ctx, real);

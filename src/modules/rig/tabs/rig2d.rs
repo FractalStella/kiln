@@ -17,6 +17,7 @@ mod canvasbar;
 mod chain;
 mod chrome;
 mod curves;
+mod dope;
 mod drive_ui;
 mod exportui;
 use crate::gfx::rig2d::ext;

@@ -160,6 +160,7 @@ forge-ui src/modules/rig/tabs/rig2d/bonesui.rs 5
 forge-ui src/modules/rig/tabs/rig2d/camera.rs 8
 forge-ui src/modules/rig/tabs/rig2d/chrome.rs 13
 forge-ui src/modules/rig/tabs/rig2d/curves.rs 2
+forge-ui src/modules/rig/tabs/rig2d/dope.rs 1
 forge-ui src/modules/rig/tabs/rig2d/drive_ui.rs 12
 forge-ui src/modules/rig/tabs/rig2d/exportui.rs 3
 forge-ui src/modules/rig/tabs/rig2d/fx_layers.rs 16
@@ -174,7 +175,7 @@ forge-ui src/modules/rig/tabs/rig2d/scene_ui.rs 6
 forge-ui src/modules/rig/tabs/rig2d/switch.rs 3
 forge-ui src/modules/rig/tabs/rig2d/sync.rs 2
 forge-ui src/modules/rig/tabs/rig2d/text.rs 2
-forge-ui src/modules/rig/tabs/rig2d/timeline.rs 4
+forge-ui src/modules/rig/tabs/rig2d/timeline.rs 1
 forge-ui src/modules/rig/tabs/rig2d/tools.rs 12
 forge-ui src/modules/rig/tabs/rig2d/x2ui.rs 10
 forge-ui src/modules/scenes/tabs/scenes.rs 2
@@ -301,9 +302,9 @@ menu src/app/shell/tab_strip.rs 6
 menu src/audio/sfx/ui.rs 1
 menu src/gfx/brush/editor.rs 1
 menu src/gfx/brush/editor/pictures.rs 2
-menu src/gfx/scene3d/animate.rs 1
 menu src/gfx/scene3d/animate/extras.rs 1
 menu src/gfx/scene3d/animate/graph.rs 1
+menu src/gfx/scene3d/animate/keys_view.rs 1
 menu src/gfx/scene3d/animating.rs 2
 menu src/gfx/scene3d/nodeui.rs 1
 menu src/gfx/scene3d/panels.rs 5
@@ -352,8 +353,8 @@ menu src/modules/refboard/tabs/refboard.rs 1
 menu src/modules/rig/tabs/rig2d/bonesui.rs 1
 menu src/modules/rig/tabs/rig2d/canvasbar.rs 1
 menu src/modules/rig/tabs/rig2d/chrome.rs 6
+menu src/modules/rig/tabs/rig2d/dope.rs 1
 menu src/modules/rig/tabs/rig2d/lists.rs 1
-menu src/modules/rig/tabs/rig2d/timeline.rs 1
 menu src/modules/scenes/tabs/scenes.rs 1
 menu src/modules/scribe/tabs/scribe.rs 4
 menu src/modules/settings/tabs/customize.rs 1
@@ -462,7 +463,6 @@ side-panel src/ui/theme/widgets.rs 1
 state-fill src/app/shell/prefs_window.rs 1
 state-fill src/app/shell/tab_strip.rs 1
 state-fill src/gfx/brush/editor/pictures.rs 1
-state-fill src/gfx/scene3d/animate.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
 state-fill src/modules/audio/tabs/music/arrange.rs 2
@@ -492,6 +492,7 @@ state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/dock.rs 1
 state-fill src/ui/forge_ui.rs 7
+state-fill src/ui/timeline/board.rs 1
 toast src/gfx/scene3d.rs 1
 toast src/gfx/scene3d/animate.rs 1
 tooltip-card src/app/home/menu.rs 1
