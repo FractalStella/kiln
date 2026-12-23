@@ -1442,10 +1442,10 @@ impl BuildTab {
         if commit {
             cons::solve(scene);
             self.rg.dirty = false;
-            self.commit(scene, "constraint");
+            self.commit(scene, "change constraint");
         } else if self.rg.dirty && released {
             self.rg.dirty = false;
-            self.commit(scene, "constraint");
+            self.commit(scene, "change constraint");
         }
     }
 

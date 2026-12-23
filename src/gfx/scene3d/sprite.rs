@@ -237,7 +237,7 @@ impl BuildTab {
         if !ui.input(|i| i.pointer.any_down())
             && ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("sprite_pending"))).unwrap_or(false)
         {
-            self.commit(scene, "sprite");
+            self.commit(scene, "change sprite");
         }
     }
 }

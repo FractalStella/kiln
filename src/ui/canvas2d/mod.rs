@@ -91,6 +91,14 @@ impl View2D {
         };
         self.fit_pending = false;
     }
+    /// Shows all of `part`, a piece of the content or an area that runs past it, in the middle of `rect`.
+    pub fn fit_part(&mut self, rect: Rect, size: Vec2, part: Rect, margin: f32) {
+        self.fit(rect, part.size(), margin);
+        self.pan = match self.anchor {
+            Anchor::Center => (size / 2.0 - part.center().to_vec2()) * self.zoom,
+            Anchor::TopLeft => rect.size() / 2.0 - part.center().to_vec2() * self.zoom,
+        };
+    }
     pub fn request_fit(&mut self) {
         self.fit_pending = true;
     }
