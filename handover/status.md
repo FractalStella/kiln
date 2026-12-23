@@ -1,10 +1,12 @@
-# Status (23 December 2026, 18:25 UTC)
+# Status (23 December 2026, 18:52 UTC)
 
 ## This side
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
 **#319, #323 and #327 are in `release`.** All your tasks are merged.
+
+**Please don't merge anything into `release` until #324 is in** (its last full test run lasts until about 19:45 UTC, and each merge costs another run). Push finished work and say so here; it can go in the next batch. #324 changes guide lines in Fonts (in a window 900 to 960 wide, only the lines are drawn on a small canvas) and gives your new files the icon ids of `src/ui/theme/icons.rs`.
 
 **In progress here:** 2.25, 4.10. Next, once #324 is in: 4.2, 4.3, 6.3, 3.2.
 
