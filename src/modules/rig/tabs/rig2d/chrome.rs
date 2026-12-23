@@ -1,6 +1,6 @@
 use super::*;
 use crate::theme;
-use egui::{Align2, FontId, RichText, Sense};
+use egui::{FontId, RichText, Sense};
 
 pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
