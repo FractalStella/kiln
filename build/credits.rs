@@ -1,8 +1,27 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
-// Builds the third-party notices shown in About from assets/licenses/ and the crate list, so nothing needs
+/// One thing Kiln is built with, as Settings > About and licences lists it (`about.rs` reads the same names).
+struct Component {
+    name: String,
+    /// The licence's short name; empty where the text says it.
+    licence: String,
+    text: String,
+}
+
+/// The entries of credits.txt: a line "# Name | Licence", then the text up to the next one.
+fn written_by_hand(text: &str) -> Vec<Component> {
+    let entries = text.split("\n# ").skip(1);
+    entries
+        .map(|entry| {
+            let (head, text) = entry.split_once('\n').unwrap_or((entry, ""));
+            let (name, licence) = head.split_once(" | ").unwrap_or((head, ""));
+            Component { name: name.trim().into(), licence: licence.trim().into(), text: text.trim().into() }
+        })
+        .collect()
+}
+
+// Builds the third-party notices shown in Settings from assets/licenses/ and the crate list, so nothing needs
 // running by hand after a dependency changes.
 pub fn generate(src: &Path, out: &Path) {
     use serde_json::Value;
@@ -39,27 +58,28 @@ pub fn generate(src: &Path, out: &Path) {
     }
     let read = |p: &Path| String::from_utf8_lossy(&std::fs::read(p).unwrap_or_else(|_| panic!("missing {}", p.display()))).into_owned();
     let lic = Path::new("assets/licenses");
-    let mut o: Vec<String> = vec![read(&lic.join("credits.txt"))];
+    let mut all = written_by_hand(&read(&lic.join("credits.txt")));
+    // The licence texts of the fonts, under the entry of each.
+    for (name, file) in
+        [("Inter", "Inter-LICENSE.txt"), ("Chakra Petch and JetBrains Mono", "OFL.txt"), ("Kiln Icons", "KilnIcons-OFL.txt")]
+    {
+        let entry = all.iter_mut().find(|c| c.name == name).unwrap_or_else(|| panic!("credits.txt has no entry for {name}"));
+        entry.text += &format!("\n\n{}", read(&lic.join(file)).trim());
+    }
     let authors = src.join("AUTHORS.md");
     assert!(authors.is_file(), "Godot's AUTHORS.md is needed for the credits (run tools/fetch_godot_docs.sh again)");
-    o.push(format!("GAME ENGINE AUTHORS\n===================\n{}\n", read(&authors).trim()));
-    for f in ["Inter-LICENSE.txt", "OFL.txt", "KilnIcons-OFL.txt"] {
-        o.push(read(&lic.join(f)));
-    }
-    o.push(read(&lic.join("c_libraries.txt")));
+    all.push(Component { name: "Godot Engine authors".into(), licence: String::new(), text: read(&authors).trim().into() });
     let dir_of = |p: &Value| PathBuf::from(p["manifest_path"].as_str().unwrap()).parent().unwrap().to_path_buf();
-    o.push("\nCRATES\n======".into());
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
     for ((n, v), p) in &pk {
         let license = p["license"].as_str().unwrap_or("see files");
-        let mut head = format!("\n{n} {v}\n  License: {license}");
+        let mut o: Vec<String> = vec![];
         if let Some(r) = p["repository"].as_str() {
-            head += &format!("\n  Source: {r}");
+            o.push(format!("Source: {r}"));
         }
-        o.push(head);
         let authors: Vec<&str> = p["authors"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
         if !authors.is_empty() {
-            o.push(format!("  Authors: {}", authors.join(", ")));
+            o.push(format!("Authors: {}", authors.join(", ")));
         }
         let mut files: Vec<PathBuf> = std::fs::read_dir(dir_of(p)).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
         files.sort();
@@ -69,17 +89,19 @@ pub fn generate(src: &Path, out: &Path) {
             if f.is_file() && ["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT"].iter().any(|k| up.starts_with(k)) {
                 let t = read(&f).trim().to_string();
                 match texts.get(&t) {
-                    Some(k) => o.push(format!("  {name}: same text as {k}")),
+                    Some(k) => o.push(format!("{name}: same text as {k}")),
                     None => {
                         texts.insert(t.clone(), format!("{n} {v}"));
-                        o.push(format!("  --- {name} ---\n{t}\n  ---"));
+                        o.push(format!("\n{t}"));
                     }
                 }
             }
         }
+        all.push(Component { name: format!("{n} {v}"), licence: license.into(), text: o.join("\n") });
     }
-    let file = std::fs::File::create(out.join("third_party.txt.gz")).unwrap();
+    let all: Vec<Value> = all.into_iter().map(|c| serde_json::json!({ "name": c.name, "licence": c.licence, "text": c.text })).collect();
+    let file = std::fs::File::create(out.join("third_party.json.gz")).unwrap();
     let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::best());
-    gz.write_all(o.join("\n").as_bytes()).unwrap();
+    serde_json::to_writer(&mut gz, &all).unwrap();
     gz.finish().unwrap();
 }

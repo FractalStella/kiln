@@ -94,14 +94,12 @@ impl Shell {
         }
     }
 
+    /// Settings on the page it was left on. `modules::settings::open` goes to a certain page.
+    pub(super) fn open_settings(&mut self) {
+        self.switch_to(suite::module("customize"));
+    }
+
     pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
-        if let Some(p) = m.filter(|p| suite::is_panel(p.id)) {
-            self.ensure_built(p);
-            self.sheet = Some(p);
-            self.palette = None;
-            return;
-        }
-        self.sheet = None;
         if self.module.map(|x| x.id) == m.map(|x| x.id) {
             return;
         }

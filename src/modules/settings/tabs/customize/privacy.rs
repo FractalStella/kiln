@@ -1,25 +1,20 @@
-// File > Feature usage: what was used in each module and what never was (crate::ui::usage), plus the first-start
-// question that turns counting on. Counts stay on this computer; Export writes a file a tester sends by hand, and
-// Add tester files merges those files into the view (owner, 2026-12-20).
-use super::*;
+//! Settings' "Privacy" page: the switch for counting which features are used (`crate::ui::usage`), and what was counted.
+//! Counts stay on this computer; Export writes a file a tester sends by hand, and Add tester files merges those files
+//! into the view (owner, 2026-12-20).
+use crate::modules::settings::CountUsage;
+use crate::modules::{Level, mailbox, notify};
+use crate::theme::{self, kit};
+use crate::ui::dialog::{self, Answer};
+use crate::ui::menu;
 use crate::ui::usage::{self, Data, Place};
-use crate::ui::window;
+use crate::{hearth, suite};
+use eframe::egui::{self, vec2};
 
-const ASK_TITLE: &str = "Count which features you use?";
-const TITLE: &str = "Feature usage";
-// Kiln's own windows by title: controls in them count for Kiln, not for the module under them. A window missing
-// here (the update window and module sheets have titles built at run time) files its controls under the module.
-pub(super) const KILN_WINDOWS: [&str; 6] =
-    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, crate::ui::help::TITLE];
 const IMPORT_KEY: &str = "usage_import";
 const LIST_W: f32 = 260.0;
 const BAR_H: f32 = 4.0;
 const MARK_SCALE: f32 = 0.42;
 const COUNT_W: f32 = 64.0;
-const DEFAULT_SIZE: [f32; 2] = [820.0, 560.0];
-const ASK_MORE: &str = "You can then see, in File > Feature usage, what you use in each module and what you never touch. \
-     Controls named after your files or layers count under a general name, and the counts leave this computer \
-     only if you export them. Preferences > Feature usage turns it on or off";
 const USED_INK: egui::Color32 = theme::SUCCESS;
 // Never used is not a problem, so it gets no warning colour.
 const NEVER_INK: egui::Color32 = theme::TEXT_MUTED;
@@ -28,7 +23,7 @@ const OPENED_INK: egui::Color32 = theme::GROUP_6;
 const FAINT: u8 = 70;
 
 #[derive(Default)]
-pub(super) struct UsageView {
+pub(super) struct Privacy {
     chosen: Option<String>,
     // Exported files from testers: (file name, counts, shown).
     added: Vec<(String, Data, bool)>,
@@ -47,204 +42,144 @@ struct Row {
     opened: bool,
 }
 
-impl Shell {
-    pub(super) fn usage_windows(&mut self, ctx: &egui::Context) {
-        self.usage_question(ctx);
-        self.usage_take_imports();
-        if matches!(self.info, Some(Info::Usage)) {
-            self.usage_dashboard(ctx);
-        } else {
-            self.usage.confirm_reset = false;
+impl Privacy {
+    pub(super) fn ui(&mut self, ui: &mut egui::Ui) {
+        self.take_imports();
+        theme::section(ui, "Feature usage");
+        kit::form_row(ui, "Count what I use", "The buttons and shortcuts you use, by name", |ui| {
+            let mut counting = usage::is_on();
+            if kit::switch(ui, &mut counting, "", "Count which features you use").changed() {
+                mailbox::send(CountUsage(counting));
+            }
+            menu::more(ui, "Export, add or reset counts", |ui| self.file_rows(ui));
+        });
+        let about =
+            "Shows which features of Kiln you use and which you never touch. The counts stay on this computer unless you export them.";
+        ui.add(egui::Label::new(egui::RichText::new(about).color(theme::TEXT_MUTED)).wrap());
+        self.ask_reset(ui.ctx());
+        if !self.added.is_empty() {
+            self.sources(ui);
         }
-    }
-
-    fn usage_question(&mut self, ctx: &egui::Context) {
-        if self.prefs.usage.is_some() || self.data_dir.is_none() || self.script.is_some() || self.auto_shot.is_some() {
+        let mut data = Data::default();
+        if !self.hide_mine {
+            data.merge(&usage::snapshot());
+        }
+        for (_, d, _) in self.added.iter().filter(|a| a.2) {
+            data.merge(d);
+        }
+        if !usage::is_on() && data.places.is_empty() {
             return;
         }
-        let mut answer = None;
-        let w = theme::fit_width(ctx, theme::MODAL_W);
-        // Opens unasked, once, on first start: the owner wants consent asked before anything is counted
-        // (2026-12-20), an exception to "nothing happens unasked". Small, in a corner, and it blocks nothing.
-        window::Window::new(ASK_TITLE)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(w)
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-theme::SPACE_L, -theme::SPACE_L])
-            .show(ctx, |ui| {
-                ui.set_max_width(w);
-                ui.label("Count the buttons and shortcuts you use, on this computer only?").on_hover_text(ASK_MORE);
-                ui.add_space(theme::SPACE_M);
-                ui.horizontal(|ui| {
-                    // The safe choice first.
-                    if theme::btn_icon(ui, "close", "No thanks").clicked() {
-                        answer = Some(false);
+        let rows = usage_rows(&data);
+        if self.chosen.is_none() {
+            self.chosen = rows.first().map(|r| r.id.clone());
+        }
+        if data.since > 0 {
+            theme::section(ui, &format!("Since {}", day_text(data.since)));
+        } else {
+            theme::section(ui, "Counts");
+        }
+        summary_tiles(ui, &rows);
+        ui.add_space(theme::SPACE_M);
+        let names = LIST_W.min(ui.available_width() / 2.0);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(names, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                for r in &rows {
+                    if module_row(ui, r, self.chosen.as_deref() == Some(r.id.as_str())).clicked() {
+                        self.chosen = Some(r.id.clone());
                     }
-                    if theme::btn_icon(ui, "check", "Yes, count").on_hover_text(ASK_MORE).clicked() {
-                        answer = Some(true);
-                    }
-                });
+                }
             });
-        if let Some(on) = answer {
-            self.set_usage(on);
-        }
+            ui.vertical(|ui| {
+                if let Some(r) = rows.iter().find(|r| Some(&r.id) == self.chosen.as_ref()) {
+                    place_detail(ui, r, data.places.get(&r.id));
+                }
+            });
+        });
     }
 
-    pub(super) fn set_usage(&mut self, on: bool) {
-        self.prefs.usage = Some(on);
-        usage::set_on(on);
-        if let Some(dir) = &self.data_dir {
-            if let Err(e) = self.prefs.save(dir) {
-                eprintln!("prefs: {e}");
-            }
-        }
-    }
-
-    fn usage_take_imports(&mut self) {
+    fn take_imports(&mut self) {
         let Some(paths) = crate::ui::files::take_many(IMPORT_KEY) else { return };
         for p in paths {
             let name = p.file_stem().map_or_else(|| p.display().to_string(), |s| s.to_string_lossy().into_owned());
             match std::fs::read(&p).map_err(anyhow::Error::from).and_then(|b| Ok(serde_json::from_slice::<Data>(&b)?)) {
                 Ok(d) => {
-                    self.usage.added.retain(|a| a.0 != name);
-                    self.usage.added.push((name, d, true));
+                    self.added.retain(|a| a.0 != name);
+                    self.added.push((name, d, true));
                 }
                 Err(e) => notify(Level::Error, format!("{} is not a feature usage file: {e}", p.display())),
             }
         }
     }
 
-    fn usage_dashboard(&mut self, ctx: &egui::Context) {
-        let mine = usage::snapshot();
-        let mut data = Data::default();
-        if !self.usage.hide_mine {
-            data.merge(&mine);
+    fn ask_reset(&mut self, ctx: &egui::Context) {
+        if !self.confirm_reset {
+            return;
         }
-        for (_, d, shown) in &self.usage.added {
-            if *shown {
-                data.merge(d);
-            }
+        let answer = dialog::confirm(ctx, "Reset the counts?", "Everything counted on this computer is forgotten.", "Reset counts");
+        if answer == Answer::Main {
+            usage::reset();
         }
-        let rows = usage_rows(&data);
-        if self.usage.chosen.is_none() {
-            self.usage.chosen = rows.first().map(|r| r.id.clone());
-        }
-        let mut open = true;
-        let counting = usage::is_on();
-        let mut to_prefs = false;
-        let size = [theme::fit_width(ctx, DEFAULT_SIZE[0]), DEFAULT_SIZE[1]];
-        window::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                // Status only: Preferences holds the one switch.
-                if counting {
-                    status(ui, "check", USED_INK, "Counting");
-                } else {
-                    status(ui, "none", theme::TEXT_MUTED, "Not counting");
-                    if theme::btn_icon(ui, "gear", "Turn on in Preferences").clicked() {
-                        to_prefs = true;
-                    }
-                }
-                if data.since > 0 {
-                    ui.label(egui::RichText::new(format!("Since {}", day_text(data.since))).color(theme::TEXT_MUTED));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.usage_file_buttons(ui, &mine);
-                });
-            });
-            if !self.usage.added.is_empty() {
-                self.usage_sources(ui);
-            }
-            ui.add_space(theme::SPACE_M);
-            summary_tiles(ui, &rows);
-            ui.add_space(theme::SPACE_M);
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(LIST_W);
-                    egui::ScrollArea::vertical().id_salt("usage_list").auto_shrink([false, false]).show(ui, |ui| {
-                        for r in &rows {
-                            if module_row(ui, r, self.usage.chosen.as_deref() == Some(r.id.as_str())).clicked() {
-                                self.usage.chosen = Some(r.id.clone());
-                            }
-                        }
-                    });
-                });
-                ui.separator();
-                ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt("usage_detail").auto_shrink([false, false]).show(ui, |ui| {
-                        if let Some(r) = rows.iter().find(|r| Some(&r.id) == self.usage.chosen.as_ref()) {
-                            place_detail(ui, r, data.places.get(&r.id));
-                        }
-                    });
-                });
-            });
-        });
-        if to_prefs {
-            self.info = Some(Info::Prefs);
-        } else if !open {
-            self.info = None;
-        }
+        self.confirm_reset = answer.waiting();
     }
 
-    fn usage_file_buttons(&mut self, ui: &mut egui::Ui, mine: &Data) {
-        if self.usage.confirm_reset {
-            if theme::btn(ui, "Delete counts").on_hover_text("Forget everything counted on this computer").clicked() {
-                usage::reset();
-                self.usage.confirm_reset = false;
-            }
-            if theme::btn_icon(ui, "check", "Keep").clicked() {
-                self.usage.confirm_reset = false;
-            }
-        } else if theme::btn(ui, "Reset counts").on_hover_text("Forget everything counted on this computer").clicked() {
-            self.usage.confirm_reset = true;
+    /// What is needed rarely: files for and from testers, and starting over.
+    fn file_rows(&mut self, ui: &mut egui::Ui) {
+        let export = menu::item(ui, "export", "Export counts…")
+            .on_hover_text("Save this computer's counts as a file you can send. Your own file and layer names are never in it");
+        if export.clicked() {
+            export_counts();
+            ui.close();
         }
-        let busy = crate::ui::files::busy(IMPORT_KEY);
-        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "plus", "Add tester files"))
-            .inner
-            .on_hover_text("Open feature usage files that testers exported, to see them together")
-            .clicked()
-        {
+        let add = menu::item_if(ui, !crate::ui::files::busy(IMPORT_KEY), "plus", "Add tester files…")
+            .on_disabled_hover_text("Files are being opened")
+            .on_hover_text("Open feature usage files that testers exported, to see them together");
+        if add.clicked() {
             crate::ui::files::pick_many(IMPORT_KEY, || {
                 crate::ui::files::Dialog::new().set_title("Feature usage files").add_filter("Feature usage", &["json"]).outside_projects()
             });
+            ui.close();
         }
-        if theme::btn_icon(ui, "export", "Export counts")
-            .on_hover_text("Save this computer's counts as a file you can send. Your own file and layer names are never in it")
-            .clicked()
-        {
-            usage::save();
-            match serde_json::to_vec_pretty(mine) {
-                Ok(bytes) => crate::ui::files::save(
-                    || {
-                        crate::ui::files::Dialog::new()
-                            .set_title("Export feature usage")
-                            .set_file_name("kiln-usage.json")
-                            .add_filter("Feature usage", &["json"])
-                            .outside_projects()
-                    },
-                    move |p| {
-                        crate::util::files::save_file(p, &bytes)?;
-                        Ok(format!("Saved {}", p.display()))
-                    },
-                ),
-                Err(e) => notify(Level::Error, format!("Could not export: {e}")),
-            }
+        if menu::item(ui, "reset", "Reset counts…").on_hover_text("Forget everything counted on this computer").clicked() {
+            self.confirm_reset = true;
+            ui.close();
         }
     }
 
     // Which reports the view adds up: this computer and each added file, each one on or off.
-    fn usage_sources(&mut self, ui: &mut egui::Ui) {
+    fn sources(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            let mut mine = !self.usage.hide_mine;
-            theme::kit::switch(ui, &mut mine, "This computer", "");
-            self.usage.hide_mine = !mine;
-            for (name, _, shown) in &mut self.usage.added {
-                theme::kit::switch(ui, shown, name, "");
+            let mut mine = !self.hide_mine;
+            kit::switch(ui, &mut mine, "This computer", "");
+            self.hide_mine = !mine;
+            for (name, _, shown) in &mut self.added {
+                kit::switch(ui, shown, name, "");
             }
             if theme::btn(ui, "Remove added files").clicked() {
-                self.usage.added.clear();
-                self.usage.hide_mine = false;
+                self.added.clear();
+                self.hide_mine = false;
             }
         });
+    }
+}
+
+fn export_counts() {
+    usage::save();
+    match serde_json::to_vec_pretty(&usage::snapshot()) {
+        Ok(bytes) => crate::ui::files::save(
+            || {
+                crate::ui::files::Dialog::new()
+                    .set_title("Export feature usage")
+                    .set_file_name("kiln-usage.json")
+                    .add_filter("Feature usage", &["json"])
+                    .outside_projects()
+            },
+            move |p| {
+                crate::util::files::save_file(p, &bytes)?;
+                Ok(format!("Saved {}", p.display()))
+            },
+        ),
+        Err(e) => notify(Level::Error, format!("Could not export: {e}")),
     }
 }
 
@@ -292,12 +227,6 @@ fn summary_tiles(ui: &mut egui::Ui, rows: &[Row]) {
         tile(&mut cols[1], "check", USED_INK, &used.to_string(), "features used");
         tile(&mut cols[2], "dashed", NEVER_INK, &never.to_string(), "shown but never used");
     });
-}
-
-fn status(ui: &mut egui::Ui, glyph: &str, ink: egui::Color32, text: &str) {
-    let (r, _) = ui.allocate_exact_size(vec2(theme::text::ICON, theme::text::ICON), egui::Sense::hover());
-    theme::glyph(ui.painter(), glyph, r.center(), ink);
-    ui.label(egui::RichText::new(text).color(theme::TEXT_SECONDARY));
 }
 
 fn tile(ui: &mut egui::Ui, glyph: &str, ink: egui::Color32, value: &str, caption: &str) {

@@ -115,9 +115,6 @@ impl Shell {
         self.home_undo.changed(before, &after);
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
-        self.prefs_window(ctx);
-        self.sheet_window(ctx);
-        self.about_window(ctx);
         self.help_window(ctx);
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));

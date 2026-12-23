@@ -1348,7 +1348,6 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             r.app.switch_to(Some(m));
         }
-        r.app.sheet = None;
         r.app.cur = i;
         {
             let g = r.app.gpu.clone();

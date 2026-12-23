@@ -641,7 +641,6 @@ fn small_click_targets() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -773,11 +772,6 @@ fn one_filled_button_per_screen() {
     let mut wrong = vec![];
     let mut when = 0.0;
     for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && m.id != "engine") {
-        // A panel opens over the current screen, so it is opened over Home and is never the current tab as well.
-        let panel = suite::is_panel(m.id);
-        if panel {
-            app.switch_to(None);
-        }
         app.switch_to(Some(m));
         for t in app.tabs_of(m) {
             let id = app.tabs[t].id();
@@ -791,9 +785,7 @@ fn one_filled_button_per_screen() {
                 let mut seen = vec![];
                 for _ in 0..3 {
                     when += 0.4;
-                    if !panel {
-                        app.cur = t;
-                    }
+                    app.cur = t;
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
                         time: Some(when),
@@ -830,7 +822,6 @@ fn top_bar_and_text_size_hold_on_every_screen() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -1047,7 +1038,6 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         if app.tabs[t].placeholder() {
             app.tabs[t] = make_tab(t, &app.gpu, &rs);
@@ -1319,10 +1309,10 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
 }
 
 #[test]
-fn team_and_git_tracker_open_as_tabs() {
+fn team_git_tracker_and_settings_open_as_tabs() {
     let (_ctx, _rs, mut app, _frame) = setup();
-    for id in ["team", "projects"] {
+    for id in ["team", "projects", "customize"] {
         app.switch_to(suite::module(id));
-        assert!(app.sheet.is_none() && app.module.is_some_and(|m| m.id == id), "{id} opens as a tab");
+        assert!(app.module.is_some_and(|m| m.id == id), "{id} opens as a tab");
     }
 }
