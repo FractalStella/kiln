@@ -108,6 +108,23 @@ pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
     Some(Plan { program, args, dir: file.parent().unwrap_or(root).to_path_buf(), dotnet: dotnet_run, label })
 }
 
+/// What Run says when nothing in the folder is a program.
+pub const NOTHING_TO_RUN: &str = "Nothing to run here: open a folder with a .csproj or Cargo.toml, or a .cs, .py or .js file";
+
+/// The language `plan` needs, when the program that runs it is not on this computer.
+pub fn missing_language(plan: &Plan) -> Option<&'static str> {
+    if plan.program.is_file() || crate::lang::servers::on_path(&plan.program.to_string_lossy()).is_some() {
+        return None;
+    }
+    Some(match plan.program.file_stem().and_then(|s| s.to_str()).unwrap_or_default() {
+        "dotnet" => super::bar::CSHARP,
+        "cargo" => "Rust",
+        "python" | "python3" => "Python",
+        "node" => "Node.js",
+        _ => "The program that runs this",
+    })
+}
+
 pub struct Runner {
     child: Child,
     input: Option<std::process::ChildStdin>,

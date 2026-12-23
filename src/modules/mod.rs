@@ -24,8 +24,6 @@ pub mod model;
 pub mod notes;
 pub mod paint;
 pub mod particles;
-pub mod photo;
-pub mod pixel;
 pub mod playtest;
 pub mod present;
 pub mod refboard;
@@ -900,13 +898,11 @@ pub fn origin_label(id: &str) -> String {
         "projects" => "Projects",
         "engine" => "Forge",
         "code" => "Code",
-        "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
         "board" => "Board",
         "notes" => "Notes",
         "mind" => "Mind",
-        "pixel" => "Pixel",
         "cut" => "Cut",
         "library" => "Assets",
         "sound fx" => "Sound FX",

@@ -1,6 +1,6 @@
 //! The Tasks, Snippets and Sizes tabs under the editor, and running a game's test scripts for the Tests tab.
 
-use super::{Bottom, Code};
+use super::{Code, docks};
 use crate::ember::engine_answers::Snippet;
 use crate::modules::{Level, notify};
 use crate::ui::theme;
@@ -195,14 +195,12 @@ impl Code {
         ctx.request_repaint_after(Duration::from_millis(200));
     }
 
-    pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui, panel: &str) {
         let Some(project) = self.root.clone() else { return };
-        egui::ScrollArea::vertical().id_salt(("code_tools", self.bottom as u8)).auto_shrink([false, false]).show(ui, |ui| {
-            match self.bottom {
-                Bottom::Tasks => self.tasks_tab(ui, &project),
-                Bottom::Snippets => self.snippets_tab(ui, &project),
-                _ => self.sizes_tab(ui, &project),
-            }
+        egui::ScrollArea::vertical().id_salt(("code_tools", panel)).auto_shrink([false, false]).show(ui, |ui| match panel {
+            docks::TASKS => self.tasks_tab(ui, &project),
+            docks::SNIPPETS => self.snippets_tab(ui, &project),
+            _ => self.sizes_tab(ui, &project),
         });
     }
 

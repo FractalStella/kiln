@@ -20,7 +20,7 @@ struct ToolDrag {
 }
 
 /// What a tool drag does if it drops at `at` over `target`: the edge it lands on, the rect that edge belongs to (the
-/// target's button, or its whole group's for a group drag) and whether it lands after the target. `None` where the
+/// target's button, or its group's for a group drag) and whether it lands after the target. `None` where the
 /// drop would change nothing, so no line claims otherwise.
 fn tool_landing(
     order: &super::tool_column::Column,
@@ -34,13 +34,19 @@ fn tool_landing(
     let g = order.iter().position(|gr| gr.contains(&target))?;
     let i = order[g].iter().position(|&t| t == target)?;
     if d.whole {
-        // Groups stack top to bottom in one column and in several (each its own rows), so a group lands above or below.
         if order[g].contains(&d.tool) {
             return None;
         }
-        let r = rects[g].iter().fold(egui::Rect::NOTHING, |u, r| u.union(*r));
-        let after = at.y > r.center().y;
-        return Some((if after { DropEdge::Below } else { DropEdge::Above }, r, after));
+        if columns == 1 {
+            let r = rects[g].iter().fold(egui::Rect::NOTHING, |u, r| u.union(*r));
+            let after = at.y > r.center().y;
+            return Some((if after { DropEdge::Below } else { DropEdge::Above }, r, after));
+        }
+        // Several columns run groups on, row after row, so a group has no box of its own: the line goes before its
+        // first button or after its last, whichever is nearer in reading order.
+        let half_buttons = 2 * i + usize::from(at.x > rects[g][i].center().x);
+        let after = half_buttons >= rects[g].len();
+        return Some(if after { (DropEdge::Right, *rects[g].last()?, true) } else { (DropEdge::Left, *rects[g].first()?, false) });
     }
     if d.tool == target {
         return None;
@@ -83,12 +89,9 @@ impl Paint {
                 let mut over: Option<(ToolDrag, Tool, bool)> = None;
                 let mut n = 0;
                 for (g, group) in order.iter().enumerate() {
-                    if g > 0 {
-                        if columns == 1 {
-                            ui.add_space(crate::theme::size::GAP_S);
-                        } else {
-                            ui.end_row();
-                        }
+                    // Several columns run on without a break, so no group leaves holes in its last row.
+                    if g > 0 && columns == 1 {
+                        ui.add_space(crate::theme::size::GAP_S);
                     }
                     rects.push(Vec::new());
                     for &t in group {
@@ -633,3 +636,7 @@ impl Paint {
         (pick, rem)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/chrome/tests.rs"]
+mod tests;

@@ -54,7 +54,7 @@ impl Shell {
             serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),
         ));
         // Shared files (sounds, meshes...) go only where the Library is saved, so
-        // that a single Paint or Pixel document does not carry every sound.
+        // that a single Paint document does not carry every sound.
         if scope.iter().any(|&i| self.tabs[i].id() == "library") {
             entries.extend(self.shared.file_entries());
         }

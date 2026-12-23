@@ -49,14 +49,13 @@ pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
     editors_for(path).into_iter().next()
 }
 
-/// Every module that edits a file, the usual one first (QA-0104: pictures open in Pixel or Paint).
+/// Every module that edits a file, the usual one first.
 pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
     let Some(ext) = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()) else { return vec![] };
     let one = |title: &str, tab: &'static str, writes: bool| (title.to_string(), tab, writes);
     let mut editors: Vec<_> = match ext.as_str() {
-        "png" => vec![one("Pixel", "pixel", true), one("Paint", "paint", true)],
-        "gif" | "webp" => vec![one("Pixel", "pixel", false), one("Paint", "paint", false)],
-        "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
+        "png" => vec![one("Paint", "paint", true)],
+        "gif" | "webp" | "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
         "wav" => vec![one("Audio", "wavedit", true)],
         "ogg" | "mp3" | "flac" => vec![one("Foley", "foley", false)],
         "kdlg" => vec![one("Story", "dialogue", true)],
@@ -299,27 +298,17 @@ impl Engine {
     }
 }
 
-// Picks the bytes differently per type (asset_bytes or assets for .png, forge_files
-// for .wav, asset_bytes for .glb); becomes "the file the tab exports to this path" once the
+// Picks the bytes differently per type (asset_bytes for .png and .glb, forge_files
+// for .wav); becomes "the file the tab exports to this path" once the
 // tabs return it from export_files (docs/refactor.md, "One export on save").
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
     let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "png" {
-        // The picture the tab is editing comes first: what it offers the Library (sheets, animations) may
-        // hold a .png too, and must not be saved over the file.
-        if let Some(made) = tab.asset_bytes("png", cx) {
-            let bytes = made?;
-            anyhow::ensure!(!bytes.is_empty(), "the picture could not be encoded");
-            return crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from);
-        }
-        let provided = tab.assets().iter().flat_map(|p| (p.files)()).find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png");
-        if let Some(f) = provided {
-            return crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from);
-        }
-        if tab.id() != "pixel" {
-            anyhow::bail!("there is no picture to save yet");
-        }
-        write_blank_like(&path)
+        // Only the picture the tab is editing: what it offers the Library (sheets, animations) may hold a .png too,
+        // and must not be saved over the file.
+        let bytes = tab.asset_bytes("png", cx).unwrap_or(Err(anyhow::anyhow!("there is no picture to save yet")))?;
+        anyhow::ensure!(!bytes.is_empty(), "the picture could not be encoded");
+        crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
     } else if ext == "wav" {
         tab.forge_files("sound", cx)
             .into_iter()
@@ -347,22 +336,12 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
     }
 }
 
-fn write_blank_like(path: &Path) -> anyhow::Result<usize> {
-    let (w, h) = image::image_dimensions(path)?;
-    let empty = vec![0u8; w as usize * h as usize * 4];
-    let bytes = crate::imgfmt::png(w, h, &empty, image::ExtendedColorType::Rgba8)?;
-    crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
-}
-
 pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
-    let mut list: Vec<_> = crate::suite::reachable("pixel").then_some(("Pixel", "png")).into_iter().collect();
-    list.extend(
-        crate::suite::MODULES
-            .iter()
-            .filter(|m| !m.ext.is_empty() && m.id != "engine" && crate::suite::built(m.id) && !m.tabs.is_empty())
-            .map(|m| (m.title, m.ext)),
-    );
-    list
+    crate::suite::MODULES
+        .iter()
+        .filter(|m| !m.ext.is_empty() && m.id != "engine" && crate::suite::built(m.id) && !m.tabs.is_empty())
+        .map(|m| (m.title, m.ext))
+        .collect()
 }
 
 pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow::Result<PathBuf> {
@@ -371,12 +350,7 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow:
     let stem: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     let target =
         (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).context("too many files of this kind already")?;
-    if ext == "png" {
-        let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8)?;
-        std::fs::write(&target, blank)?;
-    } else {
-        crate::project::save_doc(&target, &[])?;
-    }
+    crate::project::save_doc(&target, &[])?;
     Ok(target)
 }
 

@@ -1,4 +1,5 @@
-use super::{Bottom, Code, run};
+use super::dialogs::{self, Answer, Main};
+use super::{Code, docks, run};
 use crate::csharp::debugger;
 use crate::lang::dap_client::DapClient;
 use crate::lang::debug::{Breakpoint, Session, State, Var};
@@ -9,11 +10,16 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+/// From the line's number to the breakpoint card: right of the gutter and under the line.
+const CARD_OFFSET: egui::Vec2 = vec2(theme::size::INSET * 3.0, theme::size::ROW);
+
 #[derive(Default)]
 pub struct DebugUi {
     pub session: Option<Session>,
     pub bps: HashMap<PathBuf, Vec<Breakpoint>>,
     pub edit: Option<(PathBuf, Breakpoint)>,
+    /// Where the card of `edit` opens.
+    pub edit_at: Option<egui::Pos2>,
     pub watch: Vec<String>,
     pub watch_input: String,
     pub console: Vec<String>,
@@ -72,7 +78,7 @@ impl Code {
 
     pub(super) fn debug_start(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
-        if self.play_game() {
+        if self.play_game() || self.blocked() {
             return;
         }
         let file = self.current().map(|d| d.path.clone());
@@ -92,12 +98,12 @@ impl Code {
         self.dbg.godot = root.join(crate::project::godot::GAME_FILE).is_file();
         if self.dbg.godot && !setup.engine_binary().is_file() {
             self.output.push("Debugging a Godot C# game needs the C# edition of the engine. Settings, under Storage, can add it".into());
-            self.bottom = Bottom::Output;
+            self.show_panel(docks::OUTPUT);
             return;
         }
         if !setup.dotnet_binary().is_file() {
             self.output.push("C# is not installed. Settings, under Storage, can add it".into());
-            self.bottom = Bottom::Output;
+            self.show_panel(docks::OUTPUT);
             return;
         }
         if debugger::binary(&setup).is_none() {
@@ -107,7 +113,7 @@ impl Code {
                 let wake = ctx.clone();
                 debugger::start_install(setup, move || wake.request_repaint());
             }
-            self.bottom = Bottom::Output;
+            self.show_panel(docks::OUTPUT);
             return;
         }
         self.debug_stop();
@@ -126,7 +132,7 @@ impl Code {
             Ok(r) => {
                 self.dbg.building = Some(r);
                 self.dbg.build_lines.clear();
-                self.bottom = Bottom::Output;
+                self.show_panel(docks::OUTPUT);
             }
             Err(e) => self.output.push(format!("Could not build: {e}")),
         }
@@ -213,13 +219,13 @@ impl Code {
         self.dbg.session = Some(Session::start(client, &t.id, t.launch, bps, filters));
         self.dbg.shown_stop = None;
         self.output.push(format!("> debugging {}", t.label));
-        self.bottom = Bottom::Debug;
+        self.show_panel(docks::DEBUG);
     }
 
     fn debug_cargo(&mut self, ctx: &egui::Context, root: PathBuf) {
         if lldb_dap().is_none() {
             self.output.push("Debugging Rust needs lldb-dap (it comes with LLVM)".into());
-            self.bottom = Bottom::Output;
+            self.show_panel(docks::OUTPUT);
             return;
         }
         self.debug_stop();
@@ -239,7 +245,7 @@ impl Code {
                 self.dbg.building = Some(r);
                 self.dbg.build_lines.clear();
                 self.dbg.cargo = true;
-                self.bottom = Bottom::Output;
+                self.show_panel(docks::OUTPUT);
             }
             Err(e) => self.output.push(format!("Could not build: {e}")),
         }
@@ -342,7 +348,7 @@ impl Code {
                         self.debug_game(ctx);
                     } else {
                         self.output.push("The build failed, see Problems".into());
-                        self.bottom = Bottom::Problems;
+                        self.show_panel(docks::PROBLEMS);
                     }
                     return;
                 }
@@ -351,7 +357,7 @@ impl Code {
                     (Some(0), None) => self.output.push("The build did not say where the program is".into()),
                     _ => {
                         self.output.push("The build failed, see Problems".into());
-                        self.bottom = Bottom::Problems;
+                        self.show_panel(docks::PROBLEMS);
                     }
                 }
             } else {
@@ -383,7 +389,7 @@ impl Code {
                 let key = (f.file.clone().unwrap_or_default(), f.line, s.frames.len());
                 if self.dbg.shown_stop.as_ref() != Some(&key) {
                     self.dbg.shown_stop = Some(key);
-                    self.bottom = Bottom::Debug;
+                    self.show_panel(docks::DEBUG);
                     if let Some(file) = f.file.filter(|p| p.is_file()) {
                         self.open_file(&file, Some((f.line as usize, f.col as usize)));
                     }
@@ -442,10 +448,12 @@ impl Code {
         }
     }
 
-    pub(super) fn edit_breakpoint(&mut self, line: u32) {
+    /// Opens the card of the breakpoint on `line`, beside the place `at` on screen.
+    pub(super) fn edit_breakpoint(&mut self, line: u32, at: Option<egui::Pos2>) {
         let Some(path) = self.docs.get(self.cur).map(|d| d.path.clone()) else { return };
         let b = self.dbg.bps.get(&path).and_then(|l| l.iter().find(|b| b.line == line)).cloned().unwrap_or_else(|| Breakpoint::at(line));
         self.dbg.edit = Some((path, b));
+        self.dbg.edit_at = at;
     }
 
     pub(super) fn debug_keys(&mut self, ctx: &egui::Context) {
@@ -504,49 +512,37 @@ impl Code {
 
     pub(super) fn breakpoint_window(&mut self, ctx: &egui::Context) {
         let Some((path, mut b)) = self.dbg.edit.clone() else { return };
-        let mut save = false;
-        let mut remove = false;
-        let mut close = false;
-        window::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
+        // Beside its line, never over it.
+        let at = self.dbg.edit_at.unwrap_or_else(|| ctx.content_rect().center()) + CARD_OFFSET;
+        let title = format!("Breakpoint, line {}", b.line + 1);
+        dialogs::take_keyboard(ctx, &title);
+        let shown = window::Window::new(title)
+            .id(egui::Id::unique(("code_breakpoint", &path, b.line, at.x as i32, at.y as i32)))
+            .collapsible(false)
+            .resizable(false)
+            .default_pos(at)
+            .show(ctx, |ui| {
                 theme::dialog_look(ui);
-                ui.label(
-                    RichText::new(format!(
-                        "{}  line {}",
-                        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                        b.line + 1
-                    ))
-                    .color(theme::TEXT_SECONDARY),
-                );
-                egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                    ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
-                    ui.end_row();
-                    // Godot's own debugger, which stops in scripts, knows conditions only.
-                    if crate::ember::project::is_script(&path) {
-                        return;
+                ui.set_width(theme::size::CARD_W);
+                // Godot's own debugger, which stops in scripts, knows conditions only.
+                let all = !crate::ember::project::is_script(&path);
+                let fields = [
+                    ("Only when", "e.g. count > 3", "The program stops only when this is true", &mut b.condition),
+                    ("After hits", "e.g. 5", "Stop only after the line ran this many times", &mut b.hit),
+                    ("Log message", "e.g. total is {total}", "Print this instead of stopping. {name} shows a value", &mut b.log),
+                ];
+                for (i, (label, example, tip, value)) in fields.into_iter().take(if all { 3 } else { 1 }).enumerate() {
+                    ui.label(RichText::new(label).color(theme::TEXT_SECONDARY)).on_hover_text(tip);
+                    let field = ui.add(crate::theme::kit::TextEdit::singleline(value).hint_text(example).desired_width(f32::INFINITY));
+                    if i == 0 {
+                        theme::autofocus(&field);
                     }
-                    ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
-                    ui.end_row();
-                    ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
-                    ui.end_row();
-                });
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Save", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                        save = true;
-                    }
-                    if crate::theme::btn(ui, "Remove").clicked() {
-                        remove = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        close = true;
-                    }
-                });
-            },
-        );
+                }
+                dialogs::foot(ui, Main::Do("Save"), true, "Remove")
+            });
+        let answer = shown.and_then(|s| s.inner).flatten();
+        let (save, remove) = (answer == Some(Answer::Main), answer == Some(Answer::Other));
+        let mut close = answer == Some(Answer::Cancel);
         if save || remove {
             let list = self.dbg.bps.entry(path.clone()).or_default();
             list.retain(|x| x.line != b.line);

@@ -10,7 +10,7 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 
 | File | Written by | Contents | Typical size | Problems |
 |---|---|---|---|---|
-| Module documents (.kpaint .krig .kmodel .klevel .ktex .kstory .kfont .kaudio .kassets .kscribe .kslides .kcut .kpixel .kboard .knotes .kmind .kfx .kbrushes .kref .ktiles .kphoto .kvector .kplay .kscenes .kdata; aliases .kbuild .kfoley .ksfx .kanim .kpose .kroom) | `project::write_zip` via shell/project_io.rs `save_to` | Stored zip: `<tab>/<doc>.json` per tab, binary entries (PNG, WAV, mesh .bin), `shared.json` + `shared/<id>.png`, `sounds.json` + `sounds/<key>.<ext>`, `manifest.json` `{"format":2,"kiln":ver}` | Text-only modules 10-500 KB; Paint/Photo/Pixel 2-50 MB; Model/Level 1-30 MB | See A to F below |
+| Module documents (.kpaint .krig .kmodel .klevel .ktex .kstory .kfont .kaudio .kassets .kscribe .kslides .kcut .kboard .knotes .kmind .kfx .kbrushes .kref .ktiles .kvector .kplay .kscenes .kdata; aliases .kbuild .kfoley .ksfx .kanim .kpose .kroom) | `project::write_zip` via shell/project_io.rs `save_to` | Stored zip: `<tab>/<doc>.json` per tab, binary entries (PNG, WAV, mesh .bin), `shared.json` + `shared/<id>.png`, `sounds.json` + `sounds/<key>.<ext>`, `manifest.json` `{"format":2,"kiln":ver}` | Text-only modules 10-500 KB; Paint 2-50 MB; Model/Level 1-30 MB | See A to F below |
 | Autosave `.kiln` | shell/saving.rs `autosave_now` | Same zip, whole session, plus `copy/<module>/...` | Sum of every open document | Rewritten whole on every autosave, re-encoding every shared texture each time |
 | .kbrush | gfx/brush/model.rs `to_zip`, library.rs | Deflated zip: `brush.json`, `pic0..2.png` | 5-200 KB | Own zip writer, no manifest, deflated (no git delta), not `save_with` |
 | .kbrushes | Brushes `save_entries` | Module zip holding `brush_NNN.kbrush`, each a deflated zip | 0.1-5 MB | Zip inside zip: merge and diff see one opaque blob per brush |
@@ -25,7 +25,7 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 
 ### Problems with today's module documents
 
-A. **Every document carries the whole shared texture library and sfx bank.** `collect_for` (shell/saving.rs) adds every texture in `self.shared` and the sfx bank to every save (shared *files* such as sounds and meshes go only into saves that include the Library). `shared` is one per window, not per module, so a .kpixel saved after opening a painting holds that painting's flattened image too. Each texture is also re-encoded to PNG on every save and autosave.
+A. **Every document carries the whole shared texture library and sfx bank.** `collect_for` (shell/saving.rs) adds every texture in `self.shared` and the sfx bank to every save (shared *files* such as sounds and meshes go only into saves that include the Library). `shared` is one per window, not per module, so a .ktiles saved after opening a painting holds that painting's flattened image too. Each texture is also re-encoded to PNG on every save and autosave.
 
 B. **Pictures are stored twice.** Paint writes each layer as `layers/<id>_<k>.png` and pushes the flattened image into the shared library, which is then saved as `shared/<id>.png` too.
 
@@ -174,7 +174,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 - Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `paint/buf.rs` TILE). Fully transparent tiles are not stored.
 - JSON per layer: `"tiles": [[x, y, "<hash>"], ...]` sorted by y then x.
-- **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Photo, Pixel, Tiles and Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
+- **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Tiles and Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
 - A tile cache keeps (layer, tile) -> (hash, encoded bytes) so unchanged tiles are never encoded again.
 
 ### 2.7 Shared textures and sounds across documents (review 6)
@@ -191,7 +191,7 @@ Kiln writes a `.gitattributes` in the **Kiln project root** (attributes apply to
 
 ```
 # Kiln (written by Kiln, do not edit this block)
-*.kpaint *.kpixel ... (every document extension)  text eol=lf merge=kiln
+*.kpaint *.ktiles ... (every document extension)  text eol=lf merge=kiln
 kiln-store/**  binary
 ```
 
@@ -262,7 +262,7 @@ kiln-store/**  binary
 3. Every reader and writer on `project::pack` (shell, Home, overview, auto-export, dialogue, git, brush, parts, add-on).
 4. Shared textures and sfx as references (2.7); Paint without the flattened copy; imported media as project files.
 5. `Store`: records with CRC, random pack names, index cache, lock, sealing + seal-time compaction, tail verification, rescan, missing-data search (incl. git history); tests: crash mid-append, zero-filled tail, two processes, missing tiles, branch switch.
-6. Tiles and dirty tracking: Paint (64 px marks), then Photo, Pixel, Tiles and Fonts; tile cache; blob chunking.
+6. Tiles and dirty tracking: Paint (64 px marks), then Tiles and Fonts; tile cache; blob chunking.
 7. Autosave split (project `.kiln/autosave/` + session file), Recover.
 8. git: `.gitattributes` block, drop `* merge=kiln`, merge driver with other-side records, commit checks on every path, seal before git operations, stash exclusion, revert restore, restore with tiles, 48 MiB push warning, batched first push, optional pre-commit hook, Rewrite store.
 9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject with project uuid).

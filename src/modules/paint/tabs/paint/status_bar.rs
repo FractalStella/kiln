@@ -2,9 +2,6 @@
 //! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
 use super::*;
 
-/// The palette's Presets list button.
-const PRESETS_W: f32 = 78.0;
-
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
 
@@ -145,49 +142,31 @@ impl Paint {
             });
     }
 
-    /// The Colour dock's Palette section: a section header with Add, Presets and More at its right, then the swatches
-    /// sized so whole swatches fill each row (it was the Swatches tab). Drawn inside the dock's inset.
-    pub(super) fn palette_section(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
-        let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
-        crate::theme::section_row(ui, egui::Sense::hover(), |ui| {
-            crate::theme::section_title(ui, "Palette");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
-                self.palette_more(ui, doc.as_deref_mut());
-                crate::theme::kit::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
-                    for (name, cols) in ops::palette_presets() {
-                        if crate::theme::kit::selectable_label(ui, false, name).clicked() {
-                            self.replace_palette(doc.as_deref_mut(), cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
-                        }
-                    }
-                });
-                // A locked canvas's palette changes are steps of its own history.
-                if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked) {
-                    let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
-                    if crate::theme::icon_btn(ui, "undo", &tip).clicked()
-                        && let Some(before) = self.col.palette_before.take()
-                    {
-                        self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, before));
-                    }
+    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's colour row.
+    pub(super) fn palette_tools(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+        if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
+            crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
+        })
+        .inner
+        .clicked()
+        {
+            let mut new = self.palette_shown(doc.as_deref());
+            if !new.contains(&self.col.c1) {
+                new.push(self.col.c1);
+                if doc.as_ref().is_some_and(|d| d.stack.colours.is_some()) {
+                    self.replace_palette(doc.as_deref_mut(), new);
+                } else {
+                    self.col.palette = new;
                 }
-                if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
-                    crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
-                })
-                .inner
-                .clicked()
-                {
-                    let mut new = self.palette_shown(doc.as_deref());
-                    if !new.contains(&self.col.c1) {
-                        new.push(self.col.c1);
-                        if locked {
-                            self.replace_palette(doc.as_deref_mut(), new);
-                        } else {
-                            self.col.palette = new;
-                        }
-                    }
-                }
-            });
-        });
+            }
+        }
+        self.palette_more(ui, doc);
+    }
+
+    /// The palette under the colour row: a locked canvas's own row, then the swatches, sized so whole swatches fill
+    /// each row.
+    pub(super) fn palette_rows(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+        ui.add_space(colour_panel::PALETTE_GAP);
         let s = colour_panel::palette_swatch_size(ui.available_width());
         if let Some(d) = doc.as_deref_mut() {
             self.locked_row(ui, d);
@@ -238,6 +217,26 @@ impl Paint {
 
     fn palette_more(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         crate::ui::menu::more(ui, "Palette", |ui| {
+            crate::ui::menu::sub(ui, "paint", "Presets", |ui| {
+                for (name, cols) in ops::palette_presets() {
+                    if crate::ui::menu::item(ui, "", name).clicked() {
+                        self.replace_palette(doc.as_deref_mut(), cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
+                        ui.close();
+                    }
+                }
+            });
+            // A locked canvas's palette changes are steps of its own history.
+            let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
+            if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked)
+                && crate::ui::menu::item(ui, "undo", "Undo the last palette change")
+                    .on_hover_text(format!("Back to {n} colours (again to redo)"))
+                    .clicked()
+                && let Some(before) = self.col.palette_before.take()
+            {
+                self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, before));
+                ui.close();
+            }
+            ui.separator();
             if crate::ui::menu::item(ui, "import", "Import palette…").clicked() {
                 crate::ui::files::pick("paint_pal", || {
                     crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])

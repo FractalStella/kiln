@@ -228,7 +228,7 @@ fn a_radial_copy_at_an_angle_is_solid() {
     let mut b = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]);
     let mut c =
         Ctx { o: &o, sym: Sym::of(&radial, 64.0, 64.0), sel: None, tip: Tip::default(), space: crate::util::color::BlendSpace::Gamma };
-    shape(&mut b, &mut c, Tool::Rect, 44, 28, 52, 36, [255; 4], false);
+    shape(&mut b, &mut c, Outline::Rect, 44, 28, 52, 36, [255; 4], false);
     // The middle of the square (48.5, 32.5) turned 45° about (32, 32) lands near (43.3, 44.0).
     for y in 42..=46 {
         for x in 41..=45 {
@@ -245,8 +245,7 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Eraser,
         Tool::Fill,
         Tool::Line,
-        Tool::Rect,
-        Tool::Ellipse,
+        Tool::Shape,
         Tool::Gradient,
         Tool::Pick,
         Tool::Select,
@@ -271,12 +270,25 @@ fn every_tool_has_one_spec_with_a_unique_action() {
 fn capabilities_come_from_the_kind() {
     assert!(Tool::Wand.selects() && Tool::Wand.spec().click && !Tool::Wand.snaps());
     assert!(Tool::Crop.snaps() && !Tool::Crop.selects() && !Tool::Crop.spec().symmetry && !Tool::Crop.sized());
-    assert!(Tool::Lasso.snaps() && Tool::Rect.snaps() && !Tool::Brush.snaps());
+    assert!(Tool::Lasso.snaps() && Tool::Shape.snaps() && !Tool::Brush.snaps());
     assert!(Tool::Brush.freehand() && Tool::Eraser.freehand() && !Tool::Line.freehand());
     assert!(Tool::Line.sized() && !Tool::Fill.sized());
     assert!(Tool::Pencil.spec().symmetry && !Tool::Fill.spec().symmetry);
     assert!(!Tool::Eraser.spec().lays_colour && Tool::Gradient.spec().lays_colour);
-    assert!(Tool::Eraser.spec().smooth && Tool::Ellipse.spec().smooth && !Tool::Pencil.spec().smooth);
+    assert!(Tool::Eraser.spec().smooth && Tool::Shape.spec().smooth && !Tool::Pencil.spec().smooth);
+}
+
+#[test]
+fn the_shape_tool_draws_what_the_bar_says() {
+    let mut o = Opts::default();
+    assert_eq!(Tool::Shape.outline(&o), Some(Outline::Rect));
+    o.ellipse = true;
+    assert_eq!(Tool::Shape.outline(&o), Some(Outline::Ellipse));
+    assert_eq!(Tool::Line.outline(&o), Some(Outline::Line));
+    assert_eq!(Tool::Brush.outline(&o), None);
+    for was in ["\"Rect\"", "\"Ellipse\""] {
+        assert_eq!(serde_json::from_str::<Tool>(was).unwrap(), Tool::Shape, "a saved {was} opens as the Shape tool");
+    }
 }
 
 #[test]
@@ -309,7 +321,7 @@ fn an_arrow_line_has_a_head_and_a_plain_one_does_not() {
         let o = Opts { arrow, ..Opts::default() };
         let tip = Tip { size: 1, round: true };
         let mut c = Ctx { o: &o, sym: none(), sel: None, tip, space: Default::default() };
-        shape(&mut b, &mut c, Tool::Line, 5, 16, 26, 16, [255; 4], false);
+        shape(&mut b, &mut c, Outline::Line, 5, 16, 26, 16, [255; 4], false);
         b.px.chunks(4).filter(|p| p[3] > 0).count()
     };
     assert!(drawn(true) > drawn(false));

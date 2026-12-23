@@ -126,11 +126,10 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(-6.0, 6.0), 1.8, col);
             p.circle_filled(c + vec2(6.0, -6.0), 1.8, col);
         }
-        Icon::Tool(Tool::Rect) => {
-            p.rect_stroke(ERect::from_center_size(c, vec2(13.0, 10.0)), 1.0, s, egui::StrokeKind::Middle);
-        }
-        Icon::Tool(Tool::Ellipse) => {
-            p.circle_stroke(c, 6.0, s);
+        Icon::Tool(Tool::Shape) => {
+            // A square and a circle: the tool draws either.
+            p.rect_stroke(sq(-7.0, -2.0, 8.5), 1.0, s, egui::StrokeKind::Middle);
+            p.circle_stroke(c + vec2(2.5, -2.5), 4.5, s);
         }
         Icon::Tool(Tool::Gradient) => {
             for i in 0..4 {

@@ -37,9 +37,11 @@ impl Paint {
         d.stack.edit_rulers(&d.buf, |r| r.sym.x = false);
         self.opts.fill_shape = true;
         self.set_color(1, [0xc4, 0x2e, 0x2e]);
-        stroke(self, d, Tool::Rect, &[(8, 12), (22, 24)], 1);
+        stroke(self, d, Tool::Shape, &[(8, 12), (22, 24)], 1);
         self.set_color(1, [0x4a, 0x6a, 0xc4]);
-        stroke(self, d, Tool::Ellipse, &[(30, 36), (52, 58)], 1);
+        self.opts.ellipse = true;
+        stroke(self, d, Tool::Shape, &[(30, 36), (52, 58)], 1);
+        self.opts.ellipse = false;
         self.opts.fill_shape = false;
         *self.kit.tip_mut(Tool::Line) = super::tool_kit::Tip { size: 1, round: true };
         self.set_color(1, [0xff, 0xff, 0xff]);
