@@ -892,6 +892,7 @@ impl Database {
                 let mut head_pick: Option<Area> = None;
                 let mut add: Option<(&'static str, (usize, usize))> = None;
                 let last_view = egui::Id::unique("db_rows_in_view");
+                crate::theme::bars_beside(ui);
                 let mut area_scroll = egui::ScrollArea::both()
                     .auto_shrink([false, false])
                     .id_salt(("db_grid", self.sheet))

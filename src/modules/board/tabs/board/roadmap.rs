@@ -108,6 +108,7 @@ impl Board {
         let mut change: Option<(u32, i64, i64)> = None;
         let mut schedule: Option<u32> = None;
         let held = self.roadmap.held;
+        crate::theme::bars_beside(ui);
         let mut area = egui::ScrollArea::both()
             .id_salt(("board_roadmap", pane, b))
             .auto_shrink([false, false])

@@ -897,6 +897,7 @@ impl Editor {
             }
         }
         let s = self.zoom * PT;
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().id_salt("scribe_pages").auto_shrink([false, false]).show(ui, |ui| {
             let avail = ui.available_width();
             let (pw, _) = self.doc.page.size();

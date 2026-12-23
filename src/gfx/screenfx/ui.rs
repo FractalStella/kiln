@@ -478,6 +478,7 @@ impl FxLab {
         });
         if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) {
             let code = lang::godot_shader(it.template().unwrap(), it, &st.name);
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add(
                     egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::SMALL))

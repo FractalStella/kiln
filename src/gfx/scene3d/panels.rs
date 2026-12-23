@@ -1169,7 +1169,7 @@ impl BuildTab {
             });
         };
         let sel = self.tool == Tool::Select;
-        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).content_margin(0.0).show(ui, |ui| {
             grid(ui, &mut |ui| {
                 if tb(
                     ui,

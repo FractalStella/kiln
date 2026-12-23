@@ -65,7 +65,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
-| Scrolling list | `theme::scroll_list` (2.17) | same |
+| Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |

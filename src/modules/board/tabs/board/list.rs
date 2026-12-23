@@ -68,6 +68,7 @@ impl Board {
             if down { o.reverse() } else { o }
         });
         let mut sort = self.sort;
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().id_salt(("board_list", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             // The bar of the rows takes its room beside them, so the headings leave it free too.

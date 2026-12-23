@@ -37,7 +37,7 @@ How to work on it:
 | 2.13 Gradient, curve (in, 23 Dec 2026) | `ui/gradient.rs`, `ui/curve.rs` | Paint's `gradient.rs`, `adjust_ui::curve_editor` | Forge's `gradient_ed.rs` and `curve_ed.rs`, Paint's `pen_curve::curve_graph`, the brush editor's `curve_graph` (3D's `curveedit.rs` shapes objects, a different job: it stays. Curves of keys over time belong to 2.23) |
 | 2.15 Pattern (in, 23 Dec 2026) | `app/backdrop.rs`, `theme/chrome.rs` `HeatSlot` | Home only | nothing left |
 | 2.16 Words | new `tests/unit/ui/words.rs`, `util/text.rs`, `util/time.rs` | `size_text`, `ago` | `storage::human`, `debug_more::bytes_text`, number text written by hand |
-| 2.17 Stillness | the scroll settings in `theme::apply`, `scroll_list` | `scroll_list`, `enabled_group` | bold as a selected look, bare `ScrollArea` where a list jumps |
+| 2.17 Stillness (in, 23 Dec 2026) | the scroll settings in `theme::apply`, `kit/steady.rs`, `dock::keep_height` | done | nothing left |
 | 2.18 Tooltip | new `ui/tip.rs` | `steady_tip`, `flyout::tip` | `forge_ui::tip`, `rich_tip`, own `on_hover_ui` cards. `on_hover_text` stays and takes the shared look |
 | 2.19 Actions, help window (done) | `ui/actions.rs`, `ui/keymap.rs`, `ui/key_list.rs`, `ui/shortcuts_window.rs`, `ui/help.rs`, `modules/key_lists.rs` | the same files | Left for each tab's rework: `Tab::commands`, `run_command`, keys read by hand (`Runs::InTab`) |
 | 2.20 Search | the palette in `app/shell/menus.rs` | the same | Forge's own command list and F3 |

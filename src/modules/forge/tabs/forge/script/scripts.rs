@@ -284,6 +284,7 @@ pub(super) fn new_script_window(
             let base: &str = target.as_ref().map_or("Node", |entry| entry.1.as_str());
             let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
             egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::CONTROL)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
             });
             if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }

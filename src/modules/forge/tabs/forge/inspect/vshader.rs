@@ -215,6 +215,7 @@ impl Engine {
                     let side: f32 = 250.0;
                     let board_width: f32 = (ui.available_width() - side - 8.0).max(200.0);
                     if self.xf.x.vs.show_code {
+                        crate::theme::bars_beside(ui);
                         egui::ScrollArea::both()
                             .id_salt("vs_code")
                             .max_width(board_width)

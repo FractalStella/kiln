@@ -22,6 +22,7 @@ impl Shell {
             ui.label(egui::RichText::new("Tools for making games.").color(theme::TEXT_SECONDARY));
             ui.add_space(8.0); ui.strong("Third-party software"); ui.small("Kiln is built with these open source components and fonts. Their licenses are reproduced below. Symphonia (MPL-2.0) source is available from its repository, listed below.");
             ui.add_space(4.0); let h = ui.text_style_height(&egui::TextStyle::Small);
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::both().auto_shrink(false).show_rows(ui, h, lines.len(), |ui, rows| { for l in &lines[rows] { ui.add(egui::Label::new(egui::RichText::new(l).small().monospace()).wrap_mode(egui::TextWrapMode::Extend)); } });
         });
         if !open {

@@ -37,6 +37,7 @@ pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
 
 mod chip;
 mod choice;
+mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_size};
 pub use choice::{Tile, segmented, segmented_icons, segmented_rows, segmented_str, tiles};
@@ -127,7 +128,10 @@ impl Widget for RadioButton<'_> {
 }
 
 #[must_use]
-pub struct ComboBox<'a>(egui::ComboBox<'a>);
+pub struct ComboBox<'a> {
+    inner: egui::ComboBox<'a>,
+    width: Option<f32>,
+}
 
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
 // upgrade, compare them with the new builders and add or drop methods to match.
@@ -229,47 +233,60 @@ impl<'a> RadioButton<'a> {
 
 impl<'a> ComboBox<'a> {
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::new(id_salt, label).icon(closed_arrow))
+        Self { inner: egui::ComboBox::new(id_salt, label).icon(closed_arrow), width: None }
     }
     pub fn from_label(label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::from_label(label).icon(closed_arrow))
+        Self { inner: egui::ComboBox::from_label(label).icon(closed_arrow), width: None }
     }
     pub fn from_id_salt(id_salt: impl AsIdSalt) -> Self {
-        Self(egui::ComboBox::from_id_salt(id_salt).icon(closed_arrow))
+        Self { inner: egui::ComboBox::from_id_salt(id_salt).icon(closed_arrow), width: None }
     }
     pub fn width(self, width: f32) -> Self {
-        Self(self.0.width(width))
+        Self { width: Some(width), ..self }
     }
     pub fn height(self, height: f32) -> Self {
-        Self(self.0.height(height))
+        Self { inner: self.inner.height(height), ..self }
     }
     pub fn selected_text(self, selected_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.selected_text(selected_text))
+        Self { inner: self.inner.selected_text(selected_text), ..self }
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
-        Self(self.0.wrap_mode(wrap_mode))
+        Self { inner: self.inner.wrap_mode(wrap_mode), ..self }
     }
     pub fn wrap(self) -> Self {
-        Self(self.0.wrap())
+        Self { inner: self.inner.wrap(), ..self }
     }
     pub fn truncate(self) -> Self {
-        Self(self.0.truncate())
+        Self { inner: self.inner.truncate(), ..self }
     }
     pub fn close_behavior(self, close_behavior: PopupCloseBehavior) -> Self {
-        Self(self.0.close_behavior(close_behavior))
+        Self { inner: self.inner.close_behavior(close_behavior), ..self }
     }
 }
 
 impl<'a> ComboBox<'a> {
     pub fn show_ui<R>(self, ui: &mut Ui, menu_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-        let mut out = self.0.popup_style(crate::ui::menu::style.into()).show_ui(ui, menu_contents);
-        out.response = finish(ui, out.response);
-        out
+        self.steady(ui, |combo, ui| {
+            let out = combo.show_ui(ui, menu_contents);
+            (out.response.clone(), out)
+        })
     }
 
     pub fn show_index<Text: IntoAtoms<'a>>(self, ui: &mut Ui, selected: &mut usize, len: usize, get: impl Fn(usize) -> Text) -> Response {
-        let resp = self.0.popup_style(crate::ui::menu::style.into()).show_index(ui, selected, len, get);
-        finish(ui, resp)
+        self.steady(ui, |combo, ui| {
+            let resp = combo.show_index(ui, selected, len, get);
+            (resp.clone(), resp)
+        })
+    }
+
+    /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
+    fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
+        let key = ui.next_auto_id().with("choice_width");
+        let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));
+        let (resp, out) = show(self.inner.width(least).popup_style(crate::ui::menu::style.into()), ui);
+        steady::keep(ui, key, resp.rect.width(), least);
+        finish(ui, resp);
+        out
     }
 }
 

@@ -2304,6 +2304,7 @@ impl Engine {
                         }
                         if let Some((n, e, _)) = self.xf.flow.clone() {
                             crate::theme::kit::Fold::new("Story map").default_open(true).show(ui, |ui| {
+                                crate::theme::bars_beside(ui);
                                 egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
                                     super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
                                 });
