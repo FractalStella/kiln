@@ -123,7 +123,6 @@ pub enum Track {
     /// A call, or a screen effect.
     Call,
     Camera,
-    Bone,
     /// The points of a mesh.
     Shape,
 }
@@ -138,7 +137,6 @@ impl Track {
             Track::Event => GROUP_3,
             Track::Call => GROUP_2,
             Track::Camera => Thing::Film.colour(),
-            Track::Bone => GROUP_5,
             Track::Shape => GROUP_8,
         }
     }
@@ -177,7 +175,3 @@ impl Port {
         }
     }
 }
-
-/// A key whose value eases into the next one, and one that holds until the next: on any track.
-pub const KEY_EASED: Color32 = GROUP_4;
-pub const KEY_HELD: Color32 = GROUP_3;

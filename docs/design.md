@@ -144,7 +144,7 @@ Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.r
 - Things (`theme::Thing`): pictures GROUP_8, models GROUP_6, materials GROUP_2, lights GROUP_3, sounds GROUP_7, zones (colliders, areas, spawn points, paths) GROUP_4, effects (shaders, particles) GROUP_5, films (cameras, videos, animations) GROUP_1. Scenes, scripts, text, data and folders are neutral. Kiln's own documents take their module's colour (`suite::colour_of`).
 - Changes in git (`theme::Change`): added SUCCESS, changed DECORATION, renamed INFO, removed and conflict DANGER.
 - Wires of a node graph (`theme::Port`), by what they carry.
-- Timeline rows (`theme::Track`), with KEY_EASED and KEY_HELD for how a key moves on.
+- Timeline rows (`theme::Track`). The keys on them are light: their shape says how they move on (see the timeline rules).
 - Tools and actions are not things: `theme::TOOL`, ACCENT while current; `theme::icon_ink` makes only delete, stop and record red and play green.
 - WARNING and DANGER only mean a warning, an error, or something that destroys or records; never decoration (the `warning_and_danger_are_never_decoration` test checks it).
 
