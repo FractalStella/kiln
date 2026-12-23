@@ -70,8 +70,8 @@ impl FontTab {
                 });
                 for s in &in_group {
                     let mut on = self.doc.sets.iter().any(|x| x == s.id);
-                    let label = format!("{}  {}", s.name, s.chars.chars().count());
-                    if theme::kit::checkbox(ui, &mut on, label).on_hover_text(s.chars).changed() {
+                    let label = format!("{}  {}", s.short(), s.chars.chars().count());
+                    if theme::kit::checkbox(ui, &mut on, label).on_hover_text(format!("{}\n{}", s.name, s.chars)).changed() {
                         if on {
                             self.doc.sets.push(s.id.to_string());
                         } else {

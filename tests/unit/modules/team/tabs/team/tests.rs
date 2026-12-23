@@ -90,3 +90,65 @@ fn emptying_your_own_name_and_typing_a_new_one_keeps_you_marked() {
     t.follow_rename("", "Bo R".into());
     assert_eq!(t.team.me, "Ada Q", "somebody else's new name is not yours");
 }
+
+/// Four made-up people with work in a project.
+fn sample() -> TeamTab {
+    let person = |name: &str, role: &str, colour: usize| Member {
+        role: role.into(),
+        email: format!("{}@harbour.example", name.split(' ').next().unwrap_or(name).to_lowercase()),
+        github: name.to_lowercase().replace(' ', "-"),
+        colour: team::COLOURS[colour % team::COLOURS.len()],
+        ..someone(name)
+    };
+    let mut t = tab(&[]);
+    t.team.members = vec![
+        person("Ada Quill", "Art", 0),
+        person("Bo Reed", "Code", 1),
+        person("Cleo Marsh", "Sound", 2),
+        person("Dov Hale", "Levels", 3),
+    ];
+    t.team.me = "Ada Quill".into();
+    t.team.members[0].notes = "Props and key art. Away until Monday".into();
+    let now = crate::util::time::unix_now();
+    let task = |title: &str, who: &str, state: u8, due: &str| crate::overview::Task {
+        title: title.into(),
+        who: who.into(),
+        state,
+        due: due.into(),
+        column: "Doing".into(),
+        ..Default::default()
+    };
+    let commit = |summary: &str, who: &str, hours: i64| crate::overview::Commit {
+        summary: summary.into(),
+        who: who.into(),
+        at: now - hours * 3600,
+        ..Default::default()
+    };
+    t.work.folder = Some("harbour".into());
+    t.work.data.tasks = vec![
+        task("Generator model and textures", "Ada Quill", 2, "2027-01-08"),
+        task("Key art for the store page", "Ada Quill", 1, ""),
+        task("Refuel the generator", "Bo Reed", 2, ""),
+        task("Foreman radio lines, first take", "Cleo Marsh", 1, ""),
+    ];
+    t.work.data.git = Some(crate::overview::Git {
+        commits: vec![
+            commit("Rust and dirt on the generator", "Ada Quill", 2),
+            commit("Refuel: pour, start and stop", "Bo Reed", 26),
+            commit("Generator door is its own part", "Ada Quill", 30),
+        ],
+        ..Default::default()
+    });
+    t.slug.1 = Some("harbour-game/harbour".into());
+    t.access = Some(vec![t.team.members[0].clone(), t.team.members[1].clone(), person("Eli Stone", "", 4)]);
+    t
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_team() {
+    crate::test_support::shots::window("team", |_, _| {
+        let mut t = sample();
+        move |ui, _, _| t.page(ui)
+    });
+}

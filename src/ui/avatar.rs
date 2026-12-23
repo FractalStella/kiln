@@ -4,8 +4,6 @@ use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Response, Sense, Ui, 
 
 /// From this size the letters are as large as a heading.
 const LARGE: f32 = 36.0;
-/// The disc is a little darker than the person's colour, so the light letters read on it.
-const DISC: f32 = 0.85;
 
 /// Up to two first letters of a name.
 pub fn initials(name: &str) -> String {
@@ -14,9 +12,9 @@ pub fn initials(name: &str) -> String {
 
 /// The disc `across` wide with its middle at `at`.
 pub fn paint(p: &Painter, at: Pos2, across: f32, name: &str, [r, g, b]: [u8; 3]) {
-    p.circle_filled(at, across / 2.0, Color32::from_rgb(r, g, b).gamma_multiply(DISC));
+    p.circle_filled(at, across / 2.0, Color32::from_rgb(r, g, b));
     let size = if across >= LARGE { text::HEADING } else { text::SMALL };
-    p.text(at, Align2::CENTER_CENTER, initials(name), FontId::new(size, theme::semibold()), theme::TEXT);
+    p.text(at, Align2::CENTER_CENTER, initials(name), FontId::new(size, theme::semibold()), theme::PAPER_TEXT);
 }
 
 pub fn show(ui: &mut Ui, across: f32, name: &str, colour: [u8; 3]) -> Response {

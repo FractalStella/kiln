@@ -64,18 +64,12 @@ impl TeamTab {
 
     pub(super) fn table(&mut self, ui: &mut egui::Ui) {
         if self.team.members.is_empty() && self.draft.is_none() {
-            theme::empty_note(
-                ui,
-                "team",
-                "Nobody here yet",
-                "Add yourself and your teammates so cards, commits and files show whose work they are.",
-            );
-            ui.vertical_centered(|ui| {
-                if theme::btn(ui, "Set yourself up in Settings").clicked() {
-                    crate::modules::mailbox::send(crate::modules::settings::ShowThisComputer);
-                    crate::modules::request_tab("customize");
-                }
-            });
+            let area = ui.available_rect_before_wrap();
+            let say = "Add yourself and your teammates so cards, commits and files show whose work they are.";
+            if theme::empty_part(ui, area, "Nobody here yet", say, &["Set yourself up in Settings"]).is_some() {
+                crate::modules::mailbox::send(crate::modules::settings::ShowThisComputer);
+                crate::modules::request_tab("customize");
+            }
             return;
         }
         let heads = if self.work.folder.is_some() { ["Doing now", "Last commit", "Cards"] } else { ["E-mail and GitHub", "Notes", ""] };

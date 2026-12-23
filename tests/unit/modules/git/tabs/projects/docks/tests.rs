@@ -88,3 +88,67 @@ fn every_panel_draws_with_and_without_a_project() {
     assert!(full.acts.is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn without_a_project_only_the_way_to_get_one_is_on_screen() {
+    let dir = std::env::temp_dir().join(format!("kiln-git-docks-none-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut page = with_root(dir.clone());
+    page.list.clear();
+    page.sel = None;
+    assert!(Side::ALL.iter().all(|s| page.hides(*s)));
+    page.list = vec![core::in_workspace(&dir)];
+    assert!(!page.hides(Side::Left), "the projects to pick from");
+    page.sel = Some(dir.clone());
+    assert!(Side::ALL.iter().all(|s| !page.hides(*s)));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A made-up project with some history, two branches and a few changes.
+fn sample(name: &str) -> (PathBuf, Projects) {
+    use crate::platform::git;
+    let (dir, mut page) = page(name);
+    let commit = |file: &str, text: &str, say: &str| {
+        std::fs::write(dir.join(file), text).unwrap();
+        vcs::stage_all(&dir).unwrap();
+        vcs::commit_staged(&dir, say, false).unwrap();
+    };
+    commit("project.godot", "config_version=5\n", "New project");
+    commit("hangar.gd", "extends Node3D\n\nvar fuel := 0.0\nvar lit := false\n", "Hangar blockout");
+    git::run(&dir, &["branch", "level/yard"]).unwrap();
+    commit("lamps.json", "{ \"warm\": true }\n", "Key art: warmer lamps");
+    commit("generator.gd", "extends Node3D\n", "Generator door is its own part");
+    std::fs::write(dir.join("hangar.gd"), "extends Node3D\n\nvar fuel := 82.0\nvar start_delay := 1.2\nvar lit := true\n").unwrap();
+    std::fs::write(dir.join("generator.gd"), "extends Node3D\n\nfunc start() -> void:\n\tpass\n").unwrap();
+    std::fs::write(dir.join("pickup.gd"), "extends Area3D\n").unwrap();
+    std::fs::remove_file(dir.join("lamps.json")).unwrap();
+    page.list = vec![core::in_workspace(&dir)];
+    page.commit.open(&dir);
+    page.repo = Repo::read(&dir, COMMITS_SHOWN);
+    (dir, page)
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_git_tracker() {
+    let mut made = vec![];
+    for (shot, panel) in [("git_tracker", HISTORY), ("git_branches", BRANCHES), ("git_release", RELEASE)] {
+        crate::test_support::shots::window(shot, |_, _| {
+            let (dir, mut page) = sample(&format!("{shot}-{}", made.len()));
+            made.push(dir);
+            let mut first = true;
+            move |ui, _, _| {
+                if std::mem::take(&mut first) {
+                    HOST.front(ui.ctx(), default_tree, panel);
+                }
+                page.headline(ui);
+                page.status_bar(ui);
+                page.docks_ui(ui);
+                page.work_area(ui);
+            }
+        });
+    }
+    for dir in made {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

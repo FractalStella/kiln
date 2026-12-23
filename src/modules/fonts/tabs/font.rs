@@ -196,7 +196,8 @@ impl Default for FontTab {
             nib_deg: 40.0,
             steady: 0.35,
             cam: crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 1.0, 0.05, 64.0),
-            fit_k: 0.0,
+            // As the camera starts, so the first frame fits the drawing in its area.
+            fit_k: 1.0,
             guide_letter: true,
             pen_pressure: true,
             pressure: None,

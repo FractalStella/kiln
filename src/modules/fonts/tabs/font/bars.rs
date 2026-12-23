@@ -41,6 +41,13 @@ impl FontTab {
                         self.tool = t;
                     }
                 }
+                ui.separator();
+                theme::icon_toggle(
+                    ui,
+                    &mut self.guide_letter,
+                    "eye",
+                    "Guide letter: the character faintly behind the drawing, to trace. It is not part of the font",
+                );
                 if matches!(self.tool, Tool::Fill | Tool::Move) {
                     return;
                 }
@@ -57,16 +64,7 @@ impl FontTab {
                 ui.add(theme::slider(&mut self.steady, 0.0..=0.9).percent().text("Steady"))
                     .on_hover_text("Smooths a shaky hand: the line follows the pointer more slowly");
             },
-            |ui| {
-                if draw {
-                    theme::icon_toggle(
-                        ui,
-                        &mut self.guide_letter,
-                        "eye",
-                        "Guide letter: the character faintly behind the drawing, to trace. It is not part of the font",
-                    );
-                }
-            },
+            |_| {},
         );
     }
 }

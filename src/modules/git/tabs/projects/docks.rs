@@ -94,6 +94,10 @@ impl Content for Projects {
             _ => true,
         }
     }
+    /// Without a project the work area says how to get one, and the panels would only repeat that there is none.
+    fn hides(&self, side: Side) -> bool {
+        self.open_project().is_none() && (side != Side::Left || self.list.is_empty() && self.cloud.is_empty())
+    }
     fn least_body(&self, panel: &str) -> f32 {
         match panel {
             CHANGES => LEAST_CHANGES,

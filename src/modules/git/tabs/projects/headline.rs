@@ -60,6 +60,9 @@ impl Projects {
         let project = self.open_project().cloned();
         let editor = project.as_ref().map(|p| self.pcfg(&p.path).editor).unwrap_or_default();
         let (in_project, everything, busy) = (self.local.is_some(), self.everything, self.job.is_some());
+        if project.is_none() && !in_project {
+            return;
+        }
         let (mut left, mut right) = (vec![], vec![]);
         theme::module_bar(
             ui,

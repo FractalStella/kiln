@@ -246,6 +246,50 @@ impl TeamTab {
     }
 }
 
+impl TeamTab {
+    /// The bar, the panels and the table of people.
+    fn page(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let title = match self.shown_person() {
+            Some(m) if !m.name.trim().is_empty() => m.name.clone(),
+            Some(_) => "New person".to_string(),
+            None => "Person".to_string(),
+        };
+        let panels = docks::panels(&title);
+        let host = docks::host(&panels);
+        let mut add = false;
+        let count = head_count(self.team.members.len());
+        theme::module_bar(
+            ui,
+            "team",
+            |ui| {
+                ui.label(egui::RichText::new(count).color(theme::TEXT_SECONDARY));
+            },
+            |ui| {
+                add = theme::primary_button(ui, "plus", "Add person", "Add a teammate").clicked();
+                menu::named(ui, "docks", "Show", |ui| {
+                    host.show_rows(ui, docks::default_tree, docks::home, |_| "");
+                    ui.separator();
+                    host.reset_row(ui, docks::default_tree);
+                });
+            },
+        );
+        if add {
+            self.add_person();
+            host.bring(&ctx, docks::default_tree, docks::PERSON, |t| docks::home(t, docks::PERSON));
+        }
+        self.status_bar(ui);
+
+        let tree = host.load(&ctx, docks::default_tree);
+        let away = Side::ALL.map(|s| tree.edge(s).is_some_and(|n| n.names().iter().all(|p| !self.relevant(p))));
+        let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
+        host.show(ui, docks::default_tree, hidden, &mut docks::Panels { tab: self, away });
+        self.keep_named_draft();
+
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| self.table(ui));
+    }
+}
+
 impl Tab for TeamTab {
     fn shell_undo(&self) -> bool {
         true
@@ -284,45 +328,7 @@ impl Tab for TeamTab {
         if rename {
             self.focus_name = true;
         }
-
-        let title = match self.shown_person() {
-            Some(m) if !m.name.trim().is_empty() => m.name.clone(),
-            Some(_) => "New person".to_string(),
-            None => "Person".to_string(),
-        };
-        let panels = docks::panels(&title);
-        let host = docks::host(&panels);
-        let mut add = false;
-        let count = head_count(self.team.members.len());
-        theme::module_bar(
-            ui,
-            "team",
-            |ui| {
-                ui.label(egui::RichText::new(count).color(theme::TEXT_SECONDARY));
-            },
-            |ui| {
-                add = theme::primary_button(ui, "plus", "Add person", "Add a teammate").clicked();
-                menu::named(ui, "docks", "Show", |ui| {
-                    host.show_rows(ui, docks::default_tree, docks::home, |_| "");
-                    ui.separator();
-                    host.reset_row(ui, docks::default_tree);
-                });
-            },
-        );
-        if add {
-            self.add_person();
-            host.bring(&ctx, docks::default_tree, docks::PERSON, |t| docks::home(t, docks::PERSON));
-        }
-        self.status_bar(ui);
-
-        let tree = host.load(&ctx, docks::default_tree);
-        let away = Side::ALL.map(|s| tree.edge(s).is_some_and(|n| n.names().iter().all(|p| !self.relevant(p))));
-        let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
-        host.show(ui, docks::default_tree, hidden, &mut docks::Panels { tab: self, away });
-        self.keep_named_draft();
-
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| self.table(ui));
-
+        self.page(ui);
         if self.team != before {
             self.save();
         }
