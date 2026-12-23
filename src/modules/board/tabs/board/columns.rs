@@ -353,7 +353,7 @@ fn column_menu(ui: &mut egui::Ui, b: usize, ci: usize, n: usize, count: u32, act
     row(ui, count > 1, "sort", "Sort by priority", ColOp::SortPrio);
     row(ui, count > 1, "calendar", "Sort by due date", ColOp::SortDue);
     ui.separator();
-    row(ui, true, "up", "Fold", ColOp::Fold);
+    row(ui, true, "collapse", "Fold", ColOp::Fold);
     row(ui, ci > 0, "left", "Move left", ColOp::Left).on_disabled_hover_text("It is the first column");
     row(ui, ci + 1 < n, "right", "Move right", ColOp::Right).on_disabled_hover_text("It is the last column");
     ui.separator();

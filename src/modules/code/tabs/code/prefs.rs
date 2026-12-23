@@ -374,7 +374,7 @@ impl Code {
 pub(super) const FILE_ENTRIES: &[(&str, &str, &str)] = &[
     ("code_open_folder", "open", "Open folder…"),
     ("code_new_project", "plus", "New project…"),
-    ("code_save_all", "check", "Save all   Ctrl+Shift+S"),
+    ("code_save_all", "save", "Save all   Ctrl+Shift+S"),
     ("code_settings", "gear", "Editor settings…"),
 ];
 

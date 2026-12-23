@@ -131,7 +131,7 @@ impl BuildTab {
                                 ui.close();
                             }
                         });
-                        if crate::theme::eye_toggle(ui, m.viewport).on_hover_text("Show in the view").clicked() {
+                        if crate::theme::eye_toggle(ui, m.viewport, "Show in the view").clicked() {
                             m.viewport = !m.viewport;
                         }
                     });

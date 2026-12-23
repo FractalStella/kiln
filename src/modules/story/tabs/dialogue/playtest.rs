@@ -91,7 +91,7 @@ impl DialogueTab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let (icon, label, tip) = if self.stage.active {
-                ("loop", "Restart", "Restart: play again from the start of the conversation")
+                ("refresh", "Restart", "Restart: play again from the start of the conversation")
             } else {
                 ("play", "Start", "Play from the start of the conversation")
             };

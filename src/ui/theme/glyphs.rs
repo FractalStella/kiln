@@ -146,8 +146,8 @@ pub fn fold_mark(p: &Painter, c: Pos2, open: bool, col: Color32) {
     glyph_sized(p, kit::fold_arrow(open), c, col, size::BADGE);
 }
 
-pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "Show / hide", |p, c, hot| {
+pub fn eye_toggle(ui: &mut egui::Ui, on: bool, tip: &str) -> egui::Response {
+    icon_button(ui, tip, |p, c, hot| {
         let col = if on && hot {
             TEXT
         } else if on {

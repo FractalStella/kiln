@@ -700,9 +700,9 @@ impl Engine {
         let duplicate_keys: String = keymap::binding(&self.xf.x.settings, "duplicate");
         let delete_keys: String = keymap::binding(&self.xf.x.settings, "delete");
         for (edit, icon, verb, keys) in [
-            (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
-            (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),
-            (NodeEdit::Paste, "import", "Paste into", "Ctrl+V"),
+            (NodeEdit::Cut, "cut", "Cut", "Ctrl+X"),
+            (NodeEdit::Copy, "copy", "Copy", "Ctrl+C"),
+            (NodeEdit::Paste, "paste", "Paste into", "Ctrl+V"),
             (NodeEdit::Duplicate, "duplicate", "Duplicate", duplicate_keys.as_str()),
             (NodeEdit::Delete, "delete", "Delete", delete_keys.as_str()),
         ] {

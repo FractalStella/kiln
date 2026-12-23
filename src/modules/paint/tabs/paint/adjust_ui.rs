@@ -92,7 +92,7 @@ impl Paint {
                             self.filter(d, false, |i| ops::flip_v(&i));
                         }
                     } else {
-                        self.reshape_canvas(d, ("mirror", "Flip vertical"), None, ops::flip_v);
+                        self.reshape_canvas(d, ("mirror_h", "Flip vertical"), None, ops::flip_v);
                     }
                     ui.close();
                 }

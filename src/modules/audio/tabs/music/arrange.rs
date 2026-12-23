@@ -629,20 +629,17 @@ impl Music {
             child.horizontal(|ui| {
                 ui.add_space(4.0);
                 if tm.audio {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(if rec_on { "Stop" } else { "Record" }).color(if rec_on {
-                                crate::theme::TEXT
-                            } else {
-                                DANGER
-                            }))
-                            .fill(if rec_on { DANGER } else { crate::theme::FIELD })
-                            .small(),
-                        )
-                        .on_hover_text(
-                            "Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)",
-                        )
-                        .clicked()
+                    if crate::theme::icon_text_button(
+                        ui,
+                        if rec_on { "stop" } else { "record" },
+                        if rec_on { "Stop" } else { "Record" },
+                        rec_on,
+                        "",
+                    )
+                    .on_hover_text(
+                        "Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)",
+                    )
+                    .clicked()
                     {
                         rec_click = Some(ti);
                     }

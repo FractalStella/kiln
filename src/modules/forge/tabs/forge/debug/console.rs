@@ -287,7 +287,7 @@ impl Engine {
                     }
                 }
             }
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Fold repeats, break on errors, copy everything")).show(|ui| {
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: fold repeats, break on errors, copy everything")).show(|ui| {
                 crate::ui::menu::check(ui, &mut this.xf.x.out_collapse, "Fold repeats");
                 this.break_on_errors_toggle(ui);
                 if crate::ui::menu::item(ui, "copy", "Copy everything").clicked() {

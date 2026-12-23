@@ -168,7 +168,7 @@ impl Rig2d {
                     if theme::lock_toggle(ui, own_lock).clicked() {
                         self.set_locks(&[id], &[], !own_lock);
                     }
-                    let r = theme::eye_toggle(ui, visible);
+                    let r = theme::eye_toggle(ui, visible, "Show / hide");
                     if keyed && self.mode == Mode::Animate {
                         ui.painter().rect_filled(
                             Rect::from_center_size(r.rect.right_bottom() - vec2(3.0, 3.0), vec2(5.0, 5.0)),

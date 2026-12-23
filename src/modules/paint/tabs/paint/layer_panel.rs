@@ -168,7 +168,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
-        item(ui, true, "", "text", "Rename", Menu::Rename);
+        item(ui, true, "", "rename", "Rename", Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
         let rulers = f.kind == LayerKind::Rulers;
@@ -196,7 +196,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
-                item(ui, true, "", "merge", "Apply effects", Menu::ApplyEffects);
+                item(ui, true, "", "check", "Apply effects", Menu::ApplyEffects);
             }
         }
         if folder {
@@ -211,7 +211,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "merge", "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "check", "Apply mask", Menu::MaskApply);
             item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
             item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
@@ -350,7 +350,7 @@ impl Paint {
                             } else {
                                 "Hidden: click to show this layer, Alt+click to show it alone"
                             };
-                            if crate::theme::eye_toggle(ui, l.shown).on_hover_text(tip).clicked() {
+                            if crate::theme::eye_toggle(ui, l.shown, tip).clicked() {
                                 if ui.input(|i| i.modifiers.alt) {
                                     solo = Some(k);
                                 } else {

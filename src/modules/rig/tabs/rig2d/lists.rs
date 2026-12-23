@@ -75,7 +75,7 @@ impl Rig2d {
                 Part::Eye => {
                     if in_switch || !selected || sn.len() <= 1 {
                         self.tree_eye(ui, id);
-                    } else if theme::eye_toggle(ui, !hidden).clicked() {
+                    } else if theme::eye_toggle(ui, !hidden, "Show / hide").clicked() {
                         self.selection_set_hidden(sn, !hidden);
                     }
                 }
@@ -530,7 +530,7 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 if !nodes.is_empty() {
                     let all_hidden = nodes.iter().all(|i| !self.own_visible(*i));
-                    if theme::eye_toggle(ui, !all_hidden).on_hover_text("Show / hide every selected layer (Animate: step keys)").clicked() {
+                    if theme::eye_toggle(ui, !all_hidden, "Show / hide every selected layer (Animate: step keys)").clicked() {
                         self.selection_set_hidden(&nodes, !all_hidden);
                     }
                 }

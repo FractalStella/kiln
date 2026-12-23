@@ -128,36 +128,86 @@ fn an_action_has_one_icon_of_its_own() {
     assert!(same.is_empty(), "icons that look the same: {same:?}");
 }
 
-/// Calls whose argument after the icon is the label.
-const LABELLED: [&str; 7] = ["icon_btn", "icon_btn_if", "btn_icon", "icon_text_button", "item", "item_if", "sub"];
+/// Verbs that act on many kinds of thing: "New folder" may show the folder, so a list of new things can be told apart.
+const SHOWS_THE_THING: [&str; 5] = ["plus", "open", "eye", "play", "record"];
+/// Label starts that name another thing than the action in the table, with why.
+const NOT_THAT_ACTION: [&str; 15] = [
+    "Frame the selection",       // a command's name, not an icon
+    "Sort by due date",          // beside Sort by priority
+    "Lock pixels:",              // the three locks of a layer stand side by side
+    "Lock position:",            // the same
+    "Fill settings",             // the settings of a layer that is a fill
+    "Split",                     // a colour harmony
+    "Scale smooth",              // two ways to scale, side by side
+    "Scale pixels",              // the same
+    "Back to the straight line", // what a curve is
+    "Push:",                     // a warp tool
+    "Restore:",                  // the same
+    "Pull light and dark",       // what a filter does
+    "Copy onto Points",          // a node of a graph
+    "Unfold {",                  // the arrow of a panel's header
+    "Fold {",                    // the same
+];
+
+/// An icon id followed by a literal label, in a call or in a table: `"id", "Label"`, the label maybe in a `format!`.
+fn labelled(source: &str) -> Vec<(&str, &str)> {
+    let mut out = vec![];
+    for (at, _) in source.match_indices("\",") {
+        let Some(icon) = source[..at].rsplit('"').next() else { continue };
+        let after = source[at + 2..].trim_start();
+        let after = after.strip_prefix('&').unwrap_or(after);
+        let after = after.strip_prefix("format!(").unwrap_or(after);
+        let Some(label) = after.strip_prefix('"').and_then(|l| l.split('"').next()) else { continue };
+        let is_id = !icon.is_empty() && icon.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        if is_id && label.starts_with(|c: char| c.is_uppercase()) {
+            out.push((icon, label));
+        }
+    }
+    out
+}
 
 #[test]
 fn a_label_and_its_icon_name_the_same_action() {
-    let mut wrong = vec![];
+    let ctx = egui::Context::default();
+    let (mut wrong, mut pairs) = (vec![], 0);
     for (file, source) in sources() {
-        for (_, args, nth) in calls(&source, &LABELLED) {
-            let (Some(icon), Some(label)) = (args.get(nth), args.get(nth + 1)) else { continue };
-            let Some(label) = label.trim_start_matches("&format!(").trim_start_matches('&').strip_prefix('"') else { continue };
-            let [icon] = &ids(icon)[..] else { continue };
-            let label = label.split(['"', '{']).next().unwrap_or_default();
+        if file.ends_with("icons.rs") {
+            continue;
+        }
+        for (icon, label) in labelled(&source) {
             let action = crate::theme::action_icon(label);
-            if !action.is_empty() && action != icon {
+            pairs += 1;
+            // Not every pair is an icon and a label: a command's name and its label are written the same way.
+            if !action.is_empty()
+                && action != icon
+                && !SHOWS_THE_THING.contains(&action)
+                && !NOT_THAT_ACTION.iter().any(|start| label.starts_with(start))
+                && drawing(&ctx, icon).is_some()
+            {
                 wrong.push(format!("{file}: \"{label}\" shows {icon}, not {action}"));
             }
         }
     }
+    assert!(pairs > 500, "the search finds the labels: {pairs}");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Symbols of a font that say what an icon says. Text may hold them ("3 × 4", "Sort ▾"); a control that shows only one
 /// takes an icon.
-const FONT_SYMBOLS: &str = "+-−×✕✖✗✓✔…⋯⋮☰≡▾▸◂▴▲▼◀▶⏵⏸⏹⏮⏭↻⟳↺⟲⚙🗑📁📂🔒🔓👁🔍✎✏⧉⊞★☆📌?";
+const FONT_SYMBOLS: &str = "+-−×✕✖✗✓✔…⋯⋮☰≡▾▸◂▴▲▼◀▶⏵⏸⏹⏮⏭↻⟳↺⟲⚙🗑📁📂🔒🔓👁🔍✎✏⧉⊞★☆📌↗🎲✨◧";
 
 #[test]
 fn no_control_shows_a_font_symbol_for_an_icon() {
     let (mut wrong, mut buttons) = (vec![], 0);
-    let made =
-        [("Button::new(", 0), ("quiet_button(", 1), ("btn(", 1), ("menu_button(", 1), ("selectable_label(", 2), ("small_button(", 1)];
+    let made = [
+        ("Button::new(", 0),
+        ("quiet_button(", 1),
+        ("btn(", 1),
+        ("menu_button(", 1),
+        ("selectable_label(", 2),
+        ("small_button(", 1),
+        ("small(", 1),
+    ];
     for (file, source) in sources() {
         for (call, nth) in made {
             for (at, _) in source.match_indices(call) {

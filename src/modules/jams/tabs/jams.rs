@@ -1194,7 +1194,7 @@ impl Jams {
             ui.add_space(6.0); ui.label(head("Your entry"));
             egui::Grid::new("jam_entry").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Game")); ui.add(crate::theme::kit::TextEdit::singleline(&mut j.game).hint_text("Working title").desired_width(220.0)); ui.end_row();
-                ui.label(soft("Page")); ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut j.game_url).hint_text("https://you.itch.io/game").desired_width(190.0)); if !j.game_url.is_empty() && crate::theme::small(ui, "↗").on_hover_text("Open").clicked() { open_url(&j.game_url); } }); ui.end_row();
+                ui.label(soft("Page")); ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut j.game_url).hint_text("https://you.itch.io/game").desired_width(190.0)); if !j.game_url.is_empty() && crate::theme::icon_btn(ui, "pop_out", "Open the page").clicked() { open_url(&j.game_url); } }); ui.end_row();
                 ui.label(soft("Team")); ui.add(crate::theme::kit::TextEdit::singleline(&mut j.team).hint_text("Solo").desired_width(220.0)); ui.end_row();
                 ui.label(soft("Engine")); ui.add(crate::theme::kit::TextEdit::singleline(&mut j.engine).hint_text("Godot").desired_width(220.0)); ui.end_row();
                 ui.label(soft("Submitted")); ui.horizontal(|ui| { if j.submitted == 0 { if crate::theme::btn(ui, "Mark submitted now").clicked() { j.submitted = now(); j.status = j.status.max(3); if let Some(c) = j.checks.iter_mut().find(|c| c.1 == "Submit to the jam") { c.0 = true; } self.buf[3] = local_text(j.submitted); } }

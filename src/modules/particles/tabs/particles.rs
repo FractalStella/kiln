@@ -959,10 +959,7 @@ impl Tab for Particles {
                     for i in 0..n {
                         ui.horizontal(|ui| {
                             let on = self.fx.emitters[i].on;
-                            if theme::eye_toggle(ui, on)
-                                .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
-                                .clicked()
-                            {
+                            if theme::eye_toggle(ui, on, if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() {
                                 self.fx.emitters[i].on = !on;
                             }
                             let e = &self.fx.emitters[i];

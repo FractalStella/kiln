@@ -811,7 +811,7 @@ impl Engine {
                 })));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "New scene, open or close every branch")).show(|ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: new scene, open or close every branch")).show(|ui| {
                     crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
                         crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })

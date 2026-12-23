@@ -63,7 +63,7 @@ impl Engine {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut want_all = false;
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Add, resources, save and history")).show(|ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: add, resources, save and history")).show(|ui| {
                     crate::ui::menu::sub(ui, "plus", "Add", |ui| {
                         crate::ui::menu::sub(ui, "entity", "Child node", |ui| {
                             want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
