@@ -27,6 +27,7 @@ pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
 };
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
+pub(super) const SHAPE_FORM: Action = Action::new("shape_form", "Shape: rectangle or ellipse").keys(M::SHIFT, Key::U);
 pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
 pub(super) const HARD_PIXELS: Action = Action::new("hard_pixels", "Hard pixels");
 pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams");
@@ -102,7 +103,7 @@ pub static KEYS: KeyList = KeyList::new(
     Runs::ByShell,
     &[
         ("Tools", &TOOL_ACTIONS),
-        ("Brush", &[SMALLER, BIGGER, SWAP, HARD_PIXELS]),
+        ("Brush and shape", &[SMALLER, BIGGER, SWAP, HARD_PIXELS, SHAPE_FORM]),
         ("Brush opacity", &OPACITY),
         ("Select and edit", &[SELECT_ALL, DESELECT, ERASE, TRANSFORM, DUPLICATE_LAYER, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS]),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
@@ -214,6 +215,14 @@ impl Paint {
         }
         match id {
             "swap_colours" => self.swap_colors(),
+            "shape_form" => {
+                // From another tool it only picks Shape, as it was left.
+                if self.tool == Tool::Shape {
+                    self.opts.ellipse = !self.opts.ellipse;
+                }
+                self.spring = None;
+                self.select_tool(Tool::Shape);
+            }
             "grid" => self.opts.grid = !self.opts.grid,
             "hard_pixels" => self.opts.hard_pixels = !self.opts.hard_pixels,
             "tile" => {

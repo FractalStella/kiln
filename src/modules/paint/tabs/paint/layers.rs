@@ -23,7 +23,7 @@ pub use kind::{Edit, LayerKind};
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::RulerLayer;
-pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
+pub use text_layer::{Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use text_layer::{
     covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure,
 };

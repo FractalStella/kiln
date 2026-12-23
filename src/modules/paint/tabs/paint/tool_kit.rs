@@ -220,7 +220,7 @@ impl ToolKit {
             kit.eraser = b;
         }
         let pixel = Tip { size: number("size").unwrap_or(1), round: switch("round") };
-        for t in [Tool::Pencil, Tool::Line, Tool::Rect, Tool::Ellipse] {
+        for t in [Tool::Pencil, Tool::Line, Tool::Shape] {
             kit.tips.insert(t, pixel);
         }
         kit.tips.insert(Tool::Eraser, Tip { size: number("eraser_size").unwrap_or(ERASER_SIZE), round: switch("eraser_round") });

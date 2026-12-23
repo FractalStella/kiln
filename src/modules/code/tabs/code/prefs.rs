@@ -1,13 +1,17 @@
 use super::Code;
+use super::dialogs::{self, Answer, Main};
 use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
-use crate::ui::code::widget::ViewPrefs;
+use crate::ui::code::widget::{CodeDoc, ViewPrefs};
 use crate::ui::theme;
 use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+/// What Cancel in Editor settings puts back: the settings and the external editor.
+pub(super) type Before = (Settings, external::External);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -92,7 +96,8 @@ pub fn save(s: &Settings) {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Leave {
-    Close(usize),
+    /// Close these tabs.
+    Close(Vec<PathBuf>),
     Folder(PathBuf),
 }
 
@@ -102,14 +107,17 @@ pub struct Palette {
 }
 
 impl Code {
-    pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        if !self.settings_open {
-            return;
+    pub(super) fn open_settings(&mut self) {
+        if self.settings_before.is_none() {
+            self.settings_before = Some((self.settings.clone(), external::choice()));
         }
+    }
+
+    /// Editor settings. A change shows at once, and Cancel puts back what there was.
+    pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
+        let Some(before) = self.settings_before.clone() else { return };
         let mut s = self.settings.clone();
-        let mut open = true;
-        window::Window::new("Code settings").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            theme::dialog_look(ui);
+        let answer = dialogs::ask(ctx, "Editor settings", Main::Do("Done"), "", 0.0, |ui| {
             egui::Grid::new("code_settings").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
                 ui.label("Font size");
                 ui.add(crate::theme::kit::Slider::new(&mut s.font_size, 9.0..=24.0).step_by(0.5));
@@ -157,13 +165,20 @@ impl Code {
                 ui.vertical(|ui| self.external_picker(ui));
                 ui.end_row();
             });
+            true
         });
+        if answer == Some(Answer::Cancel) {
+            s = before.0;
+            self.choose_external(before.1);
+        }
+        if answer.is_some() {
+            self.settings_before = None;
+        }
         if s != self.settings {
             self.settings = s;
             self.prefs = self.settings.view();
             save(&self.settings);
         }
-        self.settings_open = open;
     }
 
     fn external_picker(&mut self, ui: &mut egui::Ui) {
@@ -174,7 +189,13 @@ impl Code {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut choice.command).desired_width(230.0))
                 .on_hover_text("The command, with {file} and {line} in it");
         }
-        if choice != before
+        if choice != before {
+            self.choose_external(choice);
+        }
+    }
+
+    fn choose_external(&mut self, choice: external::External) {
+        if choice != external::choice()
             && let Err(e) = external::choose(choice)
         {
             self.say(format!("The choice could not be saved: {e:#}"));
@@ -201,82 +222,62 @@ impl Code {
 
     pub(super) fn leave_window(&mut self, ctx: &egui::Context) {
         let Some(leave) = self.leave.clone() else { return };
-        let names: Vec<String> = match &leave {
-            Leave::Close(i) => self
-                .docs
-                .get(*i)
-                .filter(|d| d.dirty())
-                .map(|d| d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-                .into_iter()
-                .collect(),
-            Leave::Folder(_) => self
-                .docs
-                .iter()
-                .filter(|d| d.dirty())
-                .map(|d| d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-                .collect(),
+        let leaving = |d: &CodeDoc| match &leave {
+            Leave::Close(paths) => paths.contains(&d.path),
+            Leave::Folder(_) => true,
         };
+        let changed: Vec<usize> = (0..self.docs.len()).filter(|i| self.docs[*i].dirty() && leaving(&self.docs[*i])).collect();
+        let name = |i: &usize| self.docs[*i].path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let names: Vec<String> = changed.iter().map(name).collect();
         if names.is_empty() {
             self.leave = None;
             self.finish_leave(leave);
             return;
         }
-        let mut choice: Option<u8> = None;
-        window::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
-                ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Save", "").clicked() {
-                        choice = Some(0);
+        let answer = dialogs::ask(ctx, "Unsaved changes", Main::Do("Save"), "Don't save", 0.0, |ui| {
+            ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
+            true
+        });
+        match answer {
+            Some(Answer::Main) => {
+                for i in changed {
+                    if let Err(e) = self.save(i) {
+                        self.say(format!("Could not save: {e}"));
+                        self.leave = None;
+                        return;
                     }
-                    if crate::theme::btn_any(ui, theme::danger("Don't save")).clicked() {
-                        choice = Some(1);
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        choice = Some(2);
-                    }
-                });
-            },
-        );
-        match choice {
-            Some(0) => {
-                match &leave {
-                    Leave::Close(i) => {
-                        if let Err(e) = self.save(*i) {
-                            self.output.push(format!("Could not save: {e}"));
-                            self.leave = None;
-                            return;
-                        }
-                    }
-                    Leave::Folder(_) => self.save_all(),
                 }
-                self.leave = None;
-                self.finish_leave(leave);
             }
-            Some(1) => {
-                if let Leave::Folder(_) = &leave {
-                    for d in &mut self.docs {
-                        d.text = d.saved.clone();
-                    }
+            Some(Answer::Other) => {
+                for i in changed {
+                    let d = &mut self.docs[i];
+                    d.text = d.saved.clone();
                 }
-                if let Leave::Close(i) = &leave {
-                    if let Some(d) = self.docs.get_mut(*i) {
-                        d.text = d.saved.clone();
-                    }
-                }
-                self.leave = None;
-                self.finish_leave(leave);
             }
-            Some(_) => self.leave = None,
-            None => {}
+            Some(Answer::Cancel) => {
+                self.leave = None;
+                return;
+            }
+            None => return,
         }
+        self.leave = None;
+        self.finish_leave(leave);
     }
 
     fn finish_leave(&mut self, leave: Leave) {
         match leave {
-            Leave::Close(i) => self.close(i),
+            Leave::Close(paths) => {
+                let here = self.current().map(|d| d.path.clone());
+                for p in paths {
+                    if let Some(i) = self.docs.iter().position(|d| d.path == p) {
+                        self.close(i);
+                    }
+                }
+                // Closing tabs before the open one moves it.
+                if let Some(i) = here.and_then(|h| self.docs.iter().position(|d| d.path == h)) {
+                    self.cur = i;
+                }
+            }
             Leave::Folder(dir) => {
                 self.docs.clear();
                 self.open_folder(dir);
@@ -288,6 +289,7 @@ impl Code {
         let Some(mut p) = self.palette.take() else { return };
         let cmds: Vec<(String, String)> = super::Tab::commands(self)
             .into_iter()
+            .chain(self.editor_commands())
             .chain(PALETTE_EXTRA.iter().map(|(a, b)| (a.to_string(), b.to_string())))
             .filter(|(_, label)| crate::util::text::fuzzy_score(&p.query, label).is_some())
             .collect();
@@ -369,16 +371,24 @@ impl Code {
     }
 }
 
+/// Code's entries of the shell's File menu: command, icon, label.
+pub(super) const FILE_ENTRIES: &[(&str, &str, &str)] = &[
+    ("code_open_folder", "open", "Open folder…"),
+    ("code_new_project", "plus", "New project…"),
+    ("code_save_all", "check", "Save all   Ctrl+Shift+S"),
+    ("code_settings", "gear", "Editor settings…"),
+];
+
 pub const PALETTE_EXTRA: &[(&str, &str)] = &[
-    ("code_settings", "Code settings"),
+    ("code_settings", "Editor settings"),
     ("code_terminal", "Show the terminal"),
-    ("code_search", "Find in folder"),
+    ("code_search", "Find in every file"),
     ("code_debug", "Start debugging"),
     ("code_run", "Run"),
     ("code_watch", "Run and reload on save (dotnet watch)"),
     ("code_check", "Check everything"),
     ("code_split", "Show the file beside another"),
-    ("code_outline", "Show or hide the outline of a script"),
+    ("code_outline", "Show the outline of a file"),
     ("code_diff", "Compare with the last commit"),
     ("code_history", "Earlier versions of this file"),
 ];

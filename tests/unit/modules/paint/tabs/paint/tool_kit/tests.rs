@@ -41,10 +41,10 @@ fn the_eraser_keeps_its_own_brush_and_each_tool_its_own_tip() {
     assert_eq!(kit.brush_for(Tool::Brush).vals.num(key::SIZE), 4.0, "the eraser's brush is its own");
     assert_eq!(kit.brush_for(Tool::Eraser).vals.num(key::SIZE), 50.0);
     kit.tip_mut(Tool::Pencil).size = 3;
-    kit.tip_mut(Tool::Rect).round = true;
+    kit.tip_mut(Tool::Shape).round = true;
     assert_eq!(kit.tip(Tool::Pencil).size, 3);
     assert_eq!(kit.tip(Tool::Line), Tip::default(), "a tool not changed has its first tip");
-    assert!(kit.tip(Tool::Rect).round && !kit.tip(Tool::Pencil).round);
+    assert!(kit.tip(Tool::Shape).round && !kit.tip(Tool::Pencil).round);
     assert!(kit.tip(Tool::Eraser).size > kit.tip(Tool::Pencil).size, "the eraser starts bigger");
 }
 
@@ -97,7 +97,7 @@ fn a_state_saved_before_the_kit_keeps_its_brushes_and_sizes() {
     let mut kit = ToolKit::from_old_state(&old);
     assert_eq!(kit.brush().uuid, "ink");
     assert_eq!(kit.tip(Tool::Pencil), Tip { size: 5, round: true });
-    assert_eq!(kit.tip(Tool::Ellipse), Tip { size: 5, round: true }, "the shapes shared the pencil's size");
+    assert_eq!(kit.tip(Tool::Shape), Tip { size: 5, round: true }, "the shapes shared the pencil's size");
     assert_eq!(kit.tip(Tool::Eraser).size, 20);
     kit.pick(brush("chalk", 30.0), &stored);
     assert_eq!(kit.brush().vals.num(key::SIZE), 44.0, "the old tweaks came along");
