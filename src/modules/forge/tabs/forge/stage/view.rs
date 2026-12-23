@@ -284,7 +284,7 @@ impl Engine {
     pub(super) fn draw_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let temp_flip = ui.ctx().input(|i| i.modifiers.command);
         let snap_on = self.xf.snap != temp_flip;
-        let vertex_now: bool = ui.ctx().input(|i| i.key_down(egui::Key::V));
+        let vertex_now: bool = keymap::KEYS.key("vertex").is_some_and(|k| ui.ctx().input(|i| i.key_down(k)));
         if vertex_now != self.xf.x.vertex_sent {
             self.xf.x.vertex_sent = vertex_now;
             self.call("snap", json!([{"vertex": vertex_now}]), Rk::Quiet);
@@ -1361,7 +1361,7 @@ impl Engine {
             && !shift_k
             && !ctx.egui_wants_keyboard_input()
             && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id))
-            && ctx.input(|i| i.key_pressed(self.xf.x.settings.key("frame")))
+            && keymap::KEYS.pressed(&ctx, "frame")
             && !self.sel.is_empty()
         {
             let s = self.sel.clone();

@@ -501,13 +501,6 @@ impl Paint {
                 request_tab("nodes");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "key", "Keyboard shortcuts…")
-                .on_hover_text("See and change the keys of every Paint action")
-                .clicked()
-            {
-                self.shortcuts.open = true;
-                ui.close();
-            }
             ui.separator();
             if crate::ui::menu::item(ui, "export", "Export…").clicked() {
                 self.export_dialog(cx, Some(d));

@@ -34,6 +34,7 @@ pub use buttons::{
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
+pub(crate) use keys::is_function_key;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;

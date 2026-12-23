@@ -83,7 +83,7 @@ mod inspector_bar;
 #[path = "forge/inspect/inspector_pages.rs"]
 mod inspector_pages;
 #[path = "forge/core/keymap.rs"]
-mod keymap;
+pub(crate) mod keymap;
 #[path = "forge/core/kit_editors.rs"]
 mod kit_editors;
 #[path = "forge/core/kit_samples.rs"]
@@ -224,8 +224,6 @@ mod gm_paint;
 mod gradient_ed;
 #[path = "forge/stage/grid2d.rs"]
 mod grid2d;
-#[path = "forge/core/help.rs"]
-mod help;
 #[path = "forge/inspect/import_ed.rs"]
 mod import_ed;
 #[path = "forge/core/kind_glyphs.rs"]
@@ -614,7 +612,7 @@ impl Tab for Engine {
         true
     }
     fn commands(&self) -> Vec<(String, String)> {
-        stage_cmds::list(&self.xf.x.settings)
+        stage_cmds::list()
     }
     fn run_command(&mut self, id: &str) {
         self.xf.cmds.push(id.to_string());
@@ -1109,7 +1107,6 @@ impl Engine {
         }
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
-        self.help_window(&ctx);
         self.editor_prefs_windows(&ctx);
         self.game_window(&ctx, &mut acts);
         self.content_drawer(&ctx, &mut acts);
@@ -1218,18 +1215,11 @@ impl Engine {
 impl Engine {
     fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if self.paused.is_some() {
-            let sh = ctx.input(|i| i.modifiers.shift);
-            if ctx.input(|i| i.key_pressed(egui::Key::F5)) {
-                acts.push(Act::Debug("continue"));
-                return;
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::F10)) {
-                acts.push(Act::Debug("next"));
-                return;
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
-                acts.push(Act::Debug(if sh { "out" } else { "step" }));
-                return;
+            for (id, command) in [("play", "continue"), ("step_over", "next"), ("step_into", "step"), ("step_out", "out")] {
+                if keymap::KEYS.pressed(ctx, id) {
+                    acts.push(Act::Debug(command));
+                    return;
+                }
             }
         }
         if ctx.memory(|m| m.focused().is_some()) && !self.playing {
@@ -1241,11 +1231,10 @@ impl Engine {
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let game_focus: bool = self.playing && crate::modules::raw_keys_focused(ctx);
         if self.playing {
-            let (pause_key, step_key) = (self.xf.x.settings.key("pause"), self.xf.x.settings.key("step"));
-            if ctx.input(|i| i.key_pressed(pause_key)) {
+            if keymap::KEYS.pressed(ctx, "pause") {
                 self.toggle_pause();
             }
-            if ctx.input(|i| i.key_pressed(step_key)) {
+            if keymap::KEYS.pressed(ctx, "step") {
                 self.step_game();
             }
         }
@@ -1257,7 +1246,7 @@ impl Engine {
                 self.xf.x.game.speed_sent = self.xf.x.game.speed;
             }
         }
-        let hits: Vec<&'static str> = if self.xf.x.rebinding.is_some() { vec![] } else { keymap::pressed(&self.xf.x.settings, ctx) };
+        let hits: Vec<&'static str> = keymap::pressed(ctx);
         if game_focus {
             if hits.contains(&"stop") {
                 self.quiet_command("stop", acts);

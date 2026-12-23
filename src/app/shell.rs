@@ -378,7 +378,7 @@ enum Cmd {
     ControlNames,
     Here(usize),
     // Index into the current tab's `actions()`.
-    Action(usize),
+    Action(&'static crate::ui::key_list::KeyList, &'static crate::ui::actions::Action),
     File(usize),
 }
 
@@ -699,7 +699,8 @@ impl Shell {
             }
         }
         self.drop_window(ctx);
-        let game_keys = tabs::raw_keys_focused(ctx);
+        // A running game, or the F1 window waiting for new keys, gets every key.
+        let game_keys = tabs::raw_keys_focused(ctx) || crate::ui::shortcuts_window::recording(ctx);
         let has_files = self.module.is_some_and(|m| !m.ext.is_empty());
         let (mut kn, mut ko, mut kss, mut ks, mut kf1) = (false, false, false, false, false);
         if !game_keys {
@@ -853,11 +854,9 @@ impl Shell {
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
-                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                        tab.ui(ui, &mut cx)
-                    }))
-                    .is_err();
+                    crash_now =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::modules::show_tab(tab.as_mut(), ui, &mut cx)))
+                            .is_err();
                 }
             }
         });

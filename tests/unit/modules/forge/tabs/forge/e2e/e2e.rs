@@ -2197,7 +2197,7 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Project settings {sub:?}, width {width}: {bad:?}");
         }
-        for tab in 0..4u8 {
+        for tab in 0..3u8 {
             let mut eng = make();
             eng.proj = Some(dir.clone());
             eng.xf.x.settings_open = true;
@@ -2217,27 +2217,6 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             h.run_steps(4);
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Stage settings tab {tab}, width {width}: {bad:?}");
-        }
-        for tab in 0..2u8 {
-            let mut eng = make();
-            eng.proj = Some(dir.clone());
-            eng.xf.x.help_open = true;
-            eng.xf.x.help_tab = tab;
-            let mut h = Harness::builder()
-                .with_size(egui::vec2(width.max(560.0), 800.0))
-                .with_context_setup(|ctx| theme::apply(ctx))
-                .allow_missing_glyphs()
-                .with_accessibility_check(false)
-                .build_ui_state(
-                    |ui, w: &mut W| {
-                        let c = ui.ctx().clone();
-                        w.eng.help_window(&c);
-                    },
-                    mk(eng),
-                );
-            h.run_steps(4);
-            let bad = theme::text_overlaps(h.output());
-            assert!(bad.is_empty(), "Stage help tab {tab}, width {width}: {bad:?}");
         }
     }
 }

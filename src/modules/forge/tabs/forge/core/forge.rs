@@ -754,7 +754,7 @@ impl Engine {
                 // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
                 // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
                 ui.vertical_centered(|ui| {
-                    let words = "The game shows here while it runs. Press Play (F5).";
+                    let words = format!("{}.", keymap::KEYS.tip("The game shows here while it runs. Press Play", "play"));
                     ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
                 self.draw_view(ui, acts);
@@ -778,7 +778,7 @@ impl Engine {
                         .fill(theme::PLAY)
                         .wide(170.0),
                 )
-                .on_hover_text("Run the game (F5)")
+                .on_hover_text(keymap::KEYS.tip("Run the game", "play"))
                 .clicked()
             {
                 start = true;

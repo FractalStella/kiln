@@ -697,8 +697,8 @@ impl Engine {
         let any: bool = !targets.is_empty();
         ui.separator();
         // Cut, Copy and Paste are the system's clipboard keys; Duplicate and Delete can be rebound.
-        let duplicate_keys: String = keymap::binding(&self.xf.x.settings, "duplicate");
-        let delete_keys: String = keymap::binding(&self.xf.x.settings, "delete");
+        let duplicate_keys: String = keymap::KEYS.label("duplicate");
+        let delete_keys: String = keymap::KEYS.label("delete");
         for (edit, icon, verb, keys) in [
             (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
             (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),
@@ -726,7 +726,7 @@ impl Engine {
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
         let path = row.path;
         let root: bool = path == ".";
-        let keys = |action: &str| keymap::binding(&self.xf.x.settings, action);
+        let keys = |action: &str| keymap::KEYS.label(action);
         if crate::ui::menu::item(ui, "plus", &format!("Add child…  {}", keys("add_node"))).clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();

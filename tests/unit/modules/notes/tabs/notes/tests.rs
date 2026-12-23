@@ -121,10 +121,3 @@ fn a_new_note_goes_where_it_was_asked_for_and_asks_for_its_name() {
     n.add_folder(" Story ");
     assert_eq!(n.doc.folders, ["Story"]);
 }
-#[test]
-fn every_key_of_an_action_is_its_own() {
-    let keys: Vec<_> = actions::ACTIONS.iter().filter_map(|a| a.keys).collect();
-    for (i, k) in keys.iter().enumerate() {
-        assert!(!keys[i + 1..].contains(k), "{k:?}");
-    }
-}

@@ -2934,6 +2934,9 @@ impl Tab for BuildTab {
         files.push(crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res)));
         files
     }
+    fn key_lists(&self, ctx: &egui::Context) -> &'static [&'static crate::ui::key_list::KeyList] {
+        self.lists_now(ctx)
+    }
     fn id(&self) -> &'static str {
         match self.kind {
             Kind::Model => "model",

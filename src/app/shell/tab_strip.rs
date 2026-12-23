@@ -909,7 +909,7 @@ impl Shell {
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
-            self.info = Some(Info::Help);
+            self.info = Some(Info::help());
             ui.close();
         }
         if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {

@@ -7,7 +7,7 @@ use eframe::egui::{self, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-mod actions;
+pub(crate) mod actions;
 mod docks;
 
 /// The widest the written page gets: a longer line is hard to read.
@@ -699,9 +699,6 @@ impl Tab for Notes {
     }
     fn id(&self) -> &'static str {
         actions::TAB
-    }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
     }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);

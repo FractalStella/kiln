@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod actions;
+pub(crate) mod actions;
 mod adjust;
 mod adjust_panel;
 mod adjust_ui;
@@ -430,7 +430,6 @@ pub struct Paint {
     cursor_tool: String,
     tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
-    shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     /// How fast the hand moves (`ui::pointer::Pointer::speed`), read once per frame for brushes that follow speed.
@@ -550,9 +549,6 @@ impl Tab for Paint {
     fn id(&self) -> &'static str {
         actions::TAB
     }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
-    }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.queued.push(action.id);
     }
@@ -575,7 +571,6 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
-        self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);

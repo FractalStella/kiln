@@ -295,7 +295,7 @@ fn other_panels_screenshots() {
             });
         });
     });
-    for (name, tab) in [("settings", 0u8), ("settings_features", 2u8), ("settings_keys", 1u8)] {
+    for (name, tab) in [("settings", 0u8), ("settings_features", 1u8)] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.xf.x.settings_open = true;
         engine.xf.x.settings_tab = tab;
@@ -348,11 +348,6 @@ fn more_panels_screenshots() {
         frame(ui, &mut |ui| {
             super::pictures::ui(ui, &mut pics, &a);
         });
-    });
-    engine.xf.x.help_open = true;
-    png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| {
-        let c = ui.ctx().clone();
-        engine.help_window(&c);
     });
     let _ = std::fs::remove_dir_all(&root);
 }

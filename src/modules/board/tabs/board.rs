@@ -197,7 +197,7 @@ enum View {
     Archive,
 }
 #[path = "board/actions.rs"]
-mod actions;
+pub(crate) mod actions;
 #[path = "board/bars.rs"]
 mod bars;
 #[path = "board/bulk.rs"]
@@ -1725,9 +1725,6 @@ impl Tab for Board {
     }
     fn id(&self) -> &'static str {
         actions::TAB
-    }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
     }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);

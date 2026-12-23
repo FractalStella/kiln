@@ -1,7 +1,7 @@
 use super::*;
 
-pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)> {
-    let entries: [(&str, &str); 27] = [
+pub(super) fn list() -> Vec<(String, String)> {
+    let entries: [(&str, &str); 26] = [
         ("Stage: add a node", "add_part"),
         ("Stage: new scene", "new_scene"),
         ("Stage: play", "play"),
@@ -23,19 +23,14 @@ pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)
         ("Go to Game", "go:anvil"),
         ("Systems: clear the project cache", "clear_cache"),
         ("Stage: preview pseudo-language text", "pseudoloc"),
-        ("Stage: settings and shortcuts", "settings"),
-        ("Stage: help and shortcuts", "help"),
+        ("Stage: settings", "settings"),
         ("Stage: edit the points of a shape", "poly"),
         ("Code: new script", "new_script"),
         ("Stage: add a script to the selected node", "script_part"),
         ("Stage: show the profiler", "profiler"),
     ];
     let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
-    out.extend(
-        super::keymap::COMMANDS
-            .iter()
-            .map(|(id, label, _)| (format!("{label}   {}", super::keymap::binding(settings, id)), format!("key:{id}"))),
-    );
+    out.extend(super::keymap::commands().map(|(a, keys)| (format!("{}   {keys}", a.label), format!("key:{}", a.id))));
     let more: [(&str, &str); 15] = [
         ("Panel: Library", "panel:library"),
         ("Asset library", "assets"),
@@ -136,7 +131,6 @@ impl Engine {
                     self.open_tool(Bottom::Profiler);
                 }
                 "settings" => self.xf.x.settings_open = true,
-                "help" => self.xf.x.help_open = true,
                 "poly" => {
                     self.xf.x.poly.on = !self.xf.x.poly.on;
                     self.xf.x.poly.for_sel.clear();

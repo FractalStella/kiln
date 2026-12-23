@@ -54,8 +54,6 @@ fn node_names_are_plain_words() {
 fn presets_become_json() {
     let cube: &Kind = KINDS.iter().find(|candidate| candidate.name == "Cube").unwrap();
     assert_eq!(preset_json(cube)["mesh"], "new:BoxMesh");
-    assert!(search("light").iter().any(|candidate| candidate.name == "Lamp"));
-    assert!(search("zzzz").is_empty());
 }
 
 #[test]

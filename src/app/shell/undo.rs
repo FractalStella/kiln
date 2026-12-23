@@ -178,7 +178,7 @@ impl Shell {
                 }
             }
             let has_file = !m.ext.is_empty();
-            let game_keys = tabs::raw_keys_focused(&ctx);
+            let game_keys = tabs::raw_keys_focused(&ctx) || crate::ui::shortcuts_window::recording(&ctx);
             let (kss, ks, kf1) = if game_keys {
                 (false, false, false)
             } else {
@@ -320,8 +320,7 @@ impl Shell {
                             let tab = &mut all[cur];
                             tabs::set_current_tab(tab.id());
                             crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                                tab.ui(ui, &mut cx)
+                                crate::modules::show_tab(tab.as_mut(), ui, &mut cx)
                             }))
                             .is_err();
                         }

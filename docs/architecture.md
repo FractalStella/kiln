@@ -77,9 +77,9 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
 | Note inside a panel | `theme::note`, `theme::git_missing` | same |
-| What a module can do, its keys, rebinding | `ui::actions` with `ui::keymap`; window `ui::shortcuts_window` (2.19) | same |
-| Help window (F1) | `ui::help`, being built (2.19, topics 2.25) | the shell's F1 window |
-| Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::actions` (2.20) | same |
+| What a module can do, its keys, rebinding | `ui::actions` in a `ui::key_list::KeyList`, listed in `modules::key_lists`; keys from `ui::keymap`; rows that change them in `ui::shortcuts_window` | same |
+| Help window (F1) | `ui::help` (topics follow in 2.25) | same |
+| Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | Export card | `ui::export_card`, being built (2.21), opened from `Tab::bar_end` | `theme::export_window` |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
@@ -122,7 +122,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
 - Undo: a tab records each change as a step (`ui::history::Step`) in its own `Steps` stack, with the ready-made `Snapshot` step for small documents, and answers `undo_step`. Older tabs still use the shell's snapshots (`shell_undo`) or `History`; they move at their rework (docs/refactor.md, "One undo").
 - Game add-ons: a module names the Godot add-ons its exports rely on in the catalogue (`suite::Module::kit`); after an export the shell asks once per game to switch on any that are off (`project::godot::enable_plugin`, shared by both editions).
-- Actions: a tab lists what it can do once (`ui::actions::Action`: id, label, keys, mouse) in `Tab::actions` and runs them in `Tab::run`; the palette, F1, tooltips and key handling all come from that list.
+- Actions: a tab lists what it can do once (`ui::actions::Action`: id, label, keys, mouse) in a `ui::key_list::KeyList` in the registry `modules::key_lists`; the palette, F1 and tooltips come from that list. `Runs` says who answers the keys: the shell through `Tab::run` (Paint; the way to go for reworked code), the tab's own code that looks for the default keys (`InTab`: `key_list::swap_in` hands it those when the user presses their own), or the tab asking the list (`ByKeymap`: Forge).
 - Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
