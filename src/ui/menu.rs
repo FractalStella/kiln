@@ -175,16 +175,30 @@ pub fn sub<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> 
 
 /// A `sub` that a click inside does not close: switches to set, or a list where a click may become a double-click.
 pub fn sub_stays<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
-    let stays = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside).style(style);
-    sub_with(ui, icon, text, SubMenu::new().config(stays), add)
+    sub_with(ui, icon, text, staying(), add)
+}
+
+/// A submenu that a click inside does not close.
+fn staying() -> SubMenu {
+    SubMenu::new().config(MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside).style(style))
 }
 
 fn sub_with<R>(ui: &mut Ui, icon: &str, text: &str, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
     let resp = row(ui, Mark::Icon(icon, None), text, true);
+    let inner = beside(ui, &resp, menu, add);
+    egui::InnerResponse::new(inner, resp)
+}
+
+fn beside<R>(ui: &Ui, resp: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     let height = beside_height(work_area(&resp.ctx), resp.rect);
     let id = SubMenu::id_from_widget_id(resp.id);
-    let inner = menu.show(ui, &resp, |ui| body(ui, id, height, add)).map(|r| r.inner);
-    egui::InnerResponse::new(inner, resp)
+    menu.show(ui, resp, |ui| body(ui, id, height, add)).map(|r| r.inner)
+}
+
+/// A small card of settings under `button` that clicks inside keep open. In a menu it opens beside it, as a submenu:
+/// egui has one popup open at a time, so another one would close the menu.
+pub fn card<R>(ui: &Ui, button: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    if is_in_menu(ui) { beside(ui, button, staying(), add) } else { of(button).stays_open().show(add).map(|r| r.inner) }
 }
 
 fn submenu_open(ui: &Ui, resp: &Response) -> bool {

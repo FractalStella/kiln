@@ -127,15 +127,6 @@ fn head(ui: &mut egui::Ui, t: &str) {
 fn tip(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(theme::TEXT_MUTED));
 }
-fn colour(ui: &mut egui::Ui, c: &mut [u8; 3]) -> bool {
-    let mut x = Color32::from_rgb(c[0], c[1], c[2]);
-    let r = crate::theme::kit::color_edit_button_srgba(ui, &mut x).changed();
-    if r {
-        *c = [x.r(), x.g(), x.b()];
-    }
-    r
-}
-
 impl Rig2d {
     pub(super) fn open_export(&mut self) {
         self.ex.open = !self.ex.open;
@@ -376,7 +367,7 @@ impl Rig2d {
         if matches!(g.edge, Edge::Matte | Edge::Solid) {
             ui.horizontal(|ui| {
                 ui.label(if g.edge == Edge::Solid { "Background" } else { "Matte colour" });
-                colour(ui, &mut g.matte);
+                crate::ui::colour::button(ui, &mut g.matte);
                 for (n, c) in [("White", [255u8, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])] {
                     if crate::theme::small(ui, n).clicked() {
                         g.matte = c;
@@ -456,7 +447,7 @@ impl Rig2d {
         if f == Format::Mp4 {
             ui.horizontal(|ui| {
                 ui.label("Background");
-                colour(ui, &mut v.bg);
+                crate::ui::colour::button(ui, &mut v.bg);
                 for (n, c) in [("Black", [0u8, 0, 0]), ("White", [255, 255, 255]), ("Green screen", [0, 177, 64])] {
                     if crate::theme::small(ui, n).clicked() {
                         v.bg = c;

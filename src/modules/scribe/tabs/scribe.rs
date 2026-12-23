@@ -4,6 +4,7 @@ pub mod rich;
 mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
+use crate::ui::colour::{Press, Swatches};
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
@@ -267,14 +268,9 @@ impl Scribe {
                     ed.style(|s| s.color = None);
                     ui.close();
                 }
-                for c in COLOURS {
-                    if ui
-                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
-                        .clicked()
-                    {
-                        ed.style(move |s| s.color = Some(c));
-                        ui.close();
-                    }
+                if let Some(Press::Pick(c)) = Swatches::new(&COLOURS, crate::theme::size::CONTROL).picked(st.color).show(ui) {
+                    ed.style(move |s| s.color = Some(c));
+                    ui.close();
                 }
             });
         });
@@ -295,14 +291,9 @@ impl Scribe {
                     ed.style(|s| s.highlight = None);
                     ui.close();
                 }
-                for c in MARKS {
-                    if ui
-                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
-                        .clicked()
-                    {
-                        ed.style(move |s| s.highlight = Some(c));
-                        ui.close();
-                    }
+                if let Some(Press::Pick(c)) = Swatches::new(&MARKS, crate::theme::size::CONTROL).picked(st.highlight).show(ui) {
+                    ed.style(move |s| s.highlight = Some(c));
+                    ui.close();
                 }
             });
         });

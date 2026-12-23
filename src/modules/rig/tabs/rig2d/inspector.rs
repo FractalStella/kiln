@@ -488,9 +488,7 @@ impl Rig2d {
                     }
                 }
                 if fx.ty == "tint" {
-                    let mut c = Color32::from_rgb((fx.color[0] * 255.0) as u8, (fx.color[1] * 255.0) as u8, (fx.color[2] * 255.0) as u8);
-                    if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                        fx.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+                    if crate::ui::colour::button(ui, &mut fx.color).changed() {
                         changed = true;
                         committed = true;
                     }

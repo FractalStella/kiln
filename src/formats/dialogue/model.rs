@@ -614,8 +614,7 @@ pub struct Face {
     pub beard: bool,
 }
 fn hex(c: &str) -> [u8; 4] {
-    let p = |i: usize| u8::from_str_radix(&c[i..i + 2], 16).unwrap_or(0);
-    if c.len() >= 7 { [p(1), p(3), p(5), 255] } else { [0, 0, 0, 255] }
+    crate::util::color::parse_hex(c).unwrap_or([0, 0, 0, 255])
 }
 pub fn face_pixels(o: &Face) -> Vec<u8> {
     let mut px = vec![0u8; 32 * 32 * 4];

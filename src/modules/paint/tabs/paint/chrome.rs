@@ -1,5 +1,6 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
+use crate::ui::colour::swatch;
 
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
@@ -206,9 +207,9 @@ impl Paint {
                 self.swap_colors();
             }
             let p = ui.painter();
-            colour_panel::swatch(p, back, self.col.c2, self.col.clear[1]);
+            swatch(p, back, self.col.shown(1));
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
-            colour_panel::swatch(p, front, self.col.c1, self.col.clear[0]);
+            swatch(p, front, self.col.shown(0));
             p.rect_stroke(
                 front,
                 3.0,
@@ -589,51 +590,6 @@ impl Paint {
                        Uses the processor when the card cannot";
             crate::ui::menu::check(ui, &mut self.opts.gpu_drawing, "GPU drawing").on_hover_text(tip);
         });
-    }
-    pub(super) fn swatches(
-        ui: &mut egui::Ui,
-        list: &[[u8; 3]],
-        removable: bool,
-        wrap: bool,
-        s: f32,
-    ) -> (Option<(u8, [u8; 3])>, Option<usize>) {
-        let mut pick = None;
-        let mut rem = None;
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        let body = |ui: &mut egui::Ui| {
-            for (i, c) in list.iter().enumerate() {
-                let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(s, s), Sense::click(), "Colour swatch");
-                // Swatches never show the background picture (docs/design.md); only the swatch is backed.
-                if let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Swatches) {
-                    ui.painter().rect_filled(r, 2.0, fill);
-                }
-                ui.painter().rect_filled(r, 2.0, c32(*c));
-                if resp.hovered() {
-                    ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
-                }
-                let resp = resp.on_hover_text(format!(
-                    "{}  ·  click = primary, right-click = secondary{}",
-                    ops::rgb2hex(*c),
-                    if removable { ", Shift+click = remove" } else { "" }
-                ));
-                if resp.clicked() {
-                    if removable && ui.input(|i| i.modifiers.shift) {
-                        rem = Some(i);
-                    } else {
-                        pick = Some((1, *c));
-                    }
-                }
-                if resp.secondary_clicked() {
-                    pick = Some((2, *c));
-                }
-            }
-        };
-        if wrap {
-            ui.horizontal_wrapped(body);
-        } else {
-            ui.horizontal(body);
-        }
-        (pick, rem)
     }
 }
 

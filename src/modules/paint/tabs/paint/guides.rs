@@ -244,7 +244,7 @@ impl Paint {
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"))
                     .on_hover_text("Layout grid spacing");
-                let swatch = crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.opts.grid_colour);
+                let swatch = crate::ui::colour::button(ui, &mut self.opts.grid_colour);
                 // Beside the swatch: below, it would cover the menu's next row.
                 crate::ui::tip::steady_at(swatch, egui::RectAlign::RIGHT_START, |ui| {
                     ui.label("Layout grid colour");

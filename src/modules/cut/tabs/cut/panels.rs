@@ -791,10 +791,7 @@ impl Cut {
                                 if c.key.mode == 1 {
                                     ui.horizontal(|ui| {
                                         ui.label("Colour");
-                                        let mut col = Color32::from_rgb(c.key.color[0], c.key.color[1], c.key.color[2]);
-                                        if crate::theme::kit::color_edit_button_srgba(ui, &mut col).changed() {
-                                            c.key.color = [col.r(), col.g(), col.b()];
-                                        }
+                                        crate::ui::colour::button(ui, &mut c.key.color);
                                         if crate::theme::btn(ui, "Pick on viewer").clicked() {
                                             self.tool = Tool::Pick;
                                         }

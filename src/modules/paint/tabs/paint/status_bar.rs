@@ -1,6 +1,7 @@
 //! Paint's status bar, zoom pill and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png):
 //! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
 use super::*;
+use crate::ui::colour::{Press, Swatches};
 
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
@@ -180,25 +181,25 @@ impl Paint {
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
-            ui.horizontal_wrapped(|ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, true, size);
-                if let Some((n, c)) = p {
-                    let change = locked && n == 1 && ui.input(|i| i.modifiers.command);
+            match Swatches::new(&pal, size).second().removable().show(ui) {
+                Some(Press::Pick(c)) => {
+                    let change = locked && ui.input(|i| i.modifiers.command);
                     match (doc.as_deref_mut().filter(|_| change), pal.iter().position(|x| *x == c)) {
                         (Some(d), Some(k)) => self.recolour(d, k),
-                        _ => self.set_color(n, c),
+                        _ => self.set_color(1, c),
                     }
                 }
-                if let Some(i) = rem {
-                    if locked {
-                        let mut new = pal.clone();
-                        new.remove(i);
-                        self.replace_palette(doc.as_deref_mut(), new);
-                    } else {
-                        self.col.palette.remove(i);
-                    }
+                Some(Press::Second(c)) => self.set_color(2, c),
+                Some(Press::Remove(i)) if locked => {
+                    let mut new = pal.clone();
+                    new.remove(i);
+                    self.replace_palette(doc.as_deref_mut(), new);
                 }
-            });
+                Some(Press::Remove(i)) => {
+                    self.col.palette.remove(i);
+                }
+                None => {}
+            }
         }
         if let Some(p) = crate::ui::files::take("paint_pal") {
             match std::fs::read_to_string(&p) {

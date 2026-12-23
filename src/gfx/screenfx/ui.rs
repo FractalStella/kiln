@@ -189,7 +189,7 @@ pub fn stack_editor(
                             PKind::Color => {
                                 let mut c = it.color(p.key);
                                 ui.horizontal(|ui| {
-                                    if crate::theme::color_rgb(ui, &mut c).changed() {
+                                    if crate::ui::colour::button(ui, &mut c).changed() {
                                         it.colors.insert(p.key.into(), c);
                                         changed = true;
                                         released = true;

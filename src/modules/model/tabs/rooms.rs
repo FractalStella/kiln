@@ -1406,12 +1406,12 @@ impl Rooms {
                 theme::section(ui, "Look");
                 if it.mesh.is_some() {
                     theme::kit::prop_row(ui, "Tint", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
                     });
                 } else {
                     theme::kit::prop_row(ui, "Colours", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("Main colour");
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color2).on_hover_text("Second colour");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("Main colour");
+                        crate::ui::colour::button(ui, &mut it.color2).on_hover_text("Second colour");
                     });
                 }
                 if it.mesh.is_none() && matches!(it.kind, 17 | 18) {
@@ -1440,7 +1440,7 @@ impl Rooms {
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] {
                     theme::kit::prop_row(ui, l, "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut s.color);
+                        crate::ui::colour::button(ui, &mut s.color);
                         crate::theme::kit::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(
                             ui,
                             |ui| {

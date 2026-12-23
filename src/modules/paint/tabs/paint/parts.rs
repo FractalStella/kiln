@@ -123,15 +123,22 @@ pub(super) struct Colours {
     pub(super) clear: [bool; 2],
     pub(super) recent: Vec<[u8; 3]>,
     pub(super) palette: Vec<[u8; 3]>,
-    pub(super) hex1: String,
     /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
     pub(super) harmony: usize,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     pub(super) palette_before: Option<Vec<[u8; 3]>>,
     pub(super) extract_n: i32,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    pub(super) wheel: crate::theme::colour_wheel::Shape,
-    pub(super) wheel_hsv: crate::theme::colour_wheel::Hsv,
+    pub(super) wheel: crate::ui::colour::wheel::Shape,
+    pub(super) wheel_hsv: crate::ui::colour::wheel::Hsv,
+}
+
+impl Colours {
+    /// The brush colour (0) or the second colour (1) as a swatch shows it: see-through when it is set to transparent.
+    pub(super) fn shown(&self, n: usize) -> Option<[u8; 4]> {
+        let [r, g, b] = if n == 0 { self.c1 } else { self.c2 };
+        Some([r, g, b, if self.clear[n] { 0 } else { 255 }])
+    }
 }
 
 /// The canvas view: zoom, pan, turn and flip, and the area it is drawn in (view.rs).

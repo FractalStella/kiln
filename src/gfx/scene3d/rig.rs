@@ -1477,7 +1477,7 @@ impl BuildTab {
         let mut drop_group = None;
         for g in scene.bone_groups.iter_mut() {
             ui.horizontal(|ui| {
-                changed |= crate::theme::color_rgb(ui, &mut g.colour).changed();
+                changed |= crate::ui::colour::button(ui, &mut g.colour).changed();
                 ui.add_sized([100.0, 18.0], egui::Label::new(&g.name).truncate());
                 let mut shown = !g.hidden;
                 if crate::theme::kit::checkbox(ui, &mut shown, "shown").changed() {

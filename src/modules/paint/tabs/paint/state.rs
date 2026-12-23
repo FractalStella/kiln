@@ -51,11 +51,10 @@ impl Paint {
                 harmony: 0,
                 recent: vec![],
                 palette: s.palette,
-                hex1: ops::rgb2hex(s.c1),
                 extract_n: 16,
                 palette_before: None,
                 wheel: s.wheel,
-                wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
+                wheel_hsv: crate::ui::colour::wheel::hsv_from_rgb(s.c1),
             },
             tile_off: (0, 0),
             pen: parts::Pen {
@@ -181,7 +180,6 @@ impl Paint {
             self.col.c2 = c;
         } else {
             self.col.c1 = c;
-            self.col.hex1 = ops::rgb2hex(c);
         }
     }
     pub(super) fn push_recent(&mut self, c: [u8; 3]) {

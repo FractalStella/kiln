@@ -1,5 +1,5 @@
 use crate::formats::{csv::write_csv, md};
-use crate::ui::window;
+use crate::ui::{colour, window};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -616,22 +616,6 @@ fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
         crate::theme::TEXT,
     );
     resp.on_hover_text(name)
-}
-fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
-    let mut changed = false;
-    for c in PALETTE {
-        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(16.0, 16.0), egui::Sense::click(), "Pick any colour");
-        ui.painter().rect_filled(r, 4.0, rgb(c));
-        if *cur == c {
-            ui.painter().rect_stroke(r.expand(1.5), 5.0, Stroke::new(1.5, theme::TEXT), egui::StrokeKind::Outside);
-        }
-        if resp.clicked() {
-            *cur = c;
-            changed = true;
-        }
-    }
-    changed |= crate::theme::kit::color_edit_button_srgb(ui, cur).on_hover_text("Pick any colour").changed();
-    changed
 }
 fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
     let mut changed = false;
@@ -1831,9 +1815,7 @@ impl Board {
                                             }
                                         });
                                         ui.label(egui::RichText::new("Colour").small().color(theme::TEXT_MUTED));
-                                        ui.horizontal_wrapped(|ui| {
-                                            swatches(ui, &mut col.color);
-                                        });
+                                        colour::choice(ui, &PALETTE, &mut col.color);
                                         ui.horizontal(|ui| {
                                             ui.label("WIP limit");
                                             ui.add(crate::theme::kit::DragValue::new(&mut col.wip).range(0..=99))
@@ -2571,16 +2553,7 @@ impl Board {
                             });
                         ui.end_row();
                         ui.label(soft("Cover"));
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 3.0;
-                            let mut cv = c.cover.unwrap_or([0, 0, 0]);
-                            if swatches(ui, &mut cv) {
-                                c.cover = Some(cv);
-                            }
-                            if c.cover.is_some() && crate::theme::icon_btn(ui, "close", "").on_hover_text("No cover").clicked() {
-                                c.cover = None;
-                            }
-                        });
+                        colour::choice(ui, &PALETTE, &mut c.cover);
                         ui.end_row();
                     });
                     ui.add_space(6.0);
@@ -3194,9 +3167,7 @@ impl Board {
                 );
                 ui.end_row();
                 ui.label("Colour");
-                ui.horizontal_wrapped(|ui| {
-                    swatches(ui, &mut bd.color);
-                });
+                colour::choice(ui, &PALETTE, &mut bd.color);
                 ui.end_row();
                 if !bd.link.is_empty() {
                     ui.label("Live file");
@@ -3215,7 +3186,7 @@ impl Board {
             );
             for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    crate::theme::kit::color_edit_button_srgb(ui, col).on_hover_text("Pick any colour");
+                    crate::ui::colour::button(ui, col).on_hover_text("Pick any colour");
                     ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(200.0));
                     if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this label from every card").clicked() {
                         del_label = Some(n);
@@ -3259,7 +3230,7 @@ impl Board {
                             .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
                     )
                     .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut col.color).on_hover_text("Pick any colour");
+                    crate::ui::colour::button(ui, &mut col.color).on_hover_text("Pick any colour");
                     ui.horizontal(|ui| {
                         if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
                             col_op = Some((ci, -1));

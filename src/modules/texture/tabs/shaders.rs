@@ -528,7 +528,7 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
                     Kind::Color => {
                         let c = hex_rgb(v.as_str().unwrap_or(""));
                         let mut a = [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8];
-                        if crate::theme::kit::color_edit_button_srgb(ui, &mut a).changed() {
+                        if crate::ui::colour::button(ui, &mut a).changed() {
                             d.set(ef.key, q.key, json!(rgb_hex(a)));
                         }
                     }

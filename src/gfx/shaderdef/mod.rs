@@ -329,8 +329,7 @@ fn new_id() -> String {
 }
 
 pub fn hex_rgb(h: &str) -> [f64; 3] {
-    let n = u32::from_str_radix(h.trim_start_matches('#'), 16).unwrap_or(0);
-    [(n >> 16 & 255) as f64 / 255.0, (n >> 8 & 255) as f64 / 255.0, (n & 255) as f64 / 255.0]
+    crate::util::color::parse_rgb(h).unwrap_or_default().map(|v| f64::from(v) / 255.0)
 }
 pub use crate::util::color::rgb_hex;
 

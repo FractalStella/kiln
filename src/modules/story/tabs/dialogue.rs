@@ -997,7 +997,7 @@ impl DialogueTab {
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
                 let mut rgb = parse_hex(&c.color);
-                if crate::theme::kit::color_edit_button_srgb(ui, &mut rgb).changed() {
+                if crate::ui::colour::button(ui, &mut rgb).changed() {
                     c.color = color_hex(rgb);
                     ch = true;
                 }

@@ -571,7 +571,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Background");
                     ui.horizontal(|ui| {
-                        theme::color_rgb(ui, &mut self.g.menu_col);
+                        crate::ui::colour::button(ui, &mut self.g.menu_col);
                         if crate::theme::btn_any(
                             ui,
                             if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) },
@@ -604,13 +604,13 @@ impl Scenes {
                 theme::section(ui, "Look (every screen)");
                 egui::Grid::new("sc_look").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Accent");
-                    theme::color_rgb(ui, &mut self.g.accent);
+                    crate::ui::colour::button(ui, &mut self.g.accent);
                     ui.end_row();
                     ui.label("Text");
-                    theme::color_rgb(ui, &mut self.g.text_col);
+                    crate::ui::colour::button(ui, &mut self.g.text_col);
                     ui.end_row();
                     ui.label("Dialogue box");
-                    theme::color_rgba(ui, &mut self.g.box_col);
+                    crate::ui::colour::button(ui, &mut self.g.box_col);
                     ui.end_row();
                     ui.label("Font size");
                     ui.add(theme::drag_value(&mut self.g.font).range(10.0..=96.0));
@@ -673,7 +673,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Background");
                     ui.horizontal(|ui| {
-                        theme::color_rgb(ui, &mut s.bg_col);
+                        crate::ui::colour::button(ui, &mut s.bg_col);
                         if crate::theme::btn_any(ui, if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
                             picks.push("bg");
                         }

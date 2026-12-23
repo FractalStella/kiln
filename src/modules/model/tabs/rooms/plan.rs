@@ -1010,7 +1010,7 @@ impl Rooms {
                 });
                 ui.horizontal(|ui| {
                     ui.label("Colour");
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut b.color);
+                    crate::ui::colour::button(ui, &mut b.color);
                     for c in [[232u8, 140, 70], [90, 160, 230], [110, 190, 100], [214, 96, 80], [170, 170, 176]] {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(18.0, 18.0), egui::Sense::click(), "Colour swatch");
                         ui.painter().rect_filled(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]));

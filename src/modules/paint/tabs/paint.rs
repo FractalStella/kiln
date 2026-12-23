@@ -317,7 +317,7 @@ struct Saved {
     cur: Option<u32>,
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
-    wheel: crate::theme::colour_wheel::Shape,
+    wheel: crate::ui::colour::wheel::Shape,
     /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
     kit: Option<tool_kit::ToolKit>,
     /// The canvases with a tab, in order (QA-0121).

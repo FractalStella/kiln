@@ -2,14 +2,14 @@ use super::{Item, RefBoard};
 use crate::theme::{self, size, text};
 use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
 use crate::ui::window::StillPanel as _;
-use eframe::egui::{self, Align2, Color32, FontId, Sense, vec2};
+use eframe::egui::{self, Align2, FontId, Sense, vec2};
 
 const ITEMS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Items", colour: theme::GROUP_6 }];
 const PALETTE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "grid", name: "Palette", colour: theme::GROUP_2 }];
 const SWATCH_COLUMNS: usize = 4;
 
 pub(super) fn hex(c: [u8; 3]) -> String {
-    format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+    crate::util::color::rgb_hex(c).to_uppercase()
 }
 
 /// The row name of an item: a picture's note or its number, a note's first line.
@@ -176,8 +176,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = size::GAP_S;
         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, size::ROW_TALL), Sense::click(), "Colour");
-        crate::wallpaper::solid(ui, r, crate::wallpaper::Solid::Swatches);
-        ui.painter().rect_filled(r, size::SPLIT, Color32::from_rgb(c[0], c[1], c[2]));
+        crate::ui::colour::swatch(ui.painter(), r, Some(crate::ui::colour::opaque(c)));
         ui.painter().text(
             egui::pos2(r.center().x, r.bottom() + size::GAP_S + size::ICON / 2.0),
             Align2::CENTER_CENTER,

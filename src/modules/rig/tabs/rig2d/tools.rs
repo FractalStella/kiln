@@ -841,9 +841,7 @@ impl Rig2d {
             }};
         }
         ui.horizontal(|ui| {
-            let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8);
-            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+            if crate::ui::colour::button(ui, &mut lq.color).changed() {
                 moved = true;
                 done = true;
             }
@@ -927,9 +925,7 @@ impl Rig2d {
         sl!(f.off[1], -2000.0..=2000.0, "offset y");
         sl!(f.opacity, 0.0..=1.0, "opacity");
         ui.horizontal(|ui| {
-            let mut c = egui::Color32::from_rgb((f.tint[0] * 255.0) as u8, (f.tint[1] * 255.0) as u8, (f.tint[2] * 255.0) as u8);
-            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                f.tint = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+            if crate::ui::colour::button(ui, &mut f.tint).changed() {
                 done = true;
             }
             ui.label("tint");

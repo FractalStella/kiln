@@ -11,6 +11,7 @@ use crate::texgen::{
     defs::{self, FilterDef, Group},
     ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals},
 };
+use crate::ui::colour::Press;
 #[allow(unused_imports)]
 use eframe::{egui, egui_wgpu};
 use serde::{Deserialize, Serialize};
@@ -1567,12 +1568,14 @@ impl PatternsTab {
         egui::Panel::right("pd_right").default_size((w * 0.23).clamp(250.0, 320.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let d = &mut self.d;
             theme::section(ui, "Colors");
-            ui.horizontal_wrapped(|ui| { ui.label("primary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c1); ui.label("secondary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
+            ui.horizontal_wrapped(|ui| { ui.label("primary"); crate::ui::colour::button(ui, &mut d.c1); ui.label("secondary"); crate::ui::colour::button(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
             palette_menus(ui, d);
-            let mut pick: Option<(u8, [u8; 3])> = None; let mut rm = None;
-            ui.horizontal_wrapped(|ui| { for (i, c) in d.palette.iter().enumerate() { let (r, resp) = crate::theme::kit::hand_drawn(ui, egui::vec2(20.0, 20.0), egui::Sense::click(), "Palette colour"); ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
-                if resp.clicked() { if ui.input(|i| i.modifiers.shift) { rm = Some(i); } else { pick = Some((1, *c)); } } if resp.secondary_clicked() { pick = Some((2, *c)); } } });
-            if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
+            match crate::ui::colour::Swatches::new(&d.palette, theme::size::ICON).second().removable().show(ui) {
+                Some(Press::Pick(c)) => d.set_color(1, c),
+                Some(Press::Second(c)) => d.set_color(2, c),
+                Some(Press::Remove(i)) => { d.palette.remove(i); }
+                None => {}
+            }
             ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if crate::theme::btn(ui, "Clear").clicked() { d.palette.clear(); } });
             ui.horizontal_wrapped(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
                 if ui.add_enabled(!d.palette.is_empty(), crate::theme::kit::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {

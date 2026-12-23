@@ -1058,8 +1058,6 @@ pub static PALETTES: &[(&str, &[&str])] = &[
 ];
 
 pub fn hex_rgb(h: &str) -> [u8; 3] {
-    let h = h.trim_start_matches('#');
-    let n = u32::from_str_radix(h, 16).unwrap_or(0);
-    [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+    crate::util::color::parse_rgb(h).unwrap_or_default()
 }
 pub use crate::util::color::rgb_hex;

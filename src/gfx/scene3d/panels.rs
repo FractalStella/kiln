@@ -2169,7 +2169,7 @@ impl BuildTab {
         let (mut ch, mut done) = (false, false);
         ui.horizontal_wrapped(|ui| {
             ui.label("colour");
-            if crate::theme::color_rgb(ui, &mut f.color).changed() {
+            if crate::ui::colour::button(ui, &mut f.color).changed() {
                 ch = true;
                 done = true;
             }
@@ -2199,7 +2199,7 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("emission");
-            if crate::theme::color_rgb(ui, &mut f.emission).changed() {
+            if crate::ui::colour::button(ui, &mut f.emission).changed() {
                 ch = true;
                 done = true;
             }
@@ -2293,7 +2293,7 @@ impl BuildTab {
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
-                if crate::theme::color_rgb(ui, &mut l.color).changed() {
+                if crate::ui::colour::button(ui, &mut l.color).changed() {
                     changed = true;
                     done = true;
                     structural = true;
@@ -2728,9 +2728,9 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("tint");
-            crate::theme::color_rgb(ui, &mut m.color);
+            crate::ui::colour::button(ui, &mut m.color);
             ui.label("emissive");
-            crate::theme::color_rgb(ui, &mut m.emissive);
+            crate::ui::colour::button(ui, &mut m.emissive);
             ui.add(crate::theme::drag_value(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0));
         });
         ui.horizontal_wrapped(|ui| {
@@ -2841,7 +2841,7 @@ impl BuildTab {
         crate::theme::kit::Fold::new("Vertex color (painted light)").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
-                crate::theme::color_rgb(ui, &mut self.paint_color);
+                crate::ui::colour::button(ui, &mut self.paint_color);
                 if crate::theme::btn(ui, "Apply to selection").clicked() {
                     let c = render::lin3(self.paint_color);
                     self.run(scene, |s, sel| ops::apply_vertex_color(s, sel, c));

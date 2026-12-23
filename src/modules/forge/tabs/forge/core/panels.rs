@@ -700,11 +700,11 @@ pub(super) fn prop_edit(
                         ui.spacing_mut().interact_size = vec2(w, theme::size::FIELD_H);
                         if it.h == 21 {
                             let mut rgb = [c[0], c[1], c[2]];
-                            let r = crate::theme::kit::color_edit_button_rgb(ui, &mut rgb);
+                            let r = crate::ui::colour::button(ui, &mut rgb);
                             c = [rgb[0], rgb[1], rgb[2], 1.0];
                             r
                         } else {
-                            crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut c)
+                            crate::ui::colour::button(ui, &mut c)
                         }
                     });
                     if picked.inner.changed() {

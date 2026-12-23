@@ -636,7 +636,7 @@ impl Present {
         let mut rgba = c32(cur.rgba(th));
         ui.horizontal(|ui| {
             ui.label("Custom");
-            if crate::theme::kit::color_edit_button_srgba(ui, &mut rgba).changed() {
+            if crate::ui::colour::button(ui, &mut rgba).changed() {
                 out = Some(Col::C(rgba.to_srgba_unmultiplied()));
             }
         });

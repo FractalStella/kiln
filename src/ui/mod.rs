@@ -2,6 +2,7 @@ pub mod a11y;
 pub mod actions;
 pub mod canvas2d;
 pub mod code;
+pub mod colour;
 pub mod curve;
 pub mod dialog;
 pub mod dock;

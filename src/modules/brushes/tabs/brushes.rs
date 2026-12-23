@@ -726,9 +726,8 @@ impl Tab for Brushes {
                         self.todo.push("replay".into());
                     }
                     ui.separator();
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut self.info.main).on_hover_text("Main colour");
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut self.info.second)
-                        .on_hover_text("Second colour (sub / background colour)");
+                    crate::ui::colour::button(ui, &mut self.info.main).on_hover_text("Main colour");
+                    crate::ui::colour::button(ui, &mut self.info.second).on_hover_text("Second colour (sub / background colour)");
                     theme::segmented(
                         ui,
                         &mut self.info.bg,

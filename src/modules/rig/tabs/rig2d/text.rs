@@ -257,7 +257,7 @@ impl Rig2d {
         self.font_query = q;
         let col = |ui: &mut egui::Ui, c: &mut [u8; 3], l: &str| -> bool {
             ui.label(l);
-            crate::theme::kit::color_edit_button_srgb(ui, c).changed()
+            crate::ui::colour::button(ui, c).changed()
         };
         macro_rules! sl {
             ($f:expr, $r:expr, $l:expr) => {{
