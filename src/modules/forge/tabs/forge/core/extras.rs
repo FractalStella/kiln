@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::BTreeMap;
 
 pub struct Extras {
     pub lint: super::engine_lint::LintState,

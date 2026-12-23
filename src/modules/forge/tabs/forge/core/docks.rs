@@ -91,7 +91,7 @@ fn bring_back(t: &mut Tree, panel: &str) {
 
 /// A panel to show or hide at the next frame: most places that ask have no egui context.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Ask {
+pub(crate) enum Ask {
     Show(&'static str),
     Hide(&'static str),
 }
