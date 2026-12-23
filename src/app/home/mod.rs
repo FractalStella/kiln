@@ -124,7 +124,7 @@ impl Default for Home {
 // The part of a Home column that holds content: `width` wide, as tall as what was laid out less the empty `tail`,
 // with a margin so no line touches the text.
 fn filled<R>(out: &egui::scroll_area::ScrollAreaOutput<R>, width: f32, tail: f32) -> Rect {
-    let from = out.inner_rect.min - out.state.offset();
+    let from = out.inner_rect.min - out.state.clamped_offset();
     let size = vec2(width, (out.content_size.y - tail).max(0.0));
     Rect::from_min_size(from, size).intersect(out.inner_rect).expand(CLEAR)
 }
