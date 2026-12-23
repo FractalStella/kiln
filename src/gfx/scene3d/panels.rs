@@ -2785,7 +2785,7 @@ impl Tab for BuildTab {
         self.history_window(&ui.ctx().clone(), scene);
         self.rename_popup_pub(&ui.ctx().clone(), scene);
         if let Some(c) = self.pending.take() {
-            self.run_named(&c, scene);
+            self.run_asked(&c, scene, cx, &ui.ctx().clone());
         }
         if self.lv.play.is_none() {
             self.top_bar(ui, scene, cx);
@@ -2933,37 +2933,6 @@ impl Tab for BuildTab {
             Ok(n) => notify(Level::Success, crate::util::text::pl(format!("Synced {n} file(s) to {}", d.display()))),
             Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")),
         });
-    }
-    fn commands(&self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> =
-            TOOLS.iter().filter(|t| self.kind.allows(**t)).map(|t| (format!("Tool: {}", t.name()), format!("tool:{}", t.name()))).collect();
-        if self.kind == Kind::Model {
-            if self.animating {
-                v.push(("Back to modelling".into(), "modelling".into()));
-                v.extend(super::animating::COMMANDS.iter().map(|c| (c.0.to_string(), c.1.to_string())));
-            } else {
-                v.push(("Animate: open the timeline".into(), "animate".into()));
-            }
-        }
-        for (l, id) in [
-            ("Four views", "quad"),
-            ("Frame selection", "frame"),
-            ("History", "history"),
-            ("UV editor", "uv"),
-            ("Isolate selection", "isolate"),
-            ("Undo", "undo"),
-            ("Redo", "redo"),
-            ("Rename", "rename"),
-            ("Toggle wireframe", "wire"),
-            ("Toggle snap", "snap"),
-            ("Recalculate normals", "recalc"),
-            ("Fill", "fill"),
-            ("Bridge edge loops", "bridge"),
-            ("Dissolve", "dissolve"),
-        ] {
-            v.push((l.to_string(), id.to_string()));
-        }
-        v
     }
     fn run_command(&mut self, id: &str) {
         self.pending = Some(id.to_string());

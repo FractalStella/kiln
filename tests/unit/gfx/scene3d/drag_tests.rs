@@ -585,11 +585,11 @@ fn q_opens_the_tools_you_starred_and_numbers_run_them() {
     let mut h = H::new();
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.is_none(), "nothing starred yet");
-    h.tab.toggle_favourite("Shade smooth");
-    h.tab.toggle_favourite("Duplicate linked");
-    h.tab.toggle_favourite("Shade flat");
-    h.tab.toggle_favourite("Duplicate linked");
-    assert_eq!(h.tab.favourites().clone(), vec!["Shade smooth".to_string(), "Shade flat".to_string()]);
+    super::search_commands::toggle_favourite("Shade smooth");
+    super::search_commands::toggle_favourite("Duplicate linked");
+    super::search_commands::toggle_favourite("Shade flat");
+    super::search_commands::toggle_favourite("Duplicate linked");
+    assert_eq!(super::search_commands::favourites(), vec!["Shade smooth".to_string(), "Shade flat".to_string()]);
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.as_ref().is_some_and(|m| m.kind == model_keys::MenuKind::Favourites));
     h.frames(2);
@@ -599,9 +599,6 @@ fn q_opens_the_tools_you_starred_and_numbers_run_them() {
     h.key(egui::Key::Q);
     h.key(egui::Key::Num2);
     assert!(!h.tab.handle.read().unwrap().objects[0].smooth);
-    h.key(egui::Key::F3);
-    h.frames(3);
-    assert!(h.tab.mk.search.is_some());
 }
 #[test]
 fn ctrl_number_sets_the_subdivision_level() {
@@ -749,12 +746,8 @@ fn model_tab_search_and_repeat() {
     assert_eq!(h.tab.sel.faces.len(), 6);
     let at = h.tab.vp_rect.center();
     h.mv(at);
-    h.key(egui::Key::F3);
-    assert!(h.tab.mk.search.is_some());
-    h.ev.push(egui::Event::Text("triang".into()));
+    h.tab.run_command("cmd:Triangulate faces");
     h.frames(2);
-    h.key(egui::Key::Enter);
-    assert!(h.tab.mk.search.is_none());
     assert_eq!(h.faces(), 12, "search ran Triangulate");
     h.ctrl(egui::Key::Z);
     h.press(egui::Key::R, egui::Modifiers::SHIFT);

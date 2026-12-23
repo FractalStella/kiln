@@ -1,3 +1,4 @@
+use super::search_commands;
 use super::*;
 use anyhow::Context as _;
 use egui::{Align2, Pos2, pos2, vec2};
@@ -391,11 +392,6 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Redo, "Redo", "Ctrl Shift Z", Needs::Nothing),
 ];
 
-fn favourites_path() -> Option<std::path::PathBuf> {
-    let test = cfg!(test) || std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off");
-    crate::shell::data_dir(test).map(|d| d.join("model_favourites.json"))
-}
-
 pub(super) fn pie_spots(count: usize) -> Vec<egui::Vec2> {
     let radius = if count > 6 { 150.0 } else { 120.0 };
     (0..count)
@@ -725,21 +721,9 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
     }
 }
 
-pub(super) struct Popup {
-    pub kind: MenuKind,
-    pub at: Pos2,
-    pub fresh: bool,
-}
-pub(super) struct Search {
-    pub text: String,
-    pub at: Pos2,
-    pub pick: usize,
-}
-
 #[derive(Default)]
 pub(super) struct State {
     pub menu: Option<Popup>,
-    pub search: Option<Search>,
     pub cursor: Vec3,
     pub last: Option<Cmd>,
     pub keyed: bool,
@@ -769,7 +753,6 @@ pub(super) struct State {
     pub lasso: Option<Vec<Pos2>>,
     pub walk: Option<viewtools::Walk>,
     pub workspace: u8,
-    pub favourites: Option<Vec<String>>,
     pub group_at: usize,
     pub group_weight: Option<f32>,
     pub slow_from: Option<Pos2>,
@@ -1939,37 +1922,8 @@ impl BuildTab {
             self.sel.touch();
         }
     }
-    pub(super) fn favourites(&mut self) -> &mut Vec<String> {
-        self.mk.favourites.get_or_insert_with(|| {
-            if cfg!(test) {
-                vec![]
-            } else {
-                favourites_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-            }
-        })
-    }
-    pub(super) fn toggle_favourite(&mut self, name: &str) {
-        let list = self.favourites();
-        // Ignoring case: favourites saved before names became sentence case still match.
-        match list.iter().position(|n| n.eq_ignore_ascii_case(name)) {
-            Some(i) => {
-                list.remove(i);
-            }
-            None => list.push(name.to_string()),
-        }
-        let list = list.clone();
-        if !cfg!(test) {
-            if let Some(p) = favourites_path() {
-                if let Ok(b) = serde_json::to_vec_pretty(&list) {
-                    if let Err(e) = std::fs::write(p, b) {
-                        crate::modules::notify_brief(format!("Could not remember favourites: {e}"));
-                    }
-                }
-            }
-        }
-    }
     fn menu_list(&mut self, kind: MenuKind) -> (&'static str, Vec<Entry>) {
-        if kind == MenuKind::Favourites { ("Quick favourites", favourite_entries(self.favourites())) } else { entries(kind) }
+        if kind == MenuKind::Favourites { ("Quick favourites", favourite_entries(&search_commands::favourites())) } else { entries(kind) }
     }
 
     pub(super) fn model_key(
@@ -2053,11 +2007,6 @@ impl BuildTab {
         }
         let menu = |s: &mut Self, kind: MenuKind| s.open_menu(ctx, kind);
         let cmd: Option<Cmd> = match k {
-            K::F3 => {
-                let at = self.pointer_or_middle(ctx);
-                self.mk.search = Some(Search { text: String::new(), at, pick: 0 });
-                None
-            }
             K::F2 => Some(Cmd::Rename),
             K::F12 => Some(Cmd::RenderImage),
             K::F9 => Some(Cmd::AdjustLast),
@@ -2233,7 +2182,7 @@ impl BuildTab {
                 }
             }
             K::Q if plain => {
-                if self.favourites().is_empty() {
+                if search_commands::favourites().is_empty() {
                     crate::modules::notify_brief("No favourites yet: press F3 and click the star beside a tool");
                 } else {
                     menu(self, MenuKind::Favourites);
@@ -2537,104 +2486,6 @@ impl BuildTab {
                 self.mk.menu = None;
             }
         }
-        if let Some(mut search) = self.mk.search.take() {
-            let mut keep = true;
-            let starred = self.favourites().clone();
-            let mut star = None;
-            let words: Vec<String> = search.text.to_lowercase().split_whitespace().map(str::to_string).collect();
-            let found: Vec<&(Cmd, &str, &str, Needs)> = COMMANDS
-                .iter()
-                .filter(|c| {
-                    let name = c.1.to_lowercase();
-                    words.iter().all(|w| name.contains(w))
-                })
-                .collect();
-            let (up, down, enter, escape) = ctx.input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-                )
-            });
-            if down {
-                search.pick += 1;
-            }
-            if up {
-                search.pick = search.pick.saturating_sub(1);
-            }
-            search.pick = search.pick.min(found.len().saturating_sub(1));
-            let area = egui::Area::new(egui::Id::unique("model_search"))
-                .fixed_pos(search.at + vec2(-40.0, -16.0))
-                .constrain(true)
-                .order(egui::Order::Foreground)
-                .show(ctx, |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.set_width(330.0);
-                        let field = ui.add(
-                            crate::theme::kit::TextEdit::search(&mut search.text, "Search")
-                                .id(egui::Id::unique("model_search_text"))
-                                .desired_width(f32::INFINITY),
-                        );
-                        field.request_focus();
-                        if field.changed() {
-                            search.pick = 0;
-                        }
-                        egui::ScrollArea::vertical().id_salt("model_search_list").min_scrolled_height(300.0).max_height(300.0).show(
-                            ui,
-                            |ui| {
-                                if found.is_empty() {
-                                    ui.label("No tool by that name");
-                                }
-                                for (i, entry) in found.iter().enumerate() {
-                                    let off = self.missing(scene, entry.3);
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 2.0;
-                                        let r = ui.add(
-                                            crate::theme::kit::Button::new(entry.1)
-                                                .shortcut_text(entry.2)
-                                                .selected(i == search.pick)
-                                                .frame_when_inactive(false)
-                                                .min_size(egui::vec2(294.0, 0.0)),
-                                        );
-                                        if i == search.pick && (up || down) {
-                                            r.scroll_to_me(None);
-                                        }
-                                        let r = match off {
-                                            Some(why) => r.on_hover_text(why),
-                                            None => r,
-                                        };
-                                        if r.clicked() {
-                                            chosen = Some(entry.0);
-                                        }
-                                        let on = starred.iter().any(|n| n.eq_ignore_ascii_case(entry.1));
-                                        let tip = if on { "Remove from quick favourites (Q)" } else { "Add to quick favourites (Q)" };
-                                        if crate::theme::icon_text_button(ui, "star", "", on, tip).clicked() {
-                                            star = Some(entry.1);
-                                        }
-                                    });
-                                }
-                            },
-                        );
-                    });
-                });
-            if let Some(name) = star {
-                self.toggle_favourite(name);
-            }
-            if enter {
-                chosen = found.get(search.pick).map(|e| e.0);
-            }
-            if escape
-                || chosen.is_some()
-                || ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)))
-            {
-                keep = false;
-                ctx.memory_mut(|m| m.surrender_focus(egui::Id::unique("model_search_text")));
-            }
-            if keep {
-                self.mk.search = Some(search);
-            }
-        }
         if let Some(cmd) = chosen {
             self.exec(cmd, scene, cx, ctx);
         }
@@ -2685,8 +2536,7 @@ impl BuildTab {
         }
         ui.separator();
         if crate::ui::menu::item(ui, "search", "Search…  F3").clicked() {
-            let at = self.pointer_or_middle(&ctx);
-            self.mk.search = Some(Search { text: String::new(), at, pick: 0 });
+            crate::modules::request_search();
             ui.close();
         }
     }

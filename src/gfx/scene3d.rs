@@ -87,6 +87,7 @@ pub mod render_image;
 pub mod rig;
 mod scenario;
 pub mod sculptmesh;
+pub(crate) mod search_commands;
 pub mod sel;
 pub(crate) mod shapes;
 pub mod sprite;

@@ -113,7 +113,6 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("repeat", "Repeat the last action", SHIFT, Key::R),
                 act("adjust_last", "Adjust the last action", NONE, Key::F9),
                 act("favourites", "Favourite tools", NONE, Key::Q),
-                Action::new("find_tool", "Find a tool").waits_for(NONE, Key::F3),
             ],
         ),
         (
@@ -421,7 +420,6 @@ impl BuildTab {
             || self.mk.keyed
             || self.mk.menu.is_some()
             || self.mk.circle.is_some()
-            || self.mk.search.is_some()
             || self.curve_ui.moving()
             || self.uv.modal.is_some()
             || self.lv.play.is_some();
