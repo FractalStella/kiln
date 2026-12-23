@@ -24,20 +24,6 @@ fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime,
     found
 }
 
-fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
-    egui::Frame::NONE
-        .stroke(Stroke::new(1.0, if warn { crate::theme::SEPARATOR } else { theme::CONTROL }))
-        .corner_radius(6.0)
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).monospace().size(crate::theme::text::SMALL).color(if warn {
-                crate::theme::WARNING
-            } else {
-                theme::TEXT_SECONDARY
-            }));
-        });
-}
-
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(crate::theme::text::SMALL).strong().color(theme::TEXT_MUTED));
 }
@@ -134,7 +120,7 @@ impl Engine {
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_M;
                             if !kind.is_empty() {
-                                chip(ui, kind, false);
+                                crate::theme::kit::chip(ui, kind, theme::TEXT_SECONDARY);
                             }
                         });
                     });

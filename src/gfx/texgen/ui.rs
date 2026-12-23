@@ -458,9 +458,10 @@ impl AnimPanel {
                     .enumerate()
                     {
                         if ui
-                            .add_sized(
-                                [30.0, 22.0],
-                                crate::theme::kit::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy),
+                            .add(
+                                crate::theme::kit::Button::new(*ch)
+                                    .selected(self.o.dir_x == *dx && self.o.dir_y == *dy)
+                                    .min_size(egui::vec2(30.0, 0.0)),
                             )
                             .clicked()
                             && (*dx != 0 || *dy != 0)

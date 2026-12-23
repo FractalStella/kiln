@@ -687,7 +687,7 @@ fn split_rects(r: Rect, axis: Axis, kids: &[(f32, Node)], leasts: &[f32]) -> Vec
 
 /// The dragged tab as a see-through chip under the pointer.
 fn ghost(p: &egui::Painter, at: Pos2, tab: PanelTab) {
-    let font = egui::FontId::proportional(theme::text::PANEL);
+    let font = egui::FontId::proportional(theme::text::BODY);
     let galley = p.layout_no_wrap(tab.name.to_string(), font, theme::TEXT);
     let w = super::tab_width(galley.size().x) + size::GAP_S;
     let r = Rect::from_min_size(at + vec2(size::GAP_M, size::GAP_M), vec2(w, size::HEADER));

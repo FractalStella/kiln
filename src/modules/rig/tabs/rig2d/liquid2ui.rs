@@ -402,7 +402,7 @@ impl Rig2d {
             ui.label(egui::RichText::new("Glow").strong());
             {
                 let k = &mut lq.v2.look;
-                let r = crate::forge_ui::toggle_resp(ui, &mut k.glow_follow, "glow follows liquid color", "");
+                let r = crate::theme::kit::switch(ui, &mut k.glow_follow, "glow follows liquid color", "");
                 if r.changed() {
                     moved = true;
                     done = true;

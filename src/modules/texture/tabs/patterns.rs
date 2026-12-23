@@ -1526,7 +1526,7 @@ impl PatternsTab {
             let d = &mut self.d;
             let w = ((ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0).floor().max(40.0);
             for (g, tools) in TOOL_GROUPS { theme::section(ui, g);
-                ui.horizontal_wrapped(|ui| { for t in tools.iter() { let (_, l, k, tip) = tool_info(*t); if ui.add_sized([w, 24.0], crate::theme::kit::Button::selectable(d.tool == *t, *l)).on_hover_text(format!("{tip}  [{k}]")).clicked() { d.tool = *t; d.spring = None; } } }); }
+                ui.horizontal_wrapped(|ui| { for t in tools.iter() { let (_, l, k, tip) = tool_info(*t); if ui.add(crate::theme::kit::Button::selectable(d.tool == *t, *l).wide(w)).on_hover_text(format!("{tip}  [{k}]")).clicked() { d.tool = *t; d.spring = None; } } }); }
             if d.st_icons.len() != hd::HD.len() { let ctx = ui.ctx().clone(); d.st_icons = (0..hd::HD.len()).map(|i| shape_icon(&ctx, i)).collect(); }
             let t = d.tool; let sized = !matches!(t, Tool::Fill | Tool::Recolor | Tool::Picker | Tool::Stamp); let set_op = matches!(t, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse);
             ui.add_space(4.0); ui.separator();
@@ -1608,11 +1608,7 @@ impl PatternsTab {
             view_bar(
                 ui,
                 |ui| {
-                    if ui
-                        .add(crate::theme::kit::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
-                        .on_hover_text("Fit the tile in view (F)")
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::new("Recentre")).on_hover_text("Fit the tile in view (F)").clicked() {
                         self.d.view.request_fit();
                     }
                     toggle(ui, &mut self.d.grid, "Grid", "Pixel grid and tile edges (H)");
@@ -2066,10 +2062,7 @@ impl PatternsTab {
                                 for (i, f) in defs::FILTERS.iter().enumerate() {
                                     if ui
                                         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                            ui.add(
-                                                crate::theme::kit::Button::selectable(self.g.sel == np + i, f.name)
-                                                    .min_size(egui::vec2(0.0, 24.0)),
-                                            )
+                                            ui.add(crate::theme::kit::Button::selectable(self.g.sel == np + i, f.name))
                                         })
                                         .inner
                                         .clicked()

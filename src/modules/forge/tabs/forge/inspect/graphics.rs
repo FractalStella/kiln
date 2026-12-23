@@ -325,7 +325,8 @@ const LOOK: [(&str, Color32, usize); 7] = [
 ];
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
-    use crate::forge_ui::{self as f, Brick, Tone};
+    use crate::forge_ui::{self as f, Tone};
+    use crate::theme::kit::Tile;
     if !st.inited {
         st.inited = true;
     }
@@ -334,7 +335,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     crate::theme::kit::section_card(ui, "Graphics", "How good the game looks, and how hard it works the graphics card", "gauge", |ui| {
         ui.horizontal(|ui| match detected {
             Some((i, s)) => {
-                f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss);
+                crate::theme::kit::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss);
                 f::tip(
                     ui.label(
                         RichText::new(format!("{:.0}% of its settings match", s * 100.0))
@@ -346,7 +347,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                 );
             }
             None => {
-                f::chip(ui, "Custom mix", Tone::Plain);
+                crate::theme::kit::chip(ui, "Custom mix", Tone::Plain);
                 ui.label(
                     RichText::new("This project uses its own combination of settings")
                         .size(crate::theme::text::BODY)
@@ -355,19 +356,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             }
         });
         ui.add_space(6.0);
-        let items: Vec<Brick> = PRESETS
+        let items: Vec<Tile> = PRESETS
             .iter()
             .enumerate()
-            .map(|(i, (name, who, desc))| Brick {
-                title: name,
-                tagline: who,
-                icon: LOOK[i].0,
-                glaze: LOOK[i].1,
-                tip_title: name,
-                tip_body: desc,
-            })
+            .map(|(i, (name, who, desc))| Tile { title: name, about: who, icon: LOOK[i].0, ink: LOOK[i].1, tip: desc })
             .collect();
-        if let Some(i) = f::bricks(ui, 230.0, &items, st.pick) {
+        if let Some(i) = crate::theme::kit::tiles(ui, 230.0, &items, st.pick) {
             st.pick = Some(i);
         }
     });
@@ -384,7 +378,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             f::heat_meter(ui, LOOK[p].2, 8, "Cost to the graphics card", "How hard this preset works the machine, from 1 (light) to 8 (everything on). Pick a lower one if the game stutters on weaker computers.");
             ui.label(RichText::new("GPU cost").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.add_space(8.0);
-            if changing == 0 { f::chip(ui, "Already in use", Tone::Moss); } else { f::chip(ui, &format!("{changing} setting{} change", if changing == 1 { "" } else { "s" }), Tone::Gold); }
+            if changing == 0 { crate::theme::kit::chip(ui, "Already in use", Tone::Moss); } else { crate::theme::kit::chip(ui, &format!("{changing} setting{} change", if changing == 1 { "" } else { "s" }), Tone::Gold); }
         });
         ui.add_space(6.0);
         egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {

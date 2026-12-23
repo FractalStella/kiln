@@ -575,15 +575,12 @@ impl Tab for Cut {
             ui,
             "cut_top",
             |ui| {
-                if ui
-                    .add(crate::theme::kit::Button::new("Add media…").min_size(vec2(0.0, 28.0)))
-                    .on_hover_text("Video, audio or pictures (needs ffmpeg)")
-                    .clicked()
+                if ui.add(crate::theme::kit::Button::new("Add media…")).on_hover_text("Video, audio or pictures (needs ffmpeg)").clicked()
                 {
                     act = Some("import");
                 }
                 if ui
-                    .add(crate::theme::kit::Button::new("+ Title").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("+ Title"))
                     .on_hover_text("Text over the video, starting at the playhead")
                     .clicked()
                 {

@@ -50,13 +50,6 @@ impl SelKind {
     }
 }
 
-pub fn chip(ui: &mut egui::Ui, text: &str) {
-    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), theme::ACCENT);
-    let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
-    ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::ACCENT);
-}
-
 impl Rig2d {
     pub(super) fn sel_kind(&self) -> SelKind {
         if self.sel_count() > 1 {
@@ -144,7 +137,7 @@ impl Rig2d {
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
-                chip(ui, "Document");
+                crate::theme::kit::chip(ui, "Document", theme::ACCENT);
                 ui.add(egui::Label::new(RichText::new(format!("{w} × {h} px")).strong().color(theme::TEXT)).truncate());
             });
             ui.add(
@@ -215,7 +208,7 @@ impl Rig2d {
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, kind.glyph(), theme::ACCENT);
-                chip(ui, kind.label());
+                crate::theme::kit::chip(ui, kind.label(), theme::ACCENT);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, own_lock).clicked() {
                         self.set_locks(&[id], &[], !own_lock);
@@ -456,7 +449,7 @@ impl Rig2d {
             let Some(def) = fx_def(&fx.ty) else { continue };
             crate::theme::group_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let on = crate::forge_ui::toggle_resp(ui, &mut fx.on, "", "");
+                    let on = crate::theme::kit::switch(ui, &mut fx.on, "", "");
                     changed |= on.changed();
                     committed |= on.changed();
                     ui.label(RichText::new(def.label).strong().color(theme::ACCENT)).on_hover_text(def.desc);
@@ -539,7 +532,7 @@ impl Rig2d {
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "bone", theme::ACCENT);
-                chip(ui, "Bone");
+                crate::theme::kit::chip(ui, "Bone", theme::ACCENT);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, locked).clicked() {
                         self.set_locks(&[], &[b], !locked);

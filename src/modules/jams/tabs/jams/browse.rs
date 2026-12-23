@@ -175,14 +175,6 @@ fn nsfw_badge(l: &Listed, info: Option<&Info>) -> (String, Color32, u8) {
         },
     }
 }
-fn chip(p: &egui::Painter, at: egui::Pos2, t: &str, c: Color32) -> f32 {
-    let g = p.layout_no_wrap(t.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
-    let r = Rect::from_min_size(at, g.size() + vec2(12.0, 4.0));
-    p.rect_filled(r, 8.0, c.gamma_multiply(0.18));
-    p.galley(r.min + vec2(6.0, 2.0), g, c);
-    r.width() + 5.0
-}
-
 impl Browse {
     fn path() -> Option<std::path::PathBuf> {
         store().map(|d| d.join("browse.json"))
@@ -836,10 +828,12 @@ impl Browse {
                         );
                         let mut cx = tx;
                         let cy = r.min.y + 45.0;
-                        cx += chip(&p, pos2(cx, cy), &length_text(length(l)), theme::TEXT_SECONDARY);
-                        cx += chip(&p, pos2(cx, cy), &format!("{} joined", l.joined), theme::TEXT_SECONDARY);
+                        cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), &length_text(length(l)), theme::TEXT_SECONDARY).width()
+                            + theme::SPACE_S;
+                        cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), &format!("{} joined", l.joined), theme::TEXT_SECONDARY).width()
+                            + theme::SPACE_S;
                         let (nt, nc, _) = nsfw_badge(l, info);
-                        cx += chip(&p, pos2(cx, cy), &nt, nc);
+                        cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), &nt, nc).width() + theme::SPACE_S;
                         if let Some(i) = info {
                             if !i.theme.is_empty() || i.theme_optional {
                                 let th = if i.theme.is_empty() {
@@ -851,17 +845,17 @@ impl Browse {
                                         i.theme.chars().take(24).collect::<String>()
                                     )
                                 };
-                                cx += chip(&p, pos2(cx, cy), &th, theme::INFO);
+                                cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), &th, theme::INFO).width() + theme::SPACE_S;
                             }
                         }
                         if l.ranked {
-                            cx += chip(&p, pos2(cx, cy), "Ranked", theme::DECORATION);
+                            cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), "Ranked", theme::DECORATION).width() + theme::SPACE_S;
                         }
                         if l.no_ai {
-                            cx += chip(&p, pos2(cx, cy), "No AI", theme::TEXT_SECONDARY);
+                            cx += crate::theme::kit::chip_at(&p, pos2(cx, cy), "No AI", theme::TEXT_SECONDARY).width() + theme::SPACE_S;
                         }
                         if mine.contains(&l.url) {
-                            chip(&p, pos2(cx, cy), "In My jams ✓", theme::ACCENT);
+                            crate::theme::kit::chip_at(&p, pos2(cx, cy), "In My jams ✓", theme::ACCENT);
                         }
                         let sx = r.max.x - span_w - 14.0;
                         let (st, sc) = if l.start > t {

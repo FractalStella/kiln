@@ -508,7 +508,7 @@ impl Paint {
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
                             // Left-aligned after the thumbnail, as every other list (add_sized would centre it).
-                            let label = egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
+                            let label = egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::BODY).color(ink))
                                 .truncate()
                                 .selectable(false)
                                 .sense(egui::Sense::hover());
@@ -708,25 +708,13 @@ impl Paint {
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
         // its colour with a gap between: how the layer shows (clip, reference), its locks, its colour.
         ui.horizontal_wrapped(|ui| {
-            use crate::theme::{GROUP_2, GROUP_6, icon_toggle_tinted};
+            use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            *changed |= icon_toggle_tinted(
-                ui,
-                &mut l.clipped,
-                "clip",
-                GROUP_6,
-                "Clip to the layer below: only shows where the one below has paint",
-            )
+            *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
             .changed();
             if !l.folder {
                 let was = l.reference;
-                if icon_toggle_tinted(
-                    ui,
-                    &mut l.reference,
-                    "onion",
-                    GROUP_6,
-                    "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time",
-                )
+                if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
                 .changed()
                 {
                     *changed = true;
@@ -734,18 +722,12 @@ impl Paint {
                 }
                 ui.add_space(size::GAP_M);
                 *changed |=
-                    icon_toggle_tinted(ui, &mut l.keep_alpha, "lock", GROUP_2, "Alpha lock: paint only where this layer already has paint")
+                    icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
                         .changed();
                 *changed |=
-                    icon_toggle_tinted(ui, &mut l.lock_pixels, "pencil", GROUP_2, "Lock pixels: no paint tool or fill changes this layer")
+                    icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
                         .changed();
-                *changed |= icon_toggle_tinted(
-                    ui,
-                    &mut l.lock_pos,
-                    "anchor",
-                    GROUP_2,
-                    "Lock position: Move and the transform leave this layer where it is",
-                )
+                *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
                 .changed();
             }
             ui.add_space(size::GAP_M);
@@ -760,7 +742,7 @@ impl Paint {
         });
     }
 
-    /// The footer under the list: create actions on the left in their colours, Delete in red at the right.
+    /// The footer under the list: create actions on the left, Delete in red at the right.
     fn layer_footer(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<u8>) {
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), size::FOOTER),
@@ -775,29 +757,26 @@ impl Paint {
                 let down_tip = if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() };
                 let merge_tip =
                     if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" };
-                let buttons: [(u8, bool, &str, egui::Color32, String); 6] = [
-                    (0, true, "plus", crate::theme::SUCCESS, "New layer".into()),
-                    (7, true, "folder", crate::theme::GROUP_2, "New folder".into()),
-                    (1, true, "duplicate", crate::theme::GROUP_6, format!("Duplicate this {what}")),
-                    (2, can_merge, "merge", crate::theme::INFO, merge_tip.into()),
-                    (4, can_up, "up", crate::theme::TEXT_SECONDARY, up_tip),
-                    (5, can_down, "down", crate::theme::TEXT_SECONDARY, down_tip),
+                let buttons: [(u8, bool, &str, String); 6] = [
+                    (0, true, "plus", "New layer".into()),
+                    (7, true, "folder", "New folder".into()),
+                    (1, true, "duplicate", format!("Duplicate this {what}")),
+                    (2, can_merge, "merge", merge_tip.into()),
+                    (4, can_up, "up", up_tip),
+                    (5, can_down, "down", down_tip),
                 ];
-                for (code, on, icon, tint, tip) in buttons {
-                    if crate::theme::icon_btn_tinted(ui, on, icon, tint, &tip).clicked() {
+                for (code, on, icon, tip) in buttons {
+                    if crate::theme::icon_btn_if(ui, on, icon, &tip).clicked() {
                         *act = Some(code);
                     }
                 }
                 // Add mask (QA-0194): from the selection when there is one, Alt+click hides all.
                 let masked = d.stack.list[d.stack.active].masked;
                 let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
-                if crate::theme::icon_btn_tinted(ui, !masked, "mask", MASK_TINT, mask_tip).clicked() {
+                if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
                     *act = Some(if ui.input(|i| i.modifiers.alt) { 9 } else { 8 });
                 }
-                if !d.stack.removed.is_empty()
-                    && crate::theme::icon_btn_tinted(ui, true, "undo", crate::theme::GROUP_6, "Bring back the last removed layers")
-                        .clicked()
-                {
+                if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layers").clicked() {
                     *act = Some(6);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -809,7 +788,7 @@ impl Paint {
                     } else {
                         "Delete: something has to stay".into()
                     };
-                    if crate::theme::icon_btn_tinted(ui, can_delete, "delete", crate::theme::DANGER, &tip).clicked() {
+                    if crate::theme::icon_btn_if(ui, can_delete, "delete", &tip).clicked() {
                         *act = Some(3);
                     }
                 });
@@ -1055,7 +1034,7 @@ impl Paint {
                 let full = fx.outline.used().len() >= layers::FX_MAX_RINGS;
                 let tip = format!("At most {} rings", layers::FX_MAX_RINGS);
                 let tip = if full { tip } else { "Add an outline ring around the others".to_string() };
-                if crate::theme::icon_btn_tinted(ui, !full, "plus", FX_TINT, &tip).clicked() {
+                if crate::theme::icon_btn_if(ui, !full, "plus", &tip).clicked() {
                     fx.outline.add_ring();
                 }
             }

@@ -229,7 +229,7 @@ impl Engine {
         let shown_id = id.with("shown");
         let shown: bool = ui.data(|d| d.get_temp(shown_id)).unwrap_or(false);
         if !shown {
-            if ui.add_sized([ui.available_width(), theme::ROW_H - 2.0], crate::theme::kit::Button::new("+ Add Metadata")).clicked() {
+            if ui.add_sized([ui.available_width(), theme::size::CONTROL], crate::theme::kit::Button::new("+ Add Metadata")).clicked() {
                 ui.data_mut(|d| d.insert_temp(shown_id, true));
             }
             return;

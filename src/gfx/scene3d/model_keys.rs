@@ -422,7 +422,12 @@ fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: 
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     let hint = key.map_or(String::new(), |k| k.name().to_string());
                     if ui
-                        .add_sized([132.0, 24.0], crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false))
+                        .add(
+                            crate::theme::kit::Button::new(*label)
+                                .shortcut_text(hint)
+                                .frame_when_inactive(false)
+                                .min_size(egui::vec2(132.0, 0.0)),
+                        )
                         .clicked()
                     {
                         *chosen = Some(*cmd);
@@ -2527,9 +2532,11 @@ impl BuildTab {
                                     if k == egui::Key::Enter { "Enter".to_string() } else { k.name().to_string() }
                                 });
                                 if ui
-                                    .add_sized(
-                                        [210.0, 22.0],
-                                        crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false),
+                                    .add(
+                                        crate::theme::kit::Button::new(*label)
+                                            .shortcut_text(hint)
+                                            .frame_when_inactive(false)
+                                            .min_size(egui::vec2(210.0, 0.0)),
                                     )
                                     .clicked()
                                 {
@@ -2600,12 +2607,12 @@ impl BuildTab {
                                     let off = self.missing(scene, entry.3);
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 2.0;
-                                        let r = ui.add_sized(
-                                            [294.0, 22.0],
+                                        let r = ui.add(
                                             crate::theme::kit::Button::new(entry.1)
                                                 .shortcut_text(entry.2)
                                                 .selected(i == search.pick)
-                                                .frame_when_inactive(false),
+                                                .frame_when_inactive(false)
+                                                .min_size(egui::vec2(294.0, 0.0)),
                                         );
                                         if i == search.pick && (up || down) {
                                             r.scroll_to_me(None);
@@ -2619,8 +2626,7 @@ impl BuildTab {
                                         }
                                         let on = starred.iter().any(|n| n == entry.1);
                                         if ui
-                                            .add_sized(
-                                                [22.0, 22.0],
+                                            .add(
                                                 crate::theme::kit::Button::new(
                                                     egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
                                                         crate::theme::ACCENT
@@ -2628,7 +2634,8 @@ impl BuildTab {
                                                         crate::theme::TEXT_MUTED
                                                     }),
                                                 )
-                                                .frame_when_inactive(false),
+                                                .frame_when_inactive(false)
+                                                .min_size(egui::vec2(22.0, 0.0)),
                                             )
                                             .on_hover_text(if on {
                                                 "Remove from Quick Favourites (Q)"

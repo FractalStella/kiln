@@ -36,11 +36,11 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
 | Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
 | **Controls** | | |
-| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button` (finished by 2.2) | same |
-| On or off | `kit::switch`, being built (2.2) | `forge_ui::toggle`; `icon_toggle` in a bar |
-| Pick one of a few | `theme::segmented`, `segmented_icons` (2.2) | same |
-| Pick one of many | `kit::ComboBox` (closed look 2.2, open list 2.4) | same |
-| Chip or tag | `kit::chip`, being built (2.2) | `forge_ui::chip` |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
+| On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
+| Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
+| Pick one of many | `kit::ComboBox` (its open list 2.4); `kit::arrow` on anything else that opens a list | same |
+| Chip or tag | `kit::chip` | same |
 | Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit or a marked name; `kit::shown_value` for a value that is only shown | same |
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |

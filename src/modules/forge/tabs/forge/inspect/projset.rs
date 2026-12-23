@@ -733,7 +733,8 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         ui.add(crate::theme::kit::TextEdit::search(&mut st.afilter, "Filter actions").desired_width(160.0));
         crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", "");
         {
-            use crate::forge_ui::{Tone, chip};
+            use crate::forge_ui::Tone;
+            use crate::theme::kit::chip;
             let names = super::pad::names();
             if !super::pad::working() {
                 chip(ui, "no controller support", Tone::Rust);
@@ -887,7 +888,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             _ => "Key (Tab)".to_string(),
         };
         let cap = ui
-            .add(crate::theme::kit::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click()))
+            .add(crate::theme::kit::Button::new(label).wide(120.0).sense(egui::Sense::click()))
             .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
         if cap.clicked() {
             cap.request_focus();
@@ -1024,11 +1025,11 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             if theme::sbtn(ui, "Change").clicked() {
                 pick = Some(PickFor::AutoRow(i));
             }
-            if theme::sbtn_on(ui, i > 0, "Up").on_disabled_hover_text("Already at the top").clicked() {
+            if theme::btn_if(ui, i > 0, "Up").on_disabled_hover_text("Already at the top").clicked() {
                 new.swap(i, i - 1);
                 dirty = true;
             }
-            if theme::sbtn_on(ui, i + 1 < list.len(), "Down").on_disabled_hover_text("Already at the bottom").clicked() {
+            if theme::btn_if(ui, i + 1 < list.len(), "Down").on_disabled_hover_text("Already at the bottom").clicked() {
                 new.swap(i, i + 1);
                 dirty = true;
             }
@@ -1283,10 +1284,10 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 }
                 ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                 if !p.version.is_empty() {
-                    crate::forge_ui::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
+                    crate::theme::kit::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
                 }
                 crate::forge_ui::tip(
-                    crate::forge_ui::chip(
+                    crate::theme::kit::chip(
                         ui,
                         if p.enabled { "On" } else { "Off" },
                         if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
