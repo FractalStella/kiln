@@ -1,12 +1,11 @@
 use super::*;
 use crate::screenfx::{FxStack, rigdoc};
-use crate::theme;
+use crate::{theme, ui::timeline};
 use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Debug)]
 enum FDrag {
     None,
-    Move { anchor: f32 },
     Val { name: String, t: i64 },
 }
 thread_local! {
@@ -22,6 +21,8 @@ fn tq(t: f32) -> i64 {
 pub struct FxRow {
     pub label: String,
     pub name: Option<String>,
+    /// The row that folds the effects away: whether they are shown.
+    pub open: Option<bool>,
 }
 
 fn sel_node(app: &Rig2d) -> Option<usize> {
@@ -78,44 +79,31 @@ pub fn rows(app: &Rig2d) -> Vec<FxRow> {
     let exp = EXPANDED.with(|e| e.get());
     let names = keyed(app, id);
     let mut v = std::mem::take(&mut env);
-    v.push(FxRow { label: format!("{}Effects ({})", if exp { "\u{2}" } else { "\u{3}" }, names.len()), name: None });
+    v.push(FxRow { label: format!("Effects ({})", names.len()), name: None, open: Some(exp) });
     if exp {
         if names.is_empty() {
-            v.push(FxRow { label: "  (press key next to a slider, Animate mode)".into(), name: None });
+            v.push(FxRow { label: "Key a slider to add one".into(), name: None, open: None });
         }
         for n in names {
-            v.push(FxRow { label: format!("  {}", info(app, id, &n).0), name: Some(n) });
+            v.push(FxRow { label: info(app, id, &n).0, name: Some(n), open: None });
         }
     }
     v
 }
 
-pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &dyn Fn(f32) -> f32, out: &mut Vec<(Pos2, String, i64)>) {
-    let Some(a) = app.cur_anim() else { return };
-    let Some(ks) = a.params.get(name) else { return };
-    let sel = FSEL.with(|s| s.borrow().clone());
-    for k in ks {
-        let p = pos2(t2x(k.t), y);
-        let on = sel.iter().any(|(n, t)| n == name && *t == tq(k.t));
-        let col = if on {
-            theme::ACCENT
-        } else if k.e == Ease::Step {
-            theme::KEY_HELD
-        } else if k.e == Ease::Bezier {
-            theme::KEY_EASED
-        } else {
-            theme::Track::Call.colour()
-        };
-        painter.add(egui::Shape::convex_polygon(
-            vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
-            col,
-            Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND }),
-        ));
-        out.push((p, name.to_string(), tq(k.t)));
-    }
+/// Shows or hides the effects' rows.
+pub fn fold() {
+    EXPANDED.with(|e| e.set(!e.get()));
+}
+pub fn picked(name: &str, t: i64) -> bool {
+    FSEL.with(|s| s.borrow().iter().any(|(n, at)| n == name && *at == t))
+}
+pub fn unpick() {
+    FSEL.with(|s| s.borrow_mut().clear());
 }
 
-fn apply_move(app: &mut Rig2d, dt: f32) -> f32 {
+/// Moves the picked keys by `dt`; returns how far they went.
+pub fn apply_move(app: &mut Rig2d, dt: f32) -> f32 {
     let sel = FSEL.with(|s| s.borrow().clone());
     if sel.is_empty() {
         return 0.0;
@@ -176,7 +164,7 @@ fn delete_sel(app: &mut Rig2d) -> bool {
     app.refresh_pose();
     true
 }
-fn select(sel_key: (String, i64), shift: bool) {
+pub fn select(sel_key: (String, i64), shift: bool) {
     FSEL.with(|s| {
         let mut s = s.borrow_mut();
         if shift {
@@ -191,82 +179,12 @@ fn select(sel_key: (String, i64), shift: bool) {
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn dope_interact(
-    app: &mut Rig2d,
-    ui: &egui::Ui,
-    resp: &egui::Response,
-    keys: &[(Pos2, String, i64)],
-    header: Option<Rect>,
-    x2t: &dyn Fn(f32) -> f32,
-    fps: f32,
-    shift: bool,
-) -> bool {
-    let snap = |t: f32| (t * fps).round() / fps;
-    let hit = |p: Pos2| {
-        keys.iter()
-            .filter(|(k, _, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < 8.0)
-            .min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs()))
-            .map(|(_, n, t)| (n.clone(), *t))
-    };
-    if resp.hovered()
+/// Delete over the timeline removes the picked effect keys, when no other key is picked.
+pub fn delete_over(app: &mut Rig2d, ui: &egui::Ui) -> bool {
+    app.x.ksel.is_empty()
         && !ui.ctx().text_edit_focused()
         && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
-        && FSEL.with(|s| !s.borrow().is_empty())
-        && app.x.ksel.is_empty()
-    {
-        return delete_sel(app);
-    }
-    if resp.drag_started() {
-        if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
-            if let Some(k) = hit(p) {
-                app.x.ksel.clear();
-                select(k.clone(), shift);
-                FDRAG.with(|d| *d.borrow_mut() = FDrag::Move { anchor: k.1 as f32 / 1e4 });
-                return true;
-            }
-        }
-    }
-    let d = FDRAG.with(|d| d.borrow().clone());
-    if let FDrag::Move { anchor } = d {
-        if resp.dragged() {
-            if let Some(p) = resp.interact_pointer_pos() {
-                let dt = snap(x2t(p.x)) - anchor;
-                if dt.abs() > 1e-5 {
-                    let ap = apply_move(app, dt);
-                    FDRAG.with(|d| *d.borrow_mut() = FDrag::Move { anchor: anchor + ap });
-                    app.t = (anchor + ap).max(0.0);
-                    app.dirty = true;
-                    app.refresh_pose();
-                }
-            }
-        }
-        if resp.drag_stopped() {
-            FDRAG.with(|d| *d.borrow_mut() = FDrag::None);
-            bump_rev();
-            app.commit();
-        }
-        return true;
-    }
-    if resp.clicked() {
-        if let Some(p) = resp.interact_pointer_pos() {
-            if let Some(h) = header {
-                if h.contains(p) && p.x < h.min.x + 150.0 {
-                    EXPANDED.with(|e| e.set(!e.get()));
-                    return true;
-                }
-            }
-            if let Some(k) = hit(p) {
-                app.x.ksel.clear();
-                select(k.clone(), shift);
-                app.t = k.1 as f32 / 1e4;
-                app.dirty = true;
-                app.refresh_pose();
-                return true;
-            }
-        }
-    }
-    false
+        && delete_sel(app)
 }
 
 pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
@@ -346,29 +264,18 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
         return;
     }
     let lm = 150.0;
-    let plot = Rect::from_min_max(rect.min + vec2(lm, 8.0), rect.max - vec2(10.0, 14.0));
-    let len = a.length.max(0.1);
-    let t2x = |t: f32| plot.min.x + t / len * plot.width();
-    let x2t = |x: f32| ((x - plot.min.x) / plot.width() * len).clamp(0.0, len);
+    let plot = Rect::from_min_max(rect.min + vec2(lm, timeline::RULER_H), rect.max - vec2(10.0, 8.0));
+    let axis = timeline::View::default().axis(plot.min.x, plot.max.x, a.length, a.fps);
+    let ruler = Rect::from_min_max(rect.min, pos2(rect.max.x, plot.min.y));
+    let t2x = |t: f32| axis.x(t);
+    let x2t = |x: f32| axis.time(x);
     let v2y = |n: f32| plot.max.y - n * plot.height();
     let y2n = |y: f32| ((plot.max.y - y) / plot.height()).clamp(0.0, 1.0);
     for g in [0.0, 0.25, 0.5, 0.75, 1.0] {
         painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::CONTROL));
     }
-    let mut t = 0.0;
-    let st = if len > 8.0 { 1.0 } else { 0.5 };
-    while t <= len + 1e-3 {
-        let x = t2x(t);
-        painter.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::CONTROL));
-        painter.text(
-            pos2(x + 2.0, plot.max.y + 7.0),
-            egui::Align2::LEFT_CENTER,
-            format!("{t:.1}"),
-            egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::TEXT_MUTED,
-        );
-        t += st;
-    }
+    timeline::ruler(&painter, ruler, &axis, &|t| axis.frame(t).to_string());
+    timeline::grid(&painter, plot, &axis);
     let pal = theme::GROUPS;
     let sel = FSEL.with(|s| s.borrow().clone());
     let mut pts: Vec<(Pos2, String, i64)> = vec![];
@@ -403,7 +310,8 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
             pts.push((p, n.clone(), tq(k.t)));
         }
     }
-    painter.line_segment([pos2(t2x(app.t), plot.min.y), pos2(t2x(app.t), plot.max.y)], Stroke::new(1.5, theme::ACCENT));
+    timeline::playhead_line(&painter, &axis, plot.min.y, plot.max.y, app.t);
+    timeline::playhead(&painter, ruler, &axis, app.t, &axis.frame(app.t).to_string());
     let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
     let hit = |p: Pos2| {
         pts.iter()

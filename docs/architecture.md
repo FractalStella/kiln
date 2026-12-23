@@ -64,7 +64,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Library to pick from (tiles, names) | `ui::list_view` | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks) | same |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
-| Timeline: ruler, playhead, keys, play buttons | `ui::timeline`, being built (2.23) | the module's own, no new one |
+| Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23) | same; Forge, Music, Studio and Pixel still have their own until their tasks |
 | Node graph | `ui::nodekit` (2.24) | same |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard | `ui::canvas2d` | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
@@ -145,7 +145,7 @@ src/
   ui/          theme, widgets, history (undo)
     canvas2d/  the 2D engine
     code/      the editor widget
-    timeline/  NEW: ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
+    timeline/  ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
     (the rest of the kit: Shared pieces, above)
     files/     NEW: file tree with git badges, fuzzy file finder
   lang/
@@ -259,7 +259,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
-- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
+- Timelines with their own time-to-x maths: `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. They move onto `ui::timeline` (Rig, the 3D Animate mode and Cut are on it); the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
 - Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
@@ -271,6 +271,6 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 1. `util` helpers (small, proves the pattern).
 2. `Language` trait and registry, then the Code vs Forge merges, one row at a time.
 3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
-4. `ui::timeline`, then one module at a time onto it.
+4. The other modules onto `ui::timeline`, one at a time.
 5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
 Each step: compile, commit, update this note (delete finished lines).

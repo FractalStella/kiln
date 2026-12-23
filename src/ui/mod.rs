@@ -19,6 +19,7 @@ pub mod shortcuts_window;
 pub mod tabs;
 pub mod texture;
 pub mod theme;
+pub mod timeline;
 pub mod touchpad;
 pub mod tree_list;
 pub mod usage;

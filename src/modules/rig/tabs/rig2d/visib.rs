@@ -174,34 +174,26 @@ impl Rig2d {
                 .and_then(|n| d.nodes.get(*n))
                 .map(|n| n.name.clone())
         };
-        let node_row = |id: Id, always: bool, named: bool, rows: &mut Vec<XRow>| {
+        let node_row = |id: Id, always: bool, rows: &mut Vec<XRow>| {
             let Some(tr) = a.nodes.get(&id) else {
                 if always {
-                    rows.push(XRow {
-                        label: if named { format!("{} Visible", d.nodes[id].name) } else { "Visible".into() },
-                        kind: XKind::Vis(id),
-                        keys: vec![],
-                    });
+                    rows.push(XRow { label: format!("{} · Visible", d.nodes[id].name), kind: XKind::Vis(id), keys: vec![] });
                     if d.is_switch(id) {
-                        rows.push(XRow {
-                            label: if named { format!("{} Switch", d.nodes[id].name) } else { "Switch".into() },
-                            kind: XKind::Sw(id),
-                            keys: vec![],
-                        });
+                        rows.push(XRow { label: format!("{} · Switch", d.nodes[id].name), kind: XKind::Sw(id), keys: vec![] });
                     }
                 }
                 return;
             };
             if always || !tr.vis.is_empty() {
                 rows.push(XRow {
-                    label: if named { format!("{} Visible", d.nodes[id].name) } else { "Visible".into() },
+                    label: format!("{} · Visible", d.nodes[id].name),
                     kind: XKind::Vis(id),
                     keys: tr.vis.iter().map(|k| (k.t, None)).collect(),
                 });
             }
             if (always && d.is_switch(id)) || !tr.sw.is_empty() {
                 rows.push(XRow {
-                    label: if named { format!("{} Switch", d.nodes[id].name) } else { "Switch".into() },
+                    label: format!("{} · Switch", d.nodes[id].name),
                     kind: XKind::Sw(id),
                     keys: tr.sw.iter().map(|k| (k.t, sw_label(id, k.v))).collect(),
                 });
@@ -217,11 +209,11 @@ impl Rig2d {
                 .collect();
             ids.sort();
             for id in ids {
-                node_row(id, false, true, &mut rows);
+                node_row(id, false, &mut rows);
             }
         } else if let Sel::Node(id) = self.sel {
             if id < d.nodes.len() {
-                node_row(id, true, false, &mut rows);
+                node_row(id, true, &mut rows);
             }
         }
         for dr in &d.ext.rigx.drives {
@@ -230,7 +222,7 @@ impl Rig2d {
                 let has = keys.is_some_and(|k| !k.is_empty());
                 if has || self.dr.sel == Some(dr.id) {
                     rows.push(XRow {
-                        label: format!("{}{}", dr.name, if dr.two_d { if ax == 0 { " X" } else { " Y" } } else { "" }),
+                        label: format!("{}{}", dr.name, if dr.two_d { if ax == 0 { " · X" } else { " · Y" } } else { "" }),
                         kind: XKind::Drv(dr.id, ax),
                         keys: keys.map_or(vec![], |k| k.iter().map(|k| (k.t, None)).collect()),
                     });
@@ -239,74 +231,12 @@ impl Rig2d {
         }
         rows
     }
-    pub(super) fn xkey_hit(&self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32) -> Option<XSel> {
-        keys.iter()
-            .filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0)
-            .min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs()))
-            .map(|(_, s)| *s)
-    }
-    pub(super) fn xkey_click(&mut self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32, shift: bool) -> bool {
-        match self.xkey_hit(p, keys, row_h) {
-            Some(s) => {
-                if shift {
-                    if let Some(i) = self.dr.xsel.iter().position(|x| *x == s) {
-                        self.dr.xsel.remove(i);
-                    } else {
-                        self.dr.xsel.push(s);
-                    }
-                } else {
-                    self.dr.xsel = vec![s];
-                }
-                self.x.ksel.clear();
-                self.t = s.t as f32 / 1e4;
-                true
-            }
-            None => {
-                if !shift {
-                    self.dr.xsel.clear();
-                }
-                false
-            }
-        }
-    }
-    pub(super) fn xkey_start(&mut self, s: XSel, shift: bool) {
-        if !self.dr.xsel.contains(&s) {
-            if shift {
-                self.dr.xsel.push(s);
-            } else {
-                self.dr.xsel = vec![s];
-            }
-        }
-        self.x.ksel.clear();
-        self.dr.xdrag = Some(s.t as f32 / 1e4);
-    }
-    pub(super) fn xkey_drag(&mut self, t: f32, fps: f32) {
-        let Some(anchor) = self.dr.xdrag else { return };
-        let want = (t * fps).round() / fps;
-        let dt = want - anchor;
-        if dt.abs() < 1e-5 {
-            return;
-        }
+    /// Moves the picked keys by `dt`; returns how far they went.
+    pub(super) fn xkey_move(&mut self, dt: f32) -> f32 {
         let mut sel = std::mem::take(&mut self.dr.xsel);
-        let mut applied = 0.0;
-        if let Some(a) = self.anim_mut() {
-            applied = move_xkeys(a, &mut sel, dt);
-        }
+        let applied = self.anim_mut().map_or(0.0, |a| move_xkeys(a, &mut sel, dt));
         self.dr.xsel = sel;
-        self.dr.xdrag = Some(anchor + applied);
-        self.t = (anchor + applied).max(0.0);
-        bump_rev();
-        self.dirty = true;
-        self.refresh_pose();
-    }
-    pub(super) fn xkey_end(&mut self) -> bool {
-        if self.dr.xdrag.take().is_some() {
-            bump_rev();
-            self.commit();
-            true
-        } else {
-            false
-        }
+        applied
     }
     pub(super) fn xkey_delete(&mut self) -> bool {
         if self.dr.xsel.is_empty() {
@@ -322,52 +252,6 @@ impl Rig2d {
             self.status = crate::pl(format!("{n} key(s) deleted"));
         }
         true
-    }
-}
-
-pub fn draw_row(
-    painter: &egui::Painter,
-    row: &XRow,
-    y: f32,
-    row_h: f32,
-    t2x: &dyn Fn(f32) -> f32,
-    sel: &[XSel],
-    out: &mut Vec<(Pos2, XSel)>,
-) {
-    for (t, label) in &row.keys {
-        let p = pos2(t2x(*t), y + row_h / 2.0);
-        let ks = XSel { kind: row.kind, t: tq(*t) };
-        let on = sel.contains(&ks);
-        let step = !matches!(row.kind, XKind::Drv(..));
-        let col = if on {
-            theme::ACCENT
-        } else if matches!(row.kind, XKind::Drv(..)) {
-            theme::Track::Value.colour()
-        } else if matches!(row.kind, XKind::Sw(_)) {
-            theme::Track::Event.colour()
-        } else {
-            theme::Track::Animation.colour()
-        };
-        let stroke = Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND });
-        if step {
-            painter.rect(Rect::from_center_size(p, vec2(9.0, 9.0)), 0.0, col, stroke, egui::StrokeKind::Inside);
-        } else {
-            painter.add(egui::Shape::convex_polygon(
-                vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
-                col,
-                stroke,
-            ));
-        }
-        if let Some(l) = label {
-            painter.text(
-                p + vec2(7.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                l,
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::TEXT,
-            );
-        }
-        out.push((p, ks));
     }
 }
 

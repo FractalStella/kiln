@@ -192,11 +192,10 @@ impl Animator {
         header: Rect,
         t2x: &dyn Fn(f32) -> f32,
         x2t: &dyn Fn(f32) -> f32,
-    ) -> bool {
-        let Some(a) = self.anim(real).cloned() else { return false };
+    ) {
+        let Some(a) = self.anim(real).cloned() else { return };
         let painter = ui.painter_at(header);
         let ctx = ui.ctx().clone();
-        let mut over = false;
         let mut remove = None;
         let mut rename = None;
         for (i, m) in a.markers.iter().enumerate() {
@@ -206,7 +205,6 @@ impl Animator {
             }
             let hit = Rect::from_min_size(pos2(x - 5.0, header.bottom() - 11.0), vec2(10.0, 11.0));
             let r = ui.interact(hit, egui::Id::unique(("anim_marker", a.id, i)), egui::Sense::click_and_drag());
-            over |= r.hovered() || r.dragged();
             painter.add(egui::Shape::convex_polygon(
                 vec![pos2(x - 5.0, header.bottom() - 10.0), pos2(x + 5.0, header.bottom() - 10.0), pos2(x, header.bottom())],
                 if r.hovered() { crate::theme::TEXT } else { crate::theme::DECORATION },
@@ -314,7 +312,6 @@ impl Animator {
                 self.ex.marker_name = Some((i, name));
             }
         }
-        over || self.ex.marker_drag.is_some()
     }
 
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {

@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::window;
 use crate::theme::Port;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =

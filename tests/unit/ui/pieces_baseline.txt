@@ -127,7 +127,6 @@ forge-ui src/modules/rig/tabs/rig2d/fx_layers.rs 2
 forge-ui src/modules/rig/tabs/rig2d/fx_tracks.rs 1
 forge-ui src/modules/rig/tabs/rig2d/inspector.rs 1
 forge-ui src/modules/rig/tabs/rig2d/minipv.rs 2
-forge-ui src/modules/rig/tabs/rig2d/timeline.rs 2
 forge-ui src/modules/rig/tabs/rig2d/tools.rs 5
 forge-ui src/modules/rig/tabs/rig2d/x2ui.rs 6
 forge-ui src/modules/scenes/tabs/scenes.rs 2
@@ -346,7 +345,6 @@ side-panel src/ui/theme/widgets.rs 1
 state-fill src/app/shell/prefs_window.rs 1
 state-fill src/app/shell/tab_strip.rs 1
 state-fill src/gfx/brush/editor/pictures.rs 1
-state-fill src/gfx/scene3d/animate.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
 state-fill src/modules/audio/tabs/music/arrange.rs 2
@@ -374,6 +372,7 @@ state-fill src/modules/story/tabs/dialogue/canvas.rs 2
 state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/forge_ui.rs 7
+state-fill src/ui/timeline/board.rs 1
 tab src/ui/dock/host.rs 1
 tooltip-card src/app/home/menu.rs 1
 tooltip-card src/modules/code/tabs/code/search.rs 1
