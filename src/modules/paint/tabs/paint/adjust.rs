@@ -329,7 +329,7 @@ pub fn put(img: &mut Img, x: i32, y: i32, src: &Img) {
 }
 
 /// What one adjustment or filter makes of `img`, which starts at `at` on the canvas so dither, noise and halftone
-/// patterns line up with the canvas. `seed` keeps Add noise the same while its window is open.
+/// patterns line up with the canvas. `seed` keeps Add noise the same while its panel is open.
 pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img {
     match kind {
         Kind::Levels => {

@@ -280,8 +280,14 @@ impl Host<'_> {
     pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
         let mut tree = self.load(ctx, default);
         let Some(place) = tree.place_of(panel) else { return };
-        ctx.data_mut(|d| d.insert_persisted(place_id(self.module, panel), place));
         tree.hide(panel);
+        // The tab it was put in front of comes back to the front.
+        if let Drop::Into(other) = &place
+            && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(other)
+        {
+            *active = tabs.iter().position(|p| p == other).unwrap_or(0);
+        }
+        ctx.data_mut(|d| d.insert_persisted(place_id(self.module, panel), place));
         write(ctx, self.module, &tree);
     }
 

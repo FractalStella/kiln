@@ -41,7 +41,7 @@ impl Paint {
     pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
         use crate::theme::size;
         let (Some(d), Some(s)) = (doc.as_mut(), self.pick.sel) else { return };
-        // The adjustment card sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
+        // The Filter panel sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
         if self.pick.xform.is_some() || self.live.is_some() || self.drag.is_some() || !self.tool.selects() {
             return;
         }

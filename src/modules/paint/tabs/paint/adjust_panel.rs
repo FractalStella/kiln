@@ -22,7 +22,7 @@ fn beside(canvas: ERect, picture: ERect) -> Option<[f32; 4]> {
     let need = FLOAT.x + 2.0 * size::INSET;
     let x = if canvas.right() - picture.right() >= need {
         canvas.right() - size::INSET - FLOAT.x
-    } else if picture.left() - canvas.left() >= need {
+    } else if picture.left() - canvas.left() >= need + size::RULER {
         canvas.left() + size::RULER + size::INSET
     } else {
         return None;
