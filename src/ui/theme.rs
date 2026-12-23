@@ -40,7 +40,10 @@ pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
 pub mod bars;
-pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
+pub use bars::{
+    Slots, bar, chrome_scale, edge_bar, fact, fact_ink, hint, inset_row, message_fresh, module_bar, module_bar_slots, rail, rail_width,
+    status_bar, tool_row, tool_strip,
+};
 mod widgets;
 pub use kit::{
     MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, SECTION_ROW, disclosure, group_frame, section, section_row, section_title,
@@ -50,7 +53,7 @@ pub use kit::{
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, color_rgb, color_rgba, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named,
-    not_reworked_corner, parse_number, slider, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
+    not_reworked_corner, parse_number, slider, status_item, steady_tip, stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -157,11 +160,6 @@ pub fn dock() -> egui::Frame {
 /// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
-}
-/// A docked bar (top bar, options, status): `dock` with less height.
-pub fn dock_bar() -> egui::Frame {
-    let (x, y) = (size::INSET as i8, (size::GAP_S + size::SPLIT) as i8);
-    dock().inner_margin(egui::Margin::symmetric(x, y))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {

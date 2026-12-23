@@ -405,30 +405,6 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-// `right` is laid out right to left: add the main action first so it ends up right-most.
-pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
-    // No side margin of its own: the bar keeps size::INSET at each end.
-    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(
-        ui,
-        |ui| {
-            heat_lines(ui, ui.max_rect().expand2(vec2(0.0, 6.0)), 0.4);
-            let height = ui.spacing().interact_size.y;
-            crate::theme::bar(
-                ui,
-                id,
-                height,
-                crate::theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) },
-            );
-            let under = ui.min_rect().expand2(vec2(0.0, 5.0));
-            ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
-                Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
-                0.0,
-                SEPARATOR,
-            );
-        },
-    );
-}
-
 /// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's
 /// `"reworked"` in kiln_plugin.json), in the top-right corner of [param r].
 pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {

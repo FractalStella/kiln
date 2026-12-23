@@ -314,7 +314,7 @@ impl Scribe {
             (Align::Left, "⬅", "Align left (Ctrl+Shift+L)"),
             (Align::Center, "↔", "Centre (Ctrl+Shift+E)"),
             (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
-            (Align::Justify, "☰", "Justify (Ctrl+Shift+J)"),
+            (Align::Justify, "≡", "Justify (Ctrl+Shift+J)"),
         ] {
             if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
@@ -504,6 +504,9 @@ impl Tab for Scribe {
     fn id(&self) -> &'static str {
         "scribe"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.menu_rows(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = crate::ui::files::take("scribe_open") {
             self.load(&p);
@@ -529,7 +532,7 @@ impl Tab for Scribe {
         let mut title = self.ed.doc.title.clone();
         let mut title_changed = false;
         let (w, c) = self.ed.doc.word_count();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "scribe",
             |ui| {
@@ -574,21 +577,6 @@ impl Tab for Scribe {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "open", "Open a document (.docx, .md, .txt)…")
-                        .on_hover_text("Replaces what is in Scribe now")
-                        .clicked()
-                    {
-                        self.todo.push("open");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "search", "Find and replace   Ctrl+H").clicked() {
-                        self.todo.push("replace");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut self.outline, "Show the outline");
-                });
                 let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
                 crate::ui::menu::of(&r).stays_open().show(|ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
@@ -601,9 +589,6 @@ impl Tab for Scribe {
             self.ed.doc.title = title;
             self.ed.rev += 1;
         }
-        egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2)))
-            .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| {
@@ -612,7 +597,7 @@ impl Tab for Scribe {
         if self.ed.find.open {
             egui::Panel::top("scribe_find").frame(egui::Frame::NONE).show(ui, |ui| self.find_bar(ui));
         }
-        egui::Panel::bottom("scribe_status_bar").frame(theme::bar_card()).show(ui, |ui| self.status_bar(ui));
+        self.status_bar(ui);
         if ui.input(|i| i.key_pressed(egui::Key::F7)) {
             self.proofing.open = !self.proofing.open;
         }

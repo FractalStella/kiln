@@ -1120,7 +1120,7 @@ impl Tab for Vector {
         let (mut open, mut fit, back, forward) = (false, false, false, false);
         let mut export: Option<u8> = None;
         let (mut snapping, mut grid) = (self.snap, self.grid);
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "vector",
             |ui| {

@@ -83,6 +83,13 @@ impl Tab for MusicTab {
             "Space - play / stop from the cursor      click the ruler - move the cursor, drag the ruler - loop region\nARRANGE: drag sounds from the left list onto audio tracks; drag clips to move (also to another audio track), drag their edges to trim\nS - split the selected clip at the cursor      Ctrl+D - duplicate the clip / the selected bars of an instrument track      Delete - delete\nDouble-click an instrument track - open it in the piano roll      wheel - scroll tracks, Shift+wheel - scroll time, Ctrl+wheel - zoom\n● rec on an audio track - record from the Studio's microphone while the song plays\nCtrl+Z / Ctrl+Shift+Z - undo / redo (shared with the Tracker)"
         }
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if self.flavor != Flavor::Sfx {
+            let mut m = self.core.borrow_mut();
+            m.set_flavor(self.flavor);
+            m.menu_rows(ui);
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "music_track_name");
@@ -914,117 +921,84 @@ impl Music {
         );
         let ok = self.eng.as_ref().is_some_and(|e| e.device.is_some());
         let starting = self.eng_rx.is_some();
-        let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty());
         let can_rec = daw && view == View::Arrange && si.is_some();
         let mut bpm_commit = false;
         let mut act_r: Option<&'static str> = None;
-        kit::bar3(
+        crate::theme::module_bar_slots(
             ui,
             if daw { "daw_top" } else { "mus_top" },
-            |ui| {
-                let r = ui
-                    .add(crate::theme::kit::Button::new((egui::RichText::new(song_name.to_string()).strong(), crate::theme::kit::arrow())))
-                    .on_hover_text("Songs: pick, rename, new, duplicate, delete");
-                crate::ui::menu::of(&r).stays_open().show(|ui| self.song_menu_items(ui));
-                ui.add_space(4.0);
-                crate::theme::segmented(ui, &mut view, views);
-            },
-            |ui| {
-                if crate::theme::symbol_button(ui, false, "Back to the start", kit::draw_rewind)
-                    .on_hover_text("Back to the start")
-                    .clicked()
-                {
-                    act = Some("rewind");
-                }
-                if kit::play_button(ui, playing, 32.0, "Space - play / stop").clicked() {
-                    act = Some("play");
-                }
-                if can_rec
-                    && kit::record_button(
-                        ui,
-                        recording,
-                        32.0,
-                        "Record from the microphone onto the selected audio track (a new audio track if it is an instrument track)",
-                    )
-                    .clicked()
-                {
-                    act = Some("rec");
-                }
-                if crate::theme::tool_button(ui, "loop", loop_on, "Loop", "", "Repeat the loop region (or the whole song)").clicked() {
-                    loop_on = !loop_on;
-                }
-                if crate::theme::symbol_button(ui, metro, "Metronome", kit::draw_metronome).on_hover_text("Metronome").clicked() {
-                    metro = !metro;
-                }
-                kit::lcd(ui, &lcd_main, &lcd_sub, 124.0);
-                if let Some(b) = bpm.as_mut() {
+            crate::theme::Slots {
+                left: Some(Box::new(|ui| {
                     let r = ui
-                        .add(crate::theme::drag_value(b).range(30..=300).speed(0.5).max_decimals(0).suffix(" bpm"))
-                        .on_hover_text("Tempo (beats per minute)");
-                    bpm_commit = r.drag_stopped() || r.lost_focus();
-                }
-                if let Some((l, r)) = peaks {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        kit::mini_meter(ui, l, 46.0);
-                        kit::mini_meter(ui, r, 46.0);
-                    });
-                }
-            },
-            |ui| {
-                if crate::theme::primary_button(ui, "export", "Export", "WAV, MIDI or everything at once for your game").clicked() {
-                    act_r = Some("export");
-                }
-                crate::ui::menu::more(ui, "More: undo, import, audio device", |ui| {
-                    if crate::ui::menu::item_if(ui, can_undo, "undo", "Undo  Ctrl+Z")
-                        .on_disabled_hover_text("Nothing to undo yet")
+                        .add(crate::theme::kit::Button::new((
+                            egui::RichText::new(song_name.to_string()).strong(),
+                            crate::theme::kit::arrow(),
+                        )))
+                        .on_hover_text("Songs: pick, rename, new, duplicate, delete");
+                    crate::ui::menu::of(&r).stays_open().show(|ui| self.song_menu_items(ui));
+                    ui.add_space(4.0);
+                    crate::theme::segmented(ui, &mut view, views);
+                })),
+                centre: Some(Box::new(|ui| {
+                    if crate::theme::symbol_button(ui, false, "Back to the start", kit::draw_rewind)
+                        .on_hover_text("Back to the start")
                         .clicked()
                     {
-                        act_r = Some("undo");
-                        ui.close();
+                        act = Some("rewind");
                     }
-                    if crate::ui::menu::item_if(ui, can_redo, "redo", "Redo  Ctrl+Shift+Z")
-                        .on_disabled_hover_text("Nothing to redo")
+                    if kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play / stop").clicked() {
+                        act = Some("play");
+                    }
+                    if can_rec
+                        && kit::record_button(
+                            ui,
+                            recording,
+                            crate::theme::size::CONTROL,
+                            "Record from the microphone onto the selected audio track (a new audio track if it is an instrument track)",
+                        )
                         .clicked()
                     {
-                        act_r = Some("redo");
-                        ui.close();
+                        act = Some("rec");
                     }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "import", "Import a song, instrument or sound file…")
-                        .on_hover_text("Kiln song / instrument / sound FX JSON, or a whole web project")
-                        .clicked()
-                    {
-                        act_r = Some("import");
-                        ui.close();
+                    if crate::theme::tool_button(ui, "loop", loop_on, "Loop", "", "Repeat the loop region (or the whole song)").clicked() {
+                        loop_on = !loop_on;
                     }
-                    if crate::ui::menu::item(ui, "plus", "Add a SoundFont (.sf2)…").clicked() {
-                        act_r = Some("sf2");
-                        ui.close();
+                    if crate::theme::symbol_button(ui, metro, "Metronome", kit::draw_metronome).on_hover_text("Metronome").clicked() {
+                        metro = !metro;
                     }
-                    if crate::ui::menu::item(ui, "plus", "Add a sample (.wav)…").clicked() {
-                        act_r = Some("sample");
-                        ui.close();
+                    kit::lcd(ui, &lcd_main, &lcd_sub, kit::LCD_W);
+                    if let Some(b) = bpm.as_mut() {
+                        let r = ui
+                            .add(crate::theme::drag_value(b).range(30..=300).speed(0.5).max_decimals(0).suffix(" bpm"))
+                            .on_hover_text("Tempo (beats per minute)");
+                        bpm_commit = r.drag_stopped() || r.lost_focus();
                     }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "volume", "Audio output device…").clicked() {
-                        act_r = Some("audio");
-                        ui.close();
+                    if let Some((l, r)) = peaks {
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 3.0;
+                            kit::mini_meter(ui, l, 46.0);
+                            kit::mini_meter(ui, r, 46.0);
+                        });
                     }
-                });
-                let (rc, r) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                ui.painter().circle_filled(
-                    rc.center(),
-                    4.5,
-                    if ok {
-                        SUCCESS
-                    } else if starting {
-                        crate::theme::WARNING
-                    } else {
-                        crate::theme::TEXT_MUTED
-                    },
-                );
-                r.on_hover_text(note);
+                })),
+                right: Some(Box::new(|ui| {
+                    if crate::theme::primary_button(ui, "export", "Export", "WAV, MIDI or everything at once for your game").clicked() {
+                        act_r = Some("export");
+                    }
+                    let (rc, r) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                    ui.painter().circle_filled(
+                        rc.center(),
+                        4.5,
+                        if ok {
+                            SUCCESS
+                        } else if starting {
+                            crate::theme::WARNING
+                        } else {
+                            crate::theme::TEXT_MUTED
+                        },
+                    );
+                    r.on_hover_text(note);
+                })),
             },
         );
         if view != self.view {
@@ -1073,15 +1047,31 @@ impl Music {
                 }
             }
             Some("export") => self.export_open = true,
-            Some("undo") => self.do_undo(),
-            Some("redo") => self.do_redo(),
-            Some("import") => {
-                crate::ui::files::pick("mus_song_import", || crate::ui::files::Dialog::new().add_filter("KILN song", &["json"]))
-            }
-            Some("sf2") => self.pick_sf2(),
-            Some("sample") => self.pick_sample(),
-            Some("audio") => self.audio_open = true,
             _ => {}
+        }
+    }
+
+    /// The rows of Compose and Arrange in the ☰ (`Tab::menus`).
+    fn menu_rows(&mut self, ui: &mut egui::Ui) {
+        if crate::ui::menu::item(ui, "import", "Import a song, instrument or sound file…")
+            .on_hover_text("Kiln song / instrument / sound FX JSON, or a whole web project")
+            .clicked()
+        {
+            crate::ui::files::pick("mus_song_import", || crate::ui::files::Dialog::new().add_filter("KILN song", &["json"]));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add a SoundFont (.sf2)…").clicked() {
+            self.pick_sf2();
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add a sample (.wav)…").clicked() {
+            self.pick_sample();
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "volume", "Audio output device…").clicked() {
+            self.audio_open = true;
+            ui.close();
         }
     }
 

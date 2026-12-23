@@ -508,6 +508,30 @@ impl Tab for Notes {
         ];
         self.cur = 0;
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let has = !self.doc.notes.is_empty();
+
+        if crate::ui::menu::item(ui, "import", "Import a folder…")
+            .on_hover_text("Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here")
+            .clicked()
+        {
+            self.todo.push("import");
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, has, "export", "Export as files…")
+            .on_disabled_hover_text("Write a note first")
+            .on_hover_text("Writes every note as its own .md file")
+            .clicked()
+        {
+            self.todo.push("export");
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item_if(ui, has, "delete", "Delete this note").on_disabled_hover_text("Write a note first").clicked() {
+            self.todo.push("delete");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
@@ -527,7 +551,7 @@ impl Tab for Notes {
         let roomy = ui.available_width() >= 900.0;
         let details_id = egui::Id::unique("notes_details");
         let mut details: bool = ui.data(|d| d.get_temp(details_id)).unwrap_or(roomy);
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "notes",
             |ui| {
@@ -553,51 +577,26 @@ impl Tab for Notes {
                 if theme::primary_button(ui, "plus", "New note", "A new empty note").clicked() {
                     self.todo.push("new");
                 }
-                crate::ui::menu::more(ui, "Notebook", |ui| {
-                    if crate::ui::menu::item(ui, "import", "Import a folder…")
-                        .on_hover_text(
-                            "Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here",
-                        )
-                        .clicked()
-                    {
-                        self.todo.push("import");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, has, "export", "Export as files…")
-                        .on_disabled_hover_text("Write a note first")
-                        .on_hover_text("Writes every note as its own .md file")
-                        .clicked()
-                    {
-                        self.todo.push("export");
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item_if(ui, has, "delete", "Delete this note")
-                        .on_disabled_hover_text("Write a note first")
-                        .clicked()
-                    {
-                        self.todo.push("delete");
-                        ui.close();
-                    }
-                });
             },
         );
-        egui::Panel::bottom(egui::Id::unique("notes_status")).frame(theme::dock_bar()).show(ui, |ui| {
-            let muted = |t: String| egui::RichText::new(t).small().color(theme::TEXT_MUTED);
-            ui.horizontal(|ui| {
-                ui.label(muted(format!("{} notes · {} folders", self.doc.notes.len(), self.all_folders().len())));
+        theme::status_bar(
+            ui,
+            "notes",
+            |ui| {
                 if has {
                     let n = &self.doc.notes[self.cur];
-                    ui.label(muted(format!("{} words in this note", n.text.split_whitespace().count())));
                     let (out, back) = (links(&n.text).len(), self.backlinks(self.cur).len());
-                    ui.label(muted(format!("{out} links, {back} backlinks")));
-                    let folder = if n.folder.trim().is_empty() { "No folder".to_string() } else { n.folder.trim().to_string() };
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(muted(format!("{folder} / notes")));
-                    });
+                    theme::fact(ui, "words", format!("{} words", n.text.split_whitespace().count()));
+                    theme::fact(ui, "links", format!("{out} links, {back} backlinks"));
+                    let folder = n.folder.trim();
+                    theme::fact(ui, "folder", if folder.is_empty() { "No folder" } else { folder });
                 }
-            });
-        });
+            },
+            |ui| {
+                theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
+                theme::fact(ui, "notes", format!("{} notes", self.doc.notes.len()));
+            },
+        );
         crate::ui::dock::movable::host(
             ui,
             "notes_left",

@@ -249,6 +249,22 @@ impl Projects {
             self.filter = Filter::All;
         }
     }
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let project = self.current().filter(|p| p.is_git);
+        theme::status_bar(
+            ui,
+            "projects",
+            |ui| {
+                if let Some(p) = project {
+                    theme::fact(ui, "branch", if p.branch.is_empty() { "No branch" } else { &p.branch });
+                    theme::fact(ui, "state", p.status());
+                }
+            },
+            |ui| {
+                theme::fact(ui, "projects", format!("{} projects", self.list.len()));
+            },
+        );
+    }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
     }
@@ -516,6 +532,50 @@ impl Tab for Projects {
     fn help(&self) -> &'static str {
         "The history of the project you are working in: changes, commits, pull and push, branches, issues and releases. 'See every project on this computer' lists the rest"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let cur_git = self.current().is_some_and(|p| p.is_git);
+
+        if crate::ui::menu::item(ui, "git", "Clone from GitHub…").clicked() {
+            self.clone = Some(CloneForm { url: String::new(), name: String::new() });
+            self.load_repos();
+            ui.close();
+        }
+        let account = if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
+        if crate::ui::menu::item(ui, "git", &account).clicked() {
+            if self.cfg.token.is_empty() {
+                crate::github_login::ask("");
+            } else {
+                self.account = Some(String::new());
+            }
+            ui.close();
+        }
+        ui.separator();
+        crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
+            for (tab, name, tip) in tools::PAGES {
+                if crate::ui::menu::item(ui, "", &format!("{name}…")).on_hover_text(tip).clicked() {
+                    self.tools.open_at(tab);
+                    ui.close();
+                }
+            }
+            if crate::ui::menu::item(ui, "open", "Open in terminal")
+                .on_hover_text("A shell in the project folder, for any other git command")
+                .clicked()
+            {
+                if let Some(p) = self.current()
+                    && let Err(e) = remote::open_shell(&p.path)
+                {
+                    notify(Level::Error, format!("Could not open a terminal: {e}"));
+                }
+                ui.close();
+            }
+        });
+        ui.separator();
+        if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
+            self.refresh();
+            self.load_repos();
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(rx) = &self.rx {
             if let Ok(l) = rx.try_recv() {
@@ -565,13 +625,10 @@ impl Tab for Projects {
             self.sel_cloud = None;
         }
         let mut show_all: Option<bool> = None;
-        let (mut want_new, mut want_refresh, mut want_clone, mut want_account) = (false, false, false, false);
-        let mut want_tools: Option<tools::TTab> = None;
-        let mut want_shell = false;
-        let cur_git = self.current().is_some_and(|p| p.is_git);
+        let mut want_new = false;
         let scoped = only.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
         let in_project = self.local.is_some();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "projects",
             |ui| {
@@ -607,67 +664,11 @@ impl Tab for Projects {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
                     want_new = true;
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "git", "Clone from GitHub…").clicked() {
-                        want_clone = true;
-                        ui.close();
-                    }
-                    let account =
-                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
-                    if crate::ui::menu::item(ui, "git", &account).clicked() {
-                        want_account = true;
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
-                        for (tab, name, tip) in tools::PAGES {
-                            if crate::ui::menu::item(ui, "", &format!("{name}…")).on_hover_text(tip).clicked() {
-                                want_tools = Some(tab);
-                                ui.close();
-                            }
-                        }
-                        if crate::ui::menu::item(ui, "open", "Open in terminal")
-                            .on_hover_text("A shell in the project folder, for any other git command")
-                            .clicked()
-                        {
-                            want_shell = true;
-                            ui.close();
-                        }
-                    });
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
-                        want_refresh = true;
-                        ui.close();
-                    }
-                });
             },
         );
+        self.status_bar(ui);
         if want_new {
             self.new = Some(NewForm { name: String::new(), template: 0 });
-        }
-        if want_clone {
-            self.clone = Some(CloneForm { url: String::new(), name: String::new() });
-            self.load_repos();
-        }
-        if want_account {
-            if self.cfg.token.is_empty() {
-                crate::github_login::ask("");
-            } else {
-                self.account = Some(String::new());
-            }
-        }
-        if let Some(t) = want_tools {
-            self.tools.open_at(t);
-        }
-        if want_shell
-            && let Some(p) = self.current()
-            && let Err(e) = remote::open_shell(&p.path)
-        {
-            notify(Level::Error, format!("Could not open a terminal: {e}"));
-        }
-        if want_refresh {
-            self.refresh();
-            self.load_repos();
         }
         let q = self.search.to_lowercase();
         let f = self.filter;

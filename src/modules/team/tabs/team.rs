@@ -153,7 +153,7 @@ impl Tab for TeamTab {
         let mut claim: Option<String> = None;
         let mut add_me = false;
         let known_me = !self.team.me.is_empty();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "team",
             |ui| {

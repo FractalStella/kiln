@@ -1282,6 +1282,33 @@ impl Tab for Jams {
         self.doc.next = 3;
         self.sel = Some(1);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "plus", "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
+            self.doc.next += 1;
+            let id = self.doc.next;
+            self.doc.jams.push(Jam { id, ..Jam::default() });
+            self.sel = Some(id);
+            self.page = 0;
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, !self.doc.jams.is_empty(), "loop", "Refresh every jam from itch.io")
+            .on_disabled_hover_text("Add a jam first")
+            .clicked()
+        {
+            self.todo.push("refreshall");
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "export", "Export calendar (.ics)…")
+            .on_hover_text(
+                "Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest",
+            )
+            .clicked()
+        {
+            self.todo.push("ics");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = crate::theme::list_keys(ui.ctx());
@@ -1313,10 +1340,8 @@ impl Tab for Jams {
         }
         let mine_n = self.doc.jams.iter().filter(|j| !past(j, t)).count();
         let mut add: Option<String> = None;
-        let mut more: Option<&'static str> = None;
-        let has = !self.doc.jams.is_empty();
         let browse = self.page == 1;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "jams",
             |ui| {
@@ -1370,21 +1395,6 @@ impl Tab for Jams {
                 {
                     add = Some(std::mem::take(&mut self.link));
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "plus", "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
-                        more = Some("hand");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, has, "loop", "Refresh every jam from itch.io")
-                        .on_disabled_hover_text("Add a jam first")
-                        .clicked()
-                    {
-                        more = Some("refreshall");
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "export", "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
-                });
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.link)
                         .id(egui::Id::unique("jams_link"))
@@ -1395,16 +1405,6 @@ impl Tab for Jams {
         );
         if let Some(l) = add {
             self.add(&l);
-        }
-        match more {
-            Some("hand") => {
-                self.doc.next += 1;
-                let id = self.doc.next;
-                self.doc.jams.push(Jam { id, ..Jam::default() });
-                self.sel = Some(id);
-            }
-            Some(m @ ("refreshall" | "ics")) => self.todo.push(m),
-            _ => {}
         }
         if self.page == 1 {
             let mine: Vec<String> = self.doc.jams.iter().map(|j| j.url.clone()).collect();

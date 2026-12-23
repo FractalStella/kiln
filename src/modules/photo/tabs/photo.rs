@@ -990,7 +990,7 @@ impl Tab for PhotoTab {
         let size = format!("{} × {} px", self.doc.w, self.doc.h);
         let mut quality = self.quality;
         let mut library = false;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "photo",
             |ui| {

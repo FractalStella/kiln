@@ -371,8 +371,7 @@ impl Foley {
         let secs = self.rec.as_ref().map(|r| r.take_secs());
         let mut act: Option<&'static str> = None;
         let mut act_r: Option<&'static str> = None;
-        let n = self.chosen().len();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "foley_top",
             |ui| {
@@ -395,7 +394,7 @@ impl Foley {
                 if kit::record_button(
                     ui,
                     recording,
-                    28.0,
+                    crate::theme::size::CONTROL,
                     if recording {
                         "Stop recording (keeps the take as a new sound)"
                     } else {
@@ -421,21 +420,6 @@ impl Foley {
                 {
                     act_r = Some("export_sheet");
                 }
-                crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
-                    crate::ui::menu::more(ui, "More", |ui| {
-                        if crate::ui::menu::item(ui, "export", "Send to the sound bank")
-                            .on_hover_text("The project's sound bank: Rig, Model, Story and Audio can use these sounds")
-                            .clicked()
-                        {
-                            act_r = Some("bank");
-                            ui.close();
-                        }
-                        if crate::ui::menu::item(ui, "delete", &format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).clicked() {
-                            act_r = Some("delete");
-                            ui.close();
-                        }
-                    })
-                });
                 ui.label(
                     egui::RichText::new(if self.picked.len() > 1 {
                         format!("{} chosen", self.picked.len())
@@ -591,7 +575,7 @@ impl Foley {
         let k = self.doc.sounds.iter().position(|s| s.id == id).unwrap_or(0);
         ui.horizontal(|ui| {
             let playing = self.playhead(id).is_some();
-            if kit::play_button(ui, playing, 34.0, "Space - play / stop").clicked() {
+            if kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play / stop").clicked() {
                 self.todo.push(if playing { "stop" } else { "play" });
             }
             ui.add(
@@ -806,6 +790,22 @@ impl Tab for Foley {
     }
     fn id(&self) -> &'static str {
         "foley"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let n = self.chosen().len();
+        theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
+            if crate::ui::menu::item(ui, "export", "Send to the sound bank")
+                .on_hover_text("The project's sound bank: Rig, Model, Story and Audio can use these sounds")
+                .clicked()
+            {
+                self.todo.push("bank");
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "delete", &format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).clicked() {
+                self.todo.push("delete");
+                ui.close();
+            }
+        });
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {

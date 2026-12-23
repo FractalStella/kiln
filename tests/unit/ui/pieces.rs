@@ -53,6 +53,7 @@ const NOT_ROWS: &[&str] = &[
 const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];
 
 const RULES: &[Rule] = &[
+    Rule { job: "second-menu", marks: &["\"☰\""], home: &[], instead: "Tab::menus: a module's menu is in Kiln's one ☰" },
     Rule {
         job: "window",
         marks: &["Window::new(", "Modal::new("],

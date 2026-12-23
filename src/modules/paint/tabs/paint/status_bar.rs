@@ -2,61 +2,55 @@
 //! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
 use super::*;
 
-/// The gap between facts in the status bar.
-const FACT_GAP: f32 = 20.0;
 /// The palette's Presets list button.
 const PRESETS_W: f32 = 78.0;
-/// How long a status message stays before it fades.
-const STATUS_SHOWN_SECS: f64 = 5.0;
 
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
 
 impl Paint {
-    /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
+    /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages after them.
     /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, here: Option<((i32, i32), [u8; 4])>) {
-        let fact = |ui: &mut egui::Ui, text: String| {
-            ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
-        };
-        let left = move |ui: &mut egui::Ui| {
-            ui.spacing_mut().item_spacing.x = FACT_GAP;
-            let Some(d) = doc else { return };
-            fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
-            // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
-            fact(ui, "RGBA 8-bit · sRGB".into());
-            match here {
-                // The colour you see (every layer and its opacity), not just the current layer's pixel.
-                Some(((x, y), p)) => {
-                    let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
-                    fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
-                }
-                None => fact(ui, "x – y –".into()),
-            }
-            if let Some(l) = d.stack.list.get(d.stack.active) {
-                fact(ui, format!("Layer: {}", l.name));
-            }
-        };
-        // A message fades after a few seconds, so an old one never sits in the bar.
-        let now = ui.input(|i| i.time);
-        let seen_id = egui::Id::unique("paint_status_seen");
-        let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
-        let since = if seen == self.status { since } else { now };
-        ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
-        if !self.status.is_empty() && now - since >= STATUS_SHOWN_SECS {
+        use crate::theme::fact;
+        // An old message never sits in the bar.
+        if !crate::theme::message_fresh(ui, "paint", &self.status) {
             self.status.clear();
         }
-        if !self.status.is_empty() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
-        }
-        let status = self.status.clone();
-        let colour = if self.status == self.status_note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
-        let right = move |ui: &mut egui::Ui| {
-            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(colour));
-        };
-        let right = (!self.status.is_empty()).then(|| Box::new(right) as crate::theme::bars::Slot);
-        let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: None, right };
-        crate::theme::bar(ui, "paint_status_bar", crate::theme::size::STATUS, slots);
+        let note = self.status == self.status_note;
+        let status = &self.status;
+        crate::theme::status_bar(
+            ui,
+            "paint",
+            |ui| {
+                let Some(d) = doc else { return };
+                fact(ui, "size", format!("{} × {} px", d.buf.w, d.buf.h));
+                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
+                fact(ui, "format", "RGBA 8-bit · sRGB");
+                if let Some(l) = d.stack.list.get(d.stack.active) {
+                    fact(ui, "layer", format!("Layer: {}", l.name));
+                }
+                if !status.is_empty() {
+                    let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
+                    crate::theme::fact_ink(ui, "message", status, ink);
+                }
+            },
+            |ui| {
+                if doc.is_none() {
+                    return;
+                }
+                // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                let (at, colour) = match here {
+                    Some(((x, y), p)) => {
+                        let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
+                        (format!("x {x} y {y}"), format!("{}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])))
+                    }
+                    None => ("x – y –".into(), String::new()),
+                };
+                fact(ui, "at", at);
+                fact(ui, "colour", colour);
+            },
+        );
     }
 
     /// The pill under the canvas: zoom out, the zoom typed or picked, fit, turn the view and its angle, flip.

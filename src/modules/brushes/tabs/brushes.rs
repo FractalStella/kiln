@@ -377,6 +377,27 @@ impl Tab for Brushes {
         self.set = vec![model::preset("Watercolor"), model::preset("Chalk")];
         self.playing = false;
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "duplicate", "Duplicate brush").clicked() {
+            self.todo.push("dup".into());
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, self.set.len() > 1, "delete", "Delete brush")
+            .on_disabled_hover_text("The last one has to stay")
+            .clicked()
+        {
+            self.todo.push("del".into());
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "plus", "Add brush files…")
+            .on_hover_text(".kbrush brushes, and .kpp presets and .bundle packs from other painting programs")
+            .clicked()
+        {
+            self.todo.push("import_kbrush".into());
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
         // here are never replaced.
@@ -413,66 +434,53 @@ impl Tab for Brushes {
             self.info.cur = self.set.len() - 1;
         }
 
-        egui::Panel::top("br_top").frame(theme::bar_card()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_M;
-                let n_set = self.set.len();
-                let b = &mut self.set[self.info.cur];
+        let cur = self.set.get(self.info.cur).cloned();
+        let unsaved = cur.is_some_and(|c| self.saved().iter().find(|(_, x)| x.uuid == c.uuid).is_some_and(|(_, x)| *x != c));
+        let mut want: Option<&str> = None;
+        let b = &mut self.set[self.info.cur];
+        theme::module_bar(
+            ui,
+            "br_top",
+            |ui| {
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut b.name)
                         .id(egui::Id::unique("brushes_name"))
                         .desired_width(170.0)
-                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                 )
                 .on_hover_text("Brush name");
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
                     .on_hover_text("Written into the saved brush file");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let mut want: Option<&str> = None;
-                    if theme::primary_button(ui, "export", "Export", "Save this brush as a Kiln brush file (.kbrush)").clicked() {
-                        want = Some("export_kbrush");
-                    }
-                    crate::ui::menu::more(ui, "More", |ui| {
-                        if crate::ui::menu::item(ui, "duplicate", "Duplicate brush").clicked() {
-                            want = Some("dup");
-                            ui.close();
-                        }
-                        if crate::ui::menu::item_if(ui, n_set > 1, "delete", "Delete brush")
-                            .on_disabled_hover_text("The last one has to stay")
-                            .clicked()
-                        {
-                            want = Some("del");
-                            ui.close();
-                        }
-                        ui.separator();
-                        if crate::ui::menu::item(ui, "plus", "Add brush files…")
-                            .on_hover_text(".kbrush brushes, and .kpp presets and .bundle packs from other painting programs")
-                            .clicked()
-                        {
-                            want = Some("import_kbrush");
-                            ui.close();
-                        }
-                    });
-                    let cur = self.set.get(self.info.cur).cloned();
-                    let unsaved = cur.is_some_and(|c| self.saved().iter().find(|(_, x)| x.uuid == c.uuid).is_some_and(|(_, x)| *x != c));
-                    let (label, tip) = if unsaved {
-                        (
-                            "Save to My brushes •",
-                            "Unsaved changes: save them to the library, where Paint picks them up (stored in Kiln, listed on the left)",
-                        )
-                    } else {
-                        ("Save to My brushes", "Keep this brush for every set (stored in Kiln, listed on the left)")
-                    };
-                    if theme::quiet_button(ui, label, tip).clicked() {
-                        want = Some("save_lib");
-                    }
-                    if let Some(w) = want {
-                        self.todo.push(w.to_string());
-                    }
-                });
-            })
-        });
+            },
+            |ui| {
+                if theme::primary_button(ui, "export", "Export", "Save this brush as a Kiln brush file (.kbrush)").clicked() {
+                    want = Some("export_kbrush");
+                }
+                let (label, tip) = if unsaved {
+                    (
+                        "Save to My brushes •",
+                        "Unsaved changes: save them to the library, where Paint picks them up (stored in Kiln, listed on the left)",
+                    )
+                } else {
+                    ("Save to My brushes", "Keep this brush for every set (stored in Kiln, listed on the left)")
+                };
+                if theme::quiet_button(ui, label, tip).clicked() {
+                    want = Some("save_lib");
+                }
+            },
+        );
+        let kept = self.saved().len();
+        theme::status_bar(
+            ui,
+            "brushes",
+            |ui| {
+                theme::fact(ui, "place", format!("Brush {} of {} in this set", self.info.cur + 1, self.set.len()));
+            },
+            |ui| {
+                theme::fact(ui, "kept", format!("{kept} in My brushes"));
+            },
+        );
+        self.todo.extend(want.map(str::to_string));
 
         crate::ui::dock::movable::movable(
             ui,

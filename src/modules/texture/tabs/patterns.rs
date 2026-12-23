@@ -2312,7 +2312,7 @@ impl Tab for PatternsTab {
         let linked =
             if mode == Mode::Design { self.d.linked } else { self.g.linked }.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
         let live = mode == Mode::Generate && self.g.auto_update;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "patterns",
             |ui| {

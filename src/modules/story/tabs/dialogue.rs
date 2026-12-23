@@ -785,11 +785,11 @@ impl DialogueTab {
         Ok(crate::pl(format!("Imported {stem}.kdlg: {} conversation(s), {} node(s), {} character(s)", gmap.len(), n_nodes, cmap.len())))
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
         let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None);
         let playing = self.side == 2;
         let ink_open = self.ink_text.is_some();
-        crate::theme::top_bar(
+        crate::theme::module_bar(
             ui,
             "dialogue",
             |ui| {
@@ -868,37 +868,6 @@ impl DialogueTab {
                 {
                     act = Some("play");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "import", "Import JSON…")
-                        .on_hover_text("Adds the conversations of a Kiln dialogue JSON file")
-                        .clicked()
-                    {
-                        act = Some("import");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "plus", "Add the sample story").clicked() {
-                        act = Some("sample");
-                        ui.close();
-                    }
-                    ui.separator();
-                    let (mut l, mut r) = (!self.hide_left, !self.hide_right);
-                    if crate::ui::menu::check(ui, &mut l, "Show the story panel (left)").changed() {
-                        self.hide_left = !l;
-                    }
-                    if crate::ui::menu::check(ui, &mut r, "Show the side panel (right)").changed() {
-                        self.hide_right = !r;
-                    }
-                    let mut look = crate::wallpaper::config();
-                    if crate::ui::menu::check(ui, &mut look.ligatures, "Ligatures")
-                        .on_hover_text(
-                            "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed",
-                        )
-                        .changed()
-                    {
-                        crate::wallpaper::set_config(look);
-                        crate::wallpaper::apply_look(ui.ctx());
-                    }
-                });
             },
         );
         if let Some(t) = add {
@@ -906,8 +875,6 @@ impl DialogueTab {
         }
         let act = act.or(act_l);
         match act {
-            Some("undo") => self.do_undo(),
-            Some("redo") => self.do_redo(),
             Some("tidy") => self.auto_layout(),
             Some("fit") => {
                 if let Some(gi) = self.gi() {
@@ -929,10 +896,6 @@ impl DialogueTab {
                     b,
                 );
             }
-            Some("import") => {
-                crate::ui::files::pick("dlg_json", || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]))
-            }
-            Some("sample") => self.load_sample(cx),
             Some("inktext") => {
                 if self.ink_text.take().is_none() {
                     self.ink_text = Some((ink::to_ink(&self.d, "story", &self.gid), vec![]));
@@ -1987,6 +1950,31 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
     job
 }
 
+impl DialogueTab {
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let open = self.gi().map(|gi| &self.d.graphs[gi]);
+        crate::theme::status_bar(
+            ui,
+            "story",
+            |ui| {
+                if let Some(g) = open {
+                    crate::theme::fact(ui, "nodes", format!("{} nodes, {} selected", g.nodes.len(), self.sel.len()));
+                }
+                if !self.test_result.is_empty() {
+                    crate::theme::hint(ui, &self.test_result);
+                }
+            },
+            |ui| {
+                crate::theme::fact(ui, "characters", format!("{} characters", self.d.characters.len()));
+                crate::theme::fact(ui, "conversations", format!("{} conversations", self.d.graphs.len()));
+                if crate::theme::dev() {
+                    let (nodes, wires) = self.cv.drawn;
+                    crate::theme::fact(ui, "drawn", format!("{nodes} nodes, {wires} wires in {:.2} ms", self.canvas_ms));
+                }
+            },
+        );
+    }
+}
 impl Tab for DialogueTab {
     fn undo_step(&mut self, redo: bool) -> bool {
         if redo {
@@ -2022,6 +2010,35 @@ impl Tab for DialogueTab {
     }
     fn id(&self) -> &'static str {
         "dialogue"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "import", "Import JSON…")
+            .on_hover_text("Adds the conversations of a Kiln dialogue JSON file")
+            .clicked()
+        {
+            crate::ui::files::pick("dlg_json", || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]));
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add the sample story").clicked() {
+            self.load_sample(cx);
+            ui.close();
+        }
+        ui.separator();
+        let (mut l, mut r) = (!self.hide_left, !self.hide_right);
+        if crate::ui::menu::check(ui, &mut l, "Show the story panel (left)").changed() {
+            self.hide_left = !l;
+        }
+        if crate::ui::menu::check(ui, &mut r, "Show the side panel (right)").changed() {
+            self.hide_right = !r;
+        }
+        let mut look = crate::wallpaper::config();
+        if crate::ui::menu::check(ui, &mut look.ligatures, "Ligatures")
+            .on_hover_text("Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed")
+            .changed()
+        {
+            crate::wallpaper::set_config(look);
+            crate::wallpaper::apply_look(ui.ctx());
+        }
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.prompt.is_none() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) {
@@ -2078,7 +2095,8 @@ impl Tab for DialogueTab {
             }
             self.last_sel = self.sel.clone();
         }
-        self.top_bar(ui, cx);
+        self.top_bar(ui);
+        self.status_bar(ui);
         let aw = ui.available_width();
         if !self.hide_left {
             egui::Panel::left("dlg_left")
@@ -2147,38 +2165,11 @@ impl Tab for DialogueTab {
                 });
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            egui::Panel::bottom("dlg_status").show(ui, |ui| {
-                let info = match self.gi() {
-                    Some(gi) => {
-                        if crate::theme::dev() {
-                            format!(
-                                "{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)",
-                                self.d.graphs[gi].name,
-                                self.d.graphs[gi].nodes.len(),
-                                self.cv.drawn.0,
-                                self.cv.drawn.1,
-                                self.canvas_ms
-                            )
-                        } else {
-                            format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len())
-                        }
-                    }
-                    None => String::new(),
-                };
-                ui.label(
-                    RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM),
-                );
-                if !self.test_result.is_empty() {
-                    ui.label(RichText::new(&self.test_result).small().color(crate::theme::SUCCESS));
-                }
-            });
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-                let t = std::time::Instant::now();
-                let mut imgs = std::mem::take(&mut self.images);
-                self.canvas(ui, &mut imgs);
-                self.images = imgs;
-                self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1;
-            });
+            let t = std::time::Instant::now();
+            let mut imgs = std::mem::take(&mut self.images);
+            self.canvas(ui, &mut imgs);
+            self.images = imgs;
+            self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1;
         });
         self.export_window(&ctx);
         self.prompt_window(&ctx);

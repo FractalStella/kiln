@@ -1324,7 +1324,7 @@ impl Tab for Scenes {
         if !ui.ctx().text_edit_focused() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             if self.hist.step(&mut self.g, false) {}
         }
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "scenes",
             |ui| {

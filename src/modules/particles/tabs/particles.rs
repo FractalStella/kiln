@@ -841,6 +841,19 @@ impl Tab for Particles {
             self.sim.step(&self.fx, 1.0 / 30.0);
         }
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
+            .on_hover_text("A PNG for the selected emitter's look")
+            .clicked()
+        {
+            self.todo.push("picture");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add an emitter").clicked() {
+            self.todo.push("add");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
@@ -867,7 +880,7 @@ impl Tab for Particles {
         }
         self.cur = self.cur.min(self.fx.emitters.len().saturating_sub(1));
         let mut exp = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "particles",
             |ui| {
@@ -890,19 +903,6 @@ impl Tab for Particles {
             },
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot particle scene, a sprite sheet or a GIF of one loop"));
-                crate::ui::menu::more(ui, "Effect", |ui| {
-                    if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
-                        .on_hover_text("A PNG for the selected emitter's look")
-                        .clicked()
-                    {
-                        self.todo.push("picture");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "plus", "Add an emitter").clicked() {
-                        self.todo.push("add");
-                        ui.close();
-                    }
-                });
             },
         );
         if let Some(r) = exp {
@@ -1286,12 +1286,11 @@ impl Tab for Particles {
                 })
             },
         );
-        // No side margin of its own: the bar keeps size::INSET at each end.
-        egui::Panel::bottom("fx_transport").frame(theme::bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| {
+        theme::edge_bar(ui, "fx_transport", false, |ui| {
             theme::bar(
                 ui,
                 "fx_transport",
-                theme::size::CONTROL,
+                theme::size::BAR,
                 theme::Slots {
                     left: Some(Box::new(|ui| {
                         if ui

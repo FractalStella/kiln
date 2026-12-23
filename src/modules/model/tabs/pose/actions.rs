@@ -32,6 +32,20 @@ impl Pose {
         self.doc.cur.min(self.doc.scenes.len().saturating_sub(1))
     }
 
+    pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
+        crate::theme::status_bar(
+            ui,
+            "pose",
+            |ui| {
+                let picked = usize::from(self.sel.is_some());
+                crate::theme::fact(ui, "things", format!("{} things, {picked} selected", self.sc().props.len()));
+            },
+            |ui| {
+                crate::theme::fact(ui, "scenes", format!("{} scenes", self.doc.scenes.len()));
+            },
+        );
+    }
+
     pub(super) fn sc(&self) -> &Scene {
         &self.doc.scenes[self.cur()]
     }

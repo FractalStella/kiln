@@ -33,7 +33,6 @@ impl BuildTab {
             self.quad_frame = false;
             self.focus_on(scene, true);
         }
-        let mut pane = area;
         if !self.quad {
             self.r.select_slot(0);
             ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx));
@@ -85,7 +84,6 @@ impl BuildTab {
             }
             self.r.select_slot(self.pane);
             let r = rects[self.pane];
-            pane = r;
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
@@ -93,7 +91,6 @@ impl BuildTab {
             p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::BAR));
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
-        self.coach_hints(ui, pane);
     }
     fn pane_label(&self, p: &egui::Painter, r: Rect, view: ViewName, colour: Color32, scene: &BuildScene) {
         let font = egui::FontId::proportional(crate::theme::text::BODY);
@@ -1298,50 +1295,70 @@ impl BuildTab {
             _ => {}
         }
     }
-    pub(super) fn coach(&self, scene: &BuildScene) -> (String, String) {
-        let m = self.sel.mode;
-        let n = self.sel.sub_count();
-        let o = self.sel.active().and_then(|i| scene.obj(i));
+    /// What to do next with the tool that is on; empty for the select tool, whose keys are in F1.
+    pub(super) fn coach(&self, scene: &BuildScene) -> &'static str {
         match self.tool {
-            Tool::Clip => ("Clip".into(), "Select brushes, then click 2 points in a flat view (or 3 on surfaces). Tab: which side stays. Enter cuts, Backspace removes a point.".into()),
-            Tool::Measure => ("Measure".into(), "Click two points: the distance and its x / y / z parts show in the view.".into()),
-            Tool::Poly => ("Poly shape".into(), "Click the outline on the floor (any shape), Enter or a click on the first point raises it to the height above.".into()),
-            Tool::Annotate => ("Annotate".into(), "Drag to write or sketch on the model. Notes are saved with the scene and never exported. Ctrl drag rubs out.".into()),
-            Tool::Curve => ("Edit curve".into(), "Click a point or a handle and drag it. Shift+E extrudes, Ctrl click adds a point, I adds one between two, V changes the handle type, C closes, X deletes, [ ] thickness, Tab leaves.".into()),
-            Tool::Brush => ("Sculpt mesh".into(), "Drag on a mesh. Ctrl reverses the brush, Shift smooths, [ ] changes the size. Turn on Dynamic detail, or Remesh, when there are too few faces.".into()),
-            Tool::Sculpt => ("Terrain".into(), "Make a terrain above, then drag over it: Raise, Lower, Smooth, Flatten or Paint. Shift lowers, [ ] brush size.".into()),
-            Tool::Scatter => ("Scatter".into(), "Pick what to scatter above (the selected object), then drag over surfaces. Shift erases.".into()),
-            Tool::Path => ("Corridor / wall / stairs".into(), "Click points on the floor; Enter or a click on the last point builds it. Backspace removes a point, Alt bends freely.".into()),
-            Tool::Opening => ("Door / window".into(), "Pick door, window or opening above, then click a wall. It cuts through and adds the door or glass.".into()),
-            Tool::Hole => ("HOLE".into(), "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.".into()),
-            Tool::Extrude => ("EXTRUDE".into(), "Press a face and drag to pull it out or push it in. Shift-select several faces first to move them together.".into()),
-            Tool::Inset => ("Inset".into(), "Press a face and drag to make a smaller face inside it. Esc cancels.".into()),
-            Tool::Bevel => ("Bevel".into(), "Press an edge and drag to round it off. Esc cancels.".into()),
-            Tool::LoopCut => ("Loop cut".into(), "Hover an edge to preview the ring. Press and drag to slide it, release to cut.".into()),
-            Tool::Subdivide => ("Subdivide".into(), "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.".into()),
-            Tool::Collider => ("Collider".into(), "Pick a type above, then click meshes to apply it. Green wire shows what collides.".into()),
-            Tool::Fog => ("Fog wall".into(), "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.".into()),
-            Tool::Merge => ("Merge".into(), "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.".into()),
-            Tool::Separate => ("Separate".into(), "Click a connected part to make it its own object. Clicking a selected face splits off the selection.".into()),
-            Tool::Mirror => ("Mirror".into(), "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.".into()),
-            Tool::Linked => ("Select linked".into(), "Click a part to select everything connected to it. Shift adds to the selection.".into()),
-            Tool::Knife => ("Knife".into(), "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.".into()),
-            Tool::Block => ("Block".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
-            Tool::Room => ("Room".into(), "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar).".into()),
-            Tool::Bone => ("Bone".into(), "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one.".into()),
-            Tool::Pose => ("Pose".into(), "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.".into()),
-            Tool::Light => (format!("Light: {}", self.light_kind), "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.".into()),
-            Tool::Camera => ("Camera".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
-            Tool::TexPaint => ("Texture brush".into(), "Pick a texture in the Textures shelf below, click faces to paint. Shift = whole object, Alt = pick.".into()),
-            Tool::ModelPaint => ("Paint ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab).".into()),
-            Tool::Weights => ("Weight paint".into(), "Drag to paint the chosen bone. Shift blurs, Ctrl takes away, Alt+click picks a bone, [ ] size.".into()),
-            Tool::VPaint => ("Vertex color".into(), if self.kind == Kind::Model { "Drag to paint the points of a mesh. Brushes and blend modes are above. Shift blurs, Alt paints white, Shift X picks a colour.".into() } else { "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Material > Vertex color.".into() }),
-            Tool::Select => if self.kind == Kind::Model && !o.is_some_and(|o| o.cutter) { let name = if m == Mode::Object { o.map_or_else(|| "Object mode".to_string(), |o| o.name.clone()) } else { format!("{n} {}", m.label()) }; (name, if m == Mode::Object { "W move, E rotate, R scale, G moves freely. Tab edits the mesh. Shift A adds. F3 searches every tool.".to_string() } else { "1 2 3 select mode. Shift E extrude, I inset, Ctrl B bevel, Ctrl R loop cut, K knife. F3 searches every tool.".to_string() }) } else if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the Shapes shelf below. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the Shapes shelf below.".into() }) }
-                else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
-                else if m == Mode::Object { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
-                else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} mode: skinned mesh", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
-                else if n == 0 { (format!("{} mode", m.label()), "Click to select, drag an element to move it, drag empty space for a box. Shift adds. Alt+click selects a loop.".into()) }
-                else { (format!("{} {}", n, m.label()), "Drag or G to move, then X Y Z to lock an axis. Alt+click picks a loop.".into()) },
+            Tool::Clip => {
+                "Select brushes, then click 2 points in a flat view (or 3 on surfaces). Tab: which side stays. Enter cuts, Backspace removes a point."
+            }
+            Tool::Measure => "Click two points: the distance and its x / y / z parts show in the view.",
+            Tool::Poly => "Click the outline on the floor (any shape), Enter or a click on the first point raises it to the height above.",
+            Tool::Annotate => {
+                "Drag to write or sketch on the model. Notes are saved with the scene and never exported. Ctrl drag rubs out."
+            }
+            Tool::Curve => {
+                "Click a point or a handle and drag it. Shift+E extrudes, Ctrl click adds a point, I adds one between two, V changes the handle type, C closes, X deletes, [ ] thickness, Tab leaves."
+            }
+            Tool::Brush => {
+                "Drag on a mesh. Ctrl reverses the brush, Shift smooths, [ ] changes the size. Turn on Dynamic detail, or Remesh, when there are too few faces."
+            }
+            Tool::Sculpt => {
+                "Make a terrain above, then drag over it: Raise, Lower, Smooth, Flatten or Paint. Shift lowers, [ ] brush size."
+            }
+            Tool::Scatter => "Pick what to scatter above (the selected object), then drag over surfaces. Shift erases.",
+            Tool::Path => {
+                "Click points on the floor; Enter or a click on the last point builds it. Backspace removes a point, Alt bends freely."
+            }
+            Tool::Opening => "Pick door, window or opening above, then click a wall. It cuts through and adds the door or glass.",
+            Tool::Hole => "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.",
+            Tool::Extrude => "Press a face and drag to pull it out or push it in. Shift-select several faces first to move them together.",
+            Tool::Inset => "Press a face and drag to make a smaller face inside it. Esc cancels.",
+            Tool::Bevel => "Press an edge and drag to round it off. Esc cancels.",
+            Tool::LoopCut => "Hover an edge to preview the ring. Press and drag to slide it, release to cut.",
+            Tool::Subdivide => "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.",
+            Tool::Collider => "Pick a type above, then click meshes to apply it. Green wire shows what collides.",
+            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.",
+            Tool::Merge => "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.",
+            Tool::Separate => "Click a connected part to make it its own object. Clicking a selected face splits off the selection.",
+            Tool::Mirror => "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.",
+            Tool::Linked => "Click a part to select everything connected to it. Shift adds to the selection.",
+            Tool::Knife => "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.",
+            Tool::Block => "Drag the footprint on the grid, then move up and click for height. Esc cancels.",
+            Tool::Room => {
+                "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar)."
+            }
+            Tool::Bone => {
+                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one."
+            }
+            Tool::Pose => "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.",
+            Tool::Light => "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.",
+            Tool::Camera => "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.",
+            Tool::TexPaint => "Pick a texture in the Textures shelf below, click faces to paint. Shift = whole object, Alt = pick.",
+            Tool::ModelPaint => {
+                "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab)."
+            }
+            Tool::Weights => "Drag to paint the chosen bone. Shift blurs, Ctrl takes away, Alt+click picks a bone, [ ] size.",
+            Tool::VPaint => {
+                if self.kind == Kind::Model {
+                    "Drag to paint the points of a mesh. Brushes and blend modes are above. Shift blurs, Alt paints white, Shift X picks a colour."
+                } else {
+                    "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Material > Vertex color."
+                }
+            }
+            Tool::Select => match self.sel.active().and_then(|i| scene.obj(i)) {
+                Some(o) if o.cutter => "Move, turn and scale the hole shape into the mesh. Enter cuts the hole.",
+                _ => "",
+            },
         }
     }
 
