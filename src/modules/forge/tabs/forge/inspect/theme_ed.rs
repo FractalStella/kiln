@@ -81,11 +81,11 @@ impl Engine {
                         let target: String = if ty.is_empty() { new_type.trim().to_string() } else { ty.clone() };
                         let entry: &Value = &types[ty.as_str()];
                         for (kind, key, title) in KINDS {
-                            crate::forge_ui::slab(ui, title, "", "setup", |ui| {
+                            crate::theme::kit::section_card(ui, title, "", "setup", |ui| {
                                 let items: Vec<(String, Value)> = entry[key].as_object().map(|map| map.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
                                 for (name, value) in items {
                                     ui.horizontal(|ui| {
-                                        crate::forge_ui::left_label(ui, &name, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
+                                        crate::theme::kit::row_label(ui, &name, 150.0);
                                         match kind {
                                             "color" => {
                                                 let mut rgba: [f32; 4] = colour(&value);

@@ -534,8 +534,7 @@ impl BuildTab {
                     .on_hover_text("Off: render exactly what the view camera sees");
                 let set = &mut self.rendering.set;
                 let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str| {
-                    ui.horizontal(|ui| {
-                        ui.add_sized([130.0, 18.0], egui::Label::new(label));
+                    crate::theme::kit::prop_row(ui, label, "", |ui| {
                         ui.add(widget).on_hover_text(tip);
                     });
                 };
@@ -583,7 +582,7 @@ impl BuildTab {
                         ui.small(format!("A sheet of {} x {} px", self.still.width * c, self.still.height * r));
                     }
                 }
-                egui::CollapsingHeader::new("Effects").id_salt("render_effects").show(ui, |ui| {
+                crate::theme::kit::Fold::new("Effects").id_salt("render_effects").show(ui, |ui| {
                     let e = &mut set.effects;
                     row(
                         ui,
@@ -603,8 +602,7 @@ impl BuildTab {
                         crate::theme::kit::DragValue::new(&mut e.saturation).range(0.0..=3.0).speed(0.005),
                         "0 is black and white",
                     );
-                    ui.horizontal(|ui| {
-                        ui.add_sized([130.0, 18.0], egui::Label::new("Tint"));
+                    crate::theme::kit::prop_row(ui, "Tint", "", |ui| {
                         crate::theme::color_rgb(ui, &mut e.tint);
                     });
                     row(
@@ -635,8 +633,7 @@ impl BuildTab {
                         "A drawn line round shapes",
                     );
                     if e.outline > 0.0 {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([130.0, 18.0], egui::Label::new("Line colour"));
+                        crate::theme::kit::prop_row(ui, "Line colour", "", |ui| {
                             crate::theme::color_rgb(ui, &mut e.outline_colour);
                         });
                     }
@@ -649,11 +646,10 @@ impl BuildTab {
                     }
                 });
                 if !scene.anims.is_empty() {
-                    egui::CollapsingHeader::new("Animation").id_salt("render_anim").show(ui, |ui| {
+                    crate::theme::kit::Fold::new("Animation").id_salt("render_anim").show(ui, |ui| {
                         let now =
                             set.clip.and_then(|id| scene.anims.iter().find(|a| a.id == id)).map_or("Choose a clip", |a| a.name.as_str());
-                        ui.horizontal(|ui| {
-                            ui.add_sized([130.0, 18.0], egui::Label::new("Clip"));
+                        crate::theme::kit::prop_row(ui, "Clip", "", |ui| {
                             crate::theme::kit::ComboBox::from_id_salt("render_clip").selected_text(now).show_ui(ui, |ui| {
                                 for a in &scene.anims {
                                     if crate::theme::kit::selectable_label(ui, set.clip == Some(a.id), &a.name).clicked() {

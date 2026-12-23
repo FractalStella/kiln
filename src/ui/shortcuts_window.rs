@@ -72,9 +72,8 @@ impl ShortcutsWindow {
                 theme::dialog_look(ui);
                 ui.horizontal(|ui| {
                     ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut self.filter)
+                        crate::theme::kit::TextEdit::search(&mut self.filter, "Find an action, e.g. brush")
                             .id(egui::Id::unique(("shortcuts_filter", tab)))
-                            .hint_text("Find an action, e.g. brush")
                             .desired_width(KEYS_W * 2.0),
                     );
                     let changed = actions.iter().any(|a| keymap::is_changed(tab, a));

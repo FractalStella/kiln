@@ -77,7 +77,7 @@ impl Engine {
             }
             egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (group, entries) in groups {
-                    egui::CollapsingHeader::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
+                    crate::theme::kit::Fold::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
                         ui,
                         |ui| {
                             for (key, value) in entries {
@@ -87,7 +87,7 @@ impl Engine {
                                         .map(|p| p.label.to_string())
                                         .unwrap_or_else(|| nice(key.split_once('/').map(|parts| parts.1).unwrap_or(&key)));
                                     let tip: String = param.map(|p| format!("{}\n{key}", p.tip)).unwrap_or_else(|| key.clone());
-                                    crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::TEXT_SECONDARY).on_hover_text(tip);
+                                    crate::theme::kit::row_label(ui, &label, 200.0).on_hover_text(tip);
                                     let name: String = format!("params/{key}");
                                     if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
                                         if let Ok(current) = value.parse::<usize>() {

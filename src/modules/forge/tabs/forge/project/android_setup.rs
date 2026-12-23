@@ -166,7 +166,7 @@ pub(super) fn panel(ui: &mut egui::Ui) {
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
-    egui::CollapsingHeader::new("Android tools").id_salt("android_tools").show(ui, |ui| {
+    crate::theme::kit::Fold::new("Android tools").id_salt("android_tools").show(ui, |ui| {
         let java = java_home();
         let sdk = sdk_home();
         ui.label(format!(

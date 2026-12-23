@@ -69,7 +69,7 @@ impl Paint {
                 .icon("fit", crate::theme::GROUP_4)
                 .suffix(" %")
                 .logarithmic()
-                .thin(),
+                .in_row(),
         )
         .on_hover_text("Zoom the picture about the middle of the canvas");
         if pct != before {

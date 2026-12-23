@@ -377,8 +377,7 @@ impl Foley {
             "foley_top",
             |ui| {
                 ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.find)
-                        .hint_text("Search names, tags and notes")
+                    crate::theme::kit::TextEdit::search(&mut self.find, "Search names, tags and notes")
                         .desired_width((ui.available_width() * 0.32).clamp(200.0, 380.0))
                         .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                 );

@@ -754,7 +754,7 @@ impl Tab for Playtest {
                     );
                 }
                 ui.add_space(4.0);
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Search reports").desired_width(170.0));
                 crate::theme::kit::ComboBox::from_id_salt("pt_kind")
                     .width(96.0)
                     .selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize]))

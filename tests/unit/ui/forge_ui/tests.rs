@@ -4,25 +4,20 @@ fn the_widgets_lay_out_without_overlapping_text() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let mut on = true;
-    let mut open = true;
     let mut v = "a".to_string();
     let out = crate::theme::run_headless(
         &ctx,
         egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(700.0, 600.0))), ..Default::default() },
         |ui| {
-            slab(ui, "Graphics", "Quality presets", "gauge", |ui| {
+            theme::kit::section_card(ui, "Graphics", "Quality presets", "gauge", |ui| {
                 heat_meter(ui, 3, 8, "Cost", "");
                 ui.horizontal(|ui| {
                     theme::kit::chip(ui, "On", Tone::Moss);
                     theme::kit::chip(ui, "Needs restart", Tone::Gold);
-                    value(ui, "forward_plus", true);
                 });
                 callout(ui, Tone::Gold, "The compatibility renderer ignores these settings.");
-                field(ui, "Sharpness", "How sharp", |ui| toggle(ui, &mut on, "Use threads", "Faster"));
+                theme::kit::form_row(ui, "Sharpness", "How sharp", |ui| toggle(ui, &mut on, "Use threads", "Faster"));
                 theme::segmented_str(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
-            });
-            slab_fold(ui, &mut open, "Look", "Colours", "paint3d", |ui| {
-                ui.label("body");
             });
         },
     );

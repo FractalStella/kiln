@@ -600,7 +600,7 @@ impl Tab for Brushes {
             &spec("br_cats", CATS_TAB),
             Default::default(),
             |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Find a setting").desired_width(f32::INFINITY));
                 ui.add_space(crate::theme::size::GAP_S);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (i, sec) in SECTIONS.iter().enumerate() {

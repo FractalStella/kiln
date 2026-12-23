@@ -757,7 +757,7 @@ impl Animator {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Find…").desired_width(110.0));
             });
         });
         if self.order.0 != real.sgen {
@@ -876,24 +876,17 @@ impl Animator {
             crate::theme::section(ui, "Shape keys");
             for (i, m) in po.morphs.iter().enumerate() {
                 let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name));
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [66.0, 18.0],
-                        egui::Label::new(egui::RichText::new(&m.name).color(if has {
-                            crate::theme::DECORATION
-                        } else {
-                            crate::theme::TEXT_SECONDARY
-                        }))
-                        .truncate(),
-                    );
-                    let mut w = m.weight;
-                    if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
-                        morph_edit = Some((i, w));
-                    }
-                    if key_dot(ui, has, &format!("Key {} at the playhead", m.name)).clicked() {
-                        key = Some(Chan::Morph(m.name.clone()));
-                    }
-                });
+                crate::theme::kit::PropRow::new(&m.name)
+                    .ink(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY })
+                    .show(ui, |ui| {
+                        let mut w = m.weight;
+                        if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
+                            morph_edit = Some((i, w));
+                        }
+                        if key_dot(ui, has, &format!("Key {} at the playhead", m.name)).clicked() {
+                            key = Some(Chan::Morph(m.name.clone()));
+                        }
+                    });
             }
         }
         if let Some(e) = edit {

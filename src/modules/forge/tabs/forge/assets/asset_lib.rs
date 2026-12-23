@@ -233,9 +233,7 @@ impl Engine {
                     .color(theme::TEXT_MUTED),
             );
             ui.horizontal_wrapped(|ui| {
-                let field = ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0),
-                );
+                let field = ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.assets.query, "Search add-ons").desired_width(240.0));
                 if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || crate::theme::btn(ui, "Search").clicked() {
                     self.xf.x.assets.page = 0;
                     wanted_search = true;

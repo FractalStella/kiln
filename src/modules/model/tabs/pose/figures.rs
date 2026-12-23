@@ -54,15 +54,14 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
     if source.p.len() != 17 {
         return;
     }
-    egui::CollapsingHeader::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
+    crate::theme::kit::Fold::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
         let slot = egui::Id::unique(("pose_marker_edit", key));
         let mut at = ui.data_mut(|d| d.get_temp::<Vec<[f32; 3]>>(slot)).unwrap_or_else(|| source.p.clone());
         let when = slot.with("changed");
         let mut edited = false;
         for (name, joints) in MARKERS {
             let first = joints[0];
-            ui.horizontal(|ui| {
-                ui.add_sized([70.0, 20.0], egui::Label::new(egui::RichText::new(name).color(theme::TEXT_SECONDARY)));
+            crate::theme::kit::prop_row(ui, name, "", |ui| {
                 let mut moved = at[first];
                 let mut changed = false;
                 for (axis, prefix) in ["out ", "up ", "front "].into_iter().enumerate() {

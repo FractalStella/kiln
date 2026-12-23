@@ -134,7 +134,7 @@ impl SceneDefs {
         let mut gone = None;
         for (i, stage) in stages.iter_mut().enumerate() {
             let title = format!("Stage {i}: {}", stage["name"].as_str().unwrap_or(""));
-            egui::CollapsingHeader::new(title).id_salt(("stage", i)).default_open(i == 0).show(ui, |ui| {
+            crate::theme::kit::Fold::new(title).id_salt(("stage", i)).default_open(i == 0).show(ui, |ui| {
                 stage_ui(ui, stage, &banks);
                 if count > 1 && theme::sbtn(ui, "Remove stage").clicked() {
                     gone = Some(i);
@@ -149,7 +149,7 @@ impl SceneDefs {
         }
         theme::section(ui, "Voice banks");
         for bank in &banks {
-            egui::CollapsingHeader::new(format!("Bank {bank}")).id_salt(("bank", bank)).show(ui, |ui| {
+            crate::theme::kit::Fold::new(format!("Bank {bank}")).id_salt(("bank", bank)).show(ui, |ui| {
                 let tiers = array(&mut self.document["voice_banks"], bank);
                 for (i, tier) in tiers.iter_mut().enumerate() {
                     ui.label(

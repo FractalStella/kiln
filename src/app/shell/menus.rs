@@ -198,9 +198,7 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 let r = ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut pal.query)
-                        .hint_text("Find a workspace, file or command")
-                        .desired_width(f32::INFINITY),
+                    crate::theme::kit::TextEdit::search(&mut pal.query, "Find a workspace, file or command").desired_width(f32::INFINITY),
                 );
                 r.request_focus();
                 let typed = r.changed();

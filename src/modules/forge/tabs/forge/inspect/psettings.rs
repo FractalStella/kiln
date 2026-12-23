@@ -621,7 +621,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         }
     }
     ui.horizontal(|ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut st.search).hint_text("Search settings").desired_width(220.0));
+        ui.add(crate::theme::kit::TextEdit::search(&mut st.search, "Search settings").desired_width(220.0));
         theme::segmented(
             ui,
             &mut st.adv,
@@ -732,58 +732,65 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                     any = true;
                 }
                 for (head, idxs) in groups {
-                    crate::forge_ui::slab(ui, &if head.is_empty() { "Settings".to_string() } else { head.clone() }, "", "setup", |ui| {
-                        for i in idxs {
-                            let r = st.rows[i].clone();
-                            let mut ev = None;
-                            ui.horizontal_top(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.set_width(300.0);
-                                    ui.horizontal(|ui| {
-                                        let (spot, mark) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
-                                        if r.changed() {
-                                            ui.painter().circle_filled(spot.center(), 3.5, theme::ACCENT);
-                                            mark.on_hover_text("Changed from the default");
-                                        }
-                                        let name = if adv && !r.basic {
-                                            r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ")
-                                        } else {
-                                            r.label.clone()
-                                        };
-                                        ui.label(RichText::new(name).color(theme::TEXT)).on_hover_text(&r.name);
-                                    });
-                                    if !r.desc.is_empty() {
-                                        ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                                    }
-                                });
-                                ui.vertical(|ui| {
-                                    theme::row(ui, |ui| {
-                                        ev = editor(st, ui, &r, proj);
-                                        if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked() {
-                                            ev = Some(Ev::Reset);
+                    crate::theme::kit::section_card(
+                        ui,
+                        &if head.is_empty() { "Settings".to_string() } else { head.clone() },
+                        "",
+                        "setup",
+                        |ui| {
+                            for i in idxs {
+                                let r = st.rows[i].clone();
+                                let mut ev = None;
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(300.0);
+                                        ui.horizontal(|ui| {
+                                            let (spot, mark) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
+                                            if r.changed() {
+                                                ui.painter().circle_filled(spot.center(), 3.5, theme::ACCENT);
+                                                mark.on_hover_text("Changed from the default");
+                                            }
+                                            let name = if adv && !r.basic {
+                                                r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ")
+                                            } else {
+                                                r.label.clone()
+                                            };
+                                            ui.label(RichText::new(name).color(theme::TEXT)).on_hover_text(&r.name);
+                                        });
+                                        if !r.desc.is_empty() {
+                                            ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                         }
                                     });
+                                    ui.vertical(|ui| {
+                                        theme::row(ui, |ui| {
+                                            ev = editor(st, ui, &r, proj);
+                                            if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked()
+                                            {
+                                                ev = Some(Ev::Reset);
+                                            }
+                                        });
+                                    });
                                 });
-                            });
-                            ui.add_space(3.0);
-                            match ev {
-                                Some(Ev::Val(v, now)) => {
-                                    st.rows[i].val = v.clone();
-                                    if now {
-                                        st.set_val(proj, &r.name, &v);
-                                    } else if !st.pending.contains(&r.name) {
-                                        st.pending.push(r.name.clone());
+                                ui.add_space(3.0);
+                                match ev {
+                                    Some(Ev::Val(v, now)) => {
+                                        st.rows[i].val = v.clone();
+                                        if now {
+                                            st.set_val(proj, &r.name, &v);
+                                        } else if !st.pending.contains(&r.name) {
+                                            st.pending.push(r.name.clone());
+                                        }
                                     }
+                                    Some(Ev::Reset) => st.reset(proj, &r.name),
+                                    Some(Ev::Browse) => {
+                                        st.pick = Some(r.name.clone());
+                                        crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
+                                    }
+                                    None => {}
                                 }
-                                Some(Ev::Reset) => st.reset(proj, &r.name),
-                                Some(Ev::Browse) => {
-                                    st.pick = Some(r.name.clone());
-                                    crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
-                                }
-                                None => {}
                             }
-                        }
-                    });
+                        },
+                    );
                 }
                 if !any {
                     ui.label(RichText::new("No settings match").color(theme::TEXT_MUTED));

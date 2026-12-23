@@ -216,8 +216,7 @@ impl Code {
         let mut go = false;
         let mut replace = false;
         ui.horizontal(|ui| {
-            let r =
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.folder.q.text).desired_width(260.0).hint_text("Find in folder"));
+            let r = ui.add(crate::theme::kit::TextEdit::search(&mut self.folder.q.text, "Find in folder").desired_width(260.0));
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;
             }

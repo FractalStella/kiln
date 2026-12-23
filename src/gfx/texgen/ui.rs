@@ -105,9 +105,7 @@ pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v:
     ch
 }
 pub fn slider(ui: &mut egui::Ui, label: &str, v: &mut f32, d: &ParamDef) -> Change {
-    ui.label(RichText::new(label).small());
-    ui.spacing_mut().slider_width = (ui.available_width() - 74.0).max(60.0);
-    let mut s = crate::theme::slider(v, d.min..=d.max);
+    let mut s = crate::theme::slider(v, d.min..=d.max).text(label);
     if d.step > 0.0 {
         s = s.step_by(d.step as f64);
     }
@@ -120,9 +118,6 @@ pub fn simple_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, min: f32, max:
     slider(ui, label, v, &ParamDef { key: "", label: "", min, max, step, def: 0.0 })
 }
 
-pub fn section(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
-    egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(open).show(ui, body);
-}
 pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 3], c: [u8; 4]) {
     let (r, s) = (17.0, 8.0);
     let dx = if px.center().x + 26.0 + r > clip.right() { -26.0 } else { 26.0 };

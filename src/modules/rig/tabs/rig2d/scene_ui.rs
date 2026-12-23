@@ -74,13 +74,7 @@ impl Rig2d {
         let keyed = self.env_keyed(name);
         let anim = self.mode == Mode::Animate;
         let (mut ch, mut done) = (false, false);
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [108.0, 18.0],
-                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::ACCENT } else { theme::TEXT }).small()),
-            )
-            .on_hover_text(tip);
-            ui.spacing_mut().slider_width = 110.0;
+        crate::theme::kit::PropRow::new(label).ink(if keyed { theme::ACCENT } else { theme::TEXT }).help(tip).show(ui, |ui| {
             let r = ui
                 .add(
                     crate::theme::slider(&mut v, lo..=hi)
@@ -112,11 +106,7 @@ impl Rig2d {
         let keyed = self.env_keyed(name);
         let anim = self.mode == Mode::Animate;
         let (mut ch, mut done) = (false, false);
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [108.0, 18.0],
-                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::ACCENT } else { theme::TEXT }).small()),
-            );
+        crate::theme::kit::PropRow::new(label).ink(if keyed { theme::ACCENT } else { theme::TEXT }).show(ui, |ui| {
             let r = dial(ui, &mut v, 54.0);
             ch |= r.changed();
             done |= r.drag_stopped() || r.clicked();
@@ -170,14 +160,32 @@ impl Rig2d {
         self.env_dial(ui, "dir", "Direction");
         let mut sp = self.env_now().speed;
         let mut seed = self.env_now().seed;
-        ui.horizontal(|ui| { ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new("Wind speed").small())).on_hover_text("Gusts per second (snapped to whole cycles per loop in looping clips so the loop is seamless). Not keyable: changing the pace mid-clip would jump the phase.");
-            ui.spacing_mut().slider_width = 110.0; let r = ui.add(crate::theme::slider(&mut sp, 0.05..=4.0).custom_formatter(|n, _| format!("{n:.2} Hz")).custom_parser(|s| s.trim().trim_end_matches("Hz").trim().parse::<f64>().ok()));
-            if r.changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.env.speed = sp; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); } });
+        crate::theme::kit::prop_row(
+            ui,
+            "Wind speed",
+            "Gusts per second (snapped to whole cycles per loop in looping clips so the loop is seamless). Not keyable: changing the pace mid-clip would jump the phase.",
+            |ui| {
+                let r = ui.add(
+                    crate::theme::slider(&mut sp, 0.05..=4.0)
+                        .custom_formatter(|n, _| format!("{n:.2} Hz"))
+                        .custom_parser(|s| s.trim().trim_end_matches("Hz").trim().parse::<f64>().ok()),
+                );
+                if r.changed() {
+                    if let Some(d) = self.doc.as_mut() {
+                        d.ext.scene.env.speed = sp;
+                    }
+                    bump_rev();
+                    self.dirty = true;
+                    self.refresh_pose();
+                }
+                if r.drag_stopped() || r.lost_focus() {
+                    self.commit();
+                }
+            },
+        );
         self.env_slider(ui, "turbulence", "Irregularity of the gusting: 0 = steady sine, 1 = very uneven", |n| format!("{n:.2}"));
         self.env_slider(ui, "gust", "Occasional strong gust spikes on top of the base wind (0 = none)", |n| format!("{n:.2}"));
-        ui.horizontal(|ui| {
-            ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new("Seed").small()))
-                .on_hover_text("Different seeds give a different but repeatable gust pattern");
+        crate::theme::kit::prop_row(ui, "Seed", "Different seeds give a different but repeatable gust pattern", |ui| {
             let r = ui.add(crate::theme::drag_value(&mut seed).speed(0.1).range(0.0..=1000.0).max_decimals(1));
             if r.changed() {
                 if let Some(d) = self.doc.as_mut() {

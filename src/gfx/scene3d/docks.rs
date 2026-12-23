@@ -151,10 +151,7 @@ impl BuildTab {
         let mut q = std::mem::take(&mut self.list_q);
         let needle = q.clone();
         let mut search = |ui: &mut egui::Ui| {
-            ui.add_sized(
-                vec2(ui.available_width(), size::CONTROL),
-                crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Find an object"),
-            );
+            ui.add_sized(vec2(ui.available_width(), size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Find an object"));
         };
         let mut want: Option<&'static str> = None;
         let picked = !self.sel.objs.is_empty();
@@ -259,7 +256,7 @@ impl BuildTab {
             };
             let mut controls = |ui: &mut egui::Ui| {
                 let w = size::CARD_W.min(ui.available_width() / 2.0);
-                ui.add_sized(vec2(w, size::CONTROL), crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Search"));
+                ui.add_sized(vec2(w, size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Search"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(hint).size(text::SMALL).color(theme::TEXT_MUTED)).truncate());
                 });
