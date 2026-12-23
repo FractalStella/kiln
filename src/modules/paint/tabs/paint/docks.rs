@@ -45,7 +45,9 @@ pub(super) const FAMILIES: [&[&str]; 6] = [
 /// Families by their index in FAMILIES, for the height shares.
 const COLOUR: usize = 0;
 const LAYERS: usize = 2;
-const FRAMES: usize = 5;
+/// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
+/// out; its row in the Docks menu is the one way to open it.
+pub(super) const FRAMES: usize = 5;
 /// A column's height shares (the rest get 1): Colour gets the most so the wheel across the dock width, the colour row
 /// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
 const COLOUR_SHARE: f32 = 2.2;
@@ -102,20 +104,14 @@ fn preset(name: &str, layout: Layout) -> Workspace {
     Workspace { name: name.to_string(), layout }
 }
 
-/// Pixel art: colour on the left, layers on the right, the frames along the bottom, no brush or preview docks.
-fn pixel_art() -> Tree {
-    let mut t = layout(&[0], &[2], &[], &[1, 3, 4]);
-    t.set_edge(Side::Bottom, family(FRAMES), crate::theme::size::DOCK_BOTTOM.default);
-    t
-}
-
 /// The built-in templates. Each is a different way of working, not a variation: where the docks sit, which are
 /// shown and which float over the canvas.
 pub(super) fn presets() -> Vec<Workspace> {
     let (up, down) = ([80.0, 90.0], [1060.0, 90.0]);
     vec![
         preset("Painting", default_tree()),
-        preset("Pixel art", pixel_art()),
+        // Pixel art: colour on the left, layers on the right, no brush or preview docks.
+        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3, 4, FRAMES])),
         // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
         preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3, 4, FRAMES])),
         // Inking: brushes on the left, layers on the right, colour floating over the canvas.

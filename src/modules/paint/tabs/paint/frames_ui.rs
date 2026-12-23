@@ -151,7 +151,9 @@ impl Paint {
             return;
         }
         let before = d.stack.frame_at().and_then(|f| frames.iter().position(|k| *k == f)).and_then(|at| at.checked_sub(1));
+        // Its switch is in the dock: with that hidden, nothing of the animation shows on the canvas.
         if self.frames.onion
+            && super::docks::family_open(&ctx, super::docks::FRAMES)
             && !d.stack.mask_view
             && let Some(k) = before
             && let Some(tex) = self.frame_shot(&ctx, d, frames[k], true)

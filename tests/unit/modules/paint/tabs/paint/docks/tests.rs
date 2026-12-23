@@ -60,3 +60,18 @@ fn a_hidden_family_comes_back_on_the_right() {
     bring_back(&mut t, "colour");
     assert!(t.edge(Side::Right).unwrap().names().contains(&"colour".to_string()));
 }
+
+#[test]
+fn no_template_shows_the_frames() {
+    assert_eq!(FAMILIES[FRAMES], [super::super::frames_ui::PANEL]);
+    for w in presets() {
+        assert!(!w.layout.shown(super::super::frames_ui::PANEL), "{}", w.name);
+    }
+}
+
+#[test]
+fn the_frames_open_along_the_bottom() {
+    let mut t = default_tree();
+    bring_back(&mut t, super::super::frames_ui::PANEL);
+    assert_eq!(t.edge(Side::Bottom).unwrap().names(), ["frames"]);
+}

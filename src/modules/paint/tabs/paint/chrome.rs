@@ -256,7 +256,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                for k in 0..docks::FAMILIES.len() {
+                for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
                 ui.close();

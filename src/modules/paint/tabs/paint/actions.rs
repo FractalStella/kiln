@@ -58,14 +58,15 @@ pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COM
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
 pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 pub(super) const DUPLICATE_LAYER: Action = Action::new("duplicate_layer", "Duplicate layer").keys(M::COMMAND, Key::J);
-pub(super) const NEW_FRAME: Action = Action::new("new_frame", "New empty frame");
-pub(super) const COPY_FRAME: Action = Action::new("copy_frame", "New frame, a copy of this one");
-pub(super) const DELETE_FRAME: Action = Action::new("delete_frame", "Delete frame");
-pub(super) const FRAME_EARLIER: Action = Action::new("frame_earlier", "Move frame earlier");
-pub(super) const FRAME_LATER: Action = Action::new("frame_later", "Move frame later");
-pub(super) const NEXT_FRAME: Action = Action::new("next_frame", "Next frame").repeats();
-pub(super) const PREV_FRAME: Action = Action::new("prev_frame", "Previous frame").repeats();
-pub(super) const PLAY_FRAMES: Action = Action::new("play_frames", "Play or stop the frames");
+// The frame actions belong to the Frames dock: they take keys in the shortcuts window but stay out of the palette.
+pub(super) const NEW_FRAME: Action = Action::new("new_frame", "New empty frame").not_in_palette();
+pub(super) const COPY_FRAME: Action = Action::new("copy_frame", "New frame, a copy of this one").not_in_palette();
+pub(super) const DELETE_FRAME: Action = Action::new("delete_frame", "Delete frame").not_in_palette();
+pub(super) const FRAME_EARLIER: Action = Action::new("frame_earlier", "Move frame earlier").not_in_palette();
+pub(super) const FRAME_LATER: Action = Action::new("frame_later", "Move frame later").not_in_palette();
+pub(super) const NEXT_FRAME: Action = Action::new("next_frame", "Next frame").repeats().not_in_palette();
+pub(super) const PREV_FRAME: Action = Action::new("prev_frame", "Previous frame").repeats().not_in_palette();
+pub(super) const PLAY_FRAMES: Action = Action::new("play_frames", "Play or stop the frames").not_in_palette();
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
 const OPACITY: [Action; 10] = [
