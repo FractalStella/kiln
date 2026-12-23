@@ -250,17 +250,7 @@ pub fn tool_button_drawn(
     draw: impl FnOnce(&Painter, Pos2, Color32),
 ) -> egui::Response {
     let resp = symbol_in(ui, vec2(size::TOOL_BUTTON, size::TOOL_BUTTON_H), selected, title, draw);
-    steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
-            if !shortcut.is_empty() {
-                ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
-            }
-        });
-        if !desc.is_empty() {
-            ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
-        }
-    })
+    steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
 }
 
 /// An icon that does something at once (close, add, delete). `tip` says what, and names it.

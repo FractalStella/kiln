@@ -125,24 +125,6 @@ impl Default for ViewPrefs {
 
 pub const MAP_W: f32 = 72.0;
 
-/// One tooltip entry. A first part, then lines after "\n\u{1}\n" (summary, hint); a leading "\u{2}" means the first part is prose, not code.
-fn rich_tip(ui: &mut egui::Ui, text: &str) {
-    let mut parts = text.split("\n\u{1}\n");
-    let first = parts.next().unwrap_or("");
-    if let Some(prose) = first.strip_prefix('\u{2}') {
-        ui.label(egui::RichText::new(prose).size(crate::theme::text::BODY));
-    } else {
-        ui.label(egui::RichText::new(first).monospace().size(crate::theme::text::BODY));
-    }
-    for (i, extra) in parts.enumerate() {
-        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
-            crate::theme::TEXT
-        } else {
-            crate::theme::TEXT_MUTED
-        }));
-    }
-}
-
 fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2, hidden: &BTreeSet<usize>, tab: usize) {
     let clip = painter.clip_rect();
     let mut line = 0usize;
@@ -531,7 +513,7 @@ pub fn code_view(
                             egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
                                 ui.set_max_width(420.0);
                                 for t in &tip {
-                                    rich_tip(ui, t);
+                                    crate::ui::tip::code(ui, t);
                                 }
                             });
                         }

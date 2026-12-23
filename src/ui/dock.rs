@@ -233,7 +233,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             if resp.clicked() {
                 picked = Some(i);
             }
-            let resp = theme::steady_tip_at(resp.on_hover_cursor(egui::CursorIcon::Grab), egui::RectAlign::TOP_START, |ui| {
+            let resp = crate::ui::tip::steady_at(resp.on_hover_cursor(egui::CursorIcon::Grab), egui::RectAlign::TOP_START, |ui| {
                 ui.label(tab.name);
             });
             if resp.dragged() || resp.drag_stopped() {
@@ -426,7 +426,7 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
         if resp.has_focus() {
             p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
         }
-        let resp = theme::steady_tip_at(resp, egui::RectAlign::TOP_START, |ui| {
+        let resp = crate::ui::tip::steady_at(resp, egui::RectAlign::TOP_START, |ui| {
             ui.label(tab.name);
         });
         if resp.clicked() {

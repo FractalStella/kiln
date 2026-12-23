@@ -20,6 +20,7 @@ pub mod tabs;
 pub mod texture;
 pub mod theme;
 pub mod timeline;
+pub mod tip;
 pub mod touchpad;
 pub mod tree_list;
 pub mod usage;

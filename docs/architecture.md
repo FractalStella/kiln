@@ -58,7 +58,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
-| Tooltip | `ui::tip`, being built (2.18) | `on_hover_text`, `theme::steady_tip` |
+| Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
 | Scrolling list | `theme::scroll_list` (2.17) | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |

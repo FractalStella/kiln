@@ -244,17 +244,11 @@ impl Paint {
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"))
                     .on_hover_text("Layout grid spacing");
-                let [r, g, b, a] = self.opts.grid_colour;
-                let mut c = Color32::from_rgba_unmultiplied(r, g, b, a);
-                let swatch =
-                    egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::OnlyBlend);
+                let swatch = crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.opts.grid_colour);
                 // Beside the swatch: below, it would cover the menu's next row.
-                let swatch = crate::theme::steady_tip_at(swatch, egui::RectAlign::RIGHT_START, |ui| {
+                crate::ui::tip::steady_at(swatch, egui::RectAlign::RIGHT_START, |ui| {
                     ui.label("Layout grid colour");
                 });
-                if swatch.changed() {
-                    self.opts.grid_colour = c.to_srgba_unmultiplied();
-                }
             });
             ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
