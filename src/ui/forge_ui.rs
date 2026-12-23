@@ -1,9 +1,7 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts, switches and rich
 //! tooltips. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
-};
-use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a};
+use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
