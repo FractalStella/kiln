@@ -11,9 +11,9 @@ const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
 const LAYER_MODE_W: f32 = 104.0;
 /// The layer colour's strip along a preview's left edge (QA-0081).
 const TINT_STRIP: f32 = 4.0;
-/// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
 /// What a layer row's tip says.
 const PICK_TIP: &str = "Drag to move it, double-click to rename. Ctrl or Shift+click picks several layers";
+/// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
 const TINT_BUTTON: f32 = 24.0;
 const TINT_SWATCH: f32 = 12.0;
 
@@ -716,7 +716,7 @@ impl Paint {
                 }
             }
             let n = self.layer_list.layer_marks.len();
-            if n > 1 {
+            if n > 0 {
                 ui.add_space(size::GAP_M);
                 let clear = crate::theme::icon_text_button(ui, "close", &format!("{n} picked"), false, "Clear the picks");
                 if clear.clicked() {

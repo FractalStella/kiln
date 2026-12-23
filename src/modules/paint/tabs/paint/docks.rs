@@ -47,10 +47,9 @@ const BRUSHES: usize = 1;
 /// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
 /// out; its row in the Docks menu is the one way to open it.
 pub(super) const FRAMES: usize = 5;
-/// A column's height shares (the rest get 1): Brushes a little more, so at 1600 x 900 six brushes and four layers show
-/// whole under the smallest wheel (tested). In a column too short for all of them the least share folds first
-/// (`host::open_order`).
-const BRUSHES_SHARE: f32 = 1.05;
+/// A column's height shares (the rest get 1). In a column too short for all of them the least share folds first
+/// (`host::open_order`): Brushes, a click away while Colour and Layers stay open.
+const BRUSHES_SHARE: f32 = 0.95;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
@@ -203,6 +202,8 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
 /// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
 /// beta.19 came from docks with no least at all).
 const LEAST_LIST_ROWS: f32 = 3.0;
+/// Brushes keeps more: fewer than six of some sixty brushes is no list to choose from (PA-16).
+const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// The fixed rows above the Layers list: blend and opacity, then the switches.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The History hint above its list, in rows.
@@ -273,7 +274,7 @@ impl Content for Bodies<'_, '_, '_> {
             "colour" => super::colour_panel::least_body(),
             "layers" => layers_body(LEAST_LIST_ROWS),
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
-            "brushes" => brushes_body(LEAST_LIST_ROWS),
+            "brushes" => brushes_body(LEAST_BRUSH_ROWS),
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),

@@ -8,7 +8,15 @@ fn the_wheel_fills_the_dock_width_in_a_tall_dock() {
 
 #[test]
 fn a_short_dock_shrinks_the_wheel_so_what_is_under_it_still_shows() {
-    assert_eq!(wheel_size(328.0, 200.0 + UNDER_WHEEL), 200.0);
+    assert_eq!(wheel_size(328.0, 200.0 + UNDER_WHEEL[0]), 200.0);
+}
+
+#[test]
+fn a_shorter_dock_ends_under_a_whole_row_of_swatches() {
+    for height in [220.0, 240.0, 270.0, 300.0, 360.0] {
+        let under = height - wheel_size(328.0, height);
+        assert!(UNDER_WHEEL.iter().any(|u| (u - under).abs() < 0.5), "{height}: {under} under the wheel");
+    }
 }
 
 #[test]

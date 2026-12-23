@@ -20,8 +20,10 @@ pub(super) const PALETTE_GAP: f32 = SPACE_XS;
 const PALETTE_ROW: f32 = PALETTE_SWATCH + PALETTE_GAP * 2.0;
 /// The least the dock shows under the wheel: the colour row and one row of the palette.
 const UNDER_WHEEL_LEAST: f32 = size::GAP_M + SWATCH + PALETTE_ROW;
-/// What it shows under the wheel with room: the second usual palette row and the folded Sliders section too.
-const UNDER_WHEEL: f32 = UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW;
+/// What it can show under the wheel, the most first: the second palette row and the folded Sliders section, the second
+/// row alone, the least. The wheel gives way to the most that leaves it WHEEL_MIN, so nothing is cut in half.
+const UNDER_WHEEL: [f32; 3] =
+    [UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW, UNDER_WHEEL_LEAST + PALETTE_ROW, UNDER_WHEEL_LEAST];
 /// The colour row's swatches sit inside their ring: the selected edge and a border of room.
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
@@ -52,7 +54,8 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
 /// (PA-25); never under WHEEL_MIN.
 pub(super) fn wheel_size(width: f32, height: f32) -> f32 {
-    width.min(height - UNDER_WHEEL).max(WHEEL_MIN)
+    let room = UNDER_WHEEL.iter().map(|under| height - under).find(|room| *room >= WHEEL_MIN);
+    width.min(room.unwrap_or(WHEEL_MIN)).max(WHEEL_MIN)
 }
 
 /// The least height of the Colour dock's body: the smallest wheel, whole, with the colour row and the palette.
@@ -149,7 +152,8 @@ impl Paint {
                 }
             }
             // The hex takes what the buttons at the right leave: two swatches, then the palette's Add and More.
-            let hex_w = (ui.available_width() - (SWATCH + size::ICON_BUTTON + 2.0 * size::GAP_S) * 2.0).max(SWATCH);
+            let after = 2.0 * SWATCH + size::ICON_BUTTON + size::TOOL_BUTTON + 4.0 * size::GAP_S;
+            let hex_w = (ui.available_width() - after).max(SWATCH);
             let hex = &mut self.col.hex1;
             let r = ui
                 .add_sized(

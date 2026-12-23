@@ -84,9 +84,10 @@ fn six_brushes_and_four_layers_show_at_1600_by_900() {
     let Some(Node::Split { kids, .. }) = default_tree().edge(Side::Right).cloned() else { panic!("one column") };
     // What the top bar, the tool bar and the status bar leave of the window.
     let room = 900.0 - size::TOP_BAR - size::BAR - size::STATUS;
-    let least = [super::super::colour_panel::least_body(), brushes_body(LEAST_LIST_ROWS), layers_body(LEAST_LIST_ROWS)];
+    let least = [super::super::colour_panel::least_body(), brushes_body(LEAST_BRUSH_ROWS), layers_body(LEAST_LIST_ROWS)];
     let slots: Vec<Slot> =
         kids.iter().zip(least).map(|((share, _), body)| Slot { share: *share, least: open_height(body), fixed: None }).collect();
+    assert!(least.iter().map(|b| open_height(*b)).sum::<f32>() <= room, "no dock folds");
     let tall = share_out(room, &slots);
     assert!(tall[0] >= open_height(least[0]), "the wheel, the colour row and a palette row show whole: {tall:?}");
     assert!(tall[1] >= open_height(brushes_body(6.0)), "six brushes: {tall:?}");

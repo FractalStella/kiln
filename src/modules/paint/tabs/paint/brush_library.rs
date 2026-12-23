@@ -77,7 +77,7 @@ enum Act {
 pub(super) struct TileDrag(pub usize, pub String);
 
 impl Paint {
-    /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
+    /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list.
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
         let mut view = self.brushes.brush_lib.take().unwrap_or_default();
         self.refresh_mine();
