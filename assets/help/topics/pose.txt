@@ -1,5 +1,5 @@
 # Scenes and sets
-Each scene, picked at the left of the bar, keeps a set, props and camera. The Sets tab of the shelf changes the set. The sets are Posing corner (grid floor and two white walls), Grid floor, White void and Room.
+Each scene, picked at the left of the bar, keeps a set, props and camera, and the Sets tab changes its set. The sets are Posing corner (grid floor and two white walls), Grid floor, White void and Room.
 
 # Looking around
 Hold the right button to look round and fly; Shift flies faster and the wheel changes speed. The wheel otherwise moves in.

@@ -360,7 +360,7 @@ impl Tab for Pose {
                         }
                     }
                     ui.separator();
-                    crate::ui::menu::sub(ui, "add", "New scene", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "New scene", |ui| {
                         for (k, s) in SETS.iter().enumerate() {
                             if crate::ui::menu::item(ui, "", s).clicked() {
                                 todo_l.push(["new0", "new1", "new2", "new3"][k]);

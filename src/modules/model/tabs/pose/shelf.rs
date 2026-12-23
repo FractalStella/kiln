@@ -133,7 +133,7 @@ impl Pose {
             crate::theme::hint(ui, &message);
         }
         let mut del = None;
-        ui.add_enabled_ui(target.is_some(), |ui| {
+        theme::enabled_group(ui, target.is_some(), "Pick a figure first", |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (i, name) in PRESETS.iter().enumerate() {
                     let tex = self.thumb(ui.ctx(), format!("preset{i}"), |meshes| {

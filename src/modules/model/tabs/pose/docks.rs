@@ -26,7 +26,7 @@ const TABS: [(&str, PanelTab<'static>); 9] = [
     (SHOT, tab("camera", "Shot", theme::GROUP_6)),
     (POSES, tab("pose", "Poses", theme::GROUP_7)),
     (FIGURES, tab("pose", "Figures", theme::GROUP_7)),
-    (THINGS, tab("cube", "Props", theme::GROUP_7)),
+    (THINGS, tab("obj", "Props", theme::GROUP_7)),
     (SETS_TAB, tab("box", "Sets", theme::GROUP_7)),
     (ANIMATION, tab("key", "Animation", theme::GROUP_5)),
 ];

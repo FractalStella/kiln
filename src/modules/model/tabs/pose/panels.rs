@@ -28,7 +28,7 @@ impl Pose {
 
     pub(super) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         let Some(k) = self.picked() else {
-            theme::empty_note(ui, "select", "Nothing picked", "Click something in the view or in the Scene list");
+            theme::empty_note(ui, "select", "Nothing selected", "Click something in the view or in the Scene list");
             return;
         };
         let name = self.label(k);

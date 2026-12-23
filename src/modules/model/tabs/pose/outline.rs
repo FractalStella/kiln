@@ -48,7 +48,7 @@ impl Pose {
                 .fold(mann.then_some(open), "Show the joints")
                 .selected(self.sel == Some(i) && (!open || self.joint.is_none_or(|j| j == 0)))
                 .column(if mann { "Figure" } else { "Prop" }, KIND_W, "");
-            let shown = row(ui, top, if mann { "pose" } else { "cube" });
+            let shown = row(ui, top, if mann { "pose" } else { "obj" });
             if shown.fold_clicked {
                 flip(&mut self.open, (i, usize::MAX));
             } else if shown.row.clicked() {
