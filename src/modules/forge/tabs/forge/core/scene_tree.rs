@@ -278,7 +278,7 @@ impl Engine {
             ui.allocate_exact_size(EYE, egui::Sense::hover());
             return;
         };
-        let eye = theme::eye_toggle(ui, visible);
+        let eye = theme::eye_toggle(ui, visible, "Show / hide");
         let target = egui::Id::unique("eye_drag_target");
         let (pressed, down, released, mouse_click) = ui
             .input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.primary_clicked()));
