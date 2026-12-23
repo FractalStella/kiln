@@ -129,7 +129,6 @@ pub enum Do {
     Open(&'static suite::Module),
     OpenFile(&'static suite::Module, PathBuf),
     Pull,
-    Fetch,
     CloseWelcome,
     OpenCode(PathBuf, u32),
     Project(workspace::Ask),
@@ -466,17 +465,6 @@ impl Overview {
             {
                 acts.push(Do::Pull);
             }
-        } else if self.fetching.is_some() {
-            ui.spinner();
-            ui.label(RichText::new("Checking for changes…").small().color(theme::TEXT_MUTED));
-        } else if !git.remote.is_empty() {
-            if ui
-                .add(crate::theme::kit::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
-                .on_hover_text("Click to check again")
-                .clicked()
-            {
-                acts.push(Do::Fetch);
-            }
         }
     }
 
@@ -506,10 +494,10 @@ impl Overview {
             if git.ahead > 0
                 && let Some(go) = module("projects")
             {
-                add(4_000_000, "export", format!("{} to push", commits(git.ahead)), git.branch.clone(), false, go);
+                add(4, "export", format!("{} to push", commits(git.ahead)), git.branch.clone(), false, go);
             }
             if git.behind > 0 {
-                add(4_000_001, "import", format!("{} to pull", commits(git.behind)), git.branch.clone(), false, Do::Pull);
+                add(5, "import", format!("{} to pull", commits(git.behind)), git.branch.clone(), false, Do::Pull);
             }
         }
         if shows("jam")

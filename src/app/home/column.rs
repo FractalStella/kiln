@@ -106,19 +106,29 @@ impl Home {
                 })
                 .response
                 .on_hover_text("Choose which cards show here");
+                if items.len() > 4 {
+                    let more = if self.todo_all { "Show fewer".to_string() } else { format!("{} more", items.len() - 4) };
+                    if theme::btn(ui, &more).clicked() {
+                        self.todo_all = !self.todo_all;
+                    }
+                }
             });
         });
+        // Says how to get git when it is missing; the git cards are empty without it.
+        if self.overview.data.git.is_some() {
+            theme::git_missing(ui);
+        }
         if items.is_empty() {
             ui.label(egui::RichText::new("Nothing waiting").color(theme::TEXT_MUTED));
             ui.add_space(10.0);
             return;
         }
         let per = if aw >= 880.0 { 4 } else { 2 };
-        let count = items.len().min(4);
+        let count = if self.todo_all { items.len() } else { items.len().min(4) };
         let zone = grid(ui, aw, count, per, TILE_H, 10.0);
         for (k, item) in items.into_iter().take(count).enumerate() {
             let r = zone(k);
-            let resp = ui.interact(r, ui.scope_id().with(("todo", k)), egui::Sense::click());
+            let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("todo", k)), egui::Sense::click()), "To do card");
             brick_face(&q, r, resp.hovered() || resp.has_focus(), resp.is_pointer_button_down_on(), false);
             theme::glyph(&q, item.icon, pos2(r.left() + 22.0, r.center().y), theme::TEXT_SECONDARY);
             let sub_col = if item.urgent { theme::WARNING } else { theme::TEXT_MUTED };

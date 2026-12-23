@@ -34,7 +34,6 @@ pub enum Act {
     MoveGroup(&'static str, i32),
     SignIn,
     Pull,
-    Fetch,
     Widgets(Vec<String>),
     WelcomeSeen,
     SetPins(Vec<String>),
@@ -69,6 +68,8 @@ pub struct Home {
     drag: Option<&'static str>,
     arranging: bool,
     picked: Vec<&'static str>,
+    // To do shows one row until asked for the rest.
+    todo_all: bool,
     pub used: std::collections::BTreeMap<&'static str, usize>,
     sparks: Vec<Spark>,
     seed: u32,
@@ -93,6 +94,7 @@ impl Default for Home {
             drag: None,
             arranging: false,
             picked: vec![],
+            todo_all: false,
             used: Default::default(),
             sparks: vec![],
             seed: 0x2545_F491,
@@ -210,12 +212,19 @@ impl Home {
                     let n = crate::team::load().members.len();
                     if n == 1 { "1 person".into() } else { format!("{n} people") }
                 }
+                // Nothing is claimed until the folder has been read, or if it is no repository.
                 "projects" => match self.overview.data.git.as_ref() {
                     Some(g) if g.dirty == 1 => "1 change".into(),
                     Some(g) if g.dirty > 0 => format!("{} changes", g.dirty),
-                    _ => "No changes".into(),
+                    Some(_) => "No changes".into(),
+                    None => String::new(),
                 },
-                _ => used.get(suite::base_id(m.id)).map_or_else(|| "Not used yet".into(), |n| file_count(*n)),
+                _ => match used.get(suite::base_id(m.id)) {
+                    Some(n) => file_count(*n),
+                    // A module with no file type of its own has nothing to count.
+                    None if m.ext.is_empty() && m.id != "engine" => String::new(),
+                    None => "Not used yet".into(),
+                },
             }
         };
         let subs: std::collections::BTreeMap<&str, String> = wall.iter().map(|m| (m.id, subtitle(m))).collect();
@@ -561,7 +570,6 @@ fn from_overview(d: crate::overview::Do) -> Act {
         Do::OpenFile(m, p) => Act::OpenFile(m, p),
         Do::OpenCode(p, line) => Act::OpenCode(p, line),
         Do::Pull => Act::Pull,
-        Do::Fetch => Act::Fetch,
         Do::CloseWelcome => Act::WelcomeSeen,
         Do::Project(a) => Act::Project(a),
     }

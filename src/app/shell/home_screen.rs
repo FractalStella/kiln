@@ -59,7 +59,6 @@ impl Shell {
                 home::Act::SetPins(v) => self.prefs.pins = Some(v),
                 home::Act::SignIn => crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or("")),
                 home::Act::Pull => self.home.overview.pull(ctx),
-                home::Act::Fetch => self.home.overview.fetch(ctx),
                 home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
                 home::Act::WelcomeSeen => self.home.overview.welcome = None,
                 home::Act::MoveGroup(group, step) => {

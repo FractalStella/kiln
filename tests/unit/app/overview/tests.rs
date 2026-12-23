@@ -51,6 +51,6 @@ fn to_do_puts_the_overdue_first_and_hides_what_is_switched_off() {
     o.data.git = Some(crate::overview::Git { ahead: 2, ..Default::default() });
     let now = crate::util::time::days("2030-01-01").unwrap() * 86_400;
     let titles = |hidden: &[String]| o.todo(&Default::default(), hidden, now).into_iter().map(|i| i.title).collect::<Vec<_>>();
-    assert_eq!(titles(&[]), ["Late", "Later", "2 commits to push", "Someday"]);
+    assert_eq!(titles(&[]), ["2 commits to push", "Late", "Later", "Someday"]);
     assert_eq!(titles(&["tasks".to_string()]), ["2 commits to push"]);
 }
