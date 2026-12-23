@@ -1,0 +1,139 @@
+//! The one row at the top: which project and branch this is, and what goes to and comes from the server.
+use super::*;
+use crate::ui::menu;
+use crate::util::text::pl;
+
+/// The longest project or branch name the row shows whole; the rest is in its tooltip.
+const NAME_CHARS: usize = 28;
+
+/// `name`, cut at the end when it is too long for the row.
+fn short(name: &str) -> String {
+    if name.chars().count() <= NAME_CHARS {
+        return name.to_string();
+    }
+    name.chars().take(NAME_CHARS - 1).chain(['…']).collect()
+}
+
+/// What opening the project does: the words of the row and its tip.
+fn open_words(p: &Project, editor: &str) -> (&'static str, &'static str) {
+    if !editor.trim().is_empty() {
+        ("Open in editor", "Open the project in the editor chosen in ☰ > Project setup")
+    } else if p.kind != Kind::Godot {
+        ("Open folder", "Show the project folder in your file manager")
+    } else if crate::project::godot::is_game(&p.path) {
+        ("Open the game", "Open the game in Kiln")
+    } else {
+        ("Open in Godot", "Open the project in the Godot editor")
+    }
+}
+
+/// The menu under the project's name: its folder, its page and its people.
+fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &mut Vec<Act>) {
+    let mut row = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
+        if menu::item(ui, icon, label).on_hover_text(tip).clicked() {
+            acts.push(act);
+            ui.close();
+        }
+    };
+    let (label, tip) = open_words(p, editor);
+    row(ui, "open", label, tip, Act::Open);
+    if let Some(url) = net::web_url(&p.remote) {
+        row(ui, "link", "Open in browser", "Open the repository's web page", Act::Url(url));
+    }
+    row(ui, "text", "Open in terminal", "A shell in the project folder, for any other git command", Act::Terminal);
+    let path = p.path.to_string_lossy().into_owned();
+    row(ui, "duplicate", "Copy the folder's path", &path, Act::Copy(path.clone()));
+    if net::github_slug(&p.remote).is_some() {
+        ui.separator();
+        row(ui, "team", "Add collaborator…", "Invite someone on GitHub to this repository", Act::Invite);
+    }
+}
+
+impl Projects {
+    pub(super) fn headline(&mut self, ui: &mut egui::Ui) {
+        let project = self.open_project().cloned();
+        let editor = project.as_ref().map(|p| self.pcfg(&p.path).editor).unwrap_or_default();
+        let (in_project, everything, busy) = (self.local.is_some(), self.everything, self.job.is_some());
+        let private = &mut self.private;
+        let (mut left, mut right) = (vec![], vec![]);
+        theme::module_bar(
+            ui,
+            "projects",
+            |ui| {
+                if in_project && everything {
+                    if theme::quiet_button(ui, "◀ This project only", "Back to the project you are working in").clicked() {
+                        left.push(Act::Scope(false));
+                    }
+                } else if in_project && theme::quiet_button(ui, "All projects", "See every project on this computer").clicked() {
+                    left.push(Act::Scope(true));
+                }
+                let Some(p) = &project else { return };
+                let name = p.name();
+                let button = theme::icon_text_button(ui, "folder", &short(&name), false, &format!("{name}, in {}", p.path.display()));
+                menu::of(&button).show(|ui| project_menu(ui, p, &editor, &mut left));
+                if !p.is_git {
+                    return;
+                }
+                let branch = if p.branch.is_empty() { "No branch" } else { p.branch.as_str() };
+                if theme::icon_text_button(ui, "git", &short(branch), false, &format!("On {branch}. Show the branches")).clicked() {
+                    left.push(Act::Show(docks::BRANCHES));
+                }
+            },
+            |ui| {
+                let Some(p) = project.as_ref().filter(|p| p.is_git) else { return };
+                let mut button = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
+                    let add = |ui: &mut egui::Ui| {
+                        if label.is_empty() { theme::icon_btn(ui, icon, tip) } else { theme::btn_icon(ui, icon, label) }
+                    };
+                    let resp = theme::enabled_group(ui, !busy, "Another task is still running", add).inner;
+                    let resp = if label.is_empty() { resp } else { resp.on_hover_text(tip) };
+                    if resp.clicked() {
+                        right.push(act);
+                    }
+                };
+                if p.remote.is_empty() {
+                    button(ui, "export", "Publish to GitHub", "Create a GitHub repository and push", Act::Publish(*private));
+                    theme::kit::switch(ui, private, "Private", "Only people you add can see it");
+                    return;
+                }
+                button(ui, "up", &counted("Push", p.ahead), "Share your commits", Act::Push);
+                button(ui, "down", &counted("Pull", p.behind), "Get your teammates' work", Act::Pull);
+                button(ui, "sync", "", "Check for new work, without changing your files", Act::Fetch);
+            },
+        );
+        self.acts.extend(left);
+        self.acts.extend(right);
+    }
+
+    /// The bottom line: what runs now, and who and what GitHub sees.
+    pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
+        theme::status_bar(
+            ui,
+            "projects",
+            |ui| {
+                if self.job.is_some() {
+                    theme::fact(ui, "job", self.log.first().cloned().unwrap_or_default());
+                } else if self.rx.is_some() {
+                    theme::fact(ui, "scan", "Scanning…");
+                }
+            },
+            |ui| {
+                if let Some(slug) = self.open_project().and_then(|p| net::github_slug(&p.remote)) {
+                    theme::fact(ui, "repository", slug);
+                }
+                if !self.cfg.login.is_empty() {
+                    theme::fact(ui, "account", format!("Signed in as {}", self.cfg.login));
+                }
+            },
+        );
+    }
+}
+
+/// "Push 2 commits", or just "Push" when git counts none: a branch that was never pushed counts none either.
+fn counted(verb: &str, commits: usize) -> String {
+    if commits == 0 { verb.to_string() } else { pl(format!("{verb} {commits} commit(s)")) }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/headline/tests.rs"]
+mod tests;

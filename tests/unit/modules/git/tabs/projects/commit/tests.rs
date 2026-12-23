@@ -285,10 +285,9 @@ fn changed_characters_inside_paired_lines_are_marked() {
 }
 #[test]
 fn the_message_after_a_commit_names_a_button_that_exists() {
-    assert_eq!(committed("abc", false, 0, false), "Committed abc. Press Publish to GitHub to share it");
-    assert_eq!(committed("abc", true, 1, false), "Committed abc. Press Push to share it");
-    assert_eq!(committed("abc", true, 1, true), "Committed abc. Press Push in Git Tracker to share it");
-    assert_eq!(committed("abc", true, 0, false), "Committed abc");
+    assert_eq!(committed("abc", false, false), "Committed abc. Press Publish to GitHub to share it");
+    assert_eq!(committed("abc", true, false), "Committed abc. Press Push to share it");
+    assert_eq!(committed("abc", true, true), "Committed abc. Press Push in Git Tracker to share it");
 }
 #[test]
 fn a_bad_project_name_says_what_is_wrong() {
@@ -309,6 +308,7 @@ fn commit_stays_on_screen_in_a_small_window() {
     // Wide and narrow layouts, at about the room a 1024 x 700 window leaves.
     for size in [vec2(690.0, 430.0), vec2(560.0, 430.0)] {
         let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts(true));
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
         let mut seen = None;
         for _ in 0..4 {
@@ -329,6 +329,37 @@ fn commit_stays_on_screen_in_a_small_window() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn files_are_grouped_by_whether_they_go_in_the_commit() {
+    let file = |path: &str| FileState { path: path.into(), staged: None, unstaged: Some('M'), conflicted: false };
+    let files = [file("a"), file("b"), file("c")];
+    let skip = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect();
+    let all = [Line::Head { ready: true, count: 3 }, Line::File(0), Line::File(1), Line::File(2)];
+    assert_eq!(lines(&files, &skip(&[])), all);
+    let two = [Line::Head { ready: true, count: 2 }, Line::File(0), Line::File(2), Line::Head { ready: false, count: 1 }, Line::File(1)];
+    assert_eq!(lines(&files, &skip(&["b"])), two);
+    assert!(lines(&[], &skip(&[])).is_empty());
+}
+#[test]
+fn the_last_commit_can_be_changed_with_the_same_form() {
+    let d = repo("amend");
+    commit(&d, "one", "First\n\nWhy");
+    std::fs::write(d.join("a.txt"), "two").unwrap();
+    let mut c = Commit::default();
+    c.open(&d);
+    c.set_amend(true);
+    assert_eq!((c.summary.as_str(), c.body.as_str()), ("First", "Why"));
+    // Changing your mind leaves the fields as empty as they were.
+    c.set_amend(false);
+    assert_eq!((c.summary.as_str(), c.body.as_str()), ("", ""));
+    c.set_amend(true);
+    c.summary = "Better".into();
+    c.commit_now(&crate::team::Team::default()).unwrap();
+    assert_eq!(g(&d, &["rev-list", "--count", "HEAD"]), "1");
+    assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Better");
+    assert!(!c.amend && vcs::file_states(&d).is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_reset_window() {
