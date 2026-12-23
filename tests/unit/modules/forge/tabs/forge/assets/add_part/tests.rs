@@ -26,6 +26,15 @@ fn every_node_type_is_found_by_its_godot_name() {
 }
 
 #[test]
+fn a_class_comes_before_the_add_ons_built_on_it() {
+    let customs = vec![CustomType { name: "Fox".into(), base: "CharacterBody2D".into(), script: "res://fox.gd".into() }];
+    let tree = engine_tree();
+    let found: Vec<&str> = search("CharacterBody2D", &tree, &customs, true).iter().map(|found| found.pick()).collect();
+    assert_eq!(found, ["Mover 2D", "res://fox.gd"]);
+    assert_eq!(search("fox", &tree, &customs, true)[0].pick(), "res://fox.gd");
+}
+
+#[test]
 fn a_kind_named_like_a_class_is_that_class() {
     // A pick is a kind's name or a class: the two must not mean different nodes.
     for kind in kinds::KINDS.iter().filter(|kind| kinds::class_exists(kind.name)) {

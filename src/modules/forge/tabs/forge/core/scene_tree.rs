@@ -197,7 +197,9 @@ impl Engine {
         };
         let hidden = n["v"].as_bool() == Some(false);
         let kind = type_text(n);
+        let said = format!("{title}, {kind}");
         let mut row = Row::new(row_id(path), &title)
+            .said(&said)
             .depth(at.depth)
             .eye_right()
             .fold(open, "Show or hide what is under it")

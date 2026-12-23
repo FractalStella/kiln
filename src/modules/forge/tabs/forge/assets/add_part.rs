@@ -188,7 +188,8 @@ fn search<'a>(query: &str, tree: &'a [ClassRow], customs: &'a [CustomType], scen
         }
     }
     for custom in customs {
-        if let Some(rank) = rank(&needle, &custom.name, &custom.base, "") {
+        // Its base only counts as a word about it: the name of a class finds that class first.
+        if let Some(rank) = rank(&needle, &custom.name, &custom.name, &custom.base) {
             out.push(((rank, false, 0), Found::Custom(custom)));
         }
     }

@@ -27,6 +27,7 @@ pub enum Part {
 pub struct Row<'a> {
     id: egui::Id,
     name: &'a str,
+    said: Option<&'a str>,
     depth: usize,
     height: f32,
     state: look::State,
@@ -50,6 +51,7 @@ impl<'a> Row<'a> {
         Row {
             id,
             name,
+            said: None,
             depth: 0,
             height: size::CONTROL,
             state: look::State::Rest,
@@ -64,6 +66,12 @@ impl<'a> Row<'a> {
 
     pub fn depth(mut self, depth: usize) -> Self {
         self.depth = depth;
+        self
+    }
+
+    /// What a screen reader says for the row, when the drawn name alone is not enough.
+    pub fn said(mut self, said: &'a str) -> Self {
+        self.said = Some(said);
         self
     }
 
@@ -126,7 +134,7 @@ impl<'a> Row<'a> {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
         // Registered before the row's own widgets, so buttons keep their clicks (QA-0137).
         let row = ui.interact(rect, self.id, Sense::click_and_drag());
-        let row = theme::kit::name_selected(ui, row, self.name, self.state == look::State::Selected);
+        let row = theme::kit::name_selected(ui, row, self.said.unwrap_or(self.name), self.state == look::State::Selected);
         let hovered = ui.rect_contains_pointer(rect);
         let state = if self.state == look::State::Rest { look::State::row(false, hovered) } else { self.state };
         look::row_in_slot(ui, slot, rect, state);

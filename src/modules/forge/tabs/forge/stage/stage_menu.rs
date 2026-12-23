@@ -40,7 +40,14 @@ impl Engine {
             ui.label(egui::RichText::new("Add here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for (group, title, _, _) in kinds::GROUPS {
                 crate::ui::menu::sub(ui, "", title, |ui| {
-                    for known in kinds::of_group(group, is3d) {
+                    let known = kinds::of_group(group, is3d);
+                    let others = known.iter().position(|kind| !kinds::fits(kind, is3d));
+                    for (place, known) in known.into_iter().enumerate() {
+                        if others == Some(place) {
+                            ui.separator();
+                            let lead = if is3d { "For 2D scenes" } else { "For 3D scenes" };
+                            ui.label(egui::RichText::new(lead).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                        }
                         if crate::ui::menu::item(ui, "", known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {
                                 self.xf.place_at = Some(self.place_text(vx, vy, is3d));
