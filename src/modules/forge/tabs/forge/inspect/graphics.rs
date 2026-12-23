@@ -317,11 +317,11 @@ pub(super) struct GfxUi {
 const LOOK: [(&str, Color32, usize); 7] = [
     ("chip", theme::INFO, 2),
     ("bolt", theme::SUCCESS, 4),
-    ("flame", ACCENT, 6),
+    ("flame", theme::ACCENT, 6),
     ("crown", theme::DECORATION, 8),
     ("phone", theme::INFO, 3),
     ("globe", theme::INFO, 2),
-    ("pixels", ACCENT_FILL, 1),
+    ("pixels", theme::ACCENT_FILL, 1),
 ];
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
@@ -403,7 +403,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                                 ui.painter(),
                                 "right",
                                 ui.cursor().left_center() + egui::vec2(6.0, 0.0),
-                                if diff { ACCENT } else { theme::TEXT_MUTED },
+                                if diff { theme::ACCENT } else { theme::TEXT_MUTED },
                             );
                             ui.add_space(14.0);
                             f::value(ui, values[p].trim_matches('"'), diff);

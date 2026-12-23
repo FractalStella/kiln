@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{INFO, Tone};
+use crate::theme::Tone;
 #[test]
 fn the_widgets_lay_out_without_overlapping_text() {
     let ctx = egui::Context::default();
