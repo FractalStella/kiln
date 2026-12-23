@@ -66,7 +66,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; Forge still has its own F3 |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
-| Scrolling list | `theme::scroll_list` (2.17) | same |
+| Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |

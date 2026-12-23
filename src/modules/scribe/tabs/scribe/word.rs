@@ -244,7 +244,9 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
     crate::theme::kit::ComboBox::from_id_salt("scribe_font")
         .width(128.0)
         .height(520.0)
-        .selected_text(label)
+        .selected_text(label.as_str())
+        // A computer's font names have any length; the tip has the whole name.
+        .truncate()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
             ui.set_min_width(250.0);
@@ -297,7 +299,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
             }
         })
         .response
-        .on_hover_text("Font");
+        .on_hover_text(format!("Font: {label}"));
     if let Some(path) = crate::ui::files::take("scribe_face") {
         match faces::own_folder().ok_or_else(|| anyhow::anyhow!("No data folder")).and_then(|d| faces::import(&path, &d)) {
             Ok(name) => {

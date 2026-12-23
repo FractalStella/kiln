@@ -35,6 +35,8 @@ pub fn new() -> Box<dyn Tab> {
     })
 }
 
+/// The text size's button: room for three digits and its arrow, so the bar stands still while the size changes.
+const TEXT_SIZE_W: f32 = 56.0;
 const COLOURS: [[u8; 3]; 12] = [
     [28, 28, 28],
     [96, 96, 96],
@@ -172,16 +174,18 @@ impl Scribe {
         };
         let f = |s: f32| egui::FontId::new(s, theme::semibold());
         ui.spacing_mut().item_spacing.x = 2.0;
-        crate::theme::kit::menu_button(ui, format!("{:.0}%", ed.zoom * 100.0), |ui| {
-            for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
-                if crate::ui::menu::item(ui, "", &format!("{:.0}%", z * 100.0)).clicked() {
-                    ed.zoom = z;
-                    ui.close();
+        let button = crate::theme::kit::Button::new(format!("{:.0}%", ed.zoom * 100.0)).wide(crate::theme::size::NUMBER_W);
+        crate::theme::kit::MenuButton::from_button(button)
+            .ui(ui, |ui| {
+                for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
+                    if crate::ui::menu::item(ui, "", &format!("{:.0}%", z * 100.0)).clicked() {
+                        ed.zoom = z;
+                        ui.close();
+                    }
                 }
-            }
-        })
-        .response
-        .on_hover_text("Zoom (Ctrl + wheel)");
+            })
+            .0
+            .on_hover_text("Zoom (Ctrl + wheel)");
         sep(ui);
         crate::theme::kit::ComboBox::from_id_salt("scribe_kind")
             .width(118.0)
@@ -218,16 +222,18 @@ impl Scribe {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
-        crate::theme::kit::menu_button(ui, format!("{size:.0}"), |ui| {
-            for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] {
-                if crate::ui::menu::item(ui, "", &format!("{z:.0}")).clicked() {
-                    ed.style(move |s| s.size = Some(z));
-                    ui.close();
+        let button = crate::theme::kit::Button::new(format!("{size:.0}")).wide(TEXT_SIZE_W);
+        crate::theme::kit::MenuButton::from_button(button)
+            .ui(ui, |ui| {
+                for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] {
+                    if crate::ui::menu::item(ui, "", &format!("{z:.0}")).clicked() {
+                        ed.style(move |s| s.size = Some(z));
+                        ui.close();
+                    }
                 }
-            }
-        })
-        .response
-        .on_hover_text("Text size (points)");
+            })
+            .0
+            .on_hover_text("Text size (points)");
         if icon(ui, "plus", false, "Bigger text (Ctrl+])") {
             ed.size_step(1);
         }

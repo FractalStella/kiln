@@ -71,6 +71,7 @@ impl Board {
             }
             out
         };
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let (row, _) = ui.allocate_exact_size(vec2(total, HEAD), Sense::hover());

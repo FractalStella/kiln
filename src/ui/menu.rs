@@ -494,6 +494,7 @@ pub(super) fn style(style: &mut egui::Style) {
     // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
     style.spacing.scroll.floating = true;
     style.spacing.scroll.floating_allocated_width = 0.0;
+    style.spacing.scroll.content_margin = egui::Margin::ZERO;
 }
 
 /// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.
