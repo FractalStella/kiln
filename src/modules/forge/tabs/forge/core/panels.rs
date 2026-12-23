@@ -810,7 +810,7 @@ impl Engine {
         let scene_dir: PathBuf = this.project().unwrap_or_default();
         let narrow: bool = ui.available_width() < 400.0;
         ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
+            if theme::primary_button(ui, "", "+ Node", &keymap::KEYS.tip("Add a node under the selected one", "add_node")).clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
             }
             if theme::icon_btn(ui, "linked", "Instantiate a scene as a child").clicked() {

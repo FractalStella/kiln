@@ -726,7 +726,7 @@ impl Engine {
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
         let path = row.path;
         let root: bool = path == ".";
-        let keys = |action: &str| keymap::binding(&self.xf.x.settings, action);
+        let keys = |action: &str| keymap::KEYS.label(action);
         if crate::ui::menu::item(ui, "plus", &format!("Add child…  {}", keys("add_node"))).clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();

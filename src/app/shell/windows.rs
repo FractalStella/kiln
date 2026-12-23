@@ -1,7 +1,6 @@
 use super::*;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::help::{HelpWindow, Page};
-use crate::ui::window;
 
 enum SaveStep {
     Saved,
