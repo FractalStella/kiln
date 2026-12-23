@@ -26,7 +26,7 @@ fn group(targets: &[Target], first: &str) -> Rect {
 }
 
 fn drop_at(targets: &[Target], p: Pos2) -> Drop {
-    aim(area(), targets, p, [260.0, 380.0], [260.0, 120.0]).0
+    aim(area(), targets, p, [260.0, 380.0], [260.0, 260.0, 120.0, 120.0]).0
 }
 
 fn strings(names: &[&str]) -> Vec<String> {
@@ -151,7 +151,7 @@ fn a_drop_on_the_seam_between_two_stacked_docks_goes_between_them() {
     let groups = targets(&t);
     let layers = group(&groups, "layers");
     let seam = pos2(layers.center().x, layers.min.y);
-    let (to, preview) = aim(area(), &groups, seam, [260.0, 380.0], [260.0, 120.0]);
+    let (to, preview) = aim(area(), &groups, seam, [260.0, 380.0], [260.0, 260.0, 120.0, 120.0]);
     assert_eq!(to, Drop::Between(strings(&["colour"]), strings(&["layers", "history"])));
     // The preview straddles the seam: neither dock is covered whole.
     let colour = group(&groups, "colour");
@@ -214,10 +214,10 @@ fn preview_matches_the_landing_spot() {
     let groups = targets(&t);
     let layers = group(&groups, "layers");
     let below = pos2(layers.center().x, layers.max.y - SEAM_REACH - 10.0);
-    let (to, half) = aim(area(), &groups, below, [260.0, 380.0], [260.0, 120.0]);
+    let (to, half) = aim(area(), &groups, below, [260.0, 380.0], [260.0, 260.0, 120.0, 120.0]);
     assert_eq!(to, Drop::Beside(strings(&["layers", "history"]), Side::Bottom));
     assert_eq!(half.min.y, layers.center().y);
-    let (to, strip) = aim(area(), &groups, pos2(5.0, 700.0), [240.0, 380.0], [240.0, 120.0]);
+    let (to, strip) = aim(area(), &groups, pos2(5.0, 700.0), [240.0, 380.0], [240.0, 240.0, 120.0, 120.0]);
     assert_eq!(to, Drop::Edge(Side::Left));
     assert_eq!(strip.width(), 240.0);
 }
@@ -348,11 +348,44 @@ fn when_the_leasts_do_not_fit_the_free_children_shrink_together() {
 fn a_node_needs_the_header_and_its_tallest_panel_and_a_column_adds_its_children() {
     let body = |p: &str| if p == "layers" { 200.0 } else { 40.0 };
     let one = Node::tabs(&["colour", "layers"]);
-    assert_eq!(one.least(Axis::Column, 100.0, &body), super::super::folded_height() + 200.0);
+    assert_eq!(one.least(Axis::Column, 100.0, &body), super::super::open_height(200.0));
     let col = Node::split(Axis::Column, vec![Node::tabs(&["colour"]), Node::tabs(&["layers"])]);
-    assert_eq!(col.least(Axis::Column, 100.0, &body), 2.0 * super::super::folded_height() + 240.0);
+    assert_eq!(col.least(Axis::Column, 100.0, &body), super::super::open_height(40.0) + super::super::open_height(200.0));
     // Across a column the widest child counts, not the sum.
     assert_eq!(col.least(Axis::Row, 100.0, &body), 100.0);
     let folded = Node::Tabs { tabs: vec!["layers".into()], active: 0, folded: true };
     assert_eq!(folded.least(Axis::Column, 100.0, &body), super::super::folded_height());
+}
+
+#[test]
+fn docks_fold_whole_when_a_column_is_too_short_for_all() {
+    // (room, the children to keep open first) -> which are folded.
+    let folded = |room: f32, order: &[usize]| {
+        let mut slots = [slot(0.5, 300.0), slot(0.2, 200.0), slot(0.3, 250.0)];
+        fold_to_fit(room, &mut slots, 30.0, order);
+        slots.map(|s| s.fixed.is_some())
+    };
+    assert_eq!(folded(750.0, &[0, 2, 1]), [false, false, false]);
+    assert_eq!(folded(600.0, &[0, 2, 1]), [false, true, false]);
+    // 300 + 250 + 30 does not fit, 300 + 200 + 30 does: the last one opens instead.
+    assert_eq!(folded(540.0, &[0, 2, 1]), [false, false, true]);
+    // The one used last stays open whatever the room.
+    assert_eq!(folded(300.0, &[1, 0, 2]), [true, false, true]);
+}
+
+#[test]
+fn a_dock_the_user_folded_keeps_its_header_and_the_others_get_its_room() {
+    let mut slots = [slot(0.5, 300.0), Slot { fixed: Some(30.0), ..slot(0.2, 30.0) }, slot(0.3, 250.0)];
+    fold_to_fit(580.0, &mut slots, 30.0, &[0, 2]);
+    assert_eq!(slots.map(|s| s.fixed), [None, Some(30.0), None]);
+}
+
+#[test]
+fn the_tightest_column_is_its_tallest_dock_and_the_headers_of_the_rest() {
+    let body = |p: &str| if p == "layers" { 200.0 } else { 40.0 };
+    let col = Node::split(Axis::Column, vec![Node::tabs(&["colour"]), Node::tabs(&["layers"])]);
+    let least = super::super::open_height(200.0) + super::super::folded_height();
+    assert_eq!(col.tightest(&body), least);
+    let row = Node::split(Axis::Row, vec![Node::tabs(&["colour"]), col]);
+    assert_eq!(row.tightest(&body), least);
 }

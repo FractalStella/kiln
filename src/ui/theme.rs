@@ -39,7 +39,8 @@ pub mod bars;
 pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
 pub use kit::{
-    MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, disclosure, group_frame, section, section_row, section_title, slider_row,
+    MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, SECTION_ROW, disclosure, group_frame, section, section_row, section_title,
+    slider_row,
 };
 pub use widgets::close_menu_on_background_press;
 pub use widgets::fit_menu;

@@ -2,7 +2,7 @@ use super::*;
 use crate::theme::size;
 
 fn need(width: f32, left: Option<f32>, right: Option<f32>) -> Need {
-    Need { width, fixed: 48.0, left, right, left_min: 240.0, right_min: 240.0 }
+    Need { width, fixed: 48.0, left, right, left_min: 240.0, right_min: 240.0, cramped: [false; 2] }
 }
 
 #[test]
@@ -55,6 +55,28 @@ fn the_work_area_never_drops_under_its_share() {
         let p = plan(Fit::Auto, n, false);
         assert!(p.work(&n) >= w * size::WORK_SHARE - 0.5, "{w}: {p:?}");
     }
+}
+
+#[test]
+fn a_side_too_short_for_its_docks_is_a_strip_at_any_width() {
+    let wide = need(1920.0, Some(260.0), Some(344.0));
+    let left = plan(Fit::Auto, Need { cramped: [true, false], ..wide }, false);
+    assert_eq!((left.left, left.right), (Side::Strip, Side::Dock { width: 344.0 }));
+    // The right side is the last to fold, so the left goes with it.
+    let right = plan(Fit::Auto, Need { cramped: [false, true], ..wide }, false);
+    assert_eq!((right.left, right.right), (Side::Strip, Side::Strip));
+    let picked = plan(Fit::Docks, Need { cramped: [true, true], ..wide }, false);
+    assert_eq!((picked.left, picked.right), (Side::Dock { width: 260.0 }, Side::Dock { width: 344.0 }));
+}
+
+#[test]
+fn rows_leave_the_work_area_its_share_of_the_height() {
+    let shut = [30.0; 2];
+    assert_eq!(rows(1000.0, [0.0, 120.0], [0.0, 60.0], [false; 2], shut), [0.0, 120.0], "room enough");
+    assert_eq!(rows(500.0, [0.0, 300.0], [0.0, 100.0], [false; 2], shut), [0.0, 200.0], "it shrinks first");
+    assert_eq!(rows(300.0, [100.0, 100.0], [90.0, 90.0], [false; 2], shut), [30.0, 90.0], "then the top one folds");
+    assert_eq!(rows(200.0, [100.0, 100.0], [90.0, 90.0], [false; 2], shut), [30.0, 30.0]);
+    assert_eq!(rows(200.0, [0.0, 100.0], [0.0, 90.0], [false, true], shut), [0.0, 90.0], "one the user opened stays");
 }
 
 #[test]

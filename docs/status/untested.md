@@ -4,6 +4,7 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 
 - 2026-12-22 (one set of buttons, UI plan 2.2): compiled and unit-tested on GitHub only. No screen has been looked at with the smaller text (12), rows and controls (22): the pictures and the design review come once for the whole phase. Look first at Forge's dense tables, the Rig and Paint bars, icon buttons that lost their own colour (Paint layer footer, Code debug bar), and the Compact and Large densities.
 - Forge write-back order for .png (PR 284): headless unit test only, not tried in Forge with the engine.
+- 2026-12-23 (docks, UI plan 2.6): headless tests only, never seen on screen: docks folding by height and opening with a click, bottom rows shrinking, the thin line beside the work area, the wheel shrinking in a short Colour dock. A layout changed before this keeps its old right width (260); picking a workspace or dragging the seam gives the new one.
 - 2026-12-22 (parallel shots, branch claude/project-thread-p82i55): a test run and a screenshot run of one branch side by side has not been tried on GitHub.
 - 2026-12-22 (UI task 1.9, Rig): the Export window's height after the column separator was removed, and the mouse behaviour of the narrower row opacity field (drag, double-click to type), were not seen on screen; never tried in a real window.
 - 2026-12-22 (screenshot branch cleanup, PR 274): shots_cleanup.yml, which removes shots/<branch> when a pull request closes, has not run yet.
