@@ -207,8 +207,8 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
         ("add_module", |a, _, _| a.home.adding = true),
         ("guide", |a, _, _| a.home.guide.show_at(None)),
         ("guide_plan", |a, _, _| a.home.guide.show_at(Some(0))),
-        ("preferences", |a, _, _| a.show_prefs = true),
-        ("help", |a, _, _| a.help = true),
+        ("preferences", |a, _, _| a.info = Some(windows::Info::Prefs)),
+        ("help", |a, _, _| a.info = Some(windows::Info::Help)),
         ("new_project", |a, root, _| a.projects_ui.new = Some((String::new(), root.join("Projects"), true))),
         ("project_settings", |a, _, project| a.projects_ui.settings = Some(project.to_path_buf())),
         ("project_off", |a, _, project| {

@@ -1,5 +1,6 @@
 use super::{history, net, remote, vcs};
 use crate::theme;
+use crate::ui::dialog::{self, Answer};
 use crate::ui::window;
 use eframe::egui::{self, RichText};
 use std::{
@@ -208,23 +209,8 @@ impl GitTools {
                 "Rewrite",
             ),
         };
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.heading(title);
-            ui.label(warning);
-            ui.label(RichText::new("This cannot be undone.").color(theme::TEXT_SECONDARY));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(ui, RichText::new(button).color(theme::DANGER)).clicked() {
-                    go = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    close = true;
-                }
-            });
-        });
-        if go {
+        let answer = dialog::confirm(ctx, &title, format!("{warning}\nThis cannot be undone."), button);
+        if answer == Answer::Main {
             let r = match &sure {
                 Sure::Discard(f) => {
                     self.diff = None;
@@ -245,7 +231,7 @@ impl GitTools {
             };
             self.run(path, r);
         }
-        if go || close || window.should_close() {
+        if !answer.waiting() {
             self.sure = None;
         }
     }
@@ -336,9 +322,6 @@ impl GitTools {
                 });
             }
             ctx.request_repaint_after(Duration::from_secs(1));
-        }
-        if crate::theme::esc(ctx) {
-            open = false;
         }
         window::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {

@@ -21,7 +21,7 @@ impl Shell {
     // QA-0054 (owner's pick: preview pane). The size slider only changes the small preview while it is dragged:
     // zooming the real window under the mouse made the dialog jump. It is applied when the slider is let go.
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
-        if !self.show_prefs {
+        if !matches!(self.info, Some(Info::Prefs)) {
             self.prefs_zoom = None;
             return;
         }
@@ -143,7 +143,9 @@ impl Shell {
             ctx.set_zoom_factor(z);
         }
         self.prefs_zoom = if apply.is_some() || zoom == live { None } else { Some(zoom) };
-        self.show_prefs = open && !theme::pressed_outside_windows(ctx);
+        if !open || theme::pressed_outside_windows(ctx) {
+            self.info = None;
+        }
     }
 }
 

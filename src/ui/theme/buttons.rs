@@ -14,6 +14,8 @@ pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
 enum Job {
     /// The one filled button of a screen.
     Main,
+    /// `Main` for what removes something for good.
+    Danger,
     /// A button with a fill at rest.
     Normal,
     /// Bare until hovered or chosen: bars, side actions, Cancel beside a main button.
@@ -70,12 +72,13 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let p = ui.painter();
     match job {
         Job::Main => look::main(p, rect, state),
+        Job::Danger => look::danger(p, rect, state),
         Job::Normal => look::control(p, rect, state),
         Job::Quiet => look::choice(p, rect, state),
     }
     focus_ring(ui, &resp);
     let ink = match job {
-        Job::Main => TEXT_ON_ACCENT,
+        Job::Main | Job::Danger => TEXT_ON_ACCENT,
         Job::Normal if state == look::State::Rest => TEXT,
         // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
         Job::Quiet if destroys(text) && state == look::State::Rest => DANGER,
@@ -84,7 +87,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let mut x = rect.center().x - content / 2.0;
     let y = rect.center().y;
     if !face.icon.is_empty() {
-        let tint = if state == look::State::Off || job == Job::Main { ink } else { icon_ink(face.icon, ink) };
+        let tint = if state == look::State::Off || matches!(job, Job::Main | Job::Danger) { ink } else { icon_ink(face.icon, ink) };
         glyph(p, face.icon, pos2(x + size::ICON / 2.0, y), tint);
         x += icon_w;
     }
@@ -179,6 +182,12 @@ pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egu
     with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
+/// The filled button of a dialog whose main action removes something for good.
+pub fn danger_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
+    let icon = if id.is_empty() { icon_of(text) } else { id };
+    with_tip(drawn(ui, Job::Danger, false, Face { icon, text, min_width: 0.0, tip }), tip)
+}
+
 /// `primary_button` that can be off: say why with `on_disabled_hover_text`.
 pub fn primary_button_if(ui: &mut egui::Ui, enabled: bool, id: &str, text: &str) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| primary_button(ui, id, text, "")).inner
@@ -250,17 +259,7 @@ pub fn tool_button_drawn(
     draw: impl FnOnce(&Painter, Pos2, Color32),
 ) -> egui::Response {
     let resp = symbol_in(ui, vec2(size::TOOL_BUTTON, size::TOOL_BUTTON_H), selected, title, draw);
-    steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
-            if !shortcut.is_empty() {
-                ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
-            }
-        });
-        if !desc.is_empty() {
-            ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
-        }
-    })
+    steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
 }
 
 /// An icon that does something at once (close, add, delete). `tip` says what, and names it.

@@ -128,19 +128,20 @@ impl RefBoard {
 
     /// The line under the board: what there is, what is selected, and the keys.
     pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
-        let note = |ui: &mut egui::Ui, t: String| {
-            ui.label(egui::RichText::new(t).size(text::SMALL).color(theme::TEXT_MUTED));
-        };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = size::GAP_L;
-            note(ui, format!("{} items", self.doc.items.len()));
-            if let Some(it) = self.sel.and_then(|id| self.doc.items.iter().find(|i| i.id == id)) {
-                let s = it.size();
-                note(ui, format!("1 selected \u{b7} {} \u{d7} {} px", s.x.round(), s.y.round()));
-            }
-            note(ui, "Right-click: flip H \u{b7} turn R \u{b7} grey G \u{b7} lock \u{b7} front ] \u{b7} back [".into());
-            note(ui, "I picks a colour \u{b7} Tab hides panels".into());
-        });
+        let picked = self.sel.and_then(|id| self.doc.items.iter().find(|i| i.id == id));
+        theme::status_bar(
+            ui,
+            "ref",
+            |ui| {
+                theme::fact(ui, "items", format!("{} items", self.doc.items.len()));
+                if let Some(s) = picked.map(Item::size) {
+                    theme::fact(ui, "selected", format!("1 selected, {} \u{d7} {} px", s.x.round(), s.y.round()));
+                }
+            },
+            |ui| {
+                theme::fact(ui, "zoom", format!("{:.0}%", self.zoom * 100.0));
+            },
+        );
     }
 }
 

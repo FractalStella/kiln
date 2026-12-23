@@ -363,7 +363,7 @@ impl Code {
         [&asks.kiln_hover, &asks.hover].into_iter().flatten().filter(|(s, _)| *s == spot).filter_map(|(_, text)| text.clone()).collect()
     }
 
-    /// The parts are marked the way the editor's tooltip reads them (`widget::rich_tip`): \u{1} between parts, \u{2} before prose.
+    /// The parts are marked the way the editor's tooltip reads them (`ui::tip::code`): \u{1} between parts, \u{2} before prose.
     fn hover_by_kiln(&self, path: &Path, text: &str, index: usize) -> Option<String> {
         let (line, column) = line_col(text, index);
         let style = project::style_of(path, text);

@@ -235,7 +235,7 @@ impl Tab for Customize {
             }
         }
         let mut page = self.page;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "settings",
             |ui| {

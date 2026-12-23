@@ -1025,43 +1025,53 @@ impl FontTab {
     }
 
     fn status_bar(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            theme::status_item(ui, "font", theme::TEXT_MUTED, &self.doc.name);
-            let n = self.list.len();
-            theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("{n} characters in the sets"));
-            let fallback = match (self.doc.fallback, self.doc.fallback_all) {
-                (false, _) => "Fallback: off",
-                (true, false) => "Fallback: for undrawn only",
-                (true, true) => "Fallback: everything",
-            };
-            theme::status_item(ui, "layers", theme::TEXT_MUTED, fallback);
-            theme::status_item(ui, "export", theme::TEXT_MUTED, "Exports .ttf");
-        });
+        let borrowed = match (self.doc.fallback, self.doc.fallback_all) {
+            (false, _) => "Fallback off",
+            (true, false) => "Fallback for undrawn characters",
+            (true, true) => "Fallback for everything",
+        };
+        theme::status_bar(
+            ui,
+            "font",
+            |ui| {
+                theme::fact(ui, "characters", format!("{} characters in the sets", self.list.len()));
+                theme::fact(ui, "drawn", format!("{} drawn", self.drawn(&self.list)));
+            },
+            |ui| {
+                theme::fact(ui, "fallback", borrowed);
+            },
+        );
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.doc.name)
-                    .hint_text("Font name")
-                    .desired_width(150.0)
-                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
-            )
-            .on_hover_text("The font's name, as it will show in font menus");
-            theme::segmented(
-                ui,
-                &mut self.view,
-                &[
-                    (View::Glyphs, "Characters", "Every character of the font at a glance: what is drawn and what is left"),
-                    (View::Draw, "Draw", "Draw the selected character with a pen, nib or brush"),
-                    (View::Paper, "Print & scan", "Print boxes, fill them in by hand, scan them back"),
-                ],
-            );
-            let (done, total) = (self.drawn(&self.list), self.list.len());
-            ui.add_space(4.0);
-            progress(ui, done, total);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let (done, total) = (self.drawn(&self.list), self.list.len());
+        let me = std::cell::RefCell::new(self);
+        theme::module_bar(
+            ui,
+            "font_top",
+            |ui| {
+                let this = &mut **me.borrow_mut();
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut this.doc.name)
+                        .hint_text("Font name")
+                        .desired_width(150.0)
+                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
+                )
+                .on_hover_text("The font's name, as it will show in font menus");
+                theme::segmented(
+                    ui,
+                    &mut this.view,
+                    &[
+                        (View::Glyphs, "Characters", "Every character of the font at a glance: what is drawn and what is left"),
+                        (View::Draw, "Draw", "Draw the selected character with a pen, nib or brush"),
+                        (View::Paper, "Print & scan", "Print boxes, fill them in by hand, scan them back"),
+                    ],
+                );
+                progress(ui, done, total);
+            },
+            |ui| {
+                let this = &mut **me.borrow_mut();
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let r = theme::primary_button(
                     ui,
@@ -1069,45 +1079,12 @@ impl FontTab {
                     "Export",
                     "Save a .ttf that installs like any font and works in Godot, Unity and on the web",
                 );
-                crate::theme::export_window(&r, |ui| self.export_sheet(ui));
-                let has_layouts = !self.doc.layouts.is_empty();
-                let mut want: Option<&'static str> = None;
-                let mut pressure = self.pen_pressure;
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "", "Save template pages…").clicked() {
-                        want = Some("template");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, has_layouts, "import", "Import filled pages…")
-                        .on_disabled_hover_text("Save template pages from this project first")
-                        .clicked()
-                    {
-                        want = Some("import");
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "build", "Build missing accented letters").clicked() {
-                        want = Some("accents");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "delete", "Clear this character").on_hover_text("Delete").clicked() {
-                        want = Some("clear");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut pressure, "Pen pressure")
-                        .on_hover_text("Stroke width follows pen force when the tablet reports it");
-                });
-                self.pen_pressure = pressure;
-                if let Some(w) = want {
-                    self.todo.push(w);
-                }
+                crate::theme::export_window(&r, |ui| this.export_sheet(ui));
                 if theme::quiet_button(ui, "Font info", "Spacing and guide-line heights for the whole font").clicked() {
-                    self.info_open = !self.info_open;
+                    this.info_open = !this.info_open;
                 }
-                ui.add_space(4.0);
-            });
-        });
+            },
+        );
     }
     fn export_sheet(&mut self, ui: &mut egui::Ui) {
         ui.set_width(310.0);
@@ -1596,15 +1573,19 @@ impl FontTab {
     }
 
     fn tool_strip(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            ui.add_space(4.0);
-            for (t, icon, title, key, desc) in TOOLS {
-                if theme::tool_button(ui, icon, self.tool == t, title, key, desc).clicked() {
-                    self.tool = t;
+        theme::rail(
+            ui,
+            "font_tools",
+            0.0,
+            |ui, _| {
+                for (t, icon, title, key, desc) in TOOLS {
+                    if theme::tool_button(ui, icon, self.tool == t, title, key, desc).clicked() {
+                        self.tool = t;
+                    }
                 }
-            }
-        });
+            },
+            |_| {},
+        );
     }
     fn tool_options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -1622,7 +1603,7 @@ impl FontTab {
             }
             ui.label(
                 egui::RichText::new(self.label(self.sel))
-                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                     .color(theme::TEXT),
             );
             if ui
@@ -2134,6 +2115,31 @@ impl Tab for FontTab {
     fn id(&self) -> &'static str {
         "font"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "", "Save template pages…").clicked() {
+            self.todo.push("template");
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, !self.doc.layouts.is_empty(), "import", "Import filled pages…")
+            .on_disabled_hover_text("Save template pages from this project first")
+            .clicked()
+        {
+            self.todo.push("import");
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "build", "Build missing accented letters").clicked() {
+            self.todo.push("accents");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "delete", "Clear this character").on_hover_text("Delete").clicked() {
+            self.todo.push("clear");
+            ui.close();
+        }
+        ui.separator();
+        crate::ui::menu::check(ui, &mut self.pen_pressure, "Pen pressure")
+            .on_hover_text("Stroke width follows pen force when the tablet reports it");
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = files::take_many("font_pages") {
@@ -2145,8 +2151,8 @@ impl Tab for FontTab {
         self.rebuild_list();
         self.keys(&ctx);
         self.sync_textures(&ctx);
-        egui::Panel::top("font_top").frame(theme::bar_card()).show(ui, |ui| self.top_bar(ui));
-        egui::Panel::bottom("font_status").frame(theme::dock_bar()).show(ui, |ui| self.status_bar(ui));
+        self.top_bar(ui);
+        self.status_bar(ui);
         match self.view {
             View::Glyphs => {
                 crate::ui::dock::movable::host(
@@ -2179,9 +2185,9 @@ impl Tab for FontTab {
             }
             View::Draw => {
                 egui::Panel::left("font_tools")
-                    .exact_size(46.0)
+                    .exact_size(theme::rail_width(&ctx, "font_tools"))
                     .resizable(false)
-                    .frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
+                    .frame(theme::flush_dock())
                     .show(ui, |ui| self.tool_strip(ui));
                 crate::ui::dock::movable::host(
                     ui,
@@ -2199,7 +2205,7 @@ impl Tab for FontTab {
                     crate::theme::size::DOCK_BOTTOM,
                     |ui| self.preview_dock(ui),
                 );
-                egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::BACKGROUND)).show(ui, |ui| self.tool_options(ui));
+                theme::tool_row(ui, "font_opts", |ui| self.tool_options(ui));
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
             }
             View::Paper => {

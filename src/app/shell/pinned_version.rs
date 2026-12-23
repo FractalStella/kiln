@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use anyhow::Context as _;
 
 const RELEASES: &str = "https://github.com/FractalStella/kiln-releases/releases/tag/v";
@@ -277,15 +277,13 @@ impl Shell {
             let older = crate::update::newer(now, &pinned);
             let green = crate::theme::GROUP_4;
             let blue = crate::theme::GROUP_6;
-            window::Modal::new(egui::Id::unique("kiln_project_version")).room(theme::ROW_H).show(ctx, |ui| {
-                theme::window_heat(ui);
-                ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            let title = if older { "This project comes from an older Kiln" } else { "This project comes from a newer Kiln" };
+            let form = Dialog::new(title).cancel("Back to projects").wide().room(theme::ROW_H);
+            let answer = form.show(ctx, |ui, buttons| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                     theme::glyph(ui.painter(), if older { "up" } else { "down" }, r.center(), theme::WARNING);
                     ui.vertical(|ui| {
-                        let title = if older { "This project comes from an older Kiln" } else { "This project comes from a newer Kiln" };
-                        ui.label(egui::RichText::new(title).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                         ui.horizontal(|ui| {
                             let tag = |ui: &mut egui::Ui, what: &str, v: &str| {
                                 egui::Frame::new()
@@ -347,6 +345,7 @@ impl Shell {
                         });
                     });
                 }
+                buttons.stay_while(busy, "Wait for the backup to finish");
                 if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -354,7 +353,7 @@ impl Shell {
                     });
                 }
                 ui.add_space(theme::SPACE_S);
-                window::footer(ui, |ui| {
+                ui.horizontal(|ui| {
                     theme::enabled_group(ui, !busy && !fetching, "Wait for the running step to finish", |ui| {
                         let without = if older { "Update without a backup" } else { "Use it here without a backup" };
                         keep |= link(ui, "warning", theme::WARNING, without)
@@ -362,13 +361,9 @@ impl Shell {
                             .clicked();
                     });
                     get_old = link(ui, "search", blue, "All Kiln versions").on_hover_text("Opens the Kiln download page").clicked();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        theme::enabled_group(ui, !busy, "Wait for the backup to finish", |ui| {
-                            leave |= link(ui, "left", theme::TEXT_MUTED, "Back to projects").clicked();
-                        });
-                    });
                 });
             });
+            leave |= answer == Answer::Cancel;
             if stop && let Some(job) = self.projects_ui.old_kiln.take() {
                 job.fetch.stop.store(true, Relaxed);
             }

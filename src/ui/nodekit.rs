@@ -2,6 +2,9 @@ use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, Ve
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod canvas;
+pub use canvas::{Card, Choice, HEAD, Nodes, ROW, Socket, View, WIDTH, show};
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NodeGroup {
@@ -76,6 +79,9 @@ impl Picks {
     pub fn busy(&self) -> bool {
         !matches!(self.hold, Hold::None)
     }
+    fn rename(&mut self, group: usize, layout: &Layout) {
+        self.renaming = Some((group, layout.groups[group].name.clone()));
+    }
 }
 
 pub struct Wire {
@@ -113,19 +119,18 @@ pub fn path(a: Pos2, bends: &[[f32; 2]], b: Pos2) -> Vec<Pos2> {
     out
 }
 
-pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(Pos2) -> Pos2) {
+fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire]) {
     let painter = ui.painter();
     for w in wires {
         let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
-        let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
-        painter.add(Shape::line(pts, w.stroke));
+        painter.add(Shape::line(path(w.a, bends, w.b), w.stroke));
         for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
+            painter.circle(pos2(p[0], p[1]), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
         }
     }
 }
 
-pub fn frame_rect(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+fn frame_rect(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
     let mut r = Rect::NOTHING;
     for m in &g.members {
         if let Some(x) = rect_of(*m) {
@@ -139,20 +144,19 @@ fn title_of(r: Rect) -> Rect {
     Rect::from_min_size(r.min, vec2(r.width(), 26.0))
 }
 
-pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rect>, to_screen: &dyn Fn(Pos2) -> Pos2) {
+fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rect>) {
     let painter = ui.painter();
     for g in &layout.groups {
         let Some(r) = frame_rect(g, rect_of) else { continue };
-        let s = Rect::from_min_max(to_screen(r.min), to_screen(r.max));
         let tint = crate::theme::ACCENT;
-        painter.rect_filled(s, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
+        painter.rect_filled(r, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
         painter.rect_stroke(
-            s,
+            r,
             10.0,
             Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)),
             egui::StrokeKind::Inside,
         );
-        let t = Rect::from_min_max(to_screen(title_of(r).min), to_screen(title_of(r).max));
+        let t = title_of(r);
         painter.with_clip_rect(t).text(
             t.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
@@ -163,32 +167,30 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
     }
 }
 
-pub struct Outcome {
+struct Outcome {
     pub moves: Vec<(u32, Vec2)>,
     pub changed: bool,
-    pub over: bool,
+    over: bool,
 }
 
-pub fn interact(
+fn interact(
     ui: &mut Ui,
     salt: impl std::hash::Hash + Copy + std::fmt::Debug,
     area: Rect,
+    pointer: Option<Pos2>,
     layout: &mut Layout,
     picks: &mut Picks,
     wires: &[Wire],
     rects: &[(u32, Rect)],
-    to_screen: &dyn Fn(Pos2) -> Pos2,
-    to_world: &dyn Fn(Pos2) -> Pos2,
 ) -> Outcome {
     let mut out = Outcome { moves: vec![], changed: false, over: false };
     let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
-    let pointer = ui.input(|i| i.pointer.latest_pos());
-    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| Rect::from_min_max(to_screen(r.min), to_screen(r.max)).contains(p)));
+    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let mut drop_group = None;
     for k in 0..layout.groups.len() {
         let Some(r) = frame_rect(&layout.groups[k], &rect_of) else { continue };
         let t = title_of(r);
-        let s = Rect::from_min_max(to_screen(t.min), to_screen(t.max)).intersect(area);
+        let s = t.intersect(area);
         if !s.is_positive() {
             continue;
         }
@@ -215,8 +217,7 @@ pub fn interact(
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if r.dragged() {
-            let d = to_world(r.interact_pointer_pos().unwrap_or_default())
-                - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
+            let d = r.drag_delta();
             for m in &layout.groups[k].members {
                 out.moves.push((*m, d));
             }
@@ -250,7 +251,7 @@ pub fn interact(
     for w in wires {
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
         for (i, p) in list.iter().enumerate() {
-            let s = to_screen(pos2(p[0], p[1]));
+            let s = pos2(p[0], p[1]);
             let r = ui.interact(
                 Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area),
                 Id::unique((salt, "bend", &w.key, i)),
@@ -261,9 +262,8 @@ pub fn interact(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
             }
             if r.dragged()
-                && let Some(ptr) = r.interact_pointer_pos()
+                && let Some(wp) = r.interact_pointer_pos()
             {
-                let wp = to_world(ptr);
                 if let Some(b) = layout.bends.get_mut(&w.key).and_then(|v| v.get_mut(i)) {
                     *b = [wp.x.round(), wp.y.round()];
                     out.changed = true;
@@ -286,9 +286,8 @@ pub fn interact(
     if !over_node
         && !out.over
         && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary))
-        && let Some(p) = pointer.filter(|p| area.contains(*p))
+        && let Some(wp) = pointer.filter(|p| area.contains(*p))
     {
-        let wp = to_world(p);
         let mut best: Option<(f32, usize, usize)> = None;
         for (wi, w) in wires.iter().enumerate() {
             let bends = layout.bends.get(&w.key).cloned().unwrap_or_default();
@@ -304,7 +303,7 @@ pub fn interact(
                 }
             }
         }
-        let reach = (to_world(p + vec2(10.0, 0.0)) - wp).length();
+        let reach = 10.0;
         if let Some((_d, wi, si)) = best.filter(|b| b.0 <= reach) {
             layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
             out.changed = true;
@@ -329,7 +328,7 @@ pub fn interact(
                 egui::StrokeKind::Inside,
             );
             if r.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
-                let w = Rect::from_two_pos(to_world(from), to_world(p));
+                let w = Rect::from_two_pos(from, p);
                 if !shift {
                     picks.set.clear();
                 }
@@ -350,31 +349,6 @@ pub fn interact(
         picks.set = rects.iter().map(|r| r.0).collect();
     }
     out
-}
-
-pub const HINT: &str = "Shift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it";
-
-pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::Response {
-    let w = ui.available_width().max(180.0);
-    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click(), tip);
-    let resp = resp.on_hover_text(tip);
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::DOCK);
-    }
-    p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
-    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
-    if !tip.is_empty() {
-        let first: String = tip.split(['.', '\n']).next().unwrap_or("").chars().take(48).collect();
-        p.with_clip_rect(r).text(
-            r.min + vec2(18.0, 22.0),
-            Align2::LEFT_TOP,
-            first,
-            FontId::proportional(crate::theme::text::SMALL),
-            crate::theme::TEXT_MUTED,
-        );
-    }
-    resp
 }
 
 #[cfg(test)]

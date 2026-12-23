@@ -769,9 +769,8 @@ impl Engine {
         let mut do_save = false;
         let mut bar: menubar::BarCmds = menubar::BarCmds::default();
         let mut tr: menubar::Transport = menubar::Transport::default();
-        egui::Panel::top("eng_bar").frame(theme::bar_card()).show(ui, |ui| {
+        theme::tool_row(ui, "eng_bar", |ui| {
             crate::wallpaper::dim(ui.max_rect());
-            theme::heat_lines(ui, ui.max_rect().expand2(egui::vec2(10.0, 6.0)), 0.4);
             let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
             let full_nav: bool = running && ready && !on_start;
             let compact: bool = row.width() < 1500.0;

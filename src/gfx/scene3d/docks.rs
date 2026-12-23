@@ -2,7 +2,6 @@ use super::*;
 use crate::theme::{self, size, text};
 use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
 use crate::ui::window::StillPanel as _;
-use egui::Align2;
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
 const SIDE_W: f32 = 300.0;
@@ -66,23 +65,8 @@ pub(super) fn tool_glyph(t: Tool) -> &'static str {
     }
 }
 
-pub(super) fn coach_keys(kind: Kind, tool: Tool, mode: Mode) -> &'static [(&'static str, &'static str)] {
-    match (kind, tool) {
-        (Kind::Model, Tool::Select) if mode == Mode::Object => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Tab", "edit")],
-        (Kind::Model, Tool::Select) => &[("W", "move"), ("Shift E", "extrude"), ("Ctrl R", "loop cut")],
-        (Kind::Level, Tool::Select) => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Shift D", "duplicate")],
-        (_, Tool::Knife) => &[("Enter", "cut"), ("Esc", "cancel")],
-        (_, Tool::Clip) => &[("Tab", "side"), ("Enter", "cut")],
-        (_, Tool::Poly | Tool::Path) => &[("Enter", "build"), ("Esc", "cancel")],
-        (_, Tool::Hole) => &[("Enter", "cut"), ("Esc", "cancel")],
-        (_, Tool::Brush | Tool::Sculpt | Tool::ModelPaint | Tool::Weights) => &[("[", "smaller"), ("]", "bigger")],
-        (_, Tool::Block | Tool::Room | Tool::Fog | Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::Merge) => &[("Esc", "cancel")],
-        _ => &[],
-    }
-}
-
-pub(super) fn grid_label(grid: f32, snap: bool) -> String {
-    if snap { format!("Grid {} m", trim_number(grid)) } else { "Snap off".into() }
+pub(super) fn grid_label(grid: f32) -> String {
+    format!("Grid {} m", trim_number(grid))
 }
 
 fn trim_number(v: f32) -> String {
@@ -278,60 +262,37 @@ impl BuildTab {
 
     pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let badge = PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT };
-        egui::Frame::new()
-            .fill(theme::chrome(theme::DOCK))
-            .inner_margin(egui::Margin::symmetric(size::INSET as i8, size::GAP_S as i8))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
-            });
-    }
-
-    pub(super) fn coach_hints(&self, ui: &egui::Ui, area: Rect) {
-        let keys = coach_keys(self.kind, self.tool, self.sel.mode);
-        if keys.is_empty() {
-            return;
-        }
-        let p = ui.painter_at(area);
-        let font = egui::FontId::proportional(text::SMALL);
-        let y = area.bottom() - size::INSET - size::CONTROL / 2.0;
-        let mut x = area.left() + size::INSET;
-        let start = x;
-        let back = p.add(egui::Shape::Noop);
-        for (k, label) in keys {
-            let w = theme::keycaps_width(&p, k);
-            theme::keycaps(&p, pos2(x + w, y), k, theme::TEXT_SECONDARY);
-            x += w + size::GAP_S;
-            let r = p.text(pos2(x, y), Align2::LEFT_CENTER, *label, font.clone(), theme::TEXT_SECONDARY);
-            x = r.right() + size::GAP_L;
-        }
-        let r = Rect::from_min_max(pos2(start - size::GAP_S, y - size::CONTROL / 2.0), pos2(x - size::GAP_M, y + size::CONTROL / 2.0));
-        p.set(back, egui::Shape::rect_filled(r, size::GAP_S, theme::chrome(theme::PANEL_HEADER)));
+        theme::tool_row(ui, "build_tool_options", |ui| {
+            dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
+        });
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
-        egui::Panel::bottom("build_status").frame(theme::dock_bar()).show(ui, |ui| {
-            let (step, msg) = self.coach(scene);
-            let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
-                Some(o) => {
-                    format!("Verts {}  \u{b7}  Faces {}  \u{b7}  Tris {}", o.mesh.verts.len(), o.mesh.faces.len(), o.mesh.tri_count())
+        let step = self.coach(scene);
+        let picked = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| self.sel.objs.len() == 1 && o.is_mesh());
+        theme::status_bar(
+            ui,
+            "build",
+            |ui| {
+                if let Some(o) = picked {
+                    theme::fact(ui, "counts", format!("{}: {} vertices, {} faces", o.name, o.mesh.verts.len(), o.mesh.faces.len()));
+                } else {
+                    theme::fact(ui, "counts", format!("{} things, {} selected", scene.objects.len(), self.sel.objs.len()));
                 }
-                None => format!("{} objects  \u{b7}  Tris {}", scene.objects.len(), self.r.stats.tris),
-            };
-            let note = |ui: &mut egui::Ui, t: &str, c: Color32| {
-                ui.add(egui::Label::new(egui::RichText::new(t).size(text::SMALL).color(c)).truncate()).on_hover_text(t);
-            };
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = size::GAP_L;
-                ui.label(egui::RichText::new(&step).size(text::SMALL).color(theme::TEXT).strong());
-                note(ui, &stats, theme::TEXT_MUTED);
-                note(ui, &grid_label(scene.grid, self.snap), theme::TEXT_MUTED);
                 if self.iso.is_some() {
-                    note(ui, "Isolated (/ to exit)", theme::ACCENT);
+                    theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::ACCENT);
                 }
-                note(ui, &msg, theme::TEXT_SECONDARY);
-            });
-        });
+                if !step.is_empty() {
+                    theme::hint(ui, step);
+                }
+            },
+            |ui| {
+                let tris = picked.map_or(self.r.stats.tris, |o| o.mesh.tri_count() as u64);
+                theme::fact(ui, "tris", format!("{tris} triangles"));
+                theme::fact(ui, "snap", if self.snap { "Snap on" } else { "Snap off" });
+                theme::fact(ui, "grid", grid_label(scene.grid));
+            },
+        );
     }
 }
 

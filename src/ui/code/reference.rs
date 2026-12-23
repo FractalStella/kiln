@@ -155,7 +155,8 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            if crate::forge_ui::tip(crate::theme::small(ui, "Copy"), "Copy this code", "Puts the whole example on the clipboard.").clicked()
+            if crate::ui::tip::titled(crate::theme::small(ui, "Copy"), "Copy this code", "Puts the whole example on the clipboard.")
+                .clicked()
             {
                 ui.ctx().copy_text(code.to_string());
             }
@@ -195,7 +196,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
                     .sense(egui::Sense::click()),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let r = crate::forge_ui::tip(r, &m.name, if brief.is_empty() { "No description yet. Click to open it." } else { &brief });
+        let r = crate::ui::tip::titled(r, &m.name, if brief.is_empty() { "No description yet. Click to open it." } else { &brief });
         if r.clicked() {
             *nav = Some(Target::Member(class.name.clone(), m.name.clone()));
         }
@@ -212,7 +213,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
 fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<&str>, filter: &mut String, nav: &mut Option<Target>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(&c.name).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
-        crate::forge_ui::tip(
+        crate::ui::tip::titled(
             crate::theme::kit::chip(
                 ui,
                 match c.origin {
@@ -342,15 +343,14 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
 }
 
 fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, nav: &mut Option<Target>) {
-    use crate::forge_ui as f;
     use crate::theme::Tone;
     ui.add_space(8.0);
     egui::Frame::NONE.fill(theme::DOCK).corner_radius(10).stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             crate::theme::kit::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
-            if !m.q.is_empty() { f::tip(crate::theme::kit::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
-            f::tip(ui.label(RichText::new(&owner.name).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)), "Defined in", "Class it comes from");
+            if !m.q.is_empty() { crate::ui::tip::titled(crate::theme::kit::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
+            crate::ui::tip::titled(ui.label(RichText::new(&owner.name).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
         spans(ui, &signature_spans(m), nav, 13.0);
@@ -425,7 +425,6 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 }
 
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
-    use crate::forge_ui as f;
     use crate::theme::Tone;
     ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT));
     ui.label(
@@ -454,7 +453,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
                                 .sense(egui::Sense::click()),
                         )
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if f::tip(r, &e.title, &e.summary).clicked() {
+                    if crate::ui::tip::titled(r, &e.title, &e.summary).clicked() {
                         *nav = Some(Target::Entry(e.id.clone()));
                     }
                     ui.add_space(6.0);
@@ -473,7 +472,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if f::tip(r, &c.name, &c.brief).clicked() {
+                if crate::ui::tip::titled(r, &c.name, &c.brief).clicked() {
                     *nav = Some(Target::Class(c.name.clone()));
                 }
                 ui.add_space(6.0);
@@ -511,7 +510,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
                     let r = ui
                         .add(egui::Label::new(RichText::new(n).size(crate::theme::text::BODY).color(accent())).sense(egui::Sense::click()))
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if f::tip(r, n, &docs::tooltip(&c.brief, n, false)).clicked() {
+                    if crate::ui::tip::titled(r, n, &docs::tooltip(&c.brief, n, false)).clicked() {
                         *nav = Some(Target::Class(n.to_string()));
                     }
                     ui.add_space(6.0);
@@ -533,10 +532,10 @@ impl Reference {
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::TEXT_MUTED)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut *self;
             ui.horizontal(|ui| {
-                if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
-                if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
-                if crate::forge_ui::tip(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
-                let r = crate::forge_ui::tip(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
+                if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
+                if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
+                if crate::ui::tip::titled(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
+                let r = crate::ui::tip::titled(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();
             let full = ui.available_size(); let list_w = 300.0; let h = full.y.max(300.0);

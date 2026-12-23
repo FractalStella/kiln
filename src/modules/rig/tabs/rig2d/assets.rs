@@ -191,7 +191,7 @@ impl Rig2d {
         let mut open = true;
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
-        window::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
+        window::Window::new("Assets").open(&mut open).esc_closes(false).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| { ui.label("Search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
             crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
             let q = self.ext_ui.assets_q.to_lowercase();

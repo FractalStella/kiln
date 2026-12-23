@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::window;
 
 pub(super) const HELP_TITLE: &str = "Help and shortcuts";
@@ -12,9 +13,25 @@ enum SaveStep {
 // Above the modules' status bars, so the notice covers none of their controls.
 const TOAST_BOTTOM: f32 = 40.0;
 
+/// Kiln's windows about itself. The shell holds one, so opening one closes the other.
+pub(super) enum Info {
+    Help,
+    Prefs,
+    /// The licences it lists, a line each.
+    About(Vec<String>),
+    Usage,
+}
+
 impl Shell {
+    pub(super) fn toggle_help(&mut self) {
+        self.info = if matches!(self.info, Some(Info::Help)) { None } else { Some(Info::Help) };
+    }
+
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.help;
+        if !matches!(self.info, Some(Info::Help)) {
+            return;
+        }
+        let mut open = true;
         window::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
@@ -58,18 +75,21 @@ impl Shell {
                 }
             });
         });
-        self.help = open && !(self.help && theme::pressed_outside_windows(ctx));
+        if !open || theme::pressed_outside_windows(ctx) {
+            self.info = None;
+        }
     }
 
     pub(super) fn session_windows(&mut self, ctx: &egui::Context) {
         self.finish_saving_work(ctx);
         if self.unsaved.is_none() {
             if let Some(a) = self.recover.first().cloned() {
-                let mut choice = None;
-                window::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| {
-                    theme::window_heat(ui);
-                    ui.set_max_width(420.0);
-                    ui.heading("Recover unsaved work?");
+                let form = Dialog::new("Recover unsaved work?")
+                    .main("Recover")
+                    .tip("Open it as an unsaved project (your current project is asked about first)")
+                    .cancel("Later")
+                    .other("Discard", "Delete this autosave permanently");
+                let answer = form.show(ctx, |ui, _| {
                     let age = mtime(&a).elapsed().ok().map_or(String::new(), |d| {
                         let m = d.as_secs() / 60;
                         if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) }
@@ -90,28 +110,13 @@ impl Shell {
                     if self.recover.len() > 1 {
                         ui.weak(crate::pl(format!("{} more autosave(s) will be offered after this one.", self.recover.len() - 1)));
                     }
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if crate::theme::primary_button(ui, "", "Recover", "")
-                            .on_hover_text("Open it as an unsaved project (your current project is asked about first)")
-                            .clicked()
-                        {
-                            choice = Some(0);
-                        }
-                        if theme::btn(ui, "Discard").on_hover_text("Delete this autosave permanently").clicked() {
-                            choice = Some(1);
-                        }
-                        if crate::theme::btn(ui, "Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() {
-                            choice = Some(2);
-                        }
-                    });
                 });
-                match choice {
-                    Some(0) => {
+                match answer {
+                    Answer::Main => {
                         self.recover.remove(0);
                         self.request(Act::Recover(a), ctx);
                     }
-                    Some(1) => {
+                    Answer::Other(_) => {
                         self.recover.remove(0);
                         if let Some(s) = &self.session {
                             s.forget(&a);
@@ -119,10 +124,11 @@ impl Shell {
                             let _ = std::fs::remove_file(&a);
                         }
                     }
-                    Some(2) => {
+                    // The file stays, and is asked about the next time Kiln starts.
+                    Answer::Cancel => {
                         self.recover.remove(0);
                     }
-                    _ => {}
+                    Answer::Waiting => {}
                 }
             }
         }
@@ -140,16 +146,7 @@ impl Shell {
 
     pub(super) fn unsaved_window(&mut self, ctx: &egui::Context) {
         if let Some(act) = self.unsaved.clone() {
-            let mut choice = None;
-            let m = window::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
-                theme::window_heat(ui);
-                ui.set_max_width(420.0);
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
-                    theme::glyph(ui.painter(), "save", r.center(), theme::WARNING);
-                    ui.heading("Save changes?");
-                });
-                ui.add_space(4.0);
+            let answer = Dialog::new("Save changes?").main("Save").other("Don't save", "The changes are lost").show(ctx, |ui, _| {
                 let name = self
                     .project_path
                     .as_ref()
@@ -210,24 +207,9 @@ impl Shell {
                     let more = if files.len() > 5 { format!(" and {} more", files.len() - 5) } else { String::new() };
                     ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
                 }
-                ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::theme::primary_button(ui, "", "Save", "").clicked() {
-                        choice = Some(0);
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        choice = Some(2);
-                    }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
-                        choice = Some(1);
-                    }
-                });
             });
-            if choice.is_none() && m.should_close() {
-                choice = Some(2);
-            }
-            match choice {
-                Some(0) => {
+            match answer {
+                Answer::Main => {
                     let todo = match act {
                         Act::Close | Act::Recover(_) | Act::Project(_) => self.dirty_modules(),
                         Act::CloseTab(id) | Act::NewIn(id) => suite::module(id).into_iter().collect(),
@@ -261,11 +243,11 @@ impl Shell {
                         }
                     }
                 }
-                Some(1) => {
+                Answer::Other(_) => {
                     self.unsaved = None;
                     self.perform(act, ctx);
                 }
-                Some(2) => {
+                Answer::Cancel => {
                     if matches!(act, Act::Close) {
                         crate::update::cancel_relaunch();
                     }
@@ -274,7 +256,7 @@ impl Shell {
                     }
                     self.unsaved = None;
                 }
-                _ => {}
+                Answer::Waiting => {}
             }
         }
     }

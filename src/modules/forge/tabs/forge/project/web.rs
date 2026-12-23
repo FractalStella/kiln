@@ -1027,8 +1027,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ui.add(crate::theme::kit::DragValue::new(&mut h).range(120..=4320).suffix(" px"));
             o.width = w as u32;
             o.height = h as u32;
-            if f::tip(crate::theme::btn(ui, "From project"), "Read the size from the project", "Uses the window size in Project > General.")
-                .clicked()
+            if crate::ui::tip::titled(
+                crate::theme::btn(ui, "From project"),
+                "Read the size from the project",
+                "Uses the window size in Project > General.",
+            )
+            .clicked()
             {
                 let i = project_info(proj);
                 o.width = i.width;
@@ -1091,7 +1095,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                 ui.horizontal(|ui| {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut l.label).desired_width(110.0));
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut l.url).desired_width(260.0));
-                    if f::tip(theme::sbtn(ui, "Remove"), "Remove this link", "").clicked() {
+                    if crate::ui::tip::titled(theme::sbtn(ui, "Remove"), "Remove this link", "").clicked() {
                         del = Some(i);
                     }
                 });
@@ -1102,8 +1106,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ui.horizontal(|ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0));
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0));
-                if f::tip(crate::theme::btn(ui, "+ Link"), "Add a link", "Itch page, Discord, press kit, anything with an address.")
-                    .clicked()
+                if crate::ui::tip::titled(
+                    crate::theme::btn(ui, "+ Link"),
+                    "Add a link",
+                    "Itch page, Discord, press kit, anything with an address.",
+                )
+                .clicked()
                     && !st.new_link.0.trim().is_empty()
                 {
                     o.links.push(Link { label: st.new_link.0.trim().into(), url: st.new_link.1.trim().into() });

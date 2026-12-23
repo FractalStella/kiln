@@ -1,0 +1,93 @@
+//! Who hears the keyboard. While a dialog is open, keys and typed text are taken out of the frame's input before any
+//! screen is drawn and given to the top dialog alone. Without a dialog, Esc belongs to the top window that can close.
+use eframe::egui::{self, Context, Event, LayerId, Ui, ViewportId};
+use std::collections::HashMap;
+
+/// What one of Kiln's windows on the desktop has open.
+#[derive(Default)]
+struct Open {
+    /// The last frame a dialog was drawn in.
+    dialog: Option<u64>,
+    /// This pass's keys, held back for the dialog.
+    held: Option<Vec<Event>>,
+    /// The windows Esc can close, as drawn in this pass and in the one before.
+    windows: Vec<LayerId>,
+    before: Vec<LayerId>,
+    /// A text field had the keyboard at the end of the pass before: egui takes it away when Esc is pressed.
+    typing: bool,
+}
+
+#[derive(Default)]
+struct Keys(HashMap<ViewportId, Open>);
+
+fn is_key(event: &Event) -> bool {
+    matches!(event, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_) | Event::Ime(_))
+}
+
+/// Puts `keys` in place of the keys of this pass and answers with those.
+fn swap(ctx: &Context, keys: Vec<Event>) -> Vec<Event> {
+    ctx.input_mut(|i| {
+        let (out, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut i.events).into_iter().partition(is_key);
+        rest.extend(keys);
+        i.events = rest;
+        out
+    })
+}
+
+impl egui::Plugin for Keys {
+    fn debug_name(&self) -> &'static str {
+        "kiln_dialog_keys"
+    }
+
+    fn on_begin_pass(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx();
+        let open = self.0.entry(ctx.viewport_id()).or_default();
+        open.before = std::mem::take(&mut open.windows);
+        // A dialog not drawn in the frame before is gone.
+        let blocked = open.dialog.is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr());
+        open.held = blocked.then(|| swap(ctx, Vec::new()));
+    }
+
+    fn on_end_pass(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx();
+        self.0.entry(ctx.viewport_id()).or_default().typing = ctx.text_edit_focused();
+    }
+}
+
+fn with<R>(ctx: &Context, change: impl FnOnce(&mut Open) -> R) -> R {
+    let id = ctx.viewport_id();
+    let plugin = ctx.plugin_or_default::<Keys>();
+    let mut keys = plugin.lock();
+    change(keys.0.entry(id).or_default())
+}
+
+/// Runs `add` with the keys the dialog may hear: this pass's when it is `on_top`, else none. A dialog that opens in
+/// this frame is not on top yet: the Enter that opened it must not answer it.
+pub(super) fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R) -> R {
+    let frame = ctx.cumulative_frame_nr();
+    let held = with(ctx, |open| {
+        open.dialog = Some(frame);
+        on_top.then(|| open.held.take()).flatten()
+    });
+    let behind = swap(ctx, held.unwrap_or_default());
+    let out = add();
+    swap(ctx, behind);
+    out
+}
+
+/// Whether Esc was pressed for the window drawn on `layer`: it is the top one of those that can close, no menu is open
+/// and the user was not typing in a field: there Esc only leaves the field. Call it once in every pass that draws the window, after its content.
+pub fn esc_closes(ctx: &Context, layer: LayerId, menu_was_open: bool) -> bool {
+    let (shown, typing) = with(ctx, |open| {
+        open.windows.push(layer);
+        (open.before.clone(), open.typing)
+    });
+    let top = ctx.memory(|m| m.layer_ids().filter(|l| shown.contains(l)).last());
+    top == Some(layer) && !menu_was_open && !typing && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+/// Whether Enter was pressed in this field, for one with a button of its own inside a dialog: the dialog's main button
+/// does not hear it then.
+pub fn takes_enter(field: &egui::Response) -> bool {
+    field.lost_focus() && field.ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+}

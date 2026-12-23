@@ -457,7 +457,7 @@ impl Paint {
     /// actions and Export.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
-            if crate::ui::menu::item(ui, "plus", "New canvas…").on_hover_text("A new blank canvas").clicked() {
+            if crate::ui::menu::item(ui, "plus", "New canvas…  Ctrl+N").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
                 ui.close();
             }

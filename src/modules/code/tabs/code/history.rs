@@ -2,7 +2,7 @@ use super::Code;
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
 use crate::ui::window;
-use eframe::egui::{self, Key, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
 
 pub const KEEP: usize = 50;
@@ -110,7 +110,7 @@ impl Code {
             window::Window::new(title).open(&mut open).default_size(vec2(760.0, 520.0)).show(ctx, |ui| {
                 diff_body(ui, &old, &new);
             });
-            if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if !open {
                 self.views.diff = None;
             }
         }

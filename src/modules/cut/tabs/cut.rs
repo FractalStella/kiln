@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -360,13 +360,9 @@ impl Cut {
         if !self.export_open {
             return;
         }
-        let mut close = false;
-        let mut go = false;
         let ready = self.doc.clips.iter().any(|c| c.track == 0);
-        let m = window::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
-            ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export video").size(crate::theme::text::HEADING).strong());
-            ui.add_space(4.0);
+        let form = Dialog::new("Export video").main("Export MP4…").icon("export").tip("Pick where to save the video").cancel("Close");
+        let answer = form.show(ctx, |ui, buttons| {
             ui.label(
                 egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::TEXT_SECONDARY),
             );
@@ -411,26 +407,12 @@ impl Cut {
             if !ready {
                 ui.colored_label(theme::WARNING, "Put at least one clip on the video track first.");
             }
-            ui.add_space(10.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::theme::enabled_group(ui, ready, "Put a clip on the timeline first", |ui| {
-                    theme::primary_button(ui, "export", "Export MP4…", "Pick where to save the video")
-                })
-                .inner
-                .clicked()
-                {
-                    go = true;
-                }
-                if theme::quiet_button(ui, "Close", "").clicked() {
-                    close = true;
-                }
-            });
+            buttons.off_when(!ready, "Put a clip on the timeline first");
         });
-        if m.should_close() || close {
+        if !answer.waiting() {
             self.export_open = false;
         }
-        if go {
-            self.export_open = false;
+        if answer == Answer::Main {
             self.todo.push("export");
         }
     }
@@ -464,6 +446,19 @@ impl Tab for Cut {
     }
     fn id(&self) -> &'static str {
         "cut"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "merge", "Close gaps on the video track")
+            .on_hover_text("Move the video clips together so nothing black shows between them")
+            .clicked()
+        {
+            self.todo.push("pack");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
+            self.export_open = true;
+            ui.close();
+        }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -572,7 +567,7 @@ impl Tab for Cut {
         }
         let mut act: Option<&'static str> = None;
         let mut act_r: Option<&'static str> = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "cut_top",
             |ui| {
@@ -592,19 +587,6 @@ impl Tab for Cut {
                 if theme::primary_button(ui, "export", "Export", "Make an MP4 video (H.264 + AAC)").clicked() {
                     act_r = Some("export_sheet");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "merge", "Close gaps on the video track")
-                        .on_hover_text("Move the video clips together so nothing black shows between them")
-                        .clicked()
-                    {
-                        act_r = Some("pack");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
-                        act_r = Some("export_sheet");
-                        ui.close();
-                    }
-                });
             },
         );
         match act.or(act_r) {

@@ -18,7 +18,7 @@ Two layers only.
 - UI comes from one kit, `src/ui/`: find the piece for the job in "Shared pieces" below. `src/ui/forge_ui.rs` is being emptied into it (docs/refactor.md, "One UI kit"): add nothing there.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
 - Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/git/tabs/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
-- Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
+- Node editors: `ui::nodekit` is the one node canvas. A graph implements `nodekit::Nodes` and calls `nodekit::show`; cards, sockets, wires, pan and zoom, selection, groups and bend points (`Layout`, saved in each graph with serde default), the Add card and the right-click menu come from it. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story moves onto it in plan task 7.1; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
 ## Shared pieces: find yours here before building UI
 One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/` says how things look (roles, sizes, states, icons, bars) and holds the controls (`theme::kit`); the files beside it are the bigger pieces made from those. Nothing outside `src/ui/` draws its own version of a job in this table.
@@ -52,13 +52,13 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
 | **Containers** | | |
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
-| Any window or modal, and its size | `ui::window`: `Window`, `Modal`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
-| Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
+| Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
+| Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text` | same; about 40 of Forge's windows still draw their own (4.5) |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
-| Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
+| Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
-| Tooltip | `ui::tip`, being built (2.18) | `on_hover_text`, `theme::steady_tip` |
+| Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
 | Scrolling list | `theme::scroll_list` (2.17) | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |

@@ -3158,12 +3158,6 @@ impl Board {
         let mut del_label = None;
         let mut del_board = false;
         let n_boards = self.doc.boards.len();
-        // Read before the window draws: a menu that Esc closes this frame must not take the window with it.
-        if theme::esc(ctx) {
-            self.settings = None;
-            self.confirm_del = None;
-            return;
-        }
         let screen = ctx.content_rect();
         let shown = window::Window::new("Board settings")
             .id(egui::Id::unique("board_settings"))
@@ -3366,6 +3360,27 @@ impl Board {
             self.settings = None;
             self.confirm_del = None;
         }
+    }
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        const DOING: u8 = 2;
+        const DONE: u8 = 3;
+        let Some(board) = self.doc.boards.get(self.active) else { return };
+        let today = today_s();
+        let count = |state: u8| board.columns.iter().filter(|c| c.state == state).map(|c| c.cards.len()).sum::<usize>();
+        let open = board.columns.iter().filter(|c| c.state < DONE).flat_map(|c| &c.cards);
+        let late = open.filter(|c| crate::util::time::is_date(&c.due) && c.due < today).count();
+        theme::status_bar(
+            ui,
+            "board",
+            |ui| {
+                theme::fact(ui, "cards", format!("{} cards", board.columns.iter().map(|c| c.cards.len()).sum::<usize>()));
+                theme::fact(ui, "doing", format!("{} in progress", count(DOING)));
+                theme::fact(ui, "done", format!("{} done", count(DONE)));
+            },
+            |ui| {
+                theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::WARNING } else { theme::TEXT_SECONDARY });
+            },
+        );
     }
     fn tab_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let mut close = None;
@@ -3609,6 +3624,28 @@ impl Tab for Board {
     fn while_hidden(&mut self, ctx: &egui::Context) {
         self.live_sync(ctx);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let linked = !self.doc.boards[self.active.min(self.doc.boards.len() - 1)].link.is_empty();
+        let mut item = |ui: &mut egui::Ui, icon: &str, t: &str, id: &'static str| {
+            if crate::ui::menu::item(ui, icon, t).clicked() {
+                self.todo.push(id);
+                ui.close();
+            }
+        };
+        item(ui, "gear", "Board settings…", "settings");
+        item(ui, "plus", "New board", "board");
+        item(ui, "duplicate", "Duplicate board", "dupboard");
+        ui.separator();
+        item(ui, "export", "Export cards as CSV…", "csv");
+        item(ui, "export", "Save this board as a file…", "exportboard");
+        item(ui, "import", "Open boards from a file…", "import");
+        ui.separator();
+        item(ui, "", "Keep this board in a live file…", "livesave");
+        item(ui, "open", "Open a live board file…", "liveopen");
+        if linked {
+            item(ui, "", "Stop keeping this board in a file", "liveoff");
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         for (kind, payload) in crate::modules::mailbox::take("board") {
@@ -3777,7 +3814,7 @@ impl Tab for Board {
         self.settings_window(&ctx);
         self.live_sync(&ctx);
         egui::Panel::top("board_tabs")
-            .frame(theme::bar_frame())
+            .frame(theme::flush_dock())
             .show(ui, |ui| crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, &mut acts)));
         let bd = &self.doc.boards[self.active.min(nb - 1)];
         let kn_f = bd.kind_names();
@@ -3796,8 +3833,7 @@ impl Tab for Board {
         let mut split_click = false;
         let view = self.view;
         let mut new_card = false;
-        let mut more: Option<&'static str> = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "board",
             |ui| {
@@ -3891,27 +3927,6 @@ impl Tab for Board {
                 {
                     new_card = true;
                 }
-                crate::ui::menu::more(ui, "Board", |ui| {
-                    let mut item = |ui: &mut egui::Ui, t: &str, id: &'static str| {
-                        if crate::ui::menu::item(ui, "", &t).clicked() {
-                            more = Some(id);
-                            ui.close();
-                        }
-                    };
-                    item(ui, "Board settings…", "settings");
-                    item(ui, "New board", "board");
-                    item(ui, "Duplicate board", "dupboard");
-                    ui.separator();
-                    item(ui, "Export cards as CSV…", "csv");
-                    item(ui, "Save this board as a file…", "exportboard");
-                    item(ui, "Open boards from a file…", "import");
-                    ui.separator();
-                    item(ui, "Keep this board in a live file…", "livesave");
-                    item(ui, "Open a live board file…", "liveopen");
-                    if !self.doc.boards[self.active.min(self.doc.boards.len() - 1)].link.is_empty() {
-                        item(ui, "Stop keeping this board in a file", "liveoff");
-                    }
-                });
                 let r = theme::quiet_button(ui, "Display", "Swimlanes and what the cards show");
                 crate::ui::menu::of(&r).stays_open().show(|ui| {
                     ui.set_min_width(200.0);
@@ -3948,11 +3963,9 @@ impl Tab for Board {
                 }
             },
         );
+        self.status_bar(ui);
         if new_card {
             acts.push(Act::Cmd("card"));
-        }
-        if let Some(m) = more {
-            acts.push(Act::Cmd(m));
         }
         if split_click {
             self.split = if self.split.is_some() { None } else { self.open.iter().copied().find(|b| *b != self.active) };

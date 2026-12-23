@@ -395,7 +395,7 @@ impl Tab for TexMix {
         self.sel = self.sel.min(self.mix.layers.len().saturating_sub(1));
         let (mut save, mut normals_out, mut library, mut back, mut forward) = (false, false, false, false, false);
         let (name, size, tiles, normals) = (&mut self.name, &mut self.size, &mut self.tiles, &mut self.normals);
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "texmix",
             |ui| {

@@ -1601,6 +1601,28 @@ impl Tab for Present {
     fn id(&self) -> &'static str {
         "present"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "play", "Play from this slide").clicked() {
+            self.todo.push("playhere");
+            ui.close();
+        }
+        crate::ui::menu::check(ui, &mut self.presenter, "Presenter window while playing")
+            .on_hover_text("A second window with the notes, the next slide and a clock: drag it to your screen");
+        ui.separator();
+        for (a, icon, l) in [
+            ("dupslide", "duplicate", "Duplicate slide"),
+            ("up", "up", "Move slide up"),
+            ("down", "down", "Move slide down"),
+            ("delslide", "delete", "Delete slide"),
+        ] {
+            if crate::ui::menu::item(ui, icon, l).clicked() {
+                self.todo.push(a);
+                ui.close();
+            }
+        }
+        ui.separator();
+        crate::ui::menu::check(ui, &mut self.notes, "Show presenter notes");
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = crate::ui::files::take("present_img")
@@ -1636,8 +1658,7 @@ impl Tab for Present {
             return;
         }
         let mut rt: Vec<&'static str> = vec![];
-        let mut notes = self.notes;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "present",
             |ui| {
@@ -1715,32 +1736,9 @@ impl Tab for Present {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "play", "Play from this slide").clicked() {
-                        rt.push("playhere");
-                        ui.close();
-                    }
-                    crate::ui::menu::check(ui, &mut self.presenter, "Presenter window while playing")
-                        .on_hover_text("A second window with the notes, the next slide and a clock: drag it to your screen");
-                    ui.separator();
-                    for (a, icon, l) in [
-                        ("dupslide", "duplicate", "Duplicate slide"),
-                        ("up", "up", "Move slide up"),
-                        ("down", "down", "Move slide down"),
-                        ("delslide", "delete", "Delete slide"),
-                    ] {
-                        if crate::ui::menu::item(ui, icon, l).clicked() {
-                            rt.push(a);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut notes, "Show presenter notes");
-                });
             },
         );
         self.todo.extend(rt);
-        self.notes = notes;
         egui::Panel::top("present_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));

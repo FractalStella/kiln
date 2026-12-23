@@ -15,7 +15,7 @@ Brush list left, settings categories middle, drawing pad right; primary Export s
   - `br_cats` categories (`settings::SECTIONS`) with a search box; ember dot = something changed in it.
   - `br_props` settings of one category (or search results), app filter badges + "Changed"; rows via `setting_row` / `dyn_row`: name and badge cells of fixed width (`theme::LABEL_W`, `BADGES_W`), so every control starts at the same x. Opens at 480 px; its narrowest (465) is the widest changed row plus a 60 px slider (owner's choice, 2026-12-11, PR #49: widen rather than cut names). The slider budget `ROW_REST` is measured at the default density (Large is still too wide, broken.md).
   - central = drawing pad: play/redraw, colours, background segmented; one preview per app (eye hides it), `step_previews` draws them.
-- Top bar: brush name, author · Save to My brushes · ⋯ (duplicate, delete, add .kbrush) · **Export** (ember) whose popup holds every format: this brush (.sut/.abr/.brush/.kbrush) and the whole set (.brushset/.abr/zip of .sut/all apps). Export code: `run()` + `sut.rs`, `abr.rs`, `procreate.rs`.
+- Top bar: brush name, author · Save to My brushes · ☰ (duplicate, delete, add .kbrush) · **Export** (ember) whose popup holds every format: this brush (.sut/.abr/.brush/.kbrush) and the whole set (.brushset/.abr/zip of .sut/all apps). Export code: `run()` + `sut.rs`, `abr.rs`, `procreate.rs`.
 
 ## Status
 - 2026-11-17: redesigned to the Brush Studio layout. Exports untested in real apps (see note in memory).

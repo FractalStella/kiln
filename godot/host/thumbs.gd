@@ -112,7 +112,7 @@ func _preview_stage() -> SubViewport:
 func _preview_look(ambient: Color) -> Environment:
 	var look := Environment.new()
 	look.background_mode = Environment.BG_COLOR
-	look.background_color = Color(0.125, 0.112, 0.106)
+	look.background_color = KILN_BAR
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = ambient
 	return look

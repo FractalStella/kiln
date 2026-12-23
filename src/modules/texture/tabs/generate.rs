@@ -257,7 +257,7 @@ impl GenerateTab {
         let w = ui.available_width();
         let linked = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
         let mut exp = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "generate",
             |ui| {

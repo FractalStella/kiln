@@ -284,7 +284,7 @@ impl Paint {
     /// taken out.
     fn entry_button(&self, ui: &mut egui::Ui, e: &Entry) -> egui::Response {
         let tile = vec2(size::TOOL_BUTTON, size::TOOL_BUTTON);
-        let flyout_tip = crate::ui::dock::flyout::tip;
+        let flyout_tip = crate::ui::tip::card;
         let gone = |ui: &mut egui::Ui, what: &str| {
             let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
             super::pinned::button_back(ui.painter(), rect, false, resp.hovered());

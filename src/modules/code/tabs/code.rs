@@ -2,7 +2,6 @@ mod bar;
 mod checks;
 mod cs;
 mod debug;
-mod dialogs;
 mod docks;
 mod files;
 mod godot;

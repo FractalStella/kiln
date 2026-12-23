@@ -31,8 +31,8 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle, primary_button,
-    primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle,
+    primary_button, primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
@@ -40,8 +40,12 @@ pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
 pub mod bars;
-pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
+pub use bars::{
+    Slots, bar, chrome_scale, edge_bar, fact, fact_ink, hint, inset_row, message, message_fresh, module_bar, module_bar_slots, rail,
+    rail_width, status_bar, tool_row, tool_strip,
+};
 mod widgets;
+pub use crate::ui::tip::steady as steady_tip;
 pub use kit::{
     MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, SECTION_ROW, disclosure, group_frame, section, section_row, section_title,
     slider_row,
@@ -50,7 +54,7 @@ pub use kit::{
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, color_rgb, color_rgba, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named,
-    not_reworked_corner, parse_number, slider, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
+    not_reworked_corner, parse_number, slider, status_item, stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -64,8 +68,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, dialog_window, esc, focus_field, hairline, heat_lines,
-    heat_lines_later, heat_on, list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines, heat_lines_later, heat_on, list_keys,
+    rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
 #[cfg(test)]
@@ -157,11 +161,6 @@ pub fn dock() -> egui::Frame {
 /// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
-}
-/// A docked bar (top bar, options, status): `dock` with less height.
-pub fn dock_bar() -> egui::Frame {
-    let (x, y) = (size::INSET as i8, (size::GAP_S + size::SPLIT) as i8);
-    dock().inner_margin(egui::Margin::symmetric(x, y))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
@@ -401,6 +400,9 @@ mod spacing_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/states_tests.rs"]
 mod states_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/tip_tests.rs"]
+mod tip_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/type_scale.rs"]
 mod type_scale_tests;
