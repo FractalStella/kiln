@@ -1726,6 +1726,7 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
 /// QA-0254: a tap on a tile of the Brushes dock picks its brush with a mouse and with a pen, through the whole app.
 #[test]
 fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
+    let _turn = crate::test_support::whole_app_turn();
     let mut failed = vec![];
     let still = Tap { pen: false, seen_hovering: false, shiver: false, copy: false, still: true, canvas: false };
     let (now, want, clicked) = tap_a_brush_tile(still);

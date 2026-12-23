@@ -768,6 +768,7 @@ fn main_buttons(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<egui::Rect>
 
 #[test]
 fn one_filled_button_per_screen() {
+    let _turn = crate::test_support::whole_app_turn();
     let (ctx, rs, mut app, mut frame) = setup();
     let mut wrong = vec![];
     let mut when = 0.0;
@@ -1310,6 +1311,7 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
 
 #[test]
 fn a_page_of_settings_opens_from_home() {
+    let _turn = crate::test_support::whole_app_turn();
     let (ctx, _rs, mut app, mut frame) = setup();
     app.switch_to(None);
     crate::modules::settings::open(crate::modules::settings::Page::Sound);
