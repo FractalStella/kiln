@@ -765,6 +765,56 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside);
             p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
         }
+        "columns" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.0, -6.0), pt(7.0, 6.0)), 1.5, st, StrokeKind::Inside);
+            l((0.0, -6.0), (0.0, 6.0), st);
+        }
+        "heading" => {
+            l((-4.5, -6.0), (-4.5, 6.0), st);
+            l((4.5, -6.0), (4.5, 6.0), st);
+            l((-4.5, 0.0), (4.5, 0.0), st);
+        }
+        "bold" => {
+            let heavy = Stroke::new(2.4, col);
+            l((-3.5, -6.0), (-3.5, 6.0), heavy);
+            p.add(Shape::line(vec![pt(-3.5, -6.0), pt(1.5, -6.0), pt(3.5, -3.0), pt(1.5, 0.0), pt(-3.5, 0.0)], heavy));
+            p.add(Shape::line(vec![pt(1.5, 0.0), pt(4.5, 3.0), pt(2.0, 6.0), pt(-3.5, 6.0)], heavy));
+        }
+        "italic" => {
+            l((-1.0, -6.0), (5.0, -6.0), st);
+            l((-5.0, 6.0), (1.0, 6.0), st);
+            l((2.0, -6.0), (-2.0, 6.0), st);
+        }
+        "bullets" => {
+            for y in [-5.0f32, 0.0, 5.0] {
+                p.circle_filled(pt(-6.0, y), 1.3, col);
+                l((-2.5, y), (7.0, y), st);
+            }
+        }
+        "checkbox" => {
+            p.rect_stroke(Rect::from_min_max(pt(-6.5, -6.5), pt(6.5, 6.5)), 2.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-3.5, 0.0), pt(-1.0, 2.8), pt(3.8, -2.8)], st));
+        }
+        "link" => {
+            // Two rings of a chain, leaning.
+            p.add(Shape::line(vec![pt(-1.0, -3.0), pt(2.5, -6.5), pt(6.5, -2.5), pt(3.0, 1.0)], st));
+            p.add(Shape::line(vec![pt(1.0, 3.0), pt(-2.5, 6.5), pt(-6.5, 2.5), pt(-3.0, -1.0)], st));
+            l((-2.5, 2.5), (2.5, -2.5), st);
+        }
+        "wikilink" => {
+            for side in [-1.0f32, 1.0] {
+                for x in [7.5f32, 3.5] {
+                    p.add(Shape::line(
+                        vec![pt(side * (x - 2.5), -6.0), pt(side * x, -6.0), pt(side * x, 6.0), pt(side * (x - 2.5), 6.0)],
+                        thin,
+                    ));
+                }
+            }
+        }
+        "tag" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(0.0, -6.0), pt(7.0, 1.0), pt(1.0, 7.0), pt(-7.0, -1.0)], st));
+            p.circle_filled(pt(-3.5, -2.5), 1.4, col);
+        }
         "pin" => {
             l((-4.0, -7.5), (4.0, -7.5), st);
             p.add(Shape::convex_polygon(vec![pt(-2.4, -7.5), pt(2.4, -7.5), pt(3.4, -1.0), pt(-3.4, -1.0)], soft, st));

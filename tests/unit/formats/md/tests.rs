@@ -54,3 +54,12 @@ fn html_img_line_is_a_picture() {
     }
     assert!(!matches!(parse("<img src=\"a.png\"> text")[0], Block::Image(..)));
 }
+#[test]
+fn a_wiki_link_is_a_run_of_its_own_and_not_inside_code() {
+    assert_eq!(wiki_links("a [[ Town ]] [[]] [[open").iter().map(|l| l.1).collect::<Vec<_>>(), ["Town"]);
+    let runs = linked_spans("**by [[Mira]] now** `[[x]]`");
+    let of = |w: &str| runs.iter().find(|r| r.0 == w).map(|r| (r.1, r.2));
+    assert_eq!(of("Mira"), Some((1, true)));
+    assert_eq!(of(" now"), Some((1, false)));
+    assert_eq!(of("[[x]]"), Some((4, false)));
+}

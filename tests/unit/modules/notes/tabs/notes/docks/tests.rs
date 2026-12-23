@@ -1,0 +1,43 @@
+use super::*;
+use crate::modules::notes::tabs::notes::Note;
+
+#[test]
+fn every_panel_has_one_place() {
+    let t = default_tree();
+    for (panel, ..) in PANELS {
+        assert!(t.shown(panel), "{panel}");
+    }
+    assert_eq!(t.edge(Side::Left).unwrap().names(), [NOTES, TAGS]);
+    assert_eq!(t.edge(Side::Right).unwrap().names(), [LINKS, PROPERTIES]);
+}
+
+#[test]
+fn a_hidden_panel_comes_back_beside_its_neighbour() {
+    let ctx = egui::Context::default();
+    let now = || host::read(&ctx, actions::TAB, default_tree);
+    for (panel, ..) in PANELS {
+        HOST.put_away(&ctx, default_tree, panel);
+        assert!(!now().shown(panel), "{panel}");
+        bring(&ctx, panel);
+    }
+    assert_eq!(now().edge(Side::Left).unwrap().names().len(), 2);
+    assert_eq!(now().edge(Side::Right).unwrap().names(), [LINKS, PROPERTIES]);
+}
+
+#[test]
+fn every_panel_draws_with_and_without_notes() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
+    theme::apply(&ctx);
+    let mut empty = Notes::fresh();
+    let mut full = Notes::fresh();
+    full.doc.notes.push(Note { title: "Mira".into(), folder: "Cast".into(), text: "[[Theo]] #main".into(), pinned: true });
+    full.doc.notes.push(Note { title: "Theo".into(), folder: "Cast".into(), text: "about [[Mira]]".into(), pinned: false });
+    full.search = "mira".into();
+    for notes in [&mut empty, &mut full] {
+        for (panel, ..) in PANELS {
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| notes.body(ui, panel));
+        }
+    }
+    assert_eq!(full.doc.notes.len(), 2);
+}

@@ -1,19 +1,19 @@
 # Notes
 
 - Tab ids: `notes`
-- Source: src/modules/desk/notes.rs
 - Reference apps: Obsidian
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
-## Target layout
-Note list/tree left, editor, backlinks.
+## Code map (src/modules/notes/tabs/)
+- `notes.rs`: the saved `Doc` (`notes.json`, pictures as `img/<id>`), text helpers (`links`, `tags`, `format_at`, `continue_list`, `snippet`), the `Tab`, the bar, the editor and preview panes.
+- `notes/docks.rs`: the panels on `ui::dock::host`: Notes and Tags tabbed at the left, Links above Properties at the right.
+- `notes/actions.rs`: every action and key.
 
-## Code map
-- `src/modules/desk/notes.rs`: `Notes` (`fresh()`), `Tab::ui`; `run()` new/import/export/delete, `links()`, `tags()`, `backlinks()`.
-- Layout (Obsidian): top bar = segmented Write / Split / Read | note count, ☰ (import folder, export files, delete), New note (primary). Left: search, tag chips, notes by folder (right-click: pin, delete). Centre: big title + editor/preview. Right: Properties (folder, pinned), links out, Mentioned in (backlinks), tags.
-
-## Status
-- 2026-11-17: redesigned. Notebook buttons moved from the right panel into ⋯; view switch moved to the top bar; empty state offers New note / Import.
+## Layout (UI plan 7.5)
+- Bar over the note: format icons | Write, Both, Read. Both stands one over the other when narrow. No bar while there is no note.
+- New note and New folder: icons beside the search field. Delete: the row's menu or Del. Rename: the Name row in Properties (F2); while that panel is out of sight the field has a card of its own.
+- Import and Export: the File menu. Panels: ☰ > Panels. Status bar: words, folders, notes.
+- A note's title is its own saved field, not the first line of its text.
 
 ## Changes from the 2026-11-29 sweeps
 

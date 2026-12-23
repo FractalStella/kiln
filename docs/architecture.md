@@ -56,7 +56,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text` | same; about 40 of Forge's windows still draw their own (4.5) |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
-| Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Ref, Rig and Story; Paint's Docks menu lists its families |
+| Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `rail` (tool column); the module's menu is `Tab::menus` | same |
@@ -72,6 +72,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; Paint, Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide` | same |
+| Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |

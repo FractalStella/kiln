@@ -1,11 +1,22 @@
 use crate::formats::md;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
-    theme,
+    theme::{self, size},
 };
-use eframe::egui::{self, vec2};
+use eframe::egui::{self, pos2, vec2};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
+
+mod actions;
+mod docks;
+
+/// The widest the written page gets: a longer line is hard to read.
+const PAGE_W: f32 = 820.0;
+/// Narrower than this, the two halves of Both stand one over the other.
+const SIDE_BY_SIDE: f32 = 560.0;
+/// How much of a note a search result shows before the match, and in all (characters).
+const SNIP_BEFORE: usize = 24;
+const SNIP_LEN: usize = 70;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
 #[serde(default)]
@@ -24,14 +35,10 @@ struct Doc {
 
 pub fn links(text: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    let mut rest = text;
-    while let Some(a) = rest.find("[[") {
-        let Some(b) = rest[a + 2..].find("]]") else { break };
-        let n = rest[a + 2..a + 2 + b].trim();
-        if !n.is_empty() && !n.contains('\n') && !out.iter().any(|x| x.eq_ignore_ascii_case(n)) {
+    for (_, n) in md::wiki_links(text) {
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(n)) {
             out.push(n.to_string());
         }
-        rest = &rest[a + 2 + b + 2..];
     }
     out
 }
@@ -52,11 +59,97 @@ pub fn tags(text: &str) -> Vec<String> {
     out
 }
 
-/// What the H and URL buttons do to `text` with the characters `sel` selected (a caret when both ends are
+/// A note's words without their Markdown marks, on one line.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let mut l = line.trim();
+        l = l.trim_start_matches(['#', '>']).trim_start();
+        l = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")).or_else(|| l.strip_prefix("+ ")).unwrap_or(l);
+        l = ["[ ] ", "[x] ", "[X] "].iter().find_map(|m| l.strip_prefix(m)).unwrap_or(l);
+        let digits = l.bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0 {
+            l = l[digits..].strip_prefix(". ").unwrap_or(l);
+        }
+        // `[words](address)` and `![words](picture)` leave their words.
+        let mut rest = l.replace("[[", "").replace("]]", "");
+        while let Some(mid) = rest.find("](") {
+            let Some(open) = rest[..mid].rfind('[') else { break };
+            let Some(end) = rest[mid..].find(')') else { break };
+            let start = if rest[..open].ends_with('!') { open - 1 } else { open };
+            let words = rest[open + 1..mid].to_string();
+            rest.replace_range(start..mid + end + 1, &words);
+        }
+        for (run, _) in md::spans(&rest) {
+            out.push_str(&run);
+        }
+        out.push(' ');
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The words around the first place `needle` (lower case) stands in a note, without marks and cut between words: the
+/// line, and the bytes of the match in it.
+fn snippet(text: &str, needle: &str) -> Option<(String, std::ops::Range<usize>)> {
+    let words: Vec<char> = plain(text).chars().collect();
+    // One lower-case character for each, so that the places in both lists agree.
+    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let small: Vec<char> = words.iter().map(|c| low(*c)).collect();
+    let find: Vec<char> = needle.chars().map(low).collect();
+    if find.is_empty() {
+        return None;
+    }
+    let at = small.windows(find.len()).position(|w| w == find)?;
+    let end = at + find.len();
+    let mut from = at.saturating_sub(SNIP_BEFORE);
+    if from > 0 {
+        // On to the next word, or back to the match when it is inside a long one.
+        from = (from - 1..at).find(|i| words[*i] == ' ').map_or(at, |i| i + 1);
+    }
+    let mut to = (from + SNIP_LEN).min(words.len()).max(end);
+    if to < words.len() {
+        to = (end..=to).rev().find(|i| words[*i] == ' ').unwrap_or(end);
+    }
+    let text_of = |r: std::ops::Range<usize>| words[r].iter().collect::<String>();
+    let lead = if from > 0 { "\u{2026}" } else { "" };
+    let tail = if to < words.len() { "\u{2026}" } else { "" };
+    let before = format!("{lead}{}", text_of(from..at));
+    let hit = text_of(at..end);
+    let range = before.len()..before.len() + hit.len();
+    Some((format!("{before}{hit}{}{tail}", text_of(end..to)), range))
+}
+
+/// The source as the editor shows it: a `[[name]]` link in the link colour, its brackets quieter.
+fn source_job(text: &str, link: egui::Color32) -> egui::text::LayoutJob {
+    let font = egui::FontId::monospace(theme::text::BODY);
+    let ink = |color| egui::TextFormat { font_id: font.clone(), color, ..Default::default() };
+    let mut job = egui::text::LayoutJob::default();
+    let mut from = 0;
+    for (at, _) in md::wiki_links(text) {
+        job.append(&text[from..at.start], 0.0, ink(theme::TEXT));
+        job.append("[[", 0.0, ink(theme::TEXT_MUTED));
+        job.append(&text[at.start + 2..at.end - 2], 0.0, ink(link));
+        job.append("]]", 0.0, ink(theme::TEXT_MUTED));
+        from = at.end;
+    }
+    job.append(&text[from..], 0.0, ink(theme::TEXT));
+    job
+}
+
+/// What the H, B, I and URL buttons do to `text` with the characters `sel` selected (a caret when both ends are
 /// equal): the new text and what to select in it.
 fn format_at(text: &str, sel: (usize, usize), what: &str) -> (String, (usize, usize)) {
     let mut chars: Vec<char> = text.chars().collect();
     let (a, b) = (sel.0.min(chars.len()), sel.1.min(chars.len()));
+    if what == "bold" || what == "italic" {
+        // Around the selected words; with none, around a sample that is left selected.
+        let mark = if what == "bold" { "**" } else { "*" };
+        let words: String = if a == b { what.into() } else { chars[a..b].iter().collect() };
+        let at = a + mark.len();
+        let to = at + words.chars().count();
+        chars.splice(a..b, format!("{mark}{words}{mark}").chars());
+        return (chars.into_iter().collect(), (at, to));
+    }
     if what == "link" {
         // Wraps the selected words and leaves the address selected, ready to be typed over.
         let label: String = if a == b { "text".into() } else { chars[a..b].iter().collect() };
@@ -111,11 +204,6 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
     Some((out.into_iter().collect(), at + n))
 }
 
-fn tag_colour(t: &str) -> egui::Color32 {
-    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::GROUP_3, theme::GROUP_6, theme::GROUP_1];
-    C[t.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % C.len()]
-}
-
 #[derive(Clone, Copy)]
 struct NoteDrag(usize);
 
@@ -135,14 +223,14 @@ pub struct Notes {
     /// The note whose editor still has to be given `sel`, after a format button changed its text.
     reselect: Option<usize>,
     todo: Vec<&'static str>,
-}
-const NOTES_TAB: &[crate::ui::dock::PanelTab<'static>] =
-    &[crate::ui::dock::PanelTab { glyph: "text", name: "Notes", colour: theme::GROUP_2 }];
-const DETAILS_TAB: &[crate::ui::dock::PanelTab<'static>] =
-    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Details", colour: theme::GROUP_5 }];
-
-fn spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
-    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+    /// The folder the next new note goes into, from a folder's own menu.
+    new_in: Option<String>,
+    /// The open note's name is being given: while its panel is out of sight the field has a card of its own.
+    naming: bool,
+    /// The name field takes the keyboard at its next frame.
+    focus_name: bool,
+    /// The link that was clicked, to open once the frame is drawn.
+    go: Option<String>,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -227,6 +315,10 @@ impl Notes {
             sel: (0, 0, 0),
             reselect: None,
             todo: vec![],
+            new_in: None,
+            naming: false,
+            focus_name: false,
+            go: None,
         }
     }
     fn find(&self, title: &str) -> Option<usize> {
@@ -263,66 +355,18 @@ impl Notes {
         });
         v
     }
-    fn row(&mut self, ui: &mut egui::Ui, i: usize, f: &str) {
-        let Some(n) = self.doc.notes.get(i) else { return };
-        let title = if n.title.trim().is_empty() { "Untitled" } else { n.title.as_str() };
-        let r = ui
-            .horizontal(|ui| {
-                let (g, _) = ui.allocate_exact_size(vec2(18.0, 24.0), egui::Sense::hover());
-                theme::glyph(ui.painter(), "text", g.center(), theme::TEXT_MUTED);
-                ui.add(
-                    crate::theme::kit::Button::selectable(i == self.cur, title)
-                        .right_text("")
-                        .min_size(vec2(ui.available_width(), 24.0))
-                        .sense(egui::Sense::click_and_drag()),
-                )
-            })
-            .inner;
-        r.dnd_set_drag_payload(NoteDrag(i));
-        if r.clicked() || r.secondary_clicked() {
-            self.cur = i;
-        }
-        crate::ui::menu::right_click(&r, |ui| {
-            let folders = self.all_folders();
-            let n = &mut self.doc.notes[i];
-            if crate::ui::menu::item(ui, "pivot", if n.pinned { "Unpin" } else { "Pin to the top" }).clicked() {
-                n.pinned = !n.pinned;
-                ui.close();
-            }
-            if !folders.is_empty() {
-                crate::ui::menu::sub(ui, "folder", "Move to folder", |ui| {
-                    if crate::ui::menu::item(ui, "close", "No folder").clicked() {
-                        n.folder.clear();
-                        ui.close();
-                    }
-                    for f in &folders {
-                        if crate::ui::menu::item(ui, "", &f).clicked() {
-                            n.folder = f.clone();
-                            ui.close();
-                        }
-                    }
-                });
-            }
-            if crate::ui::menu::item(ui, "delete", "Delete note").clicked() {
-                self.cur = i;
-                self.todo.push("delete");
-                ui.close();
-            }
-        });
-        let n = &self.doc.notes[i];
-        if !f.is_empty() {
-            if let Some(at) = n.text.to_lowercase().find(f) {
-                let mut at = at.min(n.text.len());
-                while !n.text.is_char_boundary(at) {
-                    at -= 1;
-                }
-                let a = n.text[..at].char_indices().rev().nth(24).map_or(0, |x| x.0);
-                let snip: String = n.text[a..].chars().take(70).collect();
-                ui.label(egui::RichText::new(snip.replace('\n', " ")).small().color(theme::TEXT_MUTED));
-            }
+    /// Stops giving a name: another note is open now.
+    fn end_naming(&mut self) {
+        self.naming = false;
+        self.focus_name = false;
+    }
+    fn add_folder(&mut self, name: &str) {
+        let name = name.trim();
+        if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(name)) {
+            self.doc.folders.push(name.to_string());
         }
     }
-    fn run(&mut self, what: &str) {
+    fn apply(&mut self, what: &str) {
         match what {
             "new" => {
                 let mut k = 1;
@@ -333,19 +377,35 @@ impl Notes {
                     }
                     k += 1;
                 };
+                let folder = self.new_in.take();
                 self.open(&name);
+                if let (Some(f), Some(n)) = (folder, self.doc.notes.get_mut(self.cur)) {
+                    n.folder = f;
+                }
+                self.naming = true;
+                self.focus_name = true;
+            }
+            "new_folder" => self.new_folder = Some(String::new()),
+            "rename" => {
+                self.naming = !self.doc.notes.is_empty();
+                self.focus_name = self.naming;
             }
             "delete" => {
                 if self.cur < self.doc.notes.len() {
                     notify(Level::Info, format!("Deleted “{}”. Ctrl+Z brings it back", self.doc.notes[self.cur].title));
                     self.doc.notes.remove(self.cur);
                     self.cur = self.cur.saturating_sub(1);
+                    self.end_naming();
                 }
             }
-            "import" => crate::ui::files::pick_folder("notes_dir", || {
-                crate::ui::files::Dialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")
-            }),
+            "import" => {
+                crate::ui::files::pick_folder("notes_dir", || crate::ui::files::Dialog::new().set_title("Folder of Markdown notes to add"))
+            }
             "export" => {
+                if self.doc.notes.is_empty() {
+                    notify(Level::Info, "Write a note first");
+                    return;
+                }
                 let notes = self.doc.notes.clone();
                 crate::ui::files::save_into(
                     || crate::ui::files::Dialog::new().set_title("Folder to write the notes into, one .md each"),
@@ -368,13 +428,11 @@ impl Notes {
             }
             "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
                 let sel = if self.sel.0 == self.cur { (self.sel.1, self.sel.2) } else { (0, 0) };
-                let n = &mut self.doc.notes[self.cur];
-                let (text, to) = if matches!(what, "heading" | "link") {
+                let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
+                let (text, to) = if matches!(what, "heading" | "bold" | "italic" | "link") {
                     format_at(&n.text, sel, what)
                 } else {
                     let snip = match what {
-                        "bold" => "**bold**",
-                        "italic" => "*italic*",
                         "list" => "- ",
                         "task" => "- [ ] ",
                         "wiki" => "[[Note name]]",
@@ -392,6 +450,158 @@ impl Notes {
             }
             _ => {}
         }
+    }
+    /// The Markdown of the open note.
+    fn edit_pane(&mut self, ui: &mut egui::Ui) {
+        let cur = self.cur;
+        page(ui, "notes_edit", |ui| {
+            let id = egui::Id::unique(("notes_text", cur));
+            if self.reselect.take() == Some(cur) {
+                let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+                let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(self.sel.1), at(self.sel.2))));
+                st.store(ui.ctx(), id);
+                ui.memory_mut(|m| m.request_focus(id));
+            }
+            let link = ui.visuals().hyperlink_color;
+            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
+                let mut job = source_job(text.as_str(), link);
+                job.wrap.max_width = wrap;
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+            let out = crate::theme::kit::TextEdit::multiline(&mut self.doc.notes[cur].text)
+                .id(id)
+                .desired_width(f32::INFINITY)
+                .desired_rows(26)
+                .frame(egui::Frame::NONE)
+                .font(egui::FontId::monospace(crate::theme::text::BODY))
+                .hint_text("Markdown. [[Another note]] links, #tag tags")
+                .layouter(&mut layouter)
+                .show(ui);
+            if let Some(r) = &out.cursor_range {
+                let (a, b) = (r.primary.index.0, r.secondary.index.0);
+                self.sel = (cur, a.min(b), a.max(b));
+            }
+            if out.response.changed()
+                && theme::enter_pressed(ui)
+                && !ui.input(|i| i.modifiers.shift)
+                && let Some(range) = out.cursor_range
+                && let Some((text, to)) = continue_list(&self.doc.notes[cur].text, range.primary.index.0)
+            {
+                self.doc.notes[cur].text = text;
+                let mut st = out.state;
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(egui::text::CharIndex(to)))));
+                st.store(ui.ctx(), out.response.id);
+            }
+        });
+    }
+    /// The finished note: task boxes can be ticked and links clicked.
+    fn read_pane(&mut self, ui: &mut egui::Ui) {
+        let cur = self.cur;
+        page(ui, "notes_read", |ui| {
+            let ctx = ui.ctx().clone();
+            let (imgs, tex) = (&self.imgs, &mut self.tex);
+            let clicked = crate::ui::markdown::show_rich(
+                ui,
+                &md::parse(&self.doc.notes[cur].text),
+                &crate::ui::markdown::Look {
+                    size: 14.0,
+                    ink: theme::TEXT,
+                    soft: theme::SEPARATOR,
+                    accent: theme::TEXT_MUTED,
+                    panel: theme::DOCK,
+                },
+                &mut |src| Notes::texture(&ctx, imgs, tex, src),
+            );
+            if let Some(nth) = clicked.task {
+                self.doc.notes[cur].text = md::toggle_task(&self.doc.notes[cur].text, nth);
+            }
+            if clicked.link.is_some() {
+                self.go = clicked.link;
+            }
+        });
+    }
+    fn status(&self, ui: &mut egui::Ui) {
+        theme::status_bar(
+            ui,
+            "notes",
+            |ui| {
+                if let Some(n) = self.doc.notes.get(self.cur) {
+                    theme::fact(ui, "words", format!("{} words", n.text.split_whitespace().count()));
+                }
+            },
+            |ui| {
+                theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
+                theme::fact(ui, "notes", format!("{} notes", self.doc.notes.len()));
+            },
+        );
+    }
+    /// The format buttons at the left of the bar, the views at its right.
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        theme::module_bar(
+            ui,
+            "notes",
+            |ui| {
+                let groups: [&[(&str, &actions::Action)]; 3] = [
+                    &[("heading", &actions::HEADING), ("bold", &actions::BOLD), ("italic", &actions::ITALIC)],
+                    &[("bullets", &actions::LIST), ("checkbox", &actions::TASK)],
+                    &[("link", &actions::LINK), ("wikilink", &actions::WIKI), ("tag", &actions::TAG)],
+                ];
+                for (k, group) in groups.into_iter().enumerate() {
+                    if k > 0 {
+                        ui.separator();
+                    }
+                    for (glyph, action) in group {
+                        if theme::icon_btn(ui, glyph, &actions::tip(action)).clicked() {
+                            self.todo.push(action.id);
+                        }
+                    }
+                }
+            },
+            |ui| {
+                theme::segmented_icons(
+                    ui,
+                    &mut self.view,
+                    &[
+                        (0u8, "pencil", "Write", "Only the Markdown"),
+                        (1, "columns", "Both", "The Markdown and the finished note; one over the other where narrow"),
+                        (2, "eye", "Read", "Only the finished note"),
+                    ],
+                );
+            },
+        );
+    }
+    /// The open note, under the bar; with no note yet, how to make one.
+    fn work(&mut self, ui: &mut egui::Ui) {
+        let frame = egui::Frame::new().fill(theme::BACKGROUND);
+        if self.doc.notes.is_empty() {
+            egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+                let r = ui.max_rect();
+                let buttons = ["New note", "Import a folder…"];
+                match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &buttons) {
+                    Some(0) => self.todo.push(actions::NEW.id),
+                    Some(_) => self.todo.push(actions::IMPORT.id),
+                    None => {}
+                }
+            });
+            return;
+        }
+        self.bar(ui);
+        egui::CentralPanel::default().frame(frame.inner_margin(egui::Margin::same(size::INSET as i8))).show(ui, |ui| match self.view {
+            0 => self.edit_pane(ui),
+            2 => self.read_pane(ui),
+            _ if ui.available_width() >= SIDE_BY_SIDE => ui.columns(2, |c| {
+                self.edit_pane(&mut c[0]);
+                self.read_pane(&mut c[1]);
+            }),
+            _ => {
+                let half = vec2(ui.available_width(), ((ui.available_height() - size::GAP_L) / 2.0).max(0.0));
+                let down = egui::Layout::top_down(egui::Align::Min);
+                ui.allocate_ui_with_layout(half, down, |ui| self.edit_pane(ui));
+                ui.separator();
+                ui.allocate_ui_with_layout(half, down, |ui| self.read_pane(ui));
+            }
+        });
     }
     fn import_dir(&mut self, root: &std::path::Path) {
         fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u8) {
@@ -451,6 +661,7 @@ impl Tab for Notes {
         self.tag = tag;
         self.view = view;
         self.rev = rev + 1;
+        self.end_naming();
     }
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
         self.take_file(p) || self.open_path(p, cx)
@@ -479,7 +690,13 @@ impl Tab for Notes {
         true
     }
     fn id(&self) -> &'static str {
-        "notes"
+        actions::TAB
+    }
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &actions::ACTIONS
+    }
+    fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
+        self.todo.push(action.id);
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let n = |t: &str, f: &str, x: &str| Note { title: t.into(), folder: f.into(), text: x.into(), pinned: false };
@@ -509,483 +726,60 @@ impl Tab for Notes {
         self.cur = 0;
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        let has = !self.doc.notes.is_empty();
-
+        docks::panel_rows(ui);
+    }
+    fn has_file_items(&self) -> bool {
+        true
+    }
+    fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::ui::menu::item(ui, "import", "Import a folder…")
-            .on_hover_text("Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here")
+            .on_hover_text("Adds every .md / .txt file below a folder; sub-folders become folders here")
             .clicked()
         {
-            self.todo.push("import");
+            self.todo.push(actions::IMPORT.id);
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, has, "export", "Export as files…")
+        if crate::ui::menu::item_if(ui, !self.doc.notes.is_empty(), "export", "Export as files…")
             .on_disabled_hover_text("Write a note first")
             .on_hover_text("Writes every note as its own .md file")
             .clicked()
         {
-            self.todo.push("export");
-            ui.close();
-        }
-        ui.separator();
-        if crate::ui::menu::item_if(ui, has, "delete", "Delete this note").on_disabled_hover_text("Write a note first").clicked() {
-            self.todo.push("delete");
+            self.todo.push(actions::EXPORT.id);
             ui.close();
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        {
-            let (delete, rename) = theme::list_keys(ui.ctx());
-            if delete && !self.doc.notes.is_empty() {
-                self.todo.push("delete");
-            }
-            if rename {
-                theme::focus_field(ui.ctx(), "notes_title");
-            }
-        }
         if let Some(d) = crate::ui::files::take("notes_dir") {
             self.import_dir(&d);
         }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));
-        let mut go: Option<String> = None;
-        let has = !self.doc.notes.is_empty();
-        let roomy = ui.available_width() >= 900.0;
-        let details_id = egui::Id::unique("notes_details");
-        let mut details: bool = ui.data(|d| d.get_temp(details_id)).unwrap_or(roomy);
-        theme::module_bar(
-            ui,
-            "notes",
-            |ui| {
-                if has {
-                    for (v, id, tip) in [
-                        (0u8, "text", "Write: only the Markdown"),
-                        (1, "layers", "Split: Markdown beside the finished note"),
-                        (2, "eye", "Read: only the finished note; links are bold"),
-                    ] {
-                        if theme::icon_text_button(ui, id, "", self.view == v, tip).clicked() {
-                            self.view = v;
-                        }
-                    }
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut details,
-                        "Details",
-                        "Folder, links and tags beside the note. Off gives the note more room",
-                    );
-                }
-            },
-            |ui| {
-                if theme::primary_button(ui, "plus", "New note", "A new empty note").clicked() {
-                    self.todo.push("new");
-                }
-            },
-        );
-        theme::status_bar(
-            ui,
-            "notes",
-            |ui| {
-                if has {
-                    let n = &self.doc.notes[self.cur];
-                    let (out, back) = (links(&n.text).len(), self.backlinks(self.cur).len());
-                    theme::fact(ui, "words", format!("{} words", n.text.split_whitespace().count()));
-                    theme::fact(ui, "links", format!("{out} links, {back} backlinks"));
-                    let folder = n.folder.trim();
-                    theme::fact(ui, "folder", if folder.is_empty() { "No folder" } else { folder });
-                }
-            },
-            |ui| {
-                theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
-                theme::fact(ui, "notes", format!("{} notes", self.doc.notes.len()));
-            },
-        );
-        crate::ui::dock::movable::host(
-            ui,
-            "notes_left",
-            "notes_left",
-            crate::ui::dock::Edge::Left,
-            crate::theme::size::DOCK_MEDIUM,
-            |ui| {
-                crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
-                    egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if theme::btn_icon(ui, "plus", "").on_hover_text("A new note").clicked() {
-                                self.todo.push("new");
-                            }
-                            if theme::btn_icon(ui, "folder", "").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
-                                self.new_folder = Some(String::new());
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", ""));
-                                if del.on_hover_text("Delete this note").clicked() {
-                                    self.todo.push("delete");
-                                }
-                            });
-                        });
-                    });
-                    theme::fixed_panel(ui, |ui| {
-                        ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Search notes").desired_width(f32::INFINITY));
-                        let mut all: BTreeMap<String, usize> = BTreeMap::new();
-                        for n in &self.doc.notes {
-                            for t in tags(&n.text) {
-                                *all.entry(t).or_default() += 1;
-                            }
-                        }
-                        if !all.is_empty() {
-                            ui.horizontal_wrapped(|ui| {
-                                for (t, n) in &all {
-                                    let on = self.tag.as_ref() == Some(t);
-                                    if ui
-                                        .add(crate::theme::kit::Button::selectable(
-                                            on,
-                                            egui::RichText::new(format!("#{t}  {n}")).small().color(tag_colour(t)),
-                                        ))
-                                        .clicked()
-                                    {
-                                        self.tag = if on { None } else { Some(t.clone()) };
-                                    }
-                                }
-                            });
-                        }
-                        if let Some(mut name) = self.new_folder.take() {
-                            let e = ui.add(
-                                crate::theme::kit::TextEdit::singleline(&mut name)
-                                    .id(egui::Id::unique("notes_new_folder"))
-                                    .hint_text("Folder name, then Enter")
-                                    .desired_width(f32::INFINITY),
-                            );
-                            let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if enter {
-                                let name = name.trim().to_string();
-                                if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(&name)) {
-                                    self.doc.folders.push(name);
-                                }
-                            } else if !e.lost_focus() {
-                                if !e.has_focus() {
-                                    e.request_focus();
-                                }
-                                self.new_folder = Some(name);
-                            }
-                        }
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            let shown = self.shown();
-                            let f = self.search.trim().to_lowercase();
-                            let filtering = !f.is_empty() || self.tag.is_some();
-                            if self.doc.notes.is_empty() && self.doc.folders.is_empty() {
-                                crate::theme::empty_note(ui, "star", "No notes yet", "");
-                            }
-                            let mut moved: Option<(usize, String)> = None;
-                            let mut gone: Option<String> = None;
-                            let pinned: Vec<usize> = shown.iter().copied().filter(|i| self.doc.notes[*i].pinned).collect();
-                            if !pinned.is_empty() {
-                                ui.label(egui::RichText::new("Pinned").small().color(theme::TEXT_MUTED));
-                                for i in &pinned {
-                                    self.row(ui, *i, &f);
-                                }
-                                ui.add_space(5.0);
-                            }
-                            for folder in self.all_folders() {
-                                let inside: Vec<usize> = shown
-                                    .iter()
-                                    .copied()
-                                    .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim() == folder)
-                                    .collect();
-                                if inside.is_empty() && filtering {
-                                    continue;
-                                }
-                                let head = crate::theme::kit::Fold::new(
-                                    egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::TEXT_SECONDARY),
-                                )
-                                .id_salt(("notes_folder", &folder))
-                                .default_open(true)
-                                .show(ui, |ui| {
-                                    for i in &inside {
-                                        self.row(ui, *i, &f);
-                                    }
-                                    if inside.is_empty() {
-                                        ui.label(egui::RichText::new("Drag notes here").small().color(theme::TEXT_MUTED));
-                                    }
-                                });
-                                let r = head.header_response;
-                                if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                                    ui.painter().rect_stroke(r.rect, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
-                                }
-                                if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
-                                    moved = Some((d.0, folder.clone()));
-                                }
-                                crate::ui::menu::right_click(&r, |ui| {
-                                    if crate::ui::menu::item(ui, "plus", "New note in this folder").clicked() {
-                                        self.todo.push("new");
-                                        if let Some(i) = inside.first() {
-                                            self.cur = *i;
-                                        }
-                                        ui.close();
-                                    }
-                                    if crate::ui::menu::item(ui, "delete", "Remove folder (notes are kept)").clicked() {
-                                        gone = Some(folder.clone());
-                                        ui.close();
-                                    }
-                                });
-                            }
-                            let loose: Vec<usize> = shown
-                                .iter()
-                                .copied()
-                                .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty())
-                                .collect();
-                            let in_folder = egui::DragAndDrop::payload::<NoteDrag>(ui.ctx())
-                                .is_some_and(|d| self.doc.notes.get(d.0).is_some_and(|n| !n.folder.trim().is_empty()));
-                            // A heading only where loose notes would read as part of what is above; never on its own.
-                            if in_folder || !loose.is_empty() && (!pinned.is_empty() || !self.all_folders().is_empty()) {
-                                let name = if in_folder { "Move out of folders" } else { "Notes" };
-                                let r = ui.add(
-                                    egui::Label::new(egui::RichText::new(name).small().color(theme::TEXT_MUTED))
-                                        .sense(egui::Sense::hover()),
-                                );
-                                if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                                    ui.painter().rect_stroke(
-                                        r.rect.expand(3.0),
-                                        4.0,
-                                        egui::Stroke::new(1.5, theme::ACCENT),
-                                        egui::StrokeKind::Outside,
-                                    );
-                                }
-                                if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
-                                    moved = Some((d.0, String::new()));
-                                }
-                            }
-                            for i in &loose {
-                                self.row(ui, *i, &f);
-                            }
-                            if let Some((i, to)) = moved
-                                && let Some(n) = self.doc.notes.get_mut(i)
-                            {
-                                n.folder = to;
-                            }
-                            if let Some(g) = gone {
-                                self.doc.folders.retain(|x| *x != g);
-                                for n in &mut self.doc.notes {
-                                    if n.folder.trim() == g {
-                                        n.folder.clear();
-                                    }
-                                }
-                            }
-                        });
-                    })
-                })
-            },
-        );
-        if self.doc.notes.is_empty() {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
-                let r = ui.max_rect();
-                match theme::empty_part(ui, r, "No notes yet", "Link notes with [[Note name]].", &["Import a folder…"]) {
-                    Some(_) => self.todo.push("import"),
-                    None => {}
-                }
-            });
-        } else {
-            let (out, back) = (links(&self.doc.notes[self.cur].text), self.backlinks(self.cur));
-            let my_tags = tags(&self.doc.notes[self.cur].text);
-            let widest = (ui.available_width() - 360.0).clamp(170.0, 360.0);
-            if details {
-                crate::ui::dock::movable::host(
-                    ui,
-                    "notes_right",
-                    "notes_right",
-                    crate::ui::dock::Edge::Right,
-                    crate::theme::size::DockSize { max: widest, ..crate::theme::size::DOCK_NARROW },
-                    |ui| {
-                        crate::ui::dock::show(ui, &spec("notes_right", DETAILS_TAB), Default::default(), |ui| {
-                            theme::fixed_panel(ui, |ui| {
-                                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                                    let head = |ui: &mut egui::Ui, t: &str, n: usize| {
-                                        ui.add_space(crate::theme::size::GAP_M);
-                                        ui.horizontal(|ui| {
-                                            ui.label(
-                                                egui::RichText::new(t)
-                                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                                    .color(theme::TEXT),
-                                            );
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                ui.label(egui::RichText::new(n.to_string()).small().color(theme::TEXT_MUTED));
-                                            });
-                                        });
-                                    };
-                                    let n = &mut self.doc.notes[self.cur];
-                                    theme::section(ui, "Properties");
-                                    ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
-                                    ui.add(
-                                        crate::theme::kit::TextEdit::singleline(&mut n.folder)
-                                            .hint_text("None")
-                                            .desired_width(f32::INFINITY),
-                                    );
-                                    crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
-                                    head(ui, "Links out", out.len());
-                                    if out.is_empty() {
-                                        ui.label(
-                                            egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::TEXT_MUTED),
-                                        );
-                                    }
-                                    for l in &out {
-                                        let exists = self.find(l).is_some();
-                                        if crate::theme::kit::link(
-                                            ui,
-                                            egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }),
-                                        )
-                                        .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
-                                        .clicked()
-                                        {
-                                            go = Some(l.clone());
-                                        }
-                                    }
-                                    head(ui, "Mentioned in", back.len());
-                                    if back.is_empty() {
-                                        ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::TEXT_MUTED));
-                                    }
-                                    for i in &back {
-                                        let t = self.doc.notes[*i].title.clone();
-                                        if crate::theme::kit::link(ui, &t).clicked() {
-                                            go = Some(t);
-                                        }
-                                    }
-                                    if !my_tags.is_empty() {
-                                        head(ui, "Tags in this note", my_tags.len());
-                                        ui.horizontal_wrapped(|ui| {
-                                            for t in &my_tags {
-                                                if crate::theme::kit::link(ui, format!("#{t}")).clicked() {
-                                                    self.tag = Some(t.clone());
-                                                }
-                                            }
-                                        });
-                                    }
-                                });
-                            })
-                        })
-                    },
-                );
-            }
-            egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for (label, action, tip) in [
-                            ("H", "heading", "Heading level (1, 2, 3, none)"),
-                            ("B", "bold", "Bold"),
-                            ("I", "italic", "Italic"),
-                            ("List", "list", "Bulleted list"),
-                            ("Task", "task", "Checkbox"),
-                            ("URL", "link", "A web link"),
-                            ("[[ ]]", "wiki", "Link to another note"),
-                            ("#", "tag", "Tag"),
-                        ] {
-                            if theme::btn(ui, label).on_hover_text(tip).clicked() {
-                                self.todo.push(action);
-                            }
-                        }
-                    });
-                    ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
-                            .id(egui::Id::unique("notes_title"))
-                            .hint_text("Title")
-                            .desired_width(f32::INFINITY)
-                            .frame(egui::Frame::NONE)
-                            .font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())),
-                    );
-                    let (folder, words) = {
-                        let n = &self.doc.notes[self.cur];
-                        (n.folder.trim().to_string(), n.text.split_whitespace().count())
-                    };
-                    ui.horizontal(|ui| {
-                        let (g, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                        theme::glyph(ui.painter(), "folder", g.center(), theme::TEXT_MUTED);
-                        let folder = if folder.is_empty() { "No folder".to_string() } else { folder };
-                        ui.label(egui::RichText::new(folder).small().color(theme::TEXT_MUTED));
-                        ui.label(egui::RichText::new(format!("{words} words")).small().color(theme::TEXT_MUTED));
-                    });
-                    ui.separator();
-                    let cur = self.cur;
-                    let edit = |ui: &mut egui::Ui, s: &mut Self| {
-                        egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| {
-                            let id = egui::Id::unique(("notes_text", cur));
-                            if s.reselect.take() == Some(cur) {
-                                let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
-                                let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
-                                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(s.sel.1), at(s.sel.2))));
-                                st.store(ui.ctx(), id);
-                                ui.memory_mut(|m| m.request_focus(id));
-                            }
-                            let out = crate::theme::kit::TextEdit::multiline(&mut s.doc.notes[cur].text)
-                                .id(id)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(26)
-                                .frame(egui::Frame::NONE)
-                                .font(egui::FontId::monospace(crate::theme::text::BODY))
-                                .hint_text("Markdown. [[Another note]] links, #tag tags")
-                                .show(ui);
-                            if let Some(r) = &out.cursor_range {
-                                let (a, b) = (r.primary.index.0, r.secondary.index.0);
-                                s.sel = (cur, a.min(b), a.max(b));
-                            }
-                            if out.response.changed()
-                                && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
-                                && let Some(range) = out.cursor_range
-                                && let Some((text, to)) = continue_list(&s.doc.notes[cur].text, range.primary.index.0)
-                            {
-                                s.doc.notes[cur].text = text;
-                                let mut st = out.state;
-                                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(
-                                    egui::text::CharIndex(to),
-                                ))));
-                                st.store(ui.ctx(), out.response.id);
-                            }
-                        });
-                    };
-                    let read = |ui: &mut egui::Ui, s: &mut Self| {
-                        egui::ScrollArea::vertical().id_salt("notes_read").auto_shrink([false, false]).show(ui, |ui| {
-                            ui.set_max_width(ui.available_width());
-                            let t = s.doc.notes[cur].text.replace("[[", "**").replace("]]", "**");
-                            let ctx = ui.ctx().clone();
-                            let (imgs, tex) = (&s.imgs, &mut s.tex);
-                            if let Some(nth) = crate::ui::markdown::show_rich(
-                                ui,
-                                &md::parse(&t),
-                                &crate::ui::markdown::Look {
-                                    size: 14.0,
-                                    ink: theme::TEXT,
-                                    soft: theme::SEPARATOR,
-                                    accent: theme::ACCENT,
-                                    panel: theme::DOCK,
-                                },
-                                &mut |src| Notes::texture(&ctx, imgs, tex, src),
-                            ) {
-                                s.doc.notes[cur].text = md::toggle_task(&s.doc.notes[cur].text, nth);
-                            }
-                        });
-                    };
-                    let view = if self.view == 1 && ui.available_width() < 560.0 { 0 } else { self.view };
-                    match view {
-                        0 => edit(ui, self),
-                        2 => read(ui, self),
-                        _ => {
-                            ui.columns(2, |c| {
-                                edit(&mut c[0], self);
-                                read(&mut c[1], self);
-                            });
-                        }
-                    }
-                });
+        self.status(ui);
+        let area = ui.available_rect_before_wrap();
+        let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        let plan = docks::HOST.show(ui, docks::default_tree, hidden, self);
+        if self.naming && !self.doc.notes.is_empty() {
+            let w = size::DOCK_MEDIUM.default;
+            let at = pos2(area.right() - w - size::GAP_L, area.top() + size::GAP_L);
+            let card = egui::Rect::from_min_size(at, vec2(w, size::ROW * 2.0));
+            docks::HOST.keep_in_sight(ui.ctx(), &plan, docks::PROPERTIES, card, |ui| self.name_field(ui));
         }
-        ui.data_mut(|d| d.insert_temp(details_id, details));
-        if let Some(t) = go {
+        self.work(ui);
+        if let Some(t) = self.go.take() {
             self.open(&t);
+            self.end_naming();
         }
         for t in std::mem::take(&mut self.todo) {
-            self.run(t);
+            self.apply(t);
+            if t == actions::RENAME.id {
+                docks::bring(ui.ctx(), docks::PROPERTIES);
+            } else if t == actions::NEW_FOLDER.id {
+                docks::bring(ui.ctx(), docks::NOTES);
+            }
         }
         if self.doc != self.seen {
             self.rev += 1;
             self.seen = self.doc.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "Notes are Markdown. [[Another note]] links to a note; clicking a link that has no note yet creates it\n\"Mentioned in\" lists the notes that link to the open one\n#word anywhere in a note is a tag; click a tag at the top of the list to see only its notes\nSearch looks through every note's title and text\nFolder groups notes in the list; Pinned keeps one at the top\nImport a folder adds its .md files (an Obsidian vault works); Export writes one .md per note"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() {
@@ -1005,6 +799,7 @@ impl Tab for Notes {
         self.seen = self.doc.clone();
         self.rev += 1;
         self.cur = 0;
+        self.end_naming();
         self.tex.clear();
         self.imgs =
             e.iter().filter_map(|(k, b)| Some((k.strip_prefix("img/")?.parse::<u32>().ok()?, std::sync::Arc::new(b.clone())))).collect();
@@ -1017,17 +812,25 @@ impl Tab for Notes {
     fn revision(&self) -> Option<u64> {
         Some(self.rev)
     }
-    fn commands(&self) -> Vec<(String, String)> {
-        [("New note", "new"), ("Import a folder of notes", "import"), ("Export notes as files", "export")]
-            .iter()
-            .map(|(l, i)| (l.to_string(), i.to_string()))
-            .collect()
-    }
-    fn run_command(&mut self, id: &str) {
-        if let Some(t) = ["new", "import", "export"].iter().find(|t| **t == id) {
-            self.todo.push(t);
-        }
-    }
+}
+
+/// A scrolling page: no wider than reads well, and in the middle of the room it has.
+fn page(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let tall = ui.available_height();
+    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
+        let room = ui.available_width();
+        let wide = room.min(PAGE_W);
+        ui.horizontal_top(|ui| {
+            ui.add_space((room - wide) / 2.0);
+            egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::same(size::GAP_L as i8)).show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.set_width((wide - 2.0 * size::GAP_L).max(0.0));
+                    ui.set_min_height((tall - 2.0 * size::GAP_L).max(0.0));
+                    add(ui);
+                });
+            });
+        });
+    });
 }
 
 #[cfg(test)]
