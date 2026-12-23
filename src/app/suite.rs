@@ -422,10 +422,6 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
 ];
-/// Deleted modules: file type, tab id (the folder of its part inside a file) and name. Their files stay on disk and opening
-/// one says why it does not; a file that holds their part is copied aside before a save can drop it.
-pub const REMOVED_TYPES: &[(&str, &str, &str)] = &[("kui", "uidesign", "UI design")];
-
 pub const ALL_TABS: &[&str] = &[
     "code",
     "customize",
