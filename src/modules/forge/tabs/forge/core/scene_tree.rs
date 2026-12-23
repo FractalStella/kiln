@@ -311,9 +311,7 @@ impl Engine {
             resp.on_hover_text(why);
         }
         if n["s"].as_bool() == Some(true)
-            && mark(ui, "Open script", "Has a script. Click to open it", |p, c, ink| {
-                theme::scaled(p, c, 0.75, || super::kind_glyphs::paint(p, c, Glyph::Script, ink))
-            })
+            && mark(ui, "Open script", "Has a script. Click to open it", |p, c, ink| theme::glyph_sized(p, "script", c, ink, size::BADGE))
         {
             acts.push(Act::Select(path.to_string()));
             if let (Some(script), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project())
@@ -339,7 +337,7 @@ impl Engine {
             };
             let clicked = mark(ui, "Open source scene", tip, |p, c, ink| {
                 let ink = if held { theme::TEXT_MUTED } else { ink };
-                theme::scaled(p, c, 0.75, || super::kind_glyphs::paint(p, c, Glyph::Scene, ink))
+                theme::glyph_sized(p, if held { "dashed" } else { "instance" }, c, ink, size::BADGE)
             });
             if let Some(from) = n["f"].as_str().filter(|_| clicked) {
                 acts.push(Act::OpenScene(from.to_string()));
