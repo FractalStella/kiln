@@ -349,7 +349,7 @@ fn topic_key(ui: &mut egui::Ui, what: &str, keys: &str) {
                 }
                 let width = theme::keycaps_width(ui.painter(), chord);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, chord));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, chord));
                 theme::keycaps(ui.painter(), rect.right_center(), chord, theme::TEXT_SECONDARY);
             }
         });
