@@ -95,8 +95,6 @@ pub mod size {
     pub const DOCK_MEDIUM: DockSize = DockSize { default: 260.0, min: 200.0, max: 380.0 };
     /// A list with detail lines.
     pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
-    /// A card or detail page beside a board.
-    pub const DOCK_CARD: DockSize = DockSize { default: 350.0, min: 290.0, max: 560.0 };
     /// Paint's tool docks at the left and floating (the right side is DOCK_SIDE): the narrowest that does not cut off
     /// their buttons and text (QA-0154), and a wide drag limit for the colour wheel.
     pub const DOCK_TOOLS: DockSize = DockSize { default: 260.0, min: 256.0, max: 420.0 };

@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 // Hand-drawn controls not yet named (`kit::hand_drawn` / `kit::name`), by file, as of 2026-12-21 (193 at the start). A file may only go
 // down: name its controls, then lower or remove its line here.
 const UNNAMED_ALLOWED: &[(&str, usize)] = &[
-    ("src/modules/board/tabs/board.rs", 1),
     ("src/modules/board/tabs/board/roadmap.rs", 1),
     ("src/modules/code/tabs/code/files.rs", 1),
     ("src/modules/forge/tabs/forge/core/home.rs", 3),

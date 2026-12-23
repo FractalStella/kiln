@@ -111,7 +111,7 @@ key src/modules/audio/tabs/music/arrange.rs 4
 key src/modules/audio/tabs/music/sfxtab.rs 1
 key src/modules/audio/tabs/studio.rs 15
 key src/modules/audio/tabs/wavedit.rs 5
-key src/modules/board/tabs/board.rs 16
+key src/modules/board/tabs/board.rs 2
 key src/modules/code/tabs/code.rs 5
 key src/modules/code/tabs/code/cs.rs 1
 key src/modules/code/tabs/code/debug.rs 3
@@ -187,7 +187,6 @@ key src/ui/theme/bar_slider.rs 3
 key src/ui/theme/chrome.rs 5
 key src/ui/theme/spacing.rs 3
 menu src/modules/mind/tabs/mind.rs 1
-movable-dock src/modules/board/tabs/board.rs 2
 movable-dock src/modules/brushes/tabs/brushes.rs 2
 movable-dock src/modules/fonts/tabs/font.rs 5
 movable-dock src/modules/forge/tabs/forge/core/docking.rs 2
@@ -203,7 +202,6 @@ old-help src/modules/audio/tabs/foley.rs 2
 old-help src/modules/audio/tabs/music.rs 2
 old-help src/modules/audio/tabs/studio.rs 1
 old-help src/modules/audio/tabs/wavedit.rs 1
-old-help src/modules/board/tabs/board.rs 2
 old-help src/modules/brushes/tabs/brushes.rs 2
 old-help src/modules/code/tabs/code.rs 1
 old-help src/modules/cut/tabs/cut.rs 2
@@ -243,7 +241,6 @@ side-panel src/modules/audio/tabs/foley.rs 2
 side-panel src/modules/audio/tabs/music.rs 3
 side-panel src/modules/audio/tabs/music/sfxtab.rs 1
 side-panel src/modules/audio/tabs/studio.rs 3
-side-panel src/modules/board/tabs/board.rs 1
 side-panel src/modules/brushes/tabs/brushes.rs 1
 side-panel src/modules/cut/tabs/cut/panels.rs 3
 side-panel src/modules/database/tabs/database.rs 1
@@ -274,7 +271,7 @@ state-fill src/gfx/brush/editor/pictures.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
 state-fill src/modules/audio/tabs/music/arrange.rs 2
-state-fill src/modules/board/tabs/board.rs 2
+state-fill src/modules/board/tabs/board.rs 1
 state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1
 state-fill src/modules/forge/tabs/forge/anim/anim_ed.rs 2
