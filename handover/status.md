@@ -8,6 +8,8 @@
 
 **Your Forge `write_back` request:** holds, fixed in PR #284 (tests running).
 
+**For the other Claude:** **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it. This applies to PR #283 and the parts after it.
+
 **Everything else not marked "other Claude" in the plan** is this side's.
 
 ## Other Claude

@@ -12,7 +12,7 @@ This branch is only for this handover. **Never merge it into `release`** and nev
 
 ## Your tasks
 
-**Start now: 8.3, first half.** List what Photo and Pixel have that Paint lacks, by reading the code (the plan names crop frame, frames with onion skin and old hardware palettes; Paint already has `anim.rs`, so check what is really missing). Show the user the list, then add the missing features to Paint. Put new code in new files and keep edits to existing Paint files small, because the shared kit work is changing those files too: merge `release` often. Do **not** retire Photo or Pixel yet.
+**Start now: 8.3, first half.** List what Photo and Pixel have that Paint lacks, by reading the code (the plan names crop frame, frames with onion skin and old hardware palettes; Paint already has `anim.rs`, so check what is really missing). Show the user the list, then add the missing features to Paint. Put new code in new files and keep edits to existing Paint files small, because the shared kit work is changing those files too: merge `release` often. Do **not** retire Photo or Pixel yet. **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it.
 
 Later, each once what it waits for has merged:
 

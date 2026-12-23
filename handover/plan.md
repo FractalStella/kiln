@@ -22,7 +22,7 @@ Tasks marked **other Claude** are done by the user's second Claude: 5.1, 5.2, 5.
 These are yours to make. I will ask them one at a time as cards, with pictures for the design ones. You gave the go-ahead for the rest on 22 December.
 
 1. **Repeated controls:** on 22 December you said Claude may pick which copy stays in every module, without asking each time. Each pull request and result lists what was removed and where it lives now.
-2. **Photo and Pixel:** you chose to merge both into Paint, after Paint has every feature they have. (8.3)
+2. **Photo and Pixel:** you chose to merge both into Paint, after Paint has every feature they have. (8.3) Animation is kept, out of the way: the panel is hidden until opened.
 3. **UI design:** you chose to delete the module, with nothing moved into Forge. (8.4)
 4. **Up axis:** you chose Y up in every 3D view, as in Level and the engine. (6.1)
 5. **3D keys:** you chose W, E, R for move, rotate and scale, as in Forge and Level. (6.1)
@@ -1012,6 +1012,7 @@ List what Paint lacks (crop frame, frames and onion skin, old hardware palettes)
 
 - **Done when:** Every feature on the list works in Paint.
 - **Closes 28:** HI-06, HI-07, SX-42, SX-43, PHO-01 to 13, PIX-01 to 09, PIX-11, PIX-12
+- **Animation (user's choice, 23 December): keep it, out of the way.** Paint gets Pixel's frames and onion skin, but the panel stays hidden until the user opens it, with one way to open it.
 
 ### 8.4 Delete UI design
 
