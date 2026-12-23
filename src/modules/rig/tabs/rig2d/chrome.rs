@@ -75,7 +75,7 @@ pub(super) const MORE_TOOLS: [ToolSpec; 5] = [
     spec(Tool::Liquid, "liquid", "Liquid", "L", "Draw a path: a glossy liquid layer that grows, sags and drips."),
 ];
 
-const NO_FILE: &str = "Open a file first";
+pub(super) const NO_FILE: &str = "Open a file first";
 pub(super) const RAIL: &str = "rig_tools";
 /// The red dot of recording on Animate.
 const REC_DOT: f32 = 3.0;
@@ -197,6 +197,8 @@ impl Rig2d {
                 ui.separator();
             }
             ui.spacing_mut().slider_width = OPTION_SLIDER;
+            // Several of the options end in a word: with the bar's own gap the next box seems to belong to it.
+            ui.spacing_mut().item_spacing.x = theme::size::GAP_L;
             self.tool_options(ui);
         };
         theme::tool_strip(ui, "rig_options", |ui| {

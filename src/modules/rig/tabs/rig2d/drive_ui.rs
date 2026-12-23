@@ -192,7 +192,10 @@ impl Rig2d {
     }
 
     pub(super) fn drive_panel(&mut self, ui: &mut egui::Ui) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = &self.doc else {
+            crate::theme::empty_note(ui, "open", "Nothing open", "A rig's sliders and handles show here.");
+            return;
+        };
         let ids: Vec<u32> = doc.ext.rigx.drives.iter().map(|d| d.id).collect();
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "+ Slider").on_hover_text("1D drive: one value between min and max").clicked() {

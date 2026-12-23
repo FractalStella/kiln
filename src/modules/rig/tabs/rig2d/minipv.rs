@@ -92,7 +92,7 @@ impl Rig2d {
             let fz = doc.ext.frozen.swap(true, std::sync::atomic::Ordering::Relaxed);
             {
                 let (list, _) = doc.draw_list(anim.as_ref(), t, self.fx_on, &*to_px);
-                comp.compose(&list, BG, false);
+                comp.compose(&list, backdrop(), false);
             }
             doc.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed);
             crate::screenfx::set_clock(None);

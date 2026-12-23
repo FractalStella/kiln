@@ -192,7 +192,7 @@ impl Rig2d {
             }
         }
         let answer = form.show(ctx, |ui, _| {
-            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig. Kiln shows one rig at a time.");
         });
         match answer {
             Answer::Waiting => {}

@@ -554,22 +554,25 @@ impl RefBoard {
                 if theme::icon_btn_if(ui, some, "grid", &actions::tip(&actions::ARRANGE)).clicked() {
                     push(&actions::ARRANGE);
                 }
-                let Some(it) = picked else { return };
+                // The settings of the picked item keep their place, greyed, so that picking one moves nothing.
                 ui.separator();
-                let mut locked = it.locked;
-                if theme::icon_toggle(ui, &mut locked, "lock", &actions::tip(&actions::LOCK)).clicked() {
+                let (mut locked, mut grey, mut opacity) = picked.as_ref().map_or((false, false, 1.0), |i| (i.locked, i.grey, i.opacity));
+                let lock = |ui: &mut egui::Ui| theme::icon_toggle(ui, &mut locked, "lock", &actions::tip(&actions::LOCK)).clicked();
+                if theme::enabled_group(ui, picked.is_some(), "Pick a picture or a note first", lock).inner {
                     push(&actions::LOCK);
                 }
-                // A note is not drawn with these.
-                if it.is_note() {
-                    return;
+                let why = if picked.is_some() { "Only pictures have this" } else { "Pick a picture first" };
+                let picture = picked.filter(|i| !i.is_note());
+                theme::enabled_group(ui, picture.is_some(), why, |ui| {
+                    if theme::icon_toggle(ui, &mut grey, "blend", &actions::tip(&actions::GREY)).clicked() {
+                        push(&actions::GREY);
+                    }
+                    ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0;
+                    ui.add(theme::slider(&mut opacity, 0.1..=1.0).percent().text("Opacity"));
+                });
+                if let Some(it) = picture {
+                    it.opacity = opacity;
                 }
-                let mut grey = it.grey;
-                if theme::icon_toggle(ui, &mut grey, "blend", &actions::tip(&actions::GREY)).clicked() {
-                    push(&actions::GREY);
-                }
-                ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0;
-                ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).percent().text("Opacity"));
             },
             |ui| {
                 let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::ACTUAL_SIZE, &actions::FIT].map(actions::tip);

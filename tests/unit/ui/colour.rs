@@ -96,3 +96,20 @@ fn a_click_opens_the_card_and_a_click_outside_closes_it() {
     assert!(!pass(vec![]).1, "a click outside closes it");
     assert_eq!(colour, [10, 20, 30], "opening and closing it changes nothing");
 }
+
+#[test]
+fn a_whole_hex_fits_the_narrowest_dock() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut text = 0.0;
+    let _ = ctx.run_ui(Default::default(), |ui| {
+        let font = egui::FontId::monospace(theme::text::SMALL);
+        text = ui.painter().layout_no_wrap("#5a8a2e".into(), font, theme::TEXT).size().x + HEX_MARGIN.x * 2.0;
+    });
+    /// The dock's margins and its scroll bar.
+    const AROUND: f32 = 60.0;
+    let width = size::DOCK_SIDE.min - AROUND;
+    let (number, hex) = value_widths(width);
+    assert!(hex >= text, "{hex} for {text}");
+    assert!(number * 3.0 + hex + size::GAP_S * 3.0 <= width + 0.01);
+}

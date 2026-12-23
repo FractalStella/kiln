@@ -180,13 +180,24 @@ pub fn clip_fields(ui: &mut egui::Ui, time: &mut f32, clip: Clip, locked: Option
     moved
 }
 
-/// The zoom of a timeline: at the left end the whole clip fits.
+/// The zoom of a timeline, a magnifier and a bar: at the left end the whole clip fits.
 pub fn zoom_slider(ui: &mut egui::Ui, view: &mut View) {
     let most = view.most().ln();
     let mut at = if most > 0.0 { view.zoom().ln() / most } else { 0.0 };
-    ui.spacing_mut().slider_width = ZOOM_W;
-    let slider = theme::slider(&mut at, 0.0..=1.0).show_value(false);
-    if ui.add_enabled(most > 0.0, slider).on_hover_text("Zoom the timeline (wheel). Double-click the ruler to fit the clip").changed() {
+    let room = vec2(size::ICON + size::GAP_S + ZOOM_W, ui.spacing().interact_size.y);
+    // Its own direction: the bars lay their right slot out from the end, a menu from the start.
+    let changed = ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP_S;
+        ui.spacing_mut().slider_width = ZOOM_W;
+        let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+        theme::glyph(ui.painter(), "search", icon.center(), theme::TEXT_SECONDARY);
+        let slider = theme::slider(&mut at, 0.0..=1.0).named("Zoom").show_value(false);
+        ui.add_enabled(most > 0.0, slider)
+            .on_hover_text("Zoom the timeline (wheel). Double-click the ruler to fit the clip")
+            .on_disabled_hover_text("The whole clip shows already")
+            .changed()
+    });
+    if changed.inner {
         view.zoom_to((at * most).exp());
     }
 }

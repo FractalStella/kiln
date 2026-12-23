@@ -105,3 +105,23 @@ fn the_bar_is_one_row_at_1024() {
     let plain = height_at_1024(&mut app, |_, ui| theme::module_bar(ui, "plain", |_| {}, |_| {}));
     assert_eq!(bar, plain);
 }
+
+#[test]
+fn the_timeline_bar_is_one_row_at_1024() {
+    /// The width beside the tool column and the right docks, inside the panel's margins.
+    const ROOM: f32 = 618.0;
+    let mut app = app();
+    let mut file = doc();
+    let mut clip = Anim::new(1, "a clip with a long name");
+    (clip.length, clip.fps) = (20.0, 24.0);
+    file.anims.push(clip);
+    app.doc = Some(file);
+    app.anim = Some(1);
+    app.mode = Mode::Animate;
+    let within = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+        ui.allocate_ui(vec2(ROOM, 200.0), |ui| add(ui));
+    };
+    let bar = height_at_1024(&mut app, |a, ui| within(ui, &mut |ui| a.timeline_bar(ui)));
+    let button = theme::size::BAR.max(theme::size::TOOL_BUTTON_H);
+    assert!(bar < button * 1.5, "{bar} is more than one row");
+}

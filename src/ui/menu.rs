@@ -262,12 +262,24 @@ impl Menu<'_> {
     }
 }
 
+/// The id of the menu of a right click on `resp`. Its own: a drop-down or a tool group opens its list under egui's id
+/// for the same control, and with one id a right click opened both.
+fn right_click_id(resp: &Response) -> Id {
+    Popup::default_response_id(resp).with("right_click")
+}
+
+/// Whether `resp` has a menu open: the one a click opens, or the one a right click opens.
+pub fn open_on(resp: &Response) -> bool {
+    [Popup::default_response_id(resp), right_click_id(resp)].into_iter().any(|id| Popup::is_id_open(&resp.ctx, id))
+}
+
 /// The menu of a right click on `resp`, at the pointer.
 pub fn right_click<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
-    let id = Popup::default_response_id(resp);
+    let id = right_click_id(resp);
     // With no room below the pointer egui moves the menu up; no taller than the work area, it stays under the top bar.
     let height = work_area(&resp.ctx).height();
     Popup::context_menu(resp)
+        .id(id)
         .style(style)
         .align(RectAlign::BOTTOM_START)
         .align_alternatives(&[RectAlign::BOTTOM_END])

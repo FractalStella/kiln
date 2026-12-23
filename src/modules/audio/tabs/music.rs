@@ -1143,7 +1143,7 @@ impl Music {
         }
         if crate::ui::menu::item_if(ui, has, "export", "Bounce to the sound bank")
             .on_disabled_hover_text("Make or pick a song first")
-            .on_hover_text("Render this song into the project sound bank (usable in Record, Arrange, Rig 2D, Animate)")
+            .on_hover_text("Render this song into the project sound bank (usable in Record, Arrange, Rig, Animate)")
             .clicked()
         {
             self.bounce();

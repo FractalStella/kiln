@@ -95,3 +95,14 @@ fn six_brushes_and_four_layers_show_at_1600_by_900() {
     assert!(tall[1] >= open_height(brushes_body(6.0)), "six brushes: {tall:?}");
     assert!(tall[2] >= open_height(layers_body(4.0)), "four layers: {tall:?}");
 }
+
+#[test]
+fn no_dock_folds_at_1024_by_700() {
+    use crate::theme::size;
+    use crate::ui::dock::open_height;
+    // The seams between the bars take two points.
+    let room = 700.0 - size::TOP_BAR - size::BAR - size::STATUS - 2.0;
+    let tight = [super::super::colour_panel::tight_body(), brushes_body(TIGHT_BRUSH_ROWS), layers_body(LEAST_LIST_ROWS)];
+    let tall = tight.iter().map(|b| open_height(*b)).sum::<f32>();
+    assert!(tall <= room, "{tall} in {room}");
+}
