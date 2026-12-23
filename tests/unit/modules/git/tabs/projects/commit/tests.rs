@@ -361,6 +361,33 @@ fn the_last_commit_can_be_changed_with_the_same_form() {
     let _ = std::fs::remove_dir_all(d);
 }
 #[test]
+fn a_clash_can_be_fixed_by_hand_in_the_git_tracker() {
+    let origin = repo("hand");
+    commit(&origin, "base\n", "base");
+    let mine = clone_of(&origin, "hand-clone");
+    commit(&origin, "theirs\n", "theirs");
+    commit(&mine, "mine\n", "mine");
+    let _ = net::pull(&mine);
+    let mut c = Commit::default();
+    c.open(&mine);
+    assert!(c.files.iter().any(|f| f.path == "a.txt" && f.conflicted));
+    let was = vcs::conflict_text(&mine, "a.txt");
+    c.drafts.insert("a.txt".into(), Draft { was: was.clone(), text: "both\n".into() });
+    // Written by another program meanwhile: nothing is lost on either side.
+    std::fs::write(mine.join("a.txt"), "from outside\n").unwrap();
+    assert!(c.save_fix("a.txt").is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "from outside\n");
+    assert_eq!(c.drafts["a.txt"].text, "both\n");
+    std::fs::write(mine.join("a.txt"), &was).unwrap();
+    c.save_fix("a.txt").unwrap();
+    c.open(&mine);
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "both\n");
+    assert!(c.drafts.is_empty() && !c.files.iter().any(|f| f.conflicted));
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_reset_window() {
     crate::test_support::shots::window("git_reset", |_, _| {

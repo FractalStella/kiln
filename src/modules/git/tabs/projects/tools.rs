@@ -16,7 +16,7 @@ const LIST_H: f32 = 240.0;
 /// Each page with its icon, its name and what it holds: the rows of the module's menu too.
 pub const PAGES: [(Page, &str, &str, &str); 4] = [
     (Page::History, "pencil", "Rewrite history", "Reorder, rename, join or drop recent commits"),
-    (Page::Copy, "duplicate", "Copy a commit", "Bring one commit here by its hash (git cherry-pick)"),
+    (Page::ByHash, "duplicate", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
     (Page::GitHub, "note", "Issues and pull requests", "Write, answer, review and close them on GitHub"),
     (Page::Setup, "setup", "Project setup", "Editor, .gitignore, licence, steamcmd"),
 ];
@@ -25,7 +25,7 @@ pub const PAGES: [(Page, &str, &str, &str); 4] = [
 pub enum Page {
     #[default]
     History,
-    Copy,
+    ByHash,
     GitHub,
     Setup,
 }
@@ -197,7 +197,7 @@ impl GitTools {
             });
             match self.page {
                 Page::History => self.history_page(ui, path),
-                Page::Copy => self.copy_page(ui, path),
+                Page::ByHash => self.hash_page(ui, path),
                 Page::GitHub => self.github_page(ui, branch, slug, cfg),
                 Page::Setup => self.setup_page(ui, path, cfg),
             }
@@ -271,16 +271,22 @@ impl GitTools {
         });
     }
 
-    fn copy_page(&mut self, ui: &mut egui::Ui, path: &Path) {
-        let say = "For a commit that no branch has any more, like one from before the history was rewritten. The commits of a branch are in History.";
+    fn hash_page(&mut self, ui: &mut egui::Ui, path: &Path) {
+        let say = "For a commit whose hash you know, also one that no branch has any more. The commits of your branches are in History.";
         ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
         ui.horizontal(|ui| {
             ui.add(theme::kit::TextEdit::singleline(&mut self.hash).hint_text("Commit hash").desired_width(160.0));
             let ready = !self.hash.trim().is_empty();
-            let button = |ui: &mut egui::Ui| theme::btn_icon(ui, "duplicate", "Copy it here");
-            if theme::enabled_group(ui, ready, "Type a commit hash first", button).inner.clicked() {
-                self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
-            }
+            theme::enabled_group(ui, ready, "Type a commit hash first", |ui| {
+                let tip = "Adds that commit from another branch to this one (git cherry-pick)";
+                if theme::btn_icon(ui, "duplicate", "Copy it here").on_hover_text(tip).clicked() {
+                    self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
+                }
+                let tip = "Makes a new commit that undoes it. History is kept (git revert)";
+                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() {
+                    self.run(vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Undone in {new}")));
+                }
+            });
         });
     }
 
