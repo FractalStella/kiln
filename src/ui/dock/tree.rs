@@ -476,8 +476,15 @@ impl Tree {
         out
     }
 
+    /// Whether `panel` is docked or floating here, so another panel can go beside it. One in a window of its own is shown
+    /// but has nothing beside it.
+    pub fn docked(&self, panel: &str) -> bool {
+        self.nodes().any(|n| n.has(panel))
+    }
+
+    /// Whether `panel` is open anywhere: docked, floating or in a window of its own.
     pub fn shown(&self, panel: &str) -> bool {
-        self.nodes().any(|n| n.has(panel)) || self.windows.iter().any(|w| w.panel == panel)
+        self.docked(panel) || self.windows.iter().any(|w| w.panel == panel)
     }
 
     /// The panels in front: each group's open tab, folded or not, and every panel in a window of its own.

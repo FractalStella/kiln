@@ -152,6 +152,7 @@ fn a_panel_in_its_own_window_has_the_place_it_came_from() {
         t.tear(&panel);
         assert_eq!(t.place_of(&panel), Some(place), "{panel}");
         assert!(!t.takes(&Drop::Into(panel.clone())), "{panel} is in no dock");
+        assert!(t.shown(&panel) && !t.docked(&panel), "{panel}");
         t = was;
     }
 }

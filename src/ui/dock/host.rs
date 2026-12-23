@@ -291,9 +291,11 @@ impl Host<'_> {
     pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
         let mut tree = self.load(ctx, default);
         let Some(place) = tree.place_of(panel) else { return };
+        let was_docked = tree.docked(panel);
         tree.hide(panel);
         // The tab it was put in front of comes back to the front.
-        if let Drop::Into(other) = &place
+        if was_docked
+            && let Drop::Into(other) = &place
             && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(other)
         {
             *active = tabs.iter().position(|p| p == other).unwrap_or(0);
@@ -704,6 +706,7 @@ impl Host<'_> {
                 });
                 ui.ctx().input(|i| i.viewport().close_requested())
             });
+            note_drawn(ctx, self.module, &torn.panel);
             match go {
                 Some(go) => self.go(ctx, torn.panel.clone(), go, at, frame),
                 None if shut => frame.closes.push(torn.panel.clone()),
