@@ -23,16 +23,17 @@ impl Paint {
             ui,
             "paint",
             |ui| {
-                let Some(d) = doc else { return };
-                fact(ui, "size", format!("{} × {} px", d.buf.w, d.buf.h));
-                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
-                fact(ui, "format", "RGBA 8-bit · sRGB");
-                if let Some(l) = d.stack.list.get(d.stack.active) {
-                    fact(ui, "layer", format!("Layer: {}", l.name));
+                if let Some(d) = doc {
+                    fact(ui, "size", format!("{} × {} px", d.buf.w, d.buf.h));
+                    // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
+                    fact(ui, "format", "RGBA 8-bit · sRGB");
+                    if let Some(l) = d.stack.list.get(d.stack.active) {
+                        fact(ui, "layer", format!("Layer: {}", l.name));
+                    }
                 }
                 if !status.is_empty() {
                     let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
-                    crate::theme::fact_ink(ui, "message", status, ink);
+                    crate::theme::message(ui, status, ink);
                 }
             },
             |ui| {

@@ -885,7 +885,7 @@ impl Tab for Projects {
                         acts.push(Act::Url(url));
                     }
                     let (open_label, open_tip) = if !self.pcfg(&p.path).editor.trim().is_empty() {
-                        ("Open in editor", "Open the project in the editor chosen in More > Project setup")
+                        ("Open in editor", "Open the project in the editor chosen in ☰ > Project setup")
                     } else if p.kind == Kind::Godot {
                         ("Open in Godot", "Open the project in the Godot editor")
                     } else {
@@ -1083,7 +1083,7 @@ impl Tab for Projects {
                     }
                     Page::Issues => {
                         if self.cfg.token.is_empty() {
-                            ui.label("Sign in to GitHub (More) to see issues and pull requests.");
+                            ui.label("Sign in to GitHub (☰) to see issues and pull requests.");
                             return;
                         }
                         match &self.issues {
@@ -1438,7 +1438,7 @@ impl Projects {
                             crate::theme::note(
                                 ui,
                                 crate::theme::Tone::Teal,
-                                "Sign in to GitHub (More) to pick from your repositories, or paste an https URL.",
+                                "Sign in to GitHub (☰) to pick from your repositories, or paste an https URL.",
                             );
                         }
                         None => {

@@ -744,6 +744,13 @@ impl Shell {
         ui.set_min_width(210.0);
         self.open_rows(ui, ctx);
         ui.separator();
+        self.undo_rows(ui, ctx);
+        ui.separator();
+        self.save_row(ui, ctx);
+        self.file_rows(ui, ctx);
+    }
+
+    fn undo_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if file_row(ui, "undo", "Undo", "Ctrl+Z") {
             self.undo_redo(ctx, false);
             ui.close();
@@ -752,9 +759,6 @@ impl Shell {
             self.undo_redo(ctx, true);
             ui.close();
         }
-        ui.separator();
-        self.save_row(ui, ctx);
-        self.file_rows(ui, ctx);
     }
 
     /// New, open and recent: whole files of the module.
@@ -874,6 +878,8 @@ impl Shell {
                         self.tabs[cur].file_items(ui, &mut cx);
                         ui.separator();
                         crate::theme::enabled_group(ui, !busy, BUSY, |ui| {
+                            self.undo_rows(ui, ctx);
+                            ui.separator();
                             self.save_row(ui, ctx);
                             crate::ui::menu::sub(ui, "folder", &format!("{} file", m.title), |ui| {
                                 self.open_rows(ui, ctx);

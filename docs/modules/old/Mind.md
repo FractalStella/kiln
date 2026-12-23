@@ -10,7 +10,7 @@ Endless canvas, floating minimal toolbar.
 
 ## Code map
 - `src/modules/desk/mind.rs`: `Mind`, `Doc` (items, links, `tidy()`, `svg()`, `outline()`), `Tab::ui` (canvas), `floating()` (the floating bars), `run()`.
-- Layout (Miro): top bar = hint (or the Connect prompt) | Tidy, ⋯ (import outline), Export (primary: SVG / Markdown outline). Canvas with floating bars: shape tools + Connect on the left edge, the selected item's bar above it (Colour, Shape ▾, Border, text size A− / A+ / Auto, Bold, + Child (Enter adds a sibling), Arrange menu: front/back, align, distribute, group, lock, duplicate, delete; a frame can be exported as PNG), zoom − 100% + bottom right (zooms about the view centre).
+- Layout (Miro): top bar = hint (or the Connect prompt) | Tidy, ☰ (import outline), Export (primary: SVG / Markdown outline). Canvas with floating bars: shape tools + Connect on the left edge, the selected item's bar above it (Colour, Shape ▾, Border, text size A− / A+ / Auto, Bold, + Child (Enter adds a sibling), Arrange menu: front/back, align, distribute, group, lock, duplicate, delete; a frame can be exported as PNG), zoom − 100% + bottom right (zooms about the view centre).
 
 ## Status
 - 2026-11-17: redesigned from a wrapped button row into Miro-style floating toolbars.

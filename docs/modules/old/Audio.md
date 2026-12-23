@@ -12,7 +12,7 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
 - Shared sound widgets: `src/modules/studio/kit.rs` — `bar3` (top bar with a centred transport zone that drops to a 2nd row instead of
   overlapping), `record_button`, `play_button`, `icon_button`/`icon_toggle` (+ `draw_rewind`, `draw_metronome`), `lcd` (gold time
   display), `mini_meter`, `toggle`, `label_w` (left-aligned form label), `side_w` (panel width relative to the window). Foley uses it too.
-- **Record** = `Studio` (studio.rs, `impl Tab`, title "RECORD"). `ui` → `top_bar` (kit::bar3: segmented Record/Clips/Sound bank + mic
+- **Record** = `Studio` (studio.rs, `impl Tab`, title "RECORD"). `ui` → `top_bar` (theme::module_bar_slots: segmented Record/Clips/Sound bank + mic
   picker | take clock LCD | Export, ⋯ `more_items`, Effects toggle) then `record_view` / `clips_view` / bank editor (`crate::sfx::ui::Editor`).
   - `record_view`: left `script_panel` (lines list, empty state with "Paste a script"), right `fx_panel` → `chain_panel` (toggle with
     Effects), centre: `prompter`, `transport` (prev line · big round record · next line), `input_strip` (meter, level words, gain,

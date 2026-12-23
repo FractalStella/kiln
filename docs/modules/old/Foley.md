@@ -10,7 +10,7 @@ Search + tag filter on top, sound list, waveform + trim editor; primary Export.
 
 ## Code map
 - `Foley` (`impl Tab`), data `Doc { sounds: Vec<Sound> }`, audio in `clips` (original bytes + decoded PCM), `processed()` = trim/fade/gain.
-- `ui` → `top_bar` (search field, Add sounds…, round record + timer | sound count, ⋯ send to sound bank / delete, **Export**) →
+- `ui` → `top_bar` (search field, Add sounds…, round record + timer | sound count, ☰ send to sound bank / delete, **Export**) →
   `filter_row` (Splice-style kind chips with counts + rating filter) → left `list` (rows with cached mini waveform `peaks`, playhead,
   stars) + centre `editor` (play, name, big trim `waveform` with playhead, Sound: gain/normalise/fades, Organise: kind, rating, tags,
   notes). Empty library → `theme::empty_state` (Add sounds / Record).

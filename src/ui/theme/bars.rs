@@ -270,7 +270,12 @@ pub fn fact_ink(ui: &mut egui::Ui, name: &str, text: impl Into<String>, ink: egu
 /// What to do next while a tool of several steps is running, cut to the room left (whole on hover). Everything else
 /// about a tool is in its tooltip and in F1.
 pub fn hint(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let shown = egui::RichText::new(text).size(super::text::SMALL).color(super::TEXT_MUTED);
+    message(ui, text, super::TEXT_MUTED)
+}
+
+/// A line that says what just happened, in a colour that means something; cut to the room left (whole on hover).
+pub fn message(ui: &mut egui::Ui, text: &str, ink: egui::Color32) -> egui::Response {
+    let shown = egui::RichText::new(text).size(super::text::SMALL).color(ink);
     ui.add(egui::Label::new(shown).truncate()).on_hover_text(text)
 }
 

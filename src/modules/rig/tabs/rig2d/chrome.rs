@@ -27,11 +27,9 @@ pub fn chan_help(c: Chan) -> &'static str {
     }
 }
 
-fn cluster(ui: &mut egui::Ui, _name: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        add(ui);
-    });
+/// A group of tools. The buttons stand in the bar itself, so a narrow bar wraps them one by one.
+fn cluster(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    add(ui);
 }
 fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
     if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) }
@@ -49,11 +47,11 @@ impl Rig2d {
         let left = |ui: &mut egui::Ui| {
             let this = &mut **me.borrow_mut();
             let simple = this.qa.simple;
-            cluster(ui, "Level", |ui| {
+            cluster(ui, |ui| {
                 if itb(ui, compact, "sparkle", "Simple", simple, "Simple mode: only the basics for emotes and quick animations: bones, mesh bend, swap sets (mouths, eyes), opacity and show / hide keys. Click again for every tool.").clicked() { this.set_simple(!simple); }
             });
             vsep(ui);
-            cluster(ui, "Tools", |ui| {
+            cluster(ui, |ui| {
                 for (t, g, title, key, desc) in [
                     (
                         Tool::Select,
@@ -168,7 +166,7 @@ impl Rig2d {
             });
             if !simple {
                 vsep(ui);
-                cluster(ui, "Scene", |ui| {
+                cluster(ui, |ui| {
                     let cur = if has { fx_layers::current_filter(this) } else { None };
                     let r = ui
                         .add_enabled(has, |ui: &mut egui::Ui| {
@@ -262,7 +260,7 @@ impl Rig2d {
                 });
             }
             vsep(ui);
-            cluster(ui, "Mode", |ui| {
+            cluster(ui, |ui| {
                 if itb(
                     ui,
                     compact,
@@ -292,7 +290,7 @@ impl Rig2d {
                 }
             });
             vsep(ui);
-            cluster(ui, "View", |ui| {
+            cluster(ui, |ui| {
                 if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() {
                     this.view.request_fit();
                 }
@@ -351,7 +349,7 @@ impl Rig2d {
                 }
             });
             vsep(ui);
-            cluster(ui, "Edit", |ui| {
+            cluster(ui, |ui| {
                 if ui
                     .add_enabled(has, |ui: &mut egui::Ui| {
                         theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")
@@ -379,7 +377,7 @@ impl Rig2d {
                 }
             });
             vsep(ui);
-            cluster(ui, "File", |ui| {
+            cluster(ui, |ui| {
                 if itb(
                     ui,
                     compact,

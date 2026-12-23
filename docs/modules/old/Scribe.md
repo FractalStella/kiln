@@ -11,7 +11,7 @@ Word processor (Google Docs / Word): menu bar, formatting bar with ruler, page v
 ## Code map
 - `src/modules/office/scribe.rs`: `Scribe` (`new()`), `Tab::ui`, `run()` (exports and open), `format_bar`, `find_bar`, `page_setup`, `upgrade` (old Markdown documents). The document model and editor are `office/rich/` (`doc.rs`, `editor.rs`, `layout.rs`, `docx.rs` read/write, `convert.rs`, `faces.rs`, `proof.rs` spell check with `Dictionary`). `md.rs` is the shared Markdown parser/renderer (Markdown export/import).
 - `scribe_word.rs`: `menu_bar` (Document, Page setup, Edit, View, Insert, Table, Special character, Format, Paragraph style, Change case, Tools), `ruler`, `font_menu`, spell-check `panel`, `status_bar` (word count).
-- Layout: top bar = title field | Export (primary: Word document (.docx), Web page (.html, print it to PDF), Markdown (.md), Plain text (.txt)), More ⋯ (Open a document, Find and replace Ctrl+H, Show the outline, Page setup). Under it the menu bar, then the formatting bar (and ruler); find bar when open; Outline on the left; status bar at the bottom.
+- Layout: top bar = title field | Export (primary: Word document (.docx), Web page (.html, print it to PDF), Markdown (.md), Plain text (.txt)), ☰ (the word processor menus; Open a document, Find and replace Ctrl+H, Show the outline, Page setup). Under it the formatting bar (and ruler); find bar when open; Outline on the left; status bar at the bottom.
 ## Status
 - 2026-11-17: redesigned. Header/footer moved from the left panel into a Page setup popover; Import moved to ⋯; formatting buttons got their own bar; outline is clickable.
 
