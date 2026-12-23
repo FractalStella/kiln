@@ -161,7 +161,6 @@ key src/modules/paint/tabs/paint/text_edit.rs 1
 key src/modules/particles/tabs/particles.rs 1
 key src/modules/playtest/tabs/playtest.rs 4
 key src/modules/present/tabs/present.rs 18
-key src/modules/refboard/tabs/refboard.rs 9
 key src/modules/rig/tabs/rig2d.rs 7
 key src/modules/rig/tabs/rig2d/curves.rs 1
 key src/modules/rig/tabs/rig2d/fx_tracks.rs 3
@@ -224,7 +223,6 @@ old-help src/modules/notes/tabs/notes.rs 2
 old-help src/modules/particles/tabs/particles.rs 2
 old-help src/modules/playtest/tabs/playtest.rs 2
 old-help src/modules/present/tabs/present.rs 2
-old-help src/modules/refboard/tabs/refboard.rs 2
 old-help src/modules/rig/tabs/rig2d.rs 1
 old-help src/modules/scenes/tabs/scenes.rs 1
 old-help src/modules/scribe/tabs/scribe.rs 2
@@ -264,8 +262,6 @@ side-panel src/modules/paint/tabs/paint.rs 1
 side-panel src/modules/particles/tabs/particles.rs 2
 side-panel src/modules/playtest/tabs/playtest.rs 1
 side-panel src/modules/present/tabs/present.rs 3
-side-panel src/modules/refboard/tabs/refboard.rs 1
-side-panel src/modules/refboard/tabs/refboard/docks.rs 1
 side-panel src/modules/rig/tabs/rig2d.rs 3
 side-panel src/modules/scenes/tabs/scenes.rs 3
 side-panel src/modules/scribe/tabs/scribe.rs 4

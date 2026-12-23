@@ -153,7 +153,7 @@ Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.r
 - AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
 
 A printed page (Scribe's paper, the vector page):
-- PAPER #fdfbf7, PAPER_TEXT #1c1816
+- PAPER #fdfbf7, PAPER_TEXT #1c1816, NOTE #d8c08c (a sticky note, with PAPER_TEXT)
 
 Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the Hearth bricks) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
 

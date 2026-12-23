@@ -304,6 +304,39 @@ impl Host<'_> {
         self.front(ctx, default, panel);
     }
 
+    /// A Show menu's row for each panel, ticked while it is shown: one that was hidden comes back in front, where it was
+    /// or at `home`. `tip` says what a panel is for ("" for none).
+    pub fn show_rows(
+        &self,
+        ui: &mut egui::Ui,
+        default: impl Fn() -> Tree,
+        home: impl Fn(&Tree, &str) -> Drop,
+        tip: impl Fn(&str) -> &'static str,
+    ) {
+        let ctx = ui.ctx().clone();
+        let tree = self.load(&ctx, &default);
+        for (panel, tab) in self.panels {
+            let shown = tree.shown(panel);
+            let mut row = crate::ui::menu::tick(ui, shown, tab.name);
+            if !tip(panel).is_empty() {
+                row = row.on_hover_text(tip(panel));
+            }
+            match (row.clicked(), shown) {
+                (true, true) => self.put_away(&ctx, &default, panel),
+                (true, false) => self.bring(&ctx, &default, panel, |t| home(t, panel)),
+                _ => {}
+            }
+        }
+    }
+
+    /// The last row of a Show menu.
+    pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
+        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+            write(ui.ctx(), self.module, &default());
+            ui.close();
+        }
+    }
+
     /// Draws `panel` as a card at `at` while its dock is out of sight (hidden with Tab, or shut to an icon in a narrow
     /// window), for a panel the user must be able to reach. Call it after `show`, with the plan that gave.
     pub fn keep_in_sight(&self, ctx: &egui::Context, plan: &Plan, panel: &str, at: Rect, body: impl FnOnce(&mut egui::Ui)) {
