@@ -145,7 +145,7 @@ impl Rig2d {
         {
             self.clean = !helpers;
         }
-        ui.add_enabled_ui(helpers, |ui| {
+        theme::enabled_group(ui, helpers, "Turn on Helpers first", |ui| {
             menu::check(ui, &mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
             menu::check(ui, &mut self.show_mesh, "Mesh of the selection");
             menu::check(ui, &mut self.qa.show_names, "Bone names");

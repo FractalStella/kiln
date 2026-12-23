@@ -1,5 +1,4 @@
 use super::*;
-use crate::theme;
 use crate::ui::dialog::{Answer, Dialog};
 
 pub struct Qa {
