@@ -396,7 +396,7 @@ impl Paint {
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
     pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
-            ui.horizontal(|ui| self.tab_strip(ui, cx));
+            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx));
         });
     }
 

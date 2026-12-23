@@ -60,6 +60,12 @@ const RULES: &[Rule] = &[
         home: &["src/ui/theme/"],
         instead: "theme::look (row, tile, choice, control), or theme::primary_button for the main action",
     },
+    Rule {
+        job: "tab",
+        marks: &["TAB_UNDERLINE", "tab_chip", "tab_bar("],
+        home: &["src/ui/tabs.rs", "src/ui/theme/"],
+        instead: "ui::tabs",
+    },
     Rule { job: "toast", marks: &["fn toast("], home: &[], instead: "modules::notify" },
     Rule {
         job: "key",

@@ -150,7 +150,6 @@ forge-ui src/modules/audio/tabs/music/tracker.rs 2
 forge-ui src/modules/audio/tabs/studio.rs 11
 forge-ui src/modules/board/tabs/board.rs 8
 forge-ui src/modules/brushes/tabs/brushes.rs 1
-forge-ui src/modules/code/tabs/code.rs 2
 forge-ui src/modules/code/tabs/code/files.rs 1
 forge-ui src/modules/cut/tabs/cut/panels.rs 5
 forge-ui src/modules/fonts/tabs/font.rs 14
@@ -305,8 +304,8 @@ key src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 key src/modules/forge/tabs/forge/stage/view.rs 1
 key src/modules/jams/tabs/jams.rs 3
 key src/modules/mind/tabs/mind.rs 4
-key src/modules/model/tabs/pose.rs 16
-key src/modules/model/tabs/rooms.rs 13
+key src/modules/model/tabs/pose.rs 14
+key src/modules/model/tabs/rooms.rs 12
 key src/modules/model/tabs/rooms/plan.rs 7
 key src/modules/notes/tabs/notes.rs 2
 key src/modules/paint/tabs/paint.rs 1
@@ -538,7 +537,6 @@ state-fill src/modules/forge/tabs/forge/inspect/inspector_pages.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/state_editor.rs 2
 state-fill src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 state-fill src/modules/jams/tabs/jams.rs 1
-state-fill src/modules/paint/tabs/paint/canvas_tabs.rs 1
 state-fill src/modules/paint/tabs/paint/colour_panel.rs 1
 state-fill src/modules/present/tabs/present.rs 1
 state-fill src/modules/rig/tabs/rig2d/liquid2ui.rs 1
@@ -547,8 +545,8 @@ state-fill src/modules/scribe/tabs/scribe/rich/layout.rs 2
 state-fill src/modules/story/tabs/dialogue/canvas.rs 2
 state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
-state-fill src/ui/dock.rs 1
 state-fill src/ui/forge_ui.rs 8
+tab src/ui/dock/host.rs 1
 toast src/gfx/scene3d.rs 1
 toast src/gfx/scene3d/animate.rs 1
 tooltip-card src/app/home/menu.rs 1

@@ -9,7 +9,8 @@ pub mod tree;
 pub mod workspace;
 
 use crate::theme::{self, size};
-use eframe::egui::{self, Color32, FontFamily, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use crate::ui::tabs;
+use eframe::egui::{self, Color32, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 /// One tab in a panel header: its icon, in the colour of its group, and its name.
 #[derive(Clone, Copy, Debug)]
@@ -48,9 +49,9 @@ pub struct PanelRects {
     pub footer: Option<Rect>,
 }
 
-/// The width of a tab whose name measures `text_w`: the icon, a gap, the name, a gap each side.
+/// The width of a tab whose name measures `text_w`: the name and a gap each side.
 pub fn tab_width(text_w: f32) -> f32 {
-    size::GAP_S + size::ICON + size::GAP_S + text_w + size::GAP_S
+    size::GAP_L + text_w + size::GAP_L
 }
 
 /// The width of a tab that shows only its icon (a header too narrow for every name).
@@ -184,10 +185,6 @@ pub struct PanelOut<R> {
     pub frame: Rect,
 }
 
-fn tab_font(on: bool) -> FontId {
-    FontId::new(theme::text::PANEL, if on { theme::semibold() } else { FontFamily::Proportional })
-}
-
 /// Draws the frame of `spec` over the rest of `ui` (use it in a `theme::flush_dock` frame) and the body inside it;
 /// the body fills its rectangle, so a list in it grows with the panel.
 pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl FnOnce(&mut egui::Ui) -> R) -> PanelOut<R> {
@@ -202,7 +199,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         .tabs
         .iter()
         .enumerate()
-        .map(|(i, t)| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x + count_width(count_w(i)))
+        .map(|(i, t)| ui.painter().layout_no_wrap(t.name.to_string(), tabs::font(true), theme::TEXT).size().x + count_width(count_w(i)))
         .collect();
     let rects = layout(frame, spec, &widths, is_folded);
     #[cfg(test)]
@@ -224,12 +221,10 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, i == spec.active, tab.name));
         let on = i == spec.active;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
-        if resp.hovered() && !on {
-            p.rect_filled(r.shrink2(vec2(0.0, size::GAP_S)), size::GAP_S, theme::HOVER);
-        }
-        theme::glyph(&p, tab.glyph, pos2(r.left() + size::GAP_S + size::ICON / 2.0, r.center().y), tab.colour);
+        tabs::plate(&p, *r, on, &resp, tabs::Joins::Panel);
         if r.width() <= icon_tab_width() + 0.5 && !on {
-            // An icon-only tab: the name is in its tip.
+            // A header too narrow for every name: an icon-only tab, the name in its tip.
+            theme::glyph(&p, tab.glyph, r.center(), tab.colour);
             if resp.clicked() {
                 picked = Some(i);
             }
@@ -242,9 +237,8 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             }
             continue;
         }
-        let text = if on || resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
-        let name =
-            p.text(pos2(r.left() + size::GAP_S * 2.0 + size::ICON, r.center().y), egui::Align2::LEFT_CENTER, tab.name, tab_font(on), text);
+        let at = pos2(r.left() + size::GAP_L, r.center().y);
+        let name = p.text(at, egui::Align2::LEFT_CENTER, tab.name, tabs::font(on), tabs::ink(on, resp.hovered()));
         if let Some(n) = count_text(i) {
             let galley = p.layout_no_wrap(n, count_font.clone(), theme::TEXT_SECONDARY);
             let pill = Rect::from_min_size(
@@ -253,16 +247,6 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             );
             p.rect_filled(pill, size::GAP_S, theme::CONTROL);
             p.galley(pill.center() - galley.size() / 2.0, galley, theme::TEXT_SECONDARY);
-        }
-        if on {
-            let line = Rect::from_min_max(
-                pos2(r.left() + size::GAP_S, r.bottom() - size::TAB_UNDERLINE),
-                pos2(r.right() - size::GAP_S, r.bottom()),
-            );
-            p.rect_filled(line, 0.0, theme::ACCENT);
-        }
-        if resp.has_focus() {
-            p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
         }
         if resp.clicked() {
             picked = Some(i);
@@ -357,7 +341,7 @@ pub fn tool_bar_drawn(
     let left = |ui: &mut egui::Ui| {
         let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), Sense::hover());
         icon(ui.painter(), r.center(), colour);
-        ui.label(egui::RichText::new(name).font(tab_font(true)).color(theme::TEXT));
+        ui.label(egui::RichText::new(name).font(tabs::font(true)).color(theme::TEXT));
         ui.add_space(size::GAP_L - size::GAP_S);
         values(ui);
         ui.add_space(size::GAP_L - size::GAP_S);

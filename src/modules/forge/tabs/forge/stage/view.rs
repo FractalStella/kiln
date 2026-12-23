@@ -132,7 +132,7 @@ impl Engine {
         let mut close_right: Option<usize> = None;
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
-        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
         let seen_id = egui::Id::unique("scene_tabs_seen");
         let switched: bool = ui.ctx().data_mut(|d| d.get_temp::<String>(seen_id).as_deref() != Some(cur.as_str()));
         if switched {
@@ -140,8 +140,10 @@ impl Engine {
         }
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
-            let (clicked, closed, tab_resp) = tab_chip(ui, *t == cur, n, "Close this scene");
-            let tab_resp = tab_resp.interact(egui::Sense::click_and_drag()).on_hover_text(t);
+            let tab = crate::ui::tabs::Document { name: n, open: *t == cur, unsaved: *t == cur && dirty, close: Some("Close this scene") };
+            let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("play_scene"));
+            let (closed, clicked) = (out.closed, !out.closed && out.tab.clicked());
+            let tab_resp = out.tab.on_hover_text(t);
             if *t == cur && switched {
                 tab_resp.scroll_to_me(None);
             }
@@ -246,38 +248,40 @@ impl Engine {
     }
     fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let center = self.center;
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                egui::ScrollArea::horizontal()
-                    .id_salt("engine_center_tabs")
-                    .auto_shrink([false, true])
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                            self.main_screen_switcher(ui, dirty);
-                            if !self.emb.is_empty() {
-                                ui.separator();
+        crate::ui::tabs::strip(ui, |ui| {
+            egui::ScrollArea::horizontal()
+                .id_salt("engine_center_tabs")
+                .auto_shrink([false, true])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
+                        self.main_screen_switcher(ui, dirty);
+                        if !self.emb.is_empty() {
+                            ui.separator();
+                        }
+                        self.scene_tabs(ui, acts, dirty);
+                        let mut close_emb: Option<usize> = None;
+                        for (k, e) in self.emb.iter().enumerate() {
+                            let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let tab = crate::ui::tabs::Document {
+                                name: &nm,
+                                open: center == k + 1,
+                                unsaved: false,
+                                close: Some("Close this editor (saves first)"),
+                            };
+                            let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("pencil"));
+                            if out.closed {
+                                close_emb = Some(k);
+                            } else if out.tab.clicked() {
+                                self.center = k + 1;
                             }
-                            self.scene_tabs(ui, acts, dirty);
-                            let mut close_emb: Option<usize> = None;
-                            for (k, e) in self.emb.iter().enumerate() {
-                                let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                let (clicked, closed, _) =
-                                    tab_chip(ui, center == k + 1, &format!("✎ {nm}"), "Close this editor (saves first)");
-                                if clicked {
-                                    self.center = k + 1;
-                                }
-                                if closed {
-                                    close_emb = Some(k);
-                                }
-                            }
-                            if let Some(k) = close_emb {
-                                self.close_embedded(k);
-                            }
-                        });
+                        }
+                        if let Some(k) = close_emb {
+                            self.close_embedded(k);
+                        }
                     });
-            });
+                });
         });
         if self.center > self.emb.len() {
             self.center = 0;
@@ -1409,70 +1413,6 @@ impl Engine {
 const SIDE_NAMES: [&str; 4] = ["Perspective", "Top", "Front", "Right"];
 
 struct SceneTab(usize);
-
-fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> (bool, bool, egui::Response) {
-    let font: egui::FontId = egui::FontId::proportional(crate::theme::text::BODY);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT);
-    let (pad, close_w): (f32, f32) = (10.0, 22.0);
-    let clean: &str = text.trim_start_matches("✎ ").trim_end_matches(" •");
-    let kind: Option<(&str, egui::Color32)> = if clean.ends_with(".tscn") || clean.ends_with(".scn") {
-        Some(("play_scene", crate::theme::ACCENT))
-    } else if clean.ends_with(".gd") || clean.ends_with(".kn") || clean.ends_with(".cs") || clean.ends_with(".gdshader") {
-        Some(("text", crate::theme::INFO))
-    } else {
-        None
-    };
-    let icon_w: f32 = if kind.is_some() { 20.0 } else { 0.0 };
-    let (rect, response) =
-        crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click(), close_hint);
-    let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
-    let close_response = crate::theme::kit::name(ui, ui.interact(close_rect, response.id.with("close"), egui::Sense::click()), close_hint)
-        .on_hover_text(close_hint);
-    if selected {
-        ui.painter().rect_filled(rect, 2.0, theme::CONTROL);
-        ui.painter().line_segment(
-            [rect.left_bottom() - vec2(0.0, 1.0), rect.right_bottom() - vec2(0.0, 1.0)],
-            egui::Stroke::new(2.0, theme::ACCENT),
-        );
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, 2.0, theme::DOCK);
-    }
-    if let Some((glyph_id, tint)) = kind {
-        theme::glyph(
-            ui.painter(),
-            glyph_id,
-            pos2(rect.left() + pad + 7.0, rect.center().y),
-            if selected { tint } else { tint.gamma_multiply(0.8) },
-        );
-    }
-    ui.painter().text(
-        pos2(rect.left() + pad + icon_w, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        text,
-        font,
-        if text.ends_with('•') {
-            theme::WARNING
-        } else if selected {
-            theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        },
-    );
-    if close_response.hovered() {
-        ui.painter().rect_filled(close_rect, 2.0, theme::BACKGROUND);
-    }
-    ui.painter().text(
-        close_rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "×",
-        egui::FontId::proportional(crate::theme::text::BODY),
-        if close_response.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
-    );
-    let closed: bool = close_response.clicked() || response.middle_clicked();
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    close_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Close {text}")));
-    (response.clicked() && !closed, closed, response)
-}
 
 impl Engine {
     fn reveal_in_library(&mut self, res: &str) {

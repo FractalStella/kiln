@@ -3413,59 +3413,36 @@ impl Board {
         let mut right = None;
         egui::ScrollArea::horizontal().id_salt("board_tabs_scroll").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
                 for (slot, &b) in self.open.clone().iter().enumerate() {
                     let Some(bd) = self.doc.boards.get(b) else { continue };
                     let on = self.active == b;
                     let side = self.split == Some(b);
-                    let r = ui
-                        .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
-                            egui::Frame::new()
-                                .fill(if on || side { theme::CONTROL } else { theme::DOCK })
-                                .corner_radius(egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 })
-                                .inner_margin(egui::Margin { left: 10, right: 6, top: 5, bottom: 5 })
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 6.0;
-                                        if !bd.icon.is_empty() {
-                                            ui.label(egui::RichText::new(&bd.icon).size(crate::theme::text::BODY));
-                                        }
-                                        ui.label(
-                                            egui::RichText::new(&bd.name)
-                                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                                .color(if on || side { theme::TEXT } else { theme::TEXT_SECONDARY }),
-                                        );
-                                        let n: usize = bd
-                                            .columns
-                                            .iter()
-                                            .filter(|c| c.state < 3)
-                                            .map(|c| c.cards.iter().filter(|x| !x.archived).count())
-                                            .sum();
-                                        ui.label(egui::RichText::new(n.to_string()).small().color(theme::TEXT_MUTED))
-                                            .on_hover_text("Open cards");
-                                        if self.open.len() > 1
-                                            && ui
-                                                .add(
-                                                    crate::theme::kit::Button::new(egui::RichText::new("×").color(theme::TEXT_MUTED))
-                                                        .frame(false),
-                                                )
-                                                .on_hover_text("Close the tab (the board stays in the file: reopen it from Boards)")
-                                                .clicked()
-                                        {
-                                            close = Some(slot);
-                                        }
-                                    });
-                                });
-                        })
-                        .response;
-                    if on || side {
-                        ui.painter().rect_filled(
-                            Rect::from_min_size(pos2(r.rect.min.x, r.rect.max.y - 2.5), vec2(r.rect.width(), 2.5)),
-                            0.0,
-                            rgb(bd.color),
-                        );
+                    let cards: usize =
+                        bd.columns.iter().filter(|c| c.state < 3).map(|c| c.cards.iter().filter(|x| !x.archived).count()).sum();
+                    let name = format!("{}  {cards}", bd.name);
+                    let tab = crate::ui::tabs::Document {
+                        name: &name,
+                        open: on || side,
+                        unsaved: false,
+                        close: (self.open.len() > 1).then_some("Close the tab (the board stays in the file: reopen it from Boards)"),
+                    };
+                    // The board's own colour: under its emoji, or a dot when it has none.
+                    let out = crate::ui::tabs::document(ui, &tab, |p, q| {
+                        if bd.icon.is_empty() {
+                            p.circle_filled(q.center(), q.width() / 4.0, rgb(bd.color));
+                        } else {
+                            let font = egui::FontId::proportional(theme::text::BODY);
+                            p.text(q.center(), egui::Align2::CENTER_CENTER, &bd.icon, font, theme::TEXT);
+                            let bar = Rect::from_min_size(pos2(q.left(), q.bottom()), vec2(q.width(), theme::size::SPLIT));
+                            p.rect_filled(bar, 0.0, rgb(bd.color));
+                        }
+                    });
+                    if out.closed {
+                        close = Some(slot);
                     }
-                    if r.clicked() {
+                    let r = out.tab.on_hover_text(format!("{}: {cards} open cards. Double-click for its settings", bd.name));
+                    if !out.closed && r.clicked() {
                         if side {
                             self.split = Some(self.active);
                         }
@@ -3844,8 +3821,8 @@ impl Tab for Board {
         self.settings_window(&ctx);
         self.live_sync(&ctx);
         egui::Panel::top("board_tabs")
-            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 }))
-            .show(ui, |ui| self.tab_strip(ui, &mut acts));
+            .frame(theme::bar_frame())
+            .show(ui, |ui| crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, &mut acts)));
         let bd = &self.doc.boards[self.active.min(nb - 1)];
         let kn_f = bd.kind_names();
         let mut owners: Vec<String> = bd
