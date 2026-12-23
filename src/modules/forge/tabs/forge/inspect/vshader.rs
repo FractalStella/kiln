@@ -215,6 +215,7 @@ impl Engine {
                     let side: f32 = 250.0;
                     let board_width: f32 = (ui.available_width() - side - 8.0).max(200.0);
                     if self.xf.x.vs.show_code {
+                        ui.scope(|ui| {
                         crate::theme::bars_beside(ui);
                         egui::ScrollArea::both()
                             .id_salt("vs_code")
@@ -226,6 +227,7 @@ impl Engine {
                                     egui::Label::new(RichText::new(graph["code"].as_str().unwrap_or("")).monospace().size(crate::theme::text::BODY)).extend(),
                                 );
                             });
+                        });
                     } else {
                         self.shader_board(ui, &graph, vec2(board_width, height), &mut edits);
                     }

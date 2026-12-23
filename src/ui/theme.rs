@@ -70,7 +70,7 @@ fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
 }
 /// Call this before a `ScrollArea` that scrolls sideways, also when it scrolls down too: its bars take room of their own
 /// then. Without it a bar lies in the margin every list keeps for it at the right, and the one below would cover the
-/// content.
+/// content. It counts for the rest of `ui`: give the area a `ui.scope` of its own when other lists follow it.
 pub fn bars_beside(ui: &mut egui::Ui) {
     let scroll = &mut ui.spacing_mut().scroll;
     scroll.floating = false;

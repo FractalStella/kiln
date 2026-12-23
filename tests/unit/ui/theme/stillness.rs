@@ -96,6 +96,21 @@ fn a_choice_keeps_the_width_of_the_longest_it_showed() {
     assert_eq!(after("Body"), long);
 }
 
+#[test]
+fn a_choice_with_a_label_does_not_grow() {
+    let ctx = context();
+    let mut width = || {
+        draw(&ctx, None, |ui| {
+            ui.horizontal(|ui| {
+                kit::ComboBox::from_label("Kind").width(60.0).selected_text("A long name").show_ui(ui, |_| {}).response.rect.width()
+            })
+            .inner
+        })
+    };
+    let first = width();
+    assert_eq!(width(), first);
+}
+
 /// A row with one of every kind of button; `chosen` is the one that is picked.
 fn row(ui: &mut Ui, chosen: usize) -> Vec<Rect> {
     let mut rects = vec![];
