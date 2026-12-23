@@ -1038,16 +1038,14 @@ impl BuildTab {
             }
         }
     }
+    /// Whether Level's row of options shows. Model's always does.
     pub(super) fn has_options(&self, scene: &BuildScene) -> bool {
-        (self.kind == Kind::Model && matches!(self.tool, Tool::VPaint | Tool::ModelPaint | Tool::Annotate | Tool::Brush))
-            || self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter)
+        self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter)
             || self.last_op.is_some()
             || (self.tool == Tool::Select && self.sel.mode != Mode::Object)
             || matches!(
                 self.tool,
-                Tool::Bone
-                    | Tool::Pose
-                    | Tool::Hole
+                Tool::Hole
                     | Tool::Opening
                     | Tool::Path
                     | Tool::Subdivide
@@ -1060,7 +1058,6 @@ impl BuildTab {
                     | Tool::Poly
                     | Tool::Sculpt
                     | Tool::Scatter
-                    | Tool::Brush
             )
     }
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -1117,7 +1114,7 @@ impl BuildTab {
             self.last_op = Some(md);
             return;
         }
-        if self.tool == Tool::Select && (self.sel.mode != Mode::Object || self.kind == Kind::Model && self.soft_on) {
+        if self.tool == Tool::Select && (self.sel.mode != Mode::Object || self.kind == Kind::Model) {
             ui.horizontal_wrapped(|ui| {
                 crate::forge_ui::toggle(
                     ui,

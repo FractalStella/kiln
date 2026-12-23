@@ -768,6 +768,12 @@ impl Default for BuildScene {
     }
 }
 
+/// `name` without the number at its end: "Box" for "Box 2", and for "Box.001" as other programs count.
+fn name_stem(name: &str) -> &str {
+    let t = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches(['.', '_', ' ']);
+    if t.is_empty() { name } else { t }
+}
+
 impl BuildScene {
     pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
         let Some(group) = self.linked.get(&id) else { return vec![] };
@@ -898,15 +904,10 @@ impl BuildScene {
         let n = if !self.names.contains(base) {
             base.to_string()
         } else {
-            let stem = {
-                let t = base.trim_end_matches(|c: char| c.is_ascii_digit());
-                let t = t.trim_end_matches(['.', '_']);
-                if t.is_empty() { base } else { t }
-            }
-            .to_string();
-            let mut i = self.name_next.get(&stem).copied().unwrap_or(1);
+            let stem = name_stem(base).to_string();
+            let mut i = self.name_next.get(&stem).copied().unwrap_or(2);
             loop {
-                let c = format!("{stem}.{i:03}");
+                let c = format!("{stem} {i}");
                 i += 1;
                 if !self.names.contains(&c) {
                     self.name_next.insert(stem, i);
@@ -922,13 +923,9 @@ impl BuildScene {
         if !names.contains(base) {
             return base.to_string();
         }
-        let stem = {
-            let t = base.trim_end_matches(|c: char| c.is_ascii_digit());
-            let t = t.trim_end_matches(['.', '_']);
-            if t.is_empty() { base } else { t }
-        };
-        for i in 1.. {
-            let n = format!("{stem}.{i:03}");
+        let stem = name_stem(base);
+        for i in 2.. {
+            let n = format!("{stem} {i}");
             if !names.contains(n.as_str()) {
                 return n;
             }

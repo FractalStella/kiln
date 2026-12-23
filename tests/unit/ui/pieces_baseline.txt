@@ -15,7 +15,6 @@ floating-area src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 floating-area src/modules/mind/tabs/mind.rs 2
 floating-area src/modules/paint/tabs/paint/references.rs 1
 floating-area src/modules/paint/tabs/paint/sel_bar.rs 1
-floating-area src/modules/paint/tabs/paint/status_bar.rs 1
 floating-area src/modules/paint/tabs/paint/text_edit.rs 1
 floating-area src/modules/present/tabs/present.rs 1
 floating-area src/modules/rig/tabs/rig2d/text.rs 1
@@ -27,7 +26,6 @@ forge-ui src/gfx/scene3d/level.rs 2
 forge-ui src/gfx/scene3d/levelgen.rs 3
 forge-ui src/gfx/scene3d/mpaint.rs 5
 forge-ui src/gfx/scene3d/panels.rs 5
-forge-ui src/gfx/scene3d/render.rs 1
 forge-ui src/gfx/scene3d/shapes.rs 1
 forge-ui src/gfx/scene3d/sprite.rs 4
 forge-ui src/gfx/scene3d/terrain.rs 5
@@ -81,7 +79,7 @@ forge-ui src/modules/texture/tabs/shaders.rs 2
 forge-ui src/modules/tiles/tabs/tiles.rs 2
 key src/app/home/add.rs 1
 key src/app/home/guide.rs 1
-key src/app/home/mod.rs 4
+key src/app/home/mod.rs 3
 key src/app/shell.rs 1
 key src/app/shell/menus.rs 5
 key src/app/shell/messages.rs 1
