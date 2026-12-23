@@ -75,7 +75,7 @@ pub mod size {
     pub const LAPTOP: f32 = 1200.0;
     /// How far past a width something must go before it changes, so a drag near it does not flicker.
     pub const BREAK_SLACK: f32 = 32.0;
-    /// The smallest share of the width the work area keeps.
+    /// The smallest share of the width, and of the height, the work area keeps.
     pub const WORK_SHARE: f32 = 0.6;
     /// An icon strip: one tool button with a gap each side.
     pub const STRIP: f32 = TOOL_BUTTON + 2.0 * GAP_S;
@@ -97,9 +97,11 @@ pub mod size {
     pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
     /// A card or detail page beside a board.
     pub const DOCK_CARD: DockSize = DockSize { default: 350.0, min: 290.0, max: 560.0 };
-    /// Paint's tool docks (colour, brushes, layers...): the narrowest that does not cut off their buttons and text
-    /// (QA-0154), and a wide drag limit for the colour wheel.
+    /// Paint's tool docks at the left and floating (the right side is DOCK_SIDE): the narrowest that does not cut off
+    /// their buttons and text (QA-0154), and a wide drag limit for the colour wheel.
     pub const DOCK_TOOLS: DockSize = DockSize { default: 260.0, min: 256.0, max: 420.0 };
+    /// The right side of every module (owner's pictures, 2026-12-22): the dock host gives it, modules do not choose.
+    pub const DOCK_SIDE: DockSize = DockSize { default: 344.0, min: 256.0, max: 480.0 };
     /// A number field in a tool bar or a transform box.
     pub const NUMBER_W: f32 = 74.0;
     /// A drop-down panel with a section list beside its rows (the brush settings).

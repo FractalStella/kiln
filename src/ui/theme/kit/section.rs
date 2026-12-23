@@ -15,6 +15,8 @@ use eframe::egui::{
 const SECTION_H: f32 = 26.0;
 const SECTION_ABOVE: f32 = 6.0;
 const SECTION_BELOW: f32 = 4.0;
+/// The height a `section_row` takes with the room around it.
+pub const SECTION_ROW: f32 = SECTION_ABOVE + SECTION_H + SECTION_BELOW;
 /// The widest a section heading grows inside a menu (the File menu's width, so the heading fills it, never more).
 pub const MENU_SECTION_MAX_W: f32 = 320.0;
 /// The corner of a card and of a group.
