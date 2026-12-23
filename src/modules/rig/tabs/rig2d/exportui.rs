@@ -521,8 +521,7 @@ impl Rig2d {
                 }
             });
         }
-        if ui
-            .add_enabled(ok, crate::theme::main_button(&format!("Export {}…", name(k))).min_size(vec2(200.0, 30.0)))
+        if crate::theme::primary_button_if(ui, ok, "", &format!("Export {}…", name(k)))
             .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")
             .clicked()
         {

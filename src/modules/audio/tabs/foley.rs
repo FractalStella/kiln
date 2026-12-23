@@ -387,7 +387,7 @@ impl Foley {
                 }
                 ui.add_space(8.0);
                 if ui
-                    .add(crate::theme::kit::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Add sounds…"))
                     .on_hover_text("WAV, OGG, MP3 or FLAC files (or drop them on the window)")
                     .clicked()
                 {
@@ -463,13 +463,7 @@ impl Foley {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let count = |c: Option<u8>| self.doc.sounds.iter().filter(|s| c.is_none_or(|c| s.cat == c)).count();
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None)))
-                                .min_size(vec2(0.0, 24.0)),
-                        )
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None)))).clicked() {
                         self.cat_f = None;
                     }
                     for (i, c) in CATEGORIES.iter().enumerate() {
@@ -477,13 +471,7 @@ impl Foley {
                         if k == 0 && self.cat_f != Some(i as u8) {
                             continue;
                         }
-                        if ui
-                            .add(
-                                crate::theme::kit::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}"))
-                                    .min_size(vec2(0.0, 24.0)),
-                            )
-                            .clicked()
-                        {
+                        if ui.add(crate::theme::kit::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}"))).clicked() {
                             self.cat_f = if self.cat_f == Some(i as u8) { None } else { Some(i as u8) };
                         }
                     }
@@ -661,8 +649,7 @@ impl Foley {
             lab(ui, "Rating");
             for i in 1..=5u8 {
                 if ui
-                    .add_sized(
-                        [22.0, 22.0],
+                    .add(
                         crate::theme::kit::Button::new(
                             egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
                                 .size(crate::theme::text::ICON)
@@ -670,7 +657,7 @@ impl Foley {
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
-                        .min_size(egui::vec2(22.0, 22.0)),
+                        .wide(22.0),
                     )
                     .clicked()
                 {
@@ -734,7 +721,7 @@ impl Foley {
                 }
                 ui.add_space(4.0);
                 if ui
-                    .add(crate::theme::kit::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Send to the project's sound bank"))
                     .on_hover_text("Rig, Model, Story and Audio can then use them")
                     .clicked()
                 {

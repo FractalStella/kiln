@@ -836,10 +836,10 @@ impl WaveEdit {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Edit a sound").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open audio…")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Open audio…").wide(240.0)).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Record (R)")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Record (R)").wide(240.0)).clicked() {
                             self.todo.push("record");
                         }
                         ui.label(RichText::new("Or drop WAV, OGG, MP3 or FLAC here").small().color(theme::TEXT_MUTED));
@@ -1052,13 +1052,7 @@ impl Tab for WaveEdit {
             ui.horizontal_wrapped(|ui| {
                 let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
                     if ui
-                        .add_sized(
-                            [54.0, 30.0],
-                            crate::theme::kit::Button::new(label)
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .selected(on)
-                                .min_size(vec2(54.0, 30.0)),
-                        )
+                        .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
                         .on_hover_text(tip)
                         .clicked()
                     {

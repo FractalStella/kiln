@@ -240,10 +240,10 @@ impl Shell {
     fn usage_sources(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             let mut mine = !self.usage.hide_mine;
-            theme::chip_toggle(ui, &mut mine, "This computer");
+            theme::kit::switch(ui, &mut mine, "This computer", "");
             self.usage.hide_mine = !mine;
             for (name, _, shown) in &mut self.usage.added {
-                theme::chip_toggle(ui, shown, name);
+                theme::kit::switch(ui, shown, name, "");
             }
             if theme::btn(ui, "Remove added files").clicked() {
                 self.usage.added.clear();

@@ -54,7 +54,7 @@ impl Engine {
             ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::main_button("Restore")).clicked() {
+                if crate::theme::primary_button(ui, "", "Restore", "").clicked() {
                     choice = Some(true);
                 }
                 if crate::theme::btn(ui, "Throw away").clicked() {

@@ -402,7 +402,7 @@ impl Rig2d {
             let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut nd.name).desired_width(140.0));
             changed |= r.changed();
             committed |= r.lost_focus();
-            let r = crate::forge_ui::toggle_resp(ui, &mut nd.two_d, "2D", "");
+            let r = crate::theme::kit::switch(ui, &mut nd.two_d, "2D", "");
             if r.changed() {
                 if nd.two_d && nd.ky.len() < 2 {
                     nd.ky = nd.kx.clone();
@@ -413,7 +413,7 @@ impl Rig2d {
                 changed = true;
                 committed = true;
             }
-            let r = crate::forge_ui::toggle_resp(ui, &mut nd.on_canvas, "on canvas", "");
+            let r = crate::theme::kit::switch(ui, &mut nd.on_canvas, "on canvas", "");
             if r.changed() {
                 changed = true;
                 committed = true;

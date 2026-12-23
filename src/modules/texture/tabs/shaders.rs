@@ -389,7 +389,7 @@ impl ShadersTab {
                 (&mut self.vcdemo, "Vertex colors", "Demo vertex colors on the shape"),
                 (&mut self.spin, "Spin", "Turn the shape"),
             ] {
-                if ui.add(crate::theme::kit::Button::selectable(*v, l).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() {
+                if ui.add(crate::theme::kit::Button::selectable(*v, l)).on_hover_text(tip).clicked() {
                     *v = !*v;
                 }
             }
@@ -660,7 +660,7 @@ impl Tab for ShadersTab {
                     });
                 });
                 if ui
-                    .add(crate::theme::kit::Button::selectable(code, "Code").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::selectable(code, "Code"))
                     .on_hover_text("Show the shader code under the preview (read it, copy it, or edit it by hand)")
                     .clicked()
                 {

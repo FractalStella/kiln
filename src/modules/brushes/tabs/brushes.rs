@@ -486,10 +486,7 @@ impl Tab for Brushes {
                     theme::section(ui, "This set");
                     for i in 0..self.set.len() {
                         let n = self.set[i].name.clone();
-                        if ui
-                            .add_sized([ui.available_width(), 24.0], crate::theme::kit::Button::selectable(i == self.info.cur, n))
-                            .clicked()
-                        {
+                        if ui.add(crate::theme::kit::Button::selectable(i == self.info.cur, n).wide(ui.available_width())).clicked() {
                             self.info.cur = i;
                         }
                     }
@@ -542,21 +539,13 @@ impl Tab for Brushes {
                                 if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
                                     del = Some(p.clone());
                                 }
-                                let fav = shelf.is_favourite(u);
+                                let mut fav = shelf.is_favourite(u);
                                 let tip = if fav {
                                     "Favourite in Paint's brush library: click to unstar"
                                 } else {
                                     "Star it in Paint's brush library"
                                 };
-                                if crate::theme::icon_btn_tinted(
-                                    ui,
-                                    true,
-                                    "star",
-                                    if fav { theme::GROUP_3 } else { theme::TEXT_MUTED },
-                                    tip,
-                                )
-                                .clicked()
-                                {
+                                if crate::theme::icon_toggle(ui, &mut fav, "star", tip).clicked() {
                                     star = Some(u.clone());
                                 }
                             });

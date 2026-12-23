@@ -159,16 +159,9 @@ impl Scribe {
         let st = ed.cur_style();
         let pa = ed.cur_para();
         let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| {
-            ui.add_sized(
-                [28.0, 26.0],
-                crate::theme::kit::Button::new(t)
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .selected(on)
-                    .frame_when_inactive(on)
-                    .min_size(vec2(28.0, crate::theme::size::CONTROL)),
-            )
-            .on_hover_text(tip)
-            .clicked()
+            ui.add(crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).selected(on).frame_when_inactive(on).wide(28.0))
+                .on_hover_text(tip)
+                .clicked()
         };
         let sep = |ui: &mut egui::Ui| {
             ui.add_space(4.0);
@@ -260,12 +253,11 @@ impl Scribe {
         }
         let col = st.color.map_or(theme::TEXT, rich::layout::rgb);
         let r = ui
-            .add_sized(
-                [28.0, 26.0],
+            .add(
                 crate::theme::kit::Button::new(RichText::new("A").font(f(14.0)).color(col).underline())
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(vec2(28.0, crate::theme::size::CONTROL))
-                    .frame_when_inactive(false),
+                    .frame_when_inactive(false)
+                    .wide(28.0),
             )
             .on_hover_text("Text colour");
         egui::Popup::menu(&r).show(|ui| {
@@ -277,13 +269,7 @@ impl Scribe {
                 }
                 for c in COLOURS {
                     if ui
-                        .add_sized(
-                            [22.0, 22.0],
-                            crate::theme::kit::Button::new("")
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(rich::layout::rgb(c))
-                                .min_size(vec2(22.0, 22.0)),
-                        )
+                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
                         .clicked()
                     {
                         ed.style(move |s| s.color = Some(c));
@@ -293,14 +279,13 @@ impl Scribe {
             });
         });
         let r = ui
-            .add_sized(
-                [28.0, 26.0],
+            .add(
                 crate::theme::kit::Button::new(
                     RichText::new("▮").size(crate::theme::text::ICON).color(st.highlight.map_or(crate::theme::WARNING, rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(vec2(28.0, crate::theme::size::CONTROL))
-                .frame_when_inactive(false),
+                .frame_when_inactive(false)
+                .wide(28.0),
             )
             .on_hover_text("Highlight");
         egui::Popup::menu(&r).show(|ui| {
@@ -312,13 +297,7 @@ impl Scribe {
                 }
                 for c in MARKS {
                     if ui
-                        .add_sized(
-                            [22.0, 22.0],
-                            crate::theme::kit::Button::new("")
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(rich::layout::rgb(c))
-                                .min_size(vec2(22.0, 22.0)),
-                        )
+                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
                         .clicked()
                     {
                         ed.style(move |s| s.highlight = Some(c));
@@ -342,12 +321,11 @@ impl Scribe {
             }
         }
         let r = ui
-            .add_sized(
-                [28.0, 26.0],
+            .add(
                 crate::theme::kit::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(vec2(28.0, crate::theme::size::CONTROL))
-                    .frame_when_inactive(false),
+                    .frame_when_inactive(false)
+                    .wide(28.0),
             )
             .on_hover_text("Line and paragraph spacing");
         egui::Popup::menu(&r).show(|ui| {

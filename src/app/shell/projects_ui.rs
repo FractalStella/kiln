@@ -352,7 +352,7 @@ impl Shell {
                 ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
             }
             window::footer(ui, |ui| {
-                if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) {
+                if crate::theme::primary_button(ui, "", "Rename", "").clicked() || theme::enter_ctx(ui.ctx()) {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() {
@@ -451,7 +451,7 @@ impl Shell {
             ui.label("Open that scene and press “Play this scene” to hear it.");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                open = ui.add(crate::theme::main_button("Open it in Forge")).clicked();
+                open = crate::theme::primary_button(ui, "", "Open it in Forge", "").clicked();
                 close = crate::theme::btn(ui, "Later").clicked();
             });
         });
@@ -480,7 +480,7 @@ impl Shell {
             ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
             ui.add_space(theme::GAP);
             ui.horizontal(|ui| {
-                on = ui.add(crate::theme::main_button("Switch on")).clicked();
+                on = crate::theme::primary_button(ui, "", "Switch on", "").clicked();
                 later = crate::theme::btn(ui, "Not now").clicked();
             });
         });
@@ -519,7 +519,7 @@ impl Shell {
             ui.label("Its files stay where they are. Afterwards it opens in Forge, not in plain Godot.");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                go = ui.add(crate::theme::main_button("Make it a Kiln game")).clicked();
+                go = crate::theme::primary_button(ui, "", "Make it a Kiln game", "").clicked();
                 close = crate::theme::btn(ui, "Cancel").clicked();
             });
         });
@@ -793,8 +793,7 @@ impl Shell {
             theme::terminal(ui, "from_git_terminal", &lines, "What Git says shows here", GIT_LOG_H);
             ui.add_space(8.0);
             window::footer(ui, |ui| {
-                if ui
-                    .add_enabled(!busy && !url.is_empty() && problem.is_none(), crate::theme::main_button("Download and open"))
+                if crate::theme::primary_button_if(ui, !busy && !url.is_empty() && problem.is_none(), "", "Download and open")
                     .on_disabled_hover_text("Paste a Git address first, or wait for the download")
                     .clicked()
                     || (!busy && !url.is_empty() && problem.is_none() && theme::enter_ctx(ui.ctx()))
@@ -972,8 +971,7 @@ impl Shell {
                 });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create"))
+                    if crate::theme::primary_button_if(ui, !name.trim().is_empty(), "", "Create")
                         .on_disabled_hover_text("Fill in the box first")
                         .clicked()
                         || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx()))
@@ -1062,7 +1060,7 @@ impl Shell {
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
                 ui.add_space(8.0);
                 window::footer_block(ui, |ui| {
-                ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Done")).clicked() { close = true; }
+                ui.horizontal(|ui| { if crate::theme::primary_button(ui, "", "Done", "").clicked() { close = true; }
                     if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
                 if self.projects_ui.confirm_off {
                     ui.add_space(6.0);

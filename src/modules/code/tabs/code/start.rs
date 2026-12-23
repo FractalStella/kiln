@@ -147,10 +147,10 @@ impl Code {
                     ui.label(RichText::new("Code").size(crate::theme::text::DISPLAY).color(theme::TEXT));
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        if ui.add(crate::theme::main_button("Open folder").min_size(vec2(150.0, 32.0))).clicked() {
+                        if crate::theme::primary_button(ui, "", "Open folder", "").clicked() {
                             pick = true;
                         }
-                        if ui.add(crate::theme::kit::Button::new("New project").min_size(vec2(150.0, 32.0))).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("New project").min_size(vec2(150.0, 0.0))).clicked() {
                             new = true;
                         }
                     });
@@ -243,7 +243,7 @@ impl Code {
                 }
                 ui.add_space(6.0);
                 window::footer(ui, |ui| {
-                    if ui.add(crate::theme::main_button("Create")).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    if crate::theme::primary_button(ui, "", "Create", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                         make = true;
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
