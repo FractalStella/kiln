@@ -9,7 +9,7 @@ pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
     if keys.is_empty() { 0.0 } else { KEYS_GAP + crate::theme::keycaps_width(p, keys) }
 }
 
-/// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
+/// An entry of the editor's right-click menu: icon (none for an empty id), label and the shortcut on the right. Greyed when it does not apply.
 pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(
         label.to_string(),
@@ -30,7 +30,9 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     let p = ui.painter();
     look::row(p, rect, look::State::row(false, resp.hovered() && enabled));
     let tint = glyph_tint(glyph_id);
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
+    if !glyph_id.is_empty() {
+        glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
+    }
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
     let ink = if enabled { TEXT_SECONDARY } else { TEXT_MUTED };
     if crate::theme::is_shortcut(keys) {

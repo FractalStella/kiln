@@ -1,7 +1,13 @@
 use super::Code;
-use crate::ui::theme;
-use eframe::egui::{self, Key, RichText, vec2};
+use super::dialogs::{self, Answer, Main};
+use crate::ui::theme::{self, size};
+use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
+
+/// How much of the empty page its card takes when there are folders to list under it.
+const CARD_SHARE: f32 = 0.5;
+/// The fields of the New project question.
+const FIELD_W: f32 = 300.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Template {
@@ -137,54 +143,40 @@ impl Code {
         let games: Vec<PathBuf> = project.as_deref().map(crate::workspace::games_in).unwrap_or_default();
         let recent: Vec<PathBuf> = self.settings.recent.iter().map(PathBuf::from).filter(|p| p.is_dir()).collect();
         let rect = ui.available_rect_before_wrap();
-        theme::heat_lines(ui, rect, 1.0);
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(egui::Rect::from_center_size(rect.center(), vec2(520.0f32.min(rect.width() - 24.0), rect.height().min(520.0)))),
-            |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("Code").size(crate::theme::text::DISPLAY).color(theme::TEXT));
-                    ui.add_space(14.0);
-                    ui.horizontal(|ui| {
-                        if crate::theme::primary_button(ui, "", "Open folder", "").clicked() {
-                            pick = true;
-                        }
-                        if ui.add(crate::theme::kit::Button::new("New project").min_size(vec2(150.0, 0.0))).clicked() {
-                            new = true;
-                        }
-                    });
-                });
-                ui.add_space(16.0);
+        let known = project.is_some() || !games.is_empty() || !recent.is_empty();
+        // With folders to list, they take the lower part and the card the rest.
+        let (card, list) = rect.split_top_bottom_at_fraction(if known { CARD_SHARE } else { 1.0 });
+        let body = "Open a folder of code, or make a project to start from.";
+        match theme::empty_state(ui, card, "No folder open", body, &["Open folder", "New project"]) {
+            Some(0) => pick = true,
+            Some(_) => new = true,
+            None => {}
+        }
+        if known {
+            let w = theme::MODAL_W.min(list.width() - size::INSET * 2.0);
+            let list = egui::Rect::from_center_size(list.center(), vec2(w, list.height()));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    if project.is_some() || !games.is_empty() {
-                        ui.label(RichText::new("This project").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                        if let Some(p) = &project {
-                            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            if crate::theme::btn_any(ui, format!("{name}   (project folder)")).clicked() {
-                                open = Some(p.clone());
+                    let in_project = project.iter().map(|p| (p, "project folder")).chain(games.iter().map(|g| (g, "game")));
+                    let rows: Vec<(&PathBuf, &str)> = in_project.collect();
+                    let recent: Vec<(&PathBuf, &str)> = recent.iter().map(|p| (p, "")).collect();
+                    for (title, rows) in [("This project", rows), ("Recent", recent)] {
+                        if rows.is_empty() {
+                            continue;
+                        }
+                        theme::section_title(ui, title);
+                        for (folder, what) in rows {
+                            let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let label = if what.is_empty() { name } else { format!("{name}   ({what})") };
+                            if theme::btn_any(ui, label).on_hover_text(folder.display().to_string()).clicked() {
+                                open = Some(folder.clone());
                             }
                         }
-                        for g in &games {
-                            let name = g.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            if crate::theme::btn_any(ui, format!("{name}   (game)")).clicked() {
-                                open = Some(g.clone());
-                            }
-                        }
-                        ui.add_space(10.0);
-                    }
-                    if !recent.is_empty() {
-                        ui.label(RichText::new("Recent").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                        for p in &recent {
-                            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let r = crate::theme::btn_any(ui, name).on_hover_text(p.display().to_string());
-                            if r.clicked() {
-                                open = Some(p.clone());
-                            }
-                        }
+                        ui.add_space(size::GAP_M);
                     }
                 });
-            },
-        );
+            });
+        }
         if pick {
             super::Tab::run_command(self, "code_open_folder");
         }
@@ -203,51 +195,37 @@ impl Code {
             }
         }
         let Some(mut n) = self.new_project.clone() else { return };
-        let mut make = false;
-        let mut close = false;
         let mut choose = false;
-        egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
-                    ui.label("Name");
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(300.0));
-                    r.request_focus();
-                    ui.end_row();
-                    ui.label("Kind");
-                    crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(300.0).show_ui(
-                        ui,
-                        |ui| {
-                            for t in Template::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut n.template, t, t.label());
-                            }
-                        },
-                    );
-                    ui.end_row();
-                    ui.label("Folder");
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(n.parent.display().to_string()).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                        if theme::quiet_button(ui, "Change", "Choose where to make it").clicked() {
-                            choose = true;
+        let answer = dialogs::ask(ctx, "New project", Main::Do("Create"), "", |ui| {
+            egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(size::GAP_L, size::GAP_M)).show(ui, |ui| {
+                ui.label("Name");
+                let field = crate::theme::kit::TextEdit::singleline(&mut n.name).hint_text("e.g. Tally").desired_width(FIELD_W);
+                dialogs::focus_on_open(&ui.add(field));
+                ui.end_row();
+                ui.label("Kind");
+                crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(FIELD_W).show_ui(
+                    ui,
+                    |ui| {
+                        for t in Template::ALL {
+                            crate::theme::kit::selectable_value(ui, &mut n.template, t, t.label());
                         }
-                    });
-                    ui.end_row();
-                });
-                if !n.error.is_empty() {
-                    ui.label(RichText::new(&n.error).color(theme::DANGER));
-                }
-                ui.add_space(6.0);
+                    },
+                );
+                ui.end_row();
+                ui.label("Folder");
                 ui.horizontal(|ui| {
-                    if crate::theme::primary_button(ui, "", "Create", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                        make = true;
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        close = true;
-                    }
+                    ui.label(RichText::new(n.parent.display().to_string()).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+                    choose = theme::quiet_button(ui, "Change", "Choose where to make it").clicked();
                 });
-            },
-        );
+                ui.end_row();
+            });
+            if !n.error.is_empty() {
+                ui.label(RichText::new(&n.error).color(theme::DANGER));
+            }
+            !n.name.trim().is_empty()
+        });
+        let make = answer == Some(Answer::Main);
+        let mut close = answer == Some(Answer::Cancel);
         if choose {
             crate::ui::files::pick_folder("code_new_parent", || {
                 crate::ui::files::Dialog::new().outside_projects().set_title("Where to make the project")

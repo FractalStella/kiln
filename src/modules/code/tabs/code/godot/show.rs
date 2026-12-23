@@ -1,21 +1,17 @@
-//! What Code draws around a script: its kind and problems, the paused game, the call hint, the outline, the shader picture, and its menu.
+//! What Code draws around a script: the paused game, the call hint, the shader picture, and its menu.
 
 use super::super::Code;
 use crate::ember::Style;
-use crate::ember::ide::SymKind;
 use crate::ember::project;
 use crate::lang::ide::popups;
 use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};
-use crate::ui::code::outline;
-use crate::ui::code::text::line_col;
 use crate::ui::code::widget::{CodeDoc, Lang, Surround};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::Path;
 
 const PREVIEW_W: f32 = 244.0;
-const OUTLINE_W: f32 = 200.0;
 /// The picture is drawn again this often even when the text did not change, for shaders that move with time.
 const REDRAW: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -31,11 +27,8 @@ fn is_shader(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "gdshader")
 }
 
-/// The panels at the right of a script. They only read; what was clicked is picked up after the editor is drawn.
+/// The shader's picture at the right of its code.
 pub struct Beside {
-    outline: Option<Vec<(SymKind, String, usize)>>,
-    preview: bool,
-    pub jump: Option<usize>,
     shader: Option<ShaderPanel>,
 }
 
@@ -49,7 +42,7 @@ struct ShaderPanel {
 
 impl Surround for Beside {
     fn right_width(&self) -> f32 {
-        (if self.preview { PREVIEW_W } else { 0.0 }) + if self.outline.is_some() { OUTLINE_W } else { 0.0 }
+        if self.shader.is_some() { PREVIEW_W } else { 0.0 }
     }
     fn right(&mut self, ui: &mut egui::Ui, _doc: &CodeDoc) {
         if let Some(shader) = &mut self.shader {
@@ -69,42 +62,13 @@ impl Surround for Beside {
                 }
             });
         }
-        let Some(names) = &self.outline else { return };
-        ui.vertical(|ui| {
-            ui.set_width(OUTLINE_W);
-            theme::section(ui, "Outline");
-            egui::ScrollArea::vertical().id_salt("code_outline").auto_shrink([false, false]).show(ui, |ui| {
-                for (kind, name, line) in names {
-                    let mark = match kind {
-                        SymKind::Func => 'f',
-                        SymKind::Signal => 's',
-                        SymKind::Class | SymKind::Enum => 't',
-                        SymKind::Const | SymKind::EnumVal => 'c',
-                        _ => 'v',
-                    };
-                    let row = ui.horizontal(|ui| {
-                        let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(theme::text::BODY), egui::Sense::hover());
-                        theme::glyph(ui.painter(), popups::kind_mark(mark).0, icon.center(), popups::kind_colour(mark));
-                        theme::kit::link(ui, RichText::new(name).size(theme::text::BODY).color(theme::TEXT_SECONDARY)).clicked()
-                    });
-                    if row.inner {
-                        self.jump = Some(*line);
-                    }
-                }
-            });
-        });
     }
 }
 
 impl Code {
     pub(in super::super) fn take_beside(&mut self) -> Beside {
-        let mut beside = Beside { outline: None, preview: false, jump: None, shader: None };
+        let mut beside = Beside { shader: None };
         let Some(d) = self.current() else { return beside };
-        let lang = d.lang();
-        if self.godot.outline_open && matches!(lang, Lang::Gd | Lang::Kn | Lang::Cs) {
-            let found = outline::symbols_of(&d.text, lang.style(&d.text), lang == Lang::Cs);
-            beside.outline = Some(found.members.iter().map(|m| (m.kind, m.name.clone(), m.line as usize)).collect());
-        }
         if self.godot.preview_open && is_shader(&d.path) {
             let text = d.text.clone();
             let stale = self.godot.preview.asked_at.is_none_or(|at| at.elapsed() > REDRAW);
@@ -113,7 +77,6 @@ impl Code {
                 self.ask_shader(&text);
             }
             if let Some(root) = self.root.clone() {
-                beside.preview = true;
                 beside.shader = Some(ShaderPanel {
                     picture: std::mem::take(&mut self.godot.preview),
                     root,
@@ -129,56 +92,11 @@ impl Code {
         if let Some(shader) = beside.shader {
             self.godot.preview = shader.picture;
         }
-        if let (Some(line), Some(d)) = (beside.jump, self.docs.get_mut(self.cur)) {
-            d.goto = Some((line, 0));
-        }
     }
 
-    /// The end of the path line above the editor: what kind of script it is, its problems, and the side panels.
-    pub(in super::super) fn script_status(&mut self, ui: &mut egui::Ui) {
-        let Some(d) = self.current() else { return };
-        let lang = d.lang();
-        let shader = is_shader(&d.path);
-        let kind = match lang {
-            Lang::Gd => "GDScript",
-            Lang::Kn if lang.style(&d.text) == Style::Cs => "Ember, C#-like",
-            Lang::Kn => "Ember, GDScript-like",
-            Lang::Cs => "C#",
-            _ => "",
-        };
-        let written_from = self.is_generated(&d.path).then(|| d.path.with_extension("kn"));
-        let errors = d.diags.iter().filter(|g| !g.warn).count();
-        let warnings = d.diags.len() - errors;
-        let (line, column) = line_col(&d.text, d.cursor);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let small = |text: String| RichText::new(text).size(theme::text::SMALL).color(theme::TEXT_MUTED);
-            ui.label(small(format!("Line {}, column {}", line + 1, column + 1)));
-            if kind.is_empty() && !shader {
-                return;
-            }
-            let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-            let ink = |n: usize, colour| if n > 0 { colour } else { theme::TEXT_MUTED };
-            if !shader {
-                theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
-                theme::status_item(ui, "close", ink(errors, theme::DANGER), &count(errors, "error"));
-                theme::kit::switch(ui, &mut self.godot.outline_open, "Outline", "")
-                    .on_hover_text("The functions and variables of this script");
-            } else {
-                theme::kit::switch(ui, &mut self.godot.preview_open, "Preview", "")
-                    .on_hover_text("The shader drawn beside the code as you type. The game has to be open in Forge");
-            }
-            match written_from {
-                Some(from) => {
-                    let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    if theme::kit::link(ui, small(format!("Read only: Kiln writes this file from {name}"))).clicked() {
-                        self.open_file(&from, None);
-                    }
-                }
-                None => {
-                    ui.label(small(kind.to_string()));
-                }
-            }
-        });
+    /// The open file is a shader, which can show its picture beside the code.
+    pub(in super::super) fn shader_here(&self) -> bool {
+        self.current().is_some_and(|d| is_shader(&d.path))
     }
 
     /// While the game is stopped at a line: why, and the buttons to go on.
@@ -306,21 +224,8 @@ impl Code {
         self.godot.reference.page(ui);
     }
 
-    /// The entries of the editor's right-click menu that only scripts have.
-    pub(in super::super) fn script_menu(&mut self, ui: &mut egui::Ui) {
-        let named = self.name_here().is_some();
-        if theme::editor_entry(ui, "help", "Show Documentation", "Shift+F1", named).clicked() {
-            self.docs_for_caret();
-            ui.close();
-        }
-        if theme::editor_entry(ui, "stop", "Stop When It Starts", "", named).clicked() {
-            self.stop_when_it_starts();
-            ui.close();
-        }
-        theme::kit::menu_button(ui, "Script", |ui| self.script_submenu(ui));
-    }
-
-    fn script_submenu(&mut self, ui: &mut egui::Ui) {
+    /// The Script menu: what only the scripts of a game have.
+    pub(in super::super) fn script_submenu(&mut self, ui: &mut egui::Ui) {
         let Some(d) = self.current() else { return };
         let ember = d.lang() == Lang::Kn;
         let gd_style = project::style_of(&d.path, &d.text) == Style::Gd;
@@ -328,34 +233,34 @@ impl Code {
         let selection = self.selection(ui.ctx());
         let selected = selection.is_some();
         let (from, to) = selection.unwrap_or_default();
-        if theme::editor_entry(ui, "text", self.other_style(), "", true).clicked() {
+        if theme::editor_entry(ui, "", self.other_style(), "", true).clicked() {
             self.rewrite_script();
             ui.close();
         }
-        if ember && theme::editor_entry(ui, "open", "See the GDScript Made from It", "", true).clicked() {
+        if ember && theme::editor_entry(ui, "", "See the GDScript made from it", "", true).clicked() {
             self.show_written_gdscript();
             ui.close();
         }
         ui.separator();
-        let sum = theme::editor_entry(ui, "sparkle", "Work Out the Selection", "", selected);
+        let sum = theme::editor_entry(ui, "", "Work out the selection", "", selected);
         if sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result").clicked() {
             self.ask_evaluate(from, to);
             ui.close();
         }
-        let extract = theme::editor_entry(ui, "sparkle", "Make a Function from the Selection", "", selected && gd_style);
+        let extract = theme::editor_entry(ui, "", "Make a function from the selection", "", selected && gd_style);
         if extract.on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script").clicked() {
             self.extract_selection(from, to);
             ui.close();
         }
         ui.separator();
         if editor_script {
-            let run = theme::editor_entry(ui, "play", "Run as an Editor Script", "", true);
+            let run = theme::editor_entry(ui, "", "Run as an editor script", "", true);
             if run.on_hover_text("Runs _run() on the scene open in Forge").clicked() {
                 self.ask_editor_script();
                 ui.close();
             }
         }
-        if theme::editor_entry(ui, "help", "Online Class Reference", "", true).clicked() {
+        if theme::editor_entry(ui, "", "Online class reference", "", true).clicked() {
             self.open_online_reference();
             ui.close();
         }

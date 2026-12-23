@@ -1,4 +1,4 @@
-use super::{Bottom, Code, run, tools, tree};
+use super::{Code, docks, run, tools, tree};
 use crate::ui::code::git::{self, BlameLine};
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
@@ -147,7 +147,7 @@ impl Code {
         self.save_all();
         self.checks.tests.clear();
         self.checks.problem = None;
-        self.bottom = Bottom::Tests;
+        self.show_panel(docks::TESTS);
         if self.game().is_some() {
             let scripts = tools::test_scripts(&root);
             if !scripts.is_empty() && self.engine_ready() {

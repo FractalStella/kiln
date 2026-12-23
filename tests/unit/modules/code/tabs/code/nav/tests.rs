@@ -21,3 +21,18 @@ fn editorconfig_is_written_once_and_keeps_old_lines() {
     assert_eq!(text.matches("root = true").count(), 1);
     assert_eq!(write_editorconfig(&dir).unwrap(), false);
 }
+
+#[test]
+fn the_right_click_menu_is_short_and_nothing_is_listed_twice() {
+    assert!(NAMES.len() + CLIPBOARD.len() < 8);
+    let all = [&NAMES[..], &CLIPBOARD, &GO_TO, EDIT[0], EDIT[1], EDIT[2], EDIT[3], &DEBUG, &GIT].concat();
+    let mut ids: Vec<&str> = all.iter().map(|e| e.id).collect();
+    ids.sort();
+    let n = ids.len();
+    ids.dedup();
+    assert_eq!(ids.len(), n);
+    for e in all {
+        // Sentence case: a capital only starts the entry.
+        assert!(e.label.split(' ').skip(1).all(|w| !w.starts_with(char::is_uppercase)), "{}", e.label);
+    }
+}
