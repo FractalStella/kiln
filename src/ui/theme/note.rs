@@ -19,7 +19,7 @@ pub fn tone_color(t: Tone) -> Color32 {
         Tone::Ember => ACCENT,
         Tone::Moss => SUCCESS,
         Tone::Gold => DECORATION,
-        Tone::Rust => DANGER,
+        Tone::Rust => DANGER, // a state: what destroys
         Tone::Teal => INFO,
     }
 }

@@ -498,14 +498,15 @@ impl Projects {
 fn kind_col(k: Kind) -> Color32 {
     match k {
         Kind::Godot => crate::theme::GROUP_6,
-        Kind::Web => crate::theme::SUCCESS,
-        Kind::Software => crate::theme::WARNING,
+        Kind::Web => crate::theme::GROUP_4,
+        Kind::Software => crate::theme::GROUP_3,
         Kind::Blender => crate::theme::GROUP_2,
         Kind::Other => theme::TEXT_MUTED,
     }
 }
 fn lane_col(i: usize) -> Color32 {
-    [theme::ACCENT, crate::theme::GROUP_6, crate::theme::SUCCESS, crate::theme::GROUP_7, crate::theme::WARNING, crate::theme::INFO][i % 6]
+    use crate::theme::*;
+    [GROUP_2, GROUP_6, GROUP_4, GROUP_7, GROUP_3, GROUP_5][i % 6]
 }
 
 impl Tab for Projects {

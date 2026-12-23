@@ -1,5 +1,5 @@
 use super::kind_glyphs;
-use super::kinds::{self, Glyph};
+use super::kinds::Glyph;
 use super::*;
 use crate::ui::window::StillPanel as _;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, StrokeKind, TextureId, pos2, vec2};
@@ -1228,7 +1228,7 @@ impl Engine {
                                 .path
                                 .as_deref()
                                 .filter(|_| !is_folder)
-                                .map_or_else(|| kinds::family_color(kinds::Family::Other), super::file_kinds::tint);
+                                .map_or_else(|| theme::Thing::Folder.colour(), super::file_kinds::tint);
                             if response.clicked() || response.secondary_clicked() {
                                 if let Some(path) = &entry.path {
                                     self.files_pick(path);

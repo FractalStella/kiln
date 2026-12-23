@@ -941,11 +941,11 @@ impl Paint {
             let mut cell = fill.cell as f32;
             ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").in_row());
             fill.cell = cell.round() as u32;
-            if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
+            if crate::theme::btn_icon(ui, "brush", "Use brush colours").clicked() {
                 fill.ink = brush;
                 fill.paper = second;
             }
-            if crate::theme::btn_icon(ui, "pencil", crate::theme::TEXT_SECONDARY, "Rasterize")
+            if crate::theme::btn_icon(ui, "pencil", "Rasterize")
                 .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
                 .clicked()
             {
@@ -1050,11 +1050,9 @@ impl Paint {
             // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
             if !folder {
                 crate::theme::hairline(ui);
-                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| {
-                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
-                })
-                .inner
-                .clicked()
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "check", "Apply effects"))
+                    .inner
+                    .clicked()
                 {
                     apply = true;
                 }

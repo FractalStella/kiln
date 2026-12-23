@@ -964,7 +964,7 @@ impl Engine {
             for (node, members) in &order {
                 let resolved = from_root(player, node);
                 let (shown, class) = self.node_info(&resolved).unwrap_or_else(|| (node.clone(), String::new()));
-                let colour = super::kinds::family_color(super::kinds::family(&class));
+                let colour = super::kinds::thing_of(&class).colour();
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
                 ui.painter().rect_filled(rect, 0.0, theme::DOCK);

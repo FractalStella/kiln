@@ -11,10 +11,6 @@ const GALLERY_MAX_H: f32 = 560.0;
 /// Room the colour squares and the swap button need under the tools.
 const COLOUR_BLOCK_H: f32 = 96.0;
 const TOOL_COLUMN_ID: &str = "paint_tools";
-/// The group colour of tool `t` in the tool column.
-pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
-    t.spec().group.colour()
-}
 
 /// A tool button being dragged (card 226): the tool, and whether its whole group goes (Shift held as the drag began).
 #[derive(Clone, Copy)]
@@ -110,7 +106,7 @@ impl Paint {
                             ui,
                             TOOL_COLUMN_ID,
                             n,
-                            spec.group.colour(),
+                            crate::theme::TOOL,
                             &items,
                             lit,
                             Some("Drag to move it, Shift+drag to move its group"),

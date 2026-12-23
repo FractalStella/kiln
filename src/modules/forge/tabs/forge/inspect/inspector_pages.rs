@@ -45,10 +45,10 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
                 "CanvasItem" | "VisualInstance3D" | "GeometryInstance3D" => Glyph::Sprite,
                 other => kinds::glyph_of(other),
             },
-            colour: kinds::family_color(kinds::family(&section.1)),
+            colour: kinds::thing_of(&section.1).colour(),
         });
     }
-    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::DECORATION });
+    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::Thing::Script.colour() });
     out
 }
 

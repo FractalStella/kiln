@@ -74,7 +74,7 @@ fn colour(chan: &Chan, part: usize) -> Color32 {
         Chan::Pos => axis[part],
         Chan::Rot => axis[part].lerp_to_gamma(crate::theme::TEXT, 0.35),
         Chan::Scl => axis[part].lerp_to_gamma(crate::theme::BACKGROUND, 0.3),
-        Chan::Morph(_) => crate::theme::WARNING,
+        Chan::Morph(_) => crate::theme::Track::Shape.colour(),
     }
 }
 

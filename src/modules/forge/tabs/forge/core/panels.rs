@@ -1157,7 +1157,7 @@ impl Engine {
             pa.add(egui::Shape::convex_polygon(points, theme::TEXT_MUTED, Stroke::NONE));
         }
         super::kind_glyphs::paint(pa, pos2(x + 21.0, rect.center().y), super::kinds::glyph_of(&class), {
-            let colour = super::kinds::family_color(super::kinds::family(&class));
+            let colour = super::kinds::thing_of(&class).colour();
             if hidden_node { colour.gamma_multiply(0.45) } else { colour }
         });
         if path == "." && self.scene.as_ref().is_some_and(|sc| self.xf.heat.hot.iter().any(|h| h.0 == sc.path.trim_start_matches("res://")))
@@ -2012,12 +2012,7 @@ impl Engine {
             ui.add_space(depth as f32 * 12.0);
             let class = n["c"].as_str().unwrap_or("Node").to_string();
             let (spot, _) = ui.allocate_exact_size(egui::vec2(16.0, theme::ROW_H), egui::Sense::hover());
-            super::kind_glyphs::paint(
-                ui.painter(),
-                spot.center(),
-                super::kinds::glyph_of(&class),
-                super::kinds::family_color(super::kinds::family(&class)),
-            );
+            super::kind_glyphs::paint(ui.painter(), spot.center(), super::kinds::glyph_of(&class), super::kinds::thing_of(&class).colour());
             if crate::theme::kit::selectable_label(ui, on, format!("{} ({})", n["n"].as_str().unwrap_or(""), super::kinds::pretty(&class)))
                 .clicked()
             {

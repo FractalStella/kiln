@@ -361,30 +361,6 @@ pub fn danger(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(DANGER)
 }
 
-/// The colour of an inferred icon: green for making, teal for moving files, red for removing.
-pub fn glyph_tint(id: &str) -> Color32 {
-    match id {
-        "plus" | "check" => SUCCESS,
-        "import" | "export" => INFO,
-        "open" | "search" => GROUP_6,
-        "folder" => GROUP_2,
-        "loop" => WARNING,
-        "delete" | "stop" | "record" => DANGER,
-        "play" => SUCCESS,
-        "pen" => GROUP_1,
-        "sparkle" => DECORATION,
-        "linked" | "layers" => INFO,
-        "mirror" | "mirror_h" | "radial" | "kaleido" | "wrap" => GROUP_7,
-        "paper" => GROUP_3,
-        "pressure" => GROUP_5,
-        "measure" => GROUP_6,
-        "text" | "step_over" | "step_into" | "step_out" => GROUP_6,
-        "git" => GROUP_2,
-        "user" | "team" => DECORATION,
-        _ => TEXT_SECONDARY,
-    }
-}
-
 /// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
 pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
     let (w, h) = (rect.width(), rect.height());
@@ -429,17 +405,6 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-pub fn set_accent(colour: Option<Color32>) {
-    ACCENT_OVERRIDE.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
-}
-
-pub fn accent() -> Color32 {
-    let [on, r, g, b] = ACCENT_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
-    if on == 0 { ACCENT } else { Color32::from_rgb(r, g, b) }
-}
-
 // `right` is laid out right to left: add the main action first so it ends up right-most.
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     // No side margin of its own: the bar keeps size::INSET at each end.
@@ -458,7 +423,7 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
             ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
                 Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
                 0.0,
-                accent().gamma_multiply(0.75),
+                SEPARATOR,
             );
         },
     );

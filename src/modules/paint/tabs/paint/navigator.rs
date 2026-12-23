@@ -78,16 +78,10 @@ impl Paint {
         }
         ui.horizontal(|ui| {
             let half = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor();
-            if crate::theme::btn_icon_wide(ui, "fit", crate::theme::GROUP_4, "Fit", half)
-                .on_hover_text("Fit the whole picture on the canvas")
-                .clicked()
-            {
+            if crate::theme::btn_icon_wide(ui, "fit", "Fit", half).on_hover_text("Fit the whole picture on the canvas").clicked() {
                 self.fit(d);
             }
-            if crate::theme::btn_icon_wide(ui, "mirror", crate::theme::GROUP_5, "Flip view", half)
-                .on_hover_text("Mirror the view (F)")
-                .clicked()
-            {
+            if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text("Mirror the view (F)").clicked() {
                 self.view.flip_view = !self.view.flip_view;
             }
         });

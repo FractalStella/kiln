@@ -307,7 +307,6 @@ impl Shell {
                 });
             s.shared.sync_events();
             let cur = s.cur;
-            let tint = hearth::glaze(s.popped[k].m.id);
             let crashed = s.popped[k].crashed.clone();
             let (mut crash_now, mut card) = (false, 0u8);
             {
@@ -320,13 +319,11 @@ impl Shell {
                         None => {
                             let tab = &mut all[cur];
                             tabs::set_current_tab(tab.id());
-                            theme::set_accent(Some(tint));
                             crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
                                 tab.ui(ui, &mut cx)
                             }))
                             .is_err();
-                            theme::set_accent(None);
                         }
                     }
                 });

@@ -2496,7 +2496,7 @@ impl BuildTab {
             let (a, b) = (k as f32 * std::f32::consts::FRAC_PI_4, (k as f32 + 1.0) * std::f32::consts::FRAC_PI_4);
             painter.line_segment(
                 [c + vec2(a.cos(), a.sin()) * 8.0, c + vec2(b.cos(), b.sin()) * 8.0],
-                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::DANGER } else { crate::theme::TEXT }),
+                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::GROUP_1 } else { crate::theme::TEXT }),
             );
         }
         for d in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {

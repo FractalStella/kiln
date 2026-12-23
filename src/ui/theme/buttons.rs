@@ -28,8 +28,6 @@ const ICON_GAP: f32 = size::GAP_S;
 /// opens a list, drawn as the kit's arrow).
 struct Face<'a> {
     icon: &'a str,
-    /// The icon's own colour; none takes the label's.
-    tint: Option<Color32>,
     text: &'a str,
     min_width: f32,
     /// Names a button that is only an icon.
@@ -86,7 +84,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let mut x = rect.center().x - content / 2.0;
     let y = rect.center().y;
     if !face.icon.is_empty() {
-        let tint = if state == look::State::Off { ink } else { face.tint.unwrap_or(ink) };
+        let tint = if state == look::State::Off || job == Job::Main { ink } else { icon_ink(face.icon, ink) };
         glyph(p, face.icon, pos2(x + size::ICON / 2.0, y), tint);
         x += icon_w;
     }
@@ -128,17 +126,17 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         return ui.add(if keys.is_empty() { b } else { b.shortcut_text(keys) });
     }
-    btn_icon(ui, id, glyph_tint(id), text)
+    btn_icon(ui, id, text)
 }
 
 /// `btn` with the icon and its colour named, for a label the icon cannot be read from ("New to making games?").
-pub fn btn_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
-    btn_icon_wide(ui, id, tint, text, 0.0)
+pub fn btn_icon(ui: &mut egui::Ui, id: &str, text: &str) -> egui::Response {
+    btn_icon_wide(ui, id, text, 0.0)
 }
 
 /// `btn_icon` at least `min_width` wide, so a row or stack of buttons shares the width evenly.
-pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, min_width: f32) -> egui::Response {
-    drawn(ui, Job::Normal, false, Face { icon: id, tint: Some(tint), text, min_width, tip: "" })
+pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, text: &str, min_width: f32) -> egui::Response {
+    drawn(ui, Job::Normal, false, Face { icon: id, text, min_width, tip: "" })
 }
 
 /// `btn` that can be off: greyed out, and its disabled tooltip still shows.
@@ -178,7 +176,7 @@ pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Resp
 /// The one filled button of a screen or dialog: its main action. An empty `id` takes the icon from the label.
 pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { infer_glyph(text) } else { id };
-    with_tip(drawn(ui, Job::Main, false, Face { icon, tint: None, text, min_width: 0.0, tip }), tip)
+    with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
 /// `primary_button` that can be off: say why with `on_disabled_hover_text`.
@@ -192,14 +190,14 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     let resp = if text.chars().count() > ONE_LINE {
         ui.add(kit::Button::new(text).frame_when_inactive(false))
     } else {
-        drawn(ui, Job::Quiet, false, Face { icon: id, tint: Some(glyph_tint(id)), text, min_width: 0.0, tip })
+        drawn(ui, Job::Quiet, false, Face { icon: id, text, min_width: 0.0, tip })
     };
     with_tip(resp, tip)
 }
 
 /// A quiet button of a bar with its icon named, that can be the chosen one. With no `text` it is the icon alone.
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    with_tip(drawn(ui, Job::Quiet, selected, Face { icon: id, tint: None, text, min_width: 0.0, tip }), tip)
+    with_tip(drawn(ui, Job::Quiet, selected, Face { icon: id, text, min_width: 0.0, tip }), tip)
 }
 
 /// An icon button that draws its own symbol, for what has no glyph: `draw` gets the middle and the ink. `selected`
@@ -224,9 +222,9 @@ fn symbol_in(
     resp
 }
 
-/// The colour of an icon that stands alone. What it does decides it, never the screen: red removes, stops or
+/// The colour of an icon. What it does decides it, never the screen: red removes, stops or
 /// records, green plays, the rest is neutral.
-fn icon_ink(id: &str, ink: Color32) -> Color32 {
+pub fn icon_ink(id: &str, ink: Color32) -> Color32 {
     match id {
         _ if ink == TEXT_MUTED => ink,
         "delete" | "stop" | "record" => DANGER,

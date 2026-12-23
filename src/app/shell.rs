@@ -856,13 +856,11 @@ impl Shell {
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
-                    theme::set_accent(self.module.map(|m| hearth::glaze(m.id)));
                     crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
                         tab.ui(ui, &mut cx)
                     }))
                     .is_err();
-                    theme::set_accent(None);
                 }
             }
         });

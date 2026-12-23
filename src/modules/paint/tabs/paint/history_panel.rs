@@ -26,8 +26,11 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, when: Option<&str>, current: 
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, text));
     crate::theme::look::row_in_slot(ui, slot, r, crate::theme::look::State::row(current, resp.hovered()));
-    let (icon, words) =
-        if undone { (crate::theme::TEXT_MUTED, crate::theme::TEXT_MUTED) } else { (crate::theme::glyph_tint(glyph), crate::theme::TEXT) };
+    let (icon, words) = if undone {
+        (crate::theme::TEXT_MUTED, crate::theme::TEXT_MUTED)
+    } else {
+        (crate::theme::icon_ink(glyph, crate::theme::TOOL), crate::theme::TEXT)
+    };
     let p = ui.painter();
     crate::theme::glyph(p, glyph, pos2(r.left() + size::INSET + size::ICON / 2.0, r.center().y), icon);
     let right = r.right() - size::INSET;

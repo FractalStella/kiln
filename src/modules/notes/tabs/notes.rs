@@ -112,7 +112,7 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
 }
 
 fn tag_colour(t: &str) -> egui::Color32 {
-    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::DANGER, theme::GROUP_6, theme::GROUP_1];
+    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::GROUP_3, theme::GROUP_6, theme::GROUP_1];
     C[t.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % C.len()]
 }
 
@@ -608,17 +608,14 @@ impl Tab for Notes {
                 crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
                     egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if theme::btn_icon(ui, "plus", theme::SUCCESS, "").on_hover_text("A new note").clicked() {
+                            if theme::btn_icon(ui, "plus", "").on_hover_text("A new note").clicked() {
                                 self.todo.push("new");
                             }
-                            if theme::btn_icon(ui, "folder", theme::TEXT_SECONDARY, "")
-                                .on_hover_text("A folder to group notes. Drag notes onto it")
-                                .clicked()
-                            {
+                            if theme::btn_icon(ui, "folder", "").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
                                 self.new_folder = Some(String::new());
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", theme::DANGER, ""));
+                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", ""));
                                 if del.on_hover_text("Delete this note").clicked() {
                                     self.todo.push("delete");
                                 }

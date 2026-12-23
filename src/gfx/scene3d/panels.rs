@@ -1588,7 +1588,7 @@ impl BuildTab {
         ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::SHADOW, 190));
         ui.painter().add(egui::Shape::convex_polygon(
             vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)],
-            crate::theme::WARNING,
+            crate::theme::Thing::Film.colour(),
             egui::Stroke::NONE,
         ));
     }
@@ -1978,9 +1978,9 @@ impl BuildTab {
                 );
             } else {
                 let col = match ent {
-                    Some("spawn") => crate::theme::SUCCESS,
-                    Some("empty") => crate::theme::GROUP_6,
-                    _ => crate::theme::WARNING,
+                    Some("spawn") => crate::theme::Thing::Zone.colour(),
+                    Some("empty") => crate::theme::Thing::Other.colour(),
+                    _ => crate::theme::Thing::Light.colour(),
                 };
                 p.circle_filled(c, 9.0, col);
                 p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
@@ -2932,7 +2932,7 @@ impl BuildTab {
         }
         let changed = ui.scope(|ui| crate::gfx::scene3d::world::env_ui(ui, scene, cx.shared)).inner;
         ui.add_space(crate::theme::size::GAP_M);
-        if crate::theme::btn_icon(ui, "export", crate::theme::GROUP_6, "Export .tres")
+        if crate::theme::btn_icon(ui, "export", "Export .tres")
             .on_hover_text("Save the sky, sun, ambient light and fog as a Godot Environment (_env.tres) for your own scene")
             .clicked()
         {

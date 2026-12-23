@@ -307,7 +307,7 @@ impl Rig2d {
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
         if let Some((h, t, _)) = self.bone_ends(bone) {
             let (a, b) = (self.w2s(origin, h), self.w2s(origin, t));
-            painter.line_segment([a, b], Stroke::new(7.0, theme::a(theme::WARNING, 200)));
+            painter.line_segment([a, b], Stroke::new(7.0, theme::a(theme::ACCENT, 200)));
             painter.circle_filled(a, 5.0, theme::TEXT);
         }
         hint(&format!(

@@ -118,7 +118,7 @@ fn class_row(
         &painter,
         pos2(x + 28.0, rect.center().y),
         kinds::glyph_of(class),
-        if instantiable { kinds::family_color(kinds::family(class)) } else { theme::TEXT_MUTED },
+        if instantiable { kinds::thing_of(class).colour() } else { theme::TEXT_MUTED },
     );
     let colour: Color32 = if selected {
         crate::theme::TEXT

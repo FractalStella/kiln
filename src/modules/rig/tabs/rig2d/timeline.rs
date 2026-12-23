@@ -802,13 +802,13 @@ impl Rig2d {
                 let col = if on {
                     theme::ACCENT
                 } else if ffd {
-                    theme::GROUP_8
+                    theme::Track::Shape.colour()
                 } else if e == Ease::Bezier {
-                    theme::SUCCESS
+                    theme::KEY_EASED
                 } else if matches!(row.target, Target::Bone(_)) {
-                    theme::GROUP_5
+                    theme::Track::Bone.colour()
                 } else {
-                    theme::GROUP_6
+                    theme::Track::Value.colour()
                 };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],

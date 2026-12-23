@@ -58,16 +58,17 @@ fn key_fields(kind: &str) -> &'static [Fl] {
 }
 
 fn colour(kind: &str) -> Color32 {
+    use theme::Track;
     match kind {
-        "property" => theme::GROUP_6,
-        "animation" => theme::GROUP_4,
-        "line" => theme::DECORATION,
-        "audio" => theme::GROUP_7,
-        "event" => theme::ACCENT,
-        "call" => theme::GROUP_1,
-        "camera" => theme::TEXT_SECONDARY,
-        _ => theme::GROUP_6,
+        "animation" => Track::Animation,
+        "line" => Track::Line,
+        "audio" => Track::Sound,
+        "event" => Track::Event,
+        "call" => Track::Call,
+        "camera" => Track::Camera,
+        _ => Track::Value,
     }
+    .colour()
 }
 
 pub(super) fn ease(f: f64, kind: &str) -> f64 {

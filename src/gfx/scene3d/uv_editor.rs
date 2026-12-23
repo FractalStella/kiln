@@ -1116,7 +1116,7 @@ impl BuildTab {
             if over == Some(*i) || selected {
                 painter.add(egui::Shape::convex_polygon(
                     p.clone(),
-                    crate::theme::a(crate::theme::WARNING, if selected { 56 } else { 28 }),
+                    crate::theme::a(crate::theme::ACCENT, if selected { 56 } else { 28 }),
                     Stroke::NONE,
                 ));
             }
@@ -1134,13 +1134,13 @@ impl BuildTab {
         for (n, i) in faces.iter().enumerate() {
             for (k, q) in polys[n].iter().enumerate() {
                 if uv_tools::pinned(&m, (*i, k)) {
-                    painter.rect_filled(Rect::from_center_size(*q, vec2(7.0, 7.0)), 1.0, crate::theme::DANGER);
+                    painter.rect_filled(Rect::from_center_size(*q, vec2(7.0, 7.0)), 1.0, crate::theme::GROUP_1);
                 }
             }
         }
         {
             let c = to(self.uv.cursor);
-            painter.circle_stroke(c, 6.0, Stroke::new(1.0, crate::theme::DANGER));
+            painter.circle_stroke(c, 6.0, Stroke::new(1.0, crate::theme::GROUP_1));
             for d in [vec2(10.0, 0.0), vec2(0.0, 10.0)] {
                 painter.line_segment([c - d, c + d], Stroke::new(1.0, crate::theme::TEXT));
             }

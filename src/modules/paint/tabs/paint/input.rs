@@ -512,11 +512,11 @@ impl Paint {
                 ctx.request_repaint_after(std::time::Duration::from_millis(60));
             }
         }
-        // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
+        // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the colour of the current tool (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
             let (centre, r) =
                 (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom).max(5.0));
-            let col = super::chrome::tool_colour(self.tool);
+            let col = crate::theme::ACCENT;
             for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
                 painter.circle_stroke(centre, r, EStroke::new(w, c));
                 painter.line_segment([centre - egui::vec2(r, 0.0) * 0.5, centre + egui::vec2(r, 0.0) * 0.5], EStroke::new(w, c));

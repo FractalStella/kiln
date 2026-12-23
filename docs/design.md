@@ -138,8 +138,15 @@ States:
 - PLAY #4a803e: Play
 - STOP #a63e30: Stop
 
-Groups (one colour per kind of thing: node families, file types; same brightness so none looks more important):
-- GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf
+Groups (same brightness, so none looks more important): GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf. Used directly only for a series with no kind (chart lines, tags, branches).
+
+Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.rs`; files, nodes, layers, badges and the 3D view all ask it.
+- Things (`theme::Thing`): pictures GROUP_8, models GROUP_6, materials GROUP_2, lights GROUP_3, sounds GROUP_7, zones (colliders, areas, spawn points, paths) GROUP_4, effects (shaders, particles) GROUP_5, films (cameras, videos, animations) GROUP_1. Scenes, scripts, text, data and folders are neutral. Kiln's own documents take their module's colour (`suite::colour_of`).
+- Changes in git (`theme::Change`): added SUCCESS, changed DECORATION, renamed INFO, removed and conflict DANGER.
+- Wires of a node graph (`theme::Port`), by what they carry.
+- Timeline rows (`theme::Track`), with KEY_EASED and KEY_HELD for how a key moves on.
+- Tools and actions are not things: `theme::TOOL`, ACCENT while current; `theme::icon_ink` makes only delete, stop and record red and play green.
+- WARNING and DANGER only mean a warning, an error, or something that destroys or records; never decoration (the `warning_and_danger_are_never_decoration` test checks it).
 
 3D axes (red, green, blue, as in other 3D tools):
 - AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
@@ -176,7 +183,7 @@ Every gap comes from this scale, by name; nothing in between.
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.
 - Play and Stop are always visible.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
-- Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
+- Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colours by kind used where Godot uses its colours, no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
 
 ## Redesign system (Fractal, 2026-12-14; all kept modules)
 Where this part and "The rules that come first" differ, those win.

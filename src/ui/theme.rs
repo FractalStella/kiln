@@ -13,6 +13,8 @@ pub use glyphs::{
 pub mod colour_wheel;
 mod colours;
 pub use colours::*;
+mod kinds;
+pub use kinds::{Change, KEY_EASED, KEY_HELD, Port, TOOL, Thing, Track};
 mod plate;
 pub use plate::note_plate;
 mod note;
@@ -29,8 +31,8 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_text_button, icon_toggle, primary_button, primary_button_if,
-    quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle, primary_button,
+    primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
@@ -47,9 +49,8 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, color_rgb, color_rgba, danger, destroys, drag_value, export_window, glyph_tint, icon_count_button, icon_tip,
-    infer_glyph, named, not_reworked_corner, parse_number, set_accent, slider, status_item, steady_tip, stretch_button, stretch_symbol,
-    top_bar,
+    EXPORT_WIDTH, color_rgb, color_rgba, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named,
+    not_reworked_corner, parse_number, slider, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -388,6 +389,9 @@ mod contrast_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/keys_tests.rs"]
 mod keys_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/kinds_tests.rs"]
+mod kinds_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/literal_tests.rs"]
 mod literal_tests;

@@ -472,7 +472,7 @@ impl Engine {
                 "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.",
                 "ms",
                 prof.series(|s| s.render_cpu_ms),
-                crate::theme::WARNING,
+                crate::theme::INFO,
             ),
             (
                 "Render GPU",
@@ -517,7 +517,7 @@ impl Engine {
                 "Nodes that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().",
                 "",
                 prof.series(|s| s.orphans),
-                crate::theme::DANGER,
+                crate::theme::DECORATION,
             ),
         ];
         for row in series.chunks(cols) {

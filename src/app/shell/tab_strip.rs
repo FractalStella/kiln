@@ -833,7 +833,7 @@ impl Shell {
         let resp = ui.interact(rect, ui.scope_id().with("main_menu"), egui::Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Module menu"));
         let open = egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(&resp));
-        let tint = module.map_or(theme::ACCENT, |m| hearth::glaze(m.id));
+        let tint = theme::TOOL;
         let p = ui.painter();
         p.rect_filled(rect, MENU_BTN_ROUND, tint.gamma_multiply(if open || resp.hovered() { MENU_FILL_HOT } else { MENU_FILL }));
         p.rect_stroke(rect, MENU_BTN_ROUND, egui::Stroke::new(theme::BORDER_WIDTH, tint), egui::StrokeKind::Inside);

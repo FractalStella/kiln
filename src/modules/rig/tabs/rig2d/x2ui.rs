@@ -1245,7 +1245,7 @@ impl Rig2d {
             if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
                 let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect();
                 painter.add(egui::Shape::line(arc, Stroke::new(1.5, crate::theme::GROUP_6)));
-                for (i, name, c) in [(0, "SOURCE", crate::theme::SUCCESS), (lq.path.len() - 1, "Target", crate::theme::DANGER)] {
+                for (i, name, c) in [(0, "SOURCE", crate::theme::GROUP_4), (lq.path.len() - 1, "Target", crate::theme::GROUP_1)] {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
                     painter.circle_stroke(q, 7.0, Stroke::new(1.0, crate::theme::BACKGROUND));
