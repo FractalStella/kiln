@@ -32,7 +32,7 @@ impl Joins {
 
 /// The font of a tab's name.
 pub fn font(open: bool) -> FontId {
-    FontId::new(theme::text::PANEL, if open { theme::semibold() } else { FontFamily::Proportional })
+    FontId::new(theme::text::BODY, if open { theme::semibold() } else { FontFamily::Proportional })
 }
 
 pub fn ink(open: bool, hovered: bool) -> Color32 {

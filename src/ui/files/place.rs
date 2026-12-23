@@ -312,7 +312,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.horizontal_wrapped(|ui| {
             if let Some(path) = &full {
                 if exists {
-                    if ui.add(crate::theme::main_button("Keep both")).on_hover_text("Save under a new numbered name (Enter)").clicked()
+                    if crate::theme::primary_button(ui, "", "Keep both", "")
+                        .on_hover_text("Save under a new numbered name (Enter)")
+                        .clicked()
                         || enter
                     {
                         answer = Some(Answer::Path(numbered(path)));

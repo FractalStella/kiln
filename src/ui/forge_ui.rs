@@ -2,7 +2,7 @@
 //! heat meters, chips, callouts, switches and rich tooltips. They follow the Design system note: soot surfaces, one ember accent,
 //! bevels (lit top edge, dark bottom edge), recessed wells, no flat cards or gradients.
 use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
+    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
 };
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, epaint::Shadow, pos2, vec2,
@@ -200,90 +200,6 @@ fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
     icon(p, icon_id, r.center(), col);
-}
-
-pub struct Brick<'a> {
-    pub title: &'a str,
-    pub tagline: &'a str,
-    pub icon: &'a str,
-    pub glaze: Color32,
-    pub tip_title: &'a str,
-    pub tip_body: &'a str,
-}
-
-/// One fired brick: the choice tile used on Home, as a reusable widget. Returns the response; `selected` lights the ember edge.
-pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, b.title));
-    let (hot, down) = (resp.hovered(), resp.is_pointer_button_down_on());
-    let p = ui.painter();
-    bevel(p, rect, 9.0, hot, down);
-    if selected {
-        p.rect_filled(rect.shrink(1.0), 8.0, crate::theme::SELECTED);
-    }
-    p.rect_stroke(
-        rect,
-        9.0,
-        if selected {
-            Stroke::new(1.5, crate::theme::SELECTED_EDGE)
-        } else if hot {
-            Stroke::new(1.5, crate::theme::CONTROL_HOVER)
-        } else {
-            Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16))
-        },
-        StrokeKind::Inside,
-    );
-    p.rect_filled(
-        Rect::from_min_size(rect.left_top() + vec2(0.0, 12.0), vec2(3.5, rect.height() - 24.0)),
-        2.0,
-        a(b.glaze, if hot || selected { 255 } else { 190 }),
-    );
-    let wd = 40.0;
-    let wr = Rect::from_min_size(pos2(rect.left() + 14.0, rect.center().y - wd * 0.5), vec2(wd, wd));
-    well(p, wr, b.icon, if selected || hot { ACCENT } else { b.glaze });
-    let tx = wr.right() + 12.0;
-    let room = rect.right() - tx - 10.0;
-    theme::text_fit(
-        p,
-        pos2(tx, rect.center().y - 10.0),
-        Align2::LEFT_CENTER,
-        b.title,
-        FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot || selected { crate::theme::TEXT } else { TEXT },
-        room,
-        false,
-    );
-    theme::text_fit(
-        p,
-        pos2(tx, rect.center().y + 11.0),
-        Align2::LEFT_CENTER,
-        b.tagline,
-        FontId::proportional(crate::theme::text::BODY),
-        if selected { ACCENT } else { TEXT_SECONDARY },
-        room,
-        false,
-    );
-    if b.tip_title.is_empty() { resp } else { tip(resp, b.tip_title, b.tip_body) }
-}
-
-/// Lays bricks out in as many columns as fit (each at least `min_w` wide). Returns the index that was clicked.
-pub fn bricks(ui: &mut egui::Ui, min_w: f32, items: &[Brick], selected: Option<usize>) -> Option<usize> {
-    let gap = 8.0;
-    let avail = ui.available_width().max(min_w);
-    let cols = (((avail + gap) / (min_w + gap)).floor() as usize).clamp(1, items.len().max(1));
-    let w = (avail - gap * (cols as f32 - 1.0)) / cols as f32;
-    let mut hit = None;
-    for (r, row) in items.chunks(cols).enumerate() {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            for (c, b) in row.iter().enumerate() {
-                if brick(ui, w, b, selected == Some(r * cols + c)).clicked() {
-                    hit = Some(r * cols + c);
-                }
-            }
-        });
-    }
-    hit
 }
 
 /// A panel section: BAR face, lit edge, a recessed well with an icon and the title in the display face.
@@ -487,16 +403,11 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
     tip(resp, title, body)
 }
 
-/// A small tag: state, kind, count.
-pub fn chip(ui: &mut egui::Ui, text: &str, tone: Tone) -> Response {
-    let col = tone_color(tone);
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::SMALL, theme::medium()), col);
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 18.0), Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(r, 9.0, a(col, 26));
-    p.rect_stroke(r, 9.0, Stroke::new(1.0, a(col, 90)), StrokeKind::Inside);
-    p.galley(pos2(r.left() + 7.0, r.center().y - g.size().y * 0.5), g, col);
-    resp
+/// A tone is also the ink of a `kit::chip`.
+impl From<Tone> for Color32 {
+    fn from(t: Tone) -> Self {
+        tone_color(t)
+    }
 }
 
 /// A note with a coloured bar on the left. Use instead of coloured loose text.
@@ -585,17 +496,6 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     ui.add_space(4.0);
 }
 
-/// A small tag in any colour (node types, labels), same shape as `chip`.
-pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), col);
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 20.0), Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(r, 10.0, a(col, 30));
-    p.rect_stroke(r, 10.0, Stroke::new(1.0, a(col, 110)), StrokeKind::Inside);
-    p.galley(pos2(r.left() + 7.0, r.center().y - g.size().y * 0.5), g, col);
-    resp
-}
-
 /// A bevelled box that groups a few controls (a list entry, an option). Free content, lit top edge.
 pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let r = egui::Frame::NONE
@@ -616,49 +516,9 @@ pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     r.inner
 }
 
-/// A switch in place of a checkbox. Returns true when it changed.
+/// `kit::switch` under its old name, returning whether it changed. New code calls `kit::switch`.
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> bool {
-    toggle_resp(ui, on, label, tip_body).changed()
-}
-
-/// Same switch, returning the response (`changed()` is set when it flipped).
-pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
-    // The label is cut with "…" when the switch would not fit (narrow side panels); hovering shows it whole.
-    let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
-    job.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - 48.0).max(24.0));
-    let g = ui.painter().layout_job(job);
-    let (r, mut resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click(), label);
-    if g.elided {
-        resp = resp.on_hover_text(label);
-    }
-    let name = if !label.is_empty() {
-        label
-    } else if !tip_body.is_empty() {
-        tip_body
-    } else {
-        "On / off"
-    };
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *on, name));
-    let p = ui.painter();
-    let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
-    p.rect_filled(track, 8.0, if *on { a(ACCENT, 70) } else { BACKGROUND });
-    p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(ACCENT, 190) } else { SEPARATOR }), StrokeKind::Inside);
-    let kx = if *on { track.right() - 8.0 } else { track.left() + 8.0 };
-    p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { ACCENT } else { TEXT_MUTED });
-    p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, TEXT);
-    let mut resp = if tip_body.is_empty() { resp } else { tip(resp, label, tip_body) };
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    resp
-}
-
-/// A pill choice among a few options, for settings with two to four values.
-pub fn pick(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)]) -> bool {
-    let mut changed = false;
-    theme::segmented_str(ui, value, items, &mut changed);
-    changed
+    theme::kit::switch(ui, on, label, tip_body).changed()
 }
 
 #[cfg(test)]

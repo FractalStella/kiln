@@ -39,7 +39,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, when: Option<&str>, current: 
     });
     let left = r.left() + size::INSET + size::ICON + size::GAP_M;
     let room = (right - when_w - left).max(0.0);
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), egui::FontId::proportional(crate::theme::text::PANEL), words);
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), egui::FontId::proportional(crate::theme::text::BODY), words);
     job.wrap = egui::text::TextWrapping::truncate_at_width(room);
     let g = p.layout_job(job);
     p.galley(pos2(left, r.center().y - g.size().y / 2.0), g, words);

@@ -7,4 +7,5 @@ pub mod rig2d;
 pub mod scene3d;
 pub mod screenfx;
 pub mod shaderdef;
+pub mod sprite_sheet;
 pub mod texgen;

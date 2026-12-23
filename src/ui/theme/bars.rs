@@ -313,10 +313,10 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
 }
 
 /// The one type scale and control size for docked chrome (docs/design.md, Redesign system): every label, button,
-/// field and row in a module's bars and docks uses `text::PANEL` and `size::CONTROL`, small print `text::SMALL`.
+/// field and row in a module's bars and docks uses `text::BODY` and `size::CONTROL`, small print `text::SMALL`.
 pub fn chrome_scale(style: &mut egui::Style) {
     use egui::{FontFamily, FontId, TextStyle};
-    let panel = super::text::PANEL;
+    let panel = super::text::BODY;
     style.text_styles.insert(TextStyle::Body, FontId::new(panel, FontFamily::Proportional));
     style.text_styles.insert(TextStyle::Button, FontId::new(panel, FontFamily::Name("medium".into())));
     style.text_styles.insert(TextStyle::Heading, FontId::new(panel, super::semibold()));

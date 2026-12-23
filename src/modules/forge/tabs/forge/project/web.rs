@@ -930,12 +930,13 @@ fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> b
 }
 fn choice(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, items: &[(&str, &str, &str)]) {
     crate::forge_ui::field(ui, label, tip, |ui| {
-        crate::forge_ui::pick(ui, value, items);
+        crate::theme::segmented_str(ui, value, items);
     });
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Context) {
-    use crate::forge_ui::{self as f, Brick, Tone};
+    use crate::forge_ui::{self as f, Tone};
+    use crate::theme::kit::Tile;
     if st.opts.is_none() || st.root != proj {
         st.opts = Some(load(proj));
         st.root = proj.to_path_buf();
@@ -961,19 +962,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ("export", theme::SUCCESS, "A zip ready to upload"),
             ("link", theme::INFO, "Paste into your own page"),
         ];
-        let items: Vec<Brick> = INTENTS
+        let items: Vec<Tile> = INTENTS
             .iter()
             .enumerate()
-            .map(|(i, (_, label, hint))| Brick {
-                title: label,
-                tagline: looks[i].2,
-                icon: looks[i].0,
-                glaze: looks[i].1,
-                tip_title: label,
-                tip_body: hint,
-            })
+            .map(|(i, (_, label, hint))| Tile { title: label, about: looks[i].2, icon: looks[i].0, ink: looks[i].1, tip: hint })
             .collect();
-        if let Some(i) = f::bricks(ui, 250.0, &items, Some(intent_of(&o))) {
+        if let Some(i) = crate::theme::kit::tiles(ui, 250.0, &items, Some(intent_of(&o))) {
             apply_intent(&mut o, INTENTS[i].0);
         }
     });
@@ -1012,11 +1006,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     "Height follows the width. Use it when the game sits inside a page that scrolls.",
                 ),
             ];
-            let items: Vec<Brick> = fits
-                .iter()
-                .map(|x| Brick { title: x.1, tagline: x.2, icon: x.3, glaze: theme::INFO, tip_title: x.1, tip_body: x.4 })
-                .collect();
-            if let Some(i) = f::bricks(ui, 230.0, &items, fits.iter().position(|x| x.0 == o.fit)) {
+            let items: Vec<Tile> = fits.iter().map(|x| Tile { title: x.1, about: x.2, icon: x.3, ink: theme::INFO, tip: x.4 }).collect();
+            if let Some(i) = crate::theme::kit::tiles(ui, 230.0, &items, fits.iter().position(|x| x.0 == o.fit)) {
                 o.fit = fits[i].0.to_string();
             }
             ui.add_space(4.0);
@@ -1230,7 +1221,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                 }
             });
             if building {
-                f::chip(ui, "Building...", Tone::Gold);
+                crate::theme::kit::chip(ui, "Building...", Tone::Gold);
             }
             if let Some(out) = st.out.clone() {
                 if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() {
