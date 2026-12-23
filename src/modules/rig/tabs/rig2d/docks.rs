@@ -71,7 +71,8 @@ fn default_tree() -> Tree {
 /// the `canvas`.
 fn home(t: &Tree, panel: &str, canvas: Rect) -> Drop {
     match panel {
-        PREVIEW => {
+        // With no file open the canvas has no place yet.
+        PREVIEW if canvas.is_finite() => {
             let at = canvas.right_bottom() - PREVIEW_SIZE - egui::Vec2::splat(size::GAP_L);
             Drop::Float([at.x, at.y, PREVIEW_SIZE.x, PREVIEW_SIZE.y])
         }

@@ -75,6 +75,8 @@ fn the_preview_floats_inside_the_canvas() {
     let canvas = egui::Rect::from_min_size(pos2(40.0, 60.0), vec2(800.0, 500.0));
     let Drop::Float([x, y, w, h]) = home(&default_tree(), PREVIEW, canvas) else { panic!("the preview floats") };
     assert!(canvas.contains_rect(egui::Rect::from_min_size(pos2(x, y), vec2(w, h))));
+    let nothing_open = home(&default_tree(), PREVIEW, Rect::NOTHING);
+    assert_eq!(nothing_open, Drop::Into(INSPECTOR.into()), "no canvas to float over");
 }
 
 #[test]

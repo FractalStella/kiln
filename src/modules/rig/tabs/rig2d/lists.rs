@@ -514,7 +514,7 @@ impl Rig2d {
         };
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::ACCENT);
+                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Selection", theme::TEXT_SECONDARY);
                 ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });

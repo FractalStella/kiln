@@ -484,7 +484,7 @@ impl Rig2d {
         let locked = self.bone_locked(b);
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "bone", theme::ACCENT);
+                chrome::inline_glyph(ui, "bone", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Bone", theme::TEXT_SECONDARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, locked).clicked() {

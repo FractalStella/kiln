@@ -94,7 +94,7 @@ impl Rig2d {
         }
         if !self.reparent_bone(child, np) && self.status.contains("own child") {
             self.status.clear();
-            self.nudge("A bone can't be parented to its own child");
+            self.nudge("Pick another parent: that one is a child of this bone");
         }
         self.sel_only(Sel::Bone(child));
         true

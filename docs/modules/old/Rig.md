@@ -11,7 +11,7 @@ Bar: Setup or Animate, then Show, the zoom and Export. Below it one options row 
 ## Code map
 - `Rig2d` in rig2d.rs; `ui` lays the screen out, the canvas goes in the middle.
 - `chrome.rs`: `toolbar()` (the bar), `show_menu()` (what is drawn and previewed, the panels, Simple), `tool_rail()` with `BASIC_TOOLS` and `MORE_TOOLS`, `options_row()` (its controls: `tools.rs` `tool_options()`), `shell_menus()` (Import options in the ☰), `coach()` (what to do next, in the status bar), the empty state.
-- `docks.rs`: the panels on `ui::dock::host`. Look, Wind and gravity, Cameras, Drive controls and Assets start hidden. `panels.want` brings one to the front, `panels.put_scene_away` hides those five.
+- `docks.rs`: the panels on `ui::dock::host`. Look, Wind and gravity, Cameras, Drive controls, Assets and Preview start hidden; Preview floats when it first opens. `panels.want` brings one to the front, `panels.flip` shows or hides one (P), `panels.put_scene_away` hides the first five.
 - Messages: the status bar says what to do next (`coach()`, with `weights_step()`), or the last result. `nudge()` shows a notice when something is not possible or the mode changed by itself. Nothing writes hints on the canvas; names show there only while picking (`smart_overlay`) or with Bone names on.
 - `minipv.rs`: the Preview panel (P). It frees its pictures while hidden.
 - The Look panel's pictures: `screenfx::filter::Previews`, drawn once on the demo scene.
