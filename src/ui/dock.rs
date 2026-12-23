@@ -537,13 +537,9 @@ fn dismissed(ctx: &egui::Context, id: egui::Id, inside: Rect, keep: Rect) -> boo
 
 /// A drop-down panel under `anchor` (a tool bar button), like Procreate's brush settings: framed like a floating
 /// dock, opaque like every floating window (docs/design.md), above the work area. Esc or a press outside it and the
-/// button closes it; the answer says whether it is still open. `width` is the body's width.
-pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> bool {
-    dropped(ctx, id, anchor, width, body).0
-}
-
-/// `drop_panel`, with the rectangle it was drawn in.
-fn dropped(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> (bool, Rect) {
+/// button closes it. The answer says whether it is still open, and where it was drawn. `width` is the body's width.
+/// Modules use `popout::Popout`, which can be pinned.
+pub(crate) fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> (bool, Rect) {
     let frame = egui::Frame::new()
         .fill(theme::DOCK)
         .stroke(Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR))

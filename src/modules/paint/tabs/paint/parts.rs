@@ -179,7 +179,7 @@ pub(super) struct BrushPanel {
     pub(super) pin_recording: Option<String>,
 }
 
-/// The docks and tool bar: the tool column, Quick access, the open drop-down and the panel to show (docks.rs, quick.rs, drops.rs).
+/// The docks and tool bar: the tool column, Quick access and the panel to show (docks.rs, quick.rs).
 pub(super) struct Docks {
     /// The tool column's order (card 226, `tool_column.rs`), and the user's order before "Reset the tool order", which
     /// its menu can bring back (the reset would otherwise lose many drags in one click).
@@ -190,9 +190,6 @@ pub(super) struct Docks {
     pub(super) quick: quick::Quick,
     pub(super) quick_renaming: Option<String>,
     pub(super) quick_deleted: Option<(usize, quick::Set)>,
-    /// The button the open brush settings hang under, and whether it was drawn this frame (they close once it is not).
-    pub(super) drop: Option<egui::Rect>,
-    pub(super) drop_seen: bool,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).
     pub(super) want_panel: Option<&'static str>,
     /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is

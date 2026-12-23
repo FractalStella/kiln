@@ -60,7 +60,7 @@ const RULES: &[Rule] = &[
         home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/"],
         instead: "ui::dialog, or a dock panel",
     },
-    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },
+    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout" },
     Rule {
         job: "side-panel",
         marks: &["Panel::left(", "Panel::right(", "Panel::top(", "Panel::bottom("],

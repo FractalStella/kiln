@@ -17,6 +17,7 @@ use std::{
 
 mod actions;
 mod adjust;
+mod adjust_panel;
 mod adjust_ui;
 mod aids;
 mod anim;
@@ -394,7 +395,7 @@ pub struct Paint {
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-    /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
+    /// The adjustments' and filters' settings, and the one that is open with its live preview (adjust_ui.rs).
     adjust: adjust::Params,
     live: Option<adjust_ui::Live>,
     /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
@@ -642,7 +643,7 @@ impl Tab for Paint {
             None => {}
         }
         self.references_ui(&ctx);
-        self.adjust_window(&ctx, &mut doc);
+        self.adjust_tick(&ctx, &mut doc);
         self.fx_drag_settle(&ctx, &mut doc);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));

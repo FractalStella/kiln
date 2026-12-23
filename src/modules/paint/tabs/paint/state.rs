@@ -13,8 +13,6 @@ impl Paint {
                 quick: super::quick::load(),
                 quick_renaming: None,
                 quick_deleted: None,
-                drop: None,
-                drop_seen: false,
                 want_panel: None,
                 effects_for: None,
             },

@@ -16,11 +16,11 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 
 /// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
 /// windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
-/// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
+/// and the Library tab are gone (owner 2026-12-16): the brush settings open from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
-/// (`Host::load`, through `Tree::forget_unknown`). The last two are pop-outs (`ui::dock::popout`): their tool bar button
-/// opens them, so they are in no family and no template.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
+/// (`Host::load`, through `Tree::forget_unknown`). The last four are in no family and no template: three pop-outs
+/// (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or adjustment is open.
+pub(super) const PANELS: [(&str, PanelTab<'static>); 15] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
@@ -32,8 +32,10 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
     (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
+    (super::drops::BRUSH, tab("brush", "Brush settings", GROUP_1)),
     (super::drops::GRADIENT, tab("blend", "Gradient", GROUP_2)),
     (super::drops::SYMMETRY, tab("mirror", "Symmetry", GROUP_5)),
+    (super::adjust_panel::PANEL, tab("filter", "Filter", GROUP_6)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
@@ -242,6 +244,8 @@ impl Content for Bodies<'_, '_, '_> {
             "brushes" => return paint.brush_panel(ui),
             super::quick_panel::PANEL => return paint.quick_panel(ui),
             "timelapse" => return paint.timelapse_page(ui),
+            super::drops::BRUSH => return paint.brush_drop(ui),
+            super::adjust_panel::PANEL => return paint.adjust_panel(ui),
             super::drops::GRADIENT => return popout::scrolled(ui, |ui| paint.gradient_drop(ui)),
             super::drops::SYMMETRY => return popout::scrolled(ui, |ui| paint.symmetry_rows(ui)),
             _ => {}
@@ -285,6 +289,8 @@ impl Content for Bodies<'_, '_, '_> {
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),
             super::frames_ui::PANEL => super::frames_ui::least_body(),
+            super::drops::BRUSH => super::drops::least_brush_body(),
+            super::adjust_panel::PANEL => super::adjust_panel::least_body(),
             _ => host::LEAST_BODY,
         }
     }
@@ -309,6 +315,9 @@ impl Paint {
     pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
         // A workspace saved before a panel went still names it: the next `Host::load` forgets it.
         host::write(ctx, MODULE, layout);
+        if let Some(live) = &mut self.live {
+            live.placed = false;
+        }
     }
 
     /// Shows `panel` and brings it to the front at the next frame: back in its dock if hidden, its tab in front and
@@ -328,8 +337,10 @@ impl Paint {
         if let Some(p) = self.docks.want_panel.take() {
             Self::front(&ctx, p);
         }
+        self.adjust_place(&ctx, doc);
         let mut bodies = Bodies { paint: self, cx, doc };
-        host(&ctx).show(ui, default_tree, hidden, &mut bodies);
+        let plan = host(&ctx).show(ui, default_tree, hidden, &mut bodies);
+        self.adjust_card(&ctx, &plan);
     }
 }
 

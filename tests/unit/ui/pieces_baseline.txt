@@ -13,7 +13,6 @@ floating-area src/modules/audio/tabs/music.rs 1
 floating-area src/modules/forge/tabs/forge/core/drawer.rs 1
 floating-area src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 floating-area src/modules/mind/tabs/mind.rs 2
-floating-area src/modules/paint/tabs/paint/adjust_ui.rs 1
 floating-area src/modules/paint/tabs/paint/references.rs 1
 floating-area src/modules/paint/tabs/paint/sel_bar.rs 1
 floating-area src/modules/paint/tabs/paint/status_bar.rs 1

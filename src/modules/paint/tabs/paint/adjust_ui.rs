@@ -1,7 +1,8 @@
-//! The Image and Filter menus and the adjustment window (QA-0195, QA-0218): one window per adjustment or filter, with a
-//! live preview on the canvas. The preview is written into the layer as an open stroke, so Apply makes it one undo
-//! step and Cancel puts every pixel back. While the window is open the canvas still pans and zooms, but takes no paint,
-//! and the preview stays out of the shared texture until Apply.
+//! The Image and Filter menus and the settings of the adjustment or filter that is open (QA-0195, QA-0218), with a live
+//! preview on the canvas; they are in the Filter panel (adjust_panel.rs). The preview is written into the layer as an
+//! open stroke, so Apply makes it one undo step and Cancel puts every pixel back. Meanwhile the canvas still pans, zooms
+//! and takes paint: a stroke goes on the layer without the preview, which is then made again from the new picture. The
+//! preview stays out of the shared texture until Apply.
 use super::adjust::{self, ADJUSTMENTS, FILTERS, Kind};
 use super::*;
 use crate::ui::curve::CurveView;
@@ -16,9 +17,15 @@ pub(super) struct Live {
     seed: u32,
     /// The settings the canvas shows now, None while it shows the picture as it was.
     shown: Option<adjust::Params>,
-    preview: bool,
-    target: String,
+    pub preview: bool,
+    pub target: String,
     hist: [[u32; 256]; 4],
+    /// Set when the Filter panel was put in the docks for it: gone after that, the user closed it.
+    pub placed: bool,
+    /// The layer is being painted on: no preview is on it, and `before` is out of date.
+    painting: bool,
+    /// What was pressed in the panel: Some(true) for Apply, Some(false) for Cancel.
+    pub act: Option<bool>,
 }
 
 /// The Levels, Threshold and Curves pictures.
@@ -178,7 +185,7 @@ impl Paint {
         self.filter(d, false, move |_| after);
     }
 
-    /// Opens one adjustment's window on the current layer (the selection only, for those that allow it).
+    /// Opens one adjustment on the current layer (the selection only, for those that allow it).
     pub(super) fn adjust_open(&mut self, doc: &mut Doc, kind: Kind) {
         self.adjust_cancel(doc);
         if self.refuse(doc, layers::Edit::Filter) {
@@ -205,12 +212,18 @@ impl Paint {
             preview: true,
             target,
             hist,
+            placed: false,
+            painting: false,
+            act: None,
         });
     }
 
-    /// Puts the layer back as it was and closes the window. The preview was never published, so nothing is marked.
+    /// Puts the layer back as it was and closes the panel. The preview was never published, so nothing is marked.
     pub(super) fn adjust_cancel(&mut self, doc: &mut Doc) {
         let Some(live) = self.live.take() else { return };
+        if live.painting {
+            return;
+        }
         if live.doc == doc.id {
             doc.buf.cancel();
         } else if let Some(other) = self.canvases.docs.get_mut(&live.doc) {
@@ -218,10 +231,10 @@ impl Paint {
         }
     }
 
-    /// `doc`'s layer as it was before the open adjustment's preview, for a save while the window is open; None when
+    /// `doc`'s layer as it was before the open adjustment's preview, for a save while it is open; None when
     /// no preview is on it.
     pub(super) fn unpreviewed(&self, doc: &Doc) -> Option<PixBuf> {
-        let live = self.live.as_ref().filter(|l| l.doc == doc.id)?;
+        let live = self.live.as_ref().filter(|l| l.doc == doc.id && !l.painting)?;
         let (a, b) = (live.area, &doc.buf);
         let mut px = b.px.clone();
         let row = a.w as usize * 4;
@@ -230,6 +243,22 @@ impl Paint {
             px[to..to + row].copy_from_slice(&live.before.d[y as usize * row..(y as usize + 1) * row]);
         }
         Some(PixBuf::new(b.w, b.h, px))
+    }
+
+    /// Makes way for a drag of the current tool on the canvas: a tool that paints gets the layer without the preview,
+    /// and `adjust_tick` makes the preview again from what it painted. False when the tool has to wait.
+    pub(super) fn adjust_yield(&mut self, doc: &mut Doc) -> bool {
+        let Some(live) = self.live.as_mut().filter(|l| l.doc == doc.id) else { return true };
+        if !self.tool.kind().paints() {
+            self.status = format!("Apply or cancel {} first", live.kind.name());
+            return false;
+        }
+        if !live.painting {
+            doc.buf.cancel();
+            live.painting = true;
+            live.shown = None;
+        }
+        true
     }
 
     fn adjust_show(&mut self, doc: &mut Doc, params: Option<adjust::Params>) {
@@ -278,14 +307,14 @@ impl Paint {
         if doc.buf.end() {
             doc.stack.wrote();
         }
-        // Marked even when nothing changed: a change from before the window opened was held back while it was open.
+        // Marked even when nothing changed: a change from before it opened was held back while it was open.
         Self::mark_changed(doc);
         self.note(format!("{} applied", kind.name()));
     }
 
-    /// The open adjustment's window beside the canvas, and its preview.
-    pub(super) fn adjust_window(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
-        let Some(live) = self.live.as_ref() else { return };
+    /// Once a frame: what was pressed for the open adjustment, and its preview.
+    pub(super) fn adjust_tick(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        let Some(live) = self.live.as_mut() else { return };
         let Some(d) = doc.as_mut().filter(|d| d.id == live.doc) else {
             if let Some(d) = doc.as_mut() {
                 self.adjust_cancel(d);
@@ -294,20 +323,16 @@ impl Paint {
             }
             return;
         };
-        let (kind, target) = (live.kind, live.target.clone());
-        let r = self.view.canvas_rect;
-        let w = crate::theme::size::WINDOW_NARROW_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
-        let at = pos2(r.right() - w - crate::theme::size::INSET, r.top() + crate::theme::size::INSET + crate::theme::size::RULER);
-        let mut act = None;
-        // A floating card, not a modal: the canvas behind it still pans and zooms (QA F14); only Esc or Cancel cancels.
-        egui::Area::new(egui::Id::unique("paint_adjust_area"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(at)
-            .constrain_to(r)
-            .pivot(egui::Align2::LEFT_TOP)
-            .show(ctx, |ui| {
-                crate::theme::card().show(ui, |ui| self.adjust_card(ui, w, kind, &target, &mut act));
-            });
+        if live.painting {
+            if self.drag.is_some() {
+                return;
+            }
+            live.painting = false;
+            live.before = d.buf.crop(live.area);
+            live.hist = [0, 1, 2, 3].map(|c| adjust::histogram(&live.before, c));
+        }
+        let mut act = live.act.take();
+        // Only Esc or Cancel cancels: a press on the canvas does not (QA F14).
         if crate::theme::esc(ctx) {
             act = Some(false);
         }
@@ -319,7 +344,6 @@ impl Paint {
             Some(false) => return self.adjust_cancel(d),
             None => {}
         }
-        let Some(live) = self.live.as_ref() else { return };
         let settled = !(live.kind.heavy() && ctx.input(|i| i.pointer.any_down()));
         let want = live.preview.then(|| self.adjust.clone());
         if want != live.shown && settled {
@@ -327,52 +351,7 @@ impl Paint {
         }
     }
 
-    /// The adjustment card's contents: title, settings, Reset, Apply and Cancel. `act` is Some(true) for Apply.
-    fn adjust_card(&mut self, ui: &mut egui::Ui, w: f32, kind: Kind, target: &str, act: &mut Option<bool>) {
-        ui.set_width(w - 2.0 * crate::theme::size::INSET);
-        ui.spacing_mut().item_spacing = vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_M);
-        // The Preview chip is laid out first, from the right, so the title takes what is left and the layer name shortens to fit.
-        // Fixed height: a bare right_to_left layout takes all the height there is and pushes the settings off the card.
-        let row = vec2(ui.available_width(), crate::theme::size::HEADER);
-        ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if let Some(l) = self.live.as_mut() {
-                crate::theme::kit::switch(ui, &mut l.preview, "Preview", "")
-                    .on_hover_text("Show the change on the canvas while the window is open");
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let at = pos2(ui.cursor().min.x + 8.0, ui.max_rect().center().y);
-                crate::theme::glyph(ui.painter(), kind.icon(), at, crate::theme::TOOL);
-                ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(kind.name())
-                            .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                            .color(crate::theme::TEXT),
-                    )
-                    .truncate(),
-                );
-                ui.add(egui::Label::new(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED)).truncate())
-                    .on_hover_text(target);
-            });
-        });
-        self.adjust_body(ui, kind);
-        // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
-        ui.horizontal(|ui| {
-            if crate::theme::btn_icon(ui, "undo", "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
-                self.adjust.reset(kind);
-            }
-            ui.add_space(crate::theme::size::GAP_L);
-            if crate::theme::btn_icon(ui, "close", "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
-                *act = Some(false);
-            }
-            let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
-            if crate::theme::primary_button(ui, "check", &apply, "Bake the change into the layer, as one undo step").clicked() {
-                *act = Some(true);
-            }
-        });
-    }
-
-    fn adjust_body(&mut self, ui: &mut egui::Ui, kind: Kind) {
+    pub(super) fn adjust_body(&mut self, ui: &mut egui::Ui, kind: Kind) {
         use crate::theme::BarSlider;
         let tint = kind_tint(kind);
         let hist = self.live.as_ref().map(|l| l.hist).unwrap_or([[0; 256]; 4]);
@@ -610,7 +589,7 @@ impl Paint {
 }
 
 /// Adjustments share one colour, filters another, the way the menus group them.
-fn kind_tint(kind: Kind) -> Color32 {
+pub(super) fn kind_tint(kind: Kind) -> Color32 {
     match kind {
         Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
         Kind::Quantize | Kind::Dither | Kind::Posterize => crate::theme::GROUP_7,

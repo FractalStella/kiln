@@ -142,6 +142,11 @@ pub(super) fn drawn(ctx: &egui::Context, module: &str, panel: &str) -> bool {
     ctx.data(|d| d.get_temp::<u64>(drawn_id(module, panel))).is_some_and(|n| n + 2 >= now)
 }
 
+/// Where a panel was when it was last put away.
+fn place_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_place_kept", module, panel))
+}
+
 fn drag_id(module: &str) -> egui::Id {
     egui::Id::unique(("dock_dragging", module))
 }
@@ -269,6 +274,41 @@ impl Host<'_> {
                 super::set_card_state(ctx, &id, super::CardState { open: Some(i), pinned: false });
             }
         }
+    }
+
+    /// Takes away a panel that is only there while it has something to show, and keeps its place for `bring`.
+    pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
+        let mut tree = self.load(ctx, default);
+        let Some(place) = tree.place_of(panel) else { return };
+        ctx.data_mut(|d| d.insert_persisted(place_id(self.module, panel), place));
+        tree.hide(panel);
+        write(ctx, self.module, &tree);
+    }
+
+    /// Shows `panel` in front where `put_away` found it, or at `home` the first time and when the docks there are gone.
+    pub fn bring(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
+        let mut tree = self.load(ctx, &default);
+        if !tree.shown(panel) {
+            let kept = ctx.data_mut(|d| d.get_persisted::<Drop>(place_id(self.module, panel)));
+            let to = kept.filter(|to| tree.takes(to)).unwrap_or_else(|| home(&tree));
+            let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
+            tree.move_panel(panel, to, size);
+            write(ctx, self.module, &tree);
+        }
+        self.front(ctx, default, panel);
+    }
+
+    /// Draws `panel` as a card at `at` while its dock is out of sight (hidden with Tab, or shut to an icon in a narrow
+    /// window), for a panel the user must be able to reach. Call it after `show`, with the plan that gave.
+    pub fn keep_in_sight(&self, ctx: &egui::Context, plan: &Plan, panel: &str, at: Rect, body: impl FnOnce(&mut egui::Ui)) {
+        let strips = [plan.left, plan.right].contains(&adaptive::Side::Strip);
+        if !plan.hidden && !(strips && !drawn(ctx, self.module, panel)) {
+            return;
+        }
+        let id = format!("{}_card_{panel}", self.module);
+        super::movable::float_area(ctx, &id, at.min, at.size(), |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, body);
+        });
     }
 
     /// Draws the docks around what is left of `ui` (the module adds its work area after). `hidden` hides every dock
