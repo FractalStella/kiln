@@ -64,7 +64,7 @@ fn a_sideways_area_keeps_its_bars_beside_the_content() {
 #[test]
 fn a_number_keeps_its_width_while_it_changes() {
     let ctx = context();
-    let mut next = |mut value: f32| {
+    let next = |mut value: f32| {
         draw(&ctx, None, |ui| {
             ui.horizontal(|ui| {
                 ui.add(drag_value(&mut value).range(0.0..=5000.0).suffix(" px").fixed_decimals(0));
@@ -99,7 +99,7 @@ fn a_choice_keeps_the_width_of_the_longest_it_showed() {
 #[test]
 fn a_choice_with_a_label_does_not_grow() {
     let ctx = context();
-    let mut width = || {
+    let width = || {
         draw(&ctx, None, |ui| {
             ui.horizontal(|ui| {
                 kit::ComboBox::from_label("Kind").width(60.0).selected_text("A long name").show_ui(ui, |_| {}).response.rect.width()
@@ -158,7 +158,7 @@ fn buttons_of_a_row_stand_on_one_line() {
 #[test]
 fn the_work_under_a_tool_bar_stays_when_the_tool_changes() {
     let ctx = context();
-    let mut top = |tool: &str, settings: usize| {
+    let top = |tool: &str, settings: usize| {
         draw(&ctx, None, |ui| {
             let values = |ui: &mut Ui| {
                 for _ in 0..settings {
