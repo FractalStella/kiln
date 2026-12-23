@@ -279,7 +279,9 @@ pub fn button<C: Colour>(ui: &mut Ui, colour: &mut C) -> Response {
         resp.mark_changed();
         let kept = new.zip(colour.rgba()).map(|(picked, read)| Kept { picked, read });
         ui.data_mut(|d| match kept.filter(|k| k.picked != k.read) {
-            Some(k) => d.insert_temp(id.with("kept"), k),
+            Some(k) => {
+                d.insert_temp(id.with("kept"), k);
+            }
             None => d.remove::<Kept>(id.with("kept")),
         });
     }
