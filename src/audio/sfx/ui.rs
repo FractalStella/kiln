@@ -63,7 +63,7 @@ pub fn lane(
     p.text(
         pos2(rect.min.x + 6.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        "SOUNDS",
+        "Sounds",
         egui::FontId::proportional(crate::theme::text::SMALL),
         theme::TEXT_MUTED,
     );
@@ -88,9 +88,9 @@ pub fn lane(
         p.text(
             pos2(t2x(0.0) + 8.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            "right-click to add a sound (or drop an audio file on the window)",
+            "Right-click to add a sound, or drop an audio file",
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::TEXT_MUTED.gamma_multiply(0.7),
+            theme::TEXT_MUTED,
         );
     }
     let resp = ui.interact(rect, ui.scope_id().with("sfx_lane"), Sense::click_and_drag());
@@ -318,7 +318,7 @@ impl Editor {
                     }
                 });
                 ui.label(
-                    egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them.").small().weak(),
+                    egui::RichText::new("Sounds here can be placed on Rig and Animate timelines and export with them.").small().weak(),
                 );
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, n) in &list {

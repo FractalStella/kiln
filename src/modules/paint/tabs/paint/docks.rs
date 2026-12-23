@@ -201,6 +201,8 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
 const LEAST_LIST_ROWS: f32 = 3.0;
 /// Brushes keeps more: fewer than six of some sixty brushes is no list to choose from (PA-16).
 const LEAST_BRUSH_ROWS: f32 = 6.0;
+/// In a column too short for every dock, few brushes in view beat a folded list.
+const TIGHT_BRUSH_ROWS: f32 = 3.0;
 /// The fixed rows above the Layers list: blend and opacity, then the switches.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The History hint above its list, in rows.
@@ -285,14 +287,21 @@ impl Content for Bodies<'_, '_, '_> {
             _ => host::LEAST_BODY,
         }
     }
+    /// The wheel and the brush list give way before a dock folds.
+    fn tight_body(&self, panel: &str) -> f32 {
+        match panel {
+            "colour" => super::colour_panel::tight_body(),
+            "brushes" => brushes_body(TIGHT_BRUSH_ROWS),
+            _ => self.least_body(panel),
+        }
+    }
     /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
     /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
     fn shows(&self, panel: &str) -> bool {
-        let Some(d) = &*self.doc else { return true };
-        let Some(l) = d.stack.list.get(d.stack.active) else { return true };
+        let layer = self.doc.as_ref().and_then(|d| d.stack.list.get(d.stack.active));
         match panel {
-            "fill" => l.fill.is_some(),
-            "effects" => l.rulers.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid)),
+            "fill" => layer.is_some_and(|l| l.fill.is_some()),
+            "effects" => layer.is_some_and(|l| l.rulers.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))),
             _ => true,
         }
     }

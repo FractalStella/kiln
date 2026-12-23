@@ -115,7 +115,7 @@ impl DialogueTab {
                 act = Some(Act::StartFromSelected);
             }
             let tip = "Follow along on the canvas: the node being played stays in the middle, even in other conversations";
-            theme::icon_toggle(ui, &mut self.follow, "Camera view", tip);
+            theme::icon_toggle(ui, &mut self.follow, "camview", tip);
             if self.stage.active && self.runner.as_ref().is_none_or(|r| r.state == State::Idle) {
                 ui.label(RichText::new("The end").color(DIM));
             }
@@ -138,7 +138,7 @@ impl DialogueTab {
         let stage = &self.stage;
         let words = (r.width() - 4.0 * pad).max(size::ICON_BUTTON);
         // Measured whole, so the box stands still while the words come in.
-        let line = p.layout_job(bbcode_job(&stage.full, words)).size().y;
+        let line = p.layout_job(canvas::line_job(&stage.full, words)).size().y;
         let who = if stage.who.is_empty() { 0.0 } else { text::BODY + size::GAP_M };
         let tags = if stage.tags.is_empty() { 0.0 } else { kit::chip_size(&p, "tag").y + size::GAP_S };
         let high = (who + line + tags + 2.0 * pad).min(r.height() - 2.0 * pad).max(0.0);
@@ -162,7 +162,7 @@ impl DialogueTab {
                 ui.label(RichText::new(&stage.who).strong().color(stage.color.unwrap_or(TEXT)));
             }
             let said = if done { stage.full.clone() } else { runner::type_prefix(&stage.full, stage.shown as usize + 1) };
-            ui.label(bbcode_job(&said, words));
+            ui.label(canvas::line_job(&said, words));
             if !stage.tags.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     for tag in &stage.tags {
@@ -250,28 +250,6 @@ impl DialogueTab {
             None => (go && self.stage.choices.is_empty()).then_some(Act::GoOn),
         }
     }
-}
-
-/// A line with its bold, colours and other marks.
-fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
-    let mut job = egui::text::LayoutJob::default();
-    job.wrap.max_width = width;
-    for s in runner::spans(text) {
-        let color = s.color.as_deref().and_then(canvas::hex_color).unwrap_or(TEXT);
-        job.append(
-            &s.text,
-            0.0,
-            egui::TextFormat {
-                font_id: egui::FontId::proportional(text::BODY),
-                color,
-                italics: s.italic,
-                underline: if s.underline { egui::Stroke::new(1.0, color) } else { egui::Stroke::NONE },
-                strikethrough: if s.strike { egui::Stroke::new(1.0, color) } else { egui::Stroke::NONE },
-                ..Default::default()
-            },
-        );
-    }
-    job
 }
 
 /// A part of the panel that keeps its size whatever is in it.

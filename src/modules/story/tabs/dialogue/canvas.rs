@@ -2,7 +2,7 @@
 //! does to the graph. A node is edited in the Properties panel (properties.rs).
 
 use super::model::*;
-use super::{DialogueTab, Images, portrait_tex};
+use super::{DialogueTab, Images, portrait_tex, runner};
 use crate::theme::text::{BODY, SMALL};
 use crate::ui::nodekit::{self, Card, Choice, HEAD, Habits, Layout, Link, NodeGroup, Nodes, ROW, Socket};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, Ui, Vec2, pos2, vec2};
@@ -46,7 +46,7 @@ fn text_rows(text: &str, width: f32, most: usize) -> usize {
 
 fn lines_of(n: &Node) -> usize {
     match n.ty {
-        Ty::Line => text_rows(&n.text, node_w(n.ty) - 2.0 * PAD, LINE_ROWS),
+        Ty::Line => text_rows(&runner::plain(&n.text), node_w(n.ty) - 2.0 * PAD, LINE_ROWS),
         Ty::Comment => text_rows(&n.text, node_w(n.ty) - 2.0 * PAD, NOTE_ROWS),
         _ => 0,
     }
@@ -146,6 +146,27 @@ fn icon(ty: Ty) -> &'static str {
         Ty::End => "stop",
         Ty::Comment => "paper",
     }
+}
+
+/// A line of a conversation with its bold, colours and other marks, as the cards and the play test show it.
+pub(super) fn line_job(text: &str, width: f32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    for s in runner::spans(text) {
+        let color = s.color.as_deref().and_then(hex_color).unwrap_or(crate::theme::TEXT);
+        let family = if s.bold { crate::theme::semibold() } else { egui::FontFamily::Proportional };
+        let stroke = |on: bool| if on { Stroke::new(1.0, color) } else { Stroke::NONE };
+        let format = egui::TextFormat {
+            font_id: FontId::new(BODY, family),
+            color,
+            italics: s.italic,
+            underline: stroke(s.underline),
+            strikethrough: stroke(s.strike),
+            ..Default::default()
+        };
+        job.append(&s.text, 0.0, format);
+    }
+    job
 }
 
 pub fn hex_color(s: &str) -> Option<Color32> {
@@ -582,9 +603,6 @@ impl Nodes for Script<'_> {
     fn playing(&self) -> Option<u32> {
         self.playing
     }
-    fn home(&self) -> Option<u32> {
-        self.numbers.find(&self.graph().start).filter(|id| self.index.contains_key(id))
-    }
 }
 
 fn draw_body(p: &egui::Painter, n: &Node, card: Rect) {
@@ -595,8 +613,13 @@ fn draw_body(p: &egui::Painter, n: &Node, card: Rect) {
     }
     let lines = lines_of(n);
     if lines > 0 {
-        let text = if n.text.is_empty() { "…".to_string() } else { n.text.clone() };
-        let mut job = egui::text::LayoutJob::simple(text, FontId::proportional(BODY), crate::theme::TEXT, card.width() - 2.0 * PAD);
+        let text = if n.text.is_empty() { "…" } else { n.text.as_str() };
+        let width = card.width() - 2.0 * PAD;
+        let mut job = if n.ty == Ty::Line {
+            line_job(text, width)
+        } else {
+            egui::text::LayoutJob::simple(text.to_string(), FontId::proportional(BODY), crate::theme::TEXT, width)
+        };
         job.wrap.max_rows = lines;
         let galley = p.layout_job(job);
         p.with_clip_rect(card.intersect(p.clip_rect())).galley(card.min + vec2(PAD, HEAD), galley, crate::theme::TEXT);
@@ -790,6 +813,7 @@ impl DialogueTab {
         };
         if std::mem::take(&mut self.cv.fit_next) {
             self.cv.view.reopen();
+            self.cv.view.fit();
         }
         let ctx = ui.ctx().clone();
         if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {

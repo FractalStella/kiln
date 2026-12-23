@@ -651,6 +651,10 @@ impl Notes {
     }
 }
 impl Tab for Notes {
+    /// Ctrl+N adds a note to the open file (`actions::NEW`).
+    fn claims_new_key(&self) -> bool {
+        true
+    }
     fn shell_undo(&self) -> bool {
         true
     }

@@ -102,6 +102,14 @@ impl Node {
         }
     }
 
+    /// `least` as a child of a split along `axis`: a split in a column folds docks of its own when it is short.
+    pub fn least_in_split(&self, axis: Axis, width: f32, body: &dyn Fn(&str) -> f32) -> f32 {
+        match self {
+            Node::Split { .. } if axis == Axis::Column => self.tightest(body),
+            _ => self.least(axis, width, body),
+        }
+    }
+
     /// Whether every group here is folded to its header.
     pub fn all_folded(&self) -> bool {
         match self {
@@ -306,6 +314,17 @@ pub struct Slot {
     pub least: f32,
     /// A length it keeps whatever the shares say (a folded group: its header).
     pub fixed: Option<f32>,
+}
+
+/// Lets the open children shrink to `tight` when they do not all fit `room` at their least, so that a dock folds only
+/// when shrinking is not enough.
+pub fn squeeze(room: f32, slots: &mut [Slot], tight: &[f32]) {
+    if slots.iter().map(|s| s.fixed.unwrap_or(s.least)).sum::<f32>() <= room {
+        return;
+    }
+    for (slot, tight) in slots.iter_mut().zip(tight).filter(|(s, _)| s.fixed.is_none()) {
+        slot.least = slot.least.min(*tight);
+    }
 }
 
 /// Folds children to `header` until the rest fit `room` at their least, so a dock is whole or shut, never cut.

@@ -11,7 +11,7 @@
 
 ## Layout (UI plan 7.5)
 - Bar over the note: format icons | Write, Both, Read. Both stands one over the other when narrow. No bar while there is no note.
-- New note and New folder: icons beside the search field. Delete: the row's menu or Del. Rename: the Name row in Properties (F2); while that panel is out of sight the field has a card of its own.
+- New note (Ctrl+N, `Tab::claims_new_key`; a new file: ☰ > File) and New folder: icons beside the search field. Delete: the row's menu or Del. Rename: the Name row in Properties (F2); while that panel is out of sight the field has a card of its own.
 - Import and Export: the File menu. Panels: ☰ > Panels. Status bar: words, folders, notes.
 - A note's title is its own saved field, not the first line of its text.
 

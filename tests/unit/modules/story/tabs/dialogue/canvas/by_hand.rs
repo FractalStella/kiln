@@ -125,6 +125,31 @@ fn a_conversation_opens_at_full_size() {
     assert_eq!(h.state().cv.view.scale(), 1.0, "body text is text::BODY on screen, details text::SMALL");
 }
 #[test]
+fn a_large_conversation_opens_with_every_node_in_view() {
+    let (mut h, _, b) = setup();
+    let t = h.state_mut();
+    let gi = t.gi().unwrap();
+    t.d.graphs[gi].nodes.iter_mut().find(|n| n.id == b).unwrap().x = 2400.0;
+    t.cv.fit_next = true;
+    // The second size is a dock that opens beside it.
+    for size in [vec2(1200.0, 700.0), vec2(800.0, 500.0)] {
+        h.set_size(size);
+        h.run_steps(3);
+        let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
+        let all: Vec<Rect> = h.state().d.graphs[gi].nodes.iter().map(node_rect).collect();
+        assert!(all.iter().all(|r| area.contains(at(&h, r.min)) && area.contains(at(&h, r.max))), "{size:?}");
+    }
+}
+#[test]
+fn the_marks_of_a_line_take_no_room_on_its_card() {
+    let mut n = Node::new(Ty::Line, 0.0, 0.0);
+    n.text = "Look out".into();
+    let plain = node_h(&n);
+    n.text = "[color=red][b]Look[/b] [shake]out[/shake][/color]".into();
+    assert_eq!(node_h(&n), plain);
+    assert_eq!(line_job(&n.text, 200.0).text, "Look out");
+}
+#[test]
 fn the_node_being_played_stands_in_the_middle() {
     let (mut h, _, b) = setup();
     h.state_mut().follow_node(&b);

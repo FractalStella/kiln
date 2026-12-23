@@ -292,7 +292,7 @@ impl Paint {
             if !many {
                 return;
             }
-            crate::theme::icon_toggle(ui, &mut self.frames.onion, "Onion", "Onion skin: show the frame before faintly");
+            crate::theme::icon_toggle(ui, &mut self.frames.onion, "onion", "Onion skin: show the frame before faintly");
             if let Some(f) = now {
                 let ms = d.stack.list[f].frame.get_or_insert(MS);
                 ui.add(crate::theme::drag_value(ms).range(MS_RANGE).suffix(" ms")).on_hover_text("How long this frame shows");

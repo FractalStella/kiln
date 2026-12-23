@@ -63,22 +63,25 @@ fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: boo
     }
     ui.vertical(|ui| {
         ui.set_max_width(width);
+        // Before the row is made, which takes its height from this: else it is higher than its text.
+        ui.spacing_mut().interact_size.y = 0.0;
         ui.horizontal_wrapped(|ui| {
             // The runs stand against each other, as one line of text.
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            ui.spacing_mut().interact_size.y = 0.0;
             for (words, f, link) in runs {
-                if link {
-                    if kit::link(ui, egui::RichText::new(&words).size(t.size)).clicked() {
-                        *clicked = Some(words);
-                    }
-                    continue;
-                }
                 let mut format = format(f, t.size, t.strong, t.slanted, k);
                 if t.done {
                     strike(&mut format, k);
                 }
-                ui.label(egui::text::LayoutJob::single_section(words, format));
+                if !link {
+                    ui.label(egui::text::LayoutJob::single_section(words, format));
+                    continue;
+                }
+                // The same format as the words around it, so that both stand on one line.
+                format.color = ui.visuals().hyperlink_color;
+                if kit::link(ui, egui::text::LayoutJob::single_section(words.clone(), format)).clicked() {
+                    *clicked = Some(words);
+                }
             }
         });
     });
@@ -97,6 +100,9 @@ pub fn show(ui: &mut egui::Ui, blocks: &[Block], k: &Look) {
 pub fn show_rich(ui: &mut egui::Ui, blocks: &[Block], k: &Look, picture: &mut dyn FnMut(&str) -> Option<egui::TextureHandle>) -> Clicked {
     draw(ui, blocks, k, picture, true)
 }
+fn in_list(b: &Block) -> bool {
+    matches!(b, Block::Bullet(..) | Block::Numbered(..) | Block::Task(..))
+}
 fn draw(
     ui: &mut egui::Ui,
     blocks: &[Block],
@@ -110,7 +116,7 @@ fn draw(
     // Its own left-to-right column: inside `ui.columns` egui would justify every line.
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(s * 0.4, 0.0);
-        for b in blocks {
+        for (at, b) in blocks.iter().enumerate() {
             match b {
                 Block::Heading(l, t) => {
                     let hs = s * HEAD[(*l as usize).clamp(1, 6) - 1];
@@ -217,6 +223,10 @@ fn draw(
                     ui.painter().rect_filled(r, 0.0, k.soft);
                     ui.add_space(s * 0.8);
                 }
+            }
+            // The rows of a list stand close together; what follows the list is as far away as after a paragraph.
+            if in_list(b) && blocks.get(at + 1).is_some_and(|next| !in_list(next)) {
+                ui.add_space(s * 0.3);
             }
         }
     });

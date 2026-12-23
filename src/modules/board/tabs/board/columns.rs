@@ -4,11 +4,16 @@ use crate::theme::size;
 use crate::ui::menu;
 use eframe::egui::{Align, Layout, Margin, Sense, UiBuilder};
 
-const OPEN_W: f32 = 264.0;
+/// The open columns share the width of the view, between these two; the view scrolls only when they need more than
+/// the least.
+const OPEN_MAX: f32 = 264.0;
+const OPEN_MIN: f32 = 220.0;
 const FOLDED_W: f32 = 42.0;
 /// As low as its text and icons allow: with Kiln's top bar, the tabs and the bar above it, the first card starts
 /// under 110 px.
-pub(super) const HEAD: f32 = 18.0;
+pub(super) const HEAD: f32 = 17.0;
+/// Between the head and the first card; what is left of those 110 px.
+const HEAD_GAP: f32 = theme::SPACE_XS;
 /// The least height of a column in a swimlane, so that an empty one can be dropped on.
 const LANE_H: f32 = 54.0;
 /// The least height for the turned name of a folded column.
@@ -20,8 +25,13 @@ const CARET: f32 = 6.0;
 /// The least width of a column's name, so that an empty one can be clicked.
 const NAME_MIN: f32 = 40.0;
 
-pub(super) fn column_width(folded: bool) -> f32 {
-    if folded { FOLDED_W } else { OPEN_W }
+/// The width of each column in a view `room` wide; `folded` says which are folded.
+fn column_widths(room: f32, folded: &[bool]) -> Vec<f32> {
+    let shut = folded.iter().filter(|f| **f).count();
+    let open = (folded.len() - shut).max(1) as f32;
+    let gaps = size::GAP_M * folded.len().saturating_sub(1) as f32;
+    let share = ((room - gaps - FOLDED_W * shut as f32) / open).floor().clamp(OPEN_MIN, OPEN_MAX);
+    folded.iter().map(|f| if *f { FOLDED_W } else { share }).collect()
 }
 
 /// What every cell of the view needs, and the cards in the order they are drawn.
@@ -48,7 +58,8 @@ impl Board {
             }
         }
         let lanes = lanes(bd, g, f, &cells.blocked);
-        let widths: Vec<f32> = bd.columns.iter().map(|c| column_width(c.folded)).collect();
+        let folded: Vec<bool> = bd.columns.iter().map(|c| c.folded).collect();
+        let widths = column_widths(ui.available_width(), &folded);
         let total = widths.iter().sum::<f32>() + size::GAP_M * widths.len().saturating_sub(1) as f32;
         // Where each column stands in a row that starts at `row`'s corner and has its height.
         let places = |row: Rect| {
@@ -66,6 +77,7 @@ impl Board {
             for (ci, r) in places(row).into_iter().enumerate() {
                 self.column_head(ui, r, b, ci, &lanes, acts);
             }
+            ui.add_space(HEAD_GAP);
             if g == 0 {
                 let (row, _) = ui.allocate_exact_size(vec2(total, ui.available_height().max(FOLDED_H)), Sense::hover());
                 for (ci, r) in places(row).into_iter().enumerate() {
@@ -150,6 +162,8 @@ impl Board {
         let room = end.min_rect().left() - mark.right() - shown.size().x - 2.0 * size::GAP_S;
         let name = Rect::from_min_size(mark.right_top(), vec2(wanted.max(NAME_MIN).min(room.max(0.0)), HEAD));
         let mut field = ui.new_child(UiBuilder::new().id_salt(("column_name", ci)).max_rect(name));
+        // A field is at least this high; higher than the head, its text would stand lower than the count.
+        field.spacing_mut().interact_size.y = HEAD;
         field.put(
             name,
             theme::kit::TextEdit::singleline(&mut col.name)

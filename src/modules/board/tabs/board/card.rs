@@ -57,7 +57,7 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
     if s.blocks && !done && !c.blocks.is_empty() {
         let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.title.as_str()));
         let names: Vec<String> = c.blocks.iter().map(name).collect();
-        out.push(Count::new("", format!("Blocks {}", c.blocks.len()), format!("Blocks:\n{}", names.join("\n"))));
+        out.push(Count::new("lock", c.blocks.len(), format!("Blocks:\n{}", names.join("\n"))));
     }
     if s.checks && !c.checks.is_empty() {
         out.push(Count::of("check", c.checks.iter().filter(|k| k.0).count(), c.checks.len(), "Checklist: steps done"));
@@ -182,6 +182,8 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
             if !count.icon.is_empty() {
                 mark(ui, count.icon, ink);
             }
+            // More room than between an icon and its own number, so that each pair reads as one.
+            ui.add_space(size::GAP_M);
         }
     };
     ends(ui, size::ICON, right, |ui| {
@@ -235,9 +237,9 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut V
         }
     });
     if !bd.labels.is_empty() {
-        menu::sub(ui, "text", "Label", |ui| {
+        menu::sub(ui, "tag", "Label", |ui| {
             for (k, (n, c)) in bd.labels.iter().enumerate() {
-                if menu::thing(ui, "text", rgb(*c), n).clicked() {
+                if menu::thing(ui, "tag", rgb(*c), n).clicked() {
                     acts.push(Act::Each(Edit::Label(k, true)));
                     ui.close();
                 }
@@ -264,7 +266,7 @@ pub(super) fn keep_or_drop(ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         acts.push(Act::Cmd(actions::DUPLICATE.id));
         ui.close();
     }
-    if actions::row(ui, "key", &actions::COPY_KEY).clicked() {
+    if actions::row(ui, "duplicate", &actions::COPY_KEY).clicked() {
         acts.push(Act::Cmd(actions::COPY_KEY.id));
         ui.close();
     }

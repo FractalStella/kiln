@@ -415,6 +415,17 @@ fn docks_fold_whole_when_a_column_is_too_short_for_all() {
 }
 
 #[test]
+fn docks_give_way_before_one_folds() {
+    let after = |room: f32| {
+        let mut slots = [slot(0.4, 300.0), slot(0.2, 200.0), Slot { fixed: Some(30.0), ..slot(0.4, 250.0) }];
+        squeeze(room, &mut slots, &[220.0, 260.0, 100.0]);
+        slots.map(|s| s.least)
+    };
+    assert_eq!(after(530.0), [300.0, 200.0, 250.0], "all fit: nothing gives way");
+    assert_eq!(after(500.0), [220.0, 200.0, 250.0], "a tight size is never more than the least, a folded dock stays");
+}
+
+#[test]
 fn a_dock_the_user_folded_keeps_its_header_and_the_others_get_its_room() {
     let mut slots = [slot(0.5, 300.0), Slot { fixed: Some(30.0), ..slot(0.2, 30.0) }, slot(0.3, 250.0)];
     fold_to_fit(580.0, &mut slots, 30.0, &[0, 2]);

@@ -160,7 +160,11 @@ pub struct Rig2d {
     ex: exportui::ExportUi,
 }
 
-const BG: [f32; 3] = [0.078, 0.067, 0.055];
+/// What shows where the picture is see-through: the panel's own colour, as the compositor takes it.
+fn backdrop() -> [f32; 3] {
+    let c = theme::BACKGROUND;
+    [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0)
+}
 const UNDO_BUDGET: usize = 768 << 20;
 fn accent() -> Color32 {
     theme::ACCENT
@@ -452,7 +456,7 @@ impl Rig2d {
         }
         doc.ext.frozen.store(false, std::sync::atomic::Ordering::Relaxed);
         let list: Vec<DrawLayer<'_>> = ghosts.into_iter().chain(list).collect();
-        self.comp.compose(&list, BG, false);
+        self.comp.compose(&list, backdrop(), false);
         crate::screenfx::set_clock(None);
         let mut lw: Vec<(Id, Vec<V2>)> = Vec::new();
         let mut live = vec![false; doc.nodes.len()];
@@ -1358,14 +1362,25 @@ impl Rig2d {
         }
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.").clicked() { self.request_delete(); }
-            if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
+            let has = self.doc.is_some();
+            let (nodes, bones) = self.sel_items();
+            let picked = !(nodes.is_empty() && bones.is_empty());
+            let why = if has { "Pick a layer first" } else { chrome::NO_FILE };
+            let button = |ui: &mut egui::Ui, on: bool, icon: &str, title: &str, keys: &str, tip: &str| {
+                ui.add_enabled(on, |ui: &mut egui::Ui| theme::tool_button(ui, icon, false, title, keys, tip)).on_disabled_hover_text(why).clicked()
+            };
+            if button(ui, has && picked, "delete", "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.") { self.request_delete(); }
+            if button(ui, has && picked, "duplicate", "Duplicate", "Ctrl+D", "Copy the selected layers or groups.") { self.duplicate_selection(); }
             if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
-            if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
-            if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
-            if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
+            if button(ui, has, "fxlayer", "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.") { fx_layers::add_effect_layer(self); }
+            if button(ui, has, "group", "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.") { self.group_selection(); }
+            if button(ui, has, "switch", "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.") { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
         });
         });
+        if self.doc.is_none() {
+            theme::empty_note(ui, "layers", "Nothing open", "The picture's layers show here.");
+            return;
+        }
         let lh = ui.available_height();
         theme::scroll_list(ui, "layers_scroll", lh, |ui| {
             if let Some(d) = &self.doc {
@@ -1436,6 +1451,8 @@ impl Rig2d {
         let dr = Rect::from_min_size(origin, dsz * self.view.zoom);
         if let Some(id) = self.tex_id {
             painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
+            // Its see-through parts have the colour around it, so a line says where the picture ends.
+            painter.rect_stroke(dr, 0.0, Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR), egui::StrokeKind::Outside);
         }
 
         let fx_took = fx_layers::light_interact(self, ui, &resp, origin)

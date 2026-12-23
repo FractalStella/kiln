@@ -4,6 +4,15 @@ use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::tree_list::{Part, Row};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
+/// The question before deleting `layers` (groups count as one) and `bones`. Pure.
+fn delete_title(layers: usize, bones: usize) -> String {
+    crate::pl(match (layers, bones) {
+        (n, 0) => format!("Delete {n} layer(s)?"),
+        (0, b) => format!("Delete {b} bone(s)?"),
+        (n, b) => format!("Delete {n} layer(s) and {b} bone(s)?"),
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
 
@@ -637,7 +646,7 @@ impl Rig2d {
             return;
         }
         let (n, b) = self.sel_items();
-        let title = crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len()));
+        let title = delete_title(n.len(), b.len());
         // Undo brings them back, so Enter may answer.
         let answer = Dialog::new(title).main("Delete").show(ctx, |ui, _| {
             crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
@@ -652,3 +661,7 @@ impl Rig2d {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/lists/tests.rs"]
+mod tests;

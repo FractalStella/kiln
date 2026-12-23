@@ -3,7 +3,7 @@ A board of reference pictures and notes to keep beside (or over) the program you
 Modelled on: PureRef.
 
 ## Design
-- Each action has one place (UI plan 5.8). The bar: Add pictures, Arrange, the selected item's settings (lock, greyscale, opacity), Show, Keep on top, zoom. A right click (on the board or in the list): only the commands of that item. The empty board's right click: Paste. The list's top: Add a note.
+- Each action has one place (UI plan 5.8). The bar: Add pictures, Arrange, the selected item's settings (lock, greyscale, opacity; greyed with the reason when nothing is picked or a note has none), Show, Keep on top, zoom. A right click (on the board or in the list): only the commands of that item. The empty board's right click: Paste. The list's top: Add a note.
 - The empty board shows Add pictures in its middle, so the bar leaves it out until there is a picture.
 - The status bar holds facts only; keys are in tooltips and F1, all from `refboard/actions.rs`.
 - A new note is one line high and grows with its text; it never shrinks by itself.

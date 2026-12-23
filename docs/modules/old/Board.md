@@ -6,7 +6,7 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Layout
-Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts at 108 px of the window, Kiln's top bar included (under 110 is the aim, a test checks it).
+Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts at 109 px of the window, Kiln's top bar included (under 110 is the aim, a test checks it).
 - Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N).
 - A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first.
 - A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. In a board narrower than `size::LAPTOP` it is a card over the right side. Closing it lets go of the card. Several picked cards have their own rows in the same place.
@@ -14,7 +14,8 @@ Picture: board.png of the accepted pictures. From the top: the open boards as ta
 - Filter: a card under its button, or a panel when it is pinned.
 - Icons are kept in the file as emoji (old files still open) and drawn as Kiln's own (`marks::ICONS`); one that is not in the list is shown as it is.
 - Board menu in Kiln's ☰: settings, add a column, new and duplicate board, every board of the file (a closed tab is opened again here), files, CSV, live file. A right click on a tab is for that board only.
-- A column's head: name (type to rename), count (its tooltip has the points, the limit and whether its cards count as finished), + for a card, ⋯ for sort, fold, move, delete. State, colour and limit: Board settings, Columns. With swimlanes + asks in which lane.
+- Open columns share the width of the view, 264 px at most and 220 at least; it scrolls sideways only below that.
+- A column's head (17 px and a gap of 2: the 110 px leave no room for a higher one): name (type to rename), count (its tooltip has the points, the limit and whether its cards count as finished), + for a card, ⋯ for sort, fold, move, delete. State, colour and limit: Board settings, Columns. With swimlanes + asks in which lane.
 - New card (N) asks for the title in the column of the picked card; in the other views and with swimlanes it makes the card at once.
 - Keys: `board/actions.rs`. Esc and Ctrl+V are read in `Tab::ui`, because they stay Kiln's.
 

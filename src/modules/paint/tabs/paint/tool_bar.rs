@@ -375,37 +375,37 @@ impl Paint {
     fn tool_switches(&mut self, ui: &mut egui::Ui) {
         let t = self.tool;
         if t.spec().smooth {
-            switch(ui, &mut self.opts.smooth, "Blend", "Smooth: anti-aliased edges. Off gives hard pixels");
+            switch(ui, &mut self.opts.smooth, "blend", "Smooth: anti-aliased edges. Off gives hard pixels");
         }
         if self.paints().copies() {
-            switch(ui, &mut self.opts.clone_aligned, "Linked", "Aligned: each stroke goes on from where the last one stopped");
+            switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned: each stroke goes on from where the last one stopped");
         }
         match t {
-            Tool::Gradient => switch(ui, &mut self.opts.gdither, "Grid", "Dither: ordered, for pixel art"),
+            Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
             Tool::Move => {
                 let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";
-                switch(ui, &mut self.opts.move_auto, "Select", tip);
+                switch(ui, &mut self.opts.move_auto, "select", tip);
                 let tip = format!("Move, resize and turn this layer ({})", actions::tip(&actions::TRANSFORM));
                 if crate::theme::icon_text_button(ui, "scale", "Transform", false, &tip).clicked() {
                     self.queued.push(actions::TRANSFORM.id);
                 }
             }
             Tool::Lasso => {
-                switch(ui, &mut self.opts.lasso_poly, "Poly", "Polygon: click the corners; Enter or the first corner closes it");
+                switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon: click the corners; Enter or the first corner closes it");
                 let tip = "Lasso fill: paint the closed loop with the main colour instead of selecting it";
-                switch(ui, &mut self.opts.lasso_fill, "Bucket", tip);
+                switch(ui, &mut self.opts.lasso_fill, "bucket", tip);
             }
             _ => {}
         }
         if self.takes_symmetry() {
             self.symmetry_bar(ui);
             let mut open = self.drop_open(ui.ctx(), SYMMETRY);
-            let r = crate::theme::icon_toggle(ui, &mut open, "Down", "Symmetry settings: kind, turns, axis angle and centre");
+            let r = crate::theme::icon_toggle(ui, &mut open, "down", "Symmetry settings: kind, turns, axis angle and centre");
             self.drop_button(&r, SYMMETRY);
-            switch(ui, &mut self.opts.wrap, "Wrap", "Wrap: strokes that leave one edge come back on the other");
+            switch(ui, &mut self.opts.wrap, "wrap", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {
-            switch(ui, &mut self.opts.paper, "Paper", "Paper texture: every stroke catches on it");
+            switch(ui, &mut self.opts.paper, "paper", "Paper texture: every stroke catches on it");
         }
         if t.freehand() {
             let lit = self.opts.assist && self.rules.bar_rulers && self.pick.xform.is_none();

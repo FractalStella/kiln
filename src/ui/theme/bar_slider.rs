@@ -15,6 +15,8 @@ const ICON_W: f32 = 22.0;
 /// The bar's corner and the gap between its edge and its words.
 const CORNER: f32 = 4.0;
 const TEXT_PAD: f32 = SPACE_M;
+/// The handle of a bar without its number.
+const THUMB: f32 = 4.0;
 /// The air above and below the bar in its row.
 const ROW_PAD: f32 = 2.0;
 /// With Shift held, dragging the whole bar moves the value by this part of its range.
@@ -403,6 +405,11 @@ impl<'a> Slider<'a> {
         };
         p.rect_filled(bar, CORNER, CONTROL);
         p.rect_filled(fill, CORNER, SLIDER_FILL);
+        if self.vertical || !self.show_value {
+            // Nothing else shows where it stands: at its low end it looked like an empty box.
+            let colour = if ui.is_enabled() { TEXT_SECONDARY } else { a(TEXT_SECONDARY, OFF_TEXT) };
+            p.rect_filled(thumb(bar, self.to_t(value), self.vertical), THUMB / 2.0, colour);
+        }
         if resp.hovered() || resp.dragged() {
             p.rect_stroke(bar, CORNER, egui::Stroke::new(super::BORDER_WIDTH, CONTROL_HOVER), egui::StrokeKind::Inside);
         }
@@ -433,6 +440,17 @@ impl<'a> Slider<'a> {
         let icon = if self.icon.is_some() { ICON_W } else { 0.0 };
         (wide(self.label.clone()) + number + 2.0 * TEXT_PAD + icon).max(ui.spacing().slider_width)
     }
+}
+
+/// The handle of `bar` at `t` (0 to 1) of its length, whole inside it at both ends. Pure.
+fn thumb(bar: Rect, t: f32, upright: bool) -> Rect {
+    let along = |length: f32| THUMB / 2.0 + t * (length - THUMB).max(0.0);
+    let (at, size) = if upright {
+        (pos2(bar.center().x, bar.bottom() - along(bar.height())), vec2(bar.width(), THUMB))
+    } else {
+        (pos2(bar.left() + along(bar.width()), bar.center().y), vec2(THUMB, bar.height()))
+    };
+    Rect::from_center_size(at, size)
 }
 
 impl egui::Widget for Slider<'_> {

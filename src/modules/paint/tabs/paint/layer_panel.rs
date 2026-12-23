@@ -368,7 +368,7 @@ impl Paint {
                                 } else {
                                     "Pass through is on, but a blend mode, colour or clipping isolates this folder. Click to isolate it"
                                 };
-                                if crate::theme::icon_toggle(ui, &mut l.isolated, "Group", tip).changed() {
+                                if crate::theme::icon_toggle(ui, &mut l.isolated, "group", tip).changed() {
                                     changed = true;
                                 }
                             }
@@ -686,11 +686,11 @@ impl Paint {
         ui.horizontal_wrapped(|ui| {
             use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            *changed |= icon_toggle(ui, &mut l.clipped, "Clip", "Clip to the layer below: only shows where the one below has paint")
+            *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
             .changed();
             if !l.folder {
                 let was = l.reference;
-                if icon_toggle(ui, &mut l.reference, "Onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
+                if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
                 .changed()
                 {
                     *changed = true;
@@ -698,12 +698,12 @@ impl Paint {
                 }
                 ui.add_space(size::GAP_M);
                 *changed |=
-                    icon_toggle(ui, &mut l.keep_alpha, "Lock", "Alpha lock: paint only where this layer already has paint")
+                    icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
                         .changed();
                 *changed |=
-                    icon_toggle(ui, &mut l.lock_pixels, "Pencil", "Lock pixels: no paint tool or fill changes this layer")
+                    icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
                         .changed();
-                *changed |= icon_toggle(ui, &mut l.lock_pos, "Anchor", "Lock position: Move and the transform leave this layer where it is")
+                *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
                 .changed();
             }
             ui.add_space(size::GAP_M);
