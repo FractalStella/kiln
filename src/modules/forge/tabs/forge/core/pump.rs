@@ -351,12 +351,12 @@ impl Engine {
                             self.xf.x.drawer = true;
                         }
                         if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") {
-                            self.bottom = match x.as_str() {
+                            self.open_tool(match x.as_str() {
                                 "anim" => Bottom::Anim,
                                 "problems" => Bottom::Problems,
                                 "git" => Bottom::Git,
                                 _ => Bottom::Debug,
-                            };
+                            });
                         }
                     }
                     self.sub.clear();
@@ -678,7 +678,7 @@ impl Engine {
                 } else {
                     let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string();
                     self.status = why.clone();
-                    self.bottom = Bottom::Output;
+                    self.open_tool(Bottom::Output);
                     notify(Level::Error, why);
                 }
             }

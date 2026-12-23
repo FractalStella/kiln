@@ -65,22 +65,24 @@ impl Engine {
                 }
             }
         }
-        let panel_for: Option<(Bottom, String)> = Some((self.bottom, self.sel.clone()));
-        if matches!(self.bottom, Bottom::Tiles | Bottom::Frames | Bottom::Audio)
+        let open: Vec<Bottom> = [Bottom::Tiles, Bottom::Frames, Bottom::Audio].into_iter().filter(|tool| self.tool_open(*tool)).collect();
+        let panel_for: Option<(Vec<Bottom>, String)> = Some((open.clone(), self.sel.clone()));
+        if !open.is_empty()
             && self.scene.is_some()
             && !self.playing
             && (self.take_edits(1) || self.xf.x.panel_for != panel_for || self.xf.poll_at.is_none_or(|t| t.elapsed() > SAFETY_POLL))
         {
             self.xf.x.panel_for = panel_for;
             self.xf.poll_at = Some(Instant::now());
-            let s = self.sel.clone();
-            if self.bottom == Bottom::Tiles {
-                let wanted: Value = self.tile_info_args();
-                self.call("tile_info", wanted, Rk::TileInfo);
-            } else if self.bottom == Bottom::Audio {
-                self.call("bus_list", Value::Null, Rk::BusInfo);
-            } else {
-                self.call("frames_info", json!([s]), Rk::FramesInfo);
+            for tool in open {
+                match tool {
+                    Bottom::Tiles => {
+                        let wanted: Value = self.tile_info_args();
+                        self.call("tile_info", wanted, Rk::TileInfo);
+                    }
+                    Bottom::Audio => self.call("bus_list", Value::Null, Rk::BusInfo),
+                    _ => self.call("frames_info", json!([self.sel.clone()]), Rk::FramesInfo),
+                }
             }
         }
         if !self.playing
@@ -114,13 +116,13 @@ impl Engine {
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) {
             self.remote_at = Instant::now();
             self.call("play_tree", Value::Null, Rk::RTree);
-            if self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty()) {
+            if self.tool_open(Bottom::Debug) || (self.tool_open(Bottom::Profiler) && !self.xf.x.prof.watches.is_empty()) {
                 let s = self.remote_sel.clone();
                 self.call("play_props", json!([s]), Rk::RProps);
             }
         }
         self.watch_tick(ctx);
-        if self.bottom == Bottom::States
+        if self.tool_open(Bottom::States)
             && self.xf.x.sm["has"].as_bool() == Some(true)
             && !self.sel.is_empty()
             && self.sel_class() == "AnimationTree"
@@ -255,8 +257,7 @@ impl Engine {
                 self.paused = None;
             }
             Act::ShowProblems => {
-                self.bottom = Bottom::Problems;
-                self.show_bottom = true;
+                self.open_tool(Bottom::Problems);
                 // Only this page has the bottom panel.
                 self.xf.station = forge::Station::Stage;
             }
@@ -329,7 +330,7 @@ impl Engine {
                     );
                 }
             }
-            Act::ShowWiring => self.insp_tab = InspTab::Node,
+            Act::ShowWiring => self.xf.x.dock_asks.push(docks::Ask::Show(docks::LINKS)),
             Act::PathAdding(on) => self.xf.x.handles.adding = on,
             Act::PickLink(link) => {
                 self.xf.x.anim.link = link.clone();
@@ -404,6 +405,6 @@ impl Engine {
                 h.ps.sub = sub;
             }
         }
-        self.apply_workspace(docking::WORKSPACE_PROJECT);
+        self.apply_workspace(workspaces::WORKSPACE_PROJECT);
     }
 }
