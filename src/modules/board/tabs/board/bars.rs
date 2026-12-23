@@ -55,7 +55,7 @@ impl Board {
 
     fn bar_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let tip = format!("{}: in the column of the picked card, or the first", actions::tip(&actions::NEW_CARD));
-        if theme::primary_button(ui, "plus", "New card", &tip).clicked() {
+        if theme::icon_text_button(ui, "plus", "New card", false, &tip).clicked() {
             acts.push(Act::Cmd(actions::NEW_CARD.id));
         }
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));

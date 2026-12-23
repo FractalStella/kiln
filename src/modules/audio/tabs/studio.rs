@@ -1865,7 +1865,7 @@ impl Studio {
                 let now = label(self.export_scope as usize);
                 crate::theme::kit::ComboBox::from_id_salt("st_scope").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
                     for scope in 0..counts.len() {
-                        ui.add_enabled_ui(counts[scope] > 0, |ui| {
+                        crate::theme::enabled_group(ui, counts[scope] > 0, "No clips there yet", |ui| {
                             crate::theme::kit::selectable_value(ui, &mut self.export_scope, scope as u8, label(scope))
                         });
                     }

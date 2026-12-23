@@ -9,7 +9,7 @@ fn store_art_is_checked_by_size() {
     image::RgbaImage::new(100, 100).save(d.join("store/steam/capsule_small.png")).unwrap();
     image::RgbaImage::new(640, 520).save(d.join("store/itch/cover.png")).unwrap();
     let s = check(&d, STEAM);
-    assert!(s[0].1 && !s[1].1 && s[1].2.contains("needs 231x87") && !s[2].1 && s[2].2.contains("missing"));
+    assert!(s[0].1 && !s[1].1 && s[1].2.contains("needs 231 × 87") && !s[2].1 && s[2].2.contains("missing"));
     let i = check(&d, ITCH);
     assert!(i[0].1 && !i[1].1);
     let _ = std::fs::remove_dir_all(&d);

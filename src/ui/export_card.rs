@@ -110,7 +110,11 @@ impl<'a> ExportCard<'a> {
 
     /// Draws the button, and the card while it is open. True when the main button was pressed.
     pub fn show(self, ui: &mut Ui, add: impl FnOnce(&mut Ui, &mut End)) -> bool {
-        let button = theme::primary_button(ui, "export", "Export", self.tip);
+        // With nothing to export the filled button of the screen is the one that makes something.
+        let button = match self.nothing {
+            Some(_) => theme::icon_text_button(ui, "export", "Export", false, self.tip),
+            None => theme::primary_button(ui, "export", "Export", self.tip),
+        };
         let ctx = ui.ctx().clone();
         let was_open = is_open(&ctx, self.module);
         if was_open == button.clicked() {
@@ -214,8 +218,9 @@ pub fn formats<T: PartialEq + Copy>(ui: &mut Ui, picked: &mut T, list: &[Format<
                     group = f.group;
                     theme::section(ui, group);
                 }
-                let row = ui.add_enabled_ui(f.off.is_none(), |ui| kit::selectable_label(ui, i == now, f.name)).inner;
-                if row.on_hover_text(f.about).on_disabled_hover_text(f.off.unwrap_or_default()).clicked() {
+                let why = f.off.unwrap_or_default();
+                let row = theme::enabled_group(ui, f.off.is_none(), why, |ui| kit::selectable_label(ui, i == now, f.name)).inner;
+                if row.on_hover_text(f.about).clicked() {
                     *picked = f.value;
                     now = i;
                 }
