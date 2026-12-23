@@ -1242,7 +1242,7 @@ impl Rooms {
                         let n = a.points.len();
                         let dir = (v(*b0) - v(*a0)).normalize_or_zero();
                         let side = Vec2::new(-dir.y, dir.x);
-                        let amount = ((q - *from).dot(side) / step).round() * step;
+                        let amount = stepped((q - *from).dot(side), step);
                         if *i < n {
                             a.points[*i] = (v(*a0) + side * amount).into();
                             a.points[(*i + 1) % n] = (v(*b0) + side * amount).into();
@@ -1282,7 +1282,7 @@ impl Rooms {
                     Held::Block(from) => {
                         let to = snap(q);
                         let (lo, hi) = (from.min(to), from.max(to));
-                        if hi.x - lo.x >= step && hi.y - lo.y >= step {
+                        if hi.x - lo.x >= step.max(0.05) && hi.y - lo.y >= step.max(0.05) {
                             let id = self.doc.plan.add_block(lo, hi - lo);
                             self.pu.pick = Some(Pick::Block(id));
                         }
@@ -1510,18 +1510,19 @@ impl Rooms {
                 continue;
             }
             let step = order.iter().position(|x| *x == a.id).map(|k| format!("{}. ", k + 1)).unwrap_or_default();
-            let name = format!("{step}{}", a.name);
+            let bold = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
+            let name = theme::elide(p, &format!("{step}{}", a.name), &bold, wide - 12.0, false);
             let done = a.beats.iter().filter(|b| b.0).count();
             let sub = if a.beats.is_empty() {
                 format!("{:.1} m²", surface(&a.points))
             } else {
                 format!("{:.1} m² · {done}/{} built", surface(&a.points), a.beats.len())
             };
-            let spots = [0.0, -44.0, 44.0, -72.0, 72.0].map(|dy| at + vec2(0.0, dy));
-            let lines = [
-                (name.as_str(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT),
-                (sub.as_str(), body.clone(), theme::TEXT_MUTED),
-            ];
+            let mut spots: Vec<Pos2> = [0.0, -44.0, 44.0, -72.0, 72.0].map(|dy| at + vec2(0.0, dy)).to_vec();
+            // A name moved out of its room would read as the neighbour's.
+            let shape: Vec<Pos2> = a.points.iter().map(|q| s(v(*q))).collect();
+            spots.retain(|q| crate::geom::inside_polygon([q.x, q.y], shape.iter().map(|c| [c.x, c.y])));
+            let lines = [(name.as_str(), bold, theme::TEXT), (sub.as_str(), body.clone(), theme::TEXT_MUTED)];
             if !labels.draw(p, &lines, &spots, &taken, false) {
                 labels.draw(p, &lines[..1], &spots, &taken, false);
             }

@@ -23,10 +23,9 @@ const SHOT: [(&str, PanelTab<'static>); 4] = [
     (ROOM, tab("room", "Room", theme::GROUP_6)),
     (SHELF, tab("library", "Furniture", theme::GROUP_3)),
 ];
-const PLAN: [(&str, PanelTab<'static>); 4] = [
+const PLAN: [(&str, PanelTab<'static>); 3] = [
     (SCENE, tab("layers", "Rooms", theme::GROUP_2)),
     (PROPS, tab("sliders", "Properties", theme::GROUP_5)),
-    (ROOM, tab("room", "Room", theme::GROUP_6)),
     (SHELF, tab("library", "Ready-made shapes", theme::GROUP_3)),
 ];
 const ROW: size::DockSize = size::DockSize { default: 190.0, min: 120.0, max: 420.0 };
@@ -48,8 +47,9 @@ fn home(_: &Tree, panel: &str) -> Drop {
 }
 
 fn host(mode: u8, fixed: f32) -> Host<'static> {
-    let panels = if mode == 0 { &PLAN } else { &SHOT };
-    Host { module: "rooms", panels, column: size::DOCK_MEDIUM, row: ROW, fixed }
+    // Each mode keeps its own layout: the floor plan has no Room panel, and the host drops panels it is not told of.
+    let (module, panels): (_, &'static [_]) = if mode == 0 { ("rooms_plan", &PLAN) } else { ("rooms", &SHOT) };
+    Host { module, panels, column: size::DOCK_MEDIUM, row: ROW, fixed }
 }
 
 /// The panels of the Show menu.
@@ -80,9 +80,6 @@ impl Content for Panels<'_, '_> {
                 }
             });
         });
-    }
-    fn shows(&self, panel: &str) -> bool {
-        panel != ROOM || self.rooms.doc.mode != 0
     }
 }
 
@@ -334,7 +331,6 @@ impl Rooms {
             };
             drop(sc);
             self.add_mesh(m);
-            self.move_to_free();
             self.from_model = false;
         }
     }
