@@ -164,6 +164,12 @@ impl End {
     }
 }
 
+/// The Export button of a module whose export is a page of its own (Forge: a game has a budget, profiles and builds, too
+/// much for a card). True when it was pressed.
+pub fn page_button(ui: &mut Ui, tip: &str) -> bool {
+    theme::primary_button(ui, "export", "Export", tip).clicked()
+}
+
 /// What the export is called: the name of the file or folder, without its ending.
 pub fn name_row(ui: &mut Ui, name: &mut String, hint: &str) -> Response {
     kit::prop_row(ui, "Name", "", |ui| ui.add(kit::TextEdit::singleline(name).hint_text(hint).desired_width(f32::INFINITY)))

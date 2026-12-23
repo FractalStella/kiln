@@ -204,7 +204,7 @@ impl Engine {
         }
         ui.separator();
         if folded {
-            menu::icon(ui, "more", "Tools for the selection", |ui| {
+            menu::icon(ui, "dots", "Tools for the selection", |ui| {
                 for extra in extras {
                     self.extra_tool(ui, *extra, true, acts);
                 }

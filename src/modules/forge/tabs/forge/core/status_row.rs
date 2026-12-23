@@ -43,7 +43,7 @@ impl Engine {
                 let whole = |key: &str| stats[key].as_i64().unwrap_or(0);
                 theme::fact(ui, "fps", format!("{} fps", whole("fps")));
                 theme::fact(ui, "draws", format!("{} draws", whole("draw")));
-                theme::fact(ui, "objects", format!("{} objects", whole("objects")));
+                theme::fact(ui, "objects", crate::util::text::pl(format!("{} object(s)", whole("objects"))));
                 theme::fact(ui, "memory", format!("{:.0} MB", stats["mem"].as_f64().unwrap_or(0.0) / (1024.0 * 1024.0)));
                 // Before the first camera move there is no measured lag, only the time since the engine started.
                 if *lag < 1000.0 {
