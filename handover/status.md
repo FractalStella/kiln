@@ -24,6 +24,6 @@
 ## Other Claude
 
 - 8.3 first half: merged, #283 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes) and #285 (frames, onion skin, GIF, sprite sheets). The Frames panel is hidden everywhere until opened from the Docks menu.
-- Once #284 is in, Paint can also give its animations to the Library (small follow-up, needed before Pixel is removed).
-- 2.6 (docks at every size): **taken by this side** (user's choice, 23 December, on a card), in progress. Please leave 2.6 and `src/ui/dock/` to us until it merges.
-- After it: 8.2 (2.6), 5.1 (2.7), 6.11 and 7.3 (2.8), 5.2 and 5.8 (2.4, 2.8).
+- 2.6 (docks at every size): merged, #288. `src/ui/dock/` is free again: #268, #286 and 2.7 can go ahead. For them: `aim` takes an edge size per side; a dock given only a header's height draws itself folded; a module says each panel's `least_body` and gets folding by height; the right side is `size::DOCK_SIDE` (344), set by the host. Other modules move onto the host in their own tasks.
+- In progress: Paint gives its animations to the Library (small pull request), then 8.2 (Code).
+- After them: 5.1 (2.7), 6.11 and 7.3 (2.8), 5.2 and 5.8 (2.4, 2.8).
