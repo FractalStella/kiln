@@ -159,13 +159,6 @@ impl BuildTab {
                     {
                         this.toggle_quad();
                     }
-                    if ui
-                        .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
-                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, shuffle, build")
-                        .clicked()
-                    {
-                        this.lgen.open = !this.lgen.open;
-                    }
                     let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
                         if crate::ui::menu::item(ui, "play", "Play from here  F5")
                             .on_hover_text("Walk the level in first person from the camera, with collision")
@@ -190,17 +183,6 @@ impl BuildTab {
                         }
                     });
                     let _ = pl;
-                    let n = this.lv.check.items.iter().filter(|p| p.level > 0).count();
-                    let lab = if this.lv.check.ran && n > 0 { format!("Check ({n})") } else { "Check".to_string() };
-                    if ui
-                        .add(crate::theme::kit::Button::new(lab).selected(this.checker_shown(ui.ctx())))
-                        .on_hover_text(
-                            "Find problems: no spawn, spawn in a wall, no colliders, leaks, flickering faces, missing textures (F7)",
-                        )
-                        .clicked()
-                    {
-                        this.toggle_checker(ui.ctx(), scene, cx.shared);
-                    }
                     ui.separator();
                 }
                 let mut edit = this.sel.mode != Mode::Object;
@@ -2864,7 +2846,6 @@ impl Tab for BuildTab {
         }
         self.render_window(&ui.ctx().clone(), scene, cx.shared);
         self.history_window(&ui.ctx().clone(), scene);
-        self.generator_window(&ui.ctx().clone(), scene);
         self.rename_popup_pub(&ui.ctx().clone(), scene);
         if let Some(c) = self.pending.take() {
             self.run_named(&c, scene);
@@ -3077,7 +3058,7 @@ impl Tab for BuildTab {
             self.lgen.rooms = 7;
             self.lgen.ceiling = false;
             if step == "gen" {
-                self.lgen.open = true;
+                self.want_panel = Some(super::docks::GENERATE);
                 return;
             }
             self.build_generated(scene);
