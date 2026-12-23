@@ -1,5 +1,5 @@
+use super::chrome;
 use super::*;
-use super::{chrome, inspector};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
@@ -447,7 +447,7 @@ impl Rig2d {
             Sel::Bone(b) => doc.bones.iter().find(|x| x.id == b).map(|x| x.name.clone()),
             Sel::None => None,
         };
-        inspector::card(ui, |ui| {
+        crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 crate::theme::kit::chip(ui, "Selection", theme::ACCENT);
@@ -479,8 +479,7 @@ impl Rig2d {
                 let cur = nodes.iter().find_map(|i| self.doc.as_ref().and_then(|d| d.layer(*i)).map(|l| l.blend)).unwrap_or(Blend::Normal);
                 let mut b = cur;
                 let mut pick = None;
-                ui.horizontal(|ui| {
-                    ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
+                crate::theme::kit::prop_row(ui, "Blend", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("multi_blend").selected_text(cur.label()).show_ui(ui, |ui| {
                         for x in Blend::ALL {
                             if crate::theme::kit::selectable_value(ui, &mut b, x, x.label()).clicked() {
@@ -494,7 +493,7 @@ impl Rig2d {
                 }
             }
         });
-        if chrome::sec(ui, "multi_xf", "Transform (all selected)", false) {
+        if crate::theme::kit::fold(ui, "multi_xf", "Transform (all selected)", false) {
             let targets: Vec<Target> = nodes.iter().map(|i| Target::Node(*i)).chain(bones.iter().map(|b| Target::Bone(*b))).collect();
             egui::Grid::new("multi_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 for &c in &Chan::ALL[..5] {
@@ -528,10 +527,13 @@ impl Rig2d {
                 }
             });
         }
-        if !nodes.is_empty() && self.doc.as_ref().is_some_and(|d| !d.bones.is_empty()) && chrome::sec(ui, "multi_rig", "Rig", true) {
+        if !nodes.is_empty()
+            && self.doc.as_ref().is_some_and(|d| !d.bones.is_empty())
+            && crate::theme::kit::fold(ui, "multi_rig", "Rig", true)
+        {
             self.rig_selection_ui(ui, &nodes, &bones);
         }
-        if chrome::sec(ui, "multi_act", "Actions", true) {
+        if crate::theme::kit::fold(ui, "multi_act", "Actions", true) {
             ui.horizontal_wrapped(|ui| {
                 if nodes.len() > 1
                     && crate::theme::btn(ui, "Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked()

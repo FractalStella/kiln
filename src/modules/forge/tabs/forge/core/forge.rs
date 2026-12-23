@@ -556,7 +556,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
     }
     for c in story_coverage(project, &seen) {
         let share = if c.total == 0 { 100 } else { c.seen * 100 / c.total };
-        egui::CollapsingHeader::new(format!("{} · {}   {}% ({} of {})", c.file, c.graph, share, c.seen, c.total))
+        crate::theme::kit::Fold::new(format!("{} · {}   {}% ({} of {})", c.file, c.graph, share, c.seen, c.total))
             .id_salt(("cov", &c.file, &c.graph))
             .show(ui, |ui| {
                 for m in c.missed.iter().take(40) {

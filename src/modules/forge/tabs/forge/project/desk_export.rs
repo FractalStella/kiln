@@ -136,7 +136,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     }
     st.poll();
     let sharp = crate::csharp::is_csharp_project(project);
-    f::slab(ui, "Export to your computer", "", "export", |ui| {
+    crate::theme::kit::section_card(ui, "Export to your computer", "", "export", |ui| {
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
             let titles: Vec<String> =
                 TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
@@ -211,7 +211,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             });
         }
         if !st.log.is_empty() {
-            ui.collapsing("Details", |ui| {
+            crate::theme::kit::Fold::new("Details").show(ui, |ui| {
                 egui::ScrollArea::vertical().id_salt("desk_export_log").max_height(150.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &st.log {
                         ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY));

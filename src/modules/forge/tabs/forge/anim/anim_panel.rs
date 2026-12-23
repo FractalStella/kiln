@@ -900,7 +900,7 @@ impl Engine {
         let time_at = |x: f32| (start + (x - origin) / per_second).clamp(0.0, length);
         let (head, _) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::hover());
         let find_rect = Rect::from_min_size(head.min + vec2(0.0, 3.0), vec2(label_width - 8.0, 24.0));
-        ui.put(find_rect, crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.find).hint_text("Find a track"));
+        ui.put(find_rect, crate::theme::kit::TextEdit::search(&mut self.xf.x.dope.find, "Find a track"));
         let ruler = Rect::from_min_max(pos2(full.left() + label_width, head.top()), head.max);
         let scrub = ui.interact(ruler, ui.scope_id().with("anim_ruler"), Sense::click_and_drag());
         scrub.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Animation time"));
@@ -1436,11 +1436,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
             ui.label(RichText::new("Picked key").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [46.0, 22.0],
-                        egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)),
-                    );
+                crate::theme::kit::prop_row(ui, label, "", |ui| {
                     add(ui);
                 });
             };

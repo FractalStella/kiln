@@ -135,7 +135,7 @@ impl Rig2d {
             2 => "Rig  ·  skinned".to_string(),
             _ => "Rig".to_string(),
         };
-        if !chrome::sec(ui, "rig", &title, state != 0) {
+        if !crate::theme::kit::fold(ui, "rig", &title, state != 0) {
             return;
         }
         if bones.is_empty() {
@@ -328,7 +328,7 @@ impl Rig2d {
             .filter(|i| doc.is_live(*i) && doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.bones.contains(&b))))
             .map(|i| (i, doc.nodes[i].name.clone()))
             .collect();
-        if !chrome::sec(ui, "blayers", &format!("Layers on this bone  ·  {}", pinned.len() + skinned.len()), false) {
+        if !crate::theme::kit::fold(ui, "blayers", &format!("Layers on this bone  ·  {}", pinned.len() + skinned.len()), false) {
             return;
         }
         if pinned.is_empty() && skinned.is_empty() {

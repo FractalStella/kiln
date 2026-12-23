@@ -35,7 +35,7 @@ impl BuildTab {
     pub(super) fn vertex_group_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && o.lattice.is_none())) else { return };
         ui.separator();
-        ui.collapsing("Vertex groups", |ui| {
+        crate::theme::kit::Fold::new("Vertex groups").show(ui, |ui| {
             let Some(o) = scene.obj(id) else { return };
             let list: Vec<(String, usize)> = o.mesh.groups.iter().map(|g| (g.name.clone(), g.w.len())).collect();
             self.mk.group_at = self.mk.group_at.min(list.len().saturating_sub(1));
