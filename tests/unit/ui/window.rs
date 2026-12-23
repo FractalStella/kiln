@@ -351,11 +351,7 @@ fn the_footer_stays_in_view() {
                     place = out.rect;
                     clicks += usize::from(out.clicked());
                 };
-                if in_dialog {
-                    dialog(ui, add)
-                } else {
-                    Window::new("A").show(ui.ctx(), add).unwrap().response.rect
-                }
+                if in_dialog { dialog(ui, add) } else { Window::new("A").show(ui.ctx(), add).unwrap().response.rect }
             });
             last = place;
             if frame > OPENING {
