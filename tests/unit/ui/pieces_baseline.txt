@@ -19,7 +19,6 @@ floating-area src/modules/paint/tabs/paint/status_bar.rs 1
 floating-area src/modules/paint/tabs/paint/text_edit.rs 1
 floating-area src/modules/present/tabs/present.rs 1
 floating-area src/modules/rig/tabs/rig2d/text.rs 1
-floating-area src/modules/story/tabs/dialogue/canvas.rs 2
 forge-ui src/app/shell/prefs_window.rs 2
 forge-ui src/gfx/scene3d/brush.rs 3
 forge-ui src/gfx/scene3d/checker.rs 1
@@ -166,7 +165,7 @@ key src/modules/rig/tabs/rig2d/timeline.rs 3
 key src/modules/scenes/tabs/scenes.rs 1
 key src/modules/scribe/tabs/scribe.rs 5
 key src/modules/story/tabs/dialogue.rs 6
-key src/modules/story/tabs/dialogue/canvas.rs 9
+key src/modules/story/tabs/dialogue/canvas.rs 2
 key src/modules/texture/tabs/patterns.rs 3
 key src/modules/texture/tabs/shaders.rs 2
 key src/modules/texture/tabs/texmix.rs 3
@@ -295,7 +294,6 @@ state-fill src/modules/present/tabs/present.rs 1
 state-fill src/modules/rig/tabs/rig2d/liquid2ui.rs 1
 state-fill src/modules/scribe/tabs/scribe/rich/editor.rs 1
 state-fill src/modules/scribe/tabs/scribe/rich/layout.rs 2
-state-fill src/modules/story/tabs/dialogue/canvas.rs 2
 state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/forge_ui.rs 7
