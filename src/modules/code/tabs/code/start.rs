@@ -200,7 +200,7 @@ impl Code {
             egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(size::GAP_L, size::GAP_M)).show(ui, |ui| {
                 ui.label("Name");
                 let field = crate::theme::kit::TextEdit::singleline(&mut n.name).hint_text("e.g. Tally").desired_width(FIELD_W);
-                dialogs::focus_on_open(&ui.add(field));
+                theme::autofocus(&ui.add(field));
                 ui.end_row();
                 ui.label("Kind");
                 crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(FIELD_W).show_ui(

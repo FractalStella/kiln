@@ -396,7 +396,7 @@ impl Code {
             FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
                 let example = if title == "New folder" { "e.g. enemies" } else { "e.g. player_jump.gd" };
                 let field = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));
-                dialogs::focus_on_open(&field);
+                crate::theme::autofocus(&field);
                 valid_name(name)
             }
             FileAsk::Delete(p) => {

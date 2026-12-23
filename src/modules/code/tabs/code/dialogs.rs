@@ -50,22 +50,24 @@ pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Opti
     answer
 }
 
-/// Gives `field` the keyboard when its question opens, also when the editor had it, so nothing is typed into the file.
-pub(super) fn focus_on_open(field: &egui::Response) {
-    let id = field.id.with("shown_last");
-    let now = field.ctx.cumulative_pass_nr();
-    let last = field.ctx.data_mut(|d| {
+/// Takes the keyboard from the editor when the question `name` opens, so nothing more is typed into the file. A question
+/// with a field then gives it to that field (`theme::autofocus`).
+pub(super) fn take_keyboard(ctx: &egui::Context, name: &str) {
+    let id = egui::Id::new(("code_question", name));
+    let now = ctx.cumulative_pass_nr();
+    let last = ctx.data_mut(|d| {
         let last = d.get_temp::<u64>(id);
         d.insert_temp(id, now);
         last
     });
     if last.is_none_or(|last| last + 1 < now) {
-        field.request_focus();
+        ctx.memory_mut(|m| m.focused().into_iter().for_each(|had| m.surrender_focus(had)));
     }
 }
 
 /// A question in the middle of the window. `body` draws it and says whether the main button can be pressed.
 pub(super) fn ask(ctx: &egui::Context, title: &str, main: Main, other: &str, body: impl FnOnce(&mut egui::Ui) -> bool) -> Option<Answer> {
+    take_keyboard(ctx, title);
     let shown = theme::dialog_window(title, theme::MODAL_W).show(ctx, |ui| {
         theme::dialog_look(ui);
         let on = body(ui);

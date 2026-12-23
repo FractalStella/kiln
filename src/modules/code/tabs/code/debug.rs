@@ -513,7 +513,9 @@ impl Code {
         let Some((path, mut b)) = self.dbg.edit.clone() else { return };
         // Beside its line, never over it.
         let at = self.dbg.edit_at.unwrap_or_else(|| ctx.content_rect().center()) + CARD_OFFSET;
-        let shown = egui::Window::new(format!("Breakpoint, line {}", b.line + 1))
+        let title = format!("Breakpoint, line {}", b.line + 1);
+        dialogs::take_keyboard(ctx, &title);
+        let shown = egui::Window::new(title)
             .id(egui::Id::unique(("code_breakpoint", &path, b.line, at.x as i32, at.y as i32)))
             .collapsible(false)
             .resizable(false)
@@ -528,9 +530,12 @@ impl Code {
                     ("After hits", "e.g. 5", "Stop only after the line ran this many times", &mut b.hit),
                     ("Log message", "e.g. total is {total}", "Print this instead of stopping. {name} shows a value", &mut b.log),
                 ];
-                for (label, example, tip, value) in fields.into_iter().take(if all { 3 } else { 1 }) {
+                for (i, (label, example, tip, value)) in fields.into_iter().take(if all { 3 } else { 1 }).enumerate() {
                     ui.label(RichText::new(label).color(theme::TEXT_SECONDARY)).on_hover_text(tip);
-                    ui.add(crate::theme::kit::TextEdit::singleline(value).hint_text(example).desired_width(f32::INFINITY));
+                    let field = ui.add(crate::theme::kit::TextEdit::singleline(value).hint_text(example).desired_width(f32::INFINITY));
+                    if i == 0 {
+                        theme::autofocus(&field);
+                    }
                 }
                 dialogs::foot(ui, Main::Do("Save"), true, "Remove")
             });

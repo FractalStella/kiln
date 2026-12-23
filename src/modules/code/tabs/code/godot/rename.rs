@@ -52,7 +52,7 @@ impl Code {
         let title = format!("Rename {}", ask.old);
         let answer = dialogs::ask(ctx, &title, Main::Do("Rename"), "", |ui| {
             let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name").desired_width(f32::INFINITY));
-            dialogs::focus_on_open(&field);
+            theme::autofocus(&field);
             if ask.local.is_none() {
                 let everywhere = theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
                     .on_hover_text("Changes every use of this exact name, also where it belongs to something else");

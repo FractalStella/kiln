@@ -30,11 +30,25 @@ impl Screen {
 
     /// Draws until the layout has settled.
     fn draw(&mut self) {
+        self.press(vec![]);
+    }
+
+    fn write(&mut self, text: &str) {
+        self.press(vec![egui::Event::Text(text.into())]);
+    }
+
+    /// `events` come in the first of the drawn passes.
+    fn press(&mut self, mut events: Vec<egui::Event>) {
         let (gpu, rs) = crate::test_support::gpu::headless();
         for _ in 0..5 {
             self.time += 0.016;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(W, H));
-            let input = egui::RawInput { screen_rect: Some(screen), time: Some(self.time), ..Default::default() };
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(self.time),
+                events: std::mem::take(&mut events),
+                ..Default::default()
+            };
             let (code, shared) = (&mut self.code, &mut self.shared);
             let out = crate::theme::run_headless(&self.ctx, input, |ui| {
                 let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut *shared, dt: 0.016 };
@@ -174,6 +188,30 @@ fn the_breakpoint_card_opens_beside_its_line() {
     let title = s.at("Breakpoint, line 2");
     assert!(title.top() > at.y && title.left() > at.x, "{title:?} covers the line at {at:?}");
     assert!(s.has("e.g. count > 3") && !s.has("e.g. 5"), "a script's debugger knows conditions only");
+}
+
+#[test]
+fn an_open_question_takes_the_keyboard_from_the_file() {
+    let (_, mut s) = script();
+    let editor = s.code.docs[0].id();
+    s.ctx.memory_mut(|m| m.request_focus(editor));
+    s.draw();
+    s.write("x");
+    let typed = s.code.docs[0].text.clone();
+    assert!(typed.contains('x'), "the file has the keyboard: {typed:?}");
+    s.code.close_tabs(vec![s.code.docs[0].path.clone()]);
+    s.draw();
+    s.write("y");
+    assert!(s.has("Unsaved changes"));
+    assert_eq!(s.code.docs[0].text, typed, "typed into the file behind the question");
+    s.code.leave = None;
+
+    s.ctx.memory_mut(|m| m.request_focus(editor));
+    s.code.edit_breakpoint(1, None);
+    s.draw();
+    s.write("z");
+    assert_eq!(s.code.docs[0].text, typed, "typed into the file behind the breakpoint card");
+    assert_eq!(s.code.dbg.edit.as_ref().map(|(_, b)| b.condition.as_str()), Some("z"), "its first field has the keyboard");
 }
 
 #[cfg(unix)]

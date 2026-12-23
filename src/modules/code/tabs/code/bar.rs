@@ -89,8 +89,8 @@ fn strip(ui: &mut egui::Ui, line: &str, ink: Color32, button: &str, progress: Op
 }
 
 /// The closed message about a missing language, as a link. True when it was clicked.
-fn missing_link(ui: &mut egui::Ui, language: &str) -> bool {
-    let line = RichText::new(format!("{language} is not installed")).size(text::SMALL).color(theme::WARNING);
+fn missing_link(ui: &mut egui::Ui, line: &str) -> bool {
+    let line = RichText::new(line).size(text::SMALL).color(theme::WARNING);
     theme::kit::link(ui, line).on_hover_text("Show what to do about it").clicked()
 }
 
@@ -295,10 +295,13 @@ impl Code {
     /// The line along the bottom: the open file's problems and language at the left, the caret at the right.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         // Closed, the message about a missing language stays here as one line that brings it back.
+        // Another .NET may still run C# here (`missing_strip`).
+        let runs = self.runs() == Runs::Yes;
         let missing = self.missing().filter(|_| self.missing_closed);
+        let missing = missing.map(|language| if runs { format!("No help for {language}") } else { format!("{language} is not installed") });
         let Some(d) = self.current() else {
-            if let Some(language) = missing {
-                let slot = |ui: &mut egui::Ui| self.missing_closed = !missing_link(ui, language);
+            if let Some(line) = missing {
+                let slot = |ui: &mut egui::Ui| self.missing_closed = !missing_link(ui, &line);
                 theme::edge_bar(ui, "code_status", false, |ui| {
                     let slots = theme::Slots { left: Some(Box::new(slot)), ..Default::default() };
                     theme::bar(ui, "code_status_empty", size::BAR, slots);
@@ -343,8 +346,8 @@ impl Code {
             if let Some(server) = &server {
                 ui.label(small(server.clone()));
             }
-            if let Some(language) = missing {
-                reopen = missing_link(ui, language);
+            if let Some(line) = &missing {
+                reopen = missing_link(ui, line);
             }
         };
         let right = |ui: &mut egui::Ui| {
