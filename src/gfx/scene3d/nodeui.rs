@@ -19,12 +19,14 @@ pub struct View {
 }
 
 pub fn socket_colour(t: Ty) -> Color32 {
+    use crate::theme::Port;
     match t {
-        Ty::Number => crate::theme::TEXT_MUTED,
-        Ty::Vector => crate::theme::GROUP_7,
-        Ty::Colour => crate::theme::GROUP_3,
-        Ty::Shape => crate::theme::GROUP_5,
+        Ty::Number => Port::Number,
+        Ty::Vector => Port::Vector,
+        Ty::Colour => Port::Colour,
+        Ty::Shape => Port::Shape,
     }
+    .colour()
 }
 
 fn rows(graph: &Graph, book: &Book, id: u32) -> usize {

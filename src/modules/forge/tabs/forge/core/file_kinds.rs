@@ -52,8 +52,9 @@ pub fn is_text(path: &Path) -> bool {
 }
 
 pub fn tint(path: &Path) -> Color32 {
-    if let Some(m) = module_of(path) {
-        return crate::hearth::glaze(m);
+    // Kiln's own documents take the colour of the module that makes them.
+    if let Some(m) = crate::suite::module_for(path) {
+        return crate::hearth::glaze(m.id);
     }
     crate::theme::Thing::of_ext(&ext(path)).colour()
 }

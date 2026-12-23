@@ -15,7 +15,7 @@ pub mod colour_wheel;
 mod colours;
 pub use colours::*;
 mod kinds;
-pub use kinds::{Change, KEY_EASED, KEY_HELD, TOOL, Thing, Track};
+pub use kinds::{Change, KEY_EASED, KEY_HELD, Port, TOOL, Thing, Track};
 mod plate;
 pub use plate::note_plate;
 mod states;

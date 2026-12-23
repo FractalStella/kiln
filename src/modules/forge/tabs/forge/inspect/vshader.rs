@@ -1,20 +1,13 @@
 use super::*;
+use crate::theme::Port;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =
     ["Vertex", "Fragment", "Light", "Start", "Process", "Collide", "Start (custom)", "Process (custom)", "Sky", "Fog"];
 const MODE_NAMES: [&str; 5] = ["3D material", "2D item", "Particles", "Sky", "Fog"];
-const PORT_COLORS: [(u8, u8, u8); 9] = [
-    (170, 170, 170),
-    (90, 200, 170),
-    (90, 170, 200),
-    (210, 150, 230),
-    (240, 200, 90),
-    (230, 120, 90),
-    (120, 200, 90),
-    (230, 110, 160),
-    (235, 235, 235),
-];
+/// Godot's port types, in its order: scalar, int, uint, vector 2, 3 and 4, boolean, transform, sampler.
+const PORTS: [Port; 9] =
+    [Port::Number, Port::Whole, Port::Count, Port::Pair, Port::Vector, Port::Quad, Port::Switch, Port::Shape, Port::Picture];
 const INPUT_NAMES: [&str; 22] = [
     "vertex",
     "normal",
@@ -62,8 +55,7 @@ pub struct VsEd {
 }
 
 fn port_color(kind: i64) -> Color32 {
-    let (r, g, b) = PORT_COLORS[(kind.max(0) as usize).min(PORT_COLORS.len() - 1)];
-    Color32::from_rgb(r, g, b)
+    PORTS[(kind.max(0) as usize).min(PORTS.len() - 1)].colour()
 }
 
 pub(super) fn short_class(class: &str) -> String {

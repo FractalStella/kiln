@@ -353,7 +353,7 @@ impl Paint {
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let at = pos2(ui.cursor().min.x + 8.0, ui.max_rect().center().y);
-                crate::theme::glyph(ui.painter(), kind.icon(), at, kind_tint(kind));
+                crate::theme::glyph(ui.painter(), kind.icon(), at, crate::theme::TOOL);
                 ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
                 ui.add(
                     egui::Label::new(

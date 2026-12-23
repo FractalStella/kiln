@@ -71,6 +71,7 @@ impl Thing {
             "material" => Thing::Material,
             "tscn" | "scn" => Thing::Scene,
             "gd" | "kn" | "cs" => Thing::Script,
+            "ink" => Thing::Text,
             "tres" | "res" | "json" | "csv" | "tsv" => Thing::Data,
             _ => Thing::Other,
         }
@@ -139,6 +140,40 @@ impl Track {
             Track::Camera => Thing::Film.colour(),
             Track::Bone => GROUP_5,
             Track::Shape => GROUP_8,
+        }
+    }
+}
+
+/// What a wire of a node graph carries, in every graph.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Port {
+    Number,
+    Whole,
+    /// A whole number that is never below zero.
+    Count,
+    Pair,
+    Vector,
+    Quad,
+    Switch,
+    /// A mesh or a transform.
+    Shape,
+    Picture,
+    Colour,
+}
+
+impl Port {
+    pub const fn colour(self) -> Color32 {
+        match self {
+            Port::Number => TEXT_MUTED,
+            Port::Whole => GROUP_4,
+            Port::Count => GROUP_6,
+            Port::Pair => GROUP_8,
+            Port::Vector => GROUP_7,
+            Port::Quad => GROUP_2,
+            Port::Switch => GROUP_1,
+            Port::Shape => GROUP_5,
+            Port::Picture => TEXT,
+            Port::Colour => GROUP_3,
         }
     }
 }
