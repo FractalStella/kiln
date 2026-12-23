@@ -1,5 +1,5 @@
 # Views
-1 view or 4 views (top bar) shows Top, Front, Side and 3D at once, and you can draw brushes in any of them.
+One view or Four views (right of the bar) shows Top, Front, Side and 3D at once, and you can draw brushes in any of them.
 
 # Doors, corridors and stairs
 Click a wall with the door or window tool to cut it and add the door or glass. For a corridor, wall or stairs, click points on the floor and Enter builds it, straight unless Alt bends it.

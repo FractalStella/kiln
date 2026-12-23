@@ -68,6 +68,7 @@ pub mod helpers;
 pub mod import;
 pub mod journey;
 mod level;
+mod level_bar;
 pub(crate) mod levelgen;
 pub mod model;
 mod model_bar;

@@ -15,6 +15,7 @@ Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: E
 ## Layout
 - Level (TrenchBroom / Hammer): header [Object | Edit] + menus | Snap, grid, Import…, **Export**; brush tool column left (select/block/room, transform, extrude/knife/hole/merge, collider/fog/light/camera, texture faces/UV); outliner + Object / Texture / Scene tabs right; Textures / Shapes shelf under the view.
 - Environment (was the World tab): Scene side tab > Environment section (`env_panel` → `world::env_ui`); environment-only .tres from Model/Level's Export menu.
+- Bar, view and tool column (UI plan 6.7, 2026-12-23): `scene3d/level_bar.rs`. Bar: [Object | Edit] (points, edges, faces), snap, grid, Keep textures in place, Play; at the end the camera list, the shading menu (game lighting, wireframe, filters), Show (overlays, gizmo axes, isolate, show hidden) and One view / Four views. Below 1360 px the words go. Shared with Model (`model_bar.rs`): `bar_modes`, `camera_menu` (Level's keys, and Look through for the scene's cameras), `show_menu`, `grid_rows`, `tool_rail`. Looks of the world are in the World panel only. ☰ has Import, Render image, Select and Mesh or Object; Add is the outliner's +. The column follows the mode: brushes and things for objects, mesh tools in Edit.
 
 ## Status
 - 2026-11-17: redesigned. World: preset/camera/view moved from the inspector to the top bar, Export section to the primary menu, .tres text to a window; empty state opens Level (was the dead id "build").
