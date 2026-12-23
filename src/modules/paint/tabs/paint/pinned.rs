@@ -184,7 +184,6 @@ impl Paint {
         let from_unpinned = !self.on_pinned_brush();
         let mine = &self.brushes.brushes_mine;
         self.kit.pick_pinned(b, from_unpinned, &|id| super::brush_panel::stored(mine, id));
-        self.brushes.brushes_mine.armed = None;
         self.tool = Tool::Brush;
         self.spring = None;
     }
