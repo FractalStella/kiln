@@ -303,10 +303,10 @@ impl Engine {
                             crate::modules::mailbox::post("workspace", "home", String::new());
                         }
                         ui.add_space(crate::theme::size::GAP_M);
-                        if crate::theme::btn_icon_wide(ui, "plus", crate::theme::SUCCESS, "New project…", 230.0).clicked() {
+                        if crate::theme::btn_icon_wide(ui, "plus", "New project…", 230.0).clicked() {
                             crate::modules::mailbox::post("workspace", "new", String::new());
                         }
-                        if crate::theme::btn_icon_wide(ui, "open", crate::theme::glyph_tint("open"), "Open Godot game", 230.0)
+                        if crate::theme::btn_icon_wide(ui, "open", "Open Godot game", 230.0)
                             .on_hover_text("Open a Godot game folder as a Kiln project")
                             .clicked()
                         {
@@ -314,9 +314,7 @@ impl Engine {
                         }
                         if let Some(open_now) = self.proj.clone() {
                             ui.add_space(crate::theme::size::GAP_M);
-                            if crate::theme::btn_icon_wide(ui, "left", crate::theme::TEXT_SECONDARY, "Back to the open game", 230.0)
-                                .clicked()
-                            {
+                            if crate::theme::btn_icon_wide(ui, "left", "Back to the open game", 230.0).clicked() {
                                 open = Some(open_now);
                             }
                         }
@@ -464,7 +462,7 @@ impl Engine {
         let folder = workspace::current_folder()?;
         let games = self.gate_games(&folder);
         let mut pick = None;
-        egui::Popup::menu(&r).id(switcher_id()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        crate::ui::menu::of(&r).stays_open().id(switcher_id()).show(|ui| {
             ui.set_min_width(300.0);
             for game in &games {
                 let here = self.proj.as_deref() == Some(game.as_path());
@@ -477,11 +475,11 @@ impl Engine {
                 }
             }
             ui.separator();
-            if theme::menu_item(ui, "New game…").clicked() {
+            if crate::ui::menu::item(ui, "plus", "New game…").clicked() {
                 pick = Some(Pick::New);
                 ui.close();
             }
-            if theme::menu_item(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
+            if crate::ui::menu::item(ui, "import", "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
                 pick = Some(Pick::BringIn);
                 ui.close();
             }

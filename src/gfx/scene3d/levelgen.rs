@@ -518,7 +518,7 @@ impl BuildTab {
                     }
                     let n = plan.f.iter().flatten().filter(|b| **b).count();
                     // A callout is as wide as its column: in one row with the buttons it pushed them out of the window.
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paint on the map: left adds floor, right removes");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");
                     ui.horizontal(|ui| {
                         if g.edit.is_some() && crate::theme::small(ui, "Undo my edits").clicked() {
                             g.edit = None;

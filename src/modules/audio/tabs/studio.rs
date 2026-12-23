@@ -489,7 +489,8 @@ impl Studio {
             self.open_mic();
         }
         if self.rec.is_none() {
-            self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default());
+            let what = "Could not open the microphone. Pick another at the top.";
+            crate::modules::notify_detail(crate::modules::Level::Error, what, self.rec_err.clone());
             return;
         }
         crate::sfx::play::stop();
@@ -953,7 +954,7 @@ impl Studio {
                         }
                     }
                 }
-                theme::more_menu(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
+                crate::ui::menu::more(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
                 if self.view != View::Bank
                     && theme::icon_text_button(
                         ui,
@@ -983,12 +984,11 @@ impl Studio {
     }
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
-        if crate::theme::btn(ui, "Look for new microphones").on_hover_text("After plugging one in").clicked() {
+        if crate::ui::menu::item(ui, "loop", "Look for new microphones").on_hover_text("After plugging one in").clicked() {
             self.inputs = rec::list_inputs();
         }
         if self.rec.is_some() {
-            if ui
-                .add_enabled(!self.recording(), crate::theme::kit::Button::new("Turn the microphone off"))
+            if crate::ui::menu::item_if(ui, !self.recording(), "stop", "Turn the microphone off")
                 .on_disabled_hover_text("Stop recording first")
                 .on_hover_text("Close the input device until you turn it on or record")
                 .clicked()
@@ -996,12 +996,11 @@ impl Studio {
                 self.rec = None;
                 self.prefs.mic_off = true;
             }
-        } else if crate::theme::btn(ui, "Turn the microphone on").clicked() {
+        } else if crate::ui::menu::item(ui, "record", "Turn the microphone on").clicked() {
             self.prefs.mic_off = false;
             self.open_mic();
         }
-        if ui
-            .add_enabled(!self.recording(), crate::theme::kit::Button::new("Record room tone (5 s)"))
+        if crate::ui::menu::item_if(ui, !self.recording(), "record", "Record room tone (5 s)")
             .on_disabled_hover_text("Stop recording first")
             .on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that")
             .clicked()
@@ -1022,13 +1021,13 @@ impl Studio {
                 }
             }
         });
-        crate::forge_ui::toggle(ui, &mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)", "");
-        crate::forge_ui::toggle(ui, &mut self.prefs.auto_clip, "Make a processed clip from every take automatically", "");
-        crate::forge_ui::toggle(ui, &mut self.prefs.auto_next, "Jump to the next script line after a take", "");
+        crate::ui::menu::check(ui, &mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)");
+        crate::ui::menu::check(ui, &mut self.prefs.auto_clip, "Make a processed clip from every take automatically");
+        crate::ui::menu::check(ui, &mut self.prefs.auto_next, "Jump to the next script line after a take");
         ui.horizontal(|ui| { ui.label("Extra Arrange recording latency"); ui.add(crate::theme::slider(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("Arrange already lines recordings up using the delays your sound drivers report. If takes recorded there still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
         theme::section(ui, "Display");
-        crate::forge_ui::toggle(ui, &mut self.prefs.big, "Larger text everywhere in Record", "");
-        crate::forge_ui::toggle(ui, &mut self.prefs.contrast, "High-contrast script (white on black)", "");
+        crate::ui::menu::check(ui, &mut self.prefs.big, "Larger text everywhere in Record");
+        crate::ui::menu::check(ui, &mut self.prefs.contrast, "High-contrast script (white on black)");
         ui.horizontal(|ui| {
             ui.label("Script text size");
             ui.add(crate::theme::slider(&mut self.prefs.text, 16.0..=72.0));
@@ -1271,7 +1270,8 @@ impl Studio {
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
             })) });
-            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, format!("Microphone: {e}")).on_hover_text("Pick another device at the top, or check that no other program holds the mic exclusively"); }
+            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, "The microphone is not working. Pick another at the top, or close other programs using it.");
+                crate::theme::details(ui, "mic", e); }
         });
     }
 
@@ -1305,12 +1305,12 @@ impl Studio {
                 if r.clicked() {
                     self.take = Some(*t);
                 }
-                r.context_menu(|ui| {
-                    if crate::theme::btn_any(ui, if st { "Unstar" } else { "Star as best take (S)" }).clicked() {
+                crate::ui::menu::right_click(&r, |ui| {
+                    if crate::ui::menu::item(ui, "star", if st { "Unstar" } else { "Star as best take  S" }).clicked() {
                         star = Some(*t);
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Delete take").clicked() {
+                    if crate::ui::menu::item(ui, "delete", "Delete take").clicked() {
                         self.confirm_del = Some(vec![*t]);
                         ui.close();
                     }
@@ -1375,7 +1375,7 @@ impl Studio {
             return;
         };
         let Some(m) = self.mip(take) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "This take has no audio (missing source)");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "This take has no audio (missing source)");
             return;
         };
         let regions: Vec<wave::Region> = self
@@ -1433,9 +1433,8 @@ impl Studio {
             if theme::quiet_button(ui, "Split at pauses", "A - one clip per phrase (cut at the silences)").clicked() {
                 self.auto_split(take);
             }
-            theme::more_menu(ui, "More take actions", |ui| {
-                if ui
-                    .add_enabled(has_sel, crate::theme::kit::Button::new("Learn noise from the selection"))
+            crate::ui::menu::more(ui, "More take actions", |ui| {
+                if crate::ui::menu::item_if(ui, has_sel, "select", "Learn noise from the selection")
                     .on_disabled_hover_text("Drag over the waveform to select a part first")
                     .on_hover_text("Select a stretch with only room noise (no voice) first")
                     .clicked()
@@ -1446,11 +1445,11 @@ impl Studio {
                     }
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Zoom to fit").clicked() {
+                if crate::ui::menu::item(ui, "fit", "Zoom to fit").clicked() {
                     self.wave.fit(m.secs());
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, RichText::new("Delete this take").color(DANGER)).clicked() {
+                if crate::ui::menu::item(ui, "delete", "Delete this take").clicked() {
                     self.confirm_del = Some(vec![take]);
                     ui.close();
                 }
@@ -1492,7 +1491,7 @@ impl Studio {
         ui.horizontal_wrapped(|ui| {
             crate::theme::kit::menu_button(ui, "Preset…", |ui| {
                 for (n, d, c) in fx::presets() {
-                    if crate::theme::btn_any(ui, n).on_hover_text(d).clicked() {
+                    if crate::ui::menu::item(ui, "", &n).on_hover_text(d).clicked() {
                         chain = c;
                         ui.close();
                     }
@@ -1500,7 +1499,7 @@ impl Studio {
             });
             crate::theme::kit::menu_button(ui, "+ Effect", |ui| {
                 for k in FxKind::ALL {
-                    if crate::theme::btn_any(ui, k.label()).on_hover_text(k.help()).clicked() {
+                    if crate::ui::menu::item(ui, "", &k.label()).on_hover_text(k.help()).clicked() {
                         chain.push(Fx::new(k));
                         ui.close();
                     }
@@ -1579,7 +1578,7 @@ impl Studio {
                 );
             }
             if chain.is_empty() {
-                crate::forge_ui::empty(ui, "plus", "No processing - clips stay raw", "");
+                crate::theme::empty_note(ui, "star", "No processing - clips stay raw", "");
             }
         });
         if let Some(i) = learn {

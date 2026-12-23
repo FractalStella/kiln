@@ -7,6 +7,7 @@ use super::soft;
 use super::tools::Tool;
 use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{kiln, library, model::Brush};
+use crate::modules::{Level, notify};
 use eframe::egui;
 use std::path::PathBuf;
 
@@ -135,7 +136,9 @@ impl Paint {
                     let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
                     if crate::theme::icon_btn_if(ui, tweaked, "check", &tip).clicked() {
                         let b = self.kit.brush().clone();
-                        self.brushes.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+                        if let Err(e) = library::save(&b) {
+                            notify(Level::Error, format!("Could not save the brush: {e:#}"));
+                        }
                         self.kit.saved(b);
                         self.brushes.brushes_mine = load_mine();
                     }
@@ -152,16 +155,16 @@ impl Paint {
                     "Save brush: keep the current brush in Mine, the brush library the Brushes module shares"
                 };
                 let save = crate::theme::icon_btn(ui, "plus", save_tip);
-                egui::Popup::from_toggle_button_response(&save)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| self.save_brush_form(ui));
+                crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
                 let folder = library::dir();
                 let tip = "Show the brush library's folder in the file manager";
                 if crate::theme::icon_btn_if(ui, folder.is_some(), "folder", tip).clicked()
                     && let Some(d) = folder
                 {
                     let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
-                    self.brushes.brush_error = shown.err().map(|e| format!("Could not open {}: {e}", d.display()));
+                    if let Err(e) = shown {
+                        notify(Level::Error, format!("Could not open {}: {e}", d.display()));
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let uuid = self.kit.brush().uuid.clone();
@@ -171,20 +174,19 @@ impl Paint {
                     let armed = self.brushes.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
                     match (&mine, armed) {
                         (Some((path, name)), Some((_, since))) => {
-                            if crate::theme::btn_icon(ui, "delete", crate::theme::DANGER, "Delete for good")
+                            if crate::theme::btn_icon(ui, "delete", "Delete for good")
                                 .on_hover_text(format!("Delete {name} from the brush library for good"))
                                 .clicked()
                                 && now - since > CONFIRM_DELAY
                             {
                                 match library::remove(path) {
                                     Ok(_) => {
-                                        self.brushes.brush_error = None;
                                         self.brushes.brushes_mine = load_mine();
                                         self.reset_after_delete();
                                     }
                                     // The brush is still there: Paint keeps drawing with it.
                                     Err(e) => {
-                                        self.brushes.brush_error = Some(format!("Could not delete the brush: {e:#}"));
+                                        notify(Level::Error, format!("Could not delete the brush: {e:#}"));
                                         self.brushes.brushes_mine.armed = None;
                                     }
                                 }
@@ -254,7 +256,9 @@ impl Paint {
             b.author.clear();
         }
         self.brushes.brush_name.clear();
-        self.brushes.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+        if let Err(e) = library::save(&b) {
+            notify(Level::Error, format!("Could not save the brush: {e:#}"));
+        }
         self.kit.saved(b);
         self.brushes.brushes_mine = load_mine();
     }

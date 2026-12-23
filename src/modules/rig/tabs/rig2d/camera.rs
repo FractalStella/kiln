@@ -413,7 +413,7 @@ impl Rig2d {
                 self.commit();
             }
         }
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Pin it to a bone below, or drag it into a group.");
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Pin it to a bone below, or drag it into a group.");
     }
 
     pub(super) fn camera_panel(&mut self, ui: &mut egui::Ui) {
@@ -423,7 +423,7 @@ impl Rig2d {
         }
         ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {
                 if crate::theme::btn_any(ui, format!("+ {}", n.split_whitespace().next().unwrap_or(n)))
@@ -436,9 +436,9 @@ impl Rig2d {
         });
         let cams = self.live_cameras();
         if cams.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "No camera yet",
                 "add one above. Without a camera, exports use the auto bounds of the animation.",
             );

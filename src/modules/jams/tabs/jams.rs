@@ -1330,7 +1330,7 @@ impl Tab for Jams {
                     ],
                 );
                 if browse {
-                    crate::forge_ui::empty(ui, "select", "Click a jam to read its rules; double-click or Add to put it in My jams", "");
+                    crate::theme::empty_note(ui, "select", "Click a jam to read its rules; double-click or Add to put it in My jams", "");
                 } else {
                     ui.add_space(8.0);
                     theme::segmented(
@@ -1370,13 +1370,12 @@ impl Tab for Jams {
                 {
                     add = Some(std::mem::take(&mut self.link));
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "plus", "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
                         more = Some("hand");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(has, crate::theme::kit::Button::new("Refresh every jam from itch.io"))
+                    if crate::ui::menu::item_if(ui, has, "loop", "Refresh every jam from itch.io")
                         .on_disabled_hover_text("Add a jam first")
                         .clicked()
                     {
@@ -1384,7 +1383,7 @@ impl Tab for Jams {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
+                    if crate::ui::menu::item(ui, "export", "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
                 });
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.link)
@@ -1431,9 +1430,9 @@ impl Tab for Jams {
                                     .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
                                     .color(theme::TEXT_SECONDARY),
                             );
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::theme::Tone::Teal,
                                 "Paste an itch.io jam link at the top right, or pick one in Browse jams.",
                             );
                         });
@@ -1490,7 +1489,7 @@ impl Tab for Jams {
                     self.timeline(ui, &rows, t);
                     ui.add_space(10.0);
                     if rows.is_empty() {
-                        crate::forge_ui::empty(ui, "plus", "Nothing here: try All", "");
+                        crate::theme::empty_note(ui, "star", "Nothing here: try All", "");
                     }
                     ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
                     let per = ((ui.available_width() + 12.0) / 302.0).floor().max(1.0) as usize;

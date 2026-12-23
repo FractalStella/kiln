@@ -728,16 +728,16 @@ impl Rig2d {
                         Some(id) => {
                             ui.label("Snap to");
                             self.pivot_grid(ui, id);
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Gold,
+                                crate::theme::Tone::Gold,
                                 "or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross.",
                             );
                         }
                         None => {
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Gold,
+                                crate::theme::Tone::Gold,
                                 "Select a layer, then click where it should rotate and scale from.",
                             );
                         }
@@ -943,9 +943,9 @@ impl Rig2d {
         if done {
             self.commit();
         }
-        crate::forge_ui::callout(
+        crate::theme::note(
             ui,
-            crate::forge_ui::Tone::Gold,
+            crate::theme::Tone::Gold,
             "Re-rendered on the GPU from the library texture; the result is saved with the layer.",
         );
     }
@@ -963,24 +963,16 @@ impl Rig2d {
             return;
         }
         crate::theme::kit::menu_button(ui, "+ Add mask", |ui| {
-            if chrome::menu_item(
-                ui,
-                "mask",
-                "Draw a mask  (K)",
-                "Mask tool: polygon, freehand, ellipse or brush shapes that show / hide parts of it",
-            )
-            .clicked()
+            if crate::ui::menu::item(ui, "mask", "Draw a mask  K")
+                .on_hover_text("Mask tool: polygon, freehand, ellipse or brush shapes that show / hide parts of it")
+                .clicked()
             {
                 self.tool = Tool::Mask;
                 ui.close();
             }
-            if chrome::menu_item(
-                ui,
-                "hole",
-                "Hide beyond an opening",
-                "Draw the region where it must disappear (e.g. behind a front lip layer) so it seems to slide in / out",
-            )
-            .clicked()
+            if crate::ui::menu::item(ui, "hole", "Hide beyond an opening")
+                .on_hover_text("Draw the region where it must disappear (e.g. behind a front lip layer) so it seems to slide in / out")
+                .clicked()
             {
                 self.tool = Tool::Mask;
                 self.ext_ui.mask_op = MaskMode::Subtract;
@@ -989,13 +981,11 @@ impl Rig2d {
                 self.status = "Hide beyond an opening: click the outline of the region where it must be hidden".into();
                 ui.close();
             }
-            if chrome::menu_item(
-                ui,
-                "camview",
-                "Reveal wipe",
-                "A soft-edged wipe that uncovers it over 1 s, driven by a 'Wipe control' group (edit its keys in the timeline)",
-            )
-            .clicked()
+            if crate::ui::menu::item(ui, "camview", "Reveal wipe")
+                .on_hover_text(
+                    "A soft-edged wipe that uncovers it over 1 s, driven by a 'Wipe control' group (edit its keys in the timeline)",
+                )
+                .clicked()
             {
                 self.make_wipe(id);
                 ui.close();
@@ -1036,9 +1026,9 @@ impl Rig2d {
         }
         let list: Vec<MaskDef> = self.doc.as_ref().unwrap().ext.masks_of(id).cloned().collect();
         if list.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "No masks",
                 "Masks are vector shapes that never change the pixels; a group's masks cut everything inside it.",
             );

@@ -640,7 +640,7 @@ impl Present {
                 out = Some(Col::C(rgba.to_srgba_unmultiplied()));
             }
         });
-        if none && crate::theme::btn(ui, "None").clicked() {
+        if none && crate::ui::menu::item(ui, "close", "None").clicked() {
             out = Some(NONE);
         }
         out
@@ -653,7 +653,7 @@ impl Present {
             ui.label(egui::RichText::new("Slide").color(theme::TEXT_MUTED));
             crate::theme::kit::menu_button(ui, "Layout ▾", |ui| {
                 for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
-                    if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
+                    if crate::ui::menu::item(ui, "", &n).on_hover_text(*tip).clicked() {
                         let mut next = self.deck.next_id;
                         apply_layout(self.slide(), i, &mut next);
                         self.deck.next_id = next;
@@ -665,18 +665,18 @@ impl Present {
             let r = ui
                 .add(crate::theme::kit::Button::new("Background").fill(c32(bg.rgba(th)).gamma_multiply(0.5)))
                 .on_hover_text("This slide's background colour");
-            egui::Popup::menu(&r).show(|ui| {
+            crate::ui::menu::of(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, bg, false) {
                     self.slide().bg = Some(c);
                 }
-                if crate::theme::btn(ui, "Use the deck's background").clicked() {
+                if crate::ui::menu::item(ui, "portrait", "Use the deck's background").clicked() {
                     self.slide().bg = None;
                 }
             });
             let tr = self.deck.slides[self.cur].trans;
             crate::theme::kit::menu_button(ui, format!("Transition: {} ▾", TRANSITIONS[(tr as usize).min(TRANSITIONS.len() - 1)]), |ui| {
                 for (i, n) in TRANSITIONS.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, tr as usize == i, *n).clicked() {
+                    if crate::ui::menu::choice(ui, tr as usize == i, &n).clicked() {
                         self.slide().trans = i as u8;
                         ui.close();
                     }
@@ -706,13 +706,11 @@ impl Present {
                     self.deck.bg = Some(c);
                 }
                 ui.separator();
-                if crate::theme::btn(ui, "Picture behind every slide…").clicked() {
+                if crate::ui::menu::item(ui, "portrait", "Picture behind every slide…").clicked() {
                     self.todo.push("bgimage");
                     ui.close();
                 }
-                if !self.deck.bg_media.is_empty()
-                    && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the picture").color(crate::theme::DANGER)).clicked()
-                {
+                if !self.deck.bg_media.is_empty() && crate::ui::menu::item(ui, "delete", "Remove the picture").clicked() {
                     self.deck.bg_media.clear();
                 }
             });
@@ -726,7 +724,7 @@ impl Present {
         if !o.kind.is_line() && o.kind != Kind::Image {
             let r =
                 ui.add(crate::theme::kit::Button::new("Fill").fill(c32(o.fill.rgba(th)).gamma_multiply(0.6))).on_hover_text("Fill colour");
-            egui::Popup::menu(&r).show(|ui| {
+            crate::ui::menu::of(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, o.fill, true) {
                     self.each_sel(|q| q.fill = c);
                 }
@@ -735,7 +733,7 @@ impl Present {
         let r = ui
             .add(crate::theme::kit::Button::new(if o.kind.is_line() { "Line" } else { "Border" }))
             .on_hover_text("Line colour and thickness");
-        egui::Popup::menu(&r).show(|ui| {
+        crate::ui::menu::of(&r).show(|ui| {
             if let Some(c) = Self::col_menu(ui, th, o.stroke, !o.kind.is_line()) {
                 self.each_sel(|q| q.stroke = c);
             }
@@ -748,7 +746,7 @@ impl Present {
             ui.separator();
             crate::theme::kit::menu_button(ui, FONTS[o.font as usize % 4], |ui| {
                 for (i, f) in FONTS.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, o.font as usize == i, *f).clicked() {
+                    if crate::ui::menu::choice(ui, o.font as usize == i, &f).clicked() {
                         self.each_sel(|q| q.font = i as u8);
                         ui.close();
                     }
@@ -761,7 +759,7 @@ impl Present {
             }
             crate::theme::kit::menu_button(ui, format!("{:.0}", o.size), |ui| {
                 for z in [20.0, 28.0, 36.0, 44.0, 56.0, 72.0, 96.0, 128.0, 180.0] {
-                    if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
+                    if crate::ui::menu::item(ui, "", &format!("{z:.0}")).clicked() {
                         self.each_sel(|q| q.size = z);
                         ui.close();
                     }
@@ -789,7 +787,7 @@ impl Present {
             let r = ui
                 .add(crate::theme::kit::Button::new(egui::RichText::new("A").strong().color(c32(o.color.rgba(th)))))
                 .on_hover_text("Text colour");
-            egui::Popup::menu(&r).show(|ui| {
+            crate::ui::menu::of(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, o.color, false) {
                     self.each_sel(|q| q.color = c);
                 }
@@ -820,44 +818,45 @@ impl Present {
             ui.set_min_width(200.0);
             let sel = self.sel.clone();
             for (h, n) in [(2i8, "Bring to front"), (1, "Bring forward"), (-1, "Send backward"), (-2, "Send to back")] {
-                if crate::theme::btn_any(ui, n).clicked() {
+                if crate::ui::menu::item(ui, "", &n).clicked() {
                     reorder(&mut self.slide().objs, &sel, h);
                 }
             }
             ui.separator();
             for (h, n) in ["Align left", "Align centres", "Align right", "Align tops", "Align middles", "Align bottoms"].iter().enumerate()
             {
-                if crate::theme::btn_any(ui, *n).on_hover_text("One object: to the slide").clicked() {
+                if crate::ui::menu::item(ui, "", &n).on_hover_text("One object: to the slide").clicked() {
                     align(&mut self.slide().objs, &sel, h as u8);
                 }
             }
             ui.separator();
-            if ui
-                .add_enabled(sel.len() > 2, crate::theme::kit::Button::new("Distribute across"))
+            if crate::ui::menu::item_if(ui, sel.len() > 2, "grid", "Distribute across")
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
                 distribute(&mut self.slide().objs, &sel, false);
             }
-            if ui
-                .add_enabled(sel.len() > 2, crate::theme::kit::Button::new("Distribute down"))
+            if crate::ui::menu::item_if(ui, sel.len() > 2, "grid", "Distribute down")
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
                 distribute(&mut self.slide().objs, &sel, true);
             }
             ui.separator();
-            if crate::theme::btn_if(ui, sel.len() > 1, "Group   Ctrl+G").on_disabled_hover_text("Select at least two things").clicked() {
+            if crate::ui::menu::item_if(ui, sel.len() > 1, "group", "Group   Ctrl+G")
+                .on_disabled_hover_text("Select at least two things")
+                .clicked()
+            {
                 self.group(true);
             }
-            if crate::theme::btn(ui, "Ungroup   Ctrl+Shift+G").clicked() {
+            if crate::ui::menu::item(ui, "group", "Ungroup   Ctrl+Shift+G").clicked() {
                 self.group(false);
             }
         });
         let next = next_step(self.objs());
         crate::theme::kit::menu_button(ui, format!("Build: {} ▾", BUILDS[o.build as usize % 4]), |ui| {
             for (i, n) in BUILDS.iter().enumerate() {
-                if crate::theme::kit::selectable_label(ui, o.build as usize == i, *n).clicked() {
+                if crate::ui::menu::choice(ui, o.build as usize == i, &n).clicked() {
                     let st = if i == 0 {
                         0
                     } else if o.build > 0 {
@@ -1221,15 +1220,15 @@ impl Present {
                                 from_to = Some((i, to));
                             }
                         }
-                        resp.context_menu(|ui| {
-                            for (a, l) in [
-                                ("new", "New slide after"),
-                                ("dupslide", "Duplicate"),
-                                ("up", "Move up"),
-                                ("down", "Move down"),
-                                ("delslide", "Delete"),
+                        crate::ui::menu::right_click(&resp, |ui| {
+                            for (a, icon, l) in [
+                                ("new", "plus", "New slide after"),
+                                ("dupslide", "duplicate", "Duplicate"),
+                                ("up", "up", "Move up"),
+                                ("down", "down", "Move down"),
+                                ("delslide", "delete", "Delete"),
                             ] {
-                                if crate::theme::btn_any(ui, l).clicked() {
+                                if crate::ui::menu::item(ui, icon, l).clicked() {
                                     menu_act = Some((a, i));
                                     ui.close();
                                 }
@@ -1645,7 +1644,7 @@ impl Tab for Present {
                 ui.separator();
                 crate::theme::kit::menu_button(ui, "+ Slide ▾", |ui| {
                     for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
-                        if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
+                        if crate::ui::menu::item(ui, "", &n).on_hover_text(*tip).clicked() {
                             let s = self.deck.slide_from_layout(i);
                             self.cur = (self.cur + 1).min(self.deck.slides.len());
                             self.deck.slides.insert(self.cur, s);
@@ -1668,7 +1667,7 @@ impl Tab for Present {
                 let shape_on = self.tool.is_some_and(|k| k != Kind::Text);
                 crate::theme::kit::menu_button(ui, if shape_on { "◆ Shape (placing) ▾" } else { "◆ Shape ▾" }, |ui| {
                     for (k, n) in SHAPES {
-                        if crate::theme::btn_any(ui, n).clicked() {
+                        if crate::ui::menu::item(ui, "", &n).clicked() {
                             self.tool = Some(k);
                             ui.close();
                         }
@@ -1693,53 +1692,50 @@ impl Tab for Present {
                     rt.push("play");
                 }
                 let r = theme::quiet_button(ui, "Export", "PDF, PowerPoint, pictures or a web page");
-                egui::Popup::menu(&r).show(|ui| {
+                crate::ui::menu::of(&r).show(|ui| {
                     ui.set_min_width(240.0);
-                    if crate::theme::btn(ui, "PDF (.pdf)").clicked() {
+                    if crate::ui::menu::item(ui, "export", "PDF (.pdf)").clicked() {
                         rt.push("pdf");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "PowerPoint (.pptx)")
+                    if crate::ui::menu::item(ui, "export", "PowerPoint (.pptx)")
                         .on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice")
                         .clicked()
                     {
                         rt.push("pptx");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Pictures, one PNG per slide…").clicked() {
+                    if crate::ui::menu::item(ui, "export", "Pictures, one PNG per slide…").clicked() {
                         rt.push("png");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Web page (.html)").on_hover_text("One file that plays in any browser").clicked() {
+                    if crate::ui::menu::item(ui, "export", "Web page (.html)").on_hover_text("One file that plays in any browser").clicked()
+                    {
                         rt.push("html");
                         ui.close();
                     }
                 });
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Play from this slide").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "play", "Play from this slide").clicked() {
                         rt.push("playhere");
                         ui.close();
                     }
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut self.presenter,
-                        "Presenter window while playing",
-                        "A second window with the notes, the next slide and a clock: drag it to your screen",
-                    );
+                    crate::ui::menu::check(ui, &mut self.presenter, "Presenter window while playing")
+                        .on_hover_text("A second window with the notes, the next slide and a clock: drag it to your screen");
                     ui.separator();
-                    for (a, l) in [
-                        ("dupslide", "Duplicate slide"),
-                        ("up", "Move slide up"),
-                        ("down", "Move slide down"),
-                        ("delslide", "Delete slide"),
+                    for (a, icon, l) in [
+                        ("dupslide", "duplicate", "Duplicate slide"),
+                        ("up", "up", "Move slide up"),
+                        ("down", "down", "Move slide down"),
+                        ("delslide", "delete", "Delete slide"),
                     ] {
-                        if crate::theme::btn_any(ui, l).clicked() {
+                        if crate::ui::menu::item(ui, icon, l).clicked() {
                             rt.push(a);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    crate::forge_ui::toggle(ui, &mut notes, "Show presenter notes", "");
+                    crate::ui::menu::check(ui, &mut notes, "Show presenter notes");
                 });
             },
         );

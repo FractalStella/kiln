@@ -730,7 +730,7 @@ impl Rig2d {
                             done = true;
                         }
                     });
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "The hole follows the bone or layer it is attached to.");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "The hole follows the bone or layer it is attached to.");
                 }
                 if let (Some(lv), Some(p)) =
                     (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref())
@@ -864,7 +864,7 @@ impl Rig2d {
                     done = true;
                 }
             });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Tip pushes in. Pink moves the hole. Green bends.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Tip pushes in. Pink moves the hole. Green bends.");
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
                 ui.horizontal(|ui| {
@@ -1245,7 +1245,7 @@ impl Rig2d {
             if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
                 let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect();
                 painter.add(egui::Shape::line(arc, Stroke::new(1.5, crate::theme::GROUP_6)));
-                for (i, name, c) in [(0, "SOURCE", crate::theme::SUCCESS), (lq.path.len() - 1, "Target", crate::theme::DANGER)] {
+                for (i, name, c) in [(0, "SOURCE", crate::theme::GROUP_4), (lq.path.len() - 1, "Target", crate::theme::GROUP_1)] {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
                     painter.circle_stroke(q, 7.0, Stroke::new(1.0, crate::theme::BACKGROUND));

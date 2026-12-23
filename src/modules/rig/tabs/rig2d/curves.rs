@@ -1,9 +1,10 @@
-use super::{keyops::*, timeline::TlDrag, *};
-use crate::{gfx::rig2d::rig::curve, theme};
+use super::{keyops::*, *};
+use crate::{gfx::rig2d::rig::curve, theme, ui::timeline};
 
 #[derive(Clone, Debug)]
 pub enum CDrag {
     None,
+    Time,
     Pan,
     Keys { last: Pos2, anchor: f32 },
     Handle { ks: KSel, out: bool },
@@ -25,11 +26,11 @@ impl Default for CurveState {
 }
 fn chan_col(c: Chan) -> Color32 {
     match c {
-        Chan::X => theme::DANGER,
-        Chan::Y => theme::SUCCESS,
-        Chan::Rot => theme::ACCENT,
-        Chan::Sx => theme::ACCENT,
-        Chan::Sy => theme::TEXT,
+        Chan::X => theme::AXIS_X,
+        Chan::Y => theme::AXIS_Y,
+        Chan::Rot => theme::AXIS_Z,
+        Chan::Sx => theme::GROUP_1,
+        Chan::Sy => theme::GROUP_4,
         Chan::Alpha => theme::TEXT_MUTED,
     }
 }
@@ -151,10 +152,7 @@ impl Rig2d {
             }
             crate::theme::kit::menu_button(ui, "Presets", |ui| {
                 for (name, c) in curve::PRESETS {
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new(*name))
-                        .on_disabled_hover_text("Select keys on the timeline first")
-                        .clicked()
+                    if crate::ui::menu::item_if(ui, n > 0, "", &name).on_disabled_hover_text("Select keys on the timeline first").clicked()
                     {
                         let c = *c;
                         self.curve_op(|a, sel| {
@@ -170,8 +168,7 @@ impl Rig2d {
                     }
                 }
                 for (name, bounce) in [("Bounce", true), ("Elastic", false)] {
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new(name))
+                    if crate::ui::menu::item_if(ui, n > 0, "", &name)
                         .on_disabled_hover_text("Select keys on the timeline first")
                         .on_hover_text("Replaces the segment after each selected key with extra keys")
                         .clicked()
@@ -231,14 +228,15 @@ impl Rig2d {
         });
         let Some(a) = self.cur_anim().cloned() else { return };
         let Some(tg) = self.sel_target() else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Select a bone or layer to edit its curves.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Select a bone or layer to edit its curves.");
             return;
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
         painter.rect_filled(rect, 0.0, theme::BAR);
         let lm = 48.0;
-        let plot = Rect::from_min_max(rect.min + vec2(lm, 0.0), rect.max);
+        let plot = Rect::from_min_max(rect.min + vec2(lm, timeline::RULER_H), rect.max);
+        let ruler = Rect::from_min_max(pos2(plot.min.x, rect.min.y), pos2(rect.max.x, plot.min.y));
         if self.x.cv.fit_pending {
             self.fit_curves(plot.width(), plot.height());
         }
@@ -265,8 +263,9 @@ impl Rig2d {
             }
         }
         let (cv_t0, cv_pps, cv_vc, cv_ppv) = (self.x.cv.t0, self.x.cv.pps, self.x.cv.vc, self.x.cv.ppv);
-        let t2x = |t: f32| plot.min.x + (t - cv_t0) * cv_pps;
-        let x2t = |x: f32| cv_t0 + (x - plot.min.x) / cv_pps;
+        let axis = timeline::Axis { left: plot.min.x, right: plot.max.x, start: cv_t0, scale: cv_pps, length: a.length, fps: a.fps };
+        let t2x = |t: f32| axis.x(t);
+        let x2t = |x: f32| axis.at(x);
         let v2y = |v: f32| plot.center().y - (v - cv_vc) * cv_ppv;
         let y2v = |y: f32| cv_vc - (y - plot.center().y) / cv_ppv;
         let pa = painter.with_clip_rect(plot);
@@ -284,20 +283,8 @@ impl Rig2d {
                 10.0
             }
         };
-        let ts = nice((plot.width() / cv_pps).max(1e-3));
-        let mut t = (x2t(plot.min.x) / ts).floor() * ts;
-        while t <= x2t(plot.max.x) {
-            let x = t2x(t);
-            pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::CONTROL));
-            pa.text(
-                pos2(x + 3.0, plot.max.y - 8.0),
-                egui::Align2::LEFT_CENTER,
-                format!("{t:.2}"),
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::TEXT_MUTED,
-            );
-            t += ts;
-        }
+        timeline::ruler(&painter, ruler, &axis, &|t| axis.frame(t).to_string());
+        timeline::grid(&pa, plot, &axis);
         let vs = nice((plot.height() / cv_ppv).max(1e-6));
         let mut v = (y2v(plot.max.y) / vs).floor() * vs;
         while v <= y2v(plot.min.y) {
@@ -366,8 +353,8 @@ impl Rig2d {
                 }
             }
         }
-        let px = t2x(self.t);
-        pa.line_segment([pos2(px, plot.min.y), pos2(px, plot.max.y)], Stroke::new(1.5, theme::ACCENT));
+        timeline::playhead_line(&pa, &axis, plot.min.y, plot.max.y, self.t);
+        timeline::playhead(&painter, ruler, &axis, self.t, &axis.frame(self.t).to_string());
         let (mid, sec) = ui.input(|i| (i.pointer.middle_down(), i.pointer.secondary_down()));
         let fps = a.fps;
         let snap = |t: f32| (t * fps).round() / fps;
@@ -381,6 +368,8 @@ impl Rig2d {
             if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
                 if mid || sec {
                     self.x.cv.drag = CDrag::Pan;
+                } else if ruler.contains(p) {
+                    self.x.cv.drag = CDrag::Time;
                 } else if let Some((_, ks, out)) = hpts.iter().find(|(h, _, _)| (*h - p).length() < 8.0).cloned() {
                     self.x.cv.drag = CDrag::Handle { ks, out };
                 } else if let Some(ks) = hit_pt(p) {
@@ -400,6 +389,9 @@ impl Rig2d {
         if resp.dragged() {
             if let Some(p) = resp.interact_pointer_pos() {
                 match self.x.cv.drag.clone() {
+                    CDrag::Time => {
+                        self.set_playhead(axis.snap(axis.time(p.x)));
+                    }
                     CDrag::Pan => {
                         let d = resp.drag_delta();
                         self.x.cv.t0 -= d.x / cv_pps;
@@ -461,13 +453,7 @@ impl Rig2d {
                         self.refresh_pose();
                     }
                     CDrag::Marquee { from, .. } => {
-                        pa.rect(
-                            Rect::from_two_pos(from, p),
-                            0.0,
-                            theme::a(theme::ACCENT, 28),
-                            Stroke::new(1.0, theme::ACCENT),
-                            egui::StrokeKind::Inside,
-                        );
+                        timeline::box_select(&pa, from, p);
                     }
                     CDrag::None => {}
                 }
@@ -508,7 +494,7 @@ impl Rig2d {
                     }
                     self.t = ks.t as f32 / 1e4;
                 } else {
-                    if !shift {
+                    if !shift && !ruler.contains(p) {
                         self.x.ksel.clear();
                     }
                     if p.x >= plot.min.x {
@@ -519,6 +505,5 @@ impl Rig2d {
                 self.refresh_pose();
             }
         }
-        let _ = TlDrag::None;
     }
 }

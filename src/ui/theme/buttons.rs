@@ -9,45 +9,6 @@ pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
     if keys.is_empty() { 0.0 } else { KEYS_GAP + crate::theme::keycaps_width(p, keys) }
 }
 
-/// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
-pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(
-        label.to_string(),
-        FontId::proportional(crate::theme::text::BODY),
-        if enabled { TEXT } else { a(TEXT, 90) },
-    );
-    let keys_w = if crate::theme::is_shortcut(keys) {
-        keys_room(ui.painter(), keys)
-    } else if keys.is_empty() {
-        0.0
-    } else {
-        KEYS_GAP + ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), TEXT_MUTED).size().x
-    };
-    let content = 30.0 + gal.size().x + keys_w + 10.0;
-    let (rect, resp) =
-        ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    let p = ui.painter();
-    look::row(p, rect, look::State::row(false, resp.hovered() && enabled));
-    let tint = glyph_tint(glyph_id);
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-    let ink = if enabled { TEXT_SECONDARY } else { TEXT_MUTED };
-    if crate::theme::is_shortcut(keys) {
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, ink);
-    } else if !keys.is_empty() {
-        // Words in it ("F12  or  Ctrl+click") would look like keys as caps: plain text instead.
-        p.text(
-            pos2(rect.max.x - SPACE_M, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            keys,
-            FontId::proportional(crate::theme::text::SMALL),
-            ink,
-        );
-    }
-    resp
-}
-
 /// What a button is for. That decides its look: a screen never picks a button's colour or height.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Job {
@@ -67,8 +28,6 @@ const ICON_GAP: f32 = size::GAP_S;
 /// opens a list, drawn as the kit's arrow).
 struct Face<'a> {
     icon: &'a str,
-    /// The icon's own colour; none takes the label's.
-    tint: Option<Color32>,
     text: &'a str,
     min_width: f32,
     /// Names a button that is only an icon.
@@ -125,7 +84,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let mut x = rect.center().x - content / 2.0;
     let y = rect.center().y;
     if !face.icon.is_empty() {
-        let tint = if state == look::State::Off { ink } else { face.tint.unwrap_or(ink) };
+        let tint = if state == look::State::Off || job == Job::Main { ink } else { icon_ink(face.icon, ink) };
         glyph(p, face.icon, pos2(x + size::ICON / 2.0, y), tint);
         x += icon_w;
     }
@@ -167,17 +126,17 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         return ui.add(if keys.is_empty() { b } else { b.shortcut_text(keys) });
     }
-    btn_icon(ui, id, glyph_tint(id), text)
+    btn_icon(ui, id, text)
 }
 
 /// `btn` with the icon and its colour named, for a label the icon cannot be read from ("New to making games?").
-pub fn btn_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
-    btn_icon_wide(ui, id, tint, text, 0.0)
+pub fn btn_icon(ui: &mut egui::Ui, id: &str, text: &str) -> egui::Response {
+    btn_icon_wide(ui, id, text, 0.0)
 }
 
 /// `btn_icon` at least `min_width` wide, so a row or stack of buttons shares the width evenly.
-pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, min_width: f32) -> egui::Response {
-    drawn(ui, Job::Normal, false, Face { icon: id, tint: Some(tint), text, min_width, tip: "" })
+pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, text: &str, min_width: f32) -> egui::Response {
+    drawn(ui, Job::Normal, false, Face { icon: id, text, min_width, tip: "" })
 }
 
 /// `btn` that can be off: greyed out, and its disabled tooltip still shows.
@@ -217,7 +176,7 @@ pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Resp
 /// The one filled button of a screen or dialog: its main action. An empty `id` takes the icon from the label.
 pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { infer_glyph(text) } else { id };
-    with_tip(drawn(ui, Job::Main, false, Face { icon, tint: None, text, min_width: 0.0, tip }), tip)
+    with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
 /// `primary_button` that can be off: say why with `on_disabled_hover_text`.
@@ -231,14 +190,14 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     let resp = if text.chars().count() > ONE_LINE {
         ui.add(kit::Button::new(text).frame_when_inactive(false))
     } else {
-        drawn(ui, Job::Quiet, false, Face { icon: id, tint: Some(glyph_tint(id)), text, min_width: 0.0, tip })
+        drawn(ui, Job::Quiet, false, Face { icon: id, text, min_width: 0.0, tip })
     };
     with_tip(resp, tip)
 }
 
 /// A quiet button of a bar with its icon named, that can be the chosen one. With no `text` it is the icon alone.
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    with_tip(drawn(ui, Job::Quiet, selected, Face { icon: id, tint: None, text, min_width: 0.0, tip }), tip)
+    with_tip(drawn(ui, Job::Quiet, selected, Face { icon: id, text, min_width: 0.0, tip }), tip)
 }
 
 /// An icon button that draws its own symbol, for what has no glyph: `draw` gets the middle and the ink. `selected`
@@ -263,9 +222,9 @@ fn symbol_in(
     resp
 }
 
-/// The colour of an icon that stands alone. What it does decides it, never the screen: red removes, stops or
+/// The colour of an icon. What it does decides it, never the screen: red removes, stops or
 /// records, green plays, the rest is neutral.
-fn icon_ink(id: &str, ink: Color32) -> Color32 {
+pub fn icon_ink(id: &str, ink: Color32) -> Color32 {
     match id {
         _ if ink == TEXT_MUTED => ink,
         "delete" | "stop" | "record" => DANGER,
@@ -337,40 +296,4 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egu
     // Off is dimmer than a button's icon, so a row of them shows at a glance which are on.
     glyph(ui.painter(), id, rect.center(), if state == look::State::Rest { TEXT_MUTED } else { state.tool_ink() });
     with_tip(resp, tip)
-}
-
-/// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
-/// A shortcut at the end of `text` ("Paste   Ctrl+V") is drawn as key caps on the right.
-pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let (label, _) = crate::theme::split_keys(text);
-    let id = if destroys(label) { "delete" } else { infer_glyph(label) };
-    let tint = if id.is_empty() { a(TEXT_MUTED, 90) } else { glyph_tint(id) };
-    menu_item_icon(ui, id, tint, text)
-}
-
-/// `menu_item` with the icon and its colour named, for labels the icon cannot be read from ("Clip to layer below").
-pub fn menu_item_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
-    let (text, keys) = crate::theme::split_keys(text);
-    let body = FontId::proportional(crate::theme::text::BODY);
-    let content = ui.painter().layout_no_wrap(text.to_string(), body.clone(), TEXT).size().x + 40.0 + keys_room(ui.painter(), keys);
-    // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
-    let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
-    let on = ui.is_enabled();
-    let p = ui.painter();
-    look::row(p, rect, look::State::of(&resp, false));
-    if id.is_empty() {
-        p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
-    } else {
-        glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
-    }
-    // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
-    let ink = if destroys(text) && !(resp.hovered() && on) { DANGER } else { TEXT };
-    let gal = p.layout_no_wrap(text.to_string(), body, if on { ink } else { a(ink, 110) });
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);
-    if !keys.is_empty() {
-        let caps = if resp.hovered() && on { TEXT_SECONDARY } else { TEXT_MUTED };
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, if on { caps } else { a(TEXT_MUTED, 110) });
-    }
-    resp
 }

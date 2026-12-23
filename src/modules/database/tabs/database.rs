@@ -613,11 +613,11 @@ impl Database {
                     if r.clicked() || r.secondary_clicked() {
                         pick_sheet = Some(i);
                     }
-                    r.context_menu(|ui| {
+                    crate::ui::menu::right_click(&r, |ui| {
                         theme::section(ui, "Sheet name");
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut self.book.sheets[i].name).desired_width(180.0));
                         ui.separator();
-                        if crate::theme::btn_if(ui, multi, crate::theme::danger("Delete sheet"))
+                        if crate::ui::menu::item_if(ui, multi, "delete", "Delete sheet")
                             .on_disabled_hover_text("The last sheet can't be deleted")
                             .clicked()
                         {
@@ -646,22 +646,21 @@ impl Database {
                 {
                     self.todo.push("import");
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    for (what, label) in [
-                        ("undo", "Undo   Ctrl+Z"),
-                        ("redo", "Redo   Ctrl+Y"),
-                        ("filldown", "Fill down   Ctrl+D"),
-                        ("fillright", "Fill right   Ctrl+R"),
+                crate::ui::menu::more(ui, "More", |ui| {
+                    for (what, icon, label) in [
+                        ("undo", "undo", "Undo   Ctrl+Z"),
+                        ("redo", "redo", "Redo   Ctrl+Y"),
+                        ("filldown", "down", "Fill down   Ctrl+D"),
+                        ("fillright", "right", "Fill right   Ctrl+R"),
                     ] {
-                        if crate::theme::btn_any(ui, label).clicked() {
+                        if crate::ui::menu::item(ui, icon, label).clicked() {
                             self.todo.push(what);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| {
-                        if ui
-                            .add_enabled(on, crate::theme::kit::Button::new(t))
+                    let mut item = |ui: &mut egui::Ui, on: bool, icon: &str, t: &str, id: &'static str| {
+                        if crate::ui::menu::item_if(ui, on, icon, t)
                             .on_disabled_hover_text(match id {
                                 "delrow" => "The last row has to stay",
                                 "delcol" => "The last column has to stay",
@@ -673,13 +672,13 @@ impl Database {
                             ui.close();
                         }
                     };
-                    item(ui, true, "Add a row under the selected one", "row");
-                    item(ui, true, "Add a column right of the selected one", "col");
-                    item(ui, nr > 1, "Delete the selected row", "delrow");
-                    item(ui, nc > 1, "Delete the selected column", "delcol");
+                    item(ui, true, "plus", "Add a row under the selected one", "row");
+                    item(ui, true, "plus", "Add a column right of the selected one", "col");
+                    item(ui, nr > 1, "delete", "Delete the selected row", "delrow");
+                    item(ui, nc > 1, "delete", "Delete the selected column", "delcol");
                     ui.separator();
-                    item(ui, true, "New sheet", "sheet");
-                    item(ui, multi, "Delete this sheet", "delsheet");
+                    item(ui, true, "plus", "New sheet", "sheet");
+                    item(ui, multi, "delete", "Delete this sheet", "delsheet");
                 });
             },
         );
@@ -764,7 +763,7 @@ impl Database {
                         ui.set_min_width(260.0);
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (name, example) in formula::FUNCTIONS {
-                                if crate::theme::btn_any(ui, format!("{name}    {example}")).clicked() {
+                                if crate::ui::menu::item(ui, "", &format!("{name}    {example}")).clicked() {
                                     self.begin(Some(format!("={name}(")), true);
                                     ui.close();
                                 }
@@ -777,11 +776,11 @@ impl Database {
                         ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Filter rows").desired_width(110.0))
                             .on_hover_text("Shows only the rows that contain this text");
                         crate::theme::kit::menu_button(ui, "Sort ▾", |ui| {
-                            if crate::theme::btn_any(ui, format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
+                            if crate::ui::menu::item(ui, "down", &format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
                                 self.todo.push("az");
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
+                            if crate::ui::menu::item(ui, "up", &format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
                                 self.todo.push("za");
                                 ui.close();
                             }
@@ -790,7 +789,7 @@ impl Database {
                         .on_hover_text("Sort the rows by the selected column");
                         crate::theme::kit::menu_button(ui, "Chart ▾", |ui| {
                             for (what, label) in [("chart", "Bar chart"), ("line", "Line chart"), ("pie", "Pie chart")] {
-                                if crate::theme::btn_any(ui, label).clicked() {
+                                if crate::ui::menu::item(ui, "", &label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -965,7 +964,7 @@ impl Database {
                                     if resp.secondary_clicked() {
                                         head_pick = Some(((sel.0, c), (sel.0, c)));
                                     }
-                                    resp.context_menu(|ui| col_menu(ui, todo));
+                                    crate::ui::menu::right_click(&resp, |ui| col_menu(ui, todo));
                                 }
                                 let (rect, resp) =
                                     crate::theme::kit::hand_drawn(ui, vec2(ch + 6.0, ch), egui::Sense::click(), "Add column");
@@ -1014,7 +1013,7 @@ impl Database {
                             if nresp.secondary_clicked() {
                                 head_pick = Some(((r, sel.1), (r, sel.1)));
                             }
-                            nresp.context_menu(|ui| row_menu(ui, todo));
+                            crate::ui::menu::right_click(&nresp, |ui| row_menu(ui, todo));
                             for c in 0..nc {
                                 let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(cw, ch), egui::Sense::click(), "Cell");
                                 cells.push(((r, c), rect));
@@ -1048,14 +1047,14 @@ impl Database {
                                 if resp.secondary_clicked() {
                                     menu_at = Some((r, c));
                                 }
-                                resp.context_menu(|ui| {
+                                crate::ui::menu::right_click(&resp, |ui| {
                                     for (what, label) in [
                                         ("clear", "Clear"),
                                         ("filldown", "Fill down"),
                                         ("fillright", "Fill right"),
                                         ("chart", "Chart these cells"),
                                     ] {
-                                        if crate::theme::btn_any(ui, label).clicked() {
+                                        if crate::ui::menu::item(ui, "", &label).clicked() {
                                             todo.push(what);
                                             ui.close();
                                         }

@@ -881,7 +881,7 @@ impl BuildTab {
 
     pub(super) fn start_extrude(&mut self, scene: &mut BuildScene) {
         let Some(from) = self.sel.active().filter(|i| is_bone(scene, *i)) else {
-            self.toast("Select a bone to extrude from its tip");
+            crate::modules::notify_brief("Select a bone to extrude from its tip");
             return;
         };
         let length = scene.obj(from).map_or(0.5, |o| o.length);
@@ -893,7 +893,7 @@ impl BuildTab {
         self.sel.set_objs(vec![made[0]], scene);
         self.rg.follow = Some(made);
         self.set_tool(Tool::Bone);
-        self.toast("Move to aim the new bone, click to place it, Esc cancels");
+        crate::modules::notify_brief("Move to aim the new bone, click to place it, Esc cancels");
     }
 
     pub(super) fn bone_follow(&mut self, scene: &mut BuildScene, rect: egui::Rect, pointer: Option<egui::Pos2>, clicked: bool) -> bool {
@@ -974,7 +974,7 @@ impl BuildTab {
                             self.bone_edit(scene, "parent bones", |s, _| {
                                 parent_bones(s, &chosen, active, connect);
                             });
-                            self.toast(if connect { "Parented and connected" } else { "Parented, keeping the offset" });
+                            crate::modules::notify_brief(if connect { "Parented and connected" } else { "Parented, keeping the offset" });
                             return true;
                         }
                     }
@@ -1002,12 +1002,12 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "clear pose");
                 }
-                self.toast(if n == 0 { "Already at rest".to_string() } else { format!("Cleared {n}") });
+                crate::modules::notify_brief(if n == 0 { "Already at rest".to_string() } else { format!("Cleared {n}") });
                 return true;
             }
             if ctrl && k == Key::C && !targets.is_empty() {
                 self.rg.clip = copy_pose(scene, &targets);
-                self.toast(format!("Copied the pose of {} bones", self.rg.clip.len()));
+                crate::modules::notify_brief(format!("Copied the pose of {} bones", self.rg.clip.len()));
                 return true;
             }
             if ctrl && k == Key::V && !self.rg.clip.is_empty() {
@@ -1016,7 +1016,7 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "paste pose");
                 }
-                self.toast(format!("Pasted {n} bones{}", if m.shift { ", mirrored" } else { "" }));
+                crate::modules::notify_brief(format!("Pasted {n} bones{}", if m.shift { ", mirrored" } else { "" }));
                 return true;
             }
         }
@@ -1187,7 +1187,7 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "name bone sides");
                 }
-                self.toast(format!("Named {n} bones"));
+                crate::modules::notify_brief(format!("Named {n} bones"));
             }
             if crate::theme::btn(ui, "Swap .L and .R").clicked() {
                 let n = flip_names(scene, &chosen);
@@ -1201,7 +1201,7 @@ impl BuildTab {
                 self.bone_edit(scene, "symmetrize skeleton", |s, _| {
                     n = symmetrize(s, &list);
                 });
-                self.toast(format!("Mirrored {n} bones"));
+                crate::modules::notify_brief(format!("Mirrored {n} bones"));
             }
         });
         let released = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input();
@@ -1233,7 +1233,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C with the Pose tool").clicked() {
                 self.rg.clip = copy_pose(scene, &chosen);
-                self.toast(format!("Copied the pose of {} bones", self.rg.clip.len()));
+                crate::modules::notify_brief(format!("Copied the pose of {} bones", self.rg.clip.len()));
             }
             let has = !self.rg.clip.is_empty();
             if ui
@@ -1265,7 +1265,7 @@ impl BuildTab {
         {
             let n = apply_as_rest(scene);
             self.commit(scene, "apply pose as rest");
-            self.toast(format!("New rest pose, {n} meshes updated"));
+            crate::modules::notify_brief(format!("New rest pose, {n} meshes updated"));
         }
     }
 

@@ -118,3 +118,15 @@ pub fn size_text(bytes: u64) -> String {
         format!("{:.1} MB", bytes as f64 / 1048576.0)
     }
 }
+
+/// What to do about a failed download or web request, from the raw error. The raw text belongs under "Details".
+pub fn network_advice(raw: &str) -> &'static str {
+    let raw = raw.to_ascii_lowercase();
+    if raw.contains("certificate") || raw.contains("unknownissuer") {
+        "The secure connection was refused. Check the computer's clock, proxy or antivirus, then try again."
+    } else if ["proxy", "dns", "connect", "timed out", "timeout", "resolve", "network"].iter().any(|k| raw.contains(k)) {
+        "Check the internet connection, then try again."
+    } else {
+        "Try again in a while."
+    }
+}

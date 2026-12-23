@@ -1,6 +1,6 @@
 use super::theme_ed::colour;
 use super::*;
-use eframe::egui::{Color32, Rect, Stroke, pos2, vec2};
+use crate::ui::gradient::{self, Edit, Stop};
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -43,78 +43,25 @@ impl Engine {
                 ui.label("Reading the gradient…");
                 return;
             }
-            let stops: Vec<(f32, [f32; 4])> = state.data["stops"]
+            let byte = |c: [f32; 4]| c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+            let stops: Vec<Stop> = state.data["stops"]
                 .as_array()
-                .map(|list| list.iter().map(|s| (s["o"].as_f64().unwrap_or(0.0) as f32, colour(&s["c"]))).collect())
+                .map(|list| list.iter().map(|s| Stop { at: s["o"].as_f64().unwrap_or(0.0) as f32, col: byte(colour(&s["c"])) }).collect())
                 .unwrap_or_default();
-            let line: Vec<[f32; 4]> = state.data["line"].as_array().map(|list| list.iter().map(colour).collect()).unwrap_or_default();
-            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width().max(160.0), 56.0), egui::Sense::click_and_drag());
-            let bar: Rect = Rect::from_min_size(rect.left_top() + vec2(8.0, 4.0), vec2(rect.width() - 16.0, 28.0));
-            let painter = ui.painter();
-            for (i, c) in line.iter().enumerate() {
-                let x0: f32 = bar.left() + bar.width() * i as f32 / line.len().max(1) as f32;
-                let x1: f32 = bar.left() + bar.width() * (i + 1) as f32 / line.len().max(1) as f32;
-                painter.rect_filled(
-                    Rect::from_min_max(pos2(x0, bar.top()), pos2(x1 + 0.5, bar.bottom())),
-                    0.0,
-                    Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, 255),
-                );
+            let line: Vec<[u8; 4]> =
+                state.data["line"].as_array().map(|list| list.iter().map(|c| byte(colour(c))).collect()).unwrap_or_default();
+            let view = gradient::Editor { stops: &stops, preview: Some(&line), min: 1, ordered: true };
+            let call = |op: &str, index: usize, offset: f32, rgba: [f32; 4]| {
+                Act::Call("gradient", json!([self.sel.clone(), self.sub.clone(), op, index, offset, rgba]), Rk::Gradient)
+            };
+            match gradient::editor(ui, egui::Id::unique("forge_gradient"), &view) {
+                Some(Edit::Add(at)) => acts.push(call("add", 0, at, [0.0; 4])),
+                Some(Edit::Move(index, at)) => acts.push(call("move", index, at, [0.0; 4])),
+                Some(Edit::Delete(index)) => acts.push(call("del", index, 0.0, [0.0; 4])),
+                Some(Edit::Colour(index, c)) => acts.push(call("color", index, 0.0, c.map(|v| v as f32 / 255.0))),
+                Some(Edit::Flip) => acts.push(call("flip", 0, 0.0, [0.0; 4])),
+                None => {}
             }
-            painter.rect_stroke(bar, 2.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
-            let marker = |offset: f32| pos2(bar.left() + bar.width() * offset, bar.bottom() + 12.0);
-            let id: egui::Id = ui.scope_id().with("gradient_sel");
-            let mut selected: usize = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(stops.len().saturating_sub(1));
-            let pointer: Option<egui::Pos2> = response.interact_pointer_pos().or(response.hover_pos());
-            let near = |p: egui::Pos2| stops.iter().position(|(o, _)| marker(*o).distance(p) < 9.0);
-            if response.drag_started() || response.clicked() {
-                if let Some(index) = pointer.and_then(near) {
-                    selected = index;
-                }
-            }
-            if response.dragged() {
-                if let Some(p) = pointer {
-                    let offset: f32 = ((p.x - bar.left()) / bar.width()).clamp(0.0, 1.0);
-                    acts.push(Act::Call("gradient", json!([self.sel.clone(), self.sub.clone(), "move", selected, offset]), Rk::Gradient));
-                }
-            }
-            if response.clicked() {
-                if let Some(p) = pointer {
-                    if near(p).is_none() && p.y < bar.bottom() + 4.0 {
-                        let offset: f32 = ((p.x - bar.left()) / bar.width()).clamp(0.0, 1.0);
-                        acts.push(Act::Call("gradient", json!([self.sel.clone(), self.sub.clone(), "add", 0, offset]), Rk::Gradient));
-                    }
-                }
-            }
-            if response.secondary_clicked() {
-                if let Some(index) = pointer.and_then(near) {
-                    if stops.len() > 1 {
-                        acts.push(Act::Call("gradient", json!([self.sel.clone(), self.sub.clone(), "del", index]), Rk::Gradient));
-                    }
-                }
-            }
-            for (i, (offset, c)) in stops.iter().enumerate() {
-                let at: egui::Pos2 = marker(*offset);
-                let on: bool = i == selected;
-                painter.add(egui::Shape::convex_polygon(
-                    vec![at + vec2(0.0, -8.0), at + vec2(-6.0, 4.0), at + vec2(6.0, 4.0)],
-                    Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8),
-                    Stroke::new(if on { 2.0 } else { 1.0 }, if on { theme::ACCENT } else { crate::theme::TEXT }),
-                ));
-            }
-            if let Some((offset, c)) = stops.get(selected) {
-                ui.horizontal(|ui| {
-                    ui.label(format!("Stop at {:.2}", offset));
-                    let mut rgba: [f32; 4] = *c;
-                    if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut rgba).changed() {
-                        acts.push(Act::Call(
-                            "gradient",
-                            json!([self.sel.clone(), self.sub.clone(), "color", selected, 0.0, rgba]),
-                            Rk::Gradient,
-                        ));
-                    }
-                });
-            }
-            ui.data_mut(|d| d.insert_temp(id, selected));
         });
         put(state);
     }

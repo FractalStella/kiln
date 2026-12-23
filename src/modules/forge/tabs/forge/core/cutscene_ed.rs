@@ -58,16 +58,17 @@ fn key_fields(kind: &str) -> &'static [Fl] {
 }
 
 fn colour(kind: &str) -> Color32 {
+    use theme::Track;
     match kind {
-        "property" => theme::GROUP_6,
-        "animation" => theme::GROUP_4,
-        "line" => theme::DECORATION,
-        "audio" => theme::GROUP_7,
-        "event" => theme::ACCENT,
-        "call" => theme::GROUP_1,
-        "camera" => theme::TEXT_SECONDARY,
-        _ => theme::GROUP_6,
+        "animation" => Track::Animation,
+        "line" => Track::Line,
+        "audio" => Track::Sound,
+        "event" => Track::Event,
+        "call" => Track::Call,
+        "camera" => Track::Camera,
+        _ => Track::Value,
     }
+    .colour()
 }
 
 pub(super) fn ease(f: f64, kind: &str) -> f64 {
@@ -229,9 +230,9 @@ impl CutsceneEditor {
             }
         });
         if self.current.is_empty() {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Pick a cutscene or make one. They are saved in kiln/cutscenes and played with the cutscene command.",
             );
             return;
@@ -484,7 +485,7 @@ impl CutsceneEditor {
                     ui.label("No saved poses yet: save some in Pose.");
                 }
                 for (name, pose) in &poses {
-                    if crate::theme::btn_any(ui, name).clicked() {
+                    if crate::ui::menu::item(ui, "", &name).clicked() {
                         key["name"] = json!(name);
                         key["bones"] = pose_bones(pose);
                         ui.close();

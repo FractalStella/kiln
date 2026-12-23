@@ -538,8 +538,8 @@ impl Playtest {
                                         if rr.clicked() {
                                             view = Some(*s);
                                         }
-                                        rr.context_menu(|ui| {
-                                            if crate::theme::btn(ui, "Remove picture").clicked() {
+                                        crate::ui::menu::right_click(&rr, |ui| {
+                                            if crate::ui::menu::item(ui, "delete", "Remove picture").clicked() {
                                                 drop = Some(*s);
                                                 ui.close();
                                             }
@@ -787,8 +787,8 @@ impl Tab for Playtest {
                 {
                     self.todo.push("new");
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn_any(ui, "Send open reports to Board")
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "export", "Send open reports to Board")
                         .on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card")
                         .clicked()
                     {

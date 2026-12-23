@@ -66,18 +66,6 @@ pub(super) fn tool_glyph(t: Tool) -> &'static str {
     }
 }
 
-pub(super) fn tool_colour(t: Tool) -> Color32 {
-    match t {
-        Tool::Select | Tool::Linked | Tool::Measure => theme::GROUP_6,
-        Tool::Block | Tool::Room | Tool::Opening | Tool::Path | Tool::Poly | Tool::Clip => theme::GROUP_2,
-        Tool::Sculpt | Tool::Scatter | Tool::Collider | Tool::Fog => theme::GROUP_4,
-        Tool::Light | Tool::Camera => theme::GROUP_3,
-        Tool::Bone | Tool::Pose | Tool::Weights => theme::GROUP_7,
-        Tool::Annotate | Tool::TexPaint | Tool::VPaint | Tool::ModelPaint => theme::GROUP_8,
-        _ => theme::GROUP_5,
-    }
-}
-
 pub(super) fn coach_keys(kind: Kind, tool: Tool, mode: Mode) -> &'static [(&'static str, &'static str)] {
     match (kind, tool) {
         (Kind::Model, Tool::Select) if mode == Mode::Object => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Tab", "edit")],
@@ -158,7 +146,7 @@ impl BuildTab {
         let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut *cx));
         let mut footer = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            theme::icon_menu(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
+            crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
                 let mut g = me.borrow_mut();
                 let (this, scene, cx) = &mut *g;
                 this.add_menu_bar(ui, scene, cx);
@@ -289,7 +277,7 @@ impl BuildTab {
     }
 
     pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let badge = PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: tool_colour(self.tool) };
+        let badge = PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT };
         egui::Frame::new()
             .fill(theme::chrome(theme::DOCK))
             .inner_margin(egui::Margin::symmetric(size::INSET as i8, size::GAP_S as i8))

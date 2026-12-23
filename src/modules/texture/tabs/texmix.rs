@@ -476,7 +476,7 @@ impl Tab for TexMix {
                     }
                     crate::theme::kit::menu_button(ui, "+ Add a layer", |ui| {
                         for (k, (n, tip)) in KINDS.iter().enumerate() {
-                            if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &n).on_hover_text(*tip).clicked() {
                                 self.mix.layers.push(Layer {
                                     kind: k as u8,
                                     blend: if self.mix.layers.is_empty() { 0 } else { 4 },

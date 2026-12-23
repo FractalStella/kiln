@@ -231,7 +231,7 @@ impl Paint {
     }
 
     pub(super) fn timelapse_menu(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx) {
-        use crate::theme::{DANGER, INFO, SUCCESS, TEXT_SECONDARY};
+        use crate::theme::TEXT_SECONDARY;
         let id = d.id;
         let on = self.lapse.timelapse.get(&id).is_some_and(|r| r.on);
         let n = self.lapse.timelapse.get(&id).map_or(0, |r| r.frames.len());
@@ -245,10 +245,10 @@ impl Paint {
             self.lapse.timelapse_clear_armed = false;
         }
         ui.data_mut(|m| m.insert_temp(seen, frame));
-        crate::theme::sub_menu(ui, if on { "Timelapse (recording)" } else { "Timelapse" }, "record", |ui| {
+        crate::ui::menu::sub(ui, "record", if on { "Timelapse (recording)" } else { "Timelapse" }, |ui| {
             ui.set_min_width(200.0);
             let label = if on { "Stop recording" } else { "Record timelapse" };
-            if crate::theme::menu_item_icon(ui, if on { "stop" } else { "record" }, DANGER, label)
+            if crate::ui::menu::item(ui, if on { "stop" } else { "record" }, label)
                 .on_hover_text("Adds a frame each time the picture changes")
                 .clicked()
             {
@@ -264,7 +264,7 @@ impl Paint {
             ui.separator();
             let has = n >= MIN_FRAMES;
             crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet: paint something while recording", |ui| {
-                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay")
+                if crate::ui::menu::item(ui, "play", "Replay")
                     .on_hover_text("Play the recording in the Timelapse tab of the Game preview dock")
                     .clicked()
                 {
@@ -288,7 +288,7 @@ impl Paint {
                     let ok = animenc::video_available(f);
                     let why = format!("{} needs ffmpeg with its encoder. {}", f.label(), crate::ffmpeg::install_hint());
                     let clicked = crate::theme::enabled_group(ui, ok, &why, |ui| {
-                        crate::theme::menu_item_icon(ui, "export", INFO, &format!("Export {}…", f.label()))
+                        crate::ui::menu::item(ui, "export", &format!("Export {}…", f.label()))
                             .on_hover_text(format!("Save the timelapse as a {} file", f.label()))
                             .clicked()
                     })
@@ -302,9 +302,7 @@ impl Paint {
                 ui.separator();
                 let label = if self.lapse.timelapse_clear_armed { "Click again to clear" } else { "Clear recording" };
                 if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
-                    crate::theme::menu_item_icon(ui, "delete", DANGER, label)
-                        .on_hover_text("Delete every frame of this canvas's recording")
-                        .clicked()
+                    crate::ui::menu::item(ui, "delete", label).on_hover_text("Delete every frame of this canvas's recording").clicked()
                 })
                 .inner
                 {
@@ -323,6 +321,7 @@ impl Paint {
                 }
             });
         })
+        .response
         .on_hover_text(tip);
     }
 

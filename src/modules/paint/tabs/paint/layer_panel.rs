@@ -14,8 +14,6 @@ const TINT_STRIP: f32 = 4.0;
 /// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
 const TINT_BUTTON: f32 = 24.0;
 const TINT_SWATCH: f32 = 12.0;
-/// How far a layer inside a folder is pushed in, per folder (QA-0149).
-const FOLDER_INDENT: f32 = crate::theme::SPACE_L;
 
 /// Layer colour on or off (QA-0081): a swatch of the layer's colour, lit like `theme::icon_toggle` while on.
 fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Response {
@@ -136,71 +134,71 @@ impl RowFacts {
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
-    resp.context_menu(|ui| crate::theme::fit_menu(ui, |ui| row_items(ui, f, out)));
+    crate::ui::menu::right_click(&resp, |ui| row_items(ui, f, out));
 }
 
 /// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
 fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
-    use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
+    use crate::theme::enabled_group;
     use layers::LayerKind;
     let folder = f.kind == LayerKind::Folder;
     let what = if folder { "folder" } else { "layer" };
     // Set outside `item`, which holds `out` for the whole menu (this entry carries a tooltip, `item` has none).
     let mut iso = false;
     {
-        let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
-            if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
+        let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, text: &str, m: Menu| {
+            if enabled_group(ui, on, why, |ui| crate::ui::menu::item(ui, icon, text)).inner.clicked() {
                 *out = Some(m);
                 ui.close();
             }
         };
-        item(ui, true, "", "plus", SUCCESS, "New layer above", Menu::Above);
-        item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
-        item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
-        item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
-        item(ui, true, "", "measure", GROUP_6, "New ruler layer on top", Menu::Rulers);
+        item(ui, true, "", "plus", "New layer above", Menu::Above);
+        item(ui, true, "", "plus", "New layer below", Menu::Below);
+        item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
+        item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
+        item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Fill {
-            item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
-            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
+            item(ui, true, "", "gear", "Fill settings...", Menu::FillSettings);
+            item(ui, true, "", "pencil", "Rasterize fill", Menu::Rasterize);
         }
         if f.kind == LayerKind::Text {
-            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize text", Menu::Rasterize);
+            item(ui, true, "", "pencil", "Rasterize text", Menu::Rasterize);
         }
-        item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
-        item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
-        item(ui, true, "", "text", GROUP_6, "Rename", Menu::Rename);
+        item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
+        item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
+        item(ui, true, "", "text", "Rename", Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
         let rulers = f.kind == LayerKind::Rulers;
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
-            item(ui, true, "", "clip", INFO, clip, Menu::Clip);
+            item(ui, true, "", "clip", clip, Menu::Clip);
         }
         if !folder && !rulers {
-            item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
+            item(ui, true, "", "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else if folder {
             let (text, tip) = if f.isolated {
                 ("Pass through", "Mix the contents onto what is below")
             } else {
                 ("Isolate folder", "Mix the contents on their own first")
             };
-            if menu_item_icon(ui, "group", GROUP_2, text).on_hover_text(tip).clicked() {
+            if crate::ui::menu::item(ui, "group", text).on_hover_text(tip).clicked() {
                 iso = true;
                 ui.close();
             }
         }
         if !rulers {
-            item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+            item(ui, !folder, "A folder has no pixels of its own", "select", "Select pixels", Menu::SelectPixels);
         }
         if !rulers {
-            item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
+            item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
-                item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
+                item(ui, true, "", "merge", "Apply effects", Menu::ApplyEffects);
             }
         }
         if folder {
-            item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
+            item(ui, true, "", "layers", "Convert to layer", Menu::Convert);
         }
         ui.separator();
         // Layer mask (QA-0194), the usual mask entries.
@@ -208,39 +206,30 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             // No mask entries: see above.
         } else if f.masked {
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
-            item(ui, true, "", edit_icon, MASK_TINT, edit, Menu::MaskEdit);
-            item(ui, true, "", "eye", MASK_TINT, if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
-            item(ui, true, "", "select", MASK_TINT, "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "check", MASK_TINT, "Apply mask", Menu::MaskApply);
-            item(ui, true, "", "delete", DANGER, "Delete mask", Menu::MaskDelete);
+            item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
+            item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
+            item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
+            item(ui, true, "", "merge", "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
-            item(ui, true, "", "mask", MASK_TINT, "Add mask: show all", Menu::MaskReveal);
-            item(ui, true, "", "mask", MASK_TINT, "Add mask: hide all", Menu::MaskHide);
-            item(ui, true, "", "select", MASK_TINT, "Add mask from the selection", Menu::MaskSelection);
+            item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
+            item(ui, true, "", "mask", "Add mask: hide all", Menu::MaskHide);
+            item(ui, true, "", "select", "Add mask from the selection", Menu::MaskSelection);
         }
         ui.separator();
         let why = if f.below_locked { "The layer below has its pixels locked" } else { "Nothing below in this folder to merge into" };
-        item(ui, f.down, why, "merge", INFO, "Merge down", Menu::MergeDown);
+        item(ui, f.down, why, "merge", "Merge down", Menu::MergeDown);
         item(
             ui,
             f.picks > 1,
             "Ctrl or Shift click layers to pick them",
             "merge",
-            INFO,
             &for_picks("Merge", f.picks.max(2), what),
             Menu::MergePicked,
         );
-        item(ui, f.layers > 1, "There is only one layer", "merge", INFO, "Merge visible", Menu::MergeVisible);
+        item(ui, f.layers > 1, "There is only one layer", "merge", "Merge visible", Menu::MergeVisible);
         ui.separator();
-        item(
-            ui,
-            f.removable,
-            "Something has to stay",
-            "delete",
-            DANGER,
-            &format!("{}   Del", for_picks("Delete", f.picks, what)),
-            Menu::Delete,
-        );
+        item(ui, f.removable, "Something has to stay", "delete", &format!("{}   Del", for_picks("Delete", f.picks, what)), Menu::Delete);
     }
     if iso {
         *out = Some(Menu::Isolate);
@@ -338,7 +327,8 @@ impl Paint {
                 if d.stack.folded_away(k) {
                     continue;
                 }
-                let indent = d.stack.depth(k) as f32 * FOLDER_INDENT;
+                let depth = d.stack.depth(k);
+                let indent = depth as f32 * crate::ui::tree_list::INDENT;
                 let on_mask = k == active && d.stack.editing_mask();
                 let (uid, version) = {
                     let l = &d.stack.list[k];
@@ -354,15 +344,171 @@ impl Paint {
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
-                    let slot = crate::theme::look::row_slot(ui);
-                    // Registered before the row's own widgets, so buttons keep their clicks and the name field its
-                    // text selection; a click anywhere else picks the layer, a drag picks it up (QA-0137).
-                    let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW_H));
-                    let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::click_and_drag());
-                    use crate::theme::look::State;
-                    // A marked layer has the chosen fill; only the one being painted on has the edge.
-                    let state = if marked && k != active { State::Pressed } else { State::row(k == active, grab.hovered()) };
-                    crate::theme::look::row_in_slot(ui, slot, row, state);
+                    use crate::ui::tree_list::{Part, Row};
+                    let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
+                    let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
+                    if !renaming {
+                        // Leaving the rename (the row stops being active, or undo) must not reopen it later.
+                        ui.data_mut(|d| d.remove::<bool>(edit_id));
+                    }
+                    let name = l.name.clone();
+                    let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
+                    let fold = l.folder.then_some(l.open);
+                    let fold_tip = if l.open { "Collapse this folder" } else { "Expand this folder" };
+                    let mut row = Row::new(egui::Id::unique(("paint_layer_grab", l.uid)), &name)
+                        .depth(depth)
+                        .height(ROW_H)
+                        .selected(k == active)
+                        .marked(marked)
+                        .ink(ink)
+                        .renaming(renaming);
+                    if fold.is_some() {
+                        row = row.fold(fold, fold_tip);
+                    }
+                    let mut thumb_clicked = false;
+                    let shown_row = row.show(ui, |ui, part| match part {
+                        Part::Eye => {
+                            let mut shown = l.shown;
+                            let tip = if shown {
+                                "Shown: click to hide this layer, Alt+click to show it alone"
+                            } else {
+                                "Hidden: click to show this layer, Alt+click to show it alone"
+                            };
+                            let eye = crate::theme::icon_toggle(ui, &mut shown, "eye", tip);
+                            if eye.clicked() && ui.input(|i| i.modifiers.alt) {
+                                solo = Some(k);
+                            } else if eye.changed() {
+                                l.shown = shown;
+                                changed = true;
+                            }
+                        }
+                        Part::Picture => {
+                            if l.folder {
+                                let tip = if l.isolated {
+                                    "Isolated: the contents mix on their own first. Click to let them pass through onto what is below"
+                                } else if l.passes_through() {
+                                    "Pass through: the contents mix onto what is below. Click to isolate them"
+                                } else {
+                                    "Pass through is on, but a blend mode, colour or clipping isolates this folder. Click to isolate it"
+                                };
+                                if crate::theme::icon_toggle(ui, &mut l.isolated, "group", tip).changed() {
+                                    changed = true;
+                                }
+                            }
+                            let (rect, thumb) =
+                                crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), "Layer preview");
+                            thumb_clicked = thumb.clicked();
+                            if l.folder {
+                                let kind = layers::LayerKind::Folder;
+                                crate::theme::glyph(ui.painter(), kind.icon(), rect.center(), kind.colour());
+                            } else {
+                                crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
+                                crate::ui::canvas2d::checker_with(
+                                    ui.painter(),
+                                    rect,
+                                    PREVIEW / 6.0,
+                                    crate::theme::CONTROL,
+                                    crate::theme::DOCK,
+                                );
+                            }
+                            if let Some(t) = &preview {
+                                let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
+                                let at = egui::Rect::from_center_size(rect.center(), fit);
+                                ui.painter().image(
+                                    t.id(),
+                                    at,
+                                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                    crate::theme::NO_TINT,
+                                );
+                            }
+                            if !l.folder {
+                                // The kind of layer, in a badge at the thumbnail's corner: text, fill or picture (paint).
+                                let kind = l.kind();
+                                let badge = crate::theme::corner_badge(ui.painter(), rect, kind.icon(), kind.colour());
+                                ui.interact(badge, egui::Id::unique("layer_kind").with(k), egui::Sense::hover())
+                                    .on_hover_text(kind.label());
+                            }
+                            if l.tint_on {
+                                let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
+                                ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
+                            }
+                            if !l.folder {
+                                let ring = if k == active { crate::theme::TEXT_SECONDARY } else { crate::theme::SEPARATOR };
+                                ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
+                            }
+                            // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
+                            // shows it alone on the canvas, Ctrl+click selects from it.
+                            if let Some(t) = &mask_preview {
+                                let (mrect, mresp) =
+                                    crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), "Layer mask");
+                                let p = ui.painter();
+                                p.rect_filled(mrect, 2.0, crate::theme::CONTROL);
+                                let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
+                                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                                p.image(t.id(), egui::Rect::from_center_size(mrect.center(), fit), uv, crate::theme::NO_TINT);
+                                if !l.mask_on {
+                                    let cross = egui::Stroke::new(2.0, crate::theme::DANGER);
+                                    p.line_segment([mrect.left_top(), mrect.right_bottom()], cross);
+                                    p.line_segment([mrect.right_top(), mrect.left_bottom()], cross);
+                                }
+                                let (ring, width) = if on_mask { (MASK_TINT, 2.0) } else { (crate::theme::SEPARATOR, 1.0) };
+                                p.rect_stroke(mrect, 2.0, egui::Stroke::new(width, ring), egui::StrokeKind::Inside);
+                                if on_mask {
+                                    let plain = egui::Stroke::new(1.0, crate::theme::SEPARATOR);
+                                    ui.painter().rect_stroke(rect, 2.0, plain, egui::StrokeKind::Inside);
+                                }
+                                if mresp.clicked() {
+                                    let m = ui.input(|i| i.modifiers);
+                                    mask_click = Some(if m.shift {
+                                        Menu::MaskToggle
+                                    } else if m.command {
+                                        Menu::MaskSelect
+                                    } else if m.alt {
+                                        Menu::MaskHide
+                                    } else {
+                                        Menu::MaskEdit
+                                    });
+                                }
+                                let tip = if on_mask { "Painting on this mask" } else { "Layer mask: click to paint on it" };
+                                mresp.on_hover_text(tip);
+                            }
+                        }
+                        Part::Name => {
+                            let width = ui.available_width();
+                            let name = ui.add(crate::theme::kit::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(width));
+                            if name.lost_focus() {
+                                ui.data_mut(|d| d.insert_temp(edit_id, false));
+                            } else {
+                                name.request_focus();
+                            }
+                            row_menu(&name, &facts, &mut row_pick);
+                        }
+                        Part::Marks => {
+                            // The marks a layer carries, at the row's right end: clipped, locks, reference.
+                            let badges: Vec<(&str, &str)> = [
+                                (l.clipped, "clip", "Clipped to the layer below"),
+                                (l.keep_alpha, "lock", "Alpha lock"),
+                                (l.lock_pixels, "pencil", "Pixels locked"),
+                                (l.lock_pos, "anchor", "Position locked"),
+                                (l.reference, "onion", "Reference layer"),
+                            ]
+                            .into_iter()
+                            .filter(|b| b.0)
+                            .map(|b| (b.1, b.2))
+                            .collect();
+                            // Laid out from the right end, so the last mark goes first.
+                            for (glyph, tip) in badges.into_iter().rev() {
+                                let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());
+                                crate::theme::glyph(ui.painter(), glyph, r.center(), crate::theme::TEXT_MUTED);
+                                resp.on_hover_text(tip);
+                            }
+                        }
+                    });
+                    if shown_row.fold_clicked {
+                        l.open = !l.open;
+                        changed = true;
+                    }
+                    let grab = shown_row.row;
                     row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
                         self.layer_list.layer_drag = Some(l.uid);
@@ -370,159 +516,10 @@ impl Paint {
                     if grab.dragged() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
-                    rows.push((k, row.with_min_x(row.min.x + indent)));
-                    let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
+                    rows.push((k, grab.rect.with_min_x(grab.rect.min.x + indent)));
                     if grab.double_clicked() && k == active {
                         ui.data_mut(|d| d.insert_temp(edit_id, true));
                     }
-                    let mut thumb_clicked = false;
-                    ui.horizontal(|ui| {
-                        ui.set_min_height(ROW_H);
-                        ui.spacing_mut().item_spacing.x = size::GAP_S;
-                        ui.add_space(size::GAP_S + indent);
-                        let mut shown = l.shown;
-                        let tip = if shown {
-                            "Shown: click to hide this layer, Alt+click to show it alone"
-                        } else {
-                            "Hidden: click to show this layer, Alt+click to show it alone"
-                        };
-                        let eye = crate::theme::icon_toggle(ui, &mut shown, "eye", tip);
-                        if eye.clicked() && ui.input(|i| i.modifiers.alt) {
-                            solo = Some(k);
-                        } else if eye.changed() {
-                            l.shown = shown;
-                            changed = true;
-                        }
-                        if l.folder {
-                            let (glyph, tip) = if l.open { ("down", "Collapse this folder") } else { ("right", "Expand this folder") };
-                            if crate::theme::icon_btn(ui, glyph, tip).clicked() {
-                                l.open = !l.open;
-                                changed = true;
-                            }
-                            let tip = if l.isolated {
-                                "Isolated: the contents mix on their own first. Click to let them pass through onto what is below"
-                            } else if l.passes_through() {
-                                "Pass through: the contents mix onto what is below. Click to isolate them"
-                            } else {
-                                "Pass through is on, but a blend mode, colour or clipping isolates this folder. Click to isolate it"
-                            };
-                            if crate::theme::icon_toggle(ui, &mut l.isolated, "group", tip).changed() {
-                                changed = true;
-                            }
-                        }
-                        let (rect, thumb) =
-                            crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), "Layer preview");
-                        thumb_clicked = thumb.clicked();
-                        if l.folder {
-                            let kind = layers::LayerKind::Folder;
-                            crate::theme::glyph(ui.painter(), kind.icon(), rect.center(), kind.colour());
-                        } else {
-                            crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
-                            crate::ui::canvas2d::checker_with(ui.painter(), rect, PREVIEW / 6.0, crate::theme::CONTROL, crate::theme::DOCK);
-                        }
-                        if let Some(t) = &preview {
-                            let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
-                            let at = egui::Rect::from_center_size(rect.center(), fit);
-                            ui.painter().image(
-                                t.id(),
-                                at,
-                                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                crate::theme::NO_TINT,
-                            );
-                        }
-                        if !l.folder {
-                            // The kind of layer, in a badge at the thumbnail's corner: text, fill or picture (paint).
-                            let kind = l.kind();
-                            let badge = crate::theme::corner_badge(ui.painter(), rect, kind.icon(), kind.colour());
-                            ui.interact(badge, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(kind.label());
-                        }
-                        if l.tint_on {
-                            let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
-                            ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
-                        }
-                        if !l.folder {
-                            let ring = if k == active { crate::theme::TEXT_SECONDARY } else { crate::theme::SEPARATOR };
-                            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
-                        }
-                        // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
-                        // shows it alone on the canvas, Ctrl+click selects from it.
-                        if let Some(t) = &mask_preview {
-                            let (mrect, mresp) = crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), tip);
-                            let p = ui.painter();
-                            p.rect_filled(mrect, 2.0, crate::theme::CONTROL);
-                            let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
-                            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                            p.image(t.id(), egui::Rect::from_center_size(mrect.center(), fit), uv, crate::theme::NO_TINT);
-                            if !l.mask_on {
-                                let cross = egui::Stroke::new(2.0, crate::theme::DANGER);
-                                p.line_segment([mrect.left_top(), mrect.right_bottom()], cross);
-                                p.line_segment([mrect.right_top(), mrect.left_bottom()], cross);
-                            }
-                            let (ring, width) = if on_mask { (MASK_TINT, 2.0) } else { (crate::theme::SEPARATOR, 1.0) };
-                            p.rect_stroke(mrect, 2.0, egui::Stroke::new(width, ring), egui::StrokeKind::Inside);
-                            if on_mask {
-                                let plain = egui::Stroke::new(1.0, crate::theme::SEPARATOR);
-                                ui.painter().rect_stroke(rect, 2.0, plain, egui::StrokeKind::Inside);
-                            }
-                            if mresp.clicked() {
-                                let m = ui.input(|i| i.modifiers);
-                                mask_click = Some(if m.shift {
-                                    Menu::MaskToggle
-                                } else if m.command {
-                                    Menu::MaskSelect
-                                } else if m.alt {
-                                    Menu::MaskHide
-                                } else {
-                                    Menu::MaskEdit
-                                });
-                            }
-                            let tip = if on_mask { "Painting on this mask" } else { "Layer mask: click to paint on it" };
-                            mresp.on_hover_text(tip);
-                        }
-                        let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
-                        // The marks a layer carries, at the row's right end: clipped, locks, reference.
-                        let badges: Vec<(&str, &str)> = [
-                            (l.clipped, "clip", "Clipped to the layer below"),
-                            (l.keep_alpha, "lock", "Alpha lock"),
-                            (l.lock_pixels, "pencil", "Pixels locked"),
-                            (l.lock_pos, "anchor", "Position locked"),
-                            (l.reference, "onion", "Reference layer"),
-                        ]
-                        .into_iter()
-                        .filter(|b| b.0)
-                        .map(|b| (b.1, b.2))
-                        .collect();
-                        let badge_w = badges.len() as f32 * (size::ICON + size::GAP_S) + size::INSET;
-                        let name_w = (ui.available_width() - badge_w).max(40.0);
-                        if renaming {
-                            // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
-                            let name = ui.add(crate::theme::kit::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(name_w));
-                            if name.lost_focus() {
-                                ui.data_mut(|d| d.insert_temp(edit_id, false));
-                            } else {
-                                name.request_focus();
-                            }
-                            row_menu(&name, &facts, &mut row_pick);
-                        } else {
-                            // Leaving the rename (the row stops being active, or undo) must not reopen it later.
-                            ui.data_mut(|d| d.remove::<bool>(edit_id));
-                            let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
-                            // Left-aligned after the thumbnail, as every other list (add_sized would centre it).
-                            let label = egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::BODY).color(ink))
-                                .truncate()
-                                .selectable(false)
-                                .sense(egui::Sense::hover());
-                            ui.allocate_ui_with_layout(egui::vec2(name_w, ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.set_min_size(egui::vec2(name_w, ROW_H));
-                                ui.add(label);
-                            });
-                        }
-                        for (glyph, tip) in badges {
-                            let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());
-                            crate::theme::glyph(ui.painter(), glyph, r.center(), crate::theme::TEXT_MUTED);
-                            resp.on_hover_text(tip);
-                        }
-                    });
                     // A click on the thumbnail counts as a click on the row. Ctrl+click on a layer's thumbnail selects
                     // its pixels; Ctrl+click on the row marks it for several-layer actions.
                     if grab.clicked() || thumb_clicked {
@@ -807,7 +804,7 @@ impl Paint {
         let picks = targets(&marks, d.stack.list[k].uid).len();
         let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
         let mut pick = None;
-        crate::theme::menu_text(ui, "layers", "Layer", |ui| crate::theme::fit_menu(ui, |ui| row_items(ui, &facts, &mut pick)));
+        crate::ui::menu::named(ui, "layers", "Layer", |ui| row_items(ui, &facts, &mut pick));
         if let Some(what) = pick {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);
@@ -944,11 +941,11 @@ impl Paint {
             let mut cell = fill.cell as f32;
             ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").in_row());
             fill.cell = cell.round() as u32;
-            if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
+            if crate::theme::btn_icon(ui, "brush", "Use brush colours").clicked() {
                 fill.ink = brush;
                 fill.paper = second;
             }
-            if crate::theme::btn_icon(ui, "pencil", crate::theme::TEXT_SECONDARY, "Rasterize")
+            if crate::theme::btn_icon(ui, "pencil", "Rasterize")
                 .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
                 .clicked()
             {
@@ -1053,11 +1050,9 @@ impl Paint {
             // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
             if !folder {
                 crate::theme::hairline(ui);
-                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| {
-                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
-                })
-                .inner
-                .clicked()
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "check", "Apply effects"))
+                    .inner
+                    .clicked()
                 {
                     apply = true;
                 }

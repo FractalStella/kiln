@@ -1005,7 +1005,6 @@ impl Paint {
 
     /// The tool bar's switches while the box is up: flip the piece either way.
     pub(super) fn xform_switches(&mut self, ui: &mut egui::Ui) {
-        use crate::theme::GROUP_5;
         let Some(x) = self.pick.xform.as_mut() else { return };
         if crate::theme::segmented_icons(
             ui,
@@ -1045,7 +1044,7 @@ impl Paint {
                     x.dirty = true;
                 }
             }
-            if x.has_mesh() && crate::theme::btn_icon(ui, "grid", GROUP_5, "Reset warp").on_hover_text("Flatten the grid again").clicked() {
+            if x.has_mesh() && crate::theme::btn_icon(ui, "grid", "Reset warp").on_hover_text("Flatten the grid again").clicked() {
                 x.mesh = [(0.0, 0.0); MESH_LEN];
                 x.dirty = true;
             }
@@ -1079,7 +1078,7 @@ impl Paint {
                 self.opts.liq_strength = pct / 100.0;
             }
             if x.liq.is_some()
-                && crate::theme::btn_icon(ui, "liquid", GROUP_5, "Reset liquify")
+                && crate::theme::btn_icon(ui, "liquid", "Reset liquify")
                     .on_hover_text("Bring back the piece as it was before Liquify")
                     .clicked()
             {
@@ -1089,14 +1088,14 @@ impl Paint {
                 x.dirty = true;
             }
         }
-        if !x.is_plain() && crate::theme::btn_icon(ui, "box", GROUP_5, "Reset shape").on_hover_text("Straighten the box again").clicked() {
+        if !x.is_plain() && crate::theme::btn_icon(ui, "box", "Reset shape").on_hover_text("Straighten the box again").clicked() {
             x.quad = NO_QUAD;
             x.dirty = true;
         }
-        if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
+        if crate::theme::btn_icon(ui, "mirror", "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
             x.flip(true);
         }
-        if crate::theme::btn_icon(ui, "mirror_h", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
+        if crate::theme::btn_icon(ui, "mirror_h", "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
             x.flip(false);
         }
     }

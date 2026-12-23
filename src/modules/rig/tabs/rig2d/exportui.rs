@@ -432,7 +432,7 @@ impl Rig2d {
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
             if st == 4 {
-                ui.label(RichText::new(format!("Download failed: {err}")).color(crate::theme::DANGER));
+                crate::theme::failure(ui, "ffmpeg did not download.", &err);
             }
             if st == 3 {
                 ui.label(RichText::new("ffmpeg is ready.").color(theme::ACCENT));

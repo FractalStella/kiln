@@ -270,56 +270,6 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
 #[cfg(test)]
 pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
-    let mut out = None;
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
-    let line = ui.painter();
-    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, SEPARATOR));
-    let mut size = 13.0f32;
-    let measure = |size: f32| -> Vec<f32> {
-        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), TEXT).size().x).collect()
-    };
-    let mut texts = measure(size);
-    while size > 10.0 && texts.iter().sum::<f32>() + 10.0 * items.len() as f32 > rect.width() {
-        size -= 0.5;
-        texts = measure(size);
-    }
-    let spare = (rect.width() - texts.iter().sum::<f32>()).max(0.0) / items.len().max(1) as f32;
-    let mut left = rect.left();
-    for (i, l) in items.iter().enumerate() {
-        let w = texts[i] + spare;
-        let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0));
-        left += w;
-        let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()), items[i]);
-        let on = i == cur;
-        ui.painter().text(
-            r.center(),
-            egui::Align2::CENTER_CENTER,
-            *l,
-            FontId::new(size, if on { semibold() } else { FontFamily::Proportional }),
-            if on {
-                TEXT
-            } else if resp.hovered() {
-                TEXT
-            } else {
-                TEXT_SECONDARY
-            },
-        );
-        if on {
-            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, ACCENT);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(TEXT, 10));
-        }
-        if resp.has_focus() {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
-        }
-        if resp.clicked() {
-            out = Some(i);
-        }
-    }
-    out
-}
-
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
         let col = if on {
@@ -674,7 +624,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "vcolor" => {
             p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(6.5, 5.5), pt(-6.5, 5.5)], thin));
-            p.circle_filled(pt(0.0, -6.5), 2.3, DANGER);
+            p.circle_filled(pt(0.0, -6.5), 2.3, GROUP_1);
             p.circle_filled(pt(6.5, 5.5), 2.3, GROUP_4);
             p.circle_filled(pt(-6.5, 5.5), 2.3, GROUP_6);
         }

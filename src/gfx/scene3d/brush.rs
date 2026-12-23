@@ -236,7 +236,7 @@ impl BuildTab {
 
     fn sculpt_hide_box(&mut self, scene: &mut BuildScene, rect: Rect, area: Rect) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
-            self.toast("Select the mesh to hide parts of");
+            crate::modules::notify_brief("Select the mesh to hide parts of");
             return;
         };
         if area.width() < 3.0 || area.height() < 3.0 {
@@ -259,7 +259,7 @@ impl BuildTab {
         let hide: Vec<usize> =
             o.mesh.faces.iter().enumerate().filter(|(_, f)| !f.hidden && f.v.iter().all(|&v| inside[v as usize])).map(|(i, _)| i).collect();
         if hide.is_empty() {
-            self.toast("No whole face is inside that box");
+            crate::modules::notify_brief("No whole face is inside that box");
             return;
         }
         let m = o.mesh_mut();
@@ -456,7 +456,9 @@ impl BuildTab {
                     if keep_layer(o, before) {
                         changed = true;
                     } else {
-                        self.toast("The mesh gained or lost points (dynamic detail or remesh), so no layer could be made");
+                        crate::modules::notify_brief(
+                            "The mesh gained or lost points (dynamic detail or remesh), so no layer could be made",
+                        );
                     }
                 }
             }
@@ -471,7 +473,7 @@ impl BuildTab {
 
     fn sculpt_edit(&mut self, scene: &mut BuildScene, what: &'static str, change: impl FnOnce(&mut emesh::EMesh)) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
-            self.toast("Select a mesh first");
+            crate::modules::notify_brief("Select a mesh first");
             return;
         };
         if let Some(o) = scene.obj_mut(id) {
@@ -484,12 +486,12 @@ impl BuildTab {
 
     pub(super) fn sculpt_retopo(&mut self, scene: &mut BuildScene, faces: usize) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
-            self.toast("Select a mesh with faces first");
+            crate::modules::notify_brief("Select a mesh with faces first");
             return;
         };
         let Some(original) = scene.obj(id).cloned() else { return };
         match voxel::retopology(&original.mesh, faces) {
-            Err(why) => self.toast(format!("{why:#}")),
+            Err(why) => crate::modules::notify_brief(format!("{why:#}")),
             Ok(mut made) => {
                 let material = original.mesh.faces.first().and_then(|f| f.m);
                 for f in &mut made.faces {
@@ -508,24 +510,24 @@ impl BuildTab {
                 self.sel.touch();
                 scene.touch();
                 self.commit(scene, "retopologise");
-                self.toast(format!("Made a {count} face copy; the original is hidden"));
+                crate::modules::notify_brief(format!("Made a {count} face copy; the original is hidden"));
             }
         }
     }
 
     pub(super) fn sculpt_remesh(&mut self, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
-            self.toast("Select a mesh with faces first");
+            crate::modules::notify_brief("Select a mesh with faces first");
             return;
         };
         let Some(o) = scene.obj(id) else { return };
         match voxel::Field::of_mesh(&o.mesh, self.brush.voxel) {
-            Err(why) => self.toast(format!("{why:#}")),
+            Err(why) => crate::modules::notify_brief(format!("{why:#}")),
             Ok(field) => {
                 let mut made = field.surface();
                 let material = o.mesh.faces.first().and_then(|f| f.m);
                 if made.faces.is_empty() {
-                    self.toast("Nothing came out: is the mesh closed, and the voxel size smaller than it?");
+                    crate::modules::notify_brief("Nothing came out: is the mesh closed, and the voxel size smaller than it?");
                     return;
                 }
                 meshtools::smooth(&mut made, None, 0.4);
@@ -542,7 +544,7 @@ impl BuildTab {
                 self.sel.touch();
                 scene.touch();
                 self.commit(scene, "remesh");
-                self.toast(format!("Remeshed into {faces} faces"));
+                crate::modules::notify_brief(format!("Remeshed into {faces} faces"));
             }
         }
     }

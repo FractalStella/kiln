@@ -220,35 +220,22 @@ impl Paint {
 
     /// The View menu: rulers, guides, the layout grid and snapping, and the pixel grid.
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO};
-        crate::theme::menu_text(ui, "eye", "View", |ui| {
-            let check = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tint: Color32, label: &str, tip: &str| {
-                let icon = if *on { "check" } else { icon };
-                if crate::theme::menu_item_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
-                    *on = !*on;
-                }
+        crate::ui::menu::named(ui, "eye", "View", |ui| {
+            let check = |ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str| {
+                crate::ui::menu::check(ui, on, label).on_hover_text(tip);
             };
             use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, RULERS, SNAP, menu_label};
             let rulers_tip = "Rulers along the top and left; drag from one to pull out a guide";
-            check(ui, &mut self.opts.rulers, "measure", GROUP_6, &menu_label(&RULERS), rulers_tip);
+            check(ui, &mut self.opts.rulers, &menu_label(&RULERS), rulers_tip);
             let guides_tip = "Show the guides. With Move, drag a guide to move it, or onto a ruler to take it away";
-            check(ui, &mut self.opts.show_guides, "dashed", INFO, &menu_label(&GUIDES), guides_tip);
-            check(
-                ui,
-                &mut self.opts.layout_grid,
-                "grid",
-                GROUP_7,
-                &menu_label(&LAYOUT_GRID),
-                "Lines every so many pixels, to lay out and snap to",
-            );
+            check(ui, &mut self.opts.show_guides, &menu_label(&GUIDES), guides_tip);
+            check(ui, &mut self.opts.layout_grid, &menu_label(&LAYOUT_GRID), "Lines every so many pixels, to lay out and snap to");
             let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid and the canvas edges";
-            check(ui, &mut self.opts.snap, "anchor", GROUP_5, &menu_label(&SNAP), snap_tip);
-            check(ui, &mut self.opts.grid, "box", GROUP_7, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
+            check(ui, &mut self.opts.snap, &menu_label(&SNAP), snap_tip);
+            check(ui, &mut self.opts.grid, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
             check(
                 ui,
                 &mut self.opts.hard_pixels,
-                "pencil",
-                GROUP_7,
                 &menu_label(&HARD_PIXELS),
                 "Show every pixel as a hard square at any zoom, for pixel art",
             );
@@ -269,8 +256,7 @@ impl Paint {
             ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
-                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, "Clear guides")
-                    .on_hover_text("Take every guide off this canvas")
+                crate::ui::menu::item(ui, "delete", "Clear guides").on_hover_text("Take every guide off this canvas")
             })
             .inner
             .clicked()

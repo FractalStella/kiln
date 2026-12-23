@@ -258,7 +258,6 @@ pub struct BuildTab {
     mk: model_keys::State,
     side: SideTab,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
-    toast: Option<(String, Instant)>,
     hud: String,
     vp_rect: Rect,
     block_depth: f32,
@@ -416,7 +415,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         mk: Default::default(),
         side: SideTab::Edit,
         converting: None,
-        toast: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
         block_depth: 0.0,
@@ -524,7 +522,7 @@ impl BuildTab {
             scene.touch_xf();
         }
         if self.undo.get(self.undo_idx).is_some_and(|p| scene.fix_skins(&p.scene)) {
-            self.toast("Skin updated: weights / joints adjusted to the edit");
+            crate::modules::notify_brief("Skin updated: weights / joints adjusted to the edit");
         }
         self.sel.validate(scene);
         self.push_snap(scene, label);
@@ -537,7 +535,7 @@ impl BuildTab {
         scene.touch();
         self.sel.validate(scene);
         self.key = (scene.sgen, scene.xgen);
-        self.toast(format!("{}", self.undo[i].label));
+        crate::modules::notify_brief(format!("{}", self.undo[i].label));
     }
     #[cfg(test)]
     fn do_undo_for_test(&mut self) {
@@ -557,16 +555,13 @@ impl BuildTab {
             self.restore(scene, self.undo_idx);
         }
     }
-    fn toast(&mut self, s: impl Into<String>) {
-        self.toast = Some((s.into(), Instant::now()));
-    }
     fn run(&mut self, scene: &mut BuildScene, f: impl FnOnce(&mut BuildScene, &mut Sel) -> ops::R) {
         match f(scene, &mut self.sel) {
             Ok(l) => {
                 self.sel.touch();
                 self.commit(scene, l);
             }
-            Err(e) => self.toast(format!("{e:#}")),
+            Err(e) => crate::modules::notify_brief(format!("{e:#}")),
         }
     }
     fn place(&self, at: Vec3, rot: f32) -> ops::Place {

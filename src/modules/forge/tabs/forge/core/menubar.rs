@@ -25,12 +25,8 @@ impl Engine {
         let layout_now: docking::Layout = self.xf.x.layout.clone();
         let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
         crate::theme::kit::menu_button(ui, "File", |ui| {
-            crate::theme::kit::menu_button(ui, "New scene", |ui| library::new_scene_menu(ui, &project, acts));
-            if ui
-                .add_enabled(has_scene && dirty, crate::theme::kit::Button::new("Save").shortcut_text("Ctrl+S"))
-                .on_disabled_hover_text("Nothing to save")
-                .clicked()
-            {
+            crate::ui::menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
+            if crate::ui::menu::item_if(ui, has_scene && dirty, "", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
                 cmds.save = true;
                 ui.close();
             }
@@ -40,12 +36,7 @@ impl Engine {
             let undo_ok: bool = self.can_undo_any();
             let redo_ok: bool = self.can_redo_any();
             let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
-            if ui
-                .add_enabled(
-                    undo_ok,
-                    crate::theme::kit::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") })
-                        .shortcut_text("Ctrl+Z"),
-                )
+            if crate::ui::menu::item_if(ui, undo_ok, "undo", &format!("{}  Ctrl+Z", format!("Undo {undo_name}").trim_end()))
                 .on_disabled_hover_text("Nothing to undo yet")
                 .on_hover_text("Undo, including file moves and deletes")
                 .clicked()
@@ -53,25 +44,20 @@ impl Engine {
                 acts.push(Act::UndoAny);
                 ui.close();
             }
-            if ui
-                .add_enabled(
-                    redo_ok,
-                    crate::theme::kit::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") })
-                        .shortcut_text("Ctrl+Shift+Z"),
-                )
+            if crate::ui::menu::item_if(ui, redo_ok, "redo", &format!("{}  Ctrl+Shift+Z", format!("Redo {redo_name}").trim_end()))
                 .on_disabled_hover_text("Nothing to redo")
                 .clicked()
             {
                 acts.push(Act::RedoAny);
                 ui.close();
             }
-            crate::theme::kit::menu_button(ui, "History", |ui| {
+            crate::ui::menu::sub(ui, "rows", "History", |ui| {
                 let rows = self.history_rows();
                 if rows.is_empty() {
                     ui.label("Nothing to undo yet");
                 }
                 for (index, (_, name)) in rows.iter().enumerate().take(30) {
-                    if crate::theme::btn_any(ui, format!("{} · {}", index + 1, name))
+                    if crate::ui::menu::item(ui, "", &format!("{} · {}", index + 1, name))
                         .on_hover_text("Undo this and everything after it")
                         .clicked()
                     {
@@ -85,7 +71,7 @@ impl Engine {
             self.menu_edit_more(ui, acts);
             ui.separator();
             // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
-            if theme::menu_item(ui, "Find and replace in the project…")
+            if crate::ui::menu::item(ui, "search", "Find and replace in the project…")
                 .on_hover_text("Search every script, scene and text file; replace across all of them")
                 .clicked()
             {
@@ -98,14 +84,14 @@ impl Engine {
             self.menu_project_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Debug", |ui| {
-            if theme::menu_item(ui, "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
+            if crate::ui::menu::item(ui, "loop", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
                 cmds.restart = true;
                 ui.close();
             }
             self.menu_debug_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Editor", |ui| {
-            if theme::menu_item(ui, "Editor settings...").clicked() {
+            if crate::ui::menu::item(ui, "gear", "Editor settings...").clicked() {
                 self.xf.x.ep.open = true;
                 ui.close();
             }
@@ -115,17 +101,13 @@ impl Engine {
             }
             self.split_menu(ui);
             // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
-            if ui
-                .add(crate::theme::kit::Button::selectable(self.xf.nav.tool, "Run @tool scripts"))
-                .on_hover_text(TOOL_SCRIPTS_TIP)
-                .clicked()
-            {
+            if crate::ui::menu::tick(ui, self.xf.nav.tool, "Run @tool scripts").on_hover_text(TOOL_SCRIPTS_TIP).clicked() {
                 self.xf.nav.tool = !self.xf.nav.tool;
             }
             self.menu_editor_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Help", |ui| {
-            if theme::menu_item(ui, "Help and shortcuts...").clicked() {
+            if crate::ui::menu::item(ui, "help", "Help and shortcuts...").clicked() {
                 cmds.layout = Some("help".into());
                 ui.close();
             }
@@ -175,7 +157,7 @@ impl Engine {
 
     /// Editor › Split the 3D view: one, two or four views (was in the Stage's View menu, user 2026-12-21).
     fn split_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::kit::menu_button(ui, "Split the 3D view", |ui| {
+        crate::ui::menu::sub(ui, "grid", "Split the 3D view", |ui| {
             let now: u8 = if self.xf.nav.quad {
                 4
             } else if self.xf.nav.two {
@@ -185,7 +167,7 @@ impl Engine {
             };
             for (count, name, keys) in [(1u8, "One view", ""), (2, "Two views", "two_views"), (4, "Four views", "four_views")] {
                 let shortcut: String = if keys.is_empty() { String::new() } else { keymap::binding(&self.xf.x.settings, keys) };
-                if ui.add(crate::theme::kit::Button::selectable(now == count, name).shortcut_text(shortcut)).clicked() && now != count {
+                if crate::ui::menu::choice(ui, now == count, &format!("{}  {}", &name, shortcut)).clicked() && now != count {
                     self.set_split(count);
                     ui.close();
                 }
@@ -254,7 +236,7 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         } else {
             match glyph {
                 "play_scene" => theme::SUCCESS,
-                "pause" => theme::WARNING,
+                "pause" => theme::TOOL,
                 _ => theme::TEXT,
             }
         },
