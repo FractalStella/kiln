@@ -511,7 +511,7 @@ impl Tab for Projects {
         }
         ui.separator();
         Self::panel_rows(ui);
-        if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
+        if crate::ui::menu::item(ui, "refresh", "Refresh").clicked() {
             self.forget_issues();
             self.refresh();
             self.load_repos();

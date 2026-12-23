@@ -5,8 +5,8 @@
 - See [[Design system]] · [[Kiln]]
 
 ## Code map
-- `customize.rs`: `Customize` (`new`), `Page` = Look | Accounts | Storage (`theme::segmented` switch).
-- Accounts: the GitHub account, drawn from `github_login` (`who`, `account`, `sign_in_note`), the same window as everywhere in Kiln.
+- `customize.rs`: `Customize` (`new`), `Page` = Look | Storage | Computer (`theme::segmented` switch).
+- `customize/computer.rs`: the "This computer" page, who you are here (which your commits, cards and files carry) and your GitHub account.
 - Look: heat lines, background pattern for Home (strength, motion), ligatures, Rising sparks on Home (`Config::sparks`, moved from Preferences by QA-0056; an old `Prefs::still` is carried over once at start), and which built-in wallpapers or effects are shown per area (home screen, Forge/UI/Scenes, writing, planning, sound, art, levels).
 - Preferences (Settings menu > Preferences, Ctrl+,) is the shell's own window, `src/app/shell/prefs_window.rs`, not this module: layout, interface size, volume and mute. QA-0054 (owner picked mockup A): a preview pane draws a small Kiln at the chosen layout and size; the size slider moves only the preview while dragged and is applied on release (`Shell::prefs_zoom`); size chips; a test sound button (a short generated tone through the master volume). Mockups: project files ember/qa-0054-mockups.
 - Storage (`customize/storage.rs`): what you imported and the space it takes (`shelves`, `measure`, `size_of`, `human`). The examples card was removed 2026-12-05 (examples are built on the fly).
