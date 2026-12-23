@@ -376,7 +376,7 @@ One empty state: a picture, one sentence, one or two buttons. One notice that do
 
 ### 2.15 Keep the pattern behind the work
 
-*Sonnet · small · after 2.5*
+*Sonnet · small · after 2.5* · **In progress**
 
 The background pattern stays, faint, and only in Home's empty areas. It never shows behind text, windows, menus or work.
 
@@ -601,7 +601,7 @@ Everyday properties first, each shown once, one Script section, plain section na
 
 ### 4.7 Scene tree and Add a node
 
-*Opus · medium · after 2.5, 2.22*
+*Opus · medium · after 2.5, 2.22* · **In progress**
 
 A calmer tree with the shared row. The lock shows only when a node is locked or hovered (default, not yet confirmed). Add a node becomes a picture list by purpose with search, instead of Godot's class tree.
 
@@ -848,7 +848,7 @@ One camera control, one place for world looks, a short View menu, tools grouped 
 
 ### 6.8 Level: Generate, Checker and Textures
 
-*Sonnet · medium · after 2.7*
+*Sonnet · medium · after 2.7* · **In progress**
 
 Generate and Checker are docks that can float. Messages wrap. One search over textures, and its filter row is not cut.
 
