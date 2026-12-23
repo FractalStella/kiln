@@ -305,7 +305,7 @@ fn a_choice_under_more_is_counted_on_from_the_other_buttons() {
             .show(ui.ctx(), |_, _| ())
     };
     s.settle(&mut ask);
-    let more = find(&mut s, "More ▾", &mut ask);
+    let more = find(&mut s, "More", &mut ask);
     s.draw(button(more, true), &mut ask);
     s.draw(button(more, false), &mut ask);
     s.settle(&mut ask);
