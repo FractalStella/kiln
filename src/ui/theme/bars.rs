@@ -26,15 +26,15 @@ pub struct Probe {
 }
 
 /// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
-/// Every drawing test adds to it and only that check clears it, so the check runs on its own (tools/test.sh).
+/// One list per thread: tests draw side by side, and one must not read what another drew.
 #[cfg(test)]
-pub static PROBES: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    pub static PROBES: std::cell::RefCell<Vec<Probe>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 #[cfg(test)]
 pub fn probe(kind: &'static str, id: &str, outer: Rect, items: Vec<(&'static str, Rect)>) {
-    if let Ok(mut l) = PROBES.lock() {
-        l.push(Probe { kind, id: id.to_string(), outer, items });
-    }
+    PROBES.with_borrow_mut(|l| l.push(Probe { kind, id: id.to_string(), outer, items }));
 }
 
 /// A bar slot: draws its items left to right.
