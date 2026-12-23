@@ -1362,8 +1362,7 @@ impl Tiles {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().interact_size = vec2(40.0, 24.0);
-            crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.color)
-                .on_hover_text("Drawing colour. The right mouse button erases");
+            crate::ui::colour::button(ui, &mut self.color).on_hover_text("Drawing colour. The right mouse button erases");
             let c = self.color;
             ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);

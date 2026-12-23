@@ -185,11 +185,11 @@ impl BuildTab {
                     crate::theme::kit::selectable_value(ui, &mut self.pm.blend, b, l);
                 }
             });
-            crate::theme::color_rgb(ui, &mut self.paint_color);
+            crate::ui::colour::button(ui, &mut self.paint_color);
             if self.pm.gradient {
                 ui.label("to");
                 let mut second = self.second_colour();
-                if crate::theme::color_rgb(ui, &mut second).changed() {
+                if crate::ui::colour::button(ui, &mut second).changed() {
                     self.pm.second = Some(second);
                 }
             }
@@ -474,12 +474,12 @@ impl BuildTab {
                 }
             });
             if self.pm.tool != TexTool::Clone && self.pm.tool != TexTool::Stencil {
-                crate::theme::color_rgb(ui, &mut self.paint_color);
+                crate::ui::colour::button(ui, &mut self.paint_color);
             }
             if self.pm.tool == TexTool::Gradient {
                 ui.label("to");
                 let mut second = self.second_colour();
-                if crate::theme::color_rgb(ui, &mut second).changed() {
+                if crate::ui::colour::button(ui, &mut second).changed() {
                     self.pm.second = Some(second);
                 }
             }

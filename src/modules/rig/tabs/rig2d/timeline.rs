@@ -246,16 +246,18 @@ impl Rig2d {
         self.commit();
         self.status = format!("clip moved to position {}", to + 1);
     }
+    pub(super) fn new_clip(&mut self) {
+        let Some(d) = self.doc.as_mut() else { return };
+        let id = d.new_id();
+        let n = d.anims.len() + 1;
+        d.anims.push(Anim::new(id, &format!("anim{n}")));
+        self.anim = Some(id);
+        self.t = 0.0;
+        self.commit();
+    }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
         if crate::ui::menu::item(ui, "plus", "New clip").clicked() {
-            if let Some(d) = self.doc.as_mut() {
-                let id = d.new_id();
-                let n = d.anims.len() + 1;
-                d.anims.push(Anim::new(id, &format!("anim{n}")));
-                self.anim = Some(id);
-                self.t = 0.0;
-                self.commit();
-            }
+            self.new_clip();
             ui.close();
         }
         if crate::ui::menu::item_if(ui, self.anim.is_some(), "duplicate", "Duplicate clip")
@@ -297,7 +299,7 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
         ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
-        if crate::ui::menu::item(ui, "select", "Select all  Ctrl+A")
+        if crate::ui::menu::item(ui, "dope", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with every bone and layer shown, all of them (Ctrl+Shift+A always selects every target)",
             )
@@ -312,7 +314,7 @@ impl Rig2d {
             self.x.frames.clear();
             ui.close();
         }
-        if crate::ui::menu::item(ui, "select", "Select frame at playhead")
+        if crate::ui::menu::item(ui, "key", "Select the frame at the playhead")
             .on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)")
             .clicked()
         {
@@ -400,7 +402,8 @@ impl Rig2d {
             self.loop_cmd(false);
             ui.close();
         }
-        crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
+        crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "Loop at the playhead")
+            .on_hover_text("On: the copies start at the playhead. Off: after the last key");
         if !self.qa.simple {
             fx_tracks::toolbar(self, ui);
         }
@@ -582,6 +585,17 @@ impl Rig2d {
                 "The first key you set after frame 0 also keys the Setup pose at frame 0, so the animation starts from the rest pose",
             );
         }
+        let ghosts = "Ghost the previous (red) and next (blue) frames while posing in Animate mode";
+        let mut changed = crate::ui::menu::check(ui, &mut self.onion, "Onion skin").on_hover_text(ghosts).changed();
+        if self.onion {
+            theme::kit::prop_row(ui, "Frames each side", "How many frames to ghost before and after this one", |ui| {
+                changed |= ui.add(theme::drag_value(&mut self.onion_n).range(1..=4)).changed();
+            });
+            theme::kit::prop_row(ui, "Ghost opacity", "", |ui| {
+                changed |= ui.add(theme::slider(&mut self.onion_a, 0.1..=0.8).percent()).changed();
+            });
+        }
+        self.dirty |= changed;
         ui.separator();
         if crate::ui::menu::item(ui, "key", "Key the whole pose  Shift+I")
             .on_hover_text("Key every bone and every unskinned layer at the playhead")

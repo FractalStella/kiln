@@ -60,6 +60,24 @@ pub fn current_filter(app: &Rig2d) -> Option<FxStack> {
     let id = live_filter(d)?;
     d.fx.effect_layers.get(&id).map(|e| e.stack.clone())
 }
+/// The Look panel: a look for the whole picture.
+pub fn look_panel(app: &mut Rig2d, ui: &mut egui::Ui) {
+    if app.doc.is_none() {
+        crate::theme::empty_note(ui, "filter", "No rig open", "Open a file first");
+        return;
+    }
+    use crate::screenfx::filter::{Previews, filter_ui};
+    let mut look = current_filter(app);
+    let (gpu, rs) = (&app.gpu, &app.rs);
+    let pictures = app.looks.get_or_insert_with(|| Previews::new(gpu, rs));
+    if filter_ui(ui, "rig2d", &mut look, pictures) {
+        if ui.input(|i| i.pointer.any_down()) {
+            set_filter_live(app, look);
+        } else {
+            set_filter(app, look);
+        }
+    }
+}
 fn live_filter(d: &Doc) -> Option<Id> {
     d.ext.filter_layer.filter(|id| *id < d.nodes.len() && d.fx.effect_layers.contains_key(id) && linked(d, *id))
 }

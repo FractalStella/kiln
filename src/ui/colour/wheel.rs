@@ -26,6 +26,13 @@ pub fn rgb_from_hsv(hsv: Hsv) -> [u8; 3] {
     let c = egui::ecolor::rgb_from_hsv((hsv[0], hsv[1], hsv[2]));
     [0, 1, 2].map(|i| (c[i].clamp(0.0, 1.0) * 255.0).round() as u8)
 }
+/// Makes `hsv` stand for `rgb` when it no longer does (the colour changed elsewhere), keeping the hue of a grey.
+pub fn follow(hsv: &mut Hsv, rgb: [u8; 3]) {
+    if rgb_from_hsv(*hsv) != rgb {
+        let now = hsv_from_rgb(rgb);
+        *hsv = if now[1] == 0.0 || now[2] == 0.0 { [hsv[0], now[1], now[2]] } else { now };
+    }
+}
 fn colour(hsv: Hsv) -> Color32 {
     let c = rgb_from_hsv(hsv);
     Color32::from_rgb(c[0], c[1], c[2])
@@ -257,5 +264,5 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/theme/colour_wheel.rs"]
+#[path = "../../../tests/unit/ui/colour/wheel.rs"]
 mod tests;

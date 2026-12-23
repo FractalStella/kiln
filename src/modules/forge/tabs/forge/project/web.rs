@@ -511,9 +511,8 @@ pub(super) fn option_values(o: &WebOpts, has_icon: bool) -> Vec<(&'static str, S
         (
             "progressive_web_app/background_color",
             format!("Color({})", {
-                let c = color(&o.bg, "#0d0f12");
-                let n = |i: usize| u8::from_str_radix(&c[i..i + 2], 16).unwrap_or(0) as f32 / 255.0;
-                format!("{:.3}, {:.3}, {:.3}, 1", n(1), n(3), n(5))
+                let c = crate::util::color::parse_rgb(&color(&o.bg, "#0d0f12")).unwrap_or_default().map(|v| f32::from(v) / 255.0);
+                format!("{:.3}, {:.3}, {:.3}, 1", c[0], c[1], c[2])
             }),
         ),
     ]
@@ -913,13 +912,9 @@ fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width
 fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool {
     crate::theme::kit::form_row(ui, label, tip, |ui| {
         let mut c = false;
-        let mut rgb = {
-            let h = color(value, "#808080");
-            let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128);
-            [n(1), n(3), n(5)]
-        };
-        if crate::theme::kit::color_edit_button_srgb(ui, &mut rgb).changed() {
-            *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+        let mut rgb = crate::util::color::parse_rgb(&color(value, "#808080")).unwrap_or_default();
+        if crate::ui::colour::button(ui, &mut rgb).changed() {
+            *value = crate::util::color::rgb_hex(rgb);
             c = true;
         }
         if ui.add(crate::theme::kit::TextEdit::singleline(value).desired_width(84.0)).changed() {

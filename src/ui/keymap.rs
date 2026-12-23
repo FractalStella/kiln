@@ -118,6 +118,14 @@ pub fn tooltip(tab: &str, action: &Action) -> String {
     }
 }
 
+/// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
+pub fn menu_label(tab: &str, action: &Action) -> String {
+    match keys_label(tab, action) {
+        Some(k) => format!("{}  {k}", action.label),
+        None => action.label.to_string(),
+    }
+}
+
 /// True when the user changed the action's keys.
 pub fn is_changed(tab: &str, action: &Action) -> bool {
     choices().as_ref().and_then(|all| all.get(tab)).is_some_and(|t| t.contains_key(action.id))

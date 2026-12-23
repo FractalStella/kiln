@@ -9,8 +9,6 @@ use glyphs::*;
 pub use glyphs::{
     collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
 };
-/// The colour wheel picker (Paint's Colour panel), shared by any module that picks colours.
-pub mod colour_wheel;
 mod colours;
 pub use colours::*;
 mod kinds;
@@ -53,8 +51,8 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, color_rgb, color_rgba, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named,
-    not_reworked_corner, parse_number, slider, status_item, stretch_button, stretch_symbol,
+    EXPORT_WIDTH, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner,
+    parse_number, slider, status_item, stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;

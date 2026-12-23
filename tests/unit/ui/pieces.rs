@@ -21,7 +21,6 @@ const MENUS: &[&str] = &[
     "menu::right_click(",
     "menu::at_point(",
     "menu::sub(",
-    "menu::sub_stays(",
     "menu::more(",
     "menu::icon(",
     "menu::named(",
@@ -60,7 +59,7 @@ const RULES: &[Rule] = &[
         home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/"],
         instead: "ui::dialog, or a dock panel",
     },
-    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },
+    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout" },
     Rule {
         job: "side-panel",
         marks: &["Panel::left(", "Panel::right(", "Panel::top(", "Panel::bottom("],
@@ -80,7 +79,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "colour-picker",
         marks: &["color_edit_button", "color_picker::"],
-        home: &["src/ui/colour/", "src/ui/theme/kit.rs"],
+        home: &["src/ui/colour.rs", "src/ui/colour/"],
         instead: "ui::colour",
     },
     Rule {

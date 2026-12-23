@@ -117,6 +117,46 @@ fn bottom_edge_fits_between_the_columns() {
 }
 
 #[test]
+fn a_panel_taken_out_goes_back_where_it_was() {
+    let mut t = mockup();
+    t.put("lone", Drop::Float([10.0, 20.0, 300.0, 200.0]), 0.0);
+    for panel in t.panels() {
+        let was = t.clone();
+        let place = t.place_of(&panel).expect("it is shown");
+        t.take(&panel);
+        assert_eq!(t.place_of(&panel), None);
+        assert!(t.takes(&place), "{panel}: {place:?}");
+        t.put(&panel, place, 300.0);
+        let (mut now, mut then) = (t.panels(), was.panels());
+        now.sort();
+        then.sort();
+        assert_eq!(now, then);
+        // In the same edge (or float) as before.
+        for side in Side::ALL {
+            let has = |t: &Tree| t.edge(side).is_some_and(|n| n.names().contains(&panel));
+            assert_eq!(has(&t), has(&was), "{panel} at {side:?}");
+        }
+        t = was;
+    }
+    assert_eq!(t.place_of("lone"), Some(Drop::Float([10.0, 20.0, 300.0, 200.0])));
+    assert!(!t.takes(&Drop::Into("gone".into())));
+}
+
+/// A module's Show menu can put away a panel that is in a window of its own (`Host::put_away`).
+#[test]
+fn a_panel_in_its_own_window_has_the_place_it_came_from() {
+    let mut t = mockup();
+    for panel in t.panels() {
+        let was = t.clone();
+        let place = t.place_of(&panel).expect("it is shown");
+        t.tear(&panel);
+        assert_eq!(t.place_of(&panel), Some(place), "{panel}");
+        assert!(!t.takes(&Drop::Into(panel.clone())), "{panel} is in no dock");
+        t = was;
+    }
+}
+
+#[test]
 fn emptied_edges_and_floats_disappear() {
     let mut t = mockup();
     for p in ["brushes", "library", "props"] {

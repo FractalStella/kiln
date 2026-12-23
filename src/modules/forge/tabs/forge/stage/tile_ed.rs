@@ -325,7 +325,7 @@ impl Engine {
                 for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
                     let channel = |index: usize| terrain["color"][index].as_f64().unwrap_or(0.5) as f32;
                     let mut color: [f32; 3] = [channel(0), channel(1), channel(2)];
-                    if crate::theme::kit::color_edit_button_rgb(ui, &mut color).changed() {
+                    if crate::ui::colour::button(ui, &mut color).changed() {
                         self.tile_change(acts, "terrain_color", json!([set_at, terrain_at, color[0], color[1], color[2]]));
                     }
                     let current: String = terrain["name"].as_str().unwrap_or("").to_string();

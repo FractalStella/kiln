@@ -4,7 +4,7 @@ use super::*;
 fn col3(ui: &mut egui::Ui, c: &mut [f32; 3], label: &str) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
-        if crate::theme::color_rgb(ui, c).changed() {
+        if crate::ui::colour::button(ui, c).changed() {
             ch = true;
         }
         ui.label(label);

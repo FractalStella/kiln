@@ -30,3 +30,11 @@ fn plain_keys_wait_while_typing() {
     assert!(!press(&ctx, Key::B, Modifiers::NONE, |i| PENCIL.pressed(i, true)), "typing b in a text field");
     assert!(press(&ctx, Key::L, Modifiers::COMMAND, |i| LAYER.pressed(i, true)), "Ctrl keys still work while typing");
 }
+
+#[test]
+fn ctrl_a_selects_the_text_of_a_field_first() {
+    const ALL: Action = Action::new("all", "Select all").keys(Modifiers::COMMAND, Key::A);
+    let ctx = Context::default();
+    assert!(press(&ctx, Key::A, Modifiers::COMMAND, |i| ALL.pressed(i, false)));
+    assert!(!press(&ctx, Key::A, Modifiers::COMMAND, |i| ALL.pressed(i, true)));
+}

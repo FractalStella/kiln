@@ -60,7 +60,7 @@ impl Rig2d {
     }
     pub(super) fn paste_pose(&mut self) {
         if self.qa.pose_clip.is_empty() {
-            self.nudge("Copy a pose first (Ctrl+Shift+C)", None);
+            self.nudge("Copy a pose first (Ctrl+Shift+C)");
             return;
         }
         let only = self.sel_items().1;
@@ -88,7 +88,7 @@ impl Rig2d {
     }
     pub(super) fn reset_to_setup(&mut self) {
         if self.mode != Mode::Animate {
-            self.nudge("Reset to Setup pose keys the rest pose at the playhead: use it in Animate", Some(Mode::Animate));
+            self.nudge("Reset to Setup pose keys the rest pose at the playhead: use it in Animate");
             return;
         }
         let bones = self.chosen_bones();
@@ -113,7 +113,7 @@ impl Rig2d {
     }
     pub(super) fn reset_deform(&mut self) {
         if self.mode != Mode::Animate {
-            self.nudge("Reset deform keys the Setup shape at the playhead: use it in Animate", Some(Mode::Animate));
+            self.nudge("Reset deform keys the Setup shape at the playhead: use it in Animate");
             return;
         }
         let mut nodes = self.sel_items().0;

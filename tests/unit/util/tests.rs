@@ -114,3 +114,15 @@ fn blend_spaces_round_trip_every_stored_code() {
         assert_eq!(BlendSpace::from_key(space.key()), Some(space));
     }
 }
+
+#[test]
+fn hex_colours_are_read_with_three_six_or_eight_digits() {
+    use super::color::{parse_hex, parse_rgb};
+    assert_eq!(parse_hex("#ff7a2e"), Some([255, 122, 46, 255]));
+    assert_eq!(parse_hex(" FF7A2E80 "), Some([255, 122, 46, 128]));
+    assert_eq!(parse_hex("#f80"), Some([255, 136, 0, 255]));
+    assert_eq!(parse_rgb("#ff7a2e80"), Some([255, 122, 46]));
+    for wrong in ["", "#", "red", "#12", "#12345", "#gggggg", "#+1+2+3", "é1234", "#1234567"] {
+        assert_eq!(parse_hex(wrong), None, "{wrong}");
+    }
+}
