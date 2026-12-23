@@ -107,6 +107,30 @@ struct Dragging {
     whole: Vec<String>,
     /// Where the `live` float was when the drag began, so Esc puts it back.
     start: Option<[f32; 4]>,
+    /// Begun on the header of a pop-out's card (`lift`): that header is gone, so no group reports the release.
+    lifted: bool,
+}
+
+/// Goes on with a drag begun on a pop-out's card, now that the card is the float at `live`.
+pub(super) fn lift(ctx: &egui::Context, module: &str, panel: &str, live: usize, rect: [f32; 4]) {
+    let state = Dragging { panel: panel.to_string(), live: Some(live), whole: Vec::new(), start: Some(rect), lifted: true };
+    ctx.data_mut(|d| d.insert_temp(drag_id(module), state));
+}
+
+fn drawn_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_drawn", module, panel))
+}
+
+fn note_drawn(ctx: &egui::Context, module: &str, panel: &str) {
+    // Read before data_mut: the context is locked inside it.
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(drawn_id(module, panel), pass));
+}
+
+/// Whether the body of `panel` is on screen: not folded, behind another tab, or closed to an icon.
+pub(super) fn drawn(ctx: &egui::Context, module: &str, panel: &str) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(drawn_id(module, panel))).is_some_and(|n| n + 2 >= now)
 }
 
 fn drag_id(module: &str) -> egui::Id {
@@ -149,7 +173,7 @@ impl Host<'_> {
         tree
     }
 
-    fn tab(&self, panel: &str) -> PanelTab<'_> {
+    pub(super) fn tab(&self, panel: &str) -> PanelTab<'_> {
         self.panels.iter().find(|(id, _)| *id == panel).map_or(PanelTab { glyph: "docks", name: "Panel", colour: theme::TEXT }, |p| p.1)
     }
 
@@ -497,7 +521,10 @@ impl Host<'_> {
                 float = true;
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "eye", &format!("Hide {name}")).on_hover_text("Show it again from the Docks menu").clicked() {
+            if crate::ui::menu::item(ui, "eye", &format!("Hide {name}"))
+                .on_hover_text("Show it again from its button or the Docks menu")
+                .clicked()
+            {
                 hide = true;
                 ui.close();
             }
@@ -507,6 +534,9 @@ impl Host<'_> {
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
         let parts = Parts { menu: Some(&mut menu), ..Default::default() };
         let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
+        if out.inner.is_some() {
+            note_drawn(&ctx, self.module, &front);
+        }
         if let Some(i) = out.picked.and_then(|i| shown.get(i).copied()) {
             *active = i;
             super::set_active(&ctx, &id, i);
@@ -627,9 +657,12 @@ impl Host<'_> {
                 Some(s) if s.panel == panel && s.live == live => s.start,
                 _ => live.and_then(|n| tree.floats.get(n)).map(|f| f.rect),
             };
-            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start });
+            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start, lifted: false });
         }
         let Some(st) = state.clone() else { return };
+        if st.lifted {
+            frame.dropped |= ctx.input(|i| i.pointer.any_released()) || theme::esc_pressed(ctx);
+        }
         // A release no group saw (its group was not drawn that frame) still ends the drag.
         if !frame.dropped && !ctx.input(|i| i.pointer.any_down()) {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
@@ -735,6 +768,7 @@ impl Host<'_> {
                 let content = &mut *frame.content;
                 let name = names[i].clone();
                 let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| content.body(ui, &name));
+                note_drawn(&ctx, self.module, &names[i]);
                 state.pinned = pinned;
                 if !keep {
                     state = Default::default();

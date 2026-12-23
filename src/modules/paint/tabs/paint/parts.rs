@@ -183,9 +183,8 @@ pub(super) struct Docks {
     pub(super) quick: quick::Quick,
     pub(super) quick_renaming: Option<String>,
     pub(super) quick_deleted: Option<(usize, quick::Set)>,
-    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
-    /// frame (the drop-down closes once it is not).
-    pub(super) drop: Option<(drops::Drop, egui::Rect)>,
+    /// The button the open brush settings hang under, and whether it was drawn this frame (they close once it is not).
+    pub(super) drop: Option<egui::Rect>,
     pub(super) drop_seen: bool,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).
     pub(super) want_panel: Option<&'static str>,
