@@ -117,3 +117,10 @@ fn esc_closes_the_new_canvas_window_like_cancel() {
     let _ = ctx.run_ui(input, |ui| out = Some(form.window(ui.ctx(), [0; 3], [255; 3], 4096)));
     assert!(matches!(out, Some(Outcome::Cancel)));
 }
+
+#[test]
+fn old_hardware_offers_every_machine_at_its_screen_size() {
+    let snes = HARDWARE.iter().find(|p| p.name == "SNES").unwrap().size(PictureTags::SCREEN_DPI);
+    assert_eq!((snes.w, snes.h, snes.unit), (256.0, 224.0, Unit::Px));
+    assert!(HARDWARE.iter().all(|p| !p.name.is_empty()));
+}

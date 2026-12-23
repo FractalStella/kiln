@@ -879,7 +879,6 @@ pub fn origin_label(id: &str) -> String {
         "projects" => "Projects",
         "engine" => "Forge",
         "code" => "Code",
-        "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
         "board" => "Board",

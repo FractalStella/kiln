@@ -1,6 +1,7 @@
-//! Paint's New canvas window (QA-0005): the size in pixels or print units, ready-made sizes (game, print, screen),
+//! Paint's New canvas window (QA-0005): the size in pixels or print units, ready-made sizes (game, print, screen, old hardware),
 //! sizes the user saved, print resolution, colour space and what the texture starts filled with.
 
+use crate::gfx::retro;
 use crate::modules::PictureTags;
 use crate::theme;
 use egui::{AtomExt as _, Color32, Rect, vec2};
@@ -230,6 +231,17 @@ pub const SCREEN: [Preset; 6] = [
     px("4K", 3840.0, 2160.0),
     px("Phone, upright", 1080.0, 1920.0),
 ];
+/// The screens of the machines a canvas can be locked to.
+pub const HARDWARE: [Preset; retro::MACHINES.len()] = {
+    let mut sizes = [const { px("", 1.0, 1.0) }; retro::MACHINES.len()];
+    let mut i = 0;
+    while i < sizes.len() {
+        let machine = &retro::MACHINES[i];
+        sizes[i] = px(machine.name, machine.screen.0 as f32, machine.screen.1 as f32);
+        i += 1;
+    }
+    sizes
+};
 impl Preset {
     /// The preset at the form's resolution; print sizes move a screen resolution up to a print one.
     pub fn size(&self, dpi: u32) -> Size {
@@ -361,13 +373,14 @@ impl Form {
                     });
                 }
                 // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
-                let all = GAME.iter().chain(&PRINT).chain(&SCREEN);
+                let all = GAME.iter().chain(&PRINT).chain(&SCREEN).chain(&HARDWARE);
                 let clicked = all
                     .filter(|p| self.preset == Some(p.name))
                     .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
                     .then_some(self.preset)
                     .flatten();
-                for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
+                for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..]), ("Old hardware", &HARDWARE[..])]
+                {
                     theme::section(ui, title);
                     for p in list {
                         let size = p.picked(self.size.dpi, self.size.orientation());

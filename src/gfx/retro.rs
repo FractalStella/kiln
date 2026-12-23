@@ -231,26 +231,6 @@ pub fn fitted(used: &[(Rgba, usize)], m: &Machine) -> Vec<Rgba> {
     reduce(&shown, m.colours)
 }
 
-pub fn snap_cel(cel: &mut [u8], palette: &[Rgba]) {
-    let mut seen: std::collections::HashMap<Rgba, Rgba> = Default::default();
-    for p in cel.chunks_exact_mut(4) {
-        if p[3] == 0 {
-            continue;
-        }
-        let c = [p[0], p[1], p[2], p[3]];
-        let to = *seen.entry(c).or_insert_with(|| nearest(c, palette).map_or(c, |k| palette[k]));
-        p.copy_from_slice(&to);
-    }
-}
-
-pub fn swap_colour(cel: &mut [u8], from: Rgba, to: Rgba) {
-    for p in cel.chunks_exact_mut(4) {
-        if p == from {
-            p.copy_from_slice(&to);
-        }
-    }
-}
-
 pub fn problems(m: &Machine, size: (u32, u32), colours: &[(Rgba, usize)]) -> Vec<String> {
     let mut out = vec![];
     let off = colours.iter().filter(|(c, _)| c[3] < 255 || on_machine(*c, m) != *c).count();

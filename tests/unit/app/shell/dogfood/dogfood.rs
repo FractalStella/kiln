@@ -12,7 +12,6 @@ use std::{
 type E = Vec<(String, Vec<u8>)>;
 const BLACK: [u8; 3] = [0, 0, 0];
 const NAVY: [u8; 3] = [29, 43, 83];
-const PLUM: [u8; 3] = [126, 37, 83];
 const BROWN: [u8; 3] = [171, 82, 54];
 const DGREY: [u8; 3] = [95, 87, 79];
 const LGREY: [u8; 3] = [194, 195, 199];
@@ -21,9 +20,6 @@ const RED: [u8; 3] = [255, 0, 77];
 const ORANGE: [u8; 3] = [255, 163, 0];
 const YELLOW: [u8; 3] = [255, 236, 39];
 const PEACH: [u8; 3] = [255, 204, 170];
-const GREEN: [u8; 3] = [0, 135, 81];
-const BLUE: [u8; 3] = [41, 173, 255];
-const VIOLET: [u8; 3] = [131, 118, 156];
 
 struct Img {
     w: u32,
@@ -314,7 +310,7 @@ fn sprite(frames: &[Img], ms: u32) -> crate::gfx::sprite_sheet::Frames {
 /// A one-tileset map for Tiles, drawn from `sheet`.
 fn tiles_doc(sheet: &Img) -> E {
     let set = serde_json::json!({"name": "Forge", "w": sheet.w, "h": sheet.h, "tile": 32, "spacing": 0, "solid": [], "template": 0});
-    let layer = serde_json::json!({"name": "Ground", "visible": true, "opacity": 1.0, "cells": [1]});
+    let layer = serde_json::json!({"name": "Ground", "visible": true, "opacity": 1.0, "cells": [0]});
     let map = serde_json::json!({"w": 1, "h": 1, "sets": [set], "layers": [layer], "palette": [[255, 163, 0, 255]]});
     vec![("map.json".into(), serde_json::to_vec(&map).unwrap()), ("set/0.png".into(), sheet.png())]
 }
