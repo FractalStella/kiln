@@ -385,7 +385,7 @@ The background pattern stays, faint, and only in Home's empty areas. It never sh
 
 ### 2.16 Words, numbers and spelling
 
-*Sonnet · medium* · **In progress**
+*Sonnet · medium* · **Merged (#319)**
 
 British spelling, sentence case, one word per thing, right plurals, no "-0.00", units shown, sensible "ago". Godot and other programs are named only for import, export and licences. A test holds the word list.
 
@@ -412,7 +412,7 @@ One tooltip with the normal delay, placed beside its control, never over a menu,
 
 ### 2.19 One place for shortcuts and help
 
-*Opus · large · after 2.4*
+*Opus · large · after 2.4* · **Merged (#319)**
 
 Every visible module lists its actions once. That feeds key caps, the shortcut editor, F1 and search. Forge's own key table and help window go. F1 is a searchable list, short and grouped.
 
@@ -430,7 +430,7 @@ Ctrl K and F3 are one search with one list: name left, kind and key right, best 
 
 ### 2.21 One Export
 
-*Opus · medium · after 2.7 · Export goes in the top bar* · **In progress**
+*Opus · medium · after 2.7 · Export goes in the top bar* · **Merged (#319)**
 
 One Export card for all modules: what, format, size, where, one main button. It says first when there is nothing to export. Same place in every module.
 
@@ -507,7 +507,7 @@ Look, pattern, storage and size pages on shared rows: no cards inside cards, pat
 
 ### 3.4 Team and Git Tracker as modules
 
-*Sonnet · small · after 2.5 · both become tabs* · **In progress**
+*Sonnet · small · after 2.5 · both become tabs* · **Merged (#319)**
 
 Open them as tabs like every other module, not as windows over the one below.
 
@@ -541,7 +541,7 @@ Where the Godot look lives. No engine build is needed until 4.10. 15 tasks, 41 f
 
 ### 4.1 Forge on the shared docks
 
-*Opus · large · after 0.1, 2.6*
+*Opus · large · after 0.1, 2.6* · **Merged (#319)**
 
 Replace Forge's own docking (about 950 lines) with the shared host, same panels, same places. Every panel can fold, float and dock as in Paint, and a closed or floated panel can always be put back.
 
@@ -788,7 +788,7 @@ Y points up everywhere, with one set of move, rotate and scale keys for Forge, M
 
 ### 6.2 Model: panels with room
 
-*Opus · medium · after 2.3, 2.6* · **In progress**
+*Opus · medium · after 2.3, 2.6* · **Merged (#319)**
 
 Properties gets the space, Env and Game use start folded. Material is grouped. Nothing-selected cards fit. The shelf scrolls.
 
