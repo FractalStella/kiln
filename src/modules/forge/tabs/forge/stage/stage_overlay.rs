@@ -167,8 +167,12 @@ impl Engine {
     fn gizmos_menu(&mut self, ui: &mut egui::Ui, is3d: bool) {
         let resp = crate::theme::kit::MenuButton::new("Gizmos  ▾").stays_open().ui(ui, |ui| {
             crate::theme::section(ui, "In the view");
-            // One switch for every kind for now: the host draws lights, cameras, shapes and bones together (nav.gizmos).
-            crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Lights, cameras, shapes and bones");
+            crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Gizmos");
+            ui.add_enabled_ui(self.xf.nav.gizmos, |ui| {
+                for ((_, name, covers), shown) in nav::GIZMO_KINDS.iter().zip(&mut self.xf.nav.gizmo_kinds) {
+                    crate::ui::menu::check(ui, shown, name).on_hover_text(*covers);
+                }
+            });
             if !is3d {
                 crate::ui::menu::check(ui, &mut self.xf.nav.show_frame, "Screen edge")
                     .on_hover_text("The area the game window shows at the start");

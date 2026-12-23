@@ -2,6 +2,19 @@ use crate::gfx::gfx3d::camera::Cam;
 use glam::Vec3;
 use std::time::Instant;
 
+/// The kinds of gizmo the scene view draws, each hidden on its own in the Gizmos menu: the name the host knows it by
+/// (GIZMO_COLOURS in godot/host/lines.gd), its row, and what the row covers.
+pub const GIZMO_KINDS: [(&str, &str, &str); 8] = [
+    ("lights", "Lights", "Suns, lamps, spotlights and 2D lights"),
+    ("cameras", "Cameras", "What each camera sees"),
+    ("shapes", "Collision shapes", "Collision shapes, rays, joints and on-screen areas"),
+    ("sounds", "Sounds", "Sounds placed in the scene"),
+    ("paths", "Paths and markers", "Paths, markers and walkable areas"),
+    ("effects", "Effects", "Particles, probes, decals and fog, when selected"),
+    ("bones", "Bones", "The bones of skeletons"),
+    ("scripts", "From scripts", "What @tool scripts draw with _kiln_gizmo"),
+];
+
 pub const PITCH_LIMIT: f32 = 1.55;
 pub const MIN_DISTANCE: f32 = 0.5;
 pub const MAX_DISTANCE: f32 = 2000.0;
@@ -19,7 +32,8 @@ pub struct HostView {
     pub ortho: bool,
     pub shade: u8,
     pub grid: bool,
-    pub gizmos: bool,
+    /// The kinds drawn, by their names in GIZMO_KINDS.
+    pub gizmos: Vec<&'static str>,
     pub scene_env: bool,
     pub look: String,
     pub sun: [f32; 3],
@@ -42,6 +56,8 @@ pub struct Nav {
     pub shade: u8,
     pub grid: bool,
     pub gizmos: bool,
+    /// The kinds shown while `gizmos` is on, in the order of GIZMO_KINDS.
+    pub gizmo_kinds: [bool; GIZMO_KINDS.len()],
     pub scene_env: bool,
     pub sun: [f32; 3],
     pub quad: bool,
@@ -75,6 +91,7 @@ impl Default for Nav {
             shade: 0,
             grid: true,
             gizmos: true,
+            gizmo_kinds: [true; GIZMO_KINDS.len()],
             scene_env: false,
             sun: [-0.9, 0.6, 1.0],
             quad: false,
@@ -102,12 +119,16 @@ impl Default for Nav {
 }
 
 impl Nav {
+    fn shown_gizmos(&self) -> Vec<&'static str> {
+        GIZMO_KINDS.iter().zip(self.gizmo_kinds).filter(|(_, shown)| self.gizmos && *shown).map(|((name, ..), _)| *name).collect()
+    }
+
     pub fn wanted(&self) -> HostView {
         HostView {
             ortho: self.ortho,
             shade: self.shade,
             grid: self.grid,
-            gizmos: self.gizmos,
+            gizmos: self.shown_gizmos(),
             scene_env: self.scene_env,
             look: self.look_through.clone(),
             sun: self.sun,

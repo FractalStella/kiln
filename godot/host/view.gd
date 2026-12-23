@@ -553,7 +553,7 @@ func _api_view3(a):
 	if d.has("grid"):
 		show_grid = bool(d["grid"])
 	if d.has("gizmos"):
-		show_gizmos = bool(d["gizmos"])
+		shown_colours = _colours_of(d["gizmos"])
 	if d.has("move_mode"):
 		move_mode = int(d["move_mode"])
 	if d.has("env") and cam3 != null:
