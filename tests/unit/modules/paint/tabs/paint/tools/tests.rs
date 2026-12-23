@@ -321,7 +321,7 @@ fn an_arrow_line_has_a_head_and_a_plain_one_does_not() {
         let o = Opts { arrow, ..Opts::default() };
         let tip = Tip { size: 1, round: true };
         let mut c = Ctx { o: &o, sym: none(), sel: None, tip, space: Default::default() };
-        shape(&mut b, &mut c, Tool::Line, 5, 16, 26, 16, [255; 4], false);
+        shape(&mut b, &mut c, Outline::Line, 5, 16, 26, 16, [255; 4], false);
         b.px.chunks(4).filter(|p| p[3] > 0).count()
     };
     assert!(drawn(true) > drawn(false));

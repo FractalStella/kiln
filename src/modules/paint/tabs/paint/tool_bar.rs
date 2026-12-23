@@ -5,7 +5,7 @@
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Paint, Sample, Tool, ToolKind, actions, soft};
+use super::{Doc, Paint, Sample, Tool, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, size};
 use eframe::egui;

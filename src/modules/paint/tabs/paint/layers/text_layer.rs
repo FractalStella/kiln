@@ -13,7 +13,7 @@ pub enum Align {
 }
 
 /// The alignments in button order. A saved alignment is its index here, so new ones go at the end.
-pub const ALIGNS: [Align; 3] = [Align::Left, Align::Centre, Align::Right];
+const ALIGNS: [Align; 3] = [Align::Left, Align::Centre, Align::Right];
 
 /// The typefaces a text layer can use, as the font picker lists them. A saved font is its index here.
 pub const FONTS: [(&str, &[u8]); 5] = [
