@@ -20,7 +20,7 @@ const GODOT_GREY := Color(0.3, 0.3, 0.3)
 
 # Behind a 2D scene: Kiln's ground in place of Godot's grey. A project that chose its own colour keeps it, and so does a running game.
 func _backdrop(editing: bool) -> void:
-	var chosen: Color = ProjectSettings.get_setting(CLEAR_SETTING, GODOT_GREY)
+	var chosen: Color = ProjectSettings.get_setting_with_override(CLEAR_SETTING)
 	RenderingServer.set_default_clear_color(KILN_BACKGROUND if editing and OS.get_environment("KILN_GAME") == "" and chosen.is_equal_approx(GODOT_GREY) else chosen)
 
 func _apply_project_render_settings():
