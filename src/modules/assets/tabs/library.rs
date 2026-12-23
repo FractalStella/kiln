@@ -4,7 +4,7 @@ use crate::texgen::{
     AnimDraw, Lab, LabTex,
     anim::{self, EFFECTS, Graph, QuickOpts},
 };
-use crate::ui::dialog::{self, Answer, Dialog};
+use crate::ui::dialog::{self, Answer};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -53,10 +53,12 @@ struct ExportReq {
     opts: ExportOpts,
     /// The format picked: its place in the list for this scope.
     format: usize,
+    /// The format `opts` was filled from, none before the first look at the list.
+    filled: Option<usize>,
 }
 impl ExportReq {
     fn new(scope: Scope) -> Self {
-        ExportReq { scope, opts: ExportOpts::default(), format: 0 }
+        ExportReq { scope, opts: ExportOpts::default(), format: 0, filled: None }
     }
 }
 struct ImportJob {
@@ -673,7 +675,6 @@ impl Library {
     }
 
     fn bar(&mut self, ui: &mut egui::Ui) {
-        let n = self.sel.len();
         let shown = self.view.len();
         let title = self.filter.kind.map_or("Everything", |k| k.label());
         let mut refilter = false;
@@ -1198,9 +1199,9 @@ impl Library {
             }
         }
         let list: Vec<Format<usize>> = pre.iter().enumerate().map(|(i, (name, _, about))| Format::new(i, name, about)).collect();
-        let before = req.format;
         let format = formats(ui, &mut req.format, &list);
-        if req.format != before {
+        if req.filled != Some(format) {
+            req.filled = Some(format);
             let kept = std::mem::replace(&mut req.opts, pre[format].1.clone());
             let o = &mut req.opts;
             (o.fps, o.grid, o.frame_px, o.seconds, o.res) = (kept.fps, kept.grid, kept.frame_px, kept.seconds, kept.res);

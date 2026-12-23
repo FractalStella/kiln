@@ -1,6 +1,7 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
-use crate::ui::dialog::{self, Answer, Dialog};
+use crate::ui::dialog::{self, Answer};
+use crate::ui::export_card::{self, ExportCard, Format};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Color32, RichText, pos2, vec2};
@@ -45,6 +46,11 @@ enum StoryFile {
 struct ExportPick {
     file: StoryFile,
     name: String,
+}
+impl Default for ExportPick {
+    fn default() -> Self {
+        ExportPick { file: StoryFile::Folder, name: "story".into() }
+    }
 }
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
@@ -200,7 +206,7 @@ impl DialogueTab {
             rlog: vec![],
             seed: 0x2545F4914F6CDD1D,
             status: String::new(),
-            export: ExportPick { file: StoryFile::Folder, name: "story".into() },
+            export: ExportPick::default(),
             prompt: None,
             reopen: None,
             pick: None,
@@ -800,7 +806,6 @@ impl DialogueTab {
                 });
             },
             |ui| {
-                let tip = "Your story with the Godot addon, or a JSON file";
                 let tip = "Play the conversation from its start, as the player sees it";
                 let r = crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
                     crate::theme::icon_text_button(ui, "play", "Play test", false, tip)
@@ -901,7 +906,7 @@ impl DialogueTab {
                 files::save_bytes(move || Dialog::new().add_filter("Kiln dialogue", &["json"]).set_file_name(file), bytes);
             }
             StoryFile::Ink => {
-                let (bytes, file) = (ink::to_ink(&self.d, "story", "").into_bytes(), named("ink"));
+                let (bytes, file) = (ink::to_ink(&self.d, &name, "").into_bytes(), named("ink"));
                 files::save_bytes(move || Dialog::new().add_filter("Ink script", &["ink"]).set_file_name(file), bytes);
             }
         }
@@ -1242,6 +1247,7 @@ impl Tab for DialogueTab {
         self.runner = None;
         self.stage = Stage::default();
         self.rlog.clear();
+        self.export = ExportPick::default();
         self.prompt = None;
         self.pick = None;
         self.test_result.clear();

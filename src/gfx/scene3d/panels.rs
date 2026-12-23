@@ -366,7 +366,7 @@ impl BuildTab {
             },
             |ui| {
                 let mut g = me.borrow_mut();
-                let (this, scene, cx) = &mut *g;
+                let (this, scene, _) = &mut *g;
                 if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
                 ui.add_space(6.0);
                 let mut gs = scene.grid;

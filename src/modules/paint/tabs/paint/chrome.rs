@@ -409,7 +409,7 @@ impl Paint {
 
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
-    fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
+    pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
         let mut doc = self.canvases.cur.and_then(|id| self.canvases.docs.remove(&id));
         f(self, &mut doc);
         if let Some(d) = doc {

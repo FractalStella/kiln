@@ -1055,7 +1055,7 @@ impl Rooms {
             self.doc.mode = 1;
         }
     }
-    fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
+    pub(super) fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
         let name = name.to_string();
         crate::ui::files::save_bytes(
             move || crate::ui::files::Dialog::new().for_module(Some("rooms")).add_filter(ext.to_uppercase(), &[ext]).set_file_name(name),

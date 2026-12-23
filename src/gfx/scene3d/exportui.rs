@@ -61,7 +61,8 @@ impl BuildTab {
         }
         let what = export_card::formats(ui, &mut self.export_format, &list);
         if !level && (self.animating || !scene.anims.is_empty()) {
-            let clips: Vec<String> = scene.anims.iter().map(|a| format!("{} ({:.2} s)", a.name, a.length)).collect();
+            let clips: Vec<String> =
+                scene.anims.iter().map(|a| format!("{} ({:.2} s{})", a.name, a.length, if a.looped { ", loops" } else { "" })).collect();
             let text = if clips.is_empty() { "None yet".into() } else { clips.join(", ") };
             kit::prop_row(ui, "Clips", "", |ui| ui.add(egui::Label::new(RichText::new(text).color(theme::TEXT_SECONDARY)).truncate()));
         }

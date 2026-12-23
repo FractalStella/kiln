@@ -26,11 +26,13 @@ pub struct Job {
     rx: mpsc::Receiver<anyhow::Result<String>>,
     /// Shows it at work in the top bar while the card is closed.
     _work: crate::modules::Working,
+    /// Started by saving, not from the card: it leaves the card alone.
+    after_save: bool,
 }
 impl Job {
     fn new(label: String, prog: Arc<export::Progress>, picking: Arc<AtomicBool>, rx: mpsc::Receiver<anyhow::Result<String>>) -> Self {
         let _work = crate::modules::working(format!("Exporting {label}"));
-        Job { label, prog, picking, rx, _work }
+        Job { label, prog, picking, rx, _work, after_save: false }
     }
 }
 pub struct ExportUi {
@@ -595,16 +597,20 @@ impl Rig2d {
             self.ex.forced = Some(p);
         }
         self.run_export(t.kind);
+        if let Some(job) = &mut self.ex.job {
+            job.after_save = true;
+        }
         self.ex.forced = None;
     }
     pub(super) fn poll_export(&mut self) {
         let Some(j) = &self.ex.job else { return };
         match j.rx.try_recv() {
             Ok(r) => {
+                let from_card = !j.after_save;
                 self.ex.job = None;
                 match r {
                     Ok(m) => {
-                        if let Some(ctx) = &self.ectx {
+                        if let Some(ctx) = self.ectx.as_ref().filter(|_| from_card) {
                             export_card::close(ctx, CARD);
                         }
                         crate::modules::notify(crate::modules::Level::Success, m.clone());

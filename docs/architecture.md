@@ -81,7 +81,6 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | What a module can do, its keys, rebinding | `ui::actions` with `ui::keymap`; window `ui::shortcuts_window` (2.19) | same |
 | Help window (F1) | `ui::help`, being built (2.19, topics 2.25) | the shell's F1 window |
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::actions` (2.20) | same |
-| Export card | `ui::export_card`, being built (2.21), opened from `Tab::bar_end` | `theme::export_window` |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
 | Open and save dialogs, where files go | `ui::files` | same |

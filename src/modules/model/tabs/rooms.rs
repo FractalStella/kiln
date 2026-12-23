@@ -1819,7 +1819,6 @@ impl Tab for Rooms {
         self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) =
             (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
-        let mut todo: Vec<&'static str> = vec![];
         let mut mode = self.doc.mode;
         theme::module_bar(
             ui,
@@ -1876,7 +1875,6 @@ impl Tab for Rooms {
         );
         self.status_bar(ui);
         (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides) = (view, cam, fov, light, style, guides);
-        self.todo.extend(todo);
         let spec = crate::ui::dock::PanelSpec {
             id: "rooms_lib_dock",
             tabs: LIB_TAB,

@@ -18,6 +18,8 @@ const ASKED_NEXT: &str = "You choose the place next";
 #[derive(Clone)]
 struct Open {
     module: String,
+    /// The window its button is in: each counts its own passes.
+    window: egui::ViewportId,
     /// The pass its button was last drawn in: the card closes with it (another module, another window).
     seen: u64,
 }
@@ -28,15 +30,19 @@ fn key() -> Id {
 
 /// Opens the card of `module` as soon as its button is drawn.
 pub fn open(ctx: &egui::Context, module: &str) {
-    // Read before data_mut: the context is locked inside it.
-    let now = Open { module: module.to_string(), seen: ctx.cumulative_pass_nr() };
-    ctx.data_mut(|d| d.insert_temp(key(), now));
+    keep(ctx, module);
     ctx.request_repaint();
 }
 
+fn keep(ctx: &egui::Context, module: &str) {
+    // Read before data_mut: the context is locked inside it.
+    let now = Open { module: module.to_string(), window: ctx.viewport_id(), seen: ctx.cumulative_pass_nr() };
+    ctx.data_mut(|d| d.insert_temp(key(), now));
+}
+
 pub fn is_open(ctx: &egui::Context, module: &str) -> bool {
-    let now = ctx.cumulative_pass_nr();
-    ctx.data(|d| d.get_temp::<Open>(key())).is_some_and(|o| o.module == module && o.seen + 1 >= now)
+    let (window, now) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+    ctx.data(|d| d.get_temp::<Open>(key())).is_some_and(|o| o.module == module && o.window == window && o.seen + 1 >= now)
 }
 
 /// Closes the card of `module`, when it is the open one.
@@ -131,8 +137,7 @@ impl<'a> ExportCard<'a> {
         if !stays || (pressed && !end.stays) {
             close(&ctx, self.module);
         } else {
-            let now = Open { module: self.module.to_string(), seen: ctx.cumulative_pass_nr() };
-            ctx.data_mut(|d| d.insert_temp(key(), now));
+            keep(&ctx, self.module);
         }
         pressed
     }

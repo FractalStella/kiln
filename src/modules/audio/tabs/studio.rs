@@ -5,7 +5,7 @@ use crate::sfx::{
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
-use crate::ui::dialog::{self, Answer, Dialog};
+use crate::ui::dialog::{self, Answer};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
