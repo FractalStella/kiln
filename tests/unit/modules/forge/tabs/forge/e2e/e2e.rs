@@ -1223,7 +1223,7 @@ fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_double_click_a_picture_edits_it_and_saves_back() {
+fn e2e_double_click_a_picture_edits_it_in_paint_and_saves_back() {
     if !need_engine() {
         return;
     }
@@ -1252,22 +1252,19 @@ fn e2e_double_click_a_picture_edits_it_and_saves_back() {
     assert!(asked.iter().any(|(kind, path)| kind == "link" && path.ends_with("art.png")), "{asked:?}");
     assert!(h.state().eng.emb.is_empty(), "a module file must not open inside Forge");
     assert!(h.state_mut().eng.open_editor_tab(art.clone()));
-    // The picture opens in whichever editor is reachable (Paint while Pixel is hidden): erase it with that tab's own actions.
-    let started = Instant::now();
-    let mut saved = false;
-    while !saved && started.elapsed() < Duration::from_secs(20) {
-        for id in ["select_all", "erase_selection"] {
-            let eng = &mut h.state_mut().eng;
-            let host = eng.emb_host.as_mut().unwrap();
-            let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-            let tab = &mut eng.emb[0].tab;
-            let action = *tab.actions().iter().find(|a| a.id == id).unwrap_or_else(|| panic!("the editor has no {id} action"));
-            tab.run(&action, &mut cx);
-            h.run_steps(2);
-        }
-        saved = wait_for(&mut h, 1, |_| image::open(&art).is_ok_and(|i| i.to_rgba8().pixels().all(|p| p.0[3] == 0)));
+    h.run_steps(3);
+    {
+        let eng = &mut h.state_mut().eng;
+        let host = eng.emb_host.as_mut().unwrap();
+        let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
+        let bigger = proj.join("bigger.png");
+        std::fs::write(&bigger, crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap())
+            .unwrap();
+        assert!(eng.emb[0].tab.open(&bigger, crate::modules::OpenAs::InPlace, &mut cx));
     }
-    assert!(saved, "the edit was not written back to art.png");
+    h.run_steps(3);
+    let saved = wait_for(&mut h, 15, |_| image::image_dimensions(&art).map(|d| d == (16, 16)).unwrap_or(false));
+    assert!(saved, "the edit was not written back to art.png (size is still {:?})", image::image_dimensions(&art));
 }
 
 #[test]

@@ -21,7 +21,7 @@ fn the_one_key_set_is_the_classic_one() {
         ("tool_pencil", Some(KeyboardShortcut::new(M::SHIFT, Key::B))),
         ("tool_line", None),
         ("tool_rect", Some(KeyboardShortcut::new(M::NONE, Key::U))),
-        ("tool_ellipse", Some(KeyboardShortcut::new(M::SHIFT, Key::U))),
+        ("shape_form", Some(KeyboardShortcut::new(M::SHIFT, Key::U))),
         ("tool_gradient", Some(KeyboardShortcut::new(M::SHIFT, Key::G))),
         ("tool_lasso", Some(KeyboardShortcut::new(M::NONE, Key::L))),
         ("tool_text", Some(KeyboardShortcut::new(M::NONE, Key::T))),

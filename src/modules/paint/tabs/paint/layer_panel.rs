@@ -11,6 +11,8 @@ const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
 const LAYER_MODE_W: f32 = 104.0;
 /// The layer colour's strip along a preview's left edge (QA-0081).
 const TINT_STRIP: f32 = 4.0;
+/// What a layer row's tip says.
+const PICK_TIP: &str = "Drag to move it, double-click to rename. Ctrl or Shift+click picks several layers";
 /// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
 const TINT_BUTTON: f32 = 24.0;
 const TINT_SWATCH: f32 = 12.0;
@@ -287,31 +289,6 @@ impl Paint {
                 }
             }
         }
-        // The picked-layers strip: there from two layers on, so the list never jumps when a pick starts; a lone layer
-        // has nothing to pick.
-        if d_len > 1 || !self.layer_list.layer_marks.is_empty() {
-            ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), size::CONTROL),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
-                    let n = self.layer_list.layer_marks.len();
-                    if n > 1 {
-                        ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
-                    } else {
-                        ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
-                            self.layer_list.layer_marks.clear();
-                        }
-                        if n > 1 {
-                            ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
-                        }
-                    });
-                },
-            );
-        }
         let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_list.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
@@ -368,18 +345,18 @@ impl Paint {
                     let mut thumb_clicked = false;
                     let shown_row = row.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            let mut shown = l.shown;
-                            let tip = if shown {
+                            let tip = if l.shown {
                                 "Shown: click to hide this layer, Alt+click to show it alone"
                             } else {
                                 "Hidden: click to show this layer, Alt+click to show it alone"
                             };
-                            let eye = crate::theme::icon_toggle(ui, &mut shown, "eye", tip);
-                            if eye.clicked() && ui.input(|i| i.modifiers.alt) {
-                                solo = Some(k);
-                            } else if eye.changed() {
-                                l.shown = shown;
-                                changed = true;
+                            if crate::theme::eye_toggle(ui, l.shown).on_hover_text(tip).clicked() {
+                                if ui.input(|i| i.modifiers.alt) {
+                                    solo = Some(k);
+                                } else {
+                                    l.shown = !l.shown;
+                                    changed = true;
+                                }
                             }
                         }
                         Part::Picture => {
@@ -508,7 +485,9 @@ impl Paint {
                         l.open = !l.open;
                         changed = true;
                     }
-                    let grab = shown_row.row;
+                    let grab = crate::theme::steady_tip(shown_row.row, |ui| {
+                        ui.label(PICK_TIP);
+                    });
                     row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
                         self.layer_list.layer_drag = Some(l.uid);
@@ -734,6 +713,14 @@ impl Paint {
                 if crate::theme::color_rgb(ui, &mut c).on_hover_text("This layer's colour").changed() {
                     l.tint = c.map(|v| (v * 255.0).round() as u8);
                     *changed = true;
+                }
+            }
+            let n = self.layer_list.layer_marks.len();
+            if n > 0 {
+                ui.add_space(size::GAP_M);
+                let clear = crate::theme::icon_text_button(ui, "close", &format!("{n} picked"), false, "Clear the picks");
+                if clear.clicked() {
+                    self.layer_list.layer_marks.clear();
                 }
             }
         });

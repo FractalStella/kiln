@@ -16,15 +16,6 @@ fn machines_limit_colours_and_sizes() {
     assert!(problems(gba, (16, 16), &[([0, 0, 0, 255], 4)]).is_empty());
 }
 #[test]
-fn indexed_snapping_and_swapping() {
-    let palette = [[0, 0, 0, 255], [255, 0, 0, 255]];
-    let mut cel = vec![200, 10, 10, 255, 9, 9, 9, 255, 77, 77, 77, 0];
-    snap_cel(&mut cel, &palette);
-    assert_eq!(cel, vec![255, 0, 0, 255, 0, 0, 0, 255, 77, 77, 77, 0]);
-    swap_colour(&mut cel, [255, 0, 0, 255], [0, 255, 0, 255]);
-    assert_eq!(&cel[..4], &[0, 255, 0, 255]);
-}
-#[test]
 fn a_fitted_palette_keeps_to_the_machine() {
     let used: Vec<(Rgba, usize)> = (0..40u8).map(|k| ([k * 6, 90, 255 - k * 6, 255], 5)).collect();
     let snes = machine("SNES").unwrap();

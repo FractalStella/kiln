@@ -610,7 +610,10 @@ impl Tab for Paint {
             (Some(d), Some((x, y))) if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h => Some(((x, y), d.seen(x, y))),
             _ => None,
         };
-        crate::theme::edge_bar(ui, "paint_status", false, |ui| self.status_bar(ui, doc.as_ref(), here));
+        // With no canvas there are no facts to show, so the bar is there only while it holds a message.
+        if doc.is_some() || !self.status.is_empty() {
+            crate::theme::edge_bar(ui, "paint_status", false, |ui| self.status_bar(ui, doc.as_ref(), here));
+        }
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))

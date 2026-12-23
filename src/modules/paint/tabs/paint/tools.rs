@@ -1,5 +1,6 @@
 use super::buf::{PixBuf, Rect};
 use super::ops::{self, Img};
+use super::soft::Outline;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -13,8 +14,9 @@ pub enum Tool {
     Eraser,
     Fill,
     Line,
-    Rect,
-    Ellipse,
+    /// A rectangle or an ellipse (`Opts::ellipse`), which were two tools.
+    #[serde(alias = "Rect", alias = "Ellipse")]
+    Shape,
     Gradient,
     Pick,
     Select,
@@ -160,7 +162,7 @@ use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 17] = [
+pub const SPECS: [ToolSpec; 16] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -238,13 +240,13 @@ pub const SPECS: [ToolSpec; 17] = [
         "Drag from the brush colour to the second colour (dither optional)",
     ),
     spec(Tool::Line, Action::new("tool_line", "Line"), ToolKind::Shape, ToolGroup::Shapes, "Shift = 45 degree snap"),
-    spec(Tool::Rect, Action::new("tool_rect", "Rect").keys(M::NONE, Key::U), ToolKind::Shape, ToolGroup::Shapes, "Shift = square"),
+    // The id is older than the name: users' own keys, column order and Quick access entries are kept by it.
     spec(
-        Tool::Ellipse,
-        Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
+        Tool::Shape,
+        Action::new("tool_rect", "Shape").keys(M::NONE, Key::U),
         ToolKind::Shape,
         ToolGroup::Shapes,
-        "Shift = circle",
+        "A rectangle or an ellipse, chosen in the tool bar. Shift = square or circle",
     ),
     spec(
         Tool::Text,
@@ -271,6 +273,15 @@ pub const SPECS: [ToolSpec; 17] = [
 ];
 
 impl Tool {
+    /// The outline a shape tool draws with `o`; none for the other tools.
+    pub fn outline(self, o: &Opts) -> Option<Outline> {
+        match self {
+            Tool::Line => Some(Outline::Line),
+            Tool::Shape if o.ellipse => Some(Outline::Ellipse),
+            Tool::Shape => Some(Outline::Rect),
+            _ => None,
+        }
+    }
     pub fn spec(self) -> &'static ToolSpec {
         SPECS.iter().find(|s| s.tool == self).unwrap_or(&SPECS[0])
     }
@@ -316,6 +327,8 @@ pub struct Opts {
     /// it copies every layer as it shows (QA-0188). Their tip is their brush's, in the shared engine.
     pub clone_aligned: bool,
     pub clone_all: bool,
+    /// The Shape tool draws an ellipse instead of a rectangle.
+    pub ellipse: bool,
     pub fill_shape: bool,
     /// Line ends in an arrow head.
     pub arrow: bool,
@@ -437,6 +450,7 @@ impl Default for Opts {
             arrow: false,
             clone_aligned: true,
             clone_all: false,
+            ellipse: false,
             fill_shape: false,
             tol: 0.0,
             fill_all: false,
@@ -615,16 +629,17 @@ pub fn line_parts(arrow: bool, from: (f32, f32), to: (f32, f32), width: f32) -> 
     let parts = if arrow { crate::util::geom::arrow_lines(from, to, width) } else { vec![] };
     if parts.is_empty() { vec![(from, to)] } else { parts }
 }
-pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
+/// Draws `what` between two corners (or ends) with the tool's tip, in hard pixels.
+pub fn shape(b: &mut PixBuf, c: &mut Ctx, what: Outline, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
     if shift {
-        let r = ops::constrain(tool == Tool::Line, x0, y0, x1, y1);
+        let r = ops::constrain(what == Outline::Line, x0, y0, x1, y1);
         x1 = r.0;
         y1 = r.1;
     }
     let (size, round) = (c.tip.size, c.tip.round);
     let mut pts: Vec<(i32, i32)> = vec![];
-    match tool {
-        Tool::Line => {
+    match what {
+        Outline::Line => {
             for (p, q) in line_parts(c.o.arrow, (x0 as f32, y0 as f32), (x1 as f32, y1 as f32), size as f32) {
                 let at = |p: (f32, f32)| (p.0.round() as i32, p.1.round() as i32);
                 let (p, q) = (at(p), at(q));
@@ -634,7 +649,7 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
                 stamp(b, c, x, y, size, round, |_, _, _| Some(col));
             }
         }
-        Tool::Rect => {
+        Outline::Rect => {
             let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
             if c.o.fill_shape {
                 let r = shape_clip(b, c);
@@ -651,12 +666,11 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
                 }
             }
         }
-        Tool::Ellipse => {
+        Outline::Ellipse => {
             let r = shape_clip(b, c);
             ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, (r.x, r.y, r.w, r.h), |x, y| pts.push((x, y)));
             put_all(b, c, &pts, |_, _, _| Some(col));
         }
-        _ => {}
     }
 }
 pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: [u8; 4], o: [u8; 4]) {

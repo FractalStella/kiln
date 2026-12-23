@@ -1,14 +1,14 @@
 //! Renaming a name in a script: only in its function, in its script, or in every script and scene of the game.
 
 use super::super::Code;
+use super::super::dialogs::{self, Answer, Main};
 use crate::ember::ide;
 use crate::ember::project::{self, res_path, runs_as};
 use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
 use crate::ui::theme;
-use crate::ui::window;
-use eframe::egui::{self, Key, RichText};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 
 /// The rename window lists this many files by name.
@@ -49,34 +49,25 @@ impl Code {
 
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.godot.rename.take() else { return };
-        let (mut go, mut close) = (false, false);
-        window::Window::new(format!("Rename {}", ask.old))
-            // For the scripts that "In every script" lists; a longer list scrolls.
-            .room(if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 })
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name"));
-                theme::autofocus(&field);
-                if ask.local.is_none() {
-                    let everywhere = theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
-                        .on_hover_text("Changes every use of this exact name, also where it belongs to something else");
-                    if everywhere.changed() {
-                        ask.others = if ask.everywhere { self.others_with(&ask.file, &ask.old) } else { vec![] };
-                    }
+        let title = format!("Rename {}", ask.old);
+        // For the scripts that "In every script" lists; a longer list scrolls.
+        let room = if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 };
+        let answer = dialogs::ask(ctx, &title, Main::Do("Rename"), "", room, |ui| {
+            let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name").desired_width(f32::INFINITY));
+            theme::autofocus(&field);
+            if ask.local.is_none() {
+                let everywhere = theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
+                    .on_hover_text("Changes every use of this exact name, also where it belongs to something else");
+                if everywhere.changed() {
+                    ask.others = if ask.everywhere { self.others_with(&ask.file, &ask.old) } else { vec![] };
                 }
-                if ask.everywhere {
-                    self.affected(ui, &ask.others);
-                }
-                let valid = is_name(&ask.new) && ask.new != ask.old;
-                window::footer(ui, |ui| {
-                    go = theme::btn_if(ui, valid, "Rename").on_disabled_hover_text("Type a new name: letters, digits and _").clicked()
-                        || (valid && ui.input(|i| i.key_pressed(Key::Enter)));
-                    close = theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape));
-                });
-            });
+            }
+            if ask.everywhere {
+                self.affected(ui, &ask.others);
+            }
+            is_name(&ask.new) && ask.new != ask.old
+        });
+        let (go, close) = (answer == Some(Answer::Main), answer == Some(Answer::Cancel));
         if go {
             self.rename_name(&ask);
         } else if !close {
@@ -132,7 +123,7 @@ impl Code {
             }
             if let Err(e) = self.write_renamed(&file, renamed(&file, &before, old, new, None)) {
                 self.output.push(format!("{} was not renamed: {e:#}", file.display()));
-                self.bottom = super::super::Bottom::Output;
+                self.show_panel(super::super::docks::OUTPUT);
             }
         }
         let script = (!ask.everywhere).then(|| res_path(&root, &runs_as(&ask.file)));
