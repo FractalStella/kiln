@@ -1336,7 +1336,7 @@ impl Engine {
                 ui.separator();
                 this.watches_panel(ui, acts);
             }
-            Bottom::Output => this.output_view(ui, acts, true),
+            Bottom::Output => this.output_view(ui, acts),
             Bottom::Tiles => this.tiles_panel(ui, acts),
             Bottom::Frames => this.frames_panel(ui, acts),
             Bottom::Audio => this.audio_panel(ui, acts),

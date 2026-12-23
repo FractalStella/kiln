@@ -328,7 +328,7 @@ fn more_panels_screenshots() {
     png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| {
         frame(ui, &mut |ui| {
             let mut acts = vec![];
-            engine.output_panel(ui, &mut acts);
+            engine.output_view(ui, &mut acts);
         });
     });
     png(&rs, &ctx, (900, 520), &out.join("states.png"), |ui| {
