@@ -800,7 +800,7 @@ Properties gets the space, Env and Game use start folded. Material is grouped. N
 
 ### 6.3 Model: bar and tools
 
-*Opus · medium · after 2.8, 6.2* · **In progress**
+*Opus · medium · after 2.8, 6.2* · **Waiting to merge (#329)**
 
 Cut the 17 controls to mode, tool options and view. The tool column shows only what the mode can use. Edit mode does not push the view down.
 
@@ -830,7 +830,7 @@ Animate keeps the same docks, outliner and tool column, and only adds the timeli
 
 ### 6.6 Model: UV editor, nodes and history as panels
 
-*Opus · medium · after 2.7, 2.24*
+*Opus · medium · after 2.7, 2.24* · **In progress**
 
 They open as docks or floats beside the view. The UV drawing gets most of its panel, and the 40 controls are grouped.
 
@@ -860,7 +860,7 @@ Generate and Checker are docks that can float. Messages wrap. One search over te
 
 ### 6.9 Pose
 
-*Sonnet · medium · after 2.6, 2.21*
+*Sonnet · medium · after 2.6, 2.21* · **In progress**
 
 Nothing cut in the figure panel. Full names, picture tiles for figures and props, values on Sun and Height, one Export, plain names.
 
@@ -870,7 +870,7 @@ Nothing cut in the figure panel. Full names, picture tiles for figures and props
 
 ### 6.10 Rooms
 
-*Sonnet · medium · after 2.6, 2.21*
+*Sonnet · medium · after 2.6, 2.21* · **In progress**
 
 The floor plan uses the same docks, tools and Export as the 3D side. Labels are readable and do not cover furniture. Shared walls are measured once. New furniture lands in free space.
 

@@ -1,4 +1,4 @@
-# Status (23 December 2026, 20:22 UTC)
+# Status (23 December 2026, 21:51 UTC)
 
 ## This side
 
@@ -12,9 +12,9 @@
 
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 3.2, 4.2, 4.3, 6.3.
+**In progress here:** 3.2, 4.2, 4.3, 6.6, 6.9, 6.10.
 
-**Ready for the next batch:** 3.5 (#304).
+**Ready for the next batch:** 3.5 (#304), 6.3 (#329).
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.
 
