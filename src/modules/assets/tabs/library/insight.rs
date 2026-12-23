@@ -1,9 +1,8 @@
 use super::*;
 use crate::sfx::bank::Pcm;
 
-pub(super) const MADE_HERE: [(&str, &str, &str); 12] = [
+pub(super) const MADE_HERE: [(&str, &str, &str); 11] = [
     ("paint", "Paint", "Textures and sprites"),
-    ("pixel", "Pixel", "Pixel art"),
     ("generate", "Texture", "Seamless textures and patterns"),
     ("model", "Model", "3D models"),
     ("level", "Level", "3D levels"),
@@ -19,7 +18,6 @@ pub(super) const MADE_HERE: [(&str, &str, &str); 12] = [
 pub(super) fn made_in(origin: &str, kind: Kind) -> Option<(&'static str, &'static str)> {
     let found = match origin {
         "paint" => ("paint", "Paint"),
-        "pixel" => ("pixel", "Pixel"),
         "generate" | "patterns" => ("generate", "Texture"),
         "shaders" => ("shaders", "Texture"),
         "nodes" => ("nodes", "Texture"),

@@ -34,20 +34,6 @@ pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, strok
     }
 }
 
-pub fn pixel_grid(p: &Painter, area: Rect, view: &View2D, w: u32, h: u32, min_zoom: f32, stroke: Stroke) {
-    if view.zoom < min_zoom {
-        return;
-    }
-    for x in 1..w {
-        let px = area.left() + x as f32 * view.zoom;
-        p.line_segment([pos2(px, area.top()), pos2(px, area.bottom())], stroke);
-    }
-    for y in 1..h {
-        let py = area.top() + y as f32 * view.zoom;
-        p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], stroke);
-    }
-}
-
 pub fn marquee(p: &Painter, a: Pos2, b: Pos2, color: Color32) {
     let r = Rect::from_two_pos(a, b);
     p.rect_filled(r, 0.0, color.gamma_multiply(0.12));

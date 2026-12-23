@@ -1,10 +1,14 @@
+mod bar;
 mod checks;
 mod cs;
 mod debug;
+mod dialogs;
+mod docks;
 mod files;
 mod godot;
 mod history;
 mod nav;
+mod panels;
 mod prefs;
 mod preview;
 pub mod run;
@@ -18,25 +22,11 @@ use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
 use crate::ui::window;
-use crate::ui::window::StillPanel as _;
+use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Bottom {
-    Output,
-    Problems,
-    Found,
-    Debug,
-    Terminal,
-    Tests,
-    Search,
-    Tasks,
-    Snippets,
-    Sizes,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -58,7 +48,8 @@ pub struct Code {
     runner: Option<run::Runner>,
     run_input: String,
     pub last_run: Option<(Option<i32>, Duration)>,
-    pub bottom: Bottom,
+    /// The panel to bring to the front at the next frame (`docks`).
+    want_panel: Option<&'static str>,
     pub quick: Option<(String, usize)>,
     pub found: Vec<Row>,
     pub found_title: String,
@@ -77,7 +68,8 @@ pub struct Code {
     pub godot: godot::Godot,
     pub tools: tools::CodeTools,
     pub settings: prefs::Settings,
-    pub settings_open: bool,
+    /// What Editor settings puts back on Cancel, while it is open.
+    settings_before: Option<prefs::Before>,
     typed_at: Option<Instant>,
     pub leave: Option<prefs::Leave>,
     pub palette: Option<prefs::Palette>,
@@ -89,6 +81,9 @@ pub struct Code {
     pub notice: Option<(String, Instant)>,
     pub hints_off: bool,
     pub hints_dismissed: bool,
+    /// The message that a language is not installed was closed, until Run is tried.
+    missing_closed: bool,
+    run_check: bar::RunCheck,
     pub previews: HashMap<PathBuf, preview::Shown>,
     pub tree_filter: String,
     pub git_files: HashMap<PathBuf, char>,
@@ -96,9 +91,13 @@ pub struct Code {
     /// The git state being read in the background (git_state runs the git program).
     git_job: Option<std::sync::mpsc::Receiver<HashMap<PathBuf, char>>>,
     reveal: bool,
+    /// The open file's functions and variables, by the text they were read from (`symbols`).
+    symbols: std::cell::RefCell<Option<nav::Symbols>>,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     undo_req: Option<bool>,
+    /// Where the caret was last drawn.
+    caret_at: Option<egui::Pos2>,
 }
 
 pub fn now_unix() -> i64 {
@@ -126,7 +125,7 @@ impl Code {
             runner: None,
             run_input: String::new(),
             last_run: None,
-            bottom: Bottom::Output,
+            want_panel: None,
             quick: None,
             found: Vec::new(),
             found_title: String::new(),
@@ -145,7 +144,7 @@ impl Code {
             godot: godot::Godot::default(),
             tools: tools::CodeTools::default(),
             settings: prefs::Settings::default(),
-            settings_open: false,
+            settings_before: None,
             typed_at: None,
             leave: None,
             palette: None,
@@ -157,15 +156,19 @@ impl Code {
             notice: None,
             hints_off: false,
             hints_dismissed: false,
+            missing_closed: false,
+            run_check: Default::default(),
             previews: HashMap::new(),
             tree_filter: String::new(),
             git_files: HashMap::new(),
             git_at: None,
             git_job: None,
             reveal: false,
+            symbols: Default::default(),
             stamps: HashMap::new(),
             stamp_at: None,
             undo_req: None,
+            caret_at: None,
         };
         c.settings = prefs::load();
         c.prefs = c.settings.view();
@@ -195,6 +198,8 @@ impl Code {
         self.classes_changed();
         self.godot.paused = None;
         self.hints_dismissed = false;
+        self.missing_closed = false;
+        self.run_check = Default::default();
         self.hints_off = !std::fs::read_to_string(dir.join(".editorconfig")).is_ok_and(|t| t.contains("IDE0090"));
         if !cfg!(test) {
             self.remember_folder(&dir);
@@ -293,7 +298,7 @@ impl Code {
         crate::util::files::save_file(&path, d.text.as_bytes())?;
         let before = std::mem::replace(&mut d.saved, d.text.clone());
         if outside.is_some() {
-            self.say("Another program had changed this file. Its version is under Git, Earlier Versions of This File");
+            self.say("Another program had changed this file. Its version is under Git, Earlier versions of this file");
         }
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
             self.stamps.insert(path.clone(), m);
@@ -393,14 +398,14 @@ impl Code {
 
     pub fn run(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
-        if self.play_game() {
+        if self.play_game() || self.blocked() {
             return;
         }
         self.save_all();
         let file = self.current().map(|d| d.path.clone());
         let Some(plan) = run::plan_for(&root, file.as_deref()) else {
-            self.output.push("Nothing to run here: open a folder with a .csproj or Cargo.toml, or a .cs, .py or .js file".into());
-            self.bottom = Bottom::Output;
+            self.output.push(run::NOTHING_TO_RUN.into());
+            self.show_panel(docks::OUTPUT);
             return;
         };
         if let Some(r) = &mut self.runner {
@@ -408,7 +413,7 @@ impl Code {
         }
         self.section_break();
         self.output.push(format!("> {}", plan.label));
-        self.bottom = Bottom::Output;
+        self.show_panel(docks::OUTPUT);
         let stdin = self.stdin_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
         let wake = ctx.clone();
         if stdin.is_none() {
@@ -418,7 +423,7 @@ impl Code {
                     self.term = Some(t);
                     self.term_run = true;
                     self.term_dir = None;
-                    self.bottom = Bottom::Terminal;
+                    self.show_panel(docks::TERMINAL);
                     return;
                 }
                 Err(e) => self.output.push(format!("Could not open a console ({e}); running here instead")),
@@ -508,7 +513,7 @@ impl Code {
         self.jetbrains_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::Backtick) {
-            self.bottom = if self.bottom == Bottom::Terminal { Bottom::Output } else { Bottom::Terminal };
+            self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
         }
         if kc(Modifiers::COMMAND, Key::P) {
             self.quick = Some((String::new(), 0));
@@ -520,7 +525,7 @@ impl Code {
             self.save_now();
         }
         if kc(Modifiers::COMMAND, Key::W) && !self.docs.is_empty() {
-            self.leave = Some(prefs::Leave::Close(self.cur));
+            self.close_tabs(vec![self.docs[self.cur].path.clone()]);
         }
         if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::P) {
             self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
@@ -551,115 +556,8 @@ impl Code {
         self.cs_keys(ctx);
     }
 
-    fn top(&mut self, ui: &mut egui::Ui) {
-        let running = self.running() || self.game_playing();
-        let debugging = self.debugging();
-        let mut debug = false;
-        let mut open = false;
-        let mut go = false;
-        let mut stop = false;
-        let cs_status = self.cs_status();
-        let mut settings = false;
-        let mut new_project = false;
-        let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
-        theme::top_bar(
-            ui,
-            "code_top",
-            |ui| {
-                ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::TEXT));
-                if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
-                    open = true;
-                }
-                if theme::quiet_button(ui, "New project", "Make a new folder with a starting project").clicked() {
-                    new_project = true;
-                }
-                if theme::quiet_button(ui, "Editor settings", "Font, keys, minimap, saving").clicked() {
-                    settings = true;
-                }
-                if let Some(status) = &cs_status {
-                    ui.label(RichText::new(status).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                }
-            },
-            |ui| {
-                if running || debugging {
-                    if crate::theme::btn(ui, "Stop").on_hover_text("Shift+F5").clicked() {
-                        stop = true;
-                    }
-                } else if self.root.is_some() {
-                    if theme::primary_button(ui, "play", "Run", "Ctrl+F5").clicked() {
-                        go = true;
-                    }
-                    // A game's script has one way to run: Forge plays it, and it stops at breakpoints anyway.
-                    let plays = self.script_here() && self.game().is_some();
-                    if !plays && theme::quiet_button(ui, "Debug", "F5").clicked() {
-                        debug = true;
-                    }
-                }
-                if let Some((code, took)) = self.last_run {
-                    let ok = code == Some(0);
-                    ui.label(RichText::new(format!("{:.2} s", took.as_secs_f32())).color(if ok { theme::SUCCESS } else { theme::DANGER }));
-                }
-            },
-        );
-        if open {
-            crate::ui::files::pick_folder("code_open_folder", || {
-                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to code in")
-            });
-        }
-        if go {
-            self.run(ui.ctx());
-        }
-        if stop {
-            self.stop();
-            self.debug_stop();
-        }
-        if settings {
-            self.settings_open = !self.settings_open;
-        }
-        if new_project {
-            self.start_new_project();
-        }
-        if debug {
-            self.debug_start(ui.ctx());
-        }
-    }
-
     pub fn say(&mut self, msg: impl Into<String>) {
         self.notice = Some((msg.into(), Instant::now()));
-    }
-
-    fn crumbs(&mut self, ui: &mut egui::Ui) {
-        let Some(d) = self.current() else { return };
-        let root = self.root.clone().unwrap_or_default();
-        let rel = tree::relative(&root, &d.path);
-        let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
-        let here = self.file_symbols().into_iter().filter(|(_, l)| *l <= line).last().map(|(n, _)| n);
-        let mut pick = false;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for (k, part) in rel.split('/').enumerate() {
-                if k > 0 {
-                    ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                }
-                ui.label(RichText::new(part).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-            }
-            if let Some(name) = here {
-                ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                if ui
-                    .add(
-                        egui::Label::new(RichText::new(name).size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY))
-                            .sense(egui::Sense::click()),
-                    )
-                    .clicked()
-                {
-                    pick = true;
-                }
-            }
-            self.script_status(ui);
-        });
-        if pick {
-            self.ide.open_symbols(false);
-        }
     }
 
     pub fn run_watch(&mut self, ctx: &egui::Context) {
@@ -682,7 +580,7 @@ impl Code {
         };
         self.section_break();
         self.output.push("> dotnet watch (saves reload the running program)".into());
-        self.bottom = Bottom::Output;
+        self.show_panel(docks::OUTPUT);
         let wake = ctx.clone();
         match run::Runner::start(&plan, None, move || wake.request_repaint()) {
             Ok(r) => self.runner = Some(r),
@@ -708,7 +606,7 @@ impl Code {
         }
         self.section_break();
         self.output.push(format!("> {} {}", plan.program.display(), plan.args.join(" ")));
-        self.bottom = Bottom::Problems;
+        self.show_panel(docks::PROBLEMS);
         let wake = ctx.clone();
         match run::Runner::start(&plan, None, move || wake.request_repaint()) {
             Ok(r) => self.runner = Some(r),
@@ -716,47 +614,59 @@ impl Code {
         }
     }
 
+    /// Closes these tabs, after asking about the ones with changes.
+    fn close_tabs(&mut self, paths: Vec<PathBuf>) {
+        self.leave = Some(prefs::Leave::Close(paths));
+    }
+
     fn tabs_ui(&mut self, ui: &mut egui::Ui) {
-        let mut close: Option<usize> = None;
+        let mut close: Vec<PathBuf> = Vec::new();
         let mut pin: Option<PathBuf> = None;
         let mut beside: Option<PathBuf> = None;
         let mut order: Vec<usize> = (0..self.docs.len()).collect();
         order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
-        crate::ui::tabs::strip(ui, |ui| {
-            crate::ui::tabs::scroll(ui, "code_file_tabs", |ui| {
+        tabs::strip(ui, |ui| {
+            tabs::scroll(ui, "code_file_tabs", |ui| {
                 for i in order {
                     let d = &self.docs[i];
                     let pinned = self.pinned.contains(&d.path);
                     let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let label = if pinned { format!("▪ {name}") } else { name };
-                    let out = crate::ui::tabs::document(
-                        ui,
-                        &crate::ui::tabs::Document {
-                            name: &label,
-                            open: i == self.cur,
-                            unsaved: d.dirty(),
-                            close: (!pinned).then_some("Close  (middle click)"),
-                        },
-                        crate::ui::tabs::icon("text"),
-                    );
+                    let tab = tabs::Document {
+                        name: &label,
+                        open: i == self.cur,
+                        unsaved: d.dirty(),
+                        close: (!pinned).then_some("Close  (middle click)"),
+                    };
+                    let out = tabs::document(ui, &tab, tabs::icon("text"));
                     let r = out.tab.on_hover_text(d.path.display().to_string());
                     if out.closed {
-                        close = Some(i);
+                        close.push(d.path.clone());
                     } else if r.clicked() {
                         self.cur = i;
                     }
-                    crate::ui::menu::right_click(&r, |ui| {
-                        if crate::ui::menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
+                    menu::right_click(&r, |ui| {
+                        if menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
                             pin = Some(d.path.clone());
                             ui.close();
                         }
-                        if i != self.cur && crate::ui::menu::item(ui, "docks", "Show beside the open file").clicked() {
+                        if i != self.cur && menu::item(ui, "docks", "Show beside the open file").clicked() {
                             beside = Some(d.path.clone());
                             ui.close();
                         }
-                        if crate::ui::menu::item(ui, "close", "Close").clicked() {
-                            close = Some(i);
-                            ui.close();
+                        ui.separator();
+                        // Close others and Close all leave the pinned tabs open.
+                        let loose = |keep: Option<usize>| -> Vec<PathBuf> {
+                            let docs = self.docs.iter().enumerate().filter(|(k, d)| Some(*k) != keep && !self.pinned.contains(&d.path));
+                            docs.map(|(_, d)| d.path.clone()).collect()
+                        };
+                        for (icon, label, paths) in
+                            [("close", "Close", vec![d.path.clone()]), ("", "Close others", loose(Some(i))), ("", "Close all", loose(None))]
+                        {
+                            if menu::item_if(ui, !paths.is_empty(), icon, label).clicked() {
+                                close = paths;
+                                ui.close();
+                            }
                         }
                     });
                 }
@@ -772,174 +682,8 @@ impl Code {
                 self.pinned.push(p);
             }
         }
-        if let Some(i) = close {
-            self.leave = Some(prefs::Leave::Close(i));
-        }
-    }
-
-    fn bottom_ui(&mut self, ui: &mut egui::Ui) {
-        let problems = self.problems();
-        crate::ui::tabs::strip(ui, |ui| {
-            let n = problems.len();
-            let found = if self.found_title.is_empty() { "Found" } else { self.found_title.as_str() };
-            let problems_name = if n > 0 { format!("Problems {n}") } else { "Problems".into() };
-            let pages = [
-                (Bottom::Output, "Output"),
-                (Bottom::Problems, problems_name.as_str()),
-                (Bottom::Debug, "Debug"),
-                (Bottom::Terminal, "Terminal"),
-                (Bottom::Tests, "Tests"),
-                (Bottom::Search, "Search"),
-                (Bottom::Found, found),
-                (Bottom::Tasks, "Tasks"),
-                (Bottom::Snippets, "Snippets"),
-                (Bottom::Sizes, "Sizes"),
-            ];
-            let tabs = pages.map(|(_, name)| crate::ui::tabs::Panel { name, ..Default::default() });
-            let active = pages.iter().position(|(b, _)| *b == self.bottom).unwrap_or(0);
-            if let Some(i) = crate::ui::tabs::panel_tabs(ui, &tabs, active) {
-                self.bottom = pages[i].0;
-            }
-            let room = ui.available_width() > 260.0;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !room {
-                    return;
-                }
-                if self.bottom == Bottom::Output && theme::quiet_button(ui, "Clear", "Clear the output").clicked() {
-                    self.output.clear();
-                }
-                if self.bottom == Bottom::Problems
-                    && theme::quiet_button(ui, "Check everything", "Build or check the whole folder").clicked()
-                {
-                    self.pending = Some("check");
-                }
-                let input = self.stdin_file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
-                let label = input.map_or_else(|| "Input file".to_string(), |n| format!("Input: {n}"));
-                if theme::quiet_button(ui, &label, "A file whose text the program reads as its input").clicked() {
-                    self.stdin_file = match &self.stdin_file {
-                        Some(_) => None,
-                        None => self.current().map(|d| d.path.clone()),
-                    };
-                }
-            });
-        });
-        if self.bottom == Bottom::Terminal {
-            self.terminal_ui(ui);
-            return;
-        }
-        if self.bottom == Bottom::Tests {
-            self.tests_ui(ui);
-            return;
-        }
-        if self.bottom == Bottom::Search {
-            self.folder_search_ui(ui);
-            return;
-        }
-        if matches!(self.bottom, Bottom::Tasks | Bottom::Snippets | Bottom::Sizes) {
-            self.tools_ui(ui);
-            return;
-        }
-        let mut jump: Option<(PathBuf, usize, usize)> = None;
-        if self.bottom == Bottom::Output && self.runner.as_ref().is_some_and(|r| r.accepts_input()) {
-            ui.horizontal(|ui| {
-                theme::glyph(ui.painter(), "play", ui.cursor().left_center() + vec2(8.0, 12.0), theme::SUCCESS);
-                ui.add_space(18.0);
-                let field = ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.run_input)
-                        .hint_text("The program is running. Type what it asks for (Console.ReadLine, input()) and press Enter")
-                        .desired_width(f32::INFINITY),
-                );
-                if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    let line = std::mem::take(&mut self.run_input);
-                    self.output.push(format!("> {line}"));
-                    if let Some(r) = self.runner.as_mut() {
-                        r.send_line(&line);
-                    }
-                    field.request_focus();
-                }
-            });
-        }
-        let waiting_text: String = self.runner.as_ref().map(|r| r.partial()).unwrap_or_default();
-        egui::ScrollArea::vertical()
-            .id_salt(("code_bottom", self.bottom as u8))
-            .auto_shrink([false, false])
-            .stick_to_bottom(self.bottom == Bottom::Output)
-            .show(ui, |ui| match self.bottom {
-                Bottom::Debug => self.debug_ui(ui),
-                Bottom::Terminal => {}
-                Bottom::Tests => {}
-                Bottom::Search | Bottom::Tasks | Bottom::Snippets | Bottom::Sizes => {}
-                Bottom::Output => {
-                    let root = self.root.clone().unwrap_or_default();
-                    // Unlimited output: only the lines in view are laid out, so a long run stays smooth.
-                    let row_h = 16.0f32;
-                    let total = self.output.len();
-                    let start_y = ui.cursor().top();
-                    let clip = ui.clip_rect();
-                    let first = (((clip.top() - start_y) / row_h).floor().max(0.0) as usize).min(total);
-                    let last = (first + (clip.height() / row_h).ceil() as usize + 3).min(total);
-                    ui.add_space(first as f32 * row_h);
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for line in &self.output[first..last] {
-                        let spot = run::spot_in(line, &root);
-                        let ink = if line.contains("error") {
-                            theme::DANGER
-                        } else if line.contains("warning") {
-                            theme::WARNING
-                        } else {
-                            theme::TEXT_SECONDARY
-                        };
-                        let (rect, resp) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), row_h),
-                            if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() },
-                        );
-                        let painter = ui.painter_at(rect);
-                        let at = painter.text(
-                            rect.left_center() + vec2(2.0, 0.0),
-                            egui::Align2::LEFT_CENTER,
-                            line,
-                            egui::FontId::monospace(crate::theme::text::BODY),
-                            ink,
-                        );
-                        if spot.is_some() {
-                            painter.hline(at.x_range(), at.bottom(), egui::Stroke::new(1.0, ink));
-                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                jump = spot;
-                            }
-                        }
-                    }
-                    ui.add_space(total.saturating_sub(last) as f32 * row_h);
-                    if !waiting_text.is_empty() {
-                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(crate::theme::text::BODY).color(theme::SUCCESS));
-                    }
-                }
-                Bottom::Problems | Bottom::Found => {
-                    let rows = if self.bottom == Bottom::Problems { problems.clone() } else { self.found.clone() };
-                    let root = self.root.clone().unwrap_or_default();
-                    for r in rows {
-                        let ink = if self.bottom == Bottom::Found {
-                            theme::TEXT_SECONDARY
-                        } else if r.warn {
-                            theme::WARNING
-                        } else {
-                            theme::DANGER
-                        };
-                        let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
-                        if ui
-                            .add(
-                                egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(ink))
-                                    .sense(egui::Sense::click())
-                                    .truncate(),
-                            )
-                            .clicked()
-                        {
-                            jump = Some((r.file.clone(), r.line, r.col));
-                        }
-                    }
-                }
-            });
-        if let Some((file, line, col)) = jump {
-            self.open_file(&file, Some((line, col)));
+        if !close.is_empty() {
+            self.close_tabs(close);
         }
     }
 
@@ -1027,7 +771,6 @@ impl Code {
     }
 
     fn editor_ui(&mut self, ui: &mut egui::Ui) {
-        self.tabs_ui(ui);
         self.find_bar(ui);
         let side = self.views.split.clone().and_then(|p| self.docs.iter().position(|d| d.path == p)).filter(|j| *j != self.cur);
         let Some(j) = side else {
@@ -1061,8 +804,6 @@ impl Code {
     }
 
     fn main_editor(&mut self, ui: &mut egui::Ui) {
-        self.crumbs(ui);
-        self.banners(ui);
         self.paused_bar(ui);
         if let Some((path, kind)) = self.current().and_then(|d| preview::kind_of(&d.path).map(|k| (d.path.clone(), k))) {
             self.preview_ui(ui, &path, kind);
@@ -1098,8 +839,9 @@ impl Code {
             self.toggled_breakpoint(l);
         }
         if let Some(l) = out.gutter_menu {
-            self.edit_breakpoint(l);
+            self.edit_breakpoint(l, ui.ctx().pointer_interact_pos());
         }
+        self.caret_at = out.caret;
         if out.changed {
             self.cs_typed();
         }
@@ -1213,15 +955,15 @@ impl Tab for Code {
             "code_refresh" => self.refresh_tree(),
             "code_editorconfig" => self.add_editorconfig(),
             "code_blame" => self.checks.blame_on = !self.checks.blame_on,
-            "code_tests" => self.bottom = Bottom::Tests,
-            "code_tasks" => self.bottom = Bottom::Tasks,
-            "code_snippets" => self.bottom = Bottom::Snippets,
-            "code_sizes" => self.bottom = Bottom::Sizes,
+            "code_tests" => self.show_panel(docks::TESTS),
+            "code_tasks" => self.show_panel(docks::TASKS),
+            "code_snippets" => self.show_panel(docks::SNIPPETS),
+            "code_sizes" => self.show_panel(docks::SIZES),
             "code_reference" => self.godot.reference.open = true,
-            "code_outline" => self.godot.outline_open = !self.godot.outline_open,
-            "code_settings" => self.settings_open = true,
-            "code_terminal" => self.bottom = Bottom::Terminal,
-            "code_search" => self.bottom = Bottom::Search,
+            "code_outline" => self.show_panel(docks::OUTLINE),
+            "code_settings" => self.open_settings(),
+            "code_terminal" => self.show_panel(docks::TERMINAL),
+            "code_search" => self.find_everywhere(),
             "code_debug" => self.pending = Some("debug"),
             "code_run" => self.pending = Some("run"),
             "code_watch" => self.pending = Some("watch"),
@@ -1235,8 +977,20 @@ impl Tab for Code {
                 self.views.history_for = self.current().map(|d| d.path.clone());
                 self.views.history_sel = 0;
             }
-            _ => {}
+            _ => self.editor_action(id),
         }
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_menus(ui);
+    }
+    fn has_file_items(&self) -> bool {
+        true
+    }
+    fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.file_entries(ui);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.run_buttons(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -1275,23 +1029,27 @@ impl Tab for Code {
         if self.running() {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
-        self.top(ui);
+        theme::chrome_scale(ui.style_mut());
+        // These can be asked for with no folder open too.
+        self.settings_window(&ctx);
+        self.new_project_window(&ctx);
         if self.root.is_none() {
             self.start_screen(ui);
-            self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show_still(ui, |ui| self.tree_panel(ui));
-        egui::Panel::bottom(egui::Id::unique("code_bottom_panel"))
-            .resizable(true)
-            .default_size(180.0)
-            .show_still(ui, |ui| self.bottom_ui(ui));
-        egui::CentralPanel::default().show(ui, |ui| {
+        self.status_bar(ui);
+        self.docks_ui(ui);
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            if !self.docs.is_empty() {
+                self.tabs_ui(ui);
+            }
+            self.bar_ui(ui);
+            self.strip_ui(ui);
             if self.godot.reference.open {
                 self.reference_page(ui);
             } else if self.docs.is_empty() {
                 let rect = ui.available_rect_before_wrap();
-                if theme::empty_state(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {
+                if theme::empty_part(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {
                     self.quick = Some((String::new(), 0));
                 }
             } else {
@@ -1301,8 +1059,6 @@ impl Tab for Code {
         self.quick_ui(&ctx);
         self.breakpoint_window(&ctx);
         self.file_window(&ctx);
-        self.settings_window(&ctx);
-        self.new_project_window(&ctx);
         self.leave_window(&ctx);
         self.palette_window(&ctx);
         self.views_windows(&ctx);
@@ -1322,3 +1078,6 @@ impl Tab for Code {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/code/tabs/code/e2e_tests.rs"]
 mod e2e_tests;
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/code/tabs/code/screen_tests.rs"]
+mod screen_tests;

@@ -234,7 +234,7 @@ pub fn rail_columns_for(width: f32) -> usize {
 }
 
 /// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
-/// columns there are (it ends a row between groups when there are two); anything below them (`foot`) stays pinned to
+/// columns there are; anything below them (`foot`) stays pinned to
 /// the bottom. When even two columns do not fit, the buttons scroll with a floating scrollbar.
 pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egui::Ui, usize), foot: impl FnOnce(&mut egui::Ui)) {
     let full = ui.available_rect_before_wrap();

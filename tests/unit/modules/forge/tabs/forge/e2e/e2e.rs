@@ -1223,7 +1223,7 @@ fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
+fn e2e_double_click_a_picture_edits_it_in_paint_and_saves_back() {
     if !need_engine() {
         return;
     }
@@ -1257,11 +1257,10 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
         let eng = &mut h.state_mut().eng;
         let host = eng.emb_host.as_mut().unwrap();
         let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-        let doc = serde_json::json!({"w": 16, "h": 16, "layers": [["Layer 1", true]], "ms": [100], "palette": []});
-        let png16 = crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap();
-        let entries: std::collections::HashMap<String, Vec<u8>> =
-            [("pixel.json".to_string(), serde_json::to_vec(&doc).unwrap()), ("c/0_0.png".to_string(), png16)].into();
-        eng.emb[0].tab.load_entries(&entries, &mut cx);
+        let bigger = proj.join("bigger.png");
+        std::fs::write(&bigger, crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap())
+            .unwrap();
+        assert!(eng.emb[0].tab.open(&bigger, crate::modules::OpenAs::InPlace, &mut cx));
     }
     h.run_steps(3);
     let saved = wait_for(&mut h, 15, |_| image::image_dimensions(&art).map(|d| d == (16, 16)).unwrap_or(false));

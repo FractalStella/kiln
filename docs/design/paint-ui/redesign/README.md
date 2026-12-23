@@ -29,7 +29,7 @@ Mockups: design canvas "Kiln Paint workspace redesign" (https://claude.ai/artifa
 
 ## Tools (board Tools; Fractal: "some tools have no specific icon when using them")
 Today input.rs gives Fill a cell cursor, Text a text cursor, Move a move cursor and every other tool a plain crosshair, because egui has no bucket or picker shape. Plan: Kiln draws its own cursors (hide the system cursor over the canvas, draw after the canvas): a small cross on the exact pixel, the tool glyph offset below right, white with a dark halo; brush-like tools keep the tip outline (tip_cursor.rs) with the glyph only when the tip is under 4 px; modifier badges (+ add, − take away) and handle cursors (resize, rotate).
-Tool bar per tool, always in the same order: tool badge, main values, switches, then Cancel and Apply when something is pending. Behaviour: spring-loaded keys (hold to borrow a tool, release to return), each tool keeps its own settings, live outlines with handles before committing, Esc backs out one step, group flyouts with keys, the tool name shows briefly on a key switch.
+Tool bar per tool, always in the same order: tool badge, preset, amounts, choices, switches, then Cancel and Apply when something is pending. Behaviour: spring-loaded keys (hold to borrow a tool, release to return), each tool keeps its own settings, live outlines with handles before committing, Esc backs out one step, the tool name shows briefly on a key switch.
 
 ## Ember UI/UX cards folded in (15, read-only, none marked; boards InUse and More)
 | Card | Where it lives in the redesign |

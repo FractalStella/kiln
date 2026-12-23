@@ -8,7 +8,7 @@ fn temp(name: &str) -> PathBuf {
 
 #[test]
 fn what_a_file_is_decides_its_folder_whatever_made_it() {
-    for module in ["paint", "pixel", "photo", "vector"] {
+    for module in ["paint", "vector"] {
         let list = candidates(module, "png", "Export", false);
         assert!(list.contains(&"sprites") && list.contains(&"ui"), "{module}: {list:?}");
     }
