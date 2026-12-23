@@ -6,7 +6,6 @@ use super::key_list::KeyList;
 use super::keymap;
 use crate::theme;
 use egui::{Key, KeyboardShortcut};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Width of the column that shows an action's keys.
 const KEYS_W: f32 = 150.0;
@@ -18,19 +17,21 @@ fn main_pass(ctx: &egui::Context) -> u64 {
     ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
 }
 
-/// Pass number (plus one) of the last frame an editor was recording; 0 = never.
-static RECORDING_PASS: AtomicU64 = AtomicU64::new(0);
+/// Where the last pass in which new keys were awaited is kept.
+fn recording_id() -> egui::Id {
+    egui::Id::unique("shortcuts_recording")
+}
 
 /// True while the F1 window waits for keys, on this frame or the one before: the shell then runs no action,
 /// so the keys being recorded do not also act. Lapses by itself when the window is closed or not drawn.
 pub fn recording(ctx: &egui::Context) -> bool {
-    let marked = RECORDING_PASS.load(Ordering::Relaxed);
-    marked != 0 && marked + 1 >= main_pass(ctx)
+    ctx.data(|d| d.get_temp::<u64>(recording_id())).is_some_and(|marked| marked + 1 >= main_pass(ctx))
 }
 
 /// A tab that records keys itself (Paint's pinned brushes) says so each frame, so the shell runs no action on them.
 pub fn hold_recording(ctx: &egui::Context) {
-    RECORDING_PASS.store(main_pass(ctx) + 1, Ordering::Relaxed);
+    let marked = main_pass(ctx);
+    ctx.data_mut(|d| d.insert_temp(recording_id(), marked));
 }
 
 /// The action whose new keys are awaited, and why the last ones were refused.
