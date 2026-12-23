@@ -1,27 +1,19 @@
 # Ref
+A board of reference pictures and notes to keep beside (or over) the program you draw in.
+Modelled on: PureRef.
 
-- Tab ids: `ref`
-- Source: src/modules/refboard.rs
-- Reference apps: PureRef
-- See [[Design system]] · [[Workflow]] · [[Kiln]]
+## Design
+- Each action has one place (UI plan 5.8). The bar: Add pictures, Arrange, the selected item's settings (lock, greyscale, opacity; greyed with the reason when nothing is picked or a note has none), Show, Keep on top, zoom. A right click (on the board or in the list): only the commands of that item. The empty board's right click: Paste. The list's top: Add a note.
+- The empty board shows Add pictures in its middle, so the bar leaves it out until there is a picture.
+- The status bar holds facts only; keys are in tooltips and F1, all from `refboard/actions.rs`.
+- A new note is one line high and grows with its text; it never shrinks by itself.
+- A picture is named by its file, then its comment, then its number. The comment shows when the pointer rests on it.
 
-## Target layout
-Chrome-less canvas; minimal floating bar; right-click menu for everything.
+## Architecture
+- `refboard.rs`: the document (`Doc`: items, picked colours), the board and what each action does (`run`). `actions.rs`: keys. `docks.rs`: the panels on `ui::dock::host` and the status bar. `pur.rs`: PureRef files.
+- An `Item` without a width is a note (`is_note`): its size is `NOTE_SIZE` x scale x stretch.
+- Still on the shell's snapshot undo (docs/refactor.md, "One undo").
 
-## Code map
-- `refboard.rs`: `RefBoard` (state: `doc.items` pictures + notes, `pics` pixels/textures, `pan`/`zoom`, `sel`), actions in `run()`.
-- No panels: the board fills the tab. Floating pills are `egui::Area`s (so they swallow their own clicks):
-  - top right `ref_bar`: Keep on top · Fit · ⋯ (paste, note, arrange) · **Add pictures** (ember).
-  - top left `ref_sel`, only with a selection: Flip, Turn, Grey, Lock, opacity, remove.
-  - bottom left `ref_picks`: colours picked with I (click copies the hex).
-- Right-click anywhere: `board_menu` (the picture under the pointer: edit note, flip, turn, grey, lock, opacity, front/back, remove; then add/paste/note, fit, arrange, keep on top).
-- Keys: H flip, R turn, G grey, Del, F fit, Ctrl+V paste, hold I to pick a colour.
-
-## Status
-- 2026-11-17: redesigned chrome-less. "Send to back" was in code but had no button; now in the right-click menu. Hand-test: right-click on a picture selects it and opens its menu; Keep on top.
-
-## PureRef boards (.pur) — 2026-12-02
-- `src/modules/refboard/pur.rs` reads PureRef 2.x boards (a SQLite database hidden behind a header; the first H bytes were moved to the end of the file). Spec from FyorDev/pur-2-file-format. Gives pictures (original bytes), notes (HTML to text), position, free rotation, mirror, non-uniform scale, crop, z order, opacity, lock, greyscale flag, name/comment (hover text). Groups are flattened with their transforms.
-- Ref `Item` gained `angle`, `crop`, `stretch`, `comment`; drawing, hit test and the colour picker honour them.
-- Not imported: drawings (reported), note colours and fonts, animation state, linked pictures that are gone (reported). PureRef 1.x boards are refused with the reason.
-- Tests: tests/unit/modules/refboard/pur_tests.rs (synthetic board; an ignored test reads ~/Downloads/sabu.pur).
+## PureRef boards (.pur)
+- Reads PureRef 2.x (a SQLite database behind a header; the first bytes were moved to the end of the file, spec: FyorDev/pur-2-file-format): pictures, notes, place, rotation, mirror, scale, crop, order, opacity, lock, greyscale, name and comment. Groups are flattened.
+- Not imported: drawings and missing linked pictures (both reported), note colours and fonts, animation state. PureRef 1.x is refused with the reason.

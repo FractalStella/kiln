@@ -14,6 +14,8 @@ pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
 enum Job {
     /// The one filled button of a screen.
     Main,
+    /// `Main` for what removes something for good.
+    Danger,
     /// A button with a fill at rest.
     Normal,
     /// Bare until hovered or chosen: bars, side actions, Cancel beside a main button.
@@ -46,6 +48,8 @@ pub(super) fn split_arrow(text: &str) -> (&str, bool) {
 fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Response {
     let (text, arrow) = split_arrow(face.text);
     let (text, keys) = crate::theme::split_keys(text);
+    let own = crate::ui::key_list::shown(keys);
+    let keys = own.as_deref().unwrap_or(keys);
     let shown = if face.icon == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let font = egui::TextStyle::Button.resolve(ui.style());
     let gal = ui.painter().layout_no_wrap(shown.to_string(), font, Color32::PLACEHOLDER);
@@ -70,12 +74,13 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let p = ui.painter();
     match job {
         Job::Main => look::main(p, rect, state),
+        Job::Danger => look::danger(p, rect, state),
         Job::Normal => look::control(p, rect, state),
         Job::Quiet => look::choice(p, rect, state),
     }
     focus_ring(ui, &resp);
     let ink = match job {
-        Job::Main => TEXT_ON_ACCENT,
+        Job::Main | Job::Danger => TEXT_ON_ACCENT,
         Job::Normal if state == look::State::Rest => TEXT,
         // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
         Job::Quiet if destroys(text) && state == look::State::Rest => DANGER,
@@ -84,7 +89,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let mut x = rect.center().x - content / 2.0;
     let y = rect.center().y;
     if !face.icon.is_empty() {
-        let tint = if state == look::State::Off || job == Job::Main { ink } else { icon_ink(face.icon, ink) };
+        let tint = if state == look::State::Off || matches!(job, Job::Main | Job::Danger) { ink } else { icon_ink(face.icon, ink) };
         glyph(p, face.icon, pos2(x + size::ICON / 2.0, y), tint);
         x += icon_w;
     }
@@ -104,7 +109,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
 
 /// The tip of a button, when it has one.
 fn with_tip(resp: egui::Response, tip: &str) -> egui::Response {
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+    if tip.is_empty() { resp } else { resp.on_hover_text(crate::ui::key_list::shown_tip(tip)) }
 }
 
 /// The icon a label asks for: a red bin when it removes something.
@@ -122,6 +127,8 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let (label, keys) = crate::theme::split_keys(text);
     let id = icon_of(text);
     if id.is_empty() || label.chars().count() > ONE_LINE {
+        let own = crate::ui::key_list::shown(keys);
+        let keys = own.as_deref().unwrap_or(keys);
         let b = kit::Button::new(label);
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         return ui.add(if keys.is_empty() { b } else { b.shortcut_text(keys) });
@@ -177,6 +184,12 @@ pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Resp
 pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { infer_glyph(text) } else { id };
     with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
+}
+
+/// The filled button of a dialog whose main action removes something for good.
+pub fn danger_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
+    let icon = if id.is_empty() { icon_of(text) } else { id };
+    with_tip(drawn(ui, Job::Danger, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
 /// `primary_button` that can be off: say why with `on_disabled_hover_text`.
@@ -249,18 +262,10 @@ pub fn tool_button_drawn(
     desc: &str,
     draw: impl FnOnce(&Painter, Pos2, Color32),
 ) -> egui::Response {
+    let own = crate::ui::key_list::shown(shortcut);
+    let shortcut = own.as_deref().unwrap_or(shortcut);
     let resp = symbol_in(ui, vec2(size::TOOL_BUTTON, size::TOOL_BUTTON_H), selected, title, draw);
-    steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
-            if !shortcut.is_empty() {
-                ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
-            }
-        });
-        if !desc.is_empty() {
-            ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
-        }
-    })
+    steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
 }
 
 /// An icon that does something at once (close, add, delete). `tip` says what, and names it.
@@ -269,6 +274,7 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     // the icon's own name stands in.
     let tip = icon_tip(id, tip);
     let resp = symbol_button(ui, false, &tip, |p, c, ink| glyph(p, id, c, icon_ink(id, ink)));
+    let tip = crate::ui::key_list::shown_tip(&tip);
     let resp = if resp.enabled() { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
     steady_tip(resp, |ui| {
         ui.label(tip);

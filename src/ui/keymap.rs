@@ -20,6 +20,10 @@ pub const RESERVED: &[(Modifiers, Key, &str)] = &[
     (Modifiers::COMMAND, Key::X, "cut"),
     (Modifiers::COMMAND, Key::V, "paste"),
     (Modifiers::COMMAND, Key::K, "the command palette"),
+    (Modifiers::COMMAND, Key::P, "the command palette"),
+    (Modifiers::NONE, Key::F3, "the command palette"),
+    (Modifiers::COMMAND, Key::Tab, "the next open module"),
+    (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Tab, "the module before"),
     (Modifiers::COMMAND, Key::Comma, "settings"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::M, "messages"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::D, "the developer overlay"),
@@ -90,6 +94,8 @@ pub fn from_text(text: &str) -> Option<KeyboardShortcut> {
 pub fn label(keys: &KeyboardShortcut) -> String {
     let key = match keys.logical_key {
         Key::Minus => "-",
+        // egui has a symbol for every other punctuation key.
+        Key::Quote => "'",
         Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp => keys.logical_key.name(),
         other => other.symbol_or_name(),
     };
@@ -118,6 +124,14 @@ pub fn tooltip(tab: &str, action: &Action) -> String {
     }
 }
 
+/// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
+pub fn menu_label(tab: &str, action: &Action) -> String {
+    match keys_label(tab, action) {
+        Some(k) => format!("{}  {k}", action.label),
+        None => action.label.to_string(),
+    }
+}
+
 /// True when the user changed the action's keys.
 pub fn is_changed(tab: &str, action: &Action) -> bool {
     choices().as_ref().and_then(|all| all.get(tab)).is_some_and(|t| t.contains_key(action.id))
@@ -138,6 +152,11 @@ pub fn set(tab: &str, action: &Action, keys: Option<KeyboardShortcut>) {
         all.remove(tab);
     }
     save(all);
+}
+
+/// True when the user changed the keys of anything in the tab.
+pub fn any_changed(tab: &str) -> bool {
+    choices().as_ref().is_some_and(|all| all.contains_key(tab))
 }
 
 /// Puts back the default keys of every action of the tab, and saves.
@@ -161,10 +180,12 @@ pub fn reserved_label(what: &str) -> Option<String> {
     RESERVED.iter().find(|r| r.2 == what).map(|(m, k, _)| label(&KeyboardShortcut::new(*m, *k)))
 }
 
-/// The other actions of the same list that `keys` also runs.
-pub fn clashes<'a>(tab: &str, actions: &'a [Action], action: &Action, keys: &KeyboardShortcut) -> Vec<&'a Action> {
+/// The other actions of the same list that `keys` also runs. A held key and a pressed one do not get in each other's way.
+pub fn clashes<'a>(tab: &str, actions: impl Iterator<Item = &'a Action>, action: &Action, keys: &KeyboardShortcut) -> Vec<&'a Action> {
     let text = to_text(keys);
-    actions.iter().filter(|other| other.id != action.id && self::keys(tab, other).is_some_and(|k| to_text(&k) == text)).collect()
+    actions
+        .filter(|other| other.id != action.id && other.held == action.held && self::keys(tab, other).is_some_and(|k| to_text(&k) == text))
+        .collect()
 }
 
 #[cfg(test)]

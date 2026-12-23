@@ -148,3 +148,82 @@ fn an_open_menu_never_changes_size_by_itself() {
     let settled = sizes[3];
     assert!(sizes[3..].iter().all(|s| (*s - settled).length() < 0.5), "the menu went from {settled:?} to {:?}", sizes.last());
 }
+
+#[test]
+fn a_search_finds_names_with_every_word() {
+    let names = ["HRB-1  Night version of the dock", "HRB-2  Dock crane", "HRB-3  Rain"];
+    assert_eq!(matching(&names, "dock"), [0, 1]);
+    assert_eq!(matching(&names, "DOCK night"), [0]);
+    assert_eq!(matching(&names, "").len(), 3);
+    assert!(matching(&names, "boat").is_empty());
+}
+
+/// Types into an open search list; gives what Enter picks.
+fn after_enter(typed: &str, words: &str) -> Option<Found> {
+    let ctx = context();
+    let mut found = None;
+    let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    for events in [vec![], vec![], vec![egui::Event::Text(words.to_string())], vec![enter], vec![]] {
+        frame(&ctx, events, |ui| {
+            let names = ["Mira", "Tobi"];
+            found = found.take().or(find(ui, "Find a person", typed, &names, |ui, i| item(ui, "", names[i])));
+        });
+    }
+    found
+}
+
+#[test]
+fn enter_picks_from_an_open_list() {
+    assert_eq!(after_enter("Use", "tobi"), Some(Found::Row(1)));
+    assert_eq!(after_enter("Use", "Juno"), Some(Found::Typed("Juno".into())));
+    assert_eq!(after_enter("", "tob"), Some(Found::Row(1)));
+    assert_eq!(after_enter("", "Juno"), None);
+}
+
+#[test]
+fn enter_takes_the_exact_name_and_never_a_half_one_where_names_are_added() {
+    let names = ["Artwork", "Art"];
+    assert_eq!(entered(&names, " art ", true), Some(Found::Row(1)));
+    assert_eq!(entered(&names, "art", false), Some(Found::Row(1)));
+    assert_eq!(entered(&names, "wor", true), Some(Found::Typed("wor".into())));
+    assert_eq!(entered(&names, "wor", false), Some(Found::Row(0)));
+    assert_eq!(entered(&names, " ", true), None);
+}
+
+#[test]
+fn a_right_click_on_a_drop_down_opens_only_its_own_menu() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let harness = || {
+        Harness::builder().with_size(vec2(400.0, 400.0)).build_ui(|ui| {
+            crate::theme::apply(ui.ctx());
+            let list = crate::theme::kit::ComboBox::from_id_salt("blend").selected_text("Normal").show_ui(ui, |ui| {
+                let _ = menu::item(ui, "", "Darken");
+            });
+            menu::right_click(&list.response, |ui| menu::item(ui, "undo", "Back to default"));
+            // What `tip::steady` asks: either menu keeps the tip away.
+            if menu::open_on(&list.response) {
+                ui.label("A menu is open");
+            }
+        })
+    };
+    let at = pos2(30.0, 16.0);
+    let click = |h: &mut Harness<'_>, button| {
+        h.hover_at(at);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() });
+        }
+        h.run();
+    };
+    for (button, open, closed) in
+        [(egui::PointerButton::Secondary, "Back to default", "Darken"), (egui::PointerButton::Primary, "Darken", "Back to default")]
+    {
+        let mut h = harness();
+        h.run();
+        assert!(h.query_by_label("A menu is open").is_none());
+        click(&mut h, button);
+        assert!(h.query_by_label(open).is_some(), "{button:?} did not open {open}");
+        assert!(h.query_by_label(closed).is_none(), "{button:?} opened {closed} too");
+        assert!(h.query_by_label("A menu is open").is_some());
+    }
+}

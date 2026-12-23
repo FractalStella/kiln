@@ -210,11 +210,10 @@ impl BuildTab {
     }
 
     pub(super) fn paint_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.separator();
         crate::theme::kit::Fold::new("Paint on model (3D)").show(ui, |ui| {
             ui.small("1. Select parts  2. Make paintable (unique UVs, one texture)  3. press M and drag on the model.");
             ui.horizontal(|ui| {
-                ui.label("size");
+                ui.label("Size");
                 crate::theme::kit::ComboBox::from_id_salt("mp_size").selected_text(format!("{} px", self.mp.tex_size)).width(70.0).show_ui(
                     ui,
                     |ui| {
@@ -223,10 +222,10 @@ impl BuildTab {
                         }
                     },
                 );
-                ui.label("name");
+                ui.label("Name");
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.mp.name).desired_width(70.0));
             });
-            crate::forge_ui::toggle(ui, &mut self.mp.kids, "include child parts", "");
+            crate::forge_ui::toggle(ui, &mut self.mp.kids, "Include child parts", "");
             if crate::theme::btn_any(ui, "Unwrap + create texture")
                 .on_hover_text("Atlas-unwraps the selected meshes into ONE new texture so paint never bleeds between faces")
                 .clicked()
@@ -260,24 +259,24 @@ impl BuildTab {
                 if crate::theme::kit::selectable_label(ui, self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() {
                     self.set_tool(Tool::ModelPaint);
                 }
-                crate::theme::color_rgb(ui, &mut self.paint_color);
+                crate::ui::colour::button(ui, &mut self.paint_color);
             });
             ui.horizontal(|ui| {
-                ui.label("brush px");
+                ui.label("Brush px");
                 ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1));
-                ui.label("strength");
+                ui.label("Strength");
                 ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0));
             });
             ui.horizontal_wrapped(|ui| {
-                crate::forge_ui::toggle(ui, &mut self.mp.erase, "erase", "");
-                crate::forge_ui::toggle(ui, &mut self.mp.mirror, "mirror X", "");
-                crate::forge_ui::toggle(ui, &mut self.mp.round, "round", "");
-                crate::forge_ui::toggle(ui, &mut self.mp.fill, "fill face", "");
+                crate::forge_ui::toggle(ui, &mut self.mp.erase, "Erase", "");
+                crate::forge_ui::toggle(ui, &mut self.mp.mirror, "Mirror X", "");
+                crate::forge_ui::toggle(ui, &mut self.mp.round, "Round", "");
+                crate::forge_ui::toggle(ui, &mut self.mp.fill, "Fill face", "");
             });
-            ui.small("Alt+click picks a color. [ ] change brush size. Ctrl+Z undoes a stroke.");
+            ui.small("Alt+click picks a colour. [ ] change brush size. Ctrl+Z undoes a stroke.");
             let tex = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex);
             if let Some(t) = tex {
-                if crate::theme::btn(ui, "Fill texture with color").clicked() {
+                if crate::theme::btn(ui, "Fill texture with colour").clicked() {
                     if let Some(st) = cx.shared.texture(t).cloned() {
                         let c = self.paint_color.map(|v| (v * 255.0).round() as u8);
                         let mut px = (*st.rgba).clone();

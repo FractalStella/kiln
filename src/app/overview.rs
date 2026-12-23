@@ -159,7 +159,7 @@ pub struct GitChip {
 }
 
 fn files(n: usize) -> String {
-    if n == 1 { "1 file".into() } else { format!("{n} files") }
+    if n == 1 { "1 file".into() } else { crate::util::text::pl(format!("{n} file(s)")) }
 }
 
 /// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
@@ -481,7 +481,7 @@ impl Overview {
         if shows("git")
             && let Some(git) = &data.git
         {
-            let commits = |n: usize| if n == 1 { "1 commit".to_string() } else { format!("{n} commits") };
+            let commits = |n: usize| crate::util::text::pl(format!("{n} commit(s)"));
             if git.conflicts > 0
                 && let Some(go) = module("projects")
             {
@@ -525,7 +525,7 @@ impl Overview {
             && let Some(m) = suite::module("playtest")
         {
             let n = data.bugs.len();
-            let title = if n == 1 { "1 playtest bug".to_string() } else { format!("{n} playtest bugs") };
+            let title = crate::util::text::pl(format!("{n} playtest bug(s)"));
             add(5_000_000, "warning", title, "Open".into(), *severity >= 3, Do::OpenFile(m, file.clone()));
         }
         if shows("tasks") {
@@ -571,10 +571,12 @@ impl Overview {
                     RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
-                    Some((_, scenes, scripts)) => {
-                        format!("It is a game with {scenes} scenes and {scripts} scripts. Forge is loaded in the tabs above.")
+                    Some((_, scenes, scripts)) => crate::util::text::pl(format!(
+                        "It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."
+                    )),
+                    None => {
+                        crate::util::text::pl(format!("It has {} file(s) Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()))
                     }
-                    None => format!("It has {} files Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()),
                 };
                 ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);

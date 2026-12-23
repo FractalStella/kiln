@@ -178,7 +178,7 @@ impl Shell {
                 }
             }
             let has_file = !m.ext.is_empty();
-            let game_keys = tabs::raw_keys_focused(&ctx);
+            let game_keys = tabs::raw_keys_focused(&ctx) || crate::ui::shortcuts_window::recording(&ctx);
             let (kss, ks, kf1) = if game_keys {
                 (false, false, false)
             } else {
@@ -203,7 +203,7 @@ impl Shell {
                 new_file = true;
             }
             if kf1 {
-                s.help = !s.help;
+                s.toggle_help();
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;
@@ -252,6 +252,13 @@ impl Shell {
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
+                            // Its main action, as at the end of the main window's top bar.
+                            let cur = s.cur;
+                            if s.tabs[cur].loaded() {
+                                let mut cx = cx!(s, 0.0);
+                                s.tabs[cur].bar_end(ui, &mut cx);
+                                ui.add_space(theme::size::GAP_M);
+                            }
                             if theme::quiet_button(ui, "Dock back", "Put this module back into the main window").clicked() {
                                 dock = true;
                             }
@@ -320,8 +327,7 @@ impl Shell {
                             let tab = &mut all[cur];
                             tabs::set_current_tab(tab.id());
                             crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                                tab.ui(ui, &mut cx)
+                                crate::modules::show_tab(tab.as_mut(), ui, &mut cx)
                             }))
                             .is_err();
                         }
@@ -353,7 +359,6 @@ impl Shell {
             }
             s.shared.sync_events();
             tabs::set_current_tab("");
-            new_file |= tabs::take_new_file();
             if s.baseline.is_none() && s.frame >= s.baseline_frame {
                 s.baseline = Some(s.current_fp(true));
             }

@@ -7,17 +7,39 @@ fn hex_is_upper_case_and_padded() {
 
 #[test]
 fn a_note_is_named_by_its_first_line() {
-    let note = Item { w: 0, text: "  red scarf\nsecond".into(), ..Item::default() };
-    assert_eq!(item_name(&note), "Note: red scarf");
-    assert_eq!(item_size(&note), "note");
-    assert_eq!(item_name(&Item { w: 0, ..Item::default() }), "Note");
+    let note = Item { w: 0, text: "  \n  red scarf\nsecond".into(), ..Item::default() };
+    assert_eq!(item_name(&note), "red scarf");
+    assert_eq!(item_size(&note), "Note");
+    assert_eq!(item_name(&Item { w: 0, ..Item::default() }), "Empty note");
 }
 
 #[test]
-fn a_picture_is_named_by_its_comment_or_number() {
+fn a_picture_is_named_by_its_file_its_comment_or_its_number() {
     let pic = Item { id: 7, w: 100, h: 50, crop: [0.0, 0.0, 0.5, 1.0], ..Item::default() };
     assert_eq!(item_name(&pic), "Picture 7");
     assert_eq!(item_size(&pic), "50 \u{d7} 50");
     let said = Item { comment: "sky\nmore".into(), ..pic };
     assert_eq!(item_name(&said), "sky");
+    assert_eq!(item_name(&Item { name: "harbour.png".into(), ..said }), "harbour.png");
+}
+
+#[test]
+fn the_status_bar_counts_pictures_and_notes() {
+    let pic = Item { w: 10, h: 10, ..Item::default() };
+    let note = Item::default();
+    assert_eq!(counts(&[]), "0 pictures");
+    assert_eq!(counts(&[pic.clone()]), "1 picture");
+    assert_eq!(counts(&[note.clone(), note.clone()]), "2 notes");
+    assert_eq!(counts(&[pic.clone(), note, pic]), "2 pictures, 1 note");
+}
+
+#[test]
+fn a_hidden_panel_comes_back_on_the_right() {
+    let ctx = egui::Context::default();
+    let now = || host::read(&ctx, actions::TAB, default_tree);
+    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PALETTE]);
+    HOST.put_away(&ctx, default_tree, PALETTE);
+    assert!(!now().shown(PALETTE));
+    HOST.bring(&ctx, default_tree, PALETTE, |t| home(t, PALETTE));
+    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PALETTE]);
 }

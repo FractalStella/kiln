@@ -58,7 +58,7 @@ pub static GENS: &[Def] = &[
             par!("gain", "Roughness", 0.25, 0.85, 0.01, 0.5),
             par!("contrast", "Contrast", 0.4, 4, 0.05, 1.4),
             par!("bias", "Bias", -0.4, 0.4, 0.01, 0),
-            par!("bands", "Color bands (0=smooth)", 0, 10, 1, 0)
+            par!("bands", "Colour bands (0=smooth)", 0, 10, 1, 0)
         ]
     ),
     def!(
@@ -83,7 +83,7 @@ pub static GENS: &[Def] = &[
         [
             par!("cells", "Cells", 2, 24, 1, 7),
             par!("edge", "Edge width", 0, 0.5, 0.01, 0.1),
-            par!("vary", "Color variation", 0, 1, 0.05, 0.6),
+            par!("vary", "Colour variation", 0, 1, 0.05, 0.6),
             par!("grad", "Cell shading", 0, 1, 0.05, 0.5),
             par!("style", "Style 0 cells | 1 cracks | 2 facets", 0, 2, 1, 0),
             par!("rough", "Edge roughness", 0, 1, 0.05, 0.2)
@@ -136,7 +136,7 @@ pub static GENS: &[Def] = &[
         [
             par!("amount", "Amount", 0, 1, 0.02, 0.6),
             par!("size", "Grain size", 1, 6, 1, 1),
-            par!("mono", "Mono (1) / color (0)", 0, 1, 1, 1),
+            par!("mono", "Mono (1) / colour (0)", 0, 1, 1, 1),
             par!("tint", "Tint mix", 0, 1, 0.05, 0.2),
             par!("bands", "Scanlines", 0, 1, 0.05, 0)
         ]
@@ -151,7 +151,7 @@ pub static GENS: &[Def] = &[
             par!("warp", "Warp", 0, 3, 0.05, 1.2),
             par!("scale", "Warp scale", 1, 8, 1, 2),
             par!("phase", "Phase", 0, 6.28, 0.05, 0),
-            par!("bands", "Color bands (0=smooth)", 0, 12, 1, 0)
+            par!("bands", "Colour bands (0=smooth)", 0, 12, 1, 0)
         ]
     ),
     def!(
@@ -164,7 +164,7 @@ pub static GENS: &[Def] = &[
             par!("oct", "Octaves", 1, 6, 1, 4),
             par!("bands", "Levels", 2, 24, 1, 10),
             par!("line", "Line width", 0, 0.5, 0.01, 0.12),
-            par!("flat", "Flat color (0/1)", 0, 1, 1, 0)
+            par!("flat", "Flat colour (0/1)", 0, 1, 1, 0)
         ]
     ),
     def!(
@@ -216,7 +216,7 @@ pub static GENS: &[Def] = &[
             par!("width", "Blade width", 1, 6, 0.5, 2),
             par!("lean", "Lean", 0, 1, 0.02, 0.35),
             par!("hvar", "Height variation", 0, 1, 0.02, 0.5),
-            par!("bright", "Color variation", 0, 1, 0.05, 0.4)
+            par!("bright", "Colour variation", 0, 1, 0.05, 0.4)
         ]
     ),
     defa!(
@@ -228,7 +228,7 @@ pub static GENS: &[Def] = &[
             par!("count", "Leaves", 20, 400, 5, 150),
             par!("size", "Leaf size", 2, 14, 0.5, 6),
             par!("elong", "Leaf shape (round > long)", 0.25, 1, 0.01, 0.55),
-            par!("vary", "Color variation", 0, 1, 0.05, 0.6),
+            par!("vary", "Colour variation", 0, 1, 0.05, 0.6),
             par!("vein", "Leaf vein", 0, 1, 1, 1)
         ]
     ),
@@ -249,7 +249,7 @@ pub static GENS: &[Def] = &[
         "f_flowers",
         "Flowers",
         Foliage,
-        [col!("a", "Stem", "#3a6e26"), col!("b", "Petals", "#f2c230"), col!("c", "Center", "#7a3b12")],
+        [col!("a", "Stem", "#3a6e26"), col!("b", "Petals", "#f2c230"), col!("c", "Centre", "#7a3b12")],
         [
             par!("count", "Flowers", 1, 8, 1, 3),
             par!("petals", "Petals", 4, 9, 1, 6),
@@ -459,7 +459,7 @@ pub static PATTERNS: &[Def] = &[
         "stripes",
         "Stripes",
         Patterns,
-        [col!("a", "Color A", "#e8dec4"), col!("b", "Color B", "#2b3a55")],
+        [col!("a", "Colour A", "#e8dec4"), col!("b", "Colour B", "#2b3a55")],
         [
             par!("n", "Repeats", 1, 24, 1, 6),
             par!("dir", "Direction (0-7)", 0, 7, 1, 2),
@@ -470,7 +470,7 @@ pub static PATTERNS: &[Def] = &[
         "checker",
         "Checker",
         Patterns,
-        [col!("a", "Color A", "#e8dec4"), col!("b", "Color B", "#3a2f26")],
+        [col!("a", "Colour A", "#e8dec4"), col!("b", "Colour B", "#3a2f26")],
         [par!("n", "Squares", 2, 64, 2, 8)]
     ),
     def!(
@@ -491,7 +491,7 @@ pub static PATTERNS: &[Def] = &[
         "chevron",
         "Chevron / zigzag",
         Patterns,
-        [col!("a", "Color A", "#c7a45a"), col!("b", "Color B", "#2d2a3e")],
+        [col!("a", "Colour A", "#c7a45a"), col!("b", "Colour B", "#2d2a3e")],
         [
             par!("n", "Rows", 1, 16, 1, 5),
             par!("zig", "Zigs", 1, 16, 1, 3),
@@ -532,7 +532,7 @@ pub static PATTERNS: &[Def] = &[
         [
             par!("n", "Repeats", 1, 12, 1, 4),
             par!("r", "Diamond size", 0.2, 1, 0.01, 0.8),
-            par!("alt", "Alternate colors (even n)", 0, 1, 1, 1),
+            par!("alt", "Alternate colours (even n)", 0, 1, 1, 1),
             par!("line", "Line width", 0, 0.12, 0.005, 0.03)
         ]
     ),
@@ -557,14 +557,14 @@ pub static PATTERNS: &[Def] = &[
             par!("rows", "Rows (even)", 4, 40, 2, 12),
             par!("outline", "Outline", 0.03, 0.3, 0.005, 0.1),
             par!("flip", "Flip direction", 0, 1, 1, 0),
-            par!("vary", "Color variation", 0, 1, 0.05, 0.4)
+            par!("vary", "Colour variation", 0, 1, 0.05, 0.4)
         ]
     ),
     def!(
         "waves",
         "Waves",
         Patterns,
-        [col!("a", "Color A", "#1f5a7a"), col!("b", "Color B", "#7ac4d0")],
+        [col!("a", "Colour A", "#1f5a7a"), col!("b", "Colour B", "#7ac4d0")],
         [
             par!("n", "Stripes", 1, 16, 1, 6),
             par!("freq", "Wave count", 1, 8, 1, 3),
@@ -590,10 +590,10 @@ pub static PATTERNS: &[Def] = &[
         "Triangles",
         Patterns,
         [
-            col!("a", "Color A", "#2a3a55"),
-            col!("b", "Color B", "#c7a45a"),
-            col!("c", "Color C", "#7a2a3a"),
-            col!("d", "Color D", "#e8dec4")
+            col!("a", "Colour A", "#2a3a55"),
+            col!("b", "Colour B", "#c7a45a"),
+            col!("c", "Colour C", "#7a2a3a"),
+            col!("d", "Colour D", "#e8dec4")
         ],
         [par!("n", "Cells", 2, 24, 2, 6)]
     ),
@@ -735,7 +735,7 @@ pub static FILTERS: &[FilterDef] = &[
         colors: &[],
         params: &[
             par!("block", "Block size", 1, 16, 1, 2),
-            par!("levels", "Color levels (0 off)", 0, 16, 1, 6),
+            par!("levels", "Colour levels (0 off)", 0, 16, 1, 6),
             par!("dither", "Dither", 0, 1, 0.05, 0.6),
         ],
     },
@@ -766,7 +766,7 @@ pub static FILTERS: &[FilterDef] = &[
     },
     FilterDef { id: "posterize", name: "Posterize", kind: F_POSTERIZE, colors: &[], params: &[par!("levels", "Levels", 2, 16, 1, 4)] },
     FilterDef { id: "dither", name: "Ordered dither", kind: F_DITHER, colors: &[], params: &[par!("levels", "Levels", 2, 16, 1, 4)] },
-    FilterDef { id: "psx15", name: "PSX 15-bit color", kind: F_PSX15, colors: &[], params: &[] },
+    FilterDef { id: "psx15", name: "PSX 15-bit colour", kind: F_PSX15, colors: &[], params: &[] },
     FilterDef { id: "invert", name: "Invert", kind: F_INVERT, colors: &[], params: &[] },
     FilterDef {
         id: "noise",
@@ -806,7 +806,7 @@ pub static PALETTES: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "Grayscale",
+        "Greyscale",
         &[
             "#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777", "#888888", "#999999", "#aaaaaa",
             "#bbbbbb", "#cccccc", "#dddddd", "#eeeeee", "#ffffff",
@@ -1058,8 +1058,6 @@ pub static PALETTES: &[(&str, &[&str])] = &[
 ];
 
 pub fn hex_rgb(h: &str) -> [u8; 3] {
-    let h = h.trim_start_matches('#');
-    let n = u32::from_str_radix(h, 16).unwrap_or(0);
-    [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+    crate::util::color::parse_rgb(h).unwrap_or_default()
 }
 pub use crate::util::color::rgb_hex;

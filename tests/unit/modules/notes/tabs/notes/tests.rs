@@ -14,8 +14,8 @@ fn links_tags_and_backlinks() {
     assert_eq!(links("see [[Town]] and [[ the inn ]], again [[town]] [[]] [[open"), vec!["Town", "the inn"]);
     assert_eq!(tags("# Heading\n#lore and #Quest-1, not #123 or a#b (#lore)"), vec!["lore", "quest-1"]);
     let mut n = Notes::fresh();
-    n.run("new");
-    n.run("new");
+    n.apply("new");
+    n.apply("new");
     assert_eq!(n.doc.notes[1].title, "New note 2");
     n.doc.notes[0].text = "go to [[Town]] #lore".into();
     n.cur = 0;
@@ -53,22 +53,61 @@ fn url_wraps_the_selection_or_goes_to_the_caret_with_the_address_selected() {
 #[test]
 fn a_format_button_uses_only_the_open_notes_selection() {
     let mut n = Notes::fresh();
-    n.run("new");
+    n.apply("new");
     n.doc.notes[0].text = "# Mira".into();
     n.sel = (0, 2, 6);
-    n.run("link");
+    n.apply("link");
     assert_eq!(n.doc.notes[0].text, "# [Mira](https://)");
-    n.run("new");
+    n.apply("new");
     n.doc.notes[1].text = "plain".into();
-    n.run("heading");
+    n.apply("heading");
     assert_eq!(n.doc.notes[1].text, "# plain");
 }
-#[test]
-fn the_preview_is_not_justified_in_a_column() {
-    let k = crate::ui::markdown::Look { size: 14.0, ink: theme::TEXT, soft: theme::SEPARATOR, accent: theme::ACCENT, panel: theme::DOCK };
+const LOOK: crate::ui::markdown::Look =
+    crate::ui::markdown::Look { size: 14.0, ink: theme::TEXT, soft: theme::SEPARATOR, accent: theme::ACCENT, panel: theme::DOCK };
+
+/// The texts of a drawn note with where each one stands.
+fn preview(text: &str) -> Vec<(String, egui::Rect)> {
     let ctx = egui::Context::default();
     let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        ui.columns(2, |c| crate::ui::markdown::show(&mut c[1], &md::parse("a short line"), &k));
+        crate::ui::markdown::show_rich(ui, &md::parse(text), &LOOK, &mut |_| None);
+    });
+    let words = out.shapes.iter().filter_map(|s| match &s.shape {
+        egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
+        _ => None,
+    });
+    words.collect()
+}
+
+#[test]
+fn a_link_stands_on_the_line_of_its_text() {
+    for text in ["see [[Town]] now", "- see [[Town]] now"] {
+        let words = preview(text);
+        let top = |w: &str| words.iter().find(|(t, _)| t.trim() == w).unwrap_or_else(|| panic!("no {w} in {words:?}")).1.top();
+        assert!((top("Town") - top("see")).abs() < 0.6 && (top("Town") - top("now")).abs() < 0.6, "{text}: {words:?}");
+    }
+}
+
+#[test]
+fn what_follows_a_list_stands_clear_of_it() {
+    let words = preview("- one\n- two\n\nafter");
+    let rect = |w: &str| words.iter().find(|(t, _)| t == w).unwrap_or_else(|| panic!("no {w} in {words:?}")).1;
+    let within = rect("two").top() - rect("one").bottom();
+    assert!(rect("after").top() - rect("two").bottom() > within + 2.0, "{words:?}");
+}
+
+#[test]
+fn ctrl_n_adds_a_note() {
+    let n = Notes::fresh();
+    assert!(n.claims_new_key(), "the shell leaves the keys to Notes");
+    assert_eq!(actions::NEW.keys, Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::N)));
+}
+
+#[test]
+fn the_preview_is_not_justified_in_a_column() {
+    let ctx = egui::Context::default();
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.columns(2, |c| crate::ui::markdown::show(&mut c[1], &md::parse("a short line"), &LOOK));
     });
     let justified: Vec<bool> = out
         .shapes
@@ -79,4 +118,45 @@ fn the_preview_is_not_justified_in_a_column() {
         })
         .collect();
     assert_eq!(justified, vec![false]);
+}
+
+#[test]
+fn a_search_result_is_cut_between_words_without_marks() {
+    let text = "# Chapter\n1. The storm closes the ferry\n2. [[Mira]] and **Theo** stuck at the [bar](https://x.y) until the morning comes round again";
+    let (line, at) = snippet(text, "mira").unwrap();
+    assert_eq!(&line[at.clone()], "Mira");
+    assert!(!line.contains("[[") && !line.contains("**") && !line.contains("https"), "{line}");
+    assert!(line.starts_with('\u{2026}') && line.ends_with('\u{2026}'), "{line}");
+    let words = plain(text);
+    for w in line.trim_matches('\u{2026}').split(' ') {
+        assert!(words.split(' ').any(|x| x == w), "{w} is cut");
+    }
+    assert_eq!(snippet("- [ ] Été done", "été").unwrap(), ("Été done".into(), 0..5));
+    // Only in a link's address: the list still shows the note, with no line under it.
+    assert_eq!(snippet("[bar](https://ferry)", "ferry"), None);
+}
+#[test]
+fn bold_and_italic_go_around_the_selection() {
+    assert_eq!(format_at("a word", (2, 6), "bold"), ("a **word**".into(), (4, 8)));
+    assert_eq!(format_at("", (0, 0), "italic"), ("*italic*".into(), (1, 7)));
+}
+#[test]
+fn the_source_keeps_every_character() {
+    let text = "see [[Town]] é [[ inn ]] [[open";
+    assert_eq!(source_job(text, theme::INFO).text, text);
+}
+#[test]
+fn a_new_note_goes_where_it_was_asked_for_and_asks_for_its_name() {
+    let mut n = Notes::fresh();
+    n.new_in = Some("World".into());
+    n.apply("new");
+    assert_eq!((n.doc.notes[0].folder.as_str(), n.naming), ("World", true));
+    n.apply("new");
+    assert_eq!(n.doc.notes[1].folder, "World", "beside the open note");
+    n.apply("delete");
+    assert!(!n.naming);
+    n.add_folder("  world ");
+    assert!(n.doc.folders.is_empty());
+    n.add_folder(" Story ");
+    assert_eq!(n.doc.folders, ["Story"]);
 }

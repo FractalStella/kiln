@@ -322,7 +322,7 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
     if show.shading {
         ui.horizontal(|ui| {
             ui.label("Shading");
-            for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat color")] {
+            for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat colour")] {
                 ch |= crate::theme::kit::selectable_value(ui, &mut v.shading, s, l).changed();
             }
         });

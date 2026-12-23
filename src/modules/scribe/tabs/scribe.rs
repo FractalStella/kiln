@@ -4,12 +4,13 @@ pub mod rich;
 mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
-use crate::ui::window;
+use crate::ui::colour::{Press, Swatches};
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, RichText, vec2};
+use eframe::egui::{self, RichText};
 use rich::{convert, doc::*, docx, editor::Editor};
 use std::collections::HashMap;
 
@@ -267,14 +268,9 @@ impl Scribe {
                     ed.style(|s| s.color = None);
                     ui.close();
                 }
-                for c in COLOURS {
-                    if ui
-                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
-                        .clicked()
-                    {
-                        ed.style(move |s| s.color = Some(c));
-                        ui.close();
-                    }
+                if let Some(Press::Pick(c)) = Swatches::new(&COLOURS, crate::theme::size::CONTROL).picked(st.color).show(ui) {
+                    ed.style(move |s| s.color = Some(c));
+                    ui.close();
                 }
             });
         });
@@ -295,14 +291,9 @@ impl Scribe {
                     ed.style(|s| s.highlight = None);
                     ui.close();
                 }
-                for c in MARKS {
-                    if ui
-                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(rich::layout::rgb(c)).wide(22.0))
-                        .clicked()
-                    {
-                        ed.style(move |s| s.highlight = Some(c));
-                        ui.close();
-                    }
+                if let Some(Press::Pick(c)) = Swatches::new(&MARKS, crate::theme::size::CONTROL).picked(st.highlight).show(ui) {
+                    ed.style(move |s| s.highlight = Some(c));
+                    ui.close();
                 }
             });
         });
@@ -314,7 +305,7 @@ impl Scribe {
             (Align::Left, "⬅", "Align left (Ctrl+Shift+L)"),
             (Align::Center, "↔", "Centre (Ctrl+Shift+E)"),
             (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
-            (Align::Justify, "☰", "Justify (Ctrl+Shift+J)"),
+            (Align::Justify, "≡", "Justify (Ctrl+Shift+J)"),
         ] {
             if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
@@ -377,7 +368,7 @@ impl Scribe {
             }
             crate::ui::menu::sub(ui, "grid", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                    if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
+                    if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         ed.insert_table(r, c);
                         ui.close();
                     }
@@ -504,6 +495,9 @@ impl Tab for Scribe {
     fn id(&self) -> &'static str {
         "scribe"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.menu_rows(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = crate::ui::files::take("scribe_open") {
             self.load(&p);
@@ -529,7 +523,7 @@ impl Tab for Scribe {
         let mut title = self.ed.doc.title.clone();
         let mut title_changed = false;
         let (w, c) = self.ed.doc.word_count();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "scribe",
             |ui| {
@@ -541,7 +535,8 @@ impl Tab for Scribe {
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     )
                     .changed();
-                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));
+                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" })))
+                    .on_hover_text(crate::util::text::pl(format!("{c} character(s)")));
             },
             |ui| {
                 let r = theme::primary_button(
@@ -550,7 +545,7 @@ impl Tab for Scribe {
                     "Export",
                     "Save a copy as Word, a printable web page (PDF), Markdown or plain text",
                 );
-                crate::theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     if crate::theme::btn(ui, "Word document (.docx)")
                         .on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages")
                         .clicked()
@@ -574,21 +569,6 @@ impl Tab for Scribe {
                         ui.close();
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "open", "Open a document (.docx, .md, .txt)…")
-                        .on_hover_text("Replaces what is in Scribe now")
-                        .clicked()
-                    {
-                        self.todo.push("open");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "search", "Find and replace   Ctrl+H").clicked() {
-                        self.todo.push("replace");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut self.outline, "Show the outline");
-                });
                 let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
                 crate::ui::menu::of(&r).stays_open().show(|ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
@@ -601,9 +581,6 @@ impl Tab for Scribe {
             self.ed.doc.title = title;
             self.ed.rev += 1;
         }
-        egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2)))
-            .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| {
@@ -612,7 +589,7 @@ impl Tab for Scribe {
         if self.ed.find.open {
             egui::Panel::top("scribe_find").frame(egui::Frame::NONE).show(ui, |ui| self.find_bar(ui));
         }
-        egui::Panel::bottom("scribe_status_bar").frame(theme::bar_card()).show(ui, |ui| self.status_bar(ui));
+        self.status_bar(ui);
         if ui.input(|i| i.key_pressed(egui::Key::F7)) {
             self.proofing.open = !self.proofing.open;
         }
@@ -669,36 +646,27 @@ impl Tab for Scribe {
             ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), true));
         }
         if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
-            let mut open = true;
-            let mut done = false;
-            window::Window::new("Link")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0))
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    if !self.ed.has_sel() {
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0));
-                    }
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0));
-                    r.request_focus();
-                    ui.horizontal(|ui| {
-                        if theme::primary_button(ui, "link", "Apply", "Put the link on the text").clicked()
-                            || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                        {
-                            done = true;
-                        }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove link").color(crate::theme::DANGER)).clicked() {
-                            self.link.1.clear();
-                            done = true;
-                        }
-                    });
-                });
-            if done {
+            // A selection may hold a link away from the caret.
+            let has_link = self.ed.has_sel() || self.ed.link_at_caret().is_some();
+            let answer = Dialog::new("Link").main("Apply").icon("link").tip("Put the link on the text").show(ui.ctx(), |ui, buttons| {
+                if !self.ed.has_sel() {
+                    ui.add(
+                        crate::theme::kit::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(f32::INFINITY),
+                    );
+                }
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(f32::INFINITY));
+                if has_link {
+                    buttons.other("Remove link", "");
+                }
+            });
+            if matches!(answer, Answer::Other(_)) {
+                self.link.1.clear();
+            }
+            if matches!(answer, Answer::Main | Answer::Other(_)) {
                 let (t, u) = self.link.clone();
                 self.ed.set_link(&t, &u);
             }
-            if done || !open {
+            if !answer.waiting() {
                 ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), false));
                 self.ed.want_focus = true;
             }
@@ -736,7 +704,7 @@ impl Tab for Scribe {
         Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty())
     }
     fn help(&self) -> &'static str {
-        "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nMenus along the top hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ⋯: open .docx / .md / .txt"
+        "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nThe menus in ☰ (Document, Edit, View...) hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ☰: open .docx / .md / .txt"
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension()

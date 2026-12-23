@@ -5,6 +5,8 @@
 //!   left and right margins are the same, and the centre slot is centred in the bar (so in the window, for a full
 //!   width bar) whenever it fits between the other two. When the slots do not fit, the bar wraps onto more lines; it
 //!   never cuts an item.
+//! - The strips a bar sits in are flush with the window, without a frame of their own: `module_bar` at the top of every
+//!   module, `tool_strip` for a tool's options under it, `status_bar` along the bottom, `edge_bar` for a footer.
 //! - A rail is one column of square buttons with the same margin on both sides; when it is too short it scrolls with
 //!   a floating scrollbar, so the margins stay equal.
 use super::size;
@@ -23,16 +25,16 @@ pub struct Probe {
     pub items: Vec<(&'static str, Rect)>,
 }
 
-/// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
-/// Every drawing test adds to it and only that check clears it, so the check runs on its own (tools/test.sh).
 #[cfg(test)]
-pub static PROBES: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    /// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
+    /// One list per thread: tests draw side by side, and one must not read what another drew.
+    pub static PROBES: std::cell::RefCell<Vec<Probe>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 #[cfg(test)]
 pub fn probe(kind: &'static str, id: &str, outer: Rect, items: Vec<(&'static str, Rect)>) {
-    if let Ok(mut l) = PROBES.lock() {
-        l.push(Probe { kind, id: id.to_string(), outer, items });
-    }
+    PROBES.with_borrow_mut(|l| l.push(Probe { kind, id: id.to_string(), outer, items }));
 }
 
 /// A bar slot: draws its items left to right.
@@ -95,6 +97,9 @@ fn line(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
     ((child.min_rect().right() - x0).max(0.0), child.min_rect())
 }
 
+/// Added to the bar's width for a slot that takes several lines, so `place` never takes it for one that fits.
+const WIDER: f32 = 1.0;
+
 /// Draws a bar of `height` (one line; it grows by lines when it wraps) over the width left in `ui`, with `INSET`
 /// margins at both ends. `id` keeps the slot widths between frames.
 pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
@@ -132,36 +137,50 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
             drawn.iter().map(|(_, r)| r.height()).fold(height, f32::max)
         }
         None => {
-            // Wrapped: each slot on its own line (left and centre share one when they fit), right aligned last.
+            // Wrapped: each slot on its own line, the right one at the end of the last line when it fits there.
             let mut y = inner.top();
-            let mut row = |ui: &mut egui::Ui, s: Slot| -> f32 {
+            // What is still free on the last line drawn: the right slot goes there when it fits.
+            let mut free = Rect::NOTHING;
+            // A slot that takes several lines is wider than what it drew: remembering that width would put it back on
+            // one line, where it does not fit, on every second frame.
+            let mut row = |ui: &mut egui::Ui, s: Slot, whole: f32| -> f32 {
                 let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
                 let x0 = child.cursor().left();
                 let inner_ui = child.horizontal_wrapped(|ui| {
                     ui.set_min_height(height);
-                    s(ui)
+                    s(ui);
+                    ui.cursor()
                 });
+                free = Rect::from_x_y_ranges(inner_ui.inner.left()..=inner.right(), inner_ui.inner.y_range());
                 let w = inner_ui.response.rect.right() - x0;
-                y += inner_ui.response.rect.height().max(height);
-                w.max(0.0)
+                let lines = inner_ui.response.rect.height().max(height);
+                y += lines;
+                if lines > height { w.max(whole) } else { w.max(0.0) }
             };
             if let Some(s) = slots.left {
-                now.left = row(ui, s);
+                now.left = row(ui, s, last.left);
             }
             if let Some(s) = slots.centre {
-                now.centre = row(ui, s);
+                now.centre = row(ui, s, last.centre);
             }
             if let Some(s) = slots.right {
-                let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let shares = last.right > 0.0 && last.right + size::GAP_L <= free.width() && free.height().is_finite();
+                let line = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let r = if shares { free } else { line };
                 let layout = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(layout));
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
                 s(&mut child);
                 let got = child.min_rect();
-                now.right = (inner.right() - got.left()).max(0.0);
-                y += got.height().max(height);
+                // On several lines its width says nothing: it asks for a line of its own next time, and is measured there.
+                let one_line = got.height() <= height.max(if shares { free.height() } else { 0.0 }) + 0.5;
+                now.right = if one_line { (inner.right() - got.left()).max(0.0) } else { inner.width() + WIDER };
+                // A right slot that drew nothing takes no line of its own.
+                if now.right > 0.0 && !shares {
+                    y += got.height().max(height);
+                }
             }
             y - inner.top()
         }
@@ -180,17 +199,126 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
     }
 }
 
-/// The frame of a bar docked at a window edge: the dock colour and outline, no inset (the bar places its margins).
-pub fn bar_frame() -> egui::Frame {
-    super::flush_dock()
+/// A flush strip along an edge, as tall as its content: no outline, no gap, no drag edge.
+fn strip<R>(ui: &mut egui::Ui, panel: egui::Panel, fill: egui::Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    panel.frame(super::flush_dock().fill(super::chrome(fill))).resizable(false).show_separator_line(false).show(ui, add).inner
 }
 
-/// A flush bar along the top or bottom of a module's work area (Paint's tool bar, canvas tabs and status bar):
-/// `bar_frame` in an edge panel, so every module's strips look the same.
+/// A flush footer or header in the colour of the panel it belongs to (canvas tabs, a commit button).
 pub fn edge_bar<R>(ui: &mut egui::Ui, id: &str, top: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let panel = if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) };
-    // The bar is as tall as its content: no drag edge.
-    panel.frame(bar_frame()).resizable(false).show_separator_line(false).show(ui, add).inner
+    strip(ui, if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) }, super::DOCK, add)
+}
+
+/// A footer of a panel's inset content (a form's fields and button), with nothing drawn around it: `edge_bar`'s dark
+/// edge would make it a box.
+pub fn inset_foot<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, size::GAP_M as i8));
+    egui::Panel::bottom(id).frame(frame).resizable(false).show_separator_line(false).show(ui, add).inner
+}
+
+/// The strip for tools and their options: solid and fixed above the work, never floating over it.
+pub fn tool_strip<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    strip(ui, egui::Panel::top(egui::Id::unique(id).with("kiln_tool_strip")), super::BAR, add)
+}
+
+/// A `tool_strip` with the bar's margins around rows that place themselves (options that wrap onto more lines).
+pub fn tool_row<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    tool_strip(ui, id, |ui| inset_row().show(ui, add).inner)
+}
+
+/// The bar's margins, as a frame without a fill.
+pub fn inset_row() -> egui::Frame {
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, size::GAP_S as i8))
+}
+
+/// The one bar at the top of a module, the same height in all of them. Its menus are not here but in Kiln's ☰
+/// (`Tab::menus`). `right` is laid out from the end: add the main action first so it ends up right-most.
+pub fn module_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    module_bar_slots(ui, id, Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) });
+}
+
+/// `module_bar` with something in the middle (play buttons).
+pub fn module_bar_slots(ui: &mut egui::Ui, id: &str, slots: Slots) {
+    tool_strip(ui, id, |ui| bar(ui, id, size::BAR, slots));
+}
+
+/// The bottom line of a module, from window edge to window edge: call it before the side panels. It is always
+/// `size::STATUS` high and holds facts (`fact`), each in its own place; what does not fit is cut at the end of `left`.
+/// `right` is laid out from the end.
+pub fn status_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    let panel = egui::Panel::bottom(egui::Id::unique(id).with("kiln_status_bar")).exact_size(size::STATUS);
+    strip(ui, panel, super::PANEL_HEADER, |ui| {
+        let full = ui.max_rect();
+        let inner = full.shrink2(vec2(size::INSET, 0.0));
+        let slot = |ui: &mut egui::Ui, rect: Rect, layout: egui::Layout| {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+            child.set_clip_rect(rect.intersect(ui.clip_rect()));
+            child.spacing_mut().item_spacing.x = size::GAP_L;
+            child
+        };
+        let mut end = slot(ui, inner, egui::Layout::right_to_left(egui::Align::Center));
+        right(&mut end);
+        let end = end.min_rect();
+        let room = Rect::from_min_max(inner.min, pos2((end.left() - size::GAP_L).max(inner.left()), inner.bottom()));
+        let mut start = slot(ui, room, egui::Layout::left_to_right(egui::Align::Center));
+        left(&mut start);
+        #[cfg(test)]
+        probe("status", id, full, vec![("left", start.min_rect().intersect(room)), ("right", end)]);
+        ui.advance_cursor_after_rect(full);
+    });
+}
+
+/// The widest a fact keeps its place for. A longer one (a file name) still shows whole, but gives the room back.
+const FACT_HOLDS: f32 = 160.0;
+
+/// One fact in a status bar. `name` tells it from the others: its place never gets narrower, so the facts after it
+/// stand still while its number changes.
+pub fn fact(ui: &mut egui::Ui, name: &str, text: impl Into<String>) -> egui::Response {
+    fact_ink(ui, name, text, super::TEXT_SECONDARY)
+}
+
+/// `fact` in a colour that means something: a warning, an error.
+pub fn fact_ink(ui: &mut egui::Ui, name: &str, text: impl Into<String>, ink: egui::Color32) -> egui::Response {
+    let text = text.into();
+    let galley = ui.painter().layout_no_wrap(text.clone(), egui::FontId::proportional(super::text::SMALL), ink);
+    let key = ui.scope_id().with(("kiln_fact", name));
+    let held: f32 = ui.data(|d| d.get_temp(key)).unwrap_or(0.0);
+    let width = galley.size().x.ceil().max(held);
+    ui.data_mut(|d| d.insert_temp(key, width.min(FACT_HOLDS)));
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, ink);
+    resp
+}
+
+/// What to do next while a tool of several steps is running, cut to the room left (whole on hover). Everything else
+/// about a tool is in its tooltip and in F1.
+pub fn hint(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    message(ui, text, super::TEXT_MUTED)
+}
+
+/// A line that says what just happened, in a colour that means something; cut to the room left (whole on hover).
+pub fn message(ui: &mut egui::Ui, text: &str, ink: egui::Color32) -> egui::Response {
+    let shown = egui::RichText::new(text).size(super::text::SMALL).color(ink);
+    ui.add(egui::Label::new(shown).truncate()).on_hover_text(text)
+}
+
+/// How long a message stays in a status bar.
+const MESSAGE_SHOWN_SECS: f64 = 5.0;
+
+/// Whether the message `text` of the bar `id` is still new enough to show: an old one never sits there.
+pub fn message_fresh(ui: &egui::Ui, id: &str, text: &str) -> bool {
+    let key = egui::Id::unique(("kiln_status_message", id));
+    let now = ui.input(|i| i.time);
+    let (seen, since): (String, f64) = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let since = if seen == text { since } else { now };
+    ui.data_mut(|d| d.insert_temp(key, (text.to_string(), since)));
+    let left = MESSAGE_SHOWN_SECS - (now - since);
+    if text.is_empty() || left <= 0.0 {
+        return false;
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    true
 }
 
 fn rail_id(id: &str) -> egui::Id {

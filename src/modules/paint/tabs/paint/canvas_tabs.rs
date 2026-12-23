@@ -1,7 +1,7 @@
 //! The strip of open canvases (QA-0121): every canvas you are working on is a tab, so several stay at hand and a click
 //! or Ctrl+PageUp / Ctrl+PageDown moves between them, like artboards in other paint programs. Closing a tab only puts
-//! the canvas away; it stays in the project and in the Canvases list. Delete canvas is in More.
-use super::{Dialog, Paint};
+//! the canvas away; it stays in the project and in the list the + opens. Delete canvas is in File.
+use super::{Dialog, Doc, Paint};
 use crate::modules::*;
 use egui::pos2;
 
@@ -55,7 +55,7 @@ impl Paint {
         }
     }
 
-    pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let mut pick: Option<u32> = None;
         let mut close: Option<u32> = None;
         let mut others: Option<u32> = None;
@@ -105,9 +105,15 @@ impl Paint {
                     });
                 });
             }
-            if crate::theme::icon_btn(ui, "plus", "A new canvas, opened in its own tab").clicked() {
-                new = true;
-            }
+            // New canvas, or one the project has already: every canvas is a click away from its tab.
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "plus", "New canvas, or open another one")).stays_open().show(|ui| {
+                if crate::ui::menu::item(ui, "plus", "New canvas…").clicked() {
+                    new = true;
+                    ui.close();
+                }
+                ui.separator();
+                self.gallery(ui, cx, doc);
+            });
         });
         if let Some(id) = pick {
             self.select_tex(id);

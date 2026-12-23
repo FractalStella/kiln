@@ -876,7 +876,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let cap_id = egui::Id::unique("ps_new_key");
     theme::row(ui, |ui| {
         let r = ui.add(
-            crate::theme::kit::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("new action, e.g. jump").desired_width(180.0),
+            crate::theme::kit::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("New action, e.g. jump").desired_width(180.0),
         );
         if theme::submitted(ui, &r) && !st.new_action.trim().is_empty() {
             changed |= add_new_action(st);
@@ -1147,7 +1147,7 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     theme::grid("ps_group_grid").show(ui, |ui| {
         for i in 0..new.len() {
             name_cell(ui, &new[i].0.clone(), theme::ACCENT);
-            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(300.0));
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut new[i].1).hint_text("Description").desired_width(300.0));
             if r.lost_focus() && new[i].1 != st.groups[i].1 {
                 dirty = true;
             }
@@ -1168,9 +1168,9 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let (nid, did) = (egui::Id::unique("ps_group_name"), egui::Id::unique("ps_group_desc"));
     theme::row(ui, |ui| {
         let rn = ui.add(
-            crate::theme::kit::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("group name").desired_width(theme::LABEL_W),
+            crate::theme::kit::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("Group name").desired_width(theme::LABEL_W),
         );
-        let rd = ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("description").desired_width(300.0));
+        let rd = ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("Description").desired_width(300.0));
         let add = theme::sbtn(ui, "Add group").clicked();
         if theme::submitted(ui, &rn) && !st.new_group.0.trim().is_empty() && st.new_group.1.trim().is_empty() {
             theme::focus(ui.ctx(), did);
@@ -1286,7 +1286,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 if !p.version.is_empty() {
                     crate::theme::kit::chip(ui, &p.version, crate::theme::Tone::Plain);
                 }
-                crate::forge_ui::tip(
+                crate::ui::tip::titled(
                     crate::theme::kit::chip(
                         ui,
                         if p.enabled { "On" } else { "Off" },

@@ -51,8 +51,14 @@ pub(super) fn columns(count: impl Fn(&str) -> usize, ncols: usize, order: &[Stri
     }
     out.into_iter().map(|c| c.1).collect()
 }
+/// What this frame typed, if it starts a search on Home: it must begin with a letter or digit, so that
+/// keys such as ? or Space stay shortcuts.
+pub fn search_start(events: &[egui::Event]) -> Option<String> {
+    let typed: String = events.iter().filter_map(|e| if let egui::Event::Text(t) = e { Some(t.as_str()) } else { None }).collect();
+    typed.starts_with(char::is_alphanumeric).then_some(typed)
+}
 pub(super) fn file_count(n: usize) -> String {
-    if n == 1 { "1 file".into() } else { format!("{n} files") }
+    if n == 1 { "1 file".into() } else { crate::util::text::pl(format!("{n} file(s)")) }
 }
 
 // What a wall change can touch: the snapshot that Ctrl+Z on Home puts back.

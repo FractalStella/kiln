@@ -1,7 +1,6 @@
 use super::ext::Fill;
 use super::*;
 use crate::modules::SharedTex;
-use crate::ui::window;
 
 #[derive(Clone, Copy)]
 pub struct AssetDrag(pub u32);
@@ -76,7 +75,7 @@ impl Rig2d {
         doc.roots.push(id);
         doc.update_src(id);
         self.sel = Sel::Node(id);
-        self.status = format!("Added '{}' ({}x{}) as a layer", t.name, t.w, t.h);
+        self.status = format!("Added '{}' ({} × {}) as a layer", t.name, t.w, t.h);
         self.commit();
     }
     pub fn asset_fill(&mut self, t: &SharedTex, target: Id) {
@@ -145,7 +144,7 @@ impl Rig2d {
         }
         doc.update_src(id);
         bump_rev();
-        self.status = format!("Layer now uses '{}' ({}x{}); undo restores the setup but not the old pixels", t.name, t.w, t.h);
+        self.status = format!("Layer now uses '{}' ({} × {}); undo restores the setup but not the old pixels", t.name, t.w, t.h);
         self.commit();
     }
     pub fn asset_tiled_bg(&mut self, t: &SharedTex) {
@@ -184,28 +183,25 @@ impl Rig2d {
         self.dirty = true;
     }
 
-    pub(super) fn assets_window(&mut self, ctx: &egui::Context) {
-        if !self.ext_ui.assets_open {
-            return;
-        }
-        let mut open = true;
+    pub(super) fn assets_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
-        window::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
-            ui.horizontal(|ui| { ui.label("Search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
-            crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
-            let q = self.ext_ui.assets_q.to_lowercase();
-            let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
-            // The list takes the height the window has, less the Shaders row under it.
-            let list_h = (ui.available_height() - 2.0 * crate::theme::ROW_H).max(crate::theme::ROW_H);
-            egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
+        ui.add(crate::theme::kit::TextEdit::search(&mut self.ext_ui.assets_q, "Search textures").desired_width(f32::INFINITY));
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
+        let q = self.ext_ui.assets_q.to_lowercase();
+        let list: Vec<SharedTex> =
+            self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
+        // The list takes the height the panel has, less the Shaders row under it.
+        let list_h = (ui.available_height() - 2.0 * crate::theme::ROW_H).max(crate::theme::ROW_H);
+        egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
                 if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in Paint." } else { "No match." }); }
                 for t in &list {
                     let th = self.thumb(ctx, t); let selected = self.ext_ui.asset_sel == Some(t.id);
                     crate::theme::group_frame().fill(if selected { crate::theme::CONTROL } else { Color32::TRANSPARENT }).show(ui, |ui| { ui.horizontal(|ui| {
                         let r = ui.dnd_drag_source(egui::Id::unique(("asset_drag", t.id)), AssetDrag(t.id), |ui| { ui.add(egui::Image::new((th.id(), vec2(56.0, 56.0 * (th.size()[1] as f32 / th.size()[0].max(1) as f32).clamp(0.2, 2.0)))).sense(egui::Sense::click())) });
                         if r.response.clicked() || r.inner.clicked() { self.ext_ui.asset_sel = Some(t.id); }
-                        ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{}x{}", t.w, t.h));
+                        ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{} × {}", t.w, t.h));
                             ui.horizontal_wrapped(|ui| {
                                 if crate::theme::small(ui, "Add as layer").on_hover_text("New sprite layer at the texture's resolution").clicked() { act = Some((0, t.clone())); }
                                 if ui.add_enabled(sel_layer.is_some(), crate::theme::kit::Button::new("Fill selected").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Tile it over the selected layer's silhouette (a clipped fill layer with scale / rotation / offset)").clicked() { act = Some((1, t.clone())); }
@@ -215,14 +211,10 @@ impl Rig2d {
                     }); });
                 }
             });
-            ui.separator();
-            crate::theme::kit::Fold::new("Shaders").default_open(false).show(ui, |ui| {
-                crate::theme::note(ui, crate::theme::Tone::Gold, "Shader assets are not available here yet.");
-            });
+        ui.separator();
+        crate::theme::kit::Fold::new("Shaders").default_open(false).show(ui, |ui| {
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Shader assets are not available here yet.");
         });
-        if !open {
-            self.ext_ui.assets_open = false;
-        }
         if let Some((k, t)) = act {
             match (k, sel_layer) {
                 (0, _) => self.asset_add_layer(&t, None),

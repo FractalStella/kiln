@@ -5,7 +5,7 @@ use crate::sfx::{
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -188,7 +188,7 @@ pub struct Studio {
     folder_buf: String,
     confirm_del: Option<Vec<u32>>,
     show_fx: bool,
-    export_open: bool,
+    export_asked: bool,
     export_scope: u8,
     hist: History,
 }
@@ -268,7 +268,7 @@ impl Studio {
             folder_buf: String::new(),
             confirm_del: None,
             show_fx: true,
-            export_open: false,
+            export_asked: false,
             export_scope: 0,
             hist: History::default(),
         }
@@ -714,7 +714,7 @@ impl Studio {
         }
         self.s.lines = lines;
         self.s.cur = self.s.cur.min(self.s.lines.len().saturating_sub(1));
-        self.status = format!("Script: {} lines", self.s.lines.len());
+        self.status = crate::util::text::pl(format!("Script: {} line(s)", self.s.lines.len()));
     }
     fn send(&mut self, ids: Vec<u32>, to: &str) {
         if ids.is_empty() {
@@ -862,111 +862,112 @@ impl Studio {
         } else {
             format!("LINE {} OF {}", self.s.cur + 1, self.s.lines.len())
         };
-        kit::bar3(
+        theme::module_bar_slots(
             ui,
             "st_top",
-            |ui| {
-                theme::segmented(
-                    ui,
-                    &mut v,
-                    &[
-                        (View::Record, "Record", "Read the line, press the red button, cut clips out of the take"),
-                        (View::Clips, "Clips", "Every clip: play, rename, tag, process, send to Arrange"),
-                        (View::Bank, "Sound bank", "The project sound bank: edit, trim and split any sound"),
-                    ],
-                );
-                if rec_view {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("Mic").color(TEXT_MUTED));
-                    crate::theme::kit::ComboBox::from_id_salt("st_dev")
-                        .width(190.0)
-                        .selected_text(cur)
-                        .show_ui(ui, |ui| {
-                            if crate::theme::kit::selectable_label(ui, dev.is_none(), "System default").clicked() {
-                                pick = Some(None);
-                            }
-                            for i in &inputs {
-                                if crate::theme::kit::selectable_label(
-                                    ui,
-                                    dev.as_deref() == Some(&i.id),
-                                    format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate),
-                                )
-                                .on_hover_text(&i.id)
-                                .clicked()
-                                {
-                                    pick = Some(Some(i.id.clone()));
-                                }
-                            }
-                            if inputs.is_empty() {
-                                ui.weak("No input devices found");
-                            }
-                        })
-                        .response
-                        .on_hover_text("The microphone to record from (more mic options in ⋯)");
-                    if nch > 1 {
-                        crate::theme::kit::ComboBox::from_id_salt("st_ch")
-                            .width(84.0)
-                            .selected_text(if chan == 0 { "All inputs".to_string() } else { format!("Input {chan}") })
+            theme::Slots {
+                left: Some(Box::new(|ui| {
+                    theme::segmented(
+                        ui,
+                        &mut v,
+                        &[
+                            (View::Record, "Record", "Read the line, press the red button, cut clips out of the take"),
+                            (View::Clips, "Clips", "Every clip: play, rename, tag, process, send to Arrange"),
+                            (View::Bank, "Sound bank", "The project sound bank: edit, trim and split any sound"),
+                        ],
+                    );
+                    if rec_view {
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("Mic").color(TEXT_MUTED));
+                        crate::theme::kit::ComboBox::from_id_salt("st_dev")
+                            .width(190.0)
+                            .selected_text(cur)
                             .show_ui(ui, |ui| {
-                                for c in 0..=nch as usize {
-                                    crate::theme::kit::selectable_value(
+                                if crate::theme::kit::selectable_label(ui, dev.is_none(), "System default").clicked() {
+                                    pick = Some(None);
+                                }
+                                for i in &inputs {
+                                    if crate::theme::kit::selectable_label(
                                         ui,
-                                        &mut chan,
-                                        c,
-                                        if c == 0 { "Mix all inputs".to_string() } else { format!("Input {c} only") },
-                                    );
+                                        dev.as_deref() == Some(&i.id),
+                                        format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate),
+                                    )
+                                    .on_hover_text(&i.id)
+                                    .clicked()
+                                    {
+                                        pick = Some(Some(i.id.clone()));
+                                    }
+                                }
+                                if inputs.is_empty() {
+                                    ui.weak("No input devices found");
                                 }
                             })
                             .response
-                            .on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into");
-                    }
-                }
-            },
-            |ui| {
-                if rec_view {
-                    kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, 118.0)
-                        .on_hover_text("Length of the take (counts up while recording)");
-                }
-            },
-            |ui| {
-                if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() {
-                    self.export_open = true;
-                }
-                if rec_view {
-                    let on = self.rec.is_some();
-                    if ui
-                        .add_enabled(!self.recording(), crate::theme::kit::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on))
-                        .on_disabled_hover_text("Stop recording first")
-                        .on_hover_text(if on {
-                            "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module"
-                        } else {
-                            "Click to open the microphone"
-                        })
-                        .clicked()
-                    {
-                        if on {
-                            self.rec = None;
-                            self.prefs.mic_off = true;
-                        } else {
-                            self.prefs.mic_off = false;
-                            self.rec_err = None;
-                            self.open_mic();
+                            .on_hover_text("The microphone to record from (more mic options in ☰)");
+                        if nch > 1 {
+                            crate::theme::kit::ComboBox::from_id_salt("st_ch")
+                                .width(84.0)
+                                .selected_text(if chan == 0 { "All inputs".to_string() } else { format!("Input {chan}") })
+                                .show_ui(ui, |ui| {
+                                    for c in 0..=nch as usize {
+                                        crate::theme::kit::selectable_value(
+                                            ui,
+                                            &mut chan,
+                                            c,
+                                            if c == 0 { "Mix all inputs".to_string() } else { format!("Input {c} only") },
+                                        );
+                                    }
+                                })
+                                .response
+                                .on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into");
                         }
                     }
-                }
-                crate::ui::menu::more(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
-                if self.view != View::Bank
-                    && theme::icon_text_button(
-                        ui,
-                        "effect",
-                        "Effects",
-                        self.show_fx,
-                        "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...",
-                    )
-                    .clicked()
-                {
-                    self.show_fx = !self.show_fx;
-                }
+                })),
+                centre: Some(Box::new(|ui| {
+                    if rec_view {
+                        kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, kit::LCD_W)
+                            .on_hover_text("Length of the take (counts up while recording)");
+                    }
+                })),
+                right: Some(Box::new(|ui| {
+                    if rec_view {
+                        let on = self.rec.is_some();
+                        if ui
+                            .add_enabled(
+                                !self.recording(),
+                                crate::theme::kit::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on),
+                            )
+                            .on_disabled_hover_text("Stop recording first")
+                            .on_hover_text(if on {
+                                "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module"
+                            } else {
+                                "Click to open the microphone"
+                            })
+                            .clicked()
+                        {
+                            if on {
+                                self.rec = None;
+                                self.prefs.mic_off = true;
+                            } else {
+                                self.prefs.mic_off = false;
+                                self.rec_err = None;
+                                self.open_mic();
+                            }
+                        }
+                    }
+                    if self.view != View::Bank
+                        && theme::icon_text_button(
+                            ui,
+                            "effect",
+                            "Effects",
+                            self.show_fx,
+                            "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...",
+                        )
+                        .clicked()
+                    {
+                        self.show_fx = !self.show_fx;
+                    }
+                })),
             },
         );
         self.view = v;
@@ -1041,7 +1042,7 @@ impl Studio {
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.s.name)
                         .desired_width(ui.available_width().min(150.0))
-                        .hint_text("session name"),
+                        .hint_text("Session name"),
                 )
                 .on_hover_text("Session name (used for folders and file names)");
             });
@@ -1101,7 +1102,9 @@ impl Studio {
         }
         let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count();
         ui.add(crate::theme::look::progress(done as f32 / self.s.lines.len() as f32).desired_height(6.0));
-        ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(TEXT_MUTED));
+        ui.label(
+            RichText::new(crate::util::text::pl(format!("{done} of {} line(s) recorded", self.s.lines.len()))).small().color(TEXT_MUTED),
+        );
         let mut pick = None;
         let cur = self.s.cur;
         let recording = self.recording();
@@ -1282,7 +1285,7 @@ impl Studio {
         ui.horizontal(|ui| {
             let playing = self.playhead().is_some();
             if crate::theme::enabled_group(ui, !recording, "Stop the recording first", |ui| {
-                kit::play_button(ui, playing, 32.0, "Space - play the selection, the picked clip or the take")
+                kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play the selection, the picked clip or the take")
             })
             .inner
             .clicked()
@@ -1627,7 +1630,7 @@ impl Studio {
                     }
                 }
                 drop(b);
-                self.status = format!("Processed {n} clips");
+                self.status = crate::util::text::pl(format!("Processed {n} clip(s)"));
             }
             if crate::theme::btn(ui, "Apply to every clip of this session").clicked() {
                 let root = self.folder_root();
@@ -1642,7 +1645,7 @@ impl Studio {
                 }
                 b.rev += 1;
                 drop(b);
-                self.status = format!("Processed {k} clips");
+                self.status = crate::util::text::pl(format!("Processed {k} clip(s)"));
             }
         });
         if let Some(id) = self.focus {
@@ -1771,7 +1774,7 @@ impl Studio {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(DOCK).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
             ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Search name, tag or line text").desired_width(240.0));
-                ui.label(RichText::new(format!("{} clips", ids.len())).color(TEXT_MUTED));
+                ui.label(RichText::new(crate::util::text::pl(format!("{} clip(s)", ids.len()))).color(TEXT_MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
             });
             ui.add_space(4.0);
@@ -1781,7 +1784,7 @@ impl Studio {
                     ui.label(RichText::new(format!("{n} selected")).strong().color(TEXT)); ui.add_space(6.0);
                     if crate::theme::btn(ui, "Send to Arrange").on_hover_text("Drop them as audio clips on an Arrange track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
                     if crate::theme::btn(ui, "Make instruments").on_hover_text("One sample instrument per clip, for Compose and Arrange").clicked() { self.send(sel.clone(), "tracker"); }
-                    if crate::theme::btn(ui, "Normalize to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
+                    if crate::theme::btn(ui, "Normalise to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
                     crate::theme::kit::menu_button(ui, "Rename, move, tag ▾", |ui| { ui.set_min_width(300.0);
                         theme::section(ui, "Rename by pattern");
                         ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tpl).desired_width(170.0)).on_hover_text("{who} {line} {n} {take} {session} {text}");
@@ -1792,7 +1795,7 @@ impl Studio {
                         ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut self.folder_buf).hint_text("folder/sub").desired_width(170.0));
                             if crate::theme::btn(ui, "Move").clicked() { let f = self.folder_buf.trim().trim_matches('/').to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.folder = f.clone(); } } } });
                         theme::section(ui, "Tag");
-                        ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(120.0));
+                        ui.horizontal(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tag_buf).hint_text("Tag").desired_width(120.0));
                             if crate::theme::btn(ui, "Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
                             if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
                     });
@@ -1835,9 +1838,10 @@ impl Studio {
         });
     }
 
-    fn export_window(&mut self, ctx: &egui::Context) {
-        if !self.export_open {
-            return;
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        if std::mem::take(&mut self.export_asked) {
+            export_card::open(ui.ctx(), "studio");
         }
         let session: Vec<u32> = {
             let root = self.folder_root();
@@ -1852,72 +1856,41 @@ impl Studio {
         if self.export_scope == 0 && self.sel.is_empty() {
             self.export_scope = 1;
         }
-        let mut go = false;
-        let mut close = false;
-        let m = window::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(TEXT));
-            ui.add_space(8.0);
-            theme::section(ui, "Which clips");
-            crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {
-                crate::theme::kit::radio_value(ui, &mut self.export_scope, 0, format!("The selected clips ({})", self.sel.len()))
-            });
-            crate::theme::kit::radio_value(ui, &mut self.export_scope, 1, format!("Every clip of this session ({})", session.len()));
-            crate::theme::kit::radio_value(ui, &mut self.export_scope, 2, format!("Every clip of the project ({})", every.len()));
-            theme::section(ui, "Format");
-            ui.horizontal(|ui| {
-                ui.label("WAV bit depth");
-                for b in [16u32, 24, 32] {
-                    crate::theme::kit::selectable_value(ui, &mut self.prefs.bits, b, format!("{b}{}", if b == 32 { " float" } else { "" }));
-                }
-            });
-            crate::forge_ui::toggle(ui, &mut self.prefs.csv, "Also write lines.csv (file, character, line, text)", "");
-            ui.label(
-                RichText::new("Files are named after the clips (rename them in Clips). The effects of each clip are applied.")
-                    .small()
-                    .color(TEXT_MUTED),
-            );
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let n = match self.export_scope {
-                        0 => self.sel.len(),
-                        1 => session.len(),
-                        _ => every.len(),
-                    };
-                    if crate::theme::enabled_group(ui, n > 0, "There is nothing to export yet", |ui| {
-                        theme::primary_button(
-                            ui,
-                            "export",
-                            &format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }),
-                            "Pick a folder",
-                        )
-                    })
-                    .inner
-                    .clicked()
-                    {
-                        go = true;
-                    }
-                    if theme::quiet_button(ui, "Cancel", "").clicked() {
-                        close = true;
+        let counts = [self.sel.len(), session.len(), every.len()];
+        let card = ExportCard::new("studio", "Clips as WAV files, with a list of the script's lines");
+        let pressed = card.nothing_when(every.is_empty(), "Record a take and make a clip from it first").show(ui, |ui, end| {
+            let label =
+                |scope: usize| format!("{} ({})", ["The selected clips", "This session", "The whole project"][scope], counts[scope]);
+            crate::theme::kit::prop_row(ui, "Clips", "", |ui| {
+                let now = label(self.export_scope as usize);
+                crate::theme::kit::ComboBox::from_id_salt("st_scope").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
+                    for scope in 0..counts.len() {
+                        crate::theme::enabled_group(ui, counts[scope] > 0, "No clips there yet", |ui| {
+                            crate::theme::kit::selectable_value(ui, &mut self.export_scope, scope as u8, label(scope))
+                        });
                     }
                 });
             });
+            let list = [
+                Format::new(16u32, "WAV, 16-bit", "Small, and right for nearly every game"),
+                Format::new(24, "WAV, 24-bit", "For more work in another sound program"),
+                Format::new(32, "WAV, 32-bit float", "Keeps everything, also what is too loud"),
+            ];
+            export_card::formats(ui, &mut self.prefs.bits, &list);
+            let tip = "lines.csv: the file, character, line and text of every clip";
+            crate::theme::kit::switch(ui, &mut self.prefs.csv, "A list of the lines too", tip);
+            let n = counts[self.export_scope as usize];
+            end.off_when(n == 0, "These have no clips yet");
+            end.place("Into a folder you choose next");
+            end.main(format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }));
         });
-        if m.should_close() {
-            close = true;
-        }
-        if go {
+        if pressed {
             self.export_ids = match self.export_scope {
                 0 => self.sel.iter().copied().collect(),
                 1 => session,
                 _ => every,
             };
             crate::ui::files::export_folder("st_export", || crate::ui::files::Dialog::new().set_title("Export clips to this folder"));
-            close = true;
-        }
-        if close {
-            self.export_open = false;
         }
     }
 
@@ -1940,7 +1913,7 @@ impl Studio {
         if ctx.egui_wants_keyboard_input()
             || self.view == View::Bank
             || self.script_edit.is_some()
-            || self.export_open
+            || crate::ui::export_card::is_open(ctx, "studio")
             || self.confirm_del.is_some()
         {
             return;
@@ -2011,36 +1984,14 @@ impl Studio {
     }
     fn confirm(&mut self, ctx: &egui::Context) {
         let Some(ids) = self.confirm_del.clone() else { return };
-        let mut close = None;
-        window::Window::new("Delete sounds?").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.label(format!(
-                    "Delete {} sound{} from the project? Clips cut from a deleted take keep working.",
-                    ids.len(),
-                    if ids.len() == 1 { "" } else { "s" }
-                ));
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
-                        close = Some(true);
-                    }
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = Some(false);
-                    }
-                });
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    close = Some(false);
-                }
-                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    close = Some(true);
-                }
-            },
-        );
-        if let Some(ok) = close {
+        let many = if ids.len() == 1 { "" } else { "s" };
+        let title = format!("Delete {} sound{many}?", ids.len());
+        let answer = dialog::confirm(ctx, &title, "They leave the project. Clips cut from a deleted take keep working.", "Delete");
+        if answer == Answer::Main {
+            self.delete(&ids);
+        }
+        if !answer.waiting() {
             self.confirm_del = None;
-            if ok {
-                self.delete(&ids);
-            }
         }
     }
 }
@@ -2096,6 +2047,12 @@ impl Tab for Studio {
     }
     fn help(&self) -> &'static str {
         "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script\nCtrl+Z / Ctrl+Shift+Z - undo / redo takes, clips, the script and effects"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.more_items(ui);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -2155,7 +2112,6 @@ impl Tab for Studio {
                 flush_status(&mut self.bank_ed.status);
             }
         }
-        self.export_window(&ctx);
         self.confirm(&ctx);
         self.save_prefs();
         if !ctx.text_edit_focused() && !ctx.input(|i| i.pointer.any_down()) {
@@ -2262,7 +2218,7 @@ impl Tab for Studio {
         if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "clips") {
             self.view = View::Clips;
         } else if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "export") {
-            self.export_open = true;
+            self.export_asked = true;
         }
     }
 }

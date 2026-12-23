@@ -519,36 +519,46 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
-/// PA-01: every filter and adjustment window was a blank card, its title row having taken all the height.
+/// PA-01 and PA-02: every filter's settings and buttons are in a panel that leaves the picture free.
 #[cfg(feature = "m-engine")]
 #[test]
-fn every_adjustment_window_shows_its_buttons() {
+fn every_adjustment_panel_shows_its_buttons_beside_the_picture() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();
     let mut paint = Paint::new(&gpu, &rs);
-    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-    let id = paint.add_tex(&mut cx, "t", 64, 64, vec![128; 64 * 64 * 4]);
+    let id = paint.add_tex(&mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }, "t", 64, 64, vec![128; 64 * 64 * 4]);
+    let cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
     for size in [egui::vec2(1024.0, 700.0), egui::vec2(1600.0, 900.0)] {
-        // Roughly what the docks and bars leave of the window.
-        let canvas = egui::Rect::from_min_max(pos2(56.0, 80.0), pos2(size.x - 300.0, size.y - 32.0));
-        paint.view.canvas_rect = canvas;
-        let doc = paint.load_doc(&cx, id);
-        let mut h = Harness::builder().with_size(size).build_ui_state(
-            |ui, (paint, doc): &mut (&mut Paint, Option<Doc>)| {
-                crate::theme::apply(ui.ctx());
-                paint.adjust_window(ui.ctx(), doc);
-            },
-            (&mut paint, doc),
-        );
-        for kind in adjust::ADJUSTMENTS.into_iter().chain(adjust::FILTERS) {
-            let (paint, doc) = h.state_mut();
-            paint.adjust_open(doc.as_mut().expect("a canvas"), kind);
-            h.run_steps(4);
-            for label in ["Reset", "Cancel", "Apply to"] {
-                let r = h.get_by_label_contains(label).rect();
-                assert!(canvas.contains_rect(r), "{} at {size}: {label} is off the canvas at {r:?}", kind.name());
+        // The picture fills the canvas, or leaves room beside it.
+        for zoom in [12.0, 2.0] {
+            let mut h = Harness::builder().with_size(size).build_ui_state(
+                |ui, (paint, doc): &mut (&mut Paint, Option<Doc>)| {
+                    crate::theme::apply(ui.ctx());
+                    paint.view.canvas_rect = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(size.x - 344.0, size.y));
+                    paint.view.page_px = egui::vec2(64.0, 64.0);
+                    (paint.view.zoom, paint.view.pan) = (zoom, egui::vec2(20.0, 20.0));
+                    paint.docks_ui(ui, &cx, doc, false);
+                    paint.adjust_tick(ui.ctx(), doc);
+                },
+                (&mut paint, None),
+            );
+            let doc = h.state_mut().0.load_doc(&cx, id);
+            h.state_mut().1 = doc;
+            let picture = egui::Rect::from_min_size(pos2(20.0, 20.0), egui::Vec2::splat(64.0 * zoom));
+            for kind in adjust::ADJUSTMENTS.into_iter().chain(adjust::FILTERS) {
+                let (paint, doc) = h.state_mut();
+                paint.adjust_open(doc.as_mut().expect("a canvas"), kind);
+                h.run_steps(4);
+                for label in ["Reset", "Cancel", "Apply"] {
+                    let r = h.get_by_label_contains(label).rect();
+                    let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), size);
+                    assert!(screen.contains_rect(r), "{} at {size}: {label} is off the window at {r:?}", kind.name());
+                    // A narrow window shuts the docks to icons and leaves it no other room.
+                    let free = size.x < 1600.0 || !picture.intersects(r);
+                    assert!(free, "{} at {size}: {label} covers the picture at {r:?}", kind.name());
+                }
             }
         }
     }

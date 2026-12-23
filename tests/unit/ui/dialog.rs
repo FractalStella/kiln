@@ -1,0 +1,280 @@
+use super::*;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+
+const SCREEN: egui::Vec2 = vec2(1024.0, 700.0);
+
+/// A window of Kiln without a desktop: each `draw` is a frame.
+struct Screen {
+    ctx: Context,
+    frame: usize,
+}
+
+impl Screen {
+    fn new() -> Self {
+        let ctx = Context::default();
+        theme::apply(&ctx);
+        Self { ctx, frame: 0 }
+    }
+
+    fn draw<R>(&mut self, events: Vec<Event>, mut add: impl FnMut(&mut Ui) -> R) -> R {
+        self.frame += 1;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
+            time: Some(self.frame as f64 / 60.0),
+            events,
+            ..Default::default()
+        };
+        let mut out = None;
+        let _ = self.ctx.run_ui(input, |ui| {
+            // A frame may be laid out twice; the first pass has the keys.
+            let now = add(ui);
+            out.get_or_insert(now);
+        });
+        out.unwrap()
+    }
+
+    /// Draws `add` until it stands still.
+    fn settle<R>(&mut self, mut add: impl FnMut(&mut Ui) -> R) {
+        for _ in 0..5 {
+            self.draw(vec![], &mut add);
+        }
+    }
+}
+
+fn press(key: Key) -> Vec<Event> {
+    vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]
+}
+
+fn typed(text: &str) -> Vec<Event> {
+    vec![Event::Text(text.into())]
+}
+
+fn button(at: Pos2, pressed: bool) -> Vec<Event> {
+    vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }]
+}
+
+#[test]
+fn typing_goes_into_the_open_dialog() {
+    let mut s = Screen::new();
+    let (mut behind, mut name) = (String::from("behind"), String::new());
+    let mut heard = false;
+    s.draw(vec![], |ui| ui.add(kit::TextEdit::singleline(&mut behind)).request_focus());
+    let mut both = |s: &mut Screen, events| {
+        s.draw(events, |ui| {
+            heard |= ui.input(|i| i.events.iter().any(|e| matches!(e, Event::Text(_) | Event::Key { .. })));
+            ui.add(kit::TextEdit::singleline(&mut behind));
+            ask_text(ui.ctx(), "Name it", &mut name, "Name", "Create")
+        })
+    };
+    for _ in 0..5 {
+        both(&mut s, vec![]);
+    }
+    both(&mut s, typed("rock"));
+    both(&mut s, press(Key::Backspace));
+    both(&mut s, vec![]);
+    assert_eq!((behind.as_str(), name.as_str()), ("behind", "roc"));
+    assert!(!heard, "a screen behind the dialog heard the keys");
+}
+
+#[test]
+fn esc_is_cancel_and_enter_is_the_main_button() {
+    for (key, want) in [(Key::Escape, Answer::Cancel), (Key::Enter, Answer::Main)] {
+        let mut s = Screen::new();
+        let mut name = String::from("rock");
+        let mut ask = |ui: &mut Ui| ask_text(ui.ctx(), "Name it", &mut name, "Name", "Create");
+        s.settle(&mut ask);
+        assert_eq!(s.draw(press(key), &mut ask), want, "{key:?}");
+    }
+}
+
+#[test]
+fn enter_does_not_press_a_button_that_is_off_or_red() {
+    let mut s = Screen::new();
+    let mut empty = String::new();
+    let mut ask = |ui: &mut Ui| ask_text(ui.ctx(), "Name it", &mut empty, "Name", "Create");
+    s.settle(&mut ask);
+    assert_eq!(s.draw(press(Key::Enter), &mut ask), Answer::Waiting);
+
+    let mut s = Screen::new();
+    let ask = |ui: &mut Ui| confirm(ui.ctx(), "Delete rock?", "It is gone for good.", "Delete");
+    s.settle(ask);
+    assert_eq!(s.draw(press(Key::Enter), ask), Answer::Waiting);
+    assert_eq!(s.draw(press(Key::Escape), ask), Answer::Cancel);
+}
+
+#[test]
+fn the_key_that_opens_a_dialog_does_not_answer_it() {
+    for key in [Key::Enter, Key::Escape] {
+        let mut s = Screen::new();
+        s.draw(vec![], |_| ());
+        let ask = |ui: &mut Ui| Dialog::new("Restore?").main("Restore").show(ui.ctx(), |_, _| ());
+        assert_eq!(s.draw(press(key), ask), Answer::Waiting, "{key:?}");
+        assert_eq!(s.draw(vec![], ask), Answer::Waiting, "{key:?}");
+    }
+}
+
+/// Two dialogs, then two windows: Esc takes the top one, and only that.
+#[test]
+fn esc_closes_one_at_a_time() {
+    let mut s = Screen::new();
+    let mut two = |ui: &mut Ui| {
+        let first = Dialog::new("First").show(ui.ctx(), |_, _| ());
+        (first, Dialog::new("Second").show(ui.ctx(), |_, _| ()))
+    };
+    s.settle(&mut two);
+    assert_eq!(s.draw(press(Key::Escape), &mut two), (Answer::Waiting, Answer::Cancel));
+
+    let mut s = Screen::new();
+    let mut open = [true, true];
+    let mut windows = |ui: &mut Ui| {
+        for (name, open) in ["A", "B"].into_iter().zip(&mut open) {
+            Window::new(name).open(open).show(ui.ctx(), |ui| ui.label(name));
+        }
+        open
+    };
+    s.settle(&mut windows);
+    s.draw(press(Key::Escape), &mut windows);
+    let left = s.draw(vec![], &mut windows);
+    assert_eq!(left.iter().filter(|o| **o).count(), 1, "{left:?}");
+    s.draw(press(Key::Escape), &mut windows);
+    assert_eq!(s.draw(vec![], &mut windows), [false, false]);
+}
+
+/// A window that is open under a dialog keeps open when Esc answers the dialog.
+#[test]
+fn esc_for_a_dialog_leaves_the_window_under_it() {
+    let mut s = Screen::new();
+    let mut open = true;
+    let mut both = |ui: &mut Ui| {
+        Window::new("Settings").open(&mut open).show(ui.ctx(), |ui| ui.label("Settings"));
+        (open, Dialog::new("Sure?").show(ui.ctx(), |_, _| ()))
+    };
+    s.settle(&mut both);
+    assert_eq!(s.draw(press(Key::Escape), &mut both), (true, Answer::Cancel));
+}
+
+#[test]
+fn it_opens_in_the_middle_and_can_be_moved() {
+    let mut s = Screen::new();
+    let ask = |ui: &mut Ui| {
+        confirm(ui.ctx(), "Delete rock?", "It is gone for good.", "Delete");
+        let id = Id::unique(("kiln_dialog", "Delete rock?"));
+        ui.ctx().memory(|m| m.area_rect(id)).unwrap_or(Rect::NOTHING)
+    };
+    s.settle(ask);
+    let at = s.draw(vec![], ask);
+    assert!((at.center() - (SCREEN / 2.0).to_pos2()).length() < 2.0, "{at:?}");
+    let grip = pos2(at.center().x, at.top() + 10.0);
+    s.draw(button(grip, true), ask);
+    for step in 1..=5 {
+        s.draw(vec![Event::PointerMoved(grip + vec2(20.0, 10.0) * step as f32)], ask);
+    }
+    s.draw(button(grip + vec2(100.0, 50.0), false), ask);
+    s.settle(ask);
+    let moved = s.draw(vec![], ask);
+    assert!((moved.center() - at.center() - vec2(100.0, 50.0)).length() < 12.0, "{at:?} went to {moved:?}");
+}
+
+#[test]
+fn it_opens_at_the_place_it_is_given() {
+    let mut s = Screen::new();
+    let corner = pos2(120.0, 90.0);
+    let ask = |ui: &mut Ui| {
+        Dialog::new("Breakpoint").at(corner).main("Save").show(ui.ctx(), |ui, _| {
+            ui.label("Only when");
+        });
+        let id = Id::unique(("kiln_dialog", "Breakpoint"));
+        ui.ctx().memory(|m| m.area_rect(id)).unwrap_or(Rect::NOTHING)
+    };
+    s.settle(ask);
+    let at = s.draw(vec![], ask);
+    assert!((at.min - corner).length() < 2.0, "{at:?}");
+}
+
+/// Esc in a field only leaves the field; the next one closes the window.
+#[test]
+fn esc_in_a_field_of_a_window_leaves_the_field_first() {
+    let mut s = Screen::new();
+    let (mut open, mut text, mut focus) = (true, String::new(), true);
+    let mut window = |ui: &mut Ui| {
+        Window::new("Settings").open(&mut open).show(ui.ctx(), |ui| {
+            let field = ui.add(kit::TextEdit::singleline(&mut text));
+            if std::mem::take(&mut focus) {
+                field.request_focus();
+            }
+        });
+        open
+    };
+    s.settle(&mut window);
+    assert!(s.draw(press(Key::Escape), &mut window));
+    s.draw(vec![], &mut window);
+    assert!(!s.draw(press(Key::Escape), &mut window));
+}
+
+/// A field with a button of its own keeps its Enter.
+#[test]
+fn a_field_can_take_enter_for_itself() {
+    let mut s = Screen::new();
+    let (mut name, mut saved) = (String::from("card"), 0);
+    let mut ask = |ui: &mut Ui| {
+        let answer = Dialog::new("New canvas").main("Create").show(ui.ctx(), |ui, _| {
+            let field = ui.add(kit::TextEdit::singleline(&mut name));
+            saved += usize::from(keys::takes_enter(&field));
+        });
+        (answer, saved)
+    };
+    s.settle(&mut ask);
+    assert_eq!(s.draw(press(Key::Enter), &mut ask), (Answer::Waiting, 1));
+}
+
+#[test]
+fn a_busy_dialog_cannot_be_left() {
+    let mut s = Screen::new();
+    let mut busy = true;
+    for want in [Answer::Waiting, Answer::Cancel] {
+        let ask = |ui: &mut Ui| Dialog::new("Backup").show(ui.ctx(), |_, buttons| buttons.stay_while(busy, "Wait for the backup"));
+        s.settle(ask);
+        assert_eq!(s.draw(press(Key::Escape), ask), want);
+        busy = false;
+    }
+}
+
+/// Kiln draws no frame while nothing happens, so the next key can come in the frame right after the dialog's last.
+#[test]
+fn the_first_key_after_a_dialog_is_not_lost() {
+    let mut s = Screen::new();
+    let mut text = String::new();
+    let mut screen = |ui: &mut Ui, dialog: bool| {
+        let field = ui.add(kit::TextEdit::singleline(&mut text));
+        // A second pass in the same frame, as a new window asks for.
+        if ui.ctx().current_pass_index() == 0 {
+            ui.ctx().request_discard("test");
+        }
+        if dialog {
+            Dialog::new("Busy").show(ui.ctx(), |_, _| ());
+        } else {
+            field.request_focus();
+        }
+        text.clone()
+    };
+    s.settle(|ui| screen(ui, true));
+    s.draw(typed("a"), |ui| screen(ui, false));
+    s.draw(typed("b"), |ui| screen(ui, false));
+    assert_eq!(s.draw(vec![], |ui| screen(ui, false)), "ab");
+}
+
+/// The same for the dialog under the one that closed.
+#[test]
+fn the_dialog_below_hears_the_next_key() {
+    let mut s = Screen::new();
+    let two = |ui: &mut Ui, second: bool| {
+        let first = Dialog::new("First").show(ui.ctx(), |_, _| ());
+        if second {
+            Dialog::new("Second").show(ui.ctx(), |_, _| ());
+        }
+        first
+    };
+    s.settle(|ui| two(ui, true));
+    assert_eq!(s.draw(press(Key::Escape), |ui| two(ui, false)), Answer::Waiting);
+    assert_eq!(s.draw(vec![], |ui| two(ui, false)), Answer::Cancel);
+}

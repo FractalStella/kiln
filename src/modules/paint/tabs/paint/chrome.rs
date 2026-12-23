@@ -1,5 +1,6 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
+use crate::ui::colour::swatch;
 
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
@@ -206,9 +207,9 @@ impl Paint {
                 self.swap_colors();
             }
             let p = ui.painter();
-            colour_panel::swatch(p, back, self.col.c2, self.col.clear[1]);
+            swatch(p, back, self.col.shown(1));
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
-            colour_panel::swatch(p, front, self.col.c1, self.col.clear[0]);
+            swatch(p, front, self.col.shown(0));
             p.rect_stroke(
                 front,
                 3.0,
@@ -251,6 +252,14 @@ impl Paint {
                 .clicked()
             {
                 self.show_panel("navigator");
+                ui.close();
+            }
+            let recording = self.canvases.cur.and_then(|id| self.lapse.timelapse.get(&id)).is_some_and(|r| r.on);
+            if crate::ui::menu::item(ui, "record", if recording { "Timelapse (recording)" } else { "Timelapse" })
+                .on_hover_text("Record this canvas as you paint, play it back and export it")
+                .clicked()
+            {
+                self.show_panel("timelapse");
                 ui.close();
             }
             if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
@@ -392,15 +401,15 @@ impl Paint {
 
     /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
-    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
-            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx));
+            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx, doc));
         });
     }
 
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
-    fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
+    pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
         let mut doc = self.canvases.cur.and_then(|id| self.canvases.docs.remove(&id));
         f(self, &mut doc);
         if let Some(d) = doc {
@@ -432,32 +441,11 @@ impl Paint {
         });
     }
 
-    /// Paint's main action at the right end of the shell's top bar (`Tab::bar_end`): Export.
-    pub(super) fn shell_bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        self.with_doc(|p, doc| {
-            if crate::theme::enabled_group(ui, doc.is_some(), "There is no canvas to export yet", |ui| {
-                crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
-            })
-            .inner
-            .clicked()
-            {
-                p.export_dialog(cx, doc.as_ref());
-            }
-        });
-    }
-
-    fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
-        let Some(d) = doc else { return };
-        let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        let (fmt, quality, colour, times) = self.canvases.export_pick;
-        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour, times });
-    }
-
-    /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
-    /// actions and Export.
+    /// Paint's File entries: new, import, then this canvas's own file actions. Export is in the top bar. The list of canvases is behind
+    /// the + of the canvas tabs.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
-            if crate::ui::menu::item(ui, "plus", "New canvas…").on_hover_text("A new blank canvas").clicked() {
+            if crate::ui::menu::item(ui, "plus", "New canvas…  Ctrl+N").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
                 ui.close();
             }
@@ -466,33 +454,13 @@ impl Paint {
                 self.park(doc);
                 ui.close();
             }
-            crate::ui::menu::sub_stays(ui, "folder", "Open canvas", |ui| self.gallery(ui, cx, doc));
             self.import_menu(ui);
             let Some(d) = doc.as_mut() else { return };
-            self.references_menu(ui);
-            self.timelapse_menu(ui, d, cx);
             ui.separator();
             let id = d.id;
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
             if crate::ui::menu::item(ui, "pen", "Rename canvas…").clicked() {
                 self.dialog = Some(Dialog::Rename { id, name: name.clone() });
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
-                ui.close();
-            }
-            let mut linear = d.stack.blend == layers::BlendSpace::Linear;
-            if crate::ui::menu::check(ui, &mut linear, "Linear blending")
-                .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
-                .changed()
-            {
-                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
-                d.stale = Some(d.buf.full());
-                d.buf.dirty = Some(d.buf.full());
-            }
-            if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
-                self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                 ui.close();
             }
             if crate::suite::reachable("generate")
@@ -512,18 +480,7 @@ impl Paint {
                 request_tab("nodes");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "key", "Keyboard shortcuts…")
-                .on_hover_text("See and change the keys of every Paint action")
-                .clicked()
-            {
-                self.shortcuts.open = true;
-                ui.close();
-            }
             ui.separator();
-            if crate::ui::menu::item(ui, "export", "Export…").clicked() {
-                self.export_dialog(cx, Some(d));
-                ui.close();
-            }
             if crate::ui::menu::item(ui, "delete", "Delete canvas…").clicked() {
                 self.dialog = Some(Dialog::Delete { id });
                 ui.close();
@@ -558,6 +515,7 @@ impl Paint {
             ui.close();
         }
         ui.separator();
+        self.references_menu(ui);
         self.docks_menu(ui);
         // Workspace and Paint settings had buttons in Paint's own menu bar; that bar is gone (one top bar, owner
         // 2026-12-16), so they live here.
@@ -573,67 +531,28 @@ impl Paint {
         if let Some(l) = picked {
             self.apply_layout(ui.ctx(), &l);
         }
-        self.settings_menu(ui);
-    }
-    /// Paint's settings (View menu): settings of Paint itself rather than of a canvas, Pen pressure first.
-    pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::sub(ui, "gear", "Paint settings", |ui| {
-            crate::ui::menu::sub(ui, "curve", "Pen pressure", |ui| {
-                ui.set_min_width(crate::theme::size::CARD_W);
-                let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
-                crate::ui::menu::check(ui, &mut self.pen.pen_pressure, "Pressure").on_hover_text(tip);
-                ui.separator();
-                self.pen_curve_page(ui);
-            });
-            let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
-                       Uses the processor when the card cannot";
-            crate::ui::menu::check(ui, &mut self.opts.gpu_drawing, "GPU drawing").on_hover_text(tip);
-        });
-    }
-    pub(super) fn swatches(
-        ui: &mut egui::Ui,
-        list: &[[u8; 3]],
-        removable: bool,
-        wrap: bool,
-        s: f32,
-    ) -> (Option<(u8, [u8; 3])>, Option<usize>) {
-        let mut pick = None;
-        let mut rem = None;
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        let body = |ui: &mut egui::Ui| {
-            for (i, c) in list.iter().enumerate() {
-                let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(s, s), Sense::click(), "Colour swatch");
-                // Swatches never show the background picture (docs/design.md); only the swatch is backed.
-                if let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Swatches) {
-                    ui.painter().rect_filled(r, 2.0, fill);
-                }
-                ui.painter().rect_filled(r, 2.0, c32(*c));
-                if resp.hovered() {
-                    ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
-                }
-                let resp = resp.on_hover_text(format!(
-                    "{}  ·  click = primary, right-click = secondary{}",
-                    ops::rgb2hex(*c),
-                    if removable { ", Shift+click = remove" } else { "" }
-                ));
-                if resp.clicked() {
-                    if removable && ui.input(|i| i.modifiers.shift) {
-                        rem = Some(i);
-                    } else {
-                        pick = Some((1, *c));
-                    }
-                }
-                if resp.secondary_clicked() {
-                    pick = Some((2, *c));
-                }
-            }
-        };
-        if wrap {
-            ui.horizontal_wrapped(body);
-        } else {
-            ui.horizontal(body);
+        if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
+            self.dialog = Some(Dialog::Settings);
+            ui.close();
         }
-        (pick, rem)
+    }
+    /// The Paint settings window: settings of Paint itself rather than of a canvas. Every change is kept at once.
+    pub(super) fn settings_page(&mut self, ui: &mut egui::Ui) {
+        crate::theme::section(ui, "Layout grid");
+        crate::theme::kit::form_row(ui, "Spacing", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"));
+        });
+        crate::theme::kit::form_row(ui, "Colour", "", |ui| {
+            crate::ui::colour::button(ui, &mut self.opts.grid_colour);
+        });
+        crate::theme::section(ui, "Pen pressure");
+        crate::theme::kit::switch(ui, &mut self.pen.pen_pressure, "Pressure", "")
+            .on_hover_text("Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)");
+        self.pen_curve_page(ui);
+        crate::theme::section(ui, "Drawing");
+        let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
+                   Uses the processor when the card cannot";
+        crate::theme::kit::switch(ui, &mut self.opts.gpu_drawing, "GPU drawing", "").on_hover_text(tip);
     }
 }
 

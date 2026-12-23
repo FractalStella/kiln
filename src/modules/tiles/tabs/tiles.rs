@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -1362,8 +1362,7 @@ impl Tiles {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().interact_size = vec2(40.0, 24.0);
-            crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.color)
-                .on_hover_text("Drawing colour. The right mouse button erases");
+            crate::ui::colour::button(ui, &mut self.color).on_hover_text("Drawing colour. The right mouse button erases");
             let c = self.color;
             ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);
@@ -1454,27 +1453,20 @@ impl Tiles {
     }
     fn new_set_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut n) = self.new_set.take() else { return };
-        if theme::esc(ctx) {
-            return;
-        }
-        let (mut keep, mut make) = (true, false);
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
-        window::Window::new("New tileset").room(theme::ROW_H).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.set_width(360.0);
-            ui.horizontal(|ui| { ui.label("Name"); let name_box = crate::theme::kit::text_edit_singleline(ui, &mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
+        let answer = Dialog::new("New tileset").main("Create").room(theme::ROW_H).show(ctx, |ui, _| {
+            ui.horizontal(|ui| { ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(f32::INFINITY)); });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
             if n.template == 0 { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.cols).range(1..=64)); ui.label("×"); ui.add(theme::drag_value(&mut n.rows).range(1..=64)); ui.label(egui::RichText::new("tiles").color(theme::TEXT_MUTED)); }); }
-            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::TEXT_SECONDARY));
+            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(crate::util::text::pl(format!("{c} × {r} tile(s) with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there."))).small().color(theme::TEXT_SECONDARY));
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
-            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
-            ui.add_space(6.0);
-            window::footer(ui, |ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if crate::theme::primary_button(ui, "", "Create", "").clicked() { make = true; } });
+            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(crate::util::text::pl(format!("The map uses {t} px tile(s); other sizes are scaled on it"))).small().color(theme::WARNING)); }
         });
-        if make {
+        if answer == Answer::Main {
             self.create_set(&n);
-        } else if keep {
+        } else if answer.waiting() {
             self.new_set = Some(n);
         }
     }
@@ -1659,7 +1651,10 @@ impl Tiles {
                         for (n, t) in &files {
                             std::fs::write(dir.join(n), t).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         }
-                        Ok(format!("Saved {} layers as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)", files.len()))
+                        Ok(crate::util::text::pl(format!(
+                            "Saved {} layer(s) as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)",
+                            files.len()
+                        )))
                     },
                 );
             }
@@ -1736,7 +1731,7 @@ impl Tab for Tiles {
                     source: "tiles".into(),
                     kind: crate::project::assets::Kind::Tex,
                     name: format!("Tileset {}", set.name),
-                    detail: format!("{}x{} tiles of {} px", set.cols(), set.rows(), set.tile),
+                    detail: crate::util::text::pl(format!("{} × {} tile(s) of {} px", set.cols(), set.rows(), set.tile)),
                     files: std::sync::Arc::new(move || vec![(file.clone(), png.to_vec())]),
                 })
             })
@@ -1814,6 +1809,33 @@ impl Tab for Tiles {
         }
         self.map.layers.push(det);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let has = !self.map.sets.is_empty();
+
+        if crate::ui::menu::item(ui, "plus", "New tileset…")
+            .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
+            .clicked()
+        {
+            self.todo.push("newset");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "import", "Import a PNG sheet…").clicked() {
+            self.todo.push("sheet");
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, has, "", "Save this tileset as PNG…")
+            .on_disabled_hover_text("Make or import a tileset first")
+            .clicked()
+        {
+            self.todo.push("savesheet");
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "plus", "Add a layer").clicked() {
+            self.todo.push("layer");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if !self.map.layers.is_empty()
             && !ui.ctx().text_edit_focused()
@@ -1873,9 +1895,8 @@ impl Tab for Tiles {
             });
         }
         let mut exp = None;
-        let mut more: Vec<&'static str> = vec![];
         let has = !self.map.sets.is_empty();
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "tiles",
             |ui| {
@@ -1915,36 +1936,10 @@ impl Tab for Tiles {
             },
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot scene, a PNG of the map, JSON or CSV"));
-                crate::ui::menu::more(ui, "Map", |ui| {
-                    if crate::ui::menu::item(ui, "plus", "New tileset…")
-                        .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
-                        .clicked()
-                    {
-                        more.push("newset");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "import", "Import a PNG sheet…").clicked() {
-                        more.push("sheet");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, has, "", "Save this tileset as PNG…")
-                        .on_disabled_hover_text("Make or import a tileset first")
-                        .clicked()
-                    {
-                        more.push("savesheet");
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "plus", "Add a layer").clicked() {
-                        more.push("layer");
-                        ui.close();
-                    }
-                });
             },
         );
-        self.todo.extend(more);
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 theme::section(ui, "Game engine");
                 if ui.add_enabled(has, crate::theme::kit::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions and terrain templates as terrain sets, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
                 theme::section(ui, "Files");
@@ -1974,7 +1969,7 @@ impl Tab for Tiles {
             .frame(theme::card())
             .show(ui, |ui| theme::fixed_panel(ui, |ui| self.sheet_panel(ui, &ctx)));
         if draw {
-            egui::Panel::bottom("tiles_ink").frame(theme::bar_card()).show(ui, |ui| self.ink_bar(ui));
+            theme::edge_bar(ui, "tiles_ink", false, |ui| theme::inset_row().show(ui, |ui| self.ink_bar(ui)));
         } else {
             egui::Panel::right("tiles_layers")
                 .default_size((w * 0.17).clamp(200.0, 260.0))
@@ -2027,14 +2022,14 @@ impl Tab for Tiles {
                 p.galley(r.min + vec2(6.0, 3.0), g, theme::TEXT_SECONDARY);
             };
             let info = |cell: Option<(i32, i32)>| {
-                format!(
-                    "{}{} × {} tiles · {:.0}%{}",
+                crate::util::text::pl(format!(
+                    "{}{} × {} tile(s) · {:.0}%{}",
                     cell.map_or(String::new(), |c| format!("x {}  y {}   ", c.0, c.1)),
                     self.map.w,
                     self.map.h,
                     z * 100.0,
                     if draw { "   ·   drawing on the tiles: every use of a tile changes" } else { "" }
-                )
+                ))
             };
             if panning {
                 return;

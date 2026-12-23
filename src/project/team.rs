@@ -78,7 +78,8 @@ pub fn identity() -> Option<Member> {
     }
 }
 
-fn from_git() -> Option<Member> {
+/// You as git knows you: the name and e-mail your commits carry.
+pub fn from_git() -> Option<Member> {
     if cfg!(test) {
         return None;
     }
@@ -97,14 +98,25 @@ pub fn set_identity(me: Option<&Member>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Writes down who you are on this computer (`team.me`) and keeps the list.
+pub fn keep_me(team: &Team) -> anyhow::Result<()> {
+    set_identity(team.mine())?;
+    store(team)
+}
+
 pub fn forget() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 impl Team {
+    /// Where `person` is in the list, matched by GitHub handle, e-mail or name.
+    pub fn find(&self, person: &Member) -> Option<usize> {
+        let found = [&person.github, &person.email, &person.name].iter().find_map(|t| self.who(t))?;
+        self.members.iter().position(|m| m.name == found.name)
+    }
+
     pub fn add(&mut self, mut person: Member) -> usize {
-        let found = [&person.github, &person.email, &person.name].iter().find_map(|t| self.who(t).map(|m| m.name.clone()));
-        if let Some(at) = found.and_then(|name| self.members.iter().position(|m| m.name == name)) {
+        if let Some(at) = self.find(&person) {
             let m = &mut self.members[at];
             if m.github.trim().is_empty() {
                 m.github = person.github;

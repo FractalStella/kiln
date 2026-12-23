@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     app::inject::Script,
     gpu::Gpu,
@@ -287,11 +287,11 @@ pub struct Shell {
     asset_sig: HashMap<&'static str, String>,
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
-    show_prefs: bool,
+    /// The open window about Kiln itself. One at a time.
+    info: Option<windows::Info>,
     usage: usage_window::UsageView,
     prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
-    about: Option<Vec<String>>,
     palette: Option<Palette>,
     data_dir: Option<PathBuf>,
     session: Option<Session>,
@@ -299,7 +299,6 @@ pub struct Shell {
     prefs_saved: Prefs,
     prefs_at: Instant,
     prefs_warned: bool,
-    help: bool,
     autosave_at: Instant,
     autosave_job: Option<AutosaveJob>,
     baseline: Option<u64>,
@@ -361,6 +360,8 @@ pub struct Shell {
 struct Palette {
     query: String,
     sel: usize,
+    // Opened by typing: the cursor still has to go behind what was typed.
+    seeded: bool,
 }
 #[derive(Clone, Copy)]
 enum Cmd {
@@ -379,7 +380,7 @@ enum Cmd {
     ControlNames,
     Here(usize),
     // Index into the current tab's `actions()`.
-    Action(usize),
+    Action(&'static crate::ui::key_list::KeyList, &'static crate::ui::actions::Action),
     File(usize),
 }
 
@@ -473,7 +474,6 @@ impl Shell {
             prefs,
             prefs_at: Instant::now(),
             prefs_warned: false,
-            help: false,
             autosave_at: Instant::now(),
             autosave_job: None,
             baseline: None,
@@ -504,11 +504,10 @@ impl Shell {
             to_rebuild: vec![],
             rebuild_seen: 0,
             ids_checked: Instant::now(),
-            show_prefs: false,
+            info: None,
             usage: Default::default(),
             prefs_zoom: None,
             sheet: None,
-            about: None,
             palette: None,
             script,
             input_frame: 0,
@@ -702,7 +701,8 @@ impl Shell {
             }
         }
         self.drop_window(ctx);
-        let game_keys = tabs::raw_keys_focused(ctx);
+        // A running game, or the F1 window waiting for new keys, gets every key.
+        let game_keys = tabs::raw_keys_focused(ctx) || crate::ui::shortcuts_window::recording(ctx);
         let has_files = self.module.is_some_and(|m| !m.ext.is_empty());
         let (mut kn, mut ko, mut kss, mut ks, mut kf1) = (false, false, false, false, false);
         if !game_keys {
@@ -729,7 +729,7 @@ impl Shell {
                 ks = take_key(ctx, m, egui::Key::S);
             }
             if !modal && take_key(ctx, m, egui::Key::Comma) {
-                self.show_prefs = true;
+                self.info = Some(windows::Info::Prefs);
             }
             // The Messages page is also reachable after its toast has gone (QA review F11).
             if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
@@ -790,7 +790,7 @@ impl Shell {
             }
         }
         if kf1 {
-            self.help = !self.help;
+            self.toggle_help();
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             if self.unsaved.is_some() {
@@ -856,11 +856,9 @@ impl Shell {
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
-                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                        tab.ui(ui, &mut cx)
-                    }))
-                    .is_err();
+                    crash_now =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::modules::show_tab(tab.as_mut(), ui, &mut cx)))
+                            .is_err();
                 }
             }
         });
@@ -906,9 +904,6 @@ impl Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
-        if tabs::take_new_file() && !away {
-            self.request(Act::NewIn(_module.id), ctx);
-        }
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
@@ -1116,79 +1111,64 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                 ctx.data_mut(|d| d.insert_temp(flag, true));
             }
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
-                let mut open = true;
-                let mut install = false;
                 let kind = update::Channel::of(&ver);
                 let title = if kind == update::Channel::Stable {
                     format!("Kiln {ver} is ready")
                 } else {
                     format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
                 };
-                window::Window::new(title)
-                    .open(&mut open)
-                    .collapsible(false)
-                    .resizable(true)
-                    .default_width(460.0)
-                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                    .show(&ctx, |ui| {
-                        theme::dialog_look(ui);
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "You have {}. Nothing is downloaded until you press Install update.",
-                                update::VERSION
-                            ))
+                let failed = update::install_error();
+                let mut form = Dialog::new(title).main("Install update").cancel("Later");
+                if failed.is_some() {
+                    form = form.other("Open releases page", "Download it by hand");
+                }
+                let answer = form.show(&ctx, |ui, buttons| {
+                    ui.label(
+                        egui::RichText::new(format!("You have {}. Nothing is downloaded until you press Install update.", update::VERSION))
                             .color(theme::TEXT_SECONDARY),
-                        );
-                        ui.add_space(6.0);
-                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                            for line in notes.lines() {
-                                let t = line.trim();
-                                if t.is_empty() {
-                                    ui.add_space(4.0);
-                                } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
-                                    ui.label(egui::RichText::new(h).strong().color(theme::TEXT));
-                                } else {
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(t.trim_start_matches("- "))
-                                                .size(crate::theme::text::BODY)
-                                                .color(theme::TEXT_SECONDARY),
-                                        )
-                                        .wrap(),
-                                    );
-                                }
-                            }
-                        });
-                        if let Some(why) = update::install_error() {
-                            ui.add_space(6.0);
-                            crate::theme::note(ui, crate::theme::Tone::Rust, &format!("The last try failed: {why}."));
-                            ui.add_space(theme::SPACE_S);
-                            if crate::theme::btn(ui, "Open releases page").clicked()
-                                && crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err()
-                            {
-                                crate::modules::notify(crate::modules::Level::Warn, "Couldn't open the releases page");
+                    );
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for line in notes.lines() {
+                            let t = line.trim();
+                            if t.is_empty() {
+                                ui.add_space(4.0);
+                            } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+                                ui.label(egui::RichText::new(h).strong().color(theme::TEXT));
+                            } else {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(t.trim_start_matches("- "))
+                                            .size(crate::theme::text::BODY)
+                                            .color(theme::TEXT_SECONDARY),
+                                    )
+                                    .wrap(),
+                                );
                             }
                         }
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if crate::theme::primary_button(ui, "", "Install update", "").clicked() {
-                                install = true;
-                            }
-                            if crate::theme::btn(ui, "Later").clicked() {
-                                ctx.data_mut(|d| d.insert_temp(flag, false));
-                            }
-                        });
                     });
-                if install {
-                    ctx.data_mut(|d| d.insert_temp(flag, false));
-                    update::install(&ctx);
-                } else if !open {
-                    ctx.data_mut(|d| d.insert_temp(flag, false));
+                    if let Some(why) = &failed {
+                        buttons.error(format!("The last try failed: {why}."));
+                    }
+                });
+                match answer {
+                    Answer::Waiting => {}
+                    Answer::Other(_) => {
+                        if crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err() {
+                            crate::modules::notify(crate::modules::Level::Warn, "Couldn't open the releases page");
+                        }
+                    }
+                    Answer::Main | Answer::Cancel => {
+                        ctx.data_mut(|d| d.insert_temp(flag, false));
+                        if answer == Answer::Main {
+                            update::install(&ctx);
+                        }
+                    }
                 }
             }
         }
         State::Downloading { .. } => {
-            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("Downloading"));
         }
         State::Ready { ver } => {
             if crate::theme::primary_button(ui, "", "Restart to update", "")

@@ -48,7 +48,7 @@ impl Rig2d {
         self.refresh_pose();
         self.commit();
         self.status = format!(
-            "Camera added ({w}x{h}). Drag its frame to move, round handle rotates, square handle zooms. Exports and Camera view render through it."
+            "Camera added ({w} × {h}). Drag its frame to move, round handle rotates, square handle zooms. Exports and Camera view render through it."
         );
     }
     pub(super) fn camera_handles(&self, origin: Pos2, id: Id) -> Option<(Pos2, Pos2, Pos2)> {
@@ -132,7 +132,7 @@ impl Rig2d {
             if cam.safe && (is_active || sel) {
                 self.guides(painter, c, col);
             }
-            let label = format!("{}{}  {}x{}", doc.nodes[id].name, if is_active { "  (active)" } else { "" }, cam.w, cam.h);
+            let label = format!("{}{}  {} × {}", doc.nodes[id].name, if is_active { "  (active)" } else { "" }, cam.w, cam.h);
             let up = (c[0] - c[3]).normalized();
             let up = if up.x.is_finite() { up } else { vec2(0.0, -1.0) };
             painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(crate::theme::text::BODY), col);
@@ -171,7 +171,7 @@ impl Rig2d {
         painter.text(
             fr.left_top() + vec2(6.0, 6.0),
             egui::Align2::LEFT_TOP,
-            format!("Camera view  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
+            format!("Camera view  {}  {} × {}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
             egui::FontId::proportional(crate::theme::text::BODY),
             theme::ACCENT,
         );
@@ -404,7 +404,7 @@ impl Rig2d {
         if cam.follow.target.is_some() {
             let mut dmp = cam.follow.damping;
             let r = ui
-                .add(crate::theme::slider(&mut dmp, 0.0..=2.0).text("damping s"))
+                .add(crate::theme::slider(&mut dmp, 0.0..=2.0).text("Damping s"))
                 .on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
             if r.changed() {
                 self.cam_edit(id, |c| c.follow.damping = dmp);
@@ -421,13 +421,12 @@ impl Rig2d {
             ui.weak("Open a file first.");
             return;
         }
-        ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         crate::theme::note(ui, crate::theme::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {
                 if crate::theme::btn_any(ui, format!("+ {}", n.split_whitespace().next().unwrap_or(n)))
-                    .on_hover_text(format!("Add a camera, {w}x{h} px"))
+                    .on_hover_text(format!("Add a camera, {w} × {h} px"))
                     .clicked()
                 {
                     self.add_camera(w, h);
@@ -453,7 +452,7 @@ impl Rig2d {
                 (d.nodes[*id].name.clone(), d.ext.scene.cameras.get(id).map_or((0, 0), |c| (c.w, c.h)))
             };
             ui.horizontal(|ui| {
-                if crate::theme::kit::radio(ui, act == Some(*id), format!("{name}  {}x{}", res.0, res.1)).clicked() {
+                if crate::theme::kit::radio(ui, act == Some(*id), format!("{name}  {} × {}", res.0, res.1)).clicked() {
                     if let Some(d) = self.doc.as_mut() {
                         d.ext.scene.active_cam = Some(*id);
                     }

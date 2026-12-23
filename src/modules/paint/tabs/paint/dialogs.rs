@@ -1,6 +1,6 @@
 //! Paint's modal dialogs.
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer};
 
 /// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
 fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
@@ -28,16 +28,6 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
 
 /// The Resize window's quick sizes, in percent of the canvas.
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
-/// The Export window's sizes, for pixel art that must stay crisp where it is shown bigger.
-const EXPORT_TIMES: [(u32, &str, &str); 4] = [
-    (1, "1x", "The canvas's own size"),
-    (2, "2x", "Twice as big, every pixel a hard square"),
-    (4, "4x", "Four times as big, every pixel a hard square"),
-    (8, "8x", "Eight times as big, every pixel a hard square"),
-];
-/// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
-const MAX_EXPORT_SIDE: i32 = 16384;
-
 /// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads.
 fn same_shape(was: (i32, i32), before: (i32, i32), now: (i32, i32)) -> (i32, i32) {
     let other = |side: i32, from: i32, to: i32| ((side as f64 * to as f64 / from.max(1) as f64).round() as i32).max(1);
@@ -91,13 +81,8 @@ impl Paint {
 
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let Some(dlg) = self.dialog.take() else { return };
-        if crate::theme::esc(ctx) {
-            return;
-        }
-        let mut keep = true;
         let mut next: Option<Dialog> = None;
         let max = self.max_side();
-        let win = |t: &str| crate::theme::dialog_window(t.to_string(), crate::theme::MODAL_W);
         // The graphics card's limit caps the sizes here, as in the New canvas window (QA F13).
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| {
@@ -116,6 +101,33 @@ impl Paint {
             });
         };
         match dlg {
+            Dialog::Settings => {
+                let form = dialog::Dialog::new("Paint settings").main("Done").cancel("");
+                if form.show(ctx, |ui, _| self.settings_page(ui)).waiting() {
+                    next = Some(Dialog::Settings);
+                }
+            }
+            Dialog::Extract => {
+                let form = dialog::Dialog::new("Extract palette").main("Extract").tip("Replace the palette with these colours");
+                let answer = form.show(ctx, |ui, _| {
+                    crate::theme::kit::form_row(ui, "Colours", "", |ui| {
+                        ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64))
+                            .on_hover_text("How many of the picture's most used colours to take");
+                    });
+                });
+                if answer.waiting() {
+                    next = Some(Dialog::Extract);
+                } else if answer == Answer::Main
+                    && let Some(d) = doc.as_mut()
+                {
+                    // The picture as it shows, every layer, not only the current one.
+                    let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
+                    let p = ops::extract_palette(&seen, self.col.extract_n as usize);
+                    if !p.is_empty() {
+                        self.replace_palette(Some(d), p);
+                    }
+                }
+            }
             Dialog::New(mut form) => match form.window(ctx, self.col.c1, self.col.c2, cx.rs.device.limits().max_texture_dimension_2d) {
                 new_texture::Outcome::Open => next = Some(Dialog::New(form)),
                 // Cancel and Create close the window: `next` stays empty.
@@ -141,7 +153,8 @@ impl Paint {
                 }
             },
             Dialog::Resize { mut w, mut h, mut mode, mut anchor, mut keep_shape } => {
-                win("Resize canvas").show(ctx, |ui| {
+                let form = dialog::Dialog::new("Resize canvas").main("Resize").icon("fit").tip("Resize every layer to this size");
+                let answer = form.show(ctx, |ui, _| {
                     let was = doc.as_ref().map_or((w, h), |d| (d.buf.w, d.buf.h));
                     let before = (w, h);
                     size_ui(ui, &mut w, &mut h);
@@ -171,165 +184,53 @@ impl Paint {
                     );
                     // Always there, so choosing "Crop or pad" moves nothing.
                     crate::theme::enabled_group(ui, mode == ResizeMode::Crop, "Only for Crop or pad", |ui| anchor_grid(ui, &mut anchor));
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::primary_button(ui, "fit", "Resize", "Resize every layer to this size").clicked() {
-                            keep = false;
-                            let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
-                            if let Some(d) = doc.as_mut() {
-                                let resize = move |src: &Img| match mode {
-                                    ResizeMode::Smooth => ops::resize_bicubic(src, w, h),
-                                    ResizeMode::Scale => ops::resize_nearest(src, w, h),
-                                    ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
-                                };
-                                let (ow, oh) = (d.buf.w.max(1), d.buf.h.max(1));
-                                let frame = match mode {
-                                    ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
-                                    _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
-                                };
-                                self.reshape_canvas(d, ("fit", "Resize canvas"), Some(frame), resize);
-                            }
-                        }
-                    });
                 });
-                if keep {
+                if answer == Answer::Main {
+                    let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
+                    if let Some(d) = doc.as_mut() {
+                        let resize = move |src: &Img| match mode {
+                            ResizeMode::Smooth => ops::resize_bicubic(src, w, h),
+                            ResizeMode::Scale => ops::resize_nearest(src, w, h),
+                            ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
+                        };
+                        let (ow, oh) = (d.buf.w.max(1), d.buf.h.max(1));
+                        let frame = match mode {
+                            ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
+                            _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
+                        };
+                        self.reshape_canvas(d, ("fit", "Resize canvas"), Some(frame), resize);
+                    }
+                }
+                if answer.waiting() {
                     next = Some(Dialog::Resize { w, h, mode, anchor, keep_shape });
                 }
             }
             Dialog::Rename { id, mut name } => {
-                win("Rename canvas").show(ctx, |ui| {
-                    let r = crate::theme::kit::text_edit_singleline(ui, &mut name);
-                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if !enter {
-                        r.request_focus();
-                    }
-                    let mut ok = enter;
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::btn(ui, "Rename").clicked() {
-                            ok = true;
-                        }
-                    });
-                    if ok {
-                        keep = false;
-                        if !name.trim().is_empty() {
-                            if let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id) {
-                                t.name = name.trim().to_string();
-                            }
-                        }
-                    }
-                });
-                if keep {
+                let answer = dialog::ask_text(ctx, "Rename canvas", &mut name, "Name", "Rename");
+                if answer == Answer::Main
+                    && let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id)
+                {
+                    t.name = name.trim().to_string();
+                }
+                if answer.waiting() {
                     next = Some(Dialog::Rename { id, name });
                 }
             }
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                win("Delete canvas").show(ctx, |ui| {
-                    ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
-                            keep = false;
-                            cx.shared.textures.retain(|t| t.id != id);
-                            self.canvases.docs.remove(&id);
-                            self.canvases.thumbs.remove(&id);
-                            self.canvases.anims.remove(&id);
-                            if doc.as_ref().is_some_and(|d| d.id == id) {
-                                *doc = None;
-                            }
-                        }
-                    });
-                });
-                if keep {
+                let question = format!("Delete \"{nm}\"? Materials using it lose their texture.");
+                let answer = dialog::confirm(ctx, "Delete canvas", question, "Delete");
+                if answer == Answer::Main {
+                    cx.shared.textures.retain(|t| t.id != id);
+                    self.canvases.docs.remove(&id);
+                    self.canvases.thumbs.remove(&id);
+                    self.canvases.anims.remove(&id);
+                    if doc.as_ref().is_some_and(|d| d.id == id) {
+                        *doc = None;
+                    }
+                }
+                if answer.waiting() {
                     next = Some(Dialog::Delete { id });
-                }
-            }
-            Dialog::Export { mut name, mut fmt, mut quality, mut colour, mut times } => {
-                // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
-                let linear = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).is_some_and(|t| t.tags.linear);
-                let frames = doc.as_ref().map_or(0, |d| d.stack.frames().len());
-                // The last export was an animation and this canvas has none.
-                if frames < 2 && fmt.has_frames() {
-                    fmt = file_formats::ExportFmt::Png;
-                }
-                win("Export").room(crate::theme::ROW_H).show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        row_icon(ui, "pen");
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
-                    });
-                    ui.horizontal(|ui| {
-                        for f in file_formats::ExportFmt::ALL.into_iter().filter(|f| frames > 1 || !f.has_frames()) {
-                            if crate::theme::icon_text_button(ui, f.glyph(), f.label(), fmt == f, f.tip()).clicked() {
-                                fmt = f;
-                            }
-                        }
-                    });
-                    if fmt.has_quality() {
-                        let mut q = f32::from(quality);
-                        ui.add(
-                            crate::theme::BarSlider::new(&mut q, 1.0..=100.0, "Quality")
-                                .icon("sparkle", crate::theme::GROUP_5)
-                                .suffix(" %"),
-                        );
-                        quality = q.round() as u8;
-                    }
-                    let longest = doc.as_ref().map_or(1, |d| {
-                        let across = if fmt == file_formats::ExportFmt::Sheet { frames as i32 } else { 1 };
-                        (d.buf.w * across).max(d.buf.h)
-                    });
-                    // A canvas grown since the last export may no longer fit the size kept from it.
-                    if longest * times as i32 > MAX_EXPORT_SIDE {
-                        times = 1;
-                    }
-                    if fmt.has_times() {
-                        let fits = EXPORT_TIMES.into_iter().filter(|(n, ..)| longest * *n as i32 <= MAX_EXPORT_SIDE);
-                        let sizes: Vec<_> = fits.collect();
-                        if sizes.len() > 1 {
-                            crate::theme::segmented(ui, &mut times, &sizes);
-                        }
-                    }
-                    // Colour profile and depth (QA-0209).
-                    if fmt.has_profile() && (!linear || fmt.has_deep()) {
-                        ui.horizontal(|ui| {
-                            if !linear {
-                                row_icon(ui, "filter");
-                                crate::theme::kit::ComboBox::from_id_salt("paint_export_space")
-                                    .selected_text(colour.space.label())
-                                    .show_ui(ui, |ui| {
-                                        for s in crate::util::colour_space::Space::ALL {
-                                            crate::theme::kit::selectable_value(ui, &mut colour.space, s, s.label());
-                                        }
-                                    });
-                            }
-                            if fmt.has_deep() {
-                                crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
-                            }
-                        });
-                    }
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
-                            keep = false;
-                            self.canvases.export_pick = (fmt, quality, colour, times);
-                            if let Some(d) = doc.as_mut() {
-                                let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
-                                let n = name.trim();
-                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour, times);
-                            }
-                        }
-                    });
-                });
-                if keep {
-                    next = Some(Dialog::Export { name, fmt, quality, colour, times });
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {
@@ -337,9 +238,10 @@ impl Paint {
                 // shape kept; the canvas is never resized (QA F1, F2).
                 let canvas = doc.as_ref().map(|d| (d.buf.w, d.buf.h));
                 into &= canvas.is_some();
-                win("Import").room(crate::theme::ROW_H).show(ctx, |ui| {
+                let form = dialog::Dialog::new("Import").main("Import").tip("Bring the picture in").room(crate::theme::ROW_H);
+                let answer = form.show(ctx, |ui, _| {
                     ui.horizontal(|ui| {
-                        row_icon(ui, "pen");
+                        name_icon(ui);
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
                     });
                     // With no canvas open there is only one choice, so no control is shown.
@@ -372,7 +274,7 @@ impl Paint {
                         }
                     };
                     ui.label(
-                        egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
+                        egui::RichText::new(format!("{} × {} px, placed at {tw} × {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
                     );
                     if (tw, th) != (img.w, img.h) {
                         crate::theme::segmented_icons(
@@ -384,42 +286,36 @@ impl Paint {
                             ],
                         );
                     }
-                    window::footer(ui, |ui| {
-                        if crate::theme::btn_icon(ui, "close", "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::primary_button(ui, "import", "Import", "Bring the picture in").clicked() {
-                            keep = false;
-                            match (into, doc.as_mut()) {
-                                (true, Some(d)) => {
-                                    // An open adjustment or transform would take the new layer's pixels into its step.
-                                    self.adjust_cancel(d);
-                                    self.xform_commit(d);
-                                    let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
-                                    let n = name.trim();
-                                    d.stack.add(&mut d.buf, Some(out.d), Some(if n.is_empty() { "Imported" } else { n }.to_string()));
-                                    Self::mark_changed(d);
-                                }
-                                _ => {
-                                    let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
-                                    let out = scaled(&img, w, h, smooth);
-                                    let id = self.add_tex(cx, name.trim(), w, h, out.d);
-                                    // The picture's print size and linear-data mark come with it (QA F6).
-                                    if let Some(t) = tags {
-                                        cx.shared.set_texture_tags(id, t);
-                                    }
-                                    if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
-                                        && let Ok(Some(made)) = l.0.save(&l.1)
-                                    {
-                                        self.canvases.kept.insert(id, made);
-                                    }
-                                    self.park(doc);
-                                }
-                            }
-                        }
-                    });
                 });
-                if keep {
+                if answer == Answer::Main {
+                    match (into, doc.as_mut()) {
+                        (true, Some(d)) => {
+                            // An open adjustment or transform would take the new layer's pixels into its step.
+                            self.adjust_cancel(d);
+                            self.xform_commit(d);
+                            let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
+                            let n = name.trim();
+                            d.stack.add(&mut d.buf, Some(out.d), Some(if n.is_empty() { "Imported" } else { n }.to_string()));
+                            Self::mark_changed(d);
+                        }
+                        _ => {
+                            let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
+                            let out = scaled(&img, w, h, smooth);
+                            let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                            // The picture's print size and linear-data mark come with it (QA F6).
+                            if let Some(t) = tags {
+                                cx.shared.set_texture_tags(id, t);
+                            }
+                            if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
+                                && let Ok(Some(made)) = l.0.save(&l.1)
+                            {
+                                self.canvases.kept.insert(id, made);
+                            }
+                            self.park(doc);
+                        }
+                    }
+                }
+                if answer.waiting() {
                     next = Some(Dialog::Import { name, img, into, w, h, layered, smooth, tags });
                 }
             }
@@ -428,14 +324,11 @@ impl Paint {
     }
 }
 
-/// A small icon in front of a dialog row, in place of its word.
-fn row_icon(ui: &mut egui::Ui, id: &str) {
+/// A small icon in front of a dialog row, in place of the word Name.
+fn name_icon(ui: &mut egui::Ui) {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-    crate::theme::glyph(ui.painter(), id, rect.center(), crate::theme::GROUP_5);
-    resp.on_hover_text(match id {
-        "pen" => "Name",
-        _ => "Colour profile",
-    });
+    crate::theme::glyph(ui.painter(), "pen", rect.center(), crate::theme::GROUP_5);
+    resp.on_hover_text("Name");
 }
 
 #[cfg(test)]

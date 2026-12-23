@@ -1,5 +1,4 @@
 use super::{visib::*, *};
-use crate::ui::window;
 use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -9,7 +8,6 @@ pub enum DDrag {
 }
 #[derive(Default)]
 pub struct DriveUi {
-    pub open: bool,
     pub overlay: bool,
     pub sel: Option<u32>,
     pub only_sel: bool,
@@ -91,7 +89,7 @@ impl Rig2d {
         }
         doc.ext.rigx.drives.push(d);
         self.dr.sel = Some(id);
-        self.dr.open = true;
+        self.panels.want = Some(docks::DRIVE);
         self.dirty = true;
         self.commit();
     }
@@ -100,7 +98,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         let id = preset(doc, kind, target);
         self.dr.sel = Some(id);
-        self.dr.open = true;
+        self.panels.want = Some(docks::DRIVE);
         self.dr.overlay = true;
         bump_rev();
         self.dirty = true;
@@ -193,25 +191,11 @@ impl Rig2d {
         };
     }
 
-    pub(super) fn drive_window(&mut self, ctx: &egui::Context) {
-        if !self.dr.open {
+    pub(super) fn drive_panel(&mut self, ui: &mut egui::Ui) {
+        let Some(doc) = &self.doc else {
+            crate::theme::empty_note(ui, "open", "Nothing open", "A rig's sliders and handles show here.");
             return;
-        }
-        let mut open = true;
-        window::Window::new("Drive controls")
-            .open(&mut open)
-            .default_pos(pos2(1500.0, 60.0))
-            .default_width(380.0)
-            .default_height(560.0)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.drive_panel(ui));
-            });
-        if !open {
-            self.dr.open = false;
-        }
-    }
-    fn drive_panel(&mut self, ui: &mut egui::Ui) {
-        let Some(doc) = &self.doc else { return };
+        };
         let ids: Vec<u32> = doc.ext.rigx.drives.iter().map(|d| d.id).collect();
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "+ Slider").on_hover_text("1D drive: one value between min and max").clicked() {
@@ -309,7 +293,7 @@ impl Rig2d {
                                     self.commit();
                                 }
                             }
-                            if crate::theme::small(ui, "Center").clicked() {
+                            if crate::theme::small(ui, "Centre").clicked() {
                                 self.set_drive_value(id, d.def);
                                 self.commit();
                             }

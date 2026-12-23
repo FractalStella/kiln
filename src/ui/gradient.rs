@@ -240,7 +240,7 @@ pub fn editor(ui: &mut egui::Ui, id: egui::Id, g: &Editor) -> Option<Edit> {
     ui.horizontal(|ui| {
         if let Some(s) = stops.get(chosen) {
             let mut col = s.col;
-            if theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut col).changed() {
+            if crate::ui::colour::button(ui, &mut col).changed() {
                 edit = Some(Edit::Colour(chosen, col));
             }
             let mut pct = s.at * 100.0;

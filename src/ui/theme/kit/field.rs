@@ -220,6 +220,7 @@ impl<'t> TextEdit<'t> {
                 }
             }
         }
+        crate::ui::dialog::first_field(&resp);
         out.response.response = finish(ui, resp);
         out
     }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
@@ -177,10 +177,8 @@ impl Shell {
     pub(super) fn drop_window(&mut self, ctx: &egui::Context) {
         let Some(path) = self.drop_choice.clone() else { return };
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
-        let (mut picked, mut close) = (None, false);
-        let m = window::Modal::new(egui::Id::unique("drop_choice")).show(ctx, |ui| {
-            ui.set_width(360.0);
-            ui.heading("Open it where?");
+        let mut picked = None;
+        let answer = Dialog::new("Open it where?").show(ctx, |ui, _| {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()))
@@ -203,10 +201,6 @@ impl Shell {
                     picked = Some(module);
                 }
             }
-            ui.add_space(6.0);
-            if crate::theme::btn(ui, "Cancel").clicked() {
-                close = true;
-            }
         });
         if let Some(module) = picked {
             self.drop_choice = None;
@@ -220,7 +214,7 @@ impl Shell {
                 }
             }
             notify(Level::Warn, format!("{} could not open that file", module.title));
-        } else if close || m.should_close() {
+        } else if answer == Answer::Cancel {
             self.drop_choice = None;
         }
     }

@@ -104,10 +104,13 @@ pub fn scene_cost(text: &str) -> SceneCost {
         c.notes.push(format!("{} particles in total: heavy on phones and the web.", c.particles));
     }
     if c.nodes > 3000 {
-        c.notes.push(format!("{} nodes: consider MultiMesh, TileMap layers or splitting the scene.", c.nodes));
+        c.notes.push(crate::util::text::pl(format!("{} node(s): consider MultiMesh, TileMap layers or splitting the scene.", c.nodes)));
     }
     if c.meshes > 500 {
-        c.notes.push(format!("{} meshes: each is a draw call unless they share materials and use MultiMesh.", c.meshes));
+        c.notes.push(crate::util::text::pl(format!(
+            "{} mesh(es): each is a draw call unless they share materials and use MultiMesh.",
+            c.meshes
+        )));
     }
     c
 }
@@ -315,7 +318,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
             );
         }
     } else {
-        crate::forge_ui::tip(response, title, about);
+        crate::ui::tip::titled(response, title, about);
     }
 }
 
@@ -335,7 +338,7 @@ pub(super) fn watch_answers(reply: &str) -> Vec<(bool, String)> {
 
 impl Engine {
     pub(super) fn profiler_active(&self) -> bool {
-        self.bottom == Bottom::Profiler && self.playing && !self.xf.x.prof.paused
+        self.tool_open(Bottom::Profiler) && self.playing && !self.xf.x.prof.paused
     }
 
     pub(super) fn watch_sync(&mut self) {
@@ -402,10 +405,10 @@ impl Engine {
                     .id_salt("scene_cost")
                     .show(ui, |ui| {
                         ui.label(
-                            RichText::new(format!(
-                                "{} nodes, {} meshes, {} lights ({} with shadows), {} particles, {} pictures, {} sub-scenes",
+                            RichText::new(crate::util::text::pl(format!(
+                                "{} node(s), {} mesh(es), {} lights ({} with shadows), {} particles, {} picture(s), {} sub-scenes",
                                 cost.nodes, cost.meshes, cost.lights, cost.shadow_lights, cost.particles, cost.textures, cost.sub_scenes
-                            ))
+                            )))
                             .size(crate::theme::text::BODY)
                             .color(theme::TEXT_SECONDARY),
                         );
@@ -421,9 +424,9 @@ impl Engine {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            use crate::forge_ui::tip;
             use crate::theme::Tone;
             use crate::theme::kit::chip;
+            use crate::ui::tip::titled as tip;
             let paused: bool = self.xf.x.prof.paused;
             let (word, tone, why): (&str, Tone, &str) = if !self.playing {
                 ("Idle", Tone::Plain, "Play the game to record. The charts fill while it runs.")
@@ -590,7 +593,7 @@ impl Engine {
             notes(ui);
         }
         if let Some(last) = prof.samples.back() {
-            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY)).wrap());
+            ui.add(egui::Label::new(RichText::new(crate::util::text::pl(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} object(s) drawn   video memory {:.0} MB   {:.0} orphan node(s)", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans))).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY)).wrap());
         }
     }
 
@@ -664,7 +667,7 @@ impl Engine {
         ui.horizontal(|ui| {
             let response: egui::Response = ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.xf.x.prof.input)
-                    .hint_text("expression, for example position.x * 2")
+                    .hint_text("Expression, for example position.x * 2")
                     .desired_width(280.0),
             );
             let add: bool =
@@ -695,10 +698,10 @@ impl Engine {
                     }
                 };
                 let mut stop = self.xf.x.prof.stop_on_change.contains(expression);
-                if crate::theme::kit::checkbox(ui, &mut stop, "pause when it changes").changed() {
+                if crate::theme::kit::checkbox(ui, &mut stop, "Pause when it changes").changed() {
                     toggled = Some((expression.clone(), stop));
                 }
-                if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
+                if crate::ui::tip::titled(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
                     remove = Some(index);
                 }
             });

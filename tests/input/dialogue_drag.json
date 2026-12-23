@@ -1,4 +1,0 @@
-[
-  {"frame": 3, "event": {"type": "click", "x": 163, "y": 70}},
-  {"frame": 30, "event": {"type": "drag", "from": [480, 550], "to": [560, 1050], "steps": 15}}
-]

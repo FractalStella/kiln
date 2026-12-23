@@ -14,12 +14,12 @@ const CAP_ROUND: f32 = 3.0;
 /// Alpha of a key cap's outline, drawn in its text colour (docs/design.md, Key caps).
 const CAP_OUTLINE_ALPHA: u8 = 140;
 
-fn is_function_key(word: &str) -> bool {
+pub(crate) fn is_function_key(word: &str) -> bool {
     word.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Punctuation keys a shortcut can use ("Ctrl+.").
-const PUNCTUATION_KEYS: &str = "+.,/;[]-=`'\\";
+const PUNCTUATION_KEYS: &str = "+.,/;[]-=`'\\:|?!{}";
 
 /// One letter, digit or punctuation key on its own: "Frame it   F", "Ctrl+.".
 fn is_single_key(word: &str) -> bool {
@@ -48,9 +48,9 @@ pub fn is_shortcut(keys: &str) -> bool {
 }
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G. A last "+" on its own is
-/// the plus key ("Ctrl+Num +").
+/// the plus key ("Ctrl+Num +", "Ctrl++").
 pub fn key_names(keys: &str) -> Vec<&str> {
-    let plus = keys.ends_with(" +").then_some("+");
+    let plus = (keys.ends_with(" +") || keys.ends_with("++")).then_some("+");
     keys.split(['+', ' ']).filter(|k| !k.is_empty()).chain(plus).collect()
 }
 

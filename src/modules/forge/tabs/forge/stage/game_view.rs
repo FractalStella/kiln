@@ -22,7 +22,7 @@ pub const MODES: [(&str, &str); 5] = [
     ("Scale", "Drag sideways to resize the picked node"),
 ];
 
-pub const SPEEDS: [(&str, f32); 6] = [("0.25x", 0.25), ("0.5x", 0.5), ("1x", 1.0), ("2x", 2.0), ("4x", 4.0), ("8x", 8.0)];
+pub const SPEEDS: [(&str, f32); 6] = [("0.25×", 0.25), ("0.5×", 0.5), ("1×", 1.0), ("2×", 2.0), ("4×", 4.0), ("8×", 8.0)];
 
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
     let (ratio, fixed): (Option<(f32, f32)>, Option<(u32, u32)>) =
@@ -198,7 +198,7 @@ impl Engine {
                 for (index, entry) in SPEEDS.iter().enumerate() {
                     crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.speed, index, entry.0);
                 }
-            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1x is normal");
+            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1× is normal");
             crate::theme::kit::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
                 for (index, entry) in ASPECTS.iter().enumerate() {
                     crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.aspect, index, entry.0);
@@ -544,8 +544,8 @@ impl Engine {
                 }
             }
         }
-        let pause_key: i64 = super::view::godot_key(self.xf.x.settings.key("pause")).unwrap_or(-1);
-        let step_key: i64 = super::view::godot_key(self.xf.x.settings.key("step")).unwrap_or(-1);
+        let pause_key: i64 = keymap::KEYS.key("pause").and_then(super::view::godot_key).unwrap_or(-1);
+        let step_key: i64 = keymap::KEYS.key("step").and_then(super::view::godot_key).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
         if game.deferred != 0 {
@@ -899,8 +899,8 @@ impl Engine {
                 vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])],
             );
         }
-        d.send("scene:runtime_node_select_set_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
-        d.send("scene:runtime_node_select_set_visible", vec![super::dbg::Var::Bool(on)]);
+        d.send("scene:runtime_node_select_set_node_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
+        d.send("scene:runtime_node_select_set_selection_visible", vec![super::dbg::Var::Bool(on)]);
         if on {
             d.send("scene:request_scene_tree", vec![]);
         }

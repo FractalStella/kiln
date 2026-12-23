@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) const SIZES: [(u32, u32); 5] = [(1280, 720), (1920, 1080), (2560, 1440), (1200, 1600), (1080, 1920)];
+pub(super) const SHAPES: [&str; 5] = ["wide", "wide", "wide", "portrait", "phone"];
 
 pub(super) const SETS: [&str; 4] = ["Posing corner", "Grid floor", "White void", "Room"];
 

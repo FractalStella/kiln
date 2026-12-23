@@ -73,10 +73,10 @@ impl Shell {
                             theme::icon_btn(ui, "help", help_tip)
                         };
                         if help.clicked() {
-                            self.help = !self.help;
+                            self.toggle_help();
                         }
                         let mut panel: Option<&'static str> = None;
-                        let settings_tip = "Settings: preferences, looks, team and Git";
+                        let settings_tip = "Settings: preferences and looks";
                         let settings = if wide {
                             theme::icon_text_button(ui, "gear", "Settings", false, settings_tip)
                         } else {
@@ -87,13 +87,11 @@ impl Shell {
                             for (glyph, label, tip, target) in [
                                 ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
                                 ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
-                                ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
-                                ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
                                 if crate::ui::menu::item(ui, glyph, label).on_hover_text(tip).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
-                                        None => self.show_prefs = true,
+                                        None => self.info = Some(Info::Prefs),
                                     }
                                     ui.close();
                                 }
@@ -103,37 +101,29 @@ impl Shell {
                             self.switch_to(Some(m));
                         }
                         {
-                            // The badge, with your name beside it on a wide window (only in its tooltip under that);
-                            // no name yet shows it in the warning colour.
+                            // The badge alone, so naming or unnaming yourself moves nothing; your name is in its tooltip.
+                            // No name yet shows it in the warning colour.
                             let team = crate::team::load();
-                            let (tip, ink, name) = match team.mine() {
+                            let (tip, ink) = match team.mine() {
                                 Some(me) => (
                                     format!("You are {}. Your commits, cards and work carry this name. Click to see the team", me.name),
                                     egui::Color32::from_rgb(me.colour[0], me.colour[1], me.colour[2]),
-                                    wide.then(|| me.name.clone()),
                                 ),
                                 None => (
                                     "Who are you? Pick who you are so your commits, cards and work show your name".to_string(),
                                     theme::WARNING,
-                                    None,
                                 ),
                             };
-                            let words = name.map(|n| ui.painter().layout_no_wrap(n, font.clone(), theme::TEXT_SECONDARY));
-                            let words_w = words.as_ref().map_or(0.0, |g| g.size().x + theme::size::GAP_M);
                             let (rect, chip) = crate::theme::kit::hand_drawn(
                                 ui,
-                                vec2(theme::size::HEADER + words_w, theme::size::HEADER),
+                                vec2(theme::size::HEADER, theme::size::HEADER),
                                 egui::Sense::click(),
                                 &tip,
                             );
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
-                            let badge = egui::pos2(rect.left() + theme::size::HEADER / 2.0, rect.center().y);
-                            if let Some(g) = words {
-                                let at = egui::pos2(rect.left() + theme::size::HEADER, rect.center().y - g.size().y / 2.0);
-                                ui.painter().galley(at, g, theme::TEXT_SECONDARY);
-                            }
+                            let badge = rect.center();
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
                             ui.painter().circle_stroke(badge, 10.0, egui::Stroke::new(1.2, ink));
                             theme::glyph(ui.painter(), "user", badge, ink);
@@ -742,13 +732,35 @@ impl Shell {
 
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0);
+        self.open_rows(ui, ctx);
+        ui.separator();
+        self.undo_rows(ui, ctx);
+        ui.separator();
+        self.save_row(ui, ctx);
+        self.file_rows(ui, ctx);
+    }
+
+    fn undo_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "undo", "Undo", "Ctrl+Z") {
+            self.undo_redo(ctx, false);
+            ui.close();
+        }
+        if file_row(ui, "redo", "Redo", "Ctrl+Shift+Z") {
+            self.undo_redo(ctx, true);
+            ui.close();
+        }
+    }
+
+    /// New, open and recent: whole files of the module.
+    fn open_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let m = self.module;
-        let row = |ui: &mut egui::Ui, icon: &str, l: &str, k: &str| crate::ui::menu::item(ui, icon, &format!("{l}  {k}")).clicked();
-        if row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
+        // A module whose Ctrl+N makes one of its own documents (a canvas) keeps the keys on that row.
+        let own_new = m.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
+        if file_row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), if own_new { "" } else { "Ctrl+N" }) {
             self.request(Act::New, ctx);
             ui.close();
         }
-        if row(ui, "open", "Open…", "Ctrl+O") {
+        if file_row(ui, "open", "Open…", "Ctrl+O") {
             match self.tabs.get_mut(self.cur).filter(|t| m.is_some() && t.claims_open_key()) {
                 // Forge's own Open: a scene of this game.
                 Some(tab) => tab.run_command("key:open_scene"),
@@ -788,21 +800,18 @@ impl Shell {
                 }
             });
         });
-        ui.separator();
-        if row(ui, "undo", "Undo", "Ctrl+Z") {
-            self.undo_redo(ctx, false);
-            ui.close();
-        }
-        if row(ui, "redo", "Redo", "Ctrl+Shift+Z") {
-            self.undo_redo(ctx, true);
-            ui.close();
-        }
-        ui.separator();
-        if row(ui, "", "Save", "Ctrl+S") {
+    }
+
+    fn save_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "", "Save", "Ctrl+S") {
             self.save_project(ctx, false);
             ui.close();
         }
-        if row(ui, "", "Save as…", "Ctrl+Shift+S") {
+    }
+
+    /// Save as, single file and rename: what is done to the file itself.
+    fn file_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if file_row(ui, "", "Save as…", "Ctrl+Shift+S") {
             self.save_project(ctx, true);
             ui.close();
         }
@@ -850,20 +859,31 @@ impl Shell {
             ui.set_min_width(MENU_W);
             crate::ui::menu::sub(ui, "folder", "File", |ui| {
                 ui.set_width(theme::MENU_SECTION_MAX_W);
-                if has_file {
-                    crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
-                }
-                let own = module.is_some() && tab_ready && self.tabs[cur].has_file_items();
-                if has_file && !own {
-                    ui.separator();
-                }
-                if let Some(m) = module
-                    && own
-                {
-                    theme::section(ui, m.title);
-                    let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
-                    self.tabs[cur].file_items(ui, &mut cx);
-                    ui.separator();
+                const BUSY: &str = "Kiln is busy. Wait a moment";
+                match module.filter(|_| tab_ready && self.tabs[cur].has_file_items()) {
+                    // The module has documents of its own (canvases): one New, one Open and one Rename, all about them.
+                    // The file that holds them is one row further.
+                    Some(m) => {
+                        let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+                        self.tabs[cur].file_items(ui, &mut cx);
+                        ui.separator();
+                        crate::theme::enabled_group(ui, !busy, BUSY, |ui| {
+                            self.undo_rows(ui, ctx);
+                            ui.separator();
+                            self.save_row(ui, ctx);
+                            crate::ui::menu::sub(ui, "folder", &format!("{} file", m.title), |ui| {
+                                self.open_rows(ui, ctx);
+                                ui.separator();
+                                self.file_rows(ui, ctx);
+                            });
+                        });
+                        ui.separator();
+                    }
+                    None if has_file => {
+                        crate::theme::enabled_group(ui, !busy, BUSY, |ui| self.file_menu(ui, ctx, busy));
+                        ui.separator();
+                    }
+                    None => {}
                 }
                 self.app_items(ui);
             });
@@ -877,15 +897,15 @@ impl Shell {
     /// The File entries about Kiln itself, at the end of File in every module.
     fn app_items(&mut self, ui: &mut egui::Ui) {
         if crate::ui::menu::item(ui, "gear", "Preferences").clicked() {
-            self.show_prefs = true;
+            self.info = Some(Info::Prefs);
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
-            self.help = true;
+            self.info = Some(Info::help());
             ui.close();
         }
         if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {
-            self.usage.open = true;
+            self.info = Some(Info::Usage);
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "About Kiln").clicked() {
@@ -893,6 +913,11 @@ impl Shell {
             ui.close();
         }
     }
+}
+
+/// A row of the File menu with its keys. Returns true when it was picked.
+fn file_row(ui: &mut egui::Ui, icon: &str, label: &str, keys: &str) -> bool {
+    crate::ui::menu::item(ui, icon, format!("{label}  {keys}").trim_end()).clicked()
 }
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.

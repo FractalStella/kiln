@@ -108,7 +108,7 @@ impl Paint {
     pub(super) fn animations_given(&self) -> Vec<Provided> {
         let Ok(made) = self.frames.made_for_library.lock() else { return vec![] };
         let mut ready: Vec<(u32, String)> =
-            made.iter().map(|(id, a)| (*id, format!("{} x {}, {} frames", a.w, a.h, a.pictures.len()))).collect();
+            made.iter().map(|(id, a)| (*id, crate::util::text::pl(format!("{} × {}, {} frame(s)", a.w, a.h, a.pictures.len())))).collect();
         ready.sort_by_key(|(id, _)| *id);
         let item = |(id, detail): (u32, String)| {
             let made = self.frames.made_for_library.clone();

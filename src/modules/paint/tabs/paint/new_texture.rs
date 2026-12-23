@@ -4,6 +4,7 @@
 use crate::gfx::retro;
 use crate::modules::PictureTags;
 use crate::theme;
+use crate::ui::dialog::{Answer, Dialog, keys};
 use egui::{AtomExt as _, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,8 @@ const DPI_CHOICES: [u32; 4] = [72, 150, 300, 600];
 const PRINT_DPI: u32 = 300;
 const LEFT_W: f32 = 230.0;
 const RIGHT_W: f32 = 380.0;
+/// The two columns with room for the gaps between them; without it the window scrolled sideways.
+const WINDOW_W: f32 = LEFT_W + RIGHT_W + theme::SPACE_L * 3.0;
 const LIST_H: f32 = 380.0;
 const SWATCH: f32 = 26.0;
 /// The paper colour a new canvas starts with (a white page; Transparent is one click away).
@@ -315,10 +318,8 @@ impl Form {
     /// largest texture side the graphics card takes.
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
-        // Esc closes the window like Cancel, back to the canvas that was open.
-        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        let mut out = Outcome::Open;
-        crate::theme::dialog_window("New canvas", LEFT_W + RIGHT_W).show(ctx, |ui| {
+        let form = Dialog::new("New canvas").main("Create canvas").icon("plus").width(WINDOW_W);
+        let answer = form.show(ctx, |ui, buttons| {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(LEFT_W);
@@ -329,11 +330,19 @@ impl Form {
                 ui.vertical(|ui| {
                     ui.set_width(RIGHT_W);
                     column_clip(ui, RIGHT_W);
-                    out = self.details(ui, brush, second);
+                    self.details(ui, brush, second);
                 });
             });
+            buttons.off_when(!self.size.fits_within(self.max_side), "The size is out of range");
+            if let Some(e) = &self.error {
+                buttons.error(e.clone());
+            }
         });
-        if esc { Outcome::Cancel } else { out }
+        match answer {
+            Answer::Waiting => Outcome::Open,
+            Answer::Main => Outcome::Create(self.made()),
+            _ => Outcome::Cancel,
+        }
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
@@ -343,12 +352,14 @@ impl Form {
             .max_height(LIST_H)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                let row_w = theme::beside_scrollbar(ui, LEFT_W, 0.0);
+                let saved_w = row_w - theme::size::ICON_BUTTON - ui.spacing().item_spacing.x;
                 if !self.memory.saved.is_empty() {
                     theme::section(ui, "Saved");
                     let mut forget = None;
                     for (i, s) in self.memory.saved.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
+                            if preset_row(ui, &s.name, s.size, self.size == s.size, saved_w, self.max_side) {
                                 self.size = s.size;
                                 self.forgotten = None;
                             }
@@ -388,7 +399,7 @@ impl Form {
                             && self.size.w == size.w
                             && self.size.h == size.h
                             && clicked.is_none_or(|n| n == p.name);
-                        if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
+                        if preset_row(ui, p.name, size, picked, row_w, self.max_side) {
                             self.size = size;
                             self.preset = Some(p.name);
                             self.forgotten = None;
@@ -398,8 +409,7 @@ impl Form {
             });
     }
 
-    fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) -> Outcome {
-        let mut out = Outcome::Open;
+    fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
         egui::Grid::new("paint_new_texture").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
             ui.label("Name");
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
@@ -472,17 +482,15 @@ impl Form {
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.add(
+            let field = ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.save_as)
                     .hint_text("Name this size, e.g. card_front")
                     .desired_width(RIGHT_W - 130.0),
             );
             let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
-            if theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size"))
-                .inner
-                .on_hover_text("Keep this size in the Saved list, for every project")
-                .clicked()
-            {
+            let entered = keys::takes_enter(&field);
+            let save = theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size")).inner;
+            if save.on_hover_text("Keep this size in the Saved list, for every project").clicked() || (entered && can) {
                 let name = self.save_as.trim().to_string();
                 self.memory.saved.retain(|s| s.name != name);
                 self.memory.saved.push(SavedSize { name, size: self.size });
@@ -490,36 +498,17 @@ impl Form {
                 self.remember();
             }
         });
-        if let Some(e) = &self.error {
-            ui.label(egui::RichText::new(e).color(theme::DANGER));
-        }
+    }
 
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
-                out = Outcome::Cancel;
-            }
-            let ok = self.size.fits_within(max);
-            if theme::enabled_group(ui, ok, "The size is out of range", |ui| {
-                theme::primary_button(ui, "plus", "Create canvas", "Make the canvas and open it")
-            })
-            .inner
-            .clicked()
-            {
-                self.memory.last = Some(self.size);
-                self.memory.linear = self.linear;
-                self.memory.fill = Some(self.fill);
-                self.remember();
-                out = Outcome::Create(Made {
-                    name: self.name.trim().to_string(),
-                    w,
-                    h,
-                    tags: PictureTags { dpi: self.size.dpi, linear: self.linear },
-                    fill: self.fill,
-                });
-            }
-        });
-        out
+    /// What the form asks for, remembered for the next canvas.
+    fn made(&mut self) -> Made {
+        self.memory.last = Some(self.size);
+        self.memory.linear = self.linear;
+        self.memory.fill = Some(self.fill);
+        self.remember();
+        let (w, h) = self.size.px();
+        let tags = PictureTags { dpi: self.size.dpi, linear: self.linear };
+        Made { name: self.name.trim().to_string(), w, h, tags, fill: self.fill }
     }
 
     /// Portrait and Landscape as a pair of page toggles; the one the canvas stands in is picked, and the other turns
@@ -558,7 +547,7 @@ impl Form {
                 }
                 ui.add_space(8.0);
                 ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
-                if crate::theme::kit::color_edit_button_srgb(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
+                if crate::ui::colour::button(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
                     self.fill = Fill::Colour(self.custom);
                 }
             });
@@ -611,9 +600,9 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     let p = ui.painter();
     let inner = rect.shrink(3.0);
     match fill {
-        Fill::Clear => crate::ui::canvas2d::checker_with(p, inner, inner.width() / 4.0, theme::TEXT_MUTED, theme::CONTROL),
+        Fill::Clear => crate::ui::colour::swatch(p, inner, Some([0; 4])),
         Fill::Colour(c) => {
-            p.rect_filled(inner, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
+            crate::ui::colour::swatch(p, inner, Some(crate::ui::colour::opaque(c)));
         }
         Fill::Noise => noise_swatch(p, inner),
     }

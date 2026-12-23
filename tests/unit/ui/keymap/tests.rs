@@ -43,12 +43,44 @@ fn reserved_keys_and_clashes() {
     assert_eq!(reserved_for(&KeyboardShortcut::new(Modifiers::COMMAND, Key::T)), None);
     let list = [TRANSFORM, GRID, FIT];
     let h = KeyboardShortcut::new(Modifiers::NONE, Key::H);
-    assert_eq!(clashes("keymap_clash_tab", &list, &FIT, &h).len(), 1);
-    assert!(clashes("keymap_clash_tab", &list, &GRID, &h).is_empty());
+    assert_eq!(clashes("keymap_clash_tab", list.iter(), &FIT, &h).len(), 1);
+    assert!(clashes("keymap_clash_tab", list.iter(), &GRID, &h).is_empty());
 }
 
 #[test]
 fn reserved_keys_are_shown_from_their_one_list() {
     assert_eq!(reserved_label("undo").as_deref(), Some("Ctrl+Z"));
     assert_eq!(reserved_label("nothing"), None);
+}
+
+#[test]
+fn every_punctuation_key_shows_as_its_character() {
+    let punctuation = [
+        Key::Colon,
+        Key::Comma,
+        Key::Backslash,
+        Key::Slash,
+        Key::Pipe,
+        Key::Questionmark,
+        Key::Exclamationmark,
+        Key::OpenBracket,
+        Key::CloseBracket,
+        Key::OpenCurlyBracket,
+        Key::CloseCurlyBracket,
+        Key::Backtick,
+        Key::Minus,
+        Key::Period,
+        Key::Plus,
+        Key::Equals,
+        Key::Semicolon,
+        Key::Quote,
+    ];
+    for key in punctuation {
+        let text = label(&KeyboardShortcut::new(Modifiers::COMMAND, key));
+        assert_eq!(text.chars().count(), "Ctrl+x".len(), "{text}");
+        // A menu row draws it as key caps.
+        assert_eq!(crate::theme::split_keys(&format!("Rulers  {text}")), ("Rulers", text.as_str()));
+        let caps = crate::theme::key_names(&text);
+        assert_eq!(caps, ["Ctrl", &text["Ctrl+".len()..]]);
+    }
 }

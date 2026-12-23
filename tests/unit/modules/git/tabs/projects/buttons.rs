@@ -24,6 +24,7 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
     let mut tab = with_root(root.clone());
     tab.refresh();
     let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
     ctx.enable_accesskit();
     let mut when = 0.0;
     let mut step = |tab: &mut Projects, events: Vec<egui::Event>| {

@@ -484,9 +484,15 @@ impl Scenes {
                 notify(
                     Level::Success,
                     if inside {
-                        format!("Wrote {n} files into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)", dir.display())
+                        crate::util::text::pl(format!(
+                            "Wrote {n} file(s) into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)",
+                            dir.display()
+                        ))
                     } else {
-                        format!("Wrote a Godot project ({n} files) to {}: open it in Godot and press Play", dir.display())
+                        crate::util::text::pl(format!(
+                            "Wrote a Godot project ({n} file(s)) to {}: open it in Godot and press Play",
+                            dir.display()
+                        ))
                     },
                 );
             }
@@ -519,7 +525,7 @@ impl Scenes {
                             .add(
                                 crate::theme::kit::Button::selectable(
                                     self.scene_i() == Some(i),
-                                    format!("{}  ·  {} steps", s.name, s.steps.len()),
+                                    crate::util::text::pl(format!("{}  ·  {} step(s)", s.name, s.steps.len())),
                                 )
                                 .truncate(),
                             )
@@ -547,7 +553,11 @@ impl Scenes {
             ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
         }
         for a in list {
-            ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::TEXT_SECONDARY));
+            ui.label(
+                egui::RichText::new(crate::util::text::pl(format!("{}  ·  {} clip(s)", a.name, a.clips.len())))
+                    .small()
+                    .color(theme::TEXT_SECONDARY),
+            );
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -571,7 +581,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Background");
                     ui.horizontal(|ui| {
-                        theme::color_rgb(ui, &mut self.g.menu_col);
+                        crate::ui::colour::button(ui, &mut self.g.menu_col);
                         if crate::theme::btn_any(
                             ui,
                             if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) },
@@ -604,13 +614,13 @@ impl Scenes {
                 theme::section(ui, "Look (every screen)");
                 egui::Grid::new("sc_look").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Accent");
-                    theme::color_rgb(ui, &mut self.g.accent);
+                    crate::ui::colour::button(ui, &mut self.g.accent);
                     ui.end_row();
                     ui.label("Text");
-                    theme::color_rgb(ui, &mut self.g.text_col);
+                    crate::ui::colour::button(ui, &mut self.g.text_col);
                     ui.end_row();
                     ui.label("Dialogue box");
-                    theme::color_rgba(ui, &mut self.g.box_col);
+                    crate::ui::colour::button(ui, &mut self.g.box_col);
                     ui.end_row();
                     ui.label("Font size");
                     ui.add(theme::drag_value(&mut self.g.font).range(10.0..=96.0));
@@ -673,7 +683,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Background");
                     ui.horizontal(|ui| {
-                        theme::color_rgb(ui, &mut s.bg_col);
+                        crate::ui::colour::button(ui, &mut s.bg_col);
                         if crate::theme::btn_any(ui, if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
                             picks.push("bg");
                         }
@@ -1324,7 +1334,7 @@ impl Tab for Scenes {
         if !ui.ctx().text_edit_focused() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             if self.hist.step(&mut self.g, false) {}
         }
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "scenes",
             |ui| {

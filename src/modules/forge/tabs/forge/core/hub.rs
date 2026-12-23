@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::window;
 use anyhow::Context as _;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 
 pub(super) struct KitFile {
     pub kit: &'static str,
@@ -587,9 +587,9 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::forge_ui::tip;
     use crate::theme::Tone;
     use crate::theme::kit::chip;
+    use crate::ui::tip::titled as tip;
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
@@ -1527,13 +1527,10 @@ impl Engine {
                                 }
                                 theme::row(ui, |ui| {
                                     crate::theme::kit::row_label(ui, "Name colour", 150.0);
-                                    let hex = show_val(&c["color"]);
-                                    let col = Color32::from_hex(&hex).unwrap_or(theme::ACCENT);
-                                    let mut rgba = col.to_array();
-                                    let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0];
-                                    if crate::theme::kit::color_edit_button_rgb(ui, &mut f).changed() {
-                                        rgba = [(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8, 255];
-                                        c["color"] = json!(format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2]));
+                                    let mut name = crate::util::color::parse_rgb(&show_val(&c["color"]))
+                                        .unwrap_or_else(|| [theme::ACCENT.r(), theme::ACCENT.g(), theme::ACCENT.b()]);
+                                    if crate::ui::colour::button(ui, &mut name).changed() {
+                                        c["color"] = json!(crate::util::color::rgb_hex(name));
                                         ch = true;
                                     }
                                 });
@@ -2335,11 +2332,11 @@ impl Engine {
                                 }
                             }
                             if let Some((rows, probs, _)) = self.xf.flags.clone() {
-                                crate::theme::kit::Fold::new(format!(
-                                    "Variables and search ({} names, {} problems)",
+                                crate::theme::kit::Fold::new(crate::util::text::pl(format!(
+                                    "Variables and search ({} names, {} problem(s))",
                                     rows.len(),
                                     probs.len()
-                                ))
+                                )))
                                 .default_open(false)
                                 .show(ui, |ui| {
                                     super::flags::ui(ui, &rows, &probs, &mut self.xf.flag_q, &mut self.xf.flag_hits, &proj);
@@ -2384,7 +2381,7 @@ impl Engine {
                                 },
                             );
                             ui.add(
-                                crate::theme::kit::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0),
+                                crate::theme::kit::TextEdit::singleline(&mut hs.new_ev).hint_text("New event name").desired_width(170.0),
                             );
                             if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));

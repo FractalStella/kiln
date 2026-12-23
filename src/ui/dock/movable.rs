@@ -119,7 +119,7 @@ pub fn host_many<R>(
     let area = ctx.content_rect();
     let inner = match at {
         Place::Docked(edge) => side_panel(id, edge, dock).frame(theme::flush_dock()).show_still(ui, content).inner,
-        Place::Floating(pos) => float_area(&ctx, id, pos2(pos[0], pos[1]), float_size(dock, home), content),
+        Place::Floating(pos) => float_area(&ctx, id, egui::Order::Foreground, pos2(pos[0], pos[1]), float_size(dock, home), content),
     };
     let tab = spec_ids
         .iter()
@@ -168,14 +168,21 @@ pub fn host_many<R>(
     Some(inner)
 }
 
-/// Draws `content` in a floating panel with its top-left at `pos` (kept on screen): a shadowed frame of `size`.
-pub fn float_area<R>(ctx: &egui::Context, id: &str, pos: Pos2, size: egui::Vec2, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+/// Draws `content` in a floating panel with its top-left at `pos` (kept on screen): a shadowed frame of `size`. `order` is
+/// `Foreground` for a panel the user floated, `Middle` for one that windows open over.
+pub fn float_area<R>(
+    ctx: &egui::Context,
+    id: &str,
+    order: egui::Order,
+    pos: Pos2,
+    size: egui::Vec2,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     egui::Area::new(egui::Id::unique(("dock_float", id)))
-        .order(egui::Order::Foreground)
+        .order(order)
         .fixed_pos(clamp_float(pos, ctx.content_rect()))
         .show(ctx, |ui| {
-            theme::flush_dock()
-                .shadow(theme::card_shadow())
+            theme::float_dock()
                 .show(ui, |ui| {
                     ui.set_min_size(size);
                     ui.set_max_size(size);

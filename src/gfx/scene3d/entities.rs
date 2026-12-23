@@ -37,7 +37,7 @@ pub const CLASSES: &[Class] = &[
         tip: "When the player walks in: sets off its targets and sends an event your scripts can listen to",
         fields: &[
             TARGET,
-            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in Godot"),
+            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in the game"),
             f("once", "Only once", FK::Bool, "true", ""),
             f("delay", "Delay (s)", FK::Num, "0", ""),
         ],
@@ -684,13 +684,13 @@ impl BuildTab {
         false
     }
     pub(super) fn level_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.separator();
+        ui.add_space(crate::theme::size::GAP_M);
         for (k, l) in super::shapes::LIBRARY {
             self.tile(ui, scene, cx, &format!("shape:{k}"), l, None, Some("shape"));
         }
-        ui.separator();
+        ui.add_space(crate::theme::size::GAP_M);
         self.tile(ui, scene, cx, "decal", "Decal", None, Some("decal"));
-        ui.separator();
+        ui.add_space(crate::theme::size::GAP_M);
         for c in CLASSES {
             self.tile(ui, scene, cx, &format!("ent:{}", c.id), c.label, None, Some(c.id));
         }

@@ -241,19 +241,6 @@ impl Paint {
             );
             self.assist_menu(ui, d);
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"))
-                    .on_hover_text("Layout grid spacing");
-                let [r, g, b, a] = self.opts.grid_colour;
-                let mut c = Color32::from_rgba_unmultiplied(r, g, b, a);
-                if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::OnlyBlend)
-                    .on_hover_text("Layout grid colour")
-                    .changed()
-                {
-                    self.opts.grid_colour = c.to_srgba_unmultiplied();
-                }
-            });
-            ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
                 crate::ui::menu::item(ui, "delete", "Clear guides").on_hover_text("Take every guide off this canvas")

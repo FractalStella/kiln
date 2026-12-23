@@ -1,4 +1,4 @@
-pub(super) fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+pub(crate) fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() {

@@ -134,14 +134,14 @@ impl GenerateTab {
         match (create, self.linked.filter(|id| cx.shared.texture(*id).is_some())) {
             (false, Some(id)) => {
                 cx.shared.update_texture(id, w, h, rgba);
-                self.status = format!("Updated the shared texture ({w}x{h})");
+                self.status = format!("Updated the shared texture ({w} × {h})");
             }
             _ => {
                 let nm = if self.name.trim().is_empty() { ui::slug(self.def().name) } else { self.name.trim().to_string() };
                 let id = cx.shared.add_texture(&nm, w, h, rgba);
                 self.linked = Some(id);
                 self.anim.apply_to(id);
-                self.status = format!("Created \"{}\" ({w}x{h})", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
+                self.status = format!("Created \"{}\" ({w} × {h})", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
             }
         }
     }
@@ -257,7 +257,7 @@ impl GenerateTab {
         let w = ui.available_width();
         let linked = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
         let mut exp = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "generate",
             |ui| {
@@ -274,7 +274,7 @@ impl GenerateTab {
             },
         );
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 self.export_menu(ui, cx);
             });
         }
@@ -312,7 +312,7 @@ impl GenerateTab {
                                 self.dirty = true;
                                 released = true;
                             }
-                            if theme::quiet_button(ui, "Randomize", "Random settings").clicked() {
+                            if theme::quiet_button(ui, "Shuffle", "Random settings").clicked() {
                                 let sel = self.sel;
                                 let mut rng = self.rng;
                                 self.vals[sel].randomize(d.params, &[], &mut rng);
@@ -413,7 +413,7 @@ pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
     ui.add(
         crate::theme::kit::TextEdit::singleline(name)
             .desired_width(170.0)
-            .hint_text("name")
+            .hint_text("Name")
             .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
     )
     .on_hover_text("Name of the texture: used for exported files and in the project");
@@ -566,9 +566,9 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
         }
         if k == "flipbook" {
             ui.horizontal_wrapped(|ui| {
-                ui.label("cols");
+                ui.label("Columns");
                 changed |= ui.add(theme::drag_value(&mut a.o.cols).range(1..=16)).changed();
-                ui.label("rows");
+                ui.label("Rows");
                 changed |= ui.add(theme::drag_value(&mut a.o.rows).range(1..=16)).changed();
                 ui.label("fps");
                 changed |= ui.add(theme::drag_value(&mut a.o.fps).range(0.5..=60.0)).changed();

@@ -10,8 +10,8 @@ Viewport fills; scene/figure list left; pose presets; joint inspector; primary R
 
 ## Code map
 - `Pose` (`fresh()`), `Tab::ui`. `Doc` = scenes (`Scene`: set, props, view, sun, style, guides); `Prop` is a figure (`is_mann`) or a prop/mesh. Skeleton: `J`, `fk`, `aim`, `reach`, `PRESETS`/`preset()`; human bodies `human()`/`skin()`; imported figures `import_figure` (thread) into `figures`. `render()` = the preview and the PNG. `run()` handles render/dup/delete/turn/mirror/frame/home/undo/redo/scene ops.
-- UI in `ui()`: `theme::top_bar`: left = scene menu (switch, new by set, duplicate, delete), gizmo segmented (Move / Turn / No gizmo), Shaded / Line art, Guides; right = Render (primary, popover: 5 sizes, "Also save the perspective guides" (needs Guides on), Save PNG…), ⋯ (frame, reset camera, mirror, fly speed), redo, undo.
-- `library()` = left panel: "In this scene" outliner (click picks), Add a figure (+ Import figure…), Add a prop, Your meshes (Import…, From Model). `props_panel()` = right inspector: a figure gets tabs Pose (preset grid, Mirror/Reset, joint combo + Bend/Twist/Side) / Body (figure, height, build, body type, proportions) / Place; a prop gets Place/Size/Look; nothing picked = Scene (name, set, colours, sun, lens). Tab kept in `Pose::insp`.
+- UI in `ui()`: `theme::top_bar`: left = scene menu (switch, new by set, duplicate, delete), gizmo segmented (Move / Turn / No gizmo), Shaded / Line art, Guides; right = Render (primary, popover: 5 sizes, "Also save the perspective guides" (needs Guides on), Save PNG…), ☰ (frame, reset camera, mirror, fly speed), redo, undo.
+- `library()` = left panel: "In this scene" outliner (click picks), Add a figure (+ Import figure…), Add a prop, Your meshes (Import…, From Model). `props_panel()` = right inspector: a figure gets tabs Pose (preset grid, Mirror/Reset, joint combo + Bend/Twist/Side) / Body (figure, height, build, body type, proportions) / Place; a prop gets Place/Size/Look; nothing selected = Scene (name, set, colours, sun, lens). Tab kept in `Pose::insp`.
 - Viewport: inline in `ui()` (gizmo, joint dots, fly, drag modes); the control hint sits under the picture.
 
 ## Status

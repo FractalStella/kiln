@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::git::tabs::projects::{net, remote},
     modules::{Level, notify},
@@ -8,7 +8,7 @@ use eframe::egui::{self, RichText};
 use std::{
     sync::{
         Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::Instant,
@@ -45,9 +45,60 @@ static READY: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
 pub fn generation() -> u64 {
     SIGNED_IN.load(Ordering::Relaxed)
 }
-// generation() counts sign-outs too, so tabs holding the GitHub config reload it.
-pub fn signed_out() {
-    SIGNED_IN.fetch_add(1, Ordering::Relaxed);
+
+/// The account window (who is signed in, and Sign out) is open.
+static ACCOUNT: AtomicBool = AtomicBool::new(false);
+type Known = Option<(u64, Option<String>)>;
+/// `who`, read again only after a sign-in or a sign-out: opening the config asks the system for the secret.
+static WHO: Mutex<Known> = Mutex::new(None);
+
+/// The name on GitHub of who is signed in.
+pub fn who() -> Option<String> {
+    let now = generation();
+    let mut known = WHO.lock().ok()?;
+    if known.as_ref().is_none_or(|(at, _)| *at != now) {
+        let cfg = net::load();
+        *known = Some((now, (!cfg.token.is_empty()).then_some(cfg.login)));
+    }
+    known.as_ref().and_then(|(_, name)| name.clone())
+}
+
+/// The way to the GitHub account from every menu and page: the sign-in window, or who is signed in with Sign out.
+pub fn account() {
+    if who().is_some() {
+        ACCOUNT.store(true, Ordering::Relaxed);
+    } else {
+        ask("");
+    }
+}
+
+/// What signing in would show here, with the button for it.
+pub fn sign_in_note(ui: &mut egui::Ui, say: &str) {
+    ui.add(egui::Label::new(RichText::new(say).color(theme::TEXT_SECONDARY)).wrap());
+    if theme::btn(ui, "Sign in to GitHub").clicked() {
+        ask("");
+    }
+}
+
+fn account_window(ctx: &egui::Context) {
+    if !ACCOUNT.load(Ordering::Relaxed) {
+        return;
+    }
+    let name = who().unwrap_or_default();
+    let answer = Dialog::new("GitHub account").main("Sign out").destroys().cancel("Close").show(ctx, |ui, _| {
+        ui.label(format!("Signed in as {name}"));
+    });
+    if answer == Answer::Main {
+        let mut cfg = net::load();
+        cfg.token.clear();
+        cfg.login.clear();
+        net::save(&cfg);
+        // Counts sign-outs too, so tabs holding the GitHub config reload it.
+        SIGNED_IN.fetch_add(1, Ordering::Relaxed);
+    }
+    if !answer.waiting() {
+        ACCOUNT.store(false, Ordering::Relaxed);
+    }
 }
 
 pub fn is_auth_error(message: &str) -> bool {
@@ -123,6 +174,7 @@ fn open_page(url: &str) {
 }
 
 pub fn window(ctx: &egui::Context) {
+    account_window(ctx);
     let Ok(mut open) = OPEN.lock() else { return };
     let Some(mut held) = open.take() else { return };
     let state = &mut held;
@@ -210,10 +262,7 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = window::Modal::new(egui::Id::unique("kiln_github_login")).room(OTHER_WAYS_H).show(ctx, |ui| {
-        theme::window_heat(ui);
-        ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
-        ui.heading("Sign in to GitHub");
+    let answer = Dialog::new("Sign in to GitHub").room(OTHER_WAYS_H).show(ctx, |ui, buttons| {
         if !state.why.is_empty() {
             ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::TEXT_MUTED)).wrap());
         }
@@ -246,9 +295,9 @@ pub fn window(ctx: &egui::Context) {
                     .on_disabled_hover_text("Wait until the current job is done")
                     .clicked();
             } else {
-                ui.label("Already signed in with the GitHub CLI? Use that, with nothing to copy.");
+                ui.label("Already signed in with GitHub's own program (gh)? Use that, with nothing to copy.");
                 ui.add_space(6.0);
-                use_cli = crate::theme::primary_button_if(ui, !busy, "", "Use my GitHub CLI sign-in")
+                use_cli = crate::theme::primary_button_if(ui, !busy, "", "Use the sign-in of GitHub's program")
                     .on_disabled_hover_text("Wait until the current job is done")
                     .clicked();
             }
@@ -258,10 +307,12 @@ pub fn window(ctx: &egui::Context) {
                 state.other_ways = !state.other_ways;
             }
             if state.other_ways {
-                if !client.is_empty() && ui.add_enabled(!busy, crate::theme::kit::Button::new("Use my GitHub CLI sign-in")).clicked() {
+                if !client.is_empty()
+                    && ui.add_enabled(!busy, crate::theme::kit::Button::new("Use the sign-in of GitHub's program")).clicked()
+                {
                     use_cli = true;
                 }
-                ui.label("Or use an access key:");
+                ui.label("Or make a key on GitHub and paste it here:");
                 if crate::theme::btn_any(ui, "Open GitHub to make a key")
                     .on_hover_text("Opens the page with the right box already ticked. Press 'Generate token' there, then copy it")
                     .clicked()
@@ -291,7 +342,7 @@ pub fn window(ctx: &egui::Context) {
                 match from_command_line() {
                     Some(t) => check(t, state, ctx),
                     None => {
-                        state.problem = "The GitHub CLI is not installed or not signed in. Use “Other ways to sign in”".into();
+                        state.problem = "GitHub's program (gh) is not installed or not signed in. Use “Other ways to sign in”".into();
                         state.other_ways = true;
                     }
                 }
@@ -304,26 +355,18 @@ pub fn window(ctx: &egui::Context) {
                 });
             }
         }
-        ui.add_space(6.0);
-        window::footer_block(ui, |ui| {
-            if busy {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Checking…");
-                });
-            }
-            if !state.problem.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARNING)).wrap());
-            }
-            if crate::theme::btn(ui, "Cancel").clicked() {
-                close = true;
-            }
-        });
+        if busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Checking…");
+            });
+        }
+        buttons.error(state.problem.clone());
     });
     if state.checking.is_some() || state.starting.is_some() || state.device.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
     }
-    if !(close || shown.should_close()) {
+    if !close && answer != Answer::Cancel {
         *open = Some(held);
     }
 }

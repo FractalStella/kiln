@@ -271,7 +271,7 @@ impl Paint {
             act = Some(QuickAct::Add(Entry::Colour(self.col.c1)));
         }
         crate::ui::menu::sub(ui, "plus", "Add an action", |ui| {
-            for a in actions::ACTIONS.iter().filter(|a| a.in_palette && entry_tool(a.id).is_none()) {
+            for a in actions::KEYS.actions().filter(|a| a.in_palette && entry_tool(a.id).is_none()) {
                 if crate::ui::menu::item(ui, "", a.label).clicked() {
                     act = Some(QuickAct::Add(Entry::Action(a.id.to_string())));
                 }
@@ -284,7 +284,7 @@ impl Paint {
     /// taken out.
     fn entry_button(&self, ui: &mut egui::Ui, e: &Entry) -> egui::Response {
         let tile = vec2(size::TOOL_BUTTON, size::TOOL_BUTTON);
-        let flyout_tip = crate::ui::dock::flyout::tip;
+        let flyout_tip = crate::ui::tip::card;
         let gone = |ui: &mut egui::Ui, what: &str| {
             let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
             super::pinned::button_back(ui.painter(), rect, false, resp.hovered());
@@ -320,7 +320,7 @@ impl Paint {
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &hex));
                 super::pinned::button_back(ui.painter(), rect, false, resp.hovered());
-                super::colour_panel::swatch(ui.painter(), rect.shrink(size::GAP_S), *c, false);
+                crate::ui::colour::swatch(ui.painter(), rect.shrink(size::GAP_S), Some(crate::ui::colour::opaque(*c)));
                 if lit {
                     // The current colour is ringed in the ember, as in the Colour dock.
                     let ring = egui::Stroke::new(size::SELECTED_EDGE, crate::theme::ACCENT);
@@ -372,5 +372,5 @@ fn entry_tool(id: &str) -> Option<Tool> {
 
 /// The action a Quick access entry names.
 fn entry_action(id: &str) -> Option<&'static crate::ui::actions::Action> {
-    actions::ACTIONS.iter().find(|a| a.id == id)
+    actions::KEYS.find(id)
 }

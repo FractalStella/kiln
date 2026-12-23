@@ -74,8 +74,11 @@ impl Screen {
     }
 }
 
+/// A new folder on every call: tests run side by side, and one must not clear another's files.
 fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("kiln_code_screen_{name}_{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("kiln_code_screen_{name}_{}_{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in files {
@@ -172,7 +175,7 @@ fn closing_other_tabs_asks_about_the_changed_ones_only() {
     let paths = s.code.docs.iter().map(|d| d.path.clone()).collect();
     s.code.close_tabs(paths);
     s.draw();
-    assert!(s.has("Unsaved changes") && s.has("Don't save"));
+    assert!(s.has("Save changes?") && s.has("Don't save"));
     assert_eq!(s.code.docs.len(), 2, "nothing closes before the answer");
     s.code.save_all();
     s.draw();
@@ -202,7 +205,7 @@ fn an_open_question_takes_the_keyboard_from_the_file() {
     s.code.close_tabs(vec![s.code.docs[0].path.clone()]);
     s.draw();
     s.write("y");
-    assert!(s.has("Unsaved changes"));
+    assert!(s.has("Save changes?"));
     assert_eq!(s.code.docs[0].text, typed, "typed into the file behind the question");
     s.code.leave = None;
 

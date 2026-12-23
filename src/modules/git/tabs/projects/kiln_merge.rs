@@ -23,7 +23,7 @@ impl Report {
     pub fn summary(&self) -> String {
         let mut s = String::new();
         if self.renumbered > 0 {
-            s.push_str(&format!("{} new items from both of you kept side by side. ", self.renumbered));
+            s.push_str(&crate::util::text::pl(format!("{} new item(s) from both of you kept side by side. ", self.renumbered)));
         }
         if !self.both_changed.is_empty() {
             s.push_str(&format!(

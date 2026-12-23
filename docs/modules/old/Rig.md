@@ -5,16 +5,20 @@
 - Reference apps: Spine, Moho, Live2D
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
-## Target layout
-Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (0.12) and an Export window (0.13). Light pass only: keep.
+## Layout
+Bar: Setup or Animate, then Show, the zoom and Export. Below it one options row for the tool in use, always there. Tools in the column at the left, layers and bones over the inspector at the right, timeline below. Simple (in Show) hides the tools and panels that emotes and quick animations do not need.
 
 ## Code map
-- `Rig2d` in rig2d.rs; `ui` lays out: top toolbar (`chrome.rs` `toolbar()`), optional tool options bar, timeline bottom, layers left, inspector right, canvas centre.
-- `chrome.rs`: `toolbar()` = clustered icon row (Level / Tools / Scene / Mode / View / Edit / File) in a sideways-scrolling area, plus Export pinned right-most outside it (`theme::primary_button`, disabled until a file is open). Also `sec()` inspector headers, `coach()`, the empty state.
+- `Rig2d` in rig2d.rs; `ui` lays the screen out, the canvas goes in the middle.
+- `chrome.rs`: `toolbar()` (the bar), `show_menu()` (what is drawn and previewed, the panels, Simple), `tool_rail()` with `BASIC_TOOLS` and `MORE_TOOLS`, `options_row()` (its controls: `tools.rs` `tool_options()`), `shell_menus()` (Import options in the ☰), `coach()` (what to do next, in the status bar), the empty state.
+- `docks.rs`: the panels on `ui::dock::host`. Look, Wind and gravity, Cameras, Drive controls, Assets and Preview start hidden; Preview floats when it first opens. `panels.want` brings one to the front, `panels.flip` shows or hides one (P), `panels.put_scene_away` hides the first five.
+- Messages: the status bar says what to do next (`coach()`, with `weights_step()`), or the last result. `nudge()` shows a notice when something is not possible or the mode changed by itself. Nothing writes hints on the canvas; names show there only while picking (`smart_overlay`) or with Bone names on.
+- `minipv.rs`: the Preview panel (P). It frees its pictures while hidden.
+- The Look panel's pictures: `screenfx::filter::Previews`, drawn once on the demo scene.
+- Where things are: add effect layers, swap sets and groups, duplicate and delete in the Layers panel; cameras and the camera view in Cameras; what can be done with the selection in the inspector; onion skin in the timeline's ⋯; Tip follows the mouse (IK) in Select's options in Animate mode.
 - Export window: `exportui.rs` (`open_export()`), formats and settings in one place.
 
 ## Status
-- 2026-11-17: light pass. Export became the ember primary, pinned right of the scrolling toolbar so it never scrolls away; the Import options button is icon-only to make room; cluster renamed "File"; labelled/compact switch at 1255 px. Hand-test: toolbar at 1280 and narrower, Export enabled after opening a file.
 - 2026-11-17: new bones are named after their parent's chain (arm -> arm_2 -> arm_3); root bones boneN (create_bone).
 - 2026-11-17: bone list 'Groups' section (bonesui.rs): bones sharing a base name (penis, penis_2… / tail1, tail2) get a collapsible folder; click selects all, Skin binds the selected layers to the whole group.
 - 2026-11-18: dope sheet has a pinned "All keys" summary row (timeline.rs, keyops::key_groups): one diamond per time for every key; click/shift/marquee/drag selects or moves the whole frame. With All targets, header rows get per-target summary diamonds. Keys menu: Select frame at playhead, Duplicate at playhead. Loop uses the selected keys' targets (else selection, else all). Timeline "Reset" menu: bones to Setup + key (Shift+R now always keys) and mesh deform to Setup + key (qol::reset_deform). Not hand tested. 2026-11-18 later: All keys row also covers visibility, switch, drive and effect-param keys via a frame selection (x.frames; keyops XRef extras: move/copy/paste/delete/loop carry them; x.xclip, clip_frames pastes onto the same targets).
@@ -34,6 +38,6 @@ Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (
 ## Log
 - 2026-12-10 (QA-0039): the selected layer rows in the Layers panel are drawn with a full-width selected fill and an accent bar on the left (theme/rows.rs, used in rig2d/lists.rs), so the active layer is visible at a glance.
 - 2026-12-11 (QA-0059): in Setup the dope sheet note ("Setup · rest pose · timeline locked · Tab = Animate", with a lock icon) sits on an opaque plate (`theme::note_plate`, theme/plate.rs), so the second lines, row bands and playhead stop at its edge instead of running through the text.
-- 2026-12-11 (QA-0060): the inspector scrolls only up and down (no sideways scroll that cropped its text), opens at 24% of the width (260 to 360 px), and the empty-selection shortcuts are under a kit section heading with the keys in one column.
-- 2026-12-11 (QA-0062): New rig button after Open in the File cluster (same action as File > New Rig, Ctrl+N, but in sight): asks the shell for a new empty file (`modules::request_new_file`, shell `Act::NewIn`), which asks to save first.
-- 2026-12-23 (plan 2.23): the timeline is the shared `ui::timeline`. `dope.rs` builds its rows and keys (`lanes`) and carries out its acts (`timeline_act`); `timeline.rs` holds the clip and key commands and the bar (`timeline_bar`). Rows fold per bone or layer, a click on a name selects it, the clip's end can be dragged.
+- 2026-12-23 (plan 2.23): the timeline is the shared `ui::timeline`. `dope.rs` builds its rows and keys (`lanes`) and carries out its acts (`timeline_act`); `timeline.rs` holds the clip and key commands and the bar (`timeline_bar`). Rows fold per bone or layer, a click on a name selects it, the clip's end can be dragged. The bar is always one row: under `NARROW_BAR` the clip menu, Edit keys, Curves and the zoom are in its ☰ and Set key is an icon.
+- 2026-12-23 (plan 6.11): the row of 22 to 25 buttons became a tool column and a short bar; the two bars that floated over the canvas are gone (their actions were all in the inspector and the Layers panel).
+- 2026-12-23 (plan 6.12): Preview is a panel, the inspector lists no keys (F1 has them), one message per state, the mesh shows with the Mesh tool only (Show, Mesh of the selection turns it on elsewhere).

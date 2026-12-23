@@ -366,8 +366,8 @@ fn read_para(p: Node, nums: &std::collections::HashMap<String, ListKind>) -> Par
             s.size = Some(z / 2.0);
         }
         if let Some(c) = rpr.and_then(|n| val(n, "color")).filter(|c| c.len() == 6) {
-            if let Ok(v) = u32::from_str_radix(&c, 16) {
-                s.color = Some([(v >> 16) as u8, (v >> 8) as u8, v as u8]);
+            if let Some(c) = crate::util::color::parse_rgb(&c) {
+                s.color = Some(c);
             }
         }
         if let Some(f) = rpr.and_then(|n| find(n, "rFonts")).and_then(|t| attr(t, "ascii")) {

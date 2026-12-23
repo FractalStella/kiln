@@ -1,12 +1,12 @@
 //! Renaming a name in a script: only in its function, in its script, or in every script and scene of the game.
 
 use super::super::Code;
-use super::super::dialogs::{self, Answer, Main};
 use crate::ember::ide;
 use crate::ember::project::{self, res_path, runs_as};
 use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
@@ -49,12 +49,10 @@ impl Code {
 
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.godot.rename.take() else { return };
-        let title = format!("Rename {}", ask.old);
         // For the scripts that "In every script" lists; a longer list scrolls.
         let room = if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 };
-        let answer = dialogs::ask(ctx, &title, Main::Do("Rename"), "", room, |ui| {
-            let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name").desired_width(f32::INFINITY));
-            theme::autofocus(&field);
+        let answer = Dialog::new(format!("Rename {}", ask.old)).main("Rename").room(room).show(ctx, |ui, buttons| {
+            ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name").desired_width(f32::INFINITY));
             if ask.local.is_none() {
                 let everywhere = theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
                     .on_hover_text("Changes every use of this exact name, also where it belongs to something else");
@@ -65,12 +63,12 @@ impl Code {
             if ask.everywhere {
                 self.affected(ui, &ask.others);
             }
-            is_name(&ask.new) && ask.new != ask.old
+            let valid = is_name(&ask.new) && ask.new != ask.old;
+            buttons.off_when(!valid, "Type a new name: letters, digits and _");
         });
-        let (go, close) = (answer == Some(Answer::Main), answer == Some(Answer::Cancel));
-        if go {
+        if answer == Answer::Main {
             self.rename_name(&ask);
-        } else if !close {
+        } else if answer.waiting() {
             self.godot.rename = Some(ask);
         }
     }
@@ -92,7 +90,7 @@ impl Code {
             ui.label(muted(super::super::tree::relative(&root, file)));
         }
         if others.len() > SHOWN_FILES {
-            ui.label(muted(format!("and {} more scripts", others.len() - SHOWN_FILES)));
+            ui.label(muted(crate::util::text::pl(format!("and {} more script(s)", others.len() - SHOWN_FILES))));
         }
         ui.label(muted("Changes these scripts and the scenes at once. To undo it, rename it back".into()));
     }

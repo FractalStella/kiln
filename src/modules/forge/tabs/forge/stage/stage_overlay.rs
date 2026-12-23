@@ -55,7 +55,9 @@ fn tool_glyph(p: &egui::Painter, c: Pos2, i: usize, col: Color32) {
     }
 }
 
-const TOOL_NAMES: [&str; 5] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R", "Rect  T"];
+const TOOL_NAMES: [&str; 5] = ["Select", "Move", "Rotate", "Scale", "Rect"];
+/// Their actions in `keymap::KEYS`.
+pub(super) const TOOL_KEYS: [&str; 5] = ["tool_select", "tool_move", "tool_rotate", "tool_scale", "tool_rect"];
 
 impl Engine {
     pub(super) fn fly(&mut self, ctx: &egui::Context, is3d: bool) {
@@ -64,10 +66,10 @@ impl Engine {
             return;
         }
         let (dt, fast): (f32, bool) = ctx.input(|input| (input.stable_dt.min(0.05), input.modifiers.shift));
-        let held = |key: egui::Key| -> f32 { ctx.input(|input| input.key_down(key)) as i32 as f32 };
-        let forward_axis: f32 = held(egui::Key::W) - held(egui::Key::S);
-        let right_axis: f32 = held(egui::Key::D) - held(egui::Key::A);
-        let up_axis: f32 = held(egui::Key::E) - held(egui::Key::Q);
+        let held = |id: &str| -> f32 { keymap::KEYS.key(id).is_some_and(|key| ctx.input(|input| input.key_down(key))) as i32 as f32 };
+        let forward_axis: f32 = held("fly_forward") - held("fly_back");
+        let right_axis: f32 = held("fly_right") - held("fly_left");
+        let up_axis: f32 = held("fly_up") - held("fly_down");
         let wanted: [f32; 3] = [forward_axis, right_axis, up_axis];
         let mut velocity: [f32; 3] = self.xf.nav.velocity;
         if self.xf.nav.inertia {
@@ -454,15 +456,15 @@ impl Engine {
         }
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
-            let text: String = format!(
-                "{} fps   {} draws   {} objects   {:.0} MB   {} nodes   camera lag {:.0} ms",
+            let text: String = crate::util::text::pl(format!(
+                "{} fps   {} draws   {} object(s)   {:.0} MB   {} node(s)   camera lag {:.0} ms",
                 stats["fps"].as_i64().unwrap_or(0),
                 stats["draw"].as_i64().unwrap_or(0),
                 stats["objects"].as_i64().unwrap_or(0),
                 stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0,
                 stats["nodes"].as_i64().unwrap_or(0),
                 self.xf.x.latency_ms
-            );
+            ));
             painter.text(
                 area.left_bottom() + vec2(14.0, -32.0),
                 egui::Align2::LEFT_BOTTOM,
@@ -474,7 +476,7 @@ impl Engine {
         }
         if let Some(shown) = self.xf.nav.speed_toast {
             if shown.elapsed() < Duration::from_millis(1200) {
-                let text: String = format!("Fly speed {:.2}x", self.xf.nav.fly_speed);
+                let text: String = format!("Fly speed {:.2}×", self.xf.nav.fly_speed);
                 painter.text(
                     area.center_bottom() + vec2(0.0, -44.0),
                     egui::Align2::CENTER_BOTTOM,
@@ -670,9 +672,9 @@ impl Engine {
             crate::theme::look::choice(&painter, rect, crate::theme::look::State::row(active, response.hovered()));
             tool_glyph(&painter, rect.center(), index, if active { theme::ACCENT } else { theme::TOOL });
             // Screen readers and the UI tests see which tool is on.
-            let label: &str = TOOL_NAMES[index].split("  ").next().unwrap_or_default();
+            let label: &str = TOOL_NAMES[index];
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
-            if response.on_hover_text(TOOL_NAMES[index]).clicked() {
+            if response.on_hover_text(keymap::KEYS.tip(label, TOOL_KEYS[index])).clicked() {
                 self.xf.tool = index as u8;
             }
             step(&mut x);
@@ -696,9 +698,9 @@ impl Engine {
             locked,
             any,
             &if locked {
-                format!("Unlock the selection  {}", keymap::binding(&self.xf.x.settings, "unlock"))
+                keymap::KEYS.tip("Unlock the selection", "unlock")
             } else {
-                format!("Lock the selection so the view cannot move it  {}", keymap::binding(&self.xf.x.settings, "lock"))
+                keymap::KEYS.tip("Lock the selection so the view cannot move it", "lock")
             },
         ) {
             for path in &targets {
@@ -758,12 +760,8 @@ impl Engine {
             }
         }
         let local_on: bool = self.xf.local;
-        let axes_keys: String = keymap::binding(&self.xf.x.settings, "local");
-        let axes_tip: String = if local_on {
-            format!("Local: move along the node's own axes  {axes_keys}")
-        } else {
-            format!("Global: move along the world's axes  {axes_keys}")
-        };
+        let axes_tip: &str = if local_on { "Local: move along the node's own axes" } else { "Global: move along the world's axes" };
+        let axes_tip: String = keymap::KEYS.tip(axes_tip, "local");
         if one(ui, &mut x, "local", if local_on { "local" } else { "global" }, local_on, true, &axes_tip) {
             self.xf.local = !self.xf.local;
         }
@@ -777,7 +775,7 @@ impl Engine {
             self.xf.x.arrange.own_origins = !self.xf.x.arrange.own_origins;
         }
         let ruler_on: bool = self.xf.x.arrange.ruler_on;
-        let ruler_tip: String = format!("Ruler: drag in the view to measure  {}", keymap::binding(&self.xf.x.settings, "ruler"));
+        let ruler_tip: String = keymap::KEYS.tip("Ruler: drag in the view to measure", "ruler");
         if one(ui, &mut x, "ruler", "ruler", ruler_on, true, &ruler_tip) {
             self.xf.x.arrange.ruler_on = !self.xf.x.arrange.ruler_on;
             self.xf.x.arrange.ruler = None;
@@ -994,10 +992,7 @@ impl Engine {
                 ui,
                 &mut x,
                 "Drop to floor",
-                &format!(
-                    "Drop the selection onto whatever is under it, or onto height 0  {}",
-                    keymap::binding(&self.xf.x.settings, "snap_floor")
-                ),
+                &keymap::KEYS.tip("Drop the selection onto whatever is under it, or onto height 0", "snap_floor"),
             )
         {
             later.push(Act::Call("floor", json!([targets.clone()]), Rk::Mut));

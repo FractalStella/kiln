@@ -1007,7 +1007,7 @@ impl BuildTab {
             }
             if ctrl && k == Key::C && !targets.is_empty() {
                 self.rg.clip = copy_pose(scene, &targets);
-                crate::modules::notify_brief(format!("Copied the pose of {} bones", self.rg.clip.len()));
+                crate::modules::notify_brief(crate::util::text::pl(format!("Copied the pose of {} bone(s)", self.rg.clip.len())));
                 return true;
             }
             if ctrl && k == Key::V && !self.rg.clip.is_empty() {
@@ -1016,7 +1016,10 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "paste pose");
                 }
-                crate::modules::notify_brief(format!("Pasted {n} bones{}", if m.shift { ", mirrored" } else { "" }));
+                crate::modules::notify_brief(crate::util::text::pl(format!(
+                    "Pasted {n} bone(s){}",
+                    if m.shift { ", mirrored" } else { "" }
+                )));
                 return true;
             }
         }
@@ -1187,7 +1190,7 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "name bone sides");
                 }
-                crate::modules::notify_brief(format!("Named {n} bones"));
+                crate::modules::notify_brief(crate::util::text::pl(format!("Named {n} bone(s)")));
             }
             if crate::theme::btn(ui, "Swap .L and .R").clicked() {
                 let n = flip_names(scene, &chosen);
@@ -1201,7 +1204,7 @@ impl BuildTab {
                 self.bone_edit(scene, "symmetrize skeleton", |s, _| {
                     n = symmetrize(s, &list);
                 });
-                crate::modules::notify_brief(format!("Mirrored {n} bones"));
+                crate::modules::notify_brief(crate::util::text::pl(format!("Mirrored {n} bone(s)")));
             }
         });
         let released = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input();
@@ -1233,7 +1236,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C with the Pose tool").clicked() {
                 self.rg.clip = copy_pose(scene, &chosen);
-                crate::modules::notify_brief(format!("Copied the pose of {} bones", self.rg.clip.len()));
+                crate::modules::notify_brief(crate::util::text::pl(format!("Copied the pose of {} bone(s)", self.rg.clip.len())));
             }
             let has = !self.rg.clip.is_empty();
             if ui
@@ -1265,7 +1268,7 @@ impl BuildTab {
         {
             let n = apply_as_rest(scene);
             self.commit(scene, "apply pose as rest");
-            crate::modules::notify_brief(format!("New rest pose, {n} meshes updated"));
+            crate::modules::notify_brief(crate::util::text::pl(format!("New rest pose, {n} mesh(es) updated")));
         }
     }
 
@@ -1317,7 +1320,7 @@ impl BuildTab {
                         c.rest_length = c.target.map_or(0.0, |t| scene.world_of(t).transform_point3(Vec3::ZERO).distance(head(scene, id)));
                     }
                 }
-                ui.add(crate::theme::kit::Slider::new(&mut c.influence, 0.0..=1.0).text("influence"));
+                ui.add(crate::theme::kit::Slider::new(&mut c.influence, 0.0..=1.0).text("Influence"));
                 match c.kind {
                     cons::Kind::Ik => {
                         crate::theme::kit::prop_row(ui, "Chain", "", |ui| {
@@ -1477,10 +1480,10 @@ impl BuildTab {
         let mut drop_group = None;
         for g in scene.bone_groups.iter_mut() {
             ui.horizontal(|ui| {
-                changed |= crate::theme::color_rgb(ui, &mut g.colour).changed();
+                changed |= crate::ui::colour::button(ui, &mut g.colour).changed();
                 ui.add_sized([100.0, 18.0], egui::Label::new(&g.name).truncate());
                 let mut shown = !g.hidden;
-                if crate::theme::kit::checkbox(ui, &mut shown, "shown").changed() {
+                if crate::theme::kit::checkbox(ui, &mut shown, "Shown").changed() {
                     g.hidden = !shown;
                     changed = true;
                 }

@@ -60,6 +60,24 @@ pub fn current_filter(app: &Rig2d) -> Option<FxStack> {
     let id = live_filter(d)?;
     d.fx.effect_layers.get(&id).map(|e| e.stack.clone())
 }
+/// The Look panel: a look for the whole picture.
+pub fn look_panel(app: &mut Rig2d, ui: &mut egui::Ui) {
+    if app.doc.is_none() {
+        crate::theme::empty_note(ui, "filter", "No rig open", "Open a file first");
+        return;
+    }
+    use crate::screenfx::filter::{Previews, filter_ui};
+    let mut look = current_filter(app);
+    let (gpu, rs) = (&app.gpu, &app.rs);
+    let pictures = app.looks.get_or_insert_with(|| Previews::new(gpu, rs));
+    if filter_ui(ui, "rig2d", &mut look, pictures) {
+        if ui.input(|i| i.pointer.any_down()) {
+            set_filter_live(app, look);
+        } else {
+            set_filter(app, look);
+        }
+    }
+}
 fn live_filter(d: &Doc) -> Option<Id> {
     d.ext.filter_layer.filter(|id| *id < d.nodes.len() && d.fx.effect_layers.contains_key(id) && linked(d, *id))
 }
@@ -449,7 +467,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         app.dirty = true;
         app.commit();
     }
-    if crate::forge_ui::toggle(ui, &mut mask, "mask by alpha (only where pixels exist)", "") {
+    if crate::forge_ui::toggle(ui, &mut mask, "Mask by alpha (only where pixels exist)", "") {
         if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) {
             e.alpha_mask = mask;
         }
@@ -457,12 +475,12 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         app.commit();
     }
     let mut live = LIVE.with(|l| l.get());
-    if crate::forge_ui::toggle(ui, &mut live, "live preview (animate time-based effects while idle)", "") {
+    if crate::forge_ui::toggle(ui, &mut live, "Live preview (animate time-based effects while idle)", "") {
         LIVE.with(|l| l.set(live));
         app.dirty = true;
     }
     ui.horizontal(|ui| {
-        ui.label("name");
+        ui.label("Name");
         if crate::theme::kit::text_edit_singleline(ui, &mut name_stack).changed() {
             if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) {
                 e.stack.name = name_stack;
@@ -577,7 +595,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
             crate::theme::note(
                 ui,
                 crate::theme::Tone::Gold,
-                "3D shaders as 2D (tint, emission, tile/scroll, wave, snap, color depth, toon)",
+                "3D shaders as 2D (tint, emission, tile/scroll, wave, snap, colour depth, toon)",
             );
         }
         for d in defs.iter() {

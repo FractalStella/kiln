@@ -1,8 +1,14 @@
 use super::{keyops::*, *};
 use crate::theme;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
+const CLIP_TIP: &str = "New, duplicate, rename or delete clips";
 const CLIP_W: f32 = 120.0;
+const CLIP_NARROW_W: f32 = 76.0;
+/// Under this width the bar above the keys does not fit on one line with everything in it.
+const NARROW_BAR: f32 = 960.0;
+const CURVES_TIP: &str = "Values over time, with curve handles";
+const EDIT_KEYS_TIP: &str = "Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)";
 
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
     let key = egui::Id::unique("rig2d_clip_drag");
@@ -150,7 +156,7 @@ impl Rig2d {
     pub(super) fn select_all_keys(&mut self, all: bool) {
         let t = if all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.tl_targets() };
         let s = self.cur_anim().map(|a| select_all(a, &t)).unwrap_or_default();
-        self.status = format!("{} keys selected", s.len());
+        self.status = crate::util::text::pl(format!("{} key(s) selected", s.len()));
         self.x.frames = if all {
             self.cur_anim().map(|a| key_groups(s.clone(), &extra_times(a)).into_iter().map(|(t, _)| t).collect()).unwrap_or_default()
         } else {
@@ -179,7 +185,7 @@ impl Rig2d {
         } else {
             vec![]
         };
-        self.status = format!("pasted {} keys at {:.2}s", ns.len() + xclip.len(), at);
+        self.status = crate::util::text::pl(format!("pasted {} key(s) at {:.2}s", ns.len() + xclip.len(), at));
     }
     fn copy_keys_cmd(&mut self) {
         if let Some(a) = self.cur_anim() {
@@ -196,7 +202,7 @@ impl Rig2d {
                 }
                 xc = copy_extras(a, fr, t0);
             }
-            self.status = format!("copied {} keys", c.len() + xc.len());
+            self.status = crate::util::text::pl(format!("copied {} key(s)", c.len() + xc.len()));
             if !c.is_empty() || !xc.is_empty() {
                 self.x.clip_frames = !fr.is_empty();
                 self.x.clip = c;
@@ -228,7 +234,7 @@ impl Rig2d {
             n > 0
         });
         self.status = if n > 0 {
-            format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" })
+            crate::util::text::pl(format!("{} key(s) added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }))
         } else {
             "nothing to loop: select a target with keys (or show every bone and layer)".into()
         };
@@ -246,16 +252,18 @@ impl Rig2d {
         self.commit();
         self.status = format!("clip moved to position {}", to + 1);
     }
+    pub(super) fn new_clip(&mut self) {
+        let Some(d) = self.doc.as_mut() else { return };
+        let id = d.new_id();
+        let n = d.anims.len() + 1;
+        d.anims.push(Anim::new(id, &format!("anim{n}")));
+        self.anim = Some(id);
+        self.t = 0.0;
+        self.commit();
+    }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
         if crate::ui::menu::item(ui, "plus", "New clip").clicked() {
-            if let Some(d) = self.doc.as_mut() {
-                let id = d.new_id();
-                let n = d.anims.len() + 1;
-                d.anims.push(Anim::new(id, &format!("anim{n}")));
-                self.anim = Some(id);
-                self.t = 0.0;
-                self.commit();
-            }
+            self.new_clip();
             ui.close();
         }
         if crate::ui::menu::item_if(ui, self.anim.is_some(), "duplicate", "Duplicate clip")
@@ -297,7 +305,7 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
         ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
-        if crate::ui::menu::item(ui, "select", "Select all  Ctrl+A")
+        if crate::ui::menu::item(ui, "dope", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with every bone and layer shown, all of them (Ctrl+Shift+A always selects every target)",
             )
@@ -312,7 +320,7 @@ impl Rig2d {
             self.x.frames.clear();
             ui.close();
         }
-        if crate::ui::menu::item(ui, "select", "Select frame at playhead")
+        if crate::ui::menu::item(ui, "key", "Select the frame at the playhead")
             .on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)")
             .clicked()
         {
@@ -400,7 +408,8 @@ impl Rig2d {
             self.loop_cmd(false);
             ui.close();
         }
-        crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
+        crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "Loop at the playhead")
+            .on_hover_text("On: the copies start at the playhead. Off: after the last key");
         if !self.qa.simple {
             fx_tracks::toolbar(self, ui);
         }
@@ -413,7 +422,7 @@ impl Rig2d {
             self.status = "No keys at the playhead".into();
             return;
         };
-        self.status = format!("{} keys selected at {:.2} s", g.len(), self.t);
+        self.status = crate::util::text::pl(format!("{} key(s) selected at {:.2} s", g.len(), self.t));
         self.x.ksel = g;
         self.x.frames = vec![ft];
     }
@@ -447,25 +456,12 @@ impl Rig2d {
             match name {
                 None => self.x.del_clip = None,
                 Some(name) => {
-                    let mut act = None;
-                    window::Window::new("Delete clip?")
-                        .collapsible(false)
-                        .resizable(false)
-                        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                        .show(ui.ctx(), |ui| {
-                            ui.label(format!("Delete the animation clip '{name}' and all its keys?"));
-                            ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::TEXT_MUTED));
-                            ui.horizontal(|ui| {
-                                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
-                                    act = Some(true);
-                                }
-                                if crate::theme::btn(ui, "Cancel").clicked() {
-                                    act = Some(false);
-                                }
-                            });
-                        });
-                    match act {
-                        Some(true) => {
+                    // Undo brings it back, so Enter may answer.
+                    let answer = Dialog::new(format!("Delete {name}?")).main("Delete clip").show(ui.ctx(), |ui, _| {
+                        ui.label("The animation clip and all its keys are deleted. Ctrl+Z brings it back.");
+                    });
+                    match answer {
+                        Answer::Main => {
                             if let Some(d) = self.doc.as_mut() {
                                 d.anims.retain(|a| a.id != cid);
                                 self.anim = d.anims.first().map(|a| a.id);
@@ -476,8 +472,8 @@ impl Rig2d {
                             self.dirty = true;
                             self.commit();
                         }
-                        Some(false) => self.x.del_clip = None,
-                        None => {}
+                        Answer::Waiting => {}
+                        _ => self.x.del_clip = None,
                     }
                 }
             }
@@ -489,33 +485,40 @@ impl Rig2d {
         }
     }
 
-    /// The clip at the left, playing in the middle, keys and options at the right.
-    fn timeline_bar(&mut self, ui: &mut egui::Ui) {
-        let short = ui.available_width() < theme::size::LAPTOP;
+    /// The clip at the left, playing in the middle, keys and options at the right. Always one line, or the rows of keys
+    /// have no room: a narrow bar keeps the clip, playing and Set key, and the rest is in the options menu.
+    pub(super) fn timeline_bar(&mut self, ui: &mut egui::Ui) {
+        let room = ui.available_width();
+        let (short, narrow) = (room < theme::size::LAPTOP, room < NARROW_BAR);
         let this = std::cell::RefCell::new(self);
         theme::bar(
             ui,
             "rig_timeline_bar",
             theme::size::BAR,
             theme::Slots {
-                left: Some(Box::new(|ui| this.borrow_mut().bar_clip(ui))),
+                left: Some(Box::new(|ui| this.borrow_mut().bar_clip(ui, narrow))),
                 centre: Some(Box::new(|ui| this.borrow_mut().bar_play(ui, short))),
-                right: Some(Box::new(|ui| this.borrow_mut().bar_keys(ui))),
+                right: Some(Box::new(|ui| this.borrow_mut().bar_keys(ui, narrow))),
             },
         );
     }
-    fn bar_clip(&mut self, ui: &mut egui::Ui) {
+    fn bar_clip(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let anims: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
         let name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
         let (mut pick, mut drop) = (None, None);
-        theme::kit::ComboBox::from_id_salt("anim")
-            .width(CLIP_W)
-            .selected_text(name)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| (pick, drop) = clip_list(ui, &anims, self.anim))
-            .response
-            .on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+        let width = if narrow { CLIP_NARROW_W } else { CLIP_W };
+        // A drop-down's width is only its least: a long name is cut at the room around it.
+        ui.allocate_ui(vec2(width, ui.spacing().interact_size.y), |ui| {
+            theme::kit::ComboBox::from_id_salt("anim")
+                .width(width)
+                .truncate()
+                .selected_text(name)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show_ui(ui, |ui| (pick, drop) = clip_list(ui, &anims, self.anim))
+                .response
+                .on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+        });
         if let Some(id) = pick {
             self.anim = Some(id);
             self.t = 0.0;
@@ -527,12 +530,13 @@ impl Rig2d {
         if let Some((aid, slot)) = drop {
             self.drop_clip(aid, slot);
         }
-        crate::ui::menu::more(ui, "New, duplicate, rename or delete clips", |ui| self.clip_menu(ui));
-        if !self.qa.simple {
-            let views =
-                [(false, "Keys", "Keys on a lane for each bone and layer"), (true, "Curves", "Values over time, with curve handles")];
-            if theme::segmented(ui, &mut self.x.curves, &views) && self.x.curves {
-                self.x.cv.fit_pending = true;
+        if !narrow {
+            crate::ui::menu::more(ui, CLIP_TIP, |ui| self.clip_menu(ui));
+        }
+        if !self.qa.simple && !narrow {
+            let views = [(false, "Keys", "Keys on a lane for each bone and layer"), (true, "Curves", CURVES_TIP)];
+            if theme::segmented(ui, &mut self.x.curves, &views) {
+                self.x.cv.fit_pending |= self.x.curves;
             }
         }
     }
@@ -567,27 +571,56 @@ impl Rig2d {
         });
     }
     /// Laid out from the right end.
-    fn bar_keys(&mut self, ui: &mut egui::Ui) {
-        let curves = self.x.curves;
-        theme::enabled_group(ui, !curves, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
-        crate::ui::menu::more(ui, "Timeline options", |ui| self.timeline_options(ui));
-        let n = self.x.ksel.len();
-        theme::kit::menu_button(ui, if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui))
-            .response
-            .on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
-        let tip = "Record position, rotation and scale of the selection at the playhead (I)";
-        if theme::icon_text_button(ui, "key", "Set key", false, tip).clicked() {
+    fn bar_keys(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        if narrow {
+            crate::ui::menu::more(ui, "Clips, Edit keys, zoom and timeline options", |ui| {
+                self.narrow_options(ui);
+                ui.separator();
+                self.timeline_options(ui);
+            });
+        } else {
+            self.zoom(ui);
+            crate::ui::menu::more(ui, "Timeline options", |ui| self.timeline_options(ui));
+            theme::kit::menu_button(ui, self.edit_keys_name(), |ui| self.keys_menu(ui)).response.on_hover_text(EDIT_KEYS_TIP);
+        }
+        let tip = "Record position, rotation and scale of the selection at the playhead";
+        let set = if narrow {
+            theme::tool_button(ui, "key", false, "Set key", "I", tip)
+        } else {
+            theme::icon_text_button(ui, "key", "Set key", false, &format!("{tip} (I)"))
+        };
+        if set.clicked() {
             self.key_selected();
         }
+    }
+    fn zoom(&mut self, ui: &mut egui::Ui) {
+        let keys = !self.x.curves;
+        theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
+    }
+    /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
+    fn edit_keys_name(&self) -> String {
+        match self.x.ksel.len() {
+            0 => "Edit keys".to_string(),
+            n => format!("Edit keys ({n})"),
+        }
+    }
+    /// What a narrow bar has no room for.
+    fn narrow_options(&mut self, ui: &mut egui::Ui) {
+        crate::ui::menu::sub(ui, "clip", "Clip", |ui| self.clip_menu(ui)).response.on_hover_text(CLIP_TIP);
+        crate::ui::menu::sub(ui, "key", &self.edit_keys_name(), |ui| self.keys_menu(ui)).response.on_hover_text(EDIT_KEYS_TIP);
+        if !self.qa.simple && crate::ui::menu::check(ui, &mut self.x.curves, "Curves").on_hover_text(CURVES_TIP).changed() {
+            self.x.cv.fit_pending |= self.x.curves;
+        }
+        theme::kit::prop_row(ui, "Zoom", "", |ui| self.zoom(ui));
     }
     fn timeline_options(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::check(ui, &mut self.x.tl_all, "Every bone and layer")
             .on_hover_text("Show, select and loop the keys of every animated bone and layer, not just the selection");
         if !self.qa.simple {
             theme::kit::prop_row(ui, "Play speed", "How fast the preview plays. Exports keep the real timing", |ui| {
-                theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| {
+                theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}×", self.qa.speed)).show_ui(ui, |ui| {
                     for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] {
-                        theme::kit::selectable_value(ui, &mut self.qa.speed, s, format!("{s}x"));
+                        theme::kit::selectable_value(ui, &mut self.qa.speed, s, format!("{s}×"));
                     }
                 });
             });
@@ -595,6 +628,17 @@ impl Rig2d {
                 "The first key you set after frame 0 also keys the Setup pose at frame 0, so the animation starts from the rest pose",
             );
         }
+        let ghosts = "Ghost the previous (red) and next (blue) frames while posing in Animate mode";
+        let mut changed = crate::ui::menu::check(ui, &mut self.onion, "Onion skin").on_hover_text(ghosts).changed();
+        if self.onion {
+            theme::kit::prop_row(ui, "Frames each side", "How many frames to ghost before and after this one", |ui| {
+                changed |= ui.add(theme::drag_value(&mut self.onion_n).range(1..=4)).changed();
+            });
+            theme::kit::prop_row(ui, "Ghost opacity", "", |ui| {
+                changed |= ui.add(theme::slider(&mut self.onion_a, 0.1..=0.8).percent()).changed();
+            });
+        }
+        self.dirty |= changed;
         ui.separator();
         if crate::ui::menu::item(ui, "key", "Key the whole pose  Shift+I")
             .on_hover_text("Key every bone and every unskinned layer at the playhead")

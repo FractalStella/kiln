@@ -8,39 +8,92 @@ fn every_tool_has_a_badge_for_the_tool_bar() {
 }
 
 #[test]
-fn coach_hints_are_real_shortcuts() {
-    for kind in [Kind::Model, Kind::Level] {
-        for t in TOOLS {
-            for mode in [Mode::Object, Mode::Vertex, Mode::Edge, Mode::Face] {
-                for (keys, what) in coach_keys(kind, t, mode) {
-                    assert!(theme::is_shortcut(keys), "{keys}");
-                    assert!(!what.is_empty());
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn the_model_coach_follows_the_mode() {
-    let object: Vec<&str> = coach_keys(Kind::Model, Tool::Select, Mode::Object).iter().map(|k| k.1).collect();
-    assert_eq!(object, ["move", "rotate", "scale", "edit"]);
-    let face: Vec<&str> = coach_keys(Kind::Model, Tool::Select, Mode::Face).iter().map(|k| k.1).collect();
-    assert_eq!(face, ["move", "extrude", "loop cut"]);
-    assert_eq!(coach_keys(Kind::Level, Tool::Select, Mode::Object)[0], ("W", "move"));
-    assert!(coach_keys(Kind::Model, Tool::Measure, Mode::Object).is_empty());
-}
-
-#[test]
 fn the_grid_reads_in_metres_without_trailing_zeros() {
-    assert_eq!(grid_label(0.25, true), "Grid 0.25 m");
-    assert_eq!(grid_label(1.0, true), "Grid 1 m");
-    assert_eq!(grid_label(0.5, false), "Snap off");
+    assert_eq!(grid_label(0.25), "Grid 0.25 m");
+    assert_eq!(grid_label(1.0), "Grid 1 m");
 }
 
 #[test]
 fn the_look_tab_is_named_for_each_module() {
-    assert_eq!(side_tabs(Kind::Model)[2].name, "Material");
-    assert_eq!(side_tabs(Kind::Level)[2].name, "Texture");
-    assert_eq!(side_tabs(Kind::Model).len(), SIDE_TABS.len());
+    let name = |kind| host(kind).panels.iter().find(|p| p.0 == LOOK).map(|p| p.1.name);
+    assert_eq!(name(Kind::Model), Some("Material"));
+    assert_eq!(name(Kind::Level), Some("Texture"));
+}
+
+#[test]
+fn every_panel_has_a_place_and_a_tip() {
+    for kind in [Kind::Model, Kind::Level] {
+        let t = default_tree(kind);
+        for (p, tab) in host(kind).panels {
+            assert!(t.shown(p) || t.hidden.iter().any(|h| h == p), "{p} is nowhere");
+            assert!(!tip(p).is_empty(), "{} has no tip", tab.name);
+        }
+    }
+}
+
+/// Draws nothing but notes the room each open panel gets.
+#[derive(Default)]
+struct Room {
+    drawn: Vec<(String, Rect)>,
+    no_columns: bool,
+}
+
+impl Content for Room {
+    fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
+        self.drawn.push((panel.to_string(), ui.max_rect()));
+    }
+    fn least_body(&self, panel: &str) -> f32 {
+        least_body(panel)
+    }
+    fn hides(&self, side: Side) -> bool {
+        self.no_columns && side.upright()
+    }
+}
+
+fn drawn(kind: Kind, screen: egui::Vec2, no_columns: bool) -> Vec<(String, Rect)> {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut room = Room { no_columns, ..Default::default() };
+    for _ in 0..2 {
+        room.drawn.clear();
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, screen)), ..Default::default() };
+        theme::run_headless(&ctx, input, |ui| {
+            host(kind).show(ui, || default_tree(kind), false, &mut room);
+        });
+    }
+    room.drawn
+}
+
+/// What the bars and the tool column leave of a 1600 x 900 and of a 1024 x 700 window.
+const ROOMS: [egui::Vec2; 2] = [egui::vec2(1520.0, 760.0), egui::vec2(944.0, 560.0)];
+
+#[test]
+fn position_rotation_and_scale_fit_at_both_sizes() {
+    for screen in ROOMS {
+        let got = drawn(Kind::Model, screen, false);
+        let object = got.iter().find(|d| d.0 == OBJECT).unwrap_or_else(|| panic!("no Object panel at {screen}: {got:?}"));
+        assert!(object.1.height() >= LEAST_PROPERTIES, "{screen}: {got:?}");
+        // Env and Game use start folded, so the room is the properties'.
+        assert!(!got.iter().any(|d| d.0 == ENV || d.0 == GAME_USE), "{got:?}");
+        assert!(got.iter().any(|d| d.0 == SHAPES && d.1.height() >= SHELF_BODY), "{screen}: {got:?}");
+    }
+}
+
+#[test]
+fn hiding_the_columns_keeps_the_shelf_and_the_layout() {
+    let names: Vec<String> = drawn(Kind::Level, ROOMS[0], true).into_iter().map(|d| d.0).collect();
+    assert_eq!(names, [TEXTURES]);
+}
+
+#[test]
+fn a_hidden_panel_has_somewhere_to_come_back_to() {
+    let mut t = default_tree(Kind::Level);
+    assert_eq!(home(&t, CHECK), Drop::beside(OBJECT, Side::Bottom));
+    t.hide(OBJECT);
+    assert_eq!(home(&t, OBJECT), Drop::Into(MODIFIERS.to_string()));
+    for p in [MODIFIERS, LOOK, SCENE, SHAPES, TEXTURES] {
+        t.hide(p);
+    }
+    assert_eq!(home(&t, OBJECT), Drop::Edge(Side::Right));
+    assert_eq!(home(&t, SHAPES), Drop::Edge(Side::Bottom));
 }

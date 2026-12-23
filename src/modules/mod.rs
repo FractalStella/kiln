@@ -18,6 +18,7 @@ pub mod fonts;
 pub mod forge;
 pub mod git;
 pub mod jams;
+pub mod key_lists;
 pub mod level;
 pub mod mind;
 pub mod model;
@@ -370,13 +371,6 @@ pub fn back_is_undo(ctx: &egui::Context) -> bool {
     let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
     at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
 }
-static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn request_new_file() {
-    NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
-}
-pub fn take_new_file() -> bool {
-    NEW_FILE.swap(false, std::sync::atomic::Ordering::Relaxed)
-}
 static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
 pub fn request_new_tab(id: &str, path: &Path) {
     if let Ok(mut n) = NEW_TAB.lock() {
@@ -457,21 +451,26 @@ pub enum OpenAs {
     InPlace,
 }
 
-/// Runs the tab's actions whose keys were pressed this frame. The shell calls it
-/// just before drawing the tab, so a key acts on the tab the user looks at.
-pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabCtx) {
-    let actions = tab.actions();
-    if actions.is_empty() {
-        return;
-    }
+/// Draws a tab, with its keys: runs the actions whose keys were pressed this frame, so a key acts on the tab the user
+/// looks at, and hands the keys the user chose to the tab's own code (`ui::key_list`).
+pub fn show_tab(tab: &mut dyn Tab, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    let ctx = ui.ctx().clone();
+    run_pressed_actions(tab, &ctx, cx);
+    let swapped = crate::ui::key_list::swap_in(&ctx, tab.key_lists(&ctx));
+    tab.ui(ui, cx);
+    swapped.put_back(&ctx);
+}
+
+fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabCtx) {
+    let lists = tab.key_lists(ctx).iter().filter(|l| l.runs == crate::ui::key_list::Runs::ByShell);
     // A shortcuts editor is waiting for keys: they are the new keys, not a command.
     if crate::ui::shortcuts_window::recording(ctx) {
         return;
     }
     let typing = ctx.egui_wants_keyboard_input();
     let tab_id = tab.id();
-    for a in actions {
-        let keys = crate::ui::keymap::keys(tab_id, a);
+    for (list, a) in lists.flat_map(|l| l.actions().filter(|a| !a.held).map(move |a| (l, a))) {
+        let keys = crate::ui::keymap::keys(list.id, a);
         if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
             let place = crate::suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id)).map_or(tab_id, |m| m.id);
             crate::ui::usage::used_keys(place, a.label);
@@ -687,30 +686,30 @@ pub trait Tab {
     fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.load_entries(entries, cx)
     }
-    /// What the tab can do (`ui::actions::Action`): the shell lists them in the
-    /// command palette and F1, and runs one through `run` when its keys are pressed;
-    /// buttons take their tooltip from it. Replaces `help`, `commands` and
-    /// `run_command` at each tab's rework.
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &[]
+    /// What the tab's keys do now (`ui::key_list`): the shell lists the actions in the command palette and answers
+    /// their keys, each list as its `runs` says; buttons take their tooltip from it. The lists come from the registry
+    /// `modules::key_lists`; override this only when which of them answer depends on what the tab is doing.
+    fn key_lists(&self, _ctx: &egui::Context) -> &'static [&'static crate::ui::key_list::KeyList] {
+        key_lists::of(self.id())
     }
-    /// Runs one of `actions` (picked in the palette or by its keys).
+    /// Runs an action of a `Runs::ByShell` list (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
-    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
-    /// and so on. Draw each with `ui::menu::named`; inside the shell's menu it opens as a submenu. A tab without
-    /// menus leaves this empty and the shell's menu shows just File.
+    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File. It is
+    /// the only ☰: a module bar never has one of its own. Draw each menu (Edit, View) with `ui::menu::named`; inside
+    /// the shell's menu it opens as a submenu. A few rows need no submenu: draw them with `ui::menu::item`. A tab
+    /// without menus leaves this empty and the shell's menu shows just File.
     fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
-    /// True when `file_items` draws something: the shell then puts them in File under the module's name.
+    /// True when `file_items` draws something: a tab with documents of its own (canvases) inside its file.
     fn has_file_items(&self) -> bool {
         false
     }
-    /// The tab's own entries of the shell's File menu (New canvas…, Delete canvas…), under the shell's own.
+    /// The tab's own entries at the top of the shell's File menu (New canvas…, Delete canvas…). The shell's New, Open
+    /// and Rename, which are about the file that holds them, then move into a submenu named after the module.
     fn file_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
     /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.
     fn bar_end(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
-    /// OLD, replaced by `actions`: free text for the F1 window, shown while a tab
-    /// has no actions.
+    /// OLD, replaced by `key_lists` and the help topics: free text at the end of the F1 window.
     fn help(&self) -> &'static str {
         ""
     }

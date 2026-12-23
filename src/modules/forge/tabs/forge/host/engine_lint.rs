@@ -40,14 +40,14 @@ impl Engine {
     pub(super) fn lint_status(&self) -> (&'static str, &'static str) {
         match (self.engine_lint_ready(), self.xf.x.lint.mode) {
             (true, EngineLintMode::Works) => {
-                ("Checked by Godot", "These problems come from Godot's own script analyzer, the same one the Godot editor uses.")
+                ("Checked by Godot", "These problems come from Godot's own script analyser, the same one the Godot editor uses.")
             }
             (true, EngineLintMode::Unknown) => {
-                ("Checking with Godot…", "Waiting for Godot's script analyzer. Kiln's own quick check is shown until it answers.")
+                ("Checking with Godot…", "Waiting for Godot's script analyser. Kiln's own quick check is shown until it answers.")
             }
             _ => (
                 "Quick check",
-                "Godot's script analyzer is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from Godot.",
+                "Godot's script analyser is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from Godot.",
             ),
         }
     }
@@ -100,7 +100,7 @@ impl Engine {
         self.project_lint_pending = self.project_lint_pending.saturating_sub(1);
         if self.project_lint_pending == 0 && self.project_lint_notify {
             self.project_lint_notify = false;
-            notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
+            notify(Level::Info, crate::util::text::pl(format!("Checked: {} problem(s)", self.project_diags.len())));
         }
     }
 

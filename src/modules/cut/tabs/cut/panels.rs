@@ -791,10 +791,7 @@ impl Cut {
                                 if c.key.mode == 1 {
                                     ui.horizontal(|ui| {
                                         ui.label("Colour");
-                                        let mut col = Color32::from_rgb(c.key.color[0], c.key.color[1], c.key.color[2]);
-                                        if crate::theme::kit::color_edit_button_srgba(ui, &mut col).changed() {
-                                            c.key.color = [col.r(), col.g(), col.b()];
-                                        }
+                                        crate::ui::colour::button(ui, &mut c.key.color);
                                         if crate::theme::btn(ui, "Pick on viewer").clicked() {
                                             self.tool = Tool::Pick;
                                         }
@@ -908,7 +905,7 @@ impl Cut {
                                         ui.spacing_mut().item_spacing.x = 3.0;
                                         ui.spacing_mut().button_padding.x = 2.0;
                                         let each = ((ui.available_width() - 12.0) / 5.0).floor().max(24.0);
-                                        for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] {
+                                        for (v, l) in [(0.25, "¼×"), (0.5, "½×"), (1.0, "1×"), (2.0, "2×"), (4.0, "4×")] {
                                             let on = (c.speed - v).abs() < 0.001;
                                             if ui.add(crate::theme::kit::Button::selectable(on, l).wide(each)).clicked() {
                                                 c.speed = v;
@@ -1083,7 +1080,7 @@ impl Cut {
                     if ui
                         .add(
                             crate::theme::kit::Button::new(
-                                egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps))
+                                egui::RichText::new(format!("{} × {} · {} fps", self.doc.w, self.doc.h, self.doc.fps))
                                     .small()
                                     .color(theme::TEXT_MUTED),
                             )

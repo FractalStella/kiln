@@ -62,13 +62,9 @@ fn on_disk(project: &Path, resource: &str) -> PathBuf {
 }
 
 pub(super) fn parse_colour(text: &str) -> Option<Color32> {
-    let hex = text.trim().strip_prefix('#')?;
-    if !(hex.len() == 6 || hex.len() == 8) || !hex.is_ascii() {
-        return None;
-    }
-    let at = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
-    let alpha = if hex.len() == 8 { at(6)? } else { 255 };
-    Some(Color32::from_rgba_unmultiplied(at(0)?, at(2)?, at(4)?, alpha))
+    // Without the '#' it is a name, not a colour.
+    let [r, g, b, a] = crate::util::color::parse_hex(text.trim().starts_with('#').then_some(text)?)?;
+    Some(Color32::from_rgba_unmultiplied(r, g, b, a))
 }
 
 pub(super) fn drawn_region(from: Pos2, to: Pos2, picture: Rect) -> Option<[f64; 4]> {
@@ -133,7 +129,7 @@ impl KitEditors {
             }
         });
         theme::row(ui, |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_skin).hint_text("new look name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_skin).hint_text("New look name").desired_width(160.0));
             let name = self.new_skin.trim().to_string();
             let free = !name.is_empty() && !names.contains(&name);
             if crate::theme::btn_if(ui, free, "+ Look").on_disabled_hover_text("Type a name that is not used yet").clicked() {
@@ -177,7 +173,7 @@ impl KitEditors {
                 let mut text = look[*key].as_str().unwrap_or(usual).to_string();
                 ui.horizontal(|ui| {
                     if let Some(mut colour) = parse_colour(&text) {
-                        if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
+                        if crate::ui::colour::button(ui, &mut colour).changed() {
                             let [r, g, b, a] = colour.to_srgba_unmultiplied();
                             look[*key] = json!(format!("#{r:02x}{g:02x}{b:02x}{a:02x}"));
                         }

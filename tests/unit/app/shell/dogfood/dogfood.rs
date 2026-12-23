@@ -1311,7 +1311,8 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
         let out = out.unwrap();
         tiny.extend(theme::small_text(&out, 9.95));
         tiny.extend(theme::long_text(&out, 110).into_iter().map(|line| format!("too long: {line:?}")));
-        theme::text_overlaps(&out)
+        // A floating panel covers what is under it, as long as its fill lets nothing through.
+        theme::text_overlaps(&theme::uncovered(&out, 200.0, 100.0))
     };
     let only = std::env::var("KILN_OVERLAP_TABS").ok();
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();

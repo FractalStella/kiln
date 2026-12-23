@@ -1,6 +1,10 @@
 # Team
 
-src/project/team.rs (team.json in the data folder), src/modules/teamtab.rs.
+src/project/team.rs (team.json in the data folder); src/modules/team/tabs/team.rs with team/{table,person,docks}.rs; who you are on this computer is also in Settings > This computer (src/modules/settings/tabs/customize/computer.rs).
+
+- The list is called People by its count ("4 people"); Add person is the only add button. A new person is a draft until something is typed.
+- The people are a table in the work area (what each is doing, last commit, open cards). The chosen person (right) and "Can open the project" (below) are panels on ui::dock::host; a panel with nothing to say takes no room.
+- The list is read again whenever it changes elsewhere (Settings, Home).
 
 ## Changes from the 2026-11-29 sweeps
 
@@ -8,4 +12,5 @@ src/project/team.rs (team.json in the data folder), src/modules/teamtab.rs.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one. Checked 2026-12-05: still true.
 
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module.
+- 2026-12-23: a tab like other modules again (UI plan 3.4).
 - 2026-12-14 (redesign step 17, branch claude/redesign-step17): People list and person page on the shared panel frame (crate::ui::dock::show: People with Add person in the footer, the person's name as the tab with Remove from the team in the footer); cards they own show their Board state (Board's STATES, shown as a chip in the state colour); "This is me" is a quiet button, not orange. Not built from the mockup M-Team.png: Roles tab, Workload, Usually free days (no data for it), the GitHub people and contacts column, the Linked to GitHub box.

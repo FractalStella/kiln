@@ -1,6 +1,6 @@
 use super::layers::{self, Driver, Marker, Slot, Strip};
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer};
 
 #[derive(Default)]
 pub struct Extras {
@@ -273,33 +273,8 @@ impl Animator {
             self.commit(real);
         }
         if let Some((i, mut name)) = self.ex.marker_name.take() {
-            let mut keep = true;
-            let mut save = false;
-            window::Window::new("Marker name").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-                &ctx,
-                |ui| {
-                    crate::theme::dialog_look(ui);
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut name).desired_width(220.0));
-                    r.request_focus();
-                    if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        save = true;
-                        keep = false;
-                    }
-                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                        keep = false;
-                    }
-                    ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "OK").clicked() {
-                            save = true;
-                            keep = false;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
-                    });
-                },
-            );
-            if save && !name.trim().is_empty() {
+            let answer = dialog::ask_text(&ctx, "Rename the marker", &mut name, "Marker name", "Rename");
+            if answer == Answer::Main {
                 if let Some(an) = self.anim_mut(real) {
                     if let Some(m) = an.markers.get_mut(i) {
                         m.name = name.trim().to_string();
@@ -308,7 +283,7 @@ impl Animator {
                 self.touch(real);
                 self.commit(real);
             }
-            if keep {
+            if answer.waiting() {
                 self.ex.marker_name = Some((i, name));
             }
         }
@@ -466,7 +441,7 @@ impl Animator {
                     row(ui, "Starts at", crate::theme::kit::DragValue::new(&mut s.start).range(0.0..=600.0).speed(0.02).suffix(" s"));
                     row(ui, "Speed", crate::theme::kit::DragValue::new(&mut s.speed).range(0.05..=20.0).speed(0.01).suffix("×"));
                     row(ui, "Repeats", crate::theme::kit::DragValue::new(&mut s.repeat).range(0.05..=100.0).speed(0.02));
-                    ui.add(crate::theme::kit::Slider::new(&mut s.weight, 0.0..=1.0).text("weight"));
+                    ui.add(crate::theme::kit::Slider::new(&mut s.weight, 0.0..=1.0).text("Weight"));
                     row(ui, "Fade in", crate::theme::kit::DragValue::new(&mut s.fade_in).range(0.0..=60.0).speed(0.01).suffix(" s"));
                     row(ui, "Fade out", crate::theme::kit::DragValue::new(&mut s.fade_out).range(0.0..=60.0).speed(0.01).suffix(" s"));
                     ui.horizontal(|ui| {

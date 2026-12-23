@@ -27,7 +27,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
 - What opens how:
-  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right. Esc closes it.
+  - Dialog: Kiln needs an answer before it goes on (a new file, import options, a confirmation). Title, content, Cancel, then the main button at the right (`ui::dialog`). It alone hears the keyboard and starts in its first field. Esc is Cancel, Enter the main button; a click outside does nothing. A main button that deletes for good is red (DANGER_FILL) and Enter does not press it; a quieter choice beside it says what is lost in its tooltip. One question names the thing: never two in a row for the same action.
   - Popup: a few settings opened from a button (Export, a colour, brush settings). It has a pin when it is useful to keep open: pinned, it is a panel that can move and dock.
   - Panel: a tool panel or a list to work in. A module or a document is a tab, never a popup. What a thing is stays the same between versions.
 - Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
@@ -37,7 +37,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines. At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
-- Docked panels (tool column, bars, side panels) touch the window edges and each other: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Only a thin seam (SPLIT, in WINDOW_GAP) splits them, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
+- Docked panels (tool column, bars, side panels) touch the window edges and each other: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Only a thin seam (SPLIT, in WINDOW_GAP) splits them, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
   - Small, 11: secondary details (units, shortcut keys, hints, metadata).
   - Body, 12: most text (buttons, labels, lists, values).
@@ -49,11 +49,12 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
   Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - Everything about the main action sits behind its button.
-- Module bar: tools and the current tool's values on the left, view controls on the right. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
+- Module bar (`theme::module_bar`): flush, without a frame, 28 high in every module. Mode, tools and the current tool's values on the left, view controls on the right (Export is in Kiln's top bar, in every module). Tool strips are solid and fixed above the work, never floating over it. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
 - Rarely used actions go under More in their menu.
 - A menu row is 22 high: a 14 icon (or a tick box, or a ring for one of several), the name, key caps or › at the right. A menu opens under its button, never covers the top bar and scrolls when it is taller than its room (`ui::menu`).
 - Show tools for the current mode and properties for the current selection.
 - Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
+- British spelling, one word per thing ("Shuffle", "Nothing selected"), "×" between sizes, `util::time::ago` for ages, and counts as "{n} layer(s)" through `util::text::pl`. The word list is tests/unit/words_tests.rs.
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
 - Every input says what it expects: a unit next to numbers (px, s, %), and a greyed example inside empty text fields (e.g. "player_jump").
 - A button's tooltip says what it does and its keys ("Pencil (B)"), built from the tab's action (`Action::tooltip`); an explanation of a tool goes there too, not in a help text. F1 lists, for each open tab, its name, its description and the keys and mouse gestures of its actions, all generated, so they cannot drift. A concept bigger than one button goes in the module's docs note.
@@ -72,8 +73,8 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 ## Shortcuts
 Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
-Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
-The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
+Every module lists its actions and keys as `ui::actions::Action`s, grouped in a `ui::key_list::KeyList` that stands in the registry `modules::key_lists`. F1 (`ui/help.rs`) is the one place that shows them, for every module, and changes any of them; no module has a help window or a page of keys of its own. Choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap` or the list (`tip`, `row`), never hard-code them; hints still written by hand in a module whose code looks for its default keys (`Runs::InTab`) are turned into the user's keys where they are drawn (`key_list::shown`).
+The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K, Ctrl+P or F3 command palette, Ctrl+Tab and Ctrl+Shift+Tab next and previous module, Ctrl+W close, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
 | Keys | Does |
 |---|---|
@@ -81,13 +82,13 @@ The defaults differ per module, like the standard apps of its field (Habits, abo
 | Ctrl+S / Ctrl+Shift+S | Save / save as |
 | Ctrl+O | Open |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
-| F1 | Help for this module |
+| F1 | Help and shortcuts, starting at this module |
 
 Defaults for a module whose field has no stronger habit (a module follows its field instead when it differs, and says so in its note):
 
 | Keys | Usual meaning | Example of a module that differs |
 |---|---|---|
-| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do (`Tab::claims_new_key`) |
+| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do. Notes: a new note in the open file (`Tab::claims_new_key`) |
 | Ctrl+D | Duplicate | Paint: deselect, as in painting apps |
 | Ctrl+A | Select all | A 3D module may add things, as modelling apps do |
 | Ctrl+F | Find | |
@@ -132,6 +133,7 @@ Accents:
 
 States:
 - DANGER #ff7b76: errors
+- DANGER_FILL #b3322e: only the button that deletes for good, with TEXT_ON_ACCENT on it
 - WARNING #f0b840: warnings
 - SUCCESS #88c868: done
 - INFO #3fc4b2: information
@@ -152,7 +154,7 @@ Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.r
 - AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
 
 A printed page (Scribe's paper, the vector page):
-- PAPER #fdfbf7, PAPER_TEXT #1c1816
+- PAPER #fdfbf7, PAPER_TEXT #1c1816, NOTE #d8c08c (a sticky note, with PAPER_TEXT)
 
 Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the Hearth bricks) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
 
@@ -165,14 +167,14 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
-- Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number.
+- Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number. A bar without its number shows a light handle where it stands.
 - Property row (`kit::prop_row`): the name at the left in a column of 36% of the panel (150 at most), the value in the column beside it, the row 480 at most; everything on one middle line. A row of x, y and z joins its fields 2 apart, each with a 2 px edge in its axis colour, and shows its unit once, after the name.
 - Section heading: a BAR band across the panel with the title semibold; one that folds has its arrow at the left. A fold inside another is a quiet row, its body set in by 16.
 
 ## Sizes (theme::size, Redesign system)
 - One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (used from task 3.1), BAR 28, STATUS 24, ROW 24 (ROW_TALL 34 with a picture), MENU_ROW 22 (used from task 2.4), CONTROL 22, ICON_BUTTON 24 wide, FIELD_H 20 (used from task 2.3), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 30 in a 38 wide column, FOOTER 30. Buttons, switches and choices take their height from the style (`interact_size`), so a screen gives a button a width at most, never a height.
 - The right side is 344 wide in every module (`size::DOCK_SIDE`). The dock host sets it; a module not on the host yet gets it with its own task.
-- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
+- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s, none on a control that was just pressed until the pointer leaves it (`theme::steady_tip`); a dock tab never shows a drag hint on hover, its drop preview shows while dragging.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
 ## Timeline (`ui::timeline`, from the accepted Rig picture)
@@ -202,11 +204,11 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).
 
 ### Layout
-- The work gets the room; tools take little. Documents are tabs above the module bar. Status bar shows only real facts, each in a fixed place.
+- The work gets the room; tools take little. Documents are tabs above the module bar. The status bar (`theme::status_bar`) is 24 high in every module, from window edge to window edge, and shows only real facts, each in a fixed place that does not move when a number changes; a message shows there for 5 seconds. One short hint may stand there only while a tool of several steps is on: everything else about a tool is in its tooltip and in F1, never drawn over the work.
 - Adaptive (Fractal, 2026-12-17: no fixed layouts per screen size, the room decides): the docks keep the user's own tree at every window size; when the work area would drop under 60% of the width they narrow together towards their least width, then the left side and then the right fold to icon strips whose panels open as floating cards that can be pinned. The height counts too (task 2.6): a dock is never open shorter than its least useful height. In a column too short for every dock, the ones used longest ago fold to their headers and a click on one opens it; a column too short for one dock is an icon strip; top and bottom rows shrink, then fold, to leave the work area 60% of the height, and one the user opens again stays open. None of this changes the saved layout. Tab hides all panels. The layout choice (Follow the window, Docks, Icon strips) is Kiln-wide. Built once in crate::ui::dock::adaptive; saved workspaces in crate::ui::dock::workspace with a switcher in the module bar.
-- Layout rules (Fractal, 2026-12-15), checked by `panel_check::paint_layout_rules` at 1366, 1600, 1920 and 2560 px: nothing is ever cut or pushed off screen; left and right margins are equal (`size::INSET`) with no stray gaps; items sit on one centred line; a bar's centre slot is centred in the window when it fits; one type scale for docked chrome (`theme::chrome_scale`: `text::BODY`, `text::SMALL`, `size::CONTROL`); one entry point per feature. Bars and tool columns are built only from `theme::bar` (left, centre, right slots; one line, what does not fit goes under More; the code still wraps until task 2.8) and `theme::rail` (equal margins, floating scrollbar), never from bare rows with written margins.
+- Layout rules (Fractal, 2026-12-15), checked by `panel_check::paint_layout_rules` at 1366, 1600, 1920 and 2560 px: nothing is ever cut or pushed off screen; left and right margins are equal (`size::INSET`) with no stray gaps; items sit on one centred line; a bar's centre slot is centred in the window when it fits; one type scale for docked chrome (`theme::chrome_scale`: `text::BODY`, `text::SMALL`, `size::CONTROL`); one entry point per feature. Bars and tool columns are built only from `theme::module_bar`, `tool_strip`, `status_bar` and, inside them, `theme::bar` (left, centre, right slots; one line, a bar too narrow for its controls wraps onto a second) and `theme::rail` (equal margins, floating scrollbar), never from bare rows with written margins.
 - Size tokens added 2026-12-18 (`theme::size`, cleanup stage 5): `DOCK_TOOLS` (Paint's tool docks at the left and floating, 260 / min 256 / max 420), `NUMBER_W` 74 (a number field), `DROP_WIDE` 500 and `DROP_NARROW` 300 (drop-down panels), `GALLERY_W` 472, `WINDOW_NARROW_W` 340. A design width for a popover or window goes through `theme::fit_width(ctx, w)`, never wider than the window less a gap each side. Paint modules must not write a new local size const for a width that a token or `fit_width` covers.
-- Docks (Fractal, 2026-12-15, drawing-app habit): every panel is a tab in one dock tree per module (`crate::ui::dock::tree`, drawn by `crate::ui::dock::host`). Drag any tab: a window edge makes a new column or row, a dock's tab bar or middle adds it as a tab, its outer quarters split it above, below, left or right, the seam between two docks (at any depth) puts it between them with both kept, an edge's side by the work area adds a column there, anywhere else floats it; the landing spot is outlined while dragging and the panel lands exactly there. Seams resize. Templates and saved workspaces store the same tree.
+- Docks (Fractal, 2026-12-15, drawing-app habit): every panel is a tab in one dock tree per module (`crate::ui::dock::tree`, drawn by `crate::ui::dock::host`). Drag any tab: a window edge makes a new column or row, a dock's tab bar or middle adds it as a tab, its outer quarters split it above, below, left or right, the seam between two docks (at any depth) puts it between them with both kept, an edge's side by the work area adds a column there, anywhere else floats it; its menu does the same and can open it in a window of its own for another screen (closing that window puts it back); the landing spot is outlined while dragging and the panel lands exactly there. Seams resize. Templates and saved workspaces store the same tree.
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
 
 ### Shell and Home (M-Home, M-Shell)

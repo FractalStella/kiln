@@ -1,9 +1,9 @@
 //! Paint's tool bar (docs/design/paint-ui/redesign/README.md, Tools): one row under the top bar on the shared
 //! crate::ui::dock::tool_bar, always in the same order: the tool, its preset (a button with an arrow), its amounts
 //! (sliders), its choices (side by side), its switches (icons alone, named in their tips), then Cancel and Apply while
-//! the transform box or a crop frame is up. Places on the canvas (X, Y, W, H) are number fields, not sliders. The
+//! the transform box or a crop frame is up, and the zoom and turn of the view at the end. Places on the canvas (X, Y, W, H) are number fields, not sliders. The
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
-use super::drops::Drop;
+use super::drops::{BRUSH, GRADIENT, SYMMETRY};
 use super::lasso::SelMode;
 use super::{Doc, Paint, Sample, Tool, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
@@ -14,6 +14,9 @@ use eframe::egui;
 const SLIDER_W: f32 = 150.0;
 /// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
 const BRUSH_NAME_W: f32 = 110.0;
+
+/// The zoom field, wide enough for its longest value.
+const ZOOM_W: f32 = 56.0;
 
 /// An amount in the bar: its name, value and unit in one slider.
 pub(super) fn amount(ui: &mut egui::Ui, v: &mut f32, range: std::ops::RangeInclusive<f32>, name: &str, unit: &str, tip: &str) -> bool {
@@ -87,7 +90,7 @@ fn brush_values() -> [(Key, &'static str, &'static str, std::ops::RangeInclusive
         (key::SIZE, "Size", PX, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
         (key::OPACITY, "Opacity", PERCENT, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
         (key::FLOW, "Flow", PERCENT, 1.0..=100.0, "How fast colour builds up"),
-        (key::STABILIZE, "Stabilizer", PERCENT, 0.0..=95.0, "Smooths out a shaky hand"),
+        (key::STABILIZE, "Stabiliser", PERCENT, 0.0..=95.0, "Smooths out a shaky hand"),
     ]
 }
 
@@ -154,6 +157,7 @@ impl Paint {
                     me.borrow_mut().tool_switches(ui);
                 }
             },
+            |ui| me.borrow_mut().view_buttons(ui),
         );
         drop(me);
         let ctx = ui.ctx().clone();
@@ -171,6 +175,64 @@ impl Paint {
                 crate::ui::dock::Pending::Cancel => self.pick.crop = None,
             }
         }
+    }
+
+    /// The view at the bar's end, laid out from the end: zoom out, the zoom typed or picked, zoom in, fit, then turn the
+    /// view, its angle, upright and flip.
+    fn view_buttons(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::{canvas2d, menu};
+        let flip =
+            crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
+        if flip.clicked() {
+            self.view.flip_view = !self.view.flip_view;
+        }
+        // Always drawn, greyed while upright, so the buttons beside it stay put.
+        if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked() {
+            self.view.rot = 0.0;
+        }
+        // The turned view's angle (QA-0175).
+        let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
+        let label = egui::RichText::new(format!("{degrees}°")).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY);
+        ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
+        let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
+        if turn.clicked() {
+            self.rotate_view(super::ROTATE_STEP);
+        }
+        if turn.secondary_clicked() {
+            self.view.rot = 0.0;
+        }
+        ui.separator();
+        let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::FIT].map(actions::tip);
+        let want = canvas2d::zoom_row(ui, true, tips.each_ref().map(String::as_str), |ui| {
+            // The zoom is typed here or picked from the presets (QA-0174).
+            let mut percent = (self.view.zoom * 100.0).round();
+            let field = crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
+            let field = ui.add_sized([ZOOM_W, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
+            if field.changed() {
+                self.set_zoom_at_centre(percent / 100.0);
+            }
+            let mut want = None;
+            menu::right_click(&field, |ui| {
+                for (glyph, name, zoom) in [("fit", "Fit in view", canvas2d::Zoom::Fit), ("", "100%", canvas2d::Zoom::Actual)] {
+                    if menu::item(ui, glyph, name).clicked() {
+                        want = Some(zoom);
+                        ui.close();
+                    }
+                }
+                if menu::item(ui, "", "200%").clicked() {
+                    self.set_zoom_at_centre(2.0);
+                    ui.close();
+                }
+            });
+            want
+        });
+        // The same actions the keys run, so the buttons zoom by the same steps.
+        self.queued.extend(want.map(|zoom| match zoom {
+            canvas2d::Zoom::In => actions::ZOOM_IN.id,
+            canvas2d::Zoom::Out => actions::ZOOM_OUT.id,
+            canvas2d::Zoom::Actual => actions::ACTUAL_SIZE.id,
+            canvas2d::Zoom::Fit => actions::FIT.id,
+        }));
     }
 
     /// The Dither pattern, and the copy brushes' edge: settings of what the brush paints (`live::Paints`).
@@ -313,29 +375,29 @@ impl Paint {
 
     /// What the tool starts from, under a button that ends in an arrow: the brush's settings or the gradient's stops.
     fn preset(&mut self, ui: &mut egui::Ui) {
-        let (kind, text, tip) = if self.tool == Tool::Gradient {
+        let (panel, text, tip) = if self.tool == Tool::Gradient {
             let text = match self.opts.gstops.len() {
                 0 | 1 => "Stops ▾".to_string(),
                 n => format!("{n} stops ▾"),
             };
-            (Drop::Gradient, text, "Colour stops: several colours, and preset gradients".to_string())
+            (GRADIENT, text, "Colour stops: several colours, and preset gradients".to_string())
         } else if !self.is_soft(self.tool) {
             return;
         } else if self.tool == Tool::Eraser {
-            (Drop::Brush, "Settings ▾".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+            (BRUSH, "Settings ▾".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
         } else {
             let name = &self.kit.brush().name;
             let tip = format!("Brush settings: {name}. Click for all of them");
             // The tool in front of it already carries the name of a brush that stands in the column or paints its own way.
             if self.shown_tool().1 == *name {
-                (Drop::Brush, "Settings ▾".to_string(), tip)
+                (BRUSH, "Settings ▾".to_string(), tip)
             } else {
                 let font = egui::TextStyle::Button.resolve(ui.style());
-                (Drop::Brush, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
+                (BRUSH, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
             }
         };
-        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(kind), &tip);
-        self.drop_button(&r, kind);
+        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(ui.ctx(), panel), &tip);
+        self.drop_button(&r, panel);
     }
 
     /// Sliders for these values of the brush the tool lays its paint with (Lasso fill borrows the Brush tool's). The
@@ -399,8 +461,9 @@ impl Paint {
         }
         if self.takes_symmetry() {
             self.symmetry_bar(ui);
-            let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
-            self.drop_button(&r, Drop::Symmetry);
+            let mut open = self.drop_open(ui.ctx(), SYMMETRY);
+            let r = crate::theme::icon_toggle(ui, &mut open, "down", "Symmetry settings: kind, turns, axis angle and centre");
+            self.drop_button(&r, SYMMETRY);
             switch(ui, &mut self.opts.wrap, "wrap", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {

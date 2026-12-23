@@ -1,6 +1,5 @@
 use super::*;
 use crate::ui::window;
-use eframe::egui::RichText;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -87,8 +86,7 @@ fn prefs_file() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|dir| dir.join("editor_prefs.json"))
 }
 
-const CATS: [&str; 7] = ["Interface", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
-const SHORTCUTS_CATEGORY: usize = 6;
+const CATS: [&str; 6] = ["Interface", "2D and 3D", "File system", "Autosave", "Output", "Run"];
 const ACCENTS: [(&str, Color32); 4] =
     [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
 
@@ -204,8 +202,7 @@ impl Engine {
     pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         ui.separator();
         // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
-        let keys: String = keymap::binding(&self.xf.x.settings, "focus_mode");
-        if crate::ui::menu::tick(ui, self.xf.x.zen, &format!("Focus mode  {}", keys))
+        if crate::ui::menu::tick(ui, self.xf.x.zen, &keymap::KEYS.row("Focus mode", "focus_mode"))
             .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {
@@ -221,7 +218,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::ui::menu::item(ui, "help", "Reference: Ember, Kiln and Godot...  Shift+F1").clicked() {
+        if crate::ui::menu::item(ui, "help", &keymap::KEYS.row("Reference: Ember, Kiln and Godot...", "reference")).clicked() {
             self.show_reference(None);
             ui.close();
         }
@@ -241,7 +238,7 @@ impl Engine {
             }
         }
         // F1 alone is Kiln's own help in every module.
-        if !self.playing && ctx.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F1)) {
+        if !self.playing && keymap::KEYS.take(ctx, "reference") {
             self.show_reference(None);
         }
         self.apply_editor_prefs(ctx);
@@ -291,7 +288,6 @@ impl Engine {
         }
         let mut open: bool = !theme::pressed_outside_windows(ctx);
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
-        let mut stage_keys: bool = false;
         window::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
@@ -340,27 +336,12 @@ impl Engine {
                             });
                         }
                     });
-                    if query.is_empty() && cat != SHORTCUTS_CATEGORY && theme::sbtn(ui, "Reset this page to defaults").clicked() {
+                    if query.is_empty() && theme::sbtn(ui, "Reset this page to defaults").clicked() {
                         let defaults: EditorPrefs = EditorPrefs::default();
                         for (item_cat, id, _, _) in ITEMS {
                             if item_cat == cat {
                                 reset_item(&mut self.xf.x.ep.prefs, &defaults, id);
                             }
-                        }
-                    }
-                    if (query.is_empty() && cat == SHORTCUTS_CATEGORY)
-                        || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0))
-                    {
-                        crate::theme::note(ui, crate::theme::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
-                        theme::grid("ep_keys").show(ui, |ui| {
-                            for (action, label, _) in super::settings::ACTIONS {
-                                theme::cell_label(ui, label);
-                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::ACCENT));
-                                ui.end_row();
-                            }
-                        });
-                        if crate::theme::btn(ui, "Open keys and navigation").clicked() {
-                            stage_keys = true;
                         }
                     }
                     if !query.is_empty() && shown == 0 {
@@ -369,10 +350,6 @@ impl Engine {
                 });
             });
         });
-        if stage_keys {
-            self.xf.x.settings_open = true;
-            self.xf.x.settings_tab = 1;
-        }
         if self.xf.x.ep.prefs != before {
             self.xf.x.ep.prefs = self.xf.x.ep.prefs.clone().clamped();
             self.save_prefs();

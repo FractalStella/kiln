@@ -972,6 +972,8 @@ pub struct Rooms {
     hist: crate::ui::history::History<Doc>,
     view: u8,
     todo: Vec<&'static str>,
+    /// The format picked in the floor plan's Export card.
+    plan_format: &'static str,
     thumbs: Vec<egui::TextureHandle>,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -1037,6 +1039,7 @@ impl Rooms {
             hist: crate::ui::history::History::new(Doc::default(), 100),
             view: 1,
             todo: vec![],
+            plan_format: "",
             thumbs: vec![],
         }
     }
@@ -1132,7 +1135,7 @@ impl Rooms {
                         } else {
                             String::new()
                         };
-                        Ok(format!("Rendered {}x{} to {}{extra}", w, h, path.display()))
+                        Ok(format!("Rendered {} × {} to {}{extra}", w, h, path.display()))
                     },
                 );
             }
@@ -1406,12 +1409,12 @@ impl Rooms {
                 theme::section(ui, "Look");
                 if it.mesh.is_some() {
                     theme::kit::prop_row(ui, "Tint", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
                     });
                 } else {
                     theme::kit::prop_row(ui, "Colours", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("Main colour");
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color2).on_hover_text("Second colour");
+                        crate::ui::colour::button(ui, &mut it.color).on_hover_text("Main colour");
+                        crate::ui::colour::button(ui, &mut it.color2).on_hover_text("Second colour");
                     });
                 }
                 if it.mesh.is_none() && matches!(it.kind, 17 | 18) {
@@ -1440,7 +1443,7 @@ impl Rooms {
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] {
                     theme::kit::prop_row(ui, l, "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut s.color);
+                        crate::ui::colour::button(ui, &mut s.color);
                         crate::theme::kit::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(
                             ui,
                             |ui| {
@@ -1628,7 +1631,7 @@ impl Rooms {
         p.text(
             rect.left_top() + vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
-            format!("Floor plan  ·  {:.1} x {:.1} m", w, d),
+            format!("Floor plan  ·  {:.1} × {:.1} m", w, d),
             egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
             theme::TEXT_SECONDARY,
         );
@@ -1645,11 +1648,39 @@ impl Rooms {
             self.seen = self.doc.clone();
         }
     }
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let d = &self.doc;
+        let (count, size) = if d.mode == 0 {
+            (
+                crate::util::text::pl(format!(
+                    "{} room(s), {} openings, {} blocks",
+                    d.plan.areas.len(),
+                    d.plan.openings.len(),
+                    d.plan.blocks.len()
+                )),
+                None,
+            )
+        } else {
+            (format!("{} things", d.items.len()), Some(format!("{:.1} × {:.1} m, {:.1} m high", d.w, d.d, d.h)))
+        };
+        theme::status_bar(
+            ui,
+            "rooms",
+            |ui| {
+                theme::fact(ui, "count", count);
+            },
+            |ui| {
+                if let Some(size) = size {
+                    theme::fact(ui, "size", size);
+                }
+            },
+        );
+    }
     fn plan_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut mode = self.doc.mode;
         let mut todo: Vec<&'static str> = vec![];
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "rooms_plan",
             |ui| {
@@ -1673,6 +1704,7 @@ impl Rooms {
             },
             |_ui| {},
         );
+        self.status_bar(ui);
         self.plan_mode(ui);
         if !ctx.text_edit_focused() {
             ctx.input_mut(|i| {
@@ -1690,6 +1722,53 @@ impl Rooms {
             self.hist.last_mut().mode = mode;
         }
         self.finish(&ctx);
+    }
+}
+impl Rooms {
+    /// Export: the background picture, or the floor plan as a drawing or as plain 3D boxes.
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        if self.doc.mode == 0 {
+            let card = ExportCard::new("rooms", "The floor plan as a drawing, or as 3D boxes")
+                .nothing_when(self.doc.plan.areas.is_empty(), "Draw a room first");
+            let mut what = "";
+            let pressed = card.show(ui, |ui, end| {
+                let list = [
+                    Format::new("svg", "Drawing (SVG)", "The floor plan with names and sizes, for sharing"),
+                    Format::new("obj", "3D boxes (OBJ)", "Floors, walls and boxes in metres, to build on in a 3D program"),
+                ];
+                what = export_card::formats(ui, &mut self.plan_format, &list);
+                end.main(format!("Export {}…", what.to_uppercase()));
+            });
+            match what {
+                "svg" if pressed => self.save_text("floorplan.svg", "svg", self.doc.plan.svg()),
+                "obj" if pressed => self.save_text("blockout.obj", "obj", self.doc.plan.obj()),
+                _ => {}
+            }
+            return;
+        }
+        let card = ExportCard::new("rooms", "The background as a picture")
+            .nothing_when(self.doc.items.is_empty(), "Put a piece in the room first");
+        let pressed = card.show(ui, |ui, end| {
+            let light = LIGHTS[self.doc.light as usize % LIGHTS.len()].to_lowercase();
+            let about = format!("{}, {light} light, as in the view", ["Shaded", "Line art"][self.doc.style as usize % 2]);
+            export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", &about)]);
+            theme::kit::prop_row(ui, "Size", "", |ui| {
+                let label = |i: usize| format!("{} × {}", SIZES[i].0, SIZES[i].1);
+                let now = label(self.doc.size as usize % SIZES.len());
+                theme::kit::ComboBox::from_id_salt("rooms_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
+                    for i in 0..SIZES.len() {
+                        theme::kit::selectable_value(ui, &mut self.doc.size, i as u8, label(i));
+                    }
+                });
+            });
+            let tip = "Writes NAME_guides.png beside it, a see-through layer for your drawing program";
+            theme::kit::switch(ui, &mut self.doc.guides_file, "Perspective guides too", tip);
+            end.main("Export PNG…");
+        });
+        if pressed {
+            self.todo.push("render");
+        }
     }
 }
 impl Tab for Rooms {
@@ -1714,6 +1793,23 @@ impl Tab for Rooms {
     fn id(&self) -> &'static str {
         "rooms"
     }
+    fn key_lists(&self, _ctx: &egui::Context) -> &'static [&'static crate::ui::key_list::KeyList] {
+        if self.doc.mode == 0 { crate::modules::model::key_lists::ON_PLAN } else { crate::modules::model::key_lists::ON_SHOT }
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        // The floor plan is another document: it has nothing to empty here.
+        if self.doc.mode == 0 {
+            return;
+        }
+
+        if crate::ui::menu::item(ui, "delete", "Empty the room").on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() {
+            self.todo.push("empty");
+            ui.close();
+        }
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");
@@ -1734,11 +1830,8 @@ impl Tab for Rooms {
         self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) =
             (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
-        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file);
-        let mut todo: Vec<&'static str> = vec![];
-        let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         let mut mode = self.doc.mode;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "rooms",
             |ui| {
@@ -1789,40 +1882,10 @@ impl Tab for Rooms {
                 crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
                     .on_hover_text("Perspective lines through the vanishing points, to line up drawings");
             },
-            |ui| {
-                let r = theme::primary_button(ui, "export", "Export", "Save the background as a PNG: pick the size here");
-                crate::theme::export_window(&r, |ui| {
-                    theme::section(ui, "Render the background");
-                    ui.label(egui::RichText::new("Size").color(theme::TEXT_SECONDARY));
-                    theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
-                    ui.add_space(6.0);
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut guides_file,
-                        "Also save the perspective guides",
-                        "Writes NAME_guides.png next to it, a see-through layer for your painting program",
-                    );
-                    ui.label(egui::RichText::new(&look).small().color(theme::TEXT_MUTED));
-                    ui.add_space(8.0);
-                    if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
-                        todo.push("render");
-                        ui.close();
-                    }
-                });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "delete", "Empty the room")
-                        .on_hover_text("Take every piece out (Ctrl+Z brings them back)")
-                        .clicked()
-                    {
-                        todo.push("empty");
-                        ui.close();
-                    }
-                });
-            },
+            |_| {},
         );
-        (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) =
-            (view, cam, fov, light, style, guides, size, guides_file);
-        self.todo.extend(todo);
+        self.status_bar(ui);
+        (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides) = (view, cam, fov, light, style, guides);
         let spec = crate::ui::dock::PanelSpec {
             id: "rooms_lib_dock",
             tabs: LIB_TAB,
@@ -2130,7 +2193,7 @@ impl Tab for Rooms {
         self.finish(&ctx);
     }
     fn help(&self) -> &'static str {
-        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself"
+        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing selected (Esc, or click empty floor) the right panel edits the room itself"
     }
     fn load_example(&mut self, _cx: &mut TabCtx) {
         let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];

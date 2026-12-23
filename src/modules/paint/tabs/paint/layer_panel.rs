@@ -79,7 +79,7 @@ const MASK_THUMB: u32 = 1 << 31;
 
 /// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
 pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
-    if n > 1 { format!("{verb} {n} layers") } else { format!("{verb} {what}") }
+    if n > 1 { crate::util::text::pl(format!("{verb} {n} layer(s)")) } else { format!("{verb} {what}") }
 }
 
 /// The layers a menu entry or a key acts on: every picked layer when the row is one of two or more picks, else the
@@ -709,9 +709,7 @@ impl Paint {
             ui.add_space(size::GAP_M);
             *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
             if l.tint_on {
-                let mut c = l.tint.map(|v| v as f32 / 255.0);
-                if crate::theme::color_rgb(ui, &mut c).on_hover_text("This layer's colour").changed() {
-                    l.tint = c.map(|v| (v * 255.0).round() as u8);
+                if crate::ui::colour::button(ui, &mut l.tint).on_hover_text("This layer's colour").changed() {
                     *changed = true;
                 }
             }
@@ -978,7 +976,7 @@ impl Paint {
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
             let mut f = c.map(|v| v as f32 / 255.0);
-            if crate::theme::color_rgba(ui, &mut f).changed() {
+            if crate::ui::colour::button(ui, &mut f).changed() {
                 *c = f.map(|v| (v * 255.0).round() as u8);
             }
         };

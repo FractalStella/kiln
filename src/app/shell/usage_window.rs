@@ -10,7 +10,7 @@ const TITLE: &str = "Feature usage";
 // Kiln's own windows by title: controls in them count for Kiln, not for the module under them. A window missing
 // here (the update window and module sheets have titles built at run time) files its controls under the module.
 pub(super) const KILN_WINDOWS: [&str; 6] =
-    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, windows::HELP_TITLE];
+    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, crate::ui::help::TITLE];
 const IMPORT_KEY: &str = "usage_import";
 const LIST_W: f32 = 260.0;
 const BAR_H: f32 = 4.0;
@@ -29,7 +29,6 @@ const FAINT: u8 = 70;
 
 #[derive(Default)]
 pub(super) struct UsageView {
-    pub open: bool,
     chosen: Option<String>,
     // Exported files from testers: (file name, counts, shown).
     added: Vec<(String, Data, bool)>,
@@ -52,8 +51,10 @@ impl Shell {
     pub(super) fn usage_windows(&mut self, ctx: &egui::Context) {
         self.usage_question(ctx);
         self.usage_take_imports();
-        if self.usage.open {
+        if matches!(self.info, Some(Info::Usage)) {
             self.usage_dashboard(ctx);
+        } else {
+            self.usage.confirm_reset = false;
         }
     }
 
@@ -180,11 +181,9 @@ impl Shell {
             });
         });
         if to_prefs {
-            self.show_prefs = true;
-        }
-        if !open {
-            self.usage.open = false;
-            self.usage.confirm_reset = false;
+            self.info = Some(Info::Prefs);
+        } else if !open {
+            self.info = None;
         }
     }
 
@@ -393,7 +392,7 @@ fn place_detail(ui: &mut egui::Ui, r: &Row, place: Option<&Place>) {
                 theme::TEXT_SECONDARY,
             );
             let keys = if c.keys > 0 { format!(", {} from the keyboard", c.keys) } else { String::new() };
-            let changes = if c.changes > 0 { format!(", {} value changes", c.changes) } else { String::new() };
+            let changes = if c.changes > 0 { crate::util::text::pl(format!(", {} value change(s)", c.changes)) } else { String::new() };
             resp.on_hover_text(format!("{} clicks{keys}{changes}; last used {}", c.clicks, day_text(c.last)));
         });
     }

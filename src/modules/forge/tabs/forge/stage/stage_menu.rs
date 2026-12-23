@@ -58,7 +58,10 @@ impl Engine {
                 });
             }
             ui.separator();
-            if crate::ui::menu::item_if(ui, has_selection, "fit", "Frame it   F").on_disabled_hover_text("Select a node first").clicked() {
+            if crate::ui::menu::item_if(ui, has_selection, "fit", &keymap::KEYS.row("Frame it", "frame"))
+                .on_disabled_hover_text("Select a node first")
+                .clicked()
+            {
                 acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
                 ui.close();
             }
@@ -66,7 +69,7 @@ impl Engine {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, has_selection, "duplicate", "Duplicate   Ctrl+D")
+            if crate::ui::menu::item_if(ui, has_selection, "duplicate", &keymap::KEYS.row("Duplicate", "duplicate"))
                 .on_disabled_hover_text("Select a node first")
                 .clicked()
             {

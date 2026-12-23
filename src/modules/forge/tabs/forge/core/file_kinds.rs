@@ -109,10 +109,9 @@ impl Engine {
         }
         let Some(path) = self.xf.x.files_cursor.clone().filter(|p| p.exists()) else { return false };
         use egui::{Key, Modifiers};
-        let (rename, delete, open, leave, copy) = ctx.input_mut(|i| {
+        let (rename, delete) = (keymap::KEYS.take(ctx, "rename"), keymap::KEYS.take(ctx, "delete"));
+        let (open, leave, copy) = ctx.input_mut(|i| {
             (
-                i.consume_key(Modifiers::NONE, Key::F2),
-                i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::COMMAND, Key::Backspace),
                 i.consume_key(Modifiers::NONE, Key::Enter),
                 i.consume_key(Modifiers::NONE, Key::Escape),
                 i.events.iter().any(|e| matches!(e, egui::Event::Copy)),

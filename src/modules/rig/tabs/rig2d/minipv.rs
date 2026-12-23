@@ -1,13 +1,12 @@
 use super::*;
-use crate::ui::window;
+use crate::theme::{self, kit, size};
 
-/// The title and the two rows under the picture.
-const CONTROLS_H: f32 = 4.0 * crate::theme::ROW_H;
-/// Least width for those rows: the picture may be dragged smaller than its buttons.
-const CONTROLS_W: f32 = 300.0;
+/// The two rows under the picture.
+const CONTROLS_H: f32 = 2.0 * (size::CONTROL + size::GAP_M);
+/// The time beside the preview's slider ("0.42 / 1.00 s").
+const TIME_W: f32 = 110.0;
 
 pub struct Mini {
-    pub on: bool,
     pub play: bool,
     pub cam: bool,
     pub follow: bool,
@@ -15,41 +14,34 @@ pub struct Mini {
     comp: Option<Compositor>,
     tex: Option<egui::TextureId>,
     size: (u32, u32),
-    disp: egui::Vec2,
     last: Option<std::time::Instant>,
     shown: Option<(u64, u32, (u32, u32), bool, Option<u32>, bool)>,
 }
 impl Default for Mini {
     fn default() -> Self {
-        Mini {
-            on: false,
-            play: false,
-            cam: true,
-            follow: true,
-            t: 0.0,
-            comp: None,
-            tex: None,
-            size: (0, 0),
-            disp: vec2(320.0, 200.0),
-            last: None,
-            shown: None,
-        }
+        Mini { play: false, cam: true, follow: true, t: 0.0, comp: None, tex: None, size: (0, 0), last: None, shown: None }
     }
 }
 
 impl Rig2d {
-    pub(super) fn mini_preview(&mut self, ctx: &egui::Context, canvas: Rect) {
-        if !self.mini.on {
-            if let Some(id) = self.mini.tex.take() {
-                self.rs.renderer.write().free_texture(&id);
-            }
-            self.mini.comp = None;
-            self.mini.size = (0, 0);
-            self.mini.shown = None;
-            self.mini.last = None;
-            return;
+    /// Frees the preview's pictures while its panel is hidden.
+    pub(super) fn preview_free(&mut self) {
+        if let Some(id) = self.mini.tex.take() {
+            self.rs.renderer.write().free_texture(&id);
         }
-        let Some(doc) = &self.doc else { return };
+        self.mini.comp = None;
+        self.mini.size = (0, 0);
+        self.mini.shown = None;
+        self.mini.last = None;
+    }
+
+    /// The Preview panel: the clip without helpers, on its own loop or at the playhead.
+    pub(super) fn preview_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let Some(doc) = &self.doc else {
+            theme::empty_note(ui, "play", "No rig open", "Open a file first");
+            return;
+        };
         let anim = self.cur_anim().cloned();
         let len = anim.as_ref().map_or(0.0, |a| a.length.max(1e-3));
         let now = std::time::Instant::now();
@@ -71,7 +63,7 @@ impl Rig2d {
             Some(v) => v.w / v.h.max(1e-3),
             None => doc.width as f32 / doc.height.max(1) as f32,
         };
-        let d = self.mini.disp;
+        let d = vec2(ui.available_width(), (ui.available_height() - CONTROLS_H).max(size::ROW));
         let (dw_, dh_) = if d.x / d.y.max(1.0) > aspect { (d.y * aspect, d.y) } else { (d.x, d.x / aspect) };
         let ppp = ctx.pixels_per_point();
         let (w, h) = (((dw_ * ppp) as u32).clamp(8, 2048), ((dh_ * ppp) as u32).clamp(8, 2048));
@@ -100,101 +92,43 @@ impl Rig2d {
             let fz = doc.ext.frozen.swap(true, std::sync::atomic::Ordering::Relaxed);
             {
                 let (list, _) = doc.draw_list(anim.as_ref(), t, self.fx_on, &*to_px);
-                comp.compose(&list, BG, false);
+                comp.compose(&list, backdrop(), false);
             }
             doc.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed);
             crate::screenfx::set_clock(None);
             self.mini.shown = Some(key);
         }
         let Some(tex) = self.mini.tex else { return };
-        let (mut open, mut play, mut cam, mut follow, mut mt) = (true, self.mini.play, self.mini.cam, self.mini.follow, self.mini.t);
-        let mut disp = self.mini.disp;
-        let margin = ctx.global_style().spacing.window_margin.sum() + egui::Vec2::splat(2.0 * crate::theme::BORDER_WIDTH);
-        window::Window::new("Preview (P)")
-            .id(egui::Id::unique("rig2d_minipv"))
-            .open(&mut open)
-            .resizable(false)
-            .collapsible(true)
-            .fixed_size(vec2(disp.x.max(CONTROLS_W), disp.y + CONTROLS_H) + margin)
-            .default_pos(canvas.right_bottom() - vec2(370.0, 346.0))
-            .show(ctx, |ui| {
-                let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover());
-                let r = Rect::from_center_size(rect.center(), vec2(dw_, dh_));
-                ui.painter().rect_filled(rect, 0.0, crate::theme::BACKGROUND);
-                ui.painter().image(tex, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-                let grip = Rect::from_min_size(rect.right_bottom() - vec2(16.0, 16.0), vec2(16.0, 16.0));
-                let g = ui.interact(grip, egui::Id::unique("rig2d_minipv_grip"), egui::Sense::drag());
-                if g.dragged() {
-                    disp = (disp + g.drag_delta()).clamp(vec2(160.0, 80.0), vec2(1600.0, 1200.0));
+        let (well, _) = ui.allocate_exact_size(d, egui::Sense::hover());
+        let shown = Rect::from_center_size(well.center(), vec2(dw_, dh_));
+        ui.painter().rect_filled(well, 0.0, theme::BACKGROUND);
+        ui.painter().image(tex, shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
+        let m = &mut self.mini;
+        ui.horizontal(|ui| {
+            let playing = m.play && !m.follow;
+            let (glyph, name) = if playing { ("pause", "Pause") } else { ("play", "Play") };
+            if theme::icon_btn_if(ui, anim.is_some(), glyph, name).on_disabled_hover_text("There is no clip to play").clicked() {
+                m.play = !playing;
+                m.follow = false;
+            }
+            let tip = "Show the frame at the timeline's playhead instead of the preview's own loop";
+            if kit::checkbox(ui, &mut m.follow, "Follow the playhead").on_hover_text(tip).changed() && m.follow {
+                m.play = false;
+            }
+            if has_cam {
+                kit::checkbox(ui, &mut m.cam, "Camera").on_hover_text("Through the active camera, as exports show it");
+            }
+        });
+        if let Some(a) = &anim {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().slider_width = (d.x - TIME_W).max(size::NUMBER_W);
+                let slider = theme::slider(&mut m.t, 0.0..=a.length.max(1e-3)).show_value(false);
+                if ui.add(slider).on_hover_text("The preview's own time").changed() {
+                    m.follow = false;
+                    m.play = false;
                 }
-                if g.hovered() || g.dragged() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
-                }
-                let gc = if g.hovered() || g.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
-                for k in 0..3 {
-                    let o = 4.0 + k as f32 * 4.0;
-                    ui.painter()
-                        .line_segment([rect.right_bottom() - vec2(o, 2.0), rect.right_bottom() - vec2(2.0, o)], Stroke::new(1.5, gc));
-                }
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(anim.is_some(), crate::theme::kit::Button::new(if play && !follow { "Pause" } else { "Play" }))
-                        .on_disabled_hover_text("There is no clip to play")
-                        .on_hover_text("Play the current clip on the preview's own loop")
-                        .clicked()
-                    {
-                        if follow {
-                            follow = false;
-                            play = true;
-                        } else {
-                            play = !play;
-                        }
-                    }
-                    if crate::forge_ui::toggle(
-                        ui,
-                        &mut follow,
-                        "Follow playhead",
-                        "Show the frame at the timeline's playhead instead of the preview's own loop",
-                    ) && follow
-                    {
-                        play = false;
-                    }
-                    if has_cam {
-                        crate::forge_ui::toggle(
-                            ui,
-                            &mut cam,
-                            "camera",
-                            "Show it through the active camera (what video / GIF / sprite exports render)",
-                        );
-                    }
-                });
-                ui.horizontal(|ui| match &anim {
-                    Some(a) => {
-                        ui.spacing_mut().slider_width = (disp.x - 120.0).max(60.0);
-                        if ui
-                            .add(crate::theme::slider(&mut mt, 0.0..=a.length.max(1e-3)).show_value(false))
-                            .on_hover_text("Scrub the preview's own loop")
-                            .changed()
-                        {
-                            follow = false;
-                            play = false;
-                        }
-                        ui.monospace(format!("{:.2} / {:.2}s", mt, a.length)).on_hover_text(a.name.clone());
-                    }
-                    None => {
-                        ui.weak("no clip yet");
-                    }
-                });
+                ui.monospace(format!("{:.2} / {:.2} s", m.t, a.length)).on_hover_text(&a.name);
             });
-        if (mt - self.mini.t).abs() > 1e-6 {
-            self.mini.t = mt;
-        }
-        self.mini.play = play;
-        self.mini.cam = cam;
-        self.mini.follow = follow;
-        self.mini.disp = disp;
-        if !open {
-            self.mini.on = false;
         }
     }
 }

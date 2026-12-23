@@ -1,4 +1,4 @@
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer};
 use crate::{
     modules::{Level, notify},
     theme,
@@ -221,20 +221,16 @@ impl Storage {
             return;
         }
         let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("storage_remove_csharp")).show(ctx, |ui| {
-            ui.set_width(420.0); ui.heading("Remove C#?");
-            ui.add(egui::Label::new("The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.").wrap());
-            ui.horizontal(|ui| { if crate::theme::btn_any(ui, RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
-        });
-        if go {
+        let what = "The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.";
+        let answer = dialog::confirm(ctx, "Remove C#?", what, "Remove C#");
+        if answer == Answer::Main {
             match crate::csharp::install::remove(&crate::csharp::Setup::at(&data)) {
                 Ok(()) => notify(Level::Success, "C# was removed"),
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             }
             self.refresh(ctx);
         }
-        if go || close || window.should_close() {
+        if !answer.waiting() {
             self.remove_csharp = false;
         }
     }
@@ -344,29 +340,10 @@ impl Storage {
         });
         self.csharp_confirm(ui.ctx());
         if let Some(item) = self.asked.clone() {
-            let (mut go, mut close) = (false, false);
-            let window = window::Modal::new(egui::Id::unique("storage_remove")).show(ui.ctx(), |ui| {
-                ui.set_width(420.0);
-                ui.heading("Remove this?");
-                ui.add(
-                    egui::Label::new(format!(
-                        "{} ({}) is deleted from this computer. This cannot be undone.",
-                        item.name,
-                        human(item.bytes)
-                    ))
-                    .wrap(),
-                );
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::DANGER)).clicked() {
-                        go = true;
-                    }
-                    if crate::theme::btn(ui, "Keep it").clicked() {
-                        close = true;
-                    }
-                });
-            });
-            if go {
+            let title = format!("Remove {}?", item.name);
+            let what = format!("{} is deleted from this computer. This cannot be undone.", human(item.bytes));
+            let answer = dialog::confirm(ui.ctx(), &title, what, "Remove");
+            if answer == Answer::Main {
                 let result = if item.path.is_dir() { std::fs::remove_dir_all(&item.path) } else { std::fs::remove_file(&item.path) };
                 match result {
                     Ok(()) => notify(Level::Success, format!("Removed {}", item.name)),
@@ -376,7 +353,7 @@ impl Storage {
                 let ctx = ui.ctx().clone();
                 self.refresh(&ctx);
             }
-            if close || window.should_close() {
+            if answer == Answer::Cancel {
                 self.asked = None;
             }
         }

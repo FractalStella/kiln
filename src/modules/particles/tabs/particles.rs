@@ -841,6 +841,19 @@ impl Tab for Particles {
             self.sim.step(&self.fx, 1.0 / 30.0);
         }
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
+            .on_hover_text("A PNG for the selected emitter's look")
+            .clicked()
+        {
+            self.todo.push("picture");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add an emitter").clicked() {
+            self.todo.push("add");
+            ui.close();
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
@@ -867,14 +880,14 @@ impl Tab for Particles {
         }
         self.cur = self.cur.min(self.fx.emitters.len().saturating_sub(1));
         let mut exp = None;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "particles",
             |ui| {
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.fx.name)
                         .desired_width(170.0)
-                        .hint_text("effect name")
+                        .hint_text("Effect name")
                         .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                 )
                 .on_hover_text("Name of the effect: used for the exported files");
@@ -890,25 +903,12 @@ impl Tab for Particles {
             },
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot particle scene, a sprite sheet or a GIF of one loop"));
-                crate::ui::menu::more(ui, "Effect", |ui| {
-                    if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
-                        .on_hover_text("A PNG for the selected emitter's look")
-                        .clicked()
-                    {
-                        self.todo.push("picture");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "plus", "Add an emitter").clicked() {
-                        self.todo.push("add");
-                        ui.close();
-                    }
-                });
             },
         );
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 theme::section(ui, "Game engine");
-                if crate::theme::btn_any(ui, "Godot scene (CPUParticles2D)…")
+                if crate::theme::btn_any(ui, "Godot scene…")
                     .on_hover_text("A .tscn with one emitter node per layer, plus their textures")
                     .clicked()
                 {
@@ -1238,7 +1238,7 @@ impl Tab for Particles {
                         theme::kit::prop_row(ui, "Direction", "", |ui| {
                             ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°"))
                                 .on_hover_text("90 is straight up, 0 is right");
-                            ui.label("spread");
+                            ui.label("Spread");
                             ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°"));
                         });
                         theme::kit::prop_row(ui, "Gravity", "", |ui| {
@@ -1253,7 +1253,7 @@ impl Tab for Particles {
                         theme::kit::prop_row(ui, "Size", "", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
                         theme::kit::prop_row(ui, "Colour", "", |ui| {
                             for c in e.colors.iter_mut() {
-                                crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, c);
+                                crate::ui::colour::button(ui, c);
                             }
                         });
                         ui.label(
@@ -1286,12 +1286,11 @@ impl Tab for Particles {
                 })
             },
         );
-        // No side margin of its own: the bar keeps size::INSET at each end.
-        egui::Panel::bottom("fx_transport").frame(theme::bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| {
+        theme::edge_bar(ui, "fx_transport", false, |ui| {
             theme::bar(
                 ui,
                 "fx_transport",
-                theme::size::CONTROL,
+                theme::size::BAR,
                 theme::Slots {
                     left: Some(Box::new(|ui| {
                         if ui

@@ -17,6 +17,9 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float spacing = 1.0;
 uniform float fade_far = 200.0;
+uniform vec3 grid_color : source_color;
+uniform vec3 axis_x_color : source_color;
+uniform vec3 axis_z_color : source_color;
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -35,10 +38,10 @@ void fragment() {
 	float axis_z = 1.0 - clamp(abs(wpos.x) / w.x, 0.0, 1.0);
 	float dist = length(wpos.xz - CAMERA_POSITION_WORLD.xz);
 	float fade = 1.0 - smoothstep(fade_far * 0.35, fade_far, dist);
-	vec3 col = vec3(0.62, 0.55, 0.5);
-	float alpha = max(minor * 0.16, major * 0.42);
-	col = mix(col, vec3(0.9, 0.25, 0.2), axis_x);
-	col = mix(col, vec3(0.25, 0.45, 0.95), axis_z);
+	vec3 col = grid_color;
+	float alpha = max(minor * 0.12, major * 0.3);
+	col = mix(col, axis_x_color, axis_x);
+	col = mix(col, axis_z_color, axis_z);
 	alpha = max(alpha, max(axis_x, axis_z) * 0.85);
 	ALBEDO = col;
 	ALPHA = alpha * fade;
@@ -73,6 +76,9 @@ func _make_helpers():
 	sh.code = GRID_SHADER
 	var gm: ShaderMaterial = ShaderMaterial.new()
 	gm.shader = sh
+	gm.set_shader_parameter("grid_color", KILN_GRID)
+	gm.set_shader_parameter("axis_x_color", KILN_AXIS_X)
+	gm.set_shader_parameter("axis_z_color", KILN_AXIS_Z)
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(4000.0, 4000.0)
 	grid3 = MeshInstance3D.new()

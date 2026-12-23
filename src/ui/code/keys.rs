@@ -73,8 +73,9 @@ pub fn line_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, cursor: &
         set_cursor(ctx, &mut st, start, start);
         return;
     }
-    if kc(ctx, Modifiers::ALT, Key::ArrowUp) || kc(ctx, Modifiers::ALT, Key::ArrowDown) {
-        let up = ctx.input(|i| i.key_down(Key::ArrowUp));
+    // Told apart by the press: which key is down says nothing once the user chose others (`ui::key_list`).
+    let up = kc(ctx, Modifiers::ALT, Key::ArrowUp);
+    if up || kc(ctx, Modifiers::ALT, Key::ArrowDown) {
         let mut lines: Vec<String> = text.split('\n').map(String::from).collect();
         if up && la > 0 {
             let l = lines.remove(la - 1);

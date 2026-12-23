@@ -1,116 +1,86 @@
-//! The shortcuts window (QA-0119): every action of a tab with its keys as key caps; click the keys, press new ones.
-//! Shared by every tab that lists its actions (`Tab::actions`); the choices live in `ui::keymap`.
+//! Changing the keys of an action (QA-0119): a row with its name and its keys as key caps; click the keys, press new
+//! ones. The F1 window (`ui::help`) shows the rows; the choices live in `ui::keymap`.
 
 use super::actions::Action;
+use super::key_list::KeyList;
 use super::keymap;
 use crate::theme;
-use crate::ui::window;
 use egui::{Key, KeyboardShortcut};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Width of the column that shows an action's keys.
 const KEYS_W: f32 = 150.0;
-/// The window's starting width and its list's tallest height.
-const WINDOW_W: f32 = 640.0;
-/// Room taken by the search row, the title and the window frame; the list gets the rest of the window.
-const LIST_CHROME_H: f32 = 160.0;
-const LIST_MIN_H: f32 = 120.0;
+/// Width of the column with the tick boxes and the buttons, so the keys stand in one column.
+const TOOLS_W: f32 = 230.0;
 
-/// Pass number (plus one) of the last frame an editor was recording; 0 = never.
-static RECORDING_PASS: AtomicU64 = AtomicU64::new(0);
+/// The main window's pass: every window counts its own, and a popped-out module has to agree on when recording ended.
+fn main_pass(ctx: &egui::Context) -> u64 {
+    ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
+}
 
-/// True while a shortcuts window waits for keys, on this frame or the one before: the shell then runs no action,
+/// Where the last pass in which new keys were awaited is kept.
+fn recording_id() -> egui::Id {
+    egui::Id::unique("shortcuts_recording")
+}
+
+/// True while the F1 window waits for keys, on this frame or the one before: the shell then runs no action,
 /// so the keys being recorded do not also act. Lapses by itself when the window is closed or not drawn.
 pub fn recording(ctx: &egui::Context) -> bool {
-    let marked = RECORDING_PASS.load(Ordering::Relaxed);
-    marked != 0 && marked + 1 >= ctx.cumulative_pass_nr()
+    ctx.data(|d| d.get_temp::<u64>(recording_id())).is_some_and(|marked| marked + 1 >= main_pass(ctx))
 }
 
 /// A tab that records keys itself (Paint's pinned brushes) says so each frame, so the shell runs no action on them.
 pub fn hold_recording(ctx: &egui::Context) {
-    RECORDING_PASS.store(ctx.cumulative_pass_nr() + 1, Ordering::Relaxed);
+    let marked = main_pass(ctx);
+    ctx.data_mut(|d| d.insert_temp(recording_id(), marked));
 }
 
-/// The window's own state: kept by the tab between frames.
+/// The action whose new keys are awaited, and why the last ones were refused.
 #[derive(Default)]
-pub struct ShortcutsWindow {
-    pub open: bool,
-    /// The action whose new keys are awaited.
-    waiting: Option<&'static str>,
-    filter: String,
-    /// Why the last keys were refused.
+pub struct KeyEditor {
+    /// The list's id and the action's.
+    waiting: Option<(&'static str, &'static str)>,
     refused: Option<String>,
 }
 
-impl ShortcutsWindow {
-    /// Draws the window while `open`. `tab` is the tab's id, `title` its name ("Paint shortcuts"). Actions done with
-    /// the mouse (`Action::mouse`) are listed in F1 only.
-    pub fn show(&mut self, ctx: &egui::Context, title: &str, tab: &str, actions: &[Action]) {
-        if !self.open {
-            self.waiting = None;
-            return;
-        }
-        if let Some(id) = self.waiting {
-            RECORDING_PASS.store(ctx.cumulative_pass_nr() + 1, Ordering::Relaxed);
-            if let Some(action) = actions.iter().find(|a| a.id == id) {
-                self.listen(ctx, tab, action);
-            }
-        }
-        let mut open = self.open;
-        // The list grows with the window (QA-0157): the window's room, less the search row and the frame.
-        let screen = ctx.content_rect();
-        let list_h = (screen.height() - LIST_CHROME_H).max(LIST_MIN_H);
-        window::Window::new(title)
-            .id(egui::Id::unique(("shortcuts_window", tab)))
-            .open(&mut open)
-            .default_width((screen.width() * 0.4).clamp(WINDOW_W, 900.0))
-            .min_width(WINDOW_W.min((screen.width() - 32.0).max(200.0)))
-            .max_height((screen.height() - 80.0).max(LIST_MIN_H))
-            .resizable(true)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                ui.horizontal(|ui| {
-                    ui.add(
-                        crate::theme::kit::TextEdit::search(&mut self.filter, "Find an action, e.g. brush")
-                            .id(egui::Id::unique(("shortcuts_filter", tab)))
-                            .desired_width(KEYS_W * 2.0),
-                    );
-                    let changed = actions.iter().any(|a| keymap::is_changed(tab, a));
-                    if theme::icon_btn_if(ui, changed, "undo", "Put back every default key").clicked() {
-                        keymap::reset_tab(tab);
-                        self.waiting = None;
-                    }
-                });
-                if let Some(why) = &self.refused {
-                    ui.colored_label(theme::WARNING, format!("{why}. Press other keys."));
-                }
-                let needle = self.filter.trim().to_lowercase();
-                egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
-                    theme::grid(("shortcuts_grid", tab)).num_columns(3).show(ui, |ui| {
-                        for action in actions.iter().filter(|a| a.mouse.is_none()) {
-                            if !needle.is_empty() && !action.label.to_lowercase().contains(&needle) {
-                                continue;
-                            }
-                            self.row(ui, tab, actions, action);
-                            ui.end_row();
-                        }
-                    });
-                });
-            });
-        if !open {
-            self.waiting = None;
-            self.refused = None;
-        }
-        self.open = open;
+impl KeyEditor {
+    /// Drops what was going on: the window closed, or the keys were put back.
+    pub fn stop(&mut self) {
+        *self = KeyEditor::default();
     }
 
-    fn row(&mut self, ui: &mut egui::Ui, tab: &str, actions: &[Action], action: &Action) {
-        ui.label(action.label);
+    /// Call each frame before the rows: takes the keys pressed for the action that waits for some.
+    pub fn listen(&mut self, ctx: &egui::Context, lists: &[&'static KeyList]) {
+        let Some((list, id)) = self.waiting else { return };
+        match lists.iter().find(|l| l.id == list).and_then(|l| l.find(id)) {
+            Some(action) => {
+                hold_recording(ctx);
+                self.take(ctx, list, action);
+            }
+            None => self.waiting = None,
+        }
+    }
+
+    /// Why the last keys were refused, if they were.
+    pub fn refusal(&self, ui: &mut egui::Ui) {
+        if let Some(why) = &self.refused {
+            ui.colored_label(theme::WARNING, format!("{why}. Press other keys."));
+        }
+    }
+
+    /// One action: its name, its keys, and what changes them.
+    pub fn row(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
+        ui.horizontal(|ui| {
+            name(ui, action.label, name_width(ui));
+            self.keys(ui, list, action);
+        });
+    }
+
+    fn keys(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
+        let tab = list.id;
         let keys = keymap::keys(tab, action);
-        let listening = self.waiting == Some(action.id);
-        let (rect, resp) =
-            crate::theme::kit::hand_drawn(ui, egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click(), "Keys");
+        let listening = self.waiting == Some((tab, action.id));
+        let size = egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS);
+        let (rect, resp) = crate::theme::kit::hand_drawn(ui, size, egui::Sense::click(), &format!("Keys of {}", action.label));
         let p = ui.painter();
         let fill = if listening {
             theme::SELECTED
@@ -129,13 +99,13 @@ impl ShortcutsWindow {
         }
         let tip = if listening { "Press the keys for this action. Esc cancels" } else { "Click, then press the new keys" };
         if resp.on_hover_text(tip).clicked() {
-            self.waiting = if listening { None } else { Some(action.id) };
+            self.waiting = if listening { None } else { Some((tab, action.id)) };
             self.refused = None;
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
             // Ctrl, Alt and Shift as tick boxes beside the key, so a combination needs no recording.
-            if let Some(k) = keys {
+            if let Some(k) = keys.filter(|_| !action.held) {
                 let mut m = k.modifiers;
                 let mut ticks = [m.command || m.ctrl, m.alt, m.shift];
                 let before = ticks;
@@ -165,7 +135,7 @@ impl ShortcutsWindow {
                 keymap::set(tab, action, action.keys);
             }
             if let Some(k) = keys {
-                let others = keymap::clashes(tab, actions, action, &k);
+                let others = keymap::clashes(tab, list.actions(), action, &k);
                 if !others.is_empty() {
                     let names: Vec<&str> = others.iter().map(|a| a.label).collect();
                     let (r, hover) = ui.allocate_exact_size(egui::vec2(theme::ROW_H, theme::ROW_H), egui::Sense::hover());
@@ -177,7 +147,7 @@ impl ShortcutsWindow {
     }
 
     /// Takes the next key press as the new keys of `action`.
-    fn listen(&mut self, ctx: &egui::Context, tab: &str, action: &Action) {
+    fn take(&mut self, ctx: &egui::Context, tab: &str, action: &Action) {
         let pressed = ctx.input_mut(|i| {
             let at = i.events.iter().position(|e| matches!(e, egui::Event::Key { pressed: true, repeat: false, .. }))?;
             match i.events.remove(at) {
@@ -190,6 +160,7 @@ impl ShortcutsWindow {
         if key == Key::Escape {
             return;
         }
+        let modifiers = if action.held { egui::Modifiers::NONE } else { modifiers };
         let keys = KeyboardShortcut::new(modifiers, key);
         match keymap::reserved_for(&keys) {
             Some(what) => self.refused = Some(format!("Kiln uses {} for {what} in every module", keymap::label(&keys))),
@@ -199,6 +170,42 @@ impl ShortcutsWindow {
             }
         }
     }
+}
+
+/// A name in the first column, cut when it is too long.
+fn name(ui: &mut egui::Ui, text: &str, width: f32) {
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_width(width);
+        ui.add(egui::Label::new(text).truncate());
+    });
+}
+
+/// A row for keys nobody can change.
+pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
+    told_row(ui, what, |ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
+        let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
+        theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
+    });
+}
+
+/// A row for what the mouse does, in words.
+pub fn mouse_row(ui: &mut egui::Ui, what: &str, gesture: &str) {
+    told_row(ui, what, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(gesture).color(theme::TEXT_SECONDARY)).truncate());
+    });
+}
+
+fn told_row(ui: &mut egui::Ui, what: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        name(ui, what, name_width(ui));
+        add(ui);
+    });
+}
+
+fn name_width(ui: &egui::Ui) -> f32 {
+    (ui.available_width() - KEYS_W - TOOLS_W - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
 }
 
 #[cfg(test)]

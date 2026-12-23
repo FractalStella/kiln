@@ -88,7 +88,7 @@ fn paint_layout_rules() {
         let mut last = None;
         for f in 0..8 {
             crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            crate::theme::bars::PROBES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            crate::theme::bars::PROBES.with_borrow_mut(Vec::clear);
             let input = egui::RawInput { screen_rect: Some(screen), time: Some(f as f64 * 0.016), ..Default::default() };
             last = Some(crate::theme::run_headless(&ctx, input, |ui| {
                 let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
@@ -119,7 +119,7 @@ fn paint_layout_rules() {
         for (x, over) in crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             fail(format!("a panel body at x {x:.0} is {over:.0} px wider than its dock"));
         }
-        let probes = crate::theme::bars::PROBES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let probes = crate::theme::bars::PROBES.with_borrow(Vec::clone);
         assert!(probes.iter().any(|p| p.kind == "bar"), "no bar drawn at {sw}");
         for p in &probes {
             let o = p.outer;
@@ -195,7 +195,7 @@ fn paint_fits_a_small_window() {
         })
         .shapes;
     }
-    let probes = crate::theme::bars::PROBES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let probes = crate::theme::bars::PROBES.with_borrow(Vec::clone);
     let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour").expect("the Colour dock");
     let dock = colour.outer.left() - size::SPLIT;
     let canvas = dock - crate::theme::rail_width(&ctx, "paint_tools");

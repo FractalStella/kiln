@@ -21,8 +21,11 @@ fn a_shorter_dock_ends_under_a_whole_row_of_swatches() {
 
 #[test]
 fn the_wheel_never_goes_under_its_least_size() {
-    assert_eq!(wheel_size(60.0, 900.0), WHEEL_MIN);
-    assert_eq!(wheel_size(328.0, 60.0), WHEEL_MIN);
+    assert_eq!(wheel_size(60.0, 900.0), WHEEL_TIGHT);
+    assert_eq!(wheel_size(328.0, 60.0), WHEEL_TIGHT);
+    // The two least heights of the dock show exactly the wheel they promise.
+    assert_eq!(wheel_size(328.0, least_body() - size::INSET * 2.0), WHEEL_MIN);
+    assert_eq!(wheel_size(328.0, tight_body() - size::INSET * 2.0), WHEEL_TIGHT);
 }
 
 #[test]
@@ -34,14 +37,4 @@ fn palette_swatches_fill_each_row_with_whole_swatches() {
         assert!(used <= width && width - used < s + PALETTE_GAP, "{width}: {s}");
         assert!((s - PALETTE_SWATCH).abs() < PALETTE_SWATCH * 0.5, "{width}: {s}");
     }
-}
-
-#[test]
-fn the_hex_field_sets_a_colour_only_when_one_was_typed_or_entered() {
-    let cur = [255, 122, 46];
-    assert_eq!(hex_commit("#ff7a2e", cur, false, false), None, "a click away from an untouched field keeps transparent");
-    assert_eq!(hex_commit("#ff7a2e", cur, true, false), Some(cur), "Enter sets it");
-    assert_eq!(hex_commit("#000000", cur, false, false), Some([0, 0, 0]));
-    assert_eq!(hex_commit("#000000", cur, true, true), None, "Esc cancels");
-    assert_eq!(hex_commit("nope", cur, true, false), None);
 }

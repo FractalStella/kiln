@@ -374,7 +374,10 @@ fn assemble(name: &str, p: &Value, blobs: &dyn Blobs) -> Option<Vec<u8>> {
         }
     }
     if !lost.is_empty() {
-        super::note_damage(format!("{name} ({} picture tiles are missing and show as a checkerboard)", lost.len()));
+        super::note_damage(crate::util::text::pl(format!(
+            "{name} ({} picture tile(s) are missing and show as a checkerboard)",
+            lost.len()
+        )));
     }
     let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
     // Saving this picture unchanged then needs no decoding, and keeps missing tiles' names.

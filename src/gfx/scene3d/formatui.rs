@@ -1,12 +1,17 @@
 use super::*;
 
 pub(super) const OTHER_FORMATS: [(&str, &str, &str); 5] = [
-    ("obj", "OBJ with materials…", "Points, faces and UVs, with a material file and the pictures"),
-    ("stl", "STL for 3D printing…", "Triangles only, Z up"),
-    ("ply", "PLY with vertex colours…", "Points, faces and painted colours, Z up"),
-    ("usdc", "USD (.usdc)…", "Written through the free program Blender"),
-    ("abc", "Alembic (.abc)…", "Written through the free program Blender"),
+    ("obj", "OBJ with materials", "Points, faces and UVs, with a material file and the pictures"),
+    ("stl", "STL for 3D printing", "Triangles only, Z up"),
+    ("ply", "PLY with vertex colours", "Points, faces and painted colours, Z up"),
+    ("usdc", "USD", "Written through the free program Blender"),
+    ("abc", "Alembic", "Written through the free program Blender"),
 ];
+
+/// The formats Kiln writes itself.
+pub(super) fn without_blender(kind: &str) -> bool {
+    matches!(kind, "obj" | "stl" | "ply")
+}
 
 type Job = std::sync::mpsc::Receiver<anyhow::Result<String>>;
 
@@ -43,7 +48,7 @@ impl BuildTab {
             crate::modules::notify_brief("Still writing the last export");
             return;
         }
-        if !matches!(kind, "obj" | "stl" | "ply") && !crate::platform::blender::ui::require("Exporting this format") {
+        if !without_blender(kind) && !crate::platform::blender::ui::require("Exporting this format") {
             return;
         }
         self.formats.want = Some(kind);
@@ -53,7 +58,7 @@ impl BuildTab {
     pub(super) fn poll_format_export(&mut self, ctx: &egui::Context, scene: &BuildScene, shared: &Shared) {
         if let Some(folder) = crate::ui::files::take("model_format") {
             if let Some(kind) = self.formats.want.take() {
-                if matches!(kind, "obj" | "stl" | "ply") {
+                if without_blender(kind) {
                     match write_format(scene, shared, kind, &folder) {
                         Ok(name) => crate::modules::notify_brief(format!("Wrote {name} to {}", folder.display())),
                         Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),

@@ -163,7 +163,11 @@ impl Proofing {
                 .wrap(),
             );
         } else {
-            ui.label(RichText::new(format!("Spelling and grammar · {} words", self.dictionary.len())).small().color(theme::TEXT_MUTED));
+            ui.label(
+                RichText::new(crate::util::text::pl(format!("Spelling and grammar · {} word(s)", self.dictionary.len())))
+                    .small()
+                    .color(theme::TEXT_MUTED),
+            );
         }
         if !self.problem.is_empty() {
             ui.colored_label(theme::DANGER, &self.problem);
@@ -368,7 +372,8 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
 }
 
 impl Scribe {
-    pub(super) fn menu_bar(&mut self, ui: &mut egui::Ui) {
+    /// Scribe's menus in the ☰ (`Tab::menus`).
+    pub(super) fn menu_rows(&mut self, ui: &mut egui::Ui) {
         let item = |ui: &mut egui::Ui, label: &str, keys: &str| {
             let r = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
             if r {
@@ -376,168 +381,166 @@ impl Scribe {
             }
             r
         };
-        egui::MenuBar::new().ui(ui, |ui| {
-            crate::theme::kit::menu_button(ui, "Document", |ui| {
-                ui.set_min_width(250.0);
-                if item(ui, "Open a document…", "Ctrl+O") {
-                    self.todo.push("open");
+        crate::ui::menu::named(ui, "paper", "Document", |ui| {
+            ui.set_min_width(250.0);
+            if item(ui, "Open a document…", "Ctrl+O") {
+                self.todo.push("open");
+            }
+            ui.separator();
+            for (what, label) in [
+                ("docx", "Export as Word (.docx)"),
+                ("html", "Export as a web page (print to PDF)"),
+                ("md", "Export as Markdown"),
+                ("txt", "Export as plain text"),
+            ] {
+                if item(ui, label, "") {
+                    self.todo.push(what);
                 }
-                ui.separator();
-                for (what, label) in [
-                    ("docx", "Export as Word (.docx)"),
-                    ("html", "Export as a web page (print to PDF)"),
-                    ("md", "Export as Markdown"),
-                    ("txt", "Export as plain text"),
-                ] {
-                    if item(ui, label, "") {
-                        self.todo.push(what);
-                    }
-                }
-                ui.separator();
-                crate::ui::menu::sub(ui, "paper", "Page setup", |ui| {
-                    if Self::page_setup(ui, &mut self.ed.doc) {
-                        self.ed.rev += 1;
-                    }
-                });
-            });
-            crate::theme::kit::menu_button(ui, "Edit", |ui| {
-                ui.set_min_width(220.0);
-                if item(ui, "Undo", "Ctrl+Z") {
-                    self.ed.undo();
-                }
-                if item(ui, "Redo", "Ctrl+Y") {
-                    self.ed.redo();
-                }
-                ui.separator();
-                if item(ui, "Cut", "Ctrl+X") {
-                    let ctx = ui.ctx().clone();
-                    self.ed.cut_selection(&ctx);
-                }
-                if item(ui, "Copy", "Ctrl+C") {
-                    let ctx = ui.ctx().clone();
-                    self.ed.copy(&ctx);
-                }
-                if item(ui, "Select all", "Ctrl+A") {
-                    self.ed.select_all();
-                }
-                ui.separator();
-                if item(ui, "Find", "Ctrl+F") {
-                    self.todo.push("find");
-                }
-                if item(ui, "Find and replace", "Ctrl+H") {
-                    self.todo.push("replace");
+            }
+            ui.separator();
+            crate::ui::menu::sub(ui, "paper", "Page setup", |ui| {
+                if Self::page_setup(ui, &mut self.ed.doc) {
+                    self.ed.rev += 1;
                 }
             });
-            crate::theme::kit::menu_button(ui, "View", |ui| {
-                ui.set_min_width(200.0);
-                crate::ui::menu::check(ui, &mut self.outline, "Outline");
-                crate::ui::menu::check(ui, &mut self.ruler, "Ruler");
-                crate::ui::menu::check(ui, &mut self.proofing.open, "Proofreading");
-                ui.separator();
-                for z in [0.75, 1.0, 1.25, 1.5] {
-                    if item(ui, &format!("Zoom {:.0}%", z * 100.0), "") {
-                        self.ed.zoom = z;
+        });
+        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
+            ui.set_min_width(220.0);
+            if item(ui, "Undo", "Ctrl+Z") {
+                self.ed.undo();
+            }
+            if item(ui, "Redo", "Ctrl+Y") {
+                self.ed.redo();
+            }
+            ui.separator();
+            if item(ui, "Cut", "Ctrl+X") {
+                let ctx = ui.ctx().clone();
+                self.ed.cut_selection(&ctx);
+            }
+            if item(ui, "Copy", "Ctrl+C") {
+                let ctx = ui.ctx().clone();
+                self.ed.copy(&ctx);
+            }
+            if item(ui, "Select all", "Ctrl+A") {
+                self.ed.select_all();
+            }
+            ui.separator();
+            if item(ui, "Find", "Ctrl+F") {
+                self.todo.push("find");
+            }
+            if item(ui, "Find and replace", "Ctrl+H") {
+                self.todo.push("replace");
+            }
+        });
+        crate::ui::menu::named(ui, "eye", "View", |ui| {
+            ui.set_min_width(200.0);
+            crate::ui::menu::check(ui, &mut self.outline, "Outline");
+            crate::ui::menu::check(ui, &mut self.ruler, "Ruler");
+            crate::ui::menu::check(ui, &mut self.proofing.open, "Proofreading");
+            ui.separator();
+            for z in [0.75, 1.0, 1.25, 1.5] {
+                if item(ui, &format!("Zoom {:.0}%", z * 100.0), "") {
+                    self.ed.zoom = z;
+                }
+            }
+        });
+        crate::ui::menu::named(ui, "plus", "Insert", |ui| {
+            ui.set_min_width(220.0);
+            if item(ui, "Picture…", "") {
+                self.todo.push("image");
+            }
+            crate::ui::menu::sub(ui, "grid", "Table", |ui| {
+                for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
+                    if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
+                        self.ed.insert_table(r, c);
+                        ui.close();
                     }
                 }
             });
-            crate::theme::kit::menu_button(ui, "Insert", |ui| {
-                ui.set_min_width(220.0);
-                if item(ui, "Picture…", "") {
-                    self.todo.push("image");
-                }
-                crate::ui::menu::sub(ui, "grid", "Table", |ui| {
-                    for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                        if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
-                            self.ed.insert_table(r, c);
+            if item(ui, "Link…", "Ctrl+K") {
+                self.ed.want_link = true;
+            }
+            if item(ui, "Horizontal line", "") {
+                self.ed.insert_block(Block::Rule);
+            }
+            if item(ui, "Page break", "Ctrl+Enter") {
+                self.ed.page_break();
+            }
+            crate::ui::menu::sub(ui, "text", "Special character", |ui| {
+                ui.set_max_width(240.0);
+                ui.horizontal_wrapped(|ui| {
+                    for s in SYMBOLS {
+                        if ui.add(crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).wide(28.0)).clicked() {
+                            self.ed.insert_text(s);
                             ui.close();
                         }
                     }
                 });
-                if item(ui, "Link…", "Ctrl+K") {
-                    self.ed.want_link = true;
-                }
-                if item(ui, "Horizontal line", "") {
-                    self.ed.insert_block(Block::Rule);
-                }
-                if item(ui, "Page break", "Ctrl+Enter") {
-                    self.ed.page_break();
-                }
-                crate::ui::menu::sub(ui, "text", "Special character", |ui| {
-                    ui.set_max_width(240.0);
-                    ui.horizontal_wrapped(|ui| {
-                        for s in SYMBOLS {
-                            if ui.add(crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).wide(28.0)).clicked() {
-                                self.ed.insert_text(s);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-                if item(ui, "Today's date", "") {
-                    let (y, m, d) = crate::util::time::today();
-                    self.ed.insert_text(&format!("{y:04}-{m:02}-{d:02}"));
+            });
+            if item(ui, "Today's date", "") {
+                let (y, m, d) = crate::util::time::today();
+                self.ed.insert_text(&format!("{y:04}-{m:02}-{d:02}"));
+            }
+        });
+        crate::ui::menu::named(ui, "text", "Format", |ui| {
+            ui.set_min_width(240.0);
+            if item(ui, "Bold", "Ctrl+B") {
+                self.ed.toggle(|s| s.bold, |s, v| s.bold = v);
+            }
+            if item(ui, "Italic", "Ctrl+I") {
+                self.ed.toggle(|s| s.italic, |s, v| s.italic = v);
+            }
+            if item(ui, "Underline", "Ctrl+U") {
+                self.ed.toggle(|s| s.underline, |s, v| s.underline = v);
+            }
+            if item(ui, "Superscript", "") {
+                let on = self.ed.cur_style().script == 1;
+                self.ed.style(move |s| s.script = if on { 0 } else { 1 });
+            }
+            if item(ui, "Subscript", "") {
+                let on = self.ed.cur_style().script == -1;
+                self.ed.style(move |s| s.script = if on { 0 } else { -1 });
+            }
+            ui.separator();
+            crate::ui::menu::sub(ui, "text", "Paragraph style", |ui| {
+                for k in Kind::ALL {
+                    if crate::ui::menu::item(ui, "", &k.label()).clicked() {
+                        self.ed.set_kind(k);
+                        ui.close();
+                    }
                 }
             });
-            crate::theme::kit::menu_button(ui, "Format", |ui| {
-                ui.set_min_width(240.0);
-                if item(ui, "Bold", "Ctrl+B") {
-                    self.ed.toggle(|s| s.bold, |s, v| s.bold = v);
-                }
-                if item(ui, "Italic", "Ctrl+I") {
-                    self.ed.toggle(|s| s.italic, |s, v| s.italic = v);
-                }
-                if item(ui, "Underline", "Ctrl+U") {
-                    self.ed.toggle(|s| s.underline, |s, v| s.underline = v);
-                }
-                if item(ui, "Superscript", "") {
-                    let on = self.ed.cur_style().script == 1;
-                    self.ed.style(move |s| s.script = if on { 0 } else { 1 });
-                }
-                if item(ui, "Subscript", "") {
-                    let on = self.ed.cur_style().script == -1;
-                    self.ed.style(move |s| s.script = if on { 0 } else { -1 });
-                }
-                ui.separator();
-                crate::ui::menu::sub(ui, "text", "Paragraph style", |ui| {
-                    for k in Kind::ALL {
-                        if crate::ui::menu::item(ui, "", &k.label()).clicked() {
-                            self.ed.set_kind(k);
-                            ui.close();
-                        }
-                    }
-                });
-                crate::ui::menu::sub(ui, "text", "Change case", |ui| {
-                    for (label, how) in [("UPPERCASE", 0u8), ("lowercase", 1), ("Title Case", 2)] {
-                        if crate::ui::menu::item(ui, "", &label).clicked() {
-                            if self.ed.has_sel() {
-                                let (a, b) = self.ed.sel();
-                                let text = self.ed.doc.plain(a, b);
-                                if a.p == b.p {
-                                    self.ed.replace_range(a.p, a.off, b.off, &change_case(&text, how));
-                                } else {
-                                    notify(Level::Info, "Select text within one paragraph");
-                                }
+            crate::ui::menu::sub(ui, "text", "Change case", |ui| {
+                for (label, how) in [("UPPERCASE", 0u8), ("lowercase", 1), ("Title Case", 2)] {
+                    if crate::ui::menu::item(ui, "", &label).clicked() {
+                        if self.ed.has_sel() {
+                            let (a, b) = self.ed.sel();
+                            let text = self.ed.doc.plain(a, b);
+                            if a.p == b.p {
+                                self.ed.replace_range(a.p, a.off, b.off, &change_case(&text, how));
                             } else {
-                                notify(Level::Info, "Select some text first");
+                                notify(Level::Info, "Select text within one paragraph");
                             }
-                            ui.close();
+                        } else {
+                            notify(Level::Info, "Select some text first");
                         }
+                        ui.close();
                     }
-                });
-                if item(ui, "Clear formatting", "Ctrl+\\") {
-                    self.ed.clear_format();
                 }
             });
-            crate::theme::kit::menu_button(ui, "Tools", |ui| {
-                ui.set_min_width(220.0);
-                if item(ui, "Spelling and grammar", "F7") {
-                    self.proofing.open = true;
-                }
-                if item(ui, "Word count", "") {
-                    let (w, c) = self.ed.doc.word_count();
-                    notify(Level::Info, format!("{w} words, {c} characters"));
-                }
-            });
+            if item(ui, "Clear formatting", "Ctrl+\\") {
+                self.ed.clear_format();
+            }
+        });
+        crate::ui::menu::named(ui, "gear", "Tools", |ui| {
+            ui.set_min_width(220.0);
+            if item(ui, "Spelling and grammar", "F7") {
+                self.proofing.open = true;
+            }
+            if item(ui, "Word count", "") {
+                let (w, c) = self.ed.doc.word_count();
+                notify(Level::Info, crate::util::text::pl(format!("{w} word(s), {c} character(s)")));
+            }
         });
     }
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -547,50 +550,47 @@ impl Scribe {
         let (mut proofing, mut zoom) = (self.proofing.open, self.ed.zoom);
         let before = zoom;
         let was = proofing;
-        theme::bar(
+        theme::status_bar(
             ui,
-            "scribe_status",
-            theme::size::CONTROL,
-            theme::Slots {
-                left: Some(Box::new(|ui| {
-                    ui.label(RichText::new(format!("Page {here} of {pages}")).color(theme::TEXT_SECONDARY));
-                    let selected = if self.ed.has_sel() {
-                        let (a, b) = self.ed.sel();
-                        Some(self.ed.doc.plain(a, b).split_whitespace().count())
-                    } else {
-                        None
-                    };
-                    ui.label(
-                        RichText::new(match selected {
-                            Some(n) => format!("{n} of {words} words selected"),
-                            None => format!("{words} words"),
-                        })
-                        .color(theme::TEXT_SECONDARY),
+            "scribe",
+            |ui| {
+                theme::fact(ui, "page", format!("Page {here} of {pages}"));
+                let selected = if self.ed.has_sel() {
+                    let (a, b) = self.ed.sel();
+                    Some(self.ed.doc.plain(a, b).split_whitespace().count())
+                } else {
+                    None
+                };
+                theme::fact(
+                    ui,
+                    "words",
+                    match selected {
+                        Some(n) => crate::util::text::pl(format!("{n} of {words} word(s) selected")),
+                        None => crate::util::text::pl(format!("{words} word(s)")),
+                    },
+                )
+                .on_hover_text(crate::util::text::pl(format!("{chars} character(s)")));
+                if ui
+                    .add(
+                        crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })
+                            .selected(proofing),
                     )
-                    .on_hover_text(format!("{chars} characters"));
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })
-                                .selected(proofing),
-                        )
-                        .on_hover_text("F7")
-                        .clicked()
-                    {
-                        proofing = !proofing;
-                    }
-                })),
-                centre: None,
-                right: Some(Box::new(|ui| {
-                    if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
-                        zoom = (zoom + 0.1).min(3.0);
-                    }
-                    ui.spacing_mut().slider_width = 110.0;
-                    ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                    if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
-                        zoom = (zoom - 0.1).max(0.4);
-                    }
-                    ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(crate::theme::TEXT_MUTED));
-                })),
+                    .on_hover_text("F7")
+                    .clicked()
+                {
+                    proofing = !proofing;
+                }
+            },
+            |ui| {
+                if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
+                    zoom = (zoom + 0.1).min(3.0);
+                }
+                ui.spacing_mut().slider_width = 110.0;
+                ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
+                if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
+                    zoom = (zoom - 0.1).max(0.4);
+                }
+                theme::fact(ui, "zoom", format!("{:.0}%", zoom * 100.0));
             },
         );
         if zoom != before {

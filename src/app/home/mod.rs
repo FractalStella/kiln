@@ -21,7 +21,7 @@ use std::{
 pub use thumbs::thumb_path;
 use thumbs::*;
 use wall::*;
-pub use wall::{History, PIN_MAX, WallState, ordered_groups};
+pub use wall::{History, PIN_MAX, WallState, ordered_groups, search_start};
 
 // The Projects column: its width follows the window, and below NARROW it moves under the page.
 const NARROW: f32 = 760.0;
@@ -214,8 +214,7 @@ impl Home {
                 }
                 // Nothing is claimed until the folder has been read, or if it is no repository.
                 "projects" => match self.overview.data.git.as_ref() {
-                    Some(g) if g.dirty == 1 => "1 change".into(),
-                    Some(g) if g.dirty > 0 => format!("{} changes", g.dirty),
+                    Some(g) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
                     Some(_) => "No changes".into(),
                     None => String::new(),
                 },
@@ -502,9 +501,12 @@ impl Home {
                 self.recent_grid(ui, aw, wall, recent, &mut acts);
                 if used.values().sum::<usize>() >= crate::workspace::MOST_FILES {
                     ui.label(
-                        egui::RichText::new(format!("Only the first {} files are counted", crate::workspace::MOST_FILES))
-                            .small()
-                            .color(theme::TEXT_MUTED),
+                        egui::RichText::new(crate::util::text::pl(format!(
+                            "Only the first {} file(s) are counted",
+                            crate::workspace::MOST_FILES
+                        )))
+                        .small()
+                        .color(theme::TEXT_MUTED),
                     );
                 }
                 if side.is_none() {

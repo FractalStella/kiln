@@ -189,7 +189,7 @@ pub fn stack_editor(
                             PKind::Color => {
                                 let mut c = it.color(p.key);
                                 ui.horizontal(|ui| {
-                                    if crate::theme::color_rgb(ui, &mut c).changed() {
+                                    if crate::ui::colour::button(ui, &mut c).changed() {
                                         it.colors.insert(p.key.into(), c);
                                         changed = true;
                                         released = true;
@@ -204,7 +204,7 @@ pub fn stack_editor(
                         .default_open(false)
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                if crate::theme::kit::checkbox(ui, &mut it.play, "play")
+                                if crate::theme::kit::checkbox(ui, &mut it.play, "Play")
                                     .on_hover_text("Off = the effect holds one frame (set by the time offset)")
                                     .changed()
                                 {
@@ -424,7 +424,7 @@ impl FxLab {
         };
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("name");
+            ui.label("Name");
             crate::theme::kit::text_edit_singleline(ui, &mut st.name);
         });
         if st.items.is_empty() {
@@ -437,7 +437,7 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Godot 4 screen shader").small().color(crate::theme::GROUP_6));
+            ui.label(RichText::new("Godot screen shader").small().color(crate::theme::GROUP_6));
             if crate::theme::btn(ui, "Export stack (.gdshader + .tres + .tscn)…")
                 .on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them")
                 .clicked()
@@ -456,7 +456,7 @@ impl FxLab {
                                 n += 1;
                             }
                         }
-                        Ok(format!("Wrote {n} files to {}", dir.display()))
+                        Ok(crate::util::text::pl(format!("Wrote {n} file(s) to {}", dir.display())))
                     },
                 );
             }
@@ -593,7 +593,7 @@ impl FxLab {
                                 }
                             }
                         });
-                        crate::theme::kit::checkbox(ui, &mut self.play, "animate");
+                        crate::theme::kit::checkbox(ui, &mut self.play, "Animate");
                         ui.weak(format!("t = {:.1}s", self.time));
                     })
                 });

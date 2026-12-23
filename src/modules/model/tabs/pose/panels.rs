@@ -242,7 +242,7 @@ impl Pose {
                         ui.horizontal(|ui| {
                             ui.add(
                                 crate::theme::kit::TextEdit::singleline(&mut st.name)
-                                    .hint_text("name this pose")
+                                    .hint_text("Name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
                             if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked()
@@ -362,7 +362,7 @@ impl Pose {
                         ui.horizontal(|ui| {
                             ui.add(
                                 crate::theme::kit::TextEdit::singleline(&mut st.clip_name)
-                                    .hint_text("clip name")
+                                    .hint_text("Clip name")
                                     .desired_width(ui.available_width() - 100.0),
                             );
                             if crate::theme::btn(ui, "Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() {
@@ -670,7 +670,7 @@ impl Pose {
                     }
                     theme::section(ui, "Colour");
                     theme::kit::prop_row(ui, "Colour", "", |ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
+                        crate::ui::colour::button(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
                             "White keeps the mesh's own colours"
                         } else {
                             ""
@@ -724,9 +724,9 @@ impl Pose {
                     );
                 });
                 theme::kit::prop_row(ui, "Floor", "", |ui| {
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.floor);
+                    crate::ui::colour::button(ui, &mut s.floor);
                     ui.label(egui::RichText::new("walls").color(theme::TEXT_SECONDARY));
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.walls);
+                    crate::ui::colour::button(ui, &mut s.walls);
                 });
                 ui.horizontal(|ui| {
                     crate::forge_ui::toggle(ui, &mut s.grid, "Grid", "");

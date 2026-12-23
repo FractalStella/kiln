@@ -134,7 +134,7 @@ fn a_tab_count_adds_its_width_and_gaps_and_no_count_adds_nothing() {
 
 #[test]
 fn every_dock_token_orders_min_default_max() {
-    for d in [size::DOCK_NARROW, size::DOCK_MEDIUM, size::DOCK_WIDE, size::DOCK_CARD, size::DOCK_BOTTOM] {
+    for d in [size::DOCK_NARROW, size::DOCK_MEDIUM, size::DOCK_WIDE, size::DOCK_BOTTOM] {
         assert!(d.min <= d.default && d.default <= d.max, "{d:?}");
     }
 }

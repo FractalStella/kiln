@@ -4,7 +4,7 @@ use super::*;
 fn col3(ui: &mut egui::Ui, c: &mut [f32; 3], label: &str) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
-        if crate::theme::color_rgb(ui, c).changed() {
+        if crate::ui::colour::button(ui, c).changed() {
             ch = true;
         }
         ui.label(label);
@@ -208,67 +208,67 @@ impl Rig2d {
             );
         });
         ui.weak(lq.v2.look.style.hint());
-        sl!(ui, lq.gravity, 0.05..=6.0, "gravity strength");
-        sl!(ui, lq.v2.gravity_dir, -180.0..=180.0, "gravity direction deg (-90 = down)");
-        sl!(ui, lq.viscosity, 0.0..=1.0, "viscosity (resists gravity)");
+        sl!(ui, lq.gravity, 0.05..=6.0, "Gravity strength");
+        sl!(ui, lq.v2.gravity_dir, -180.0..=180.0, "Gravity direction deg (-90 = down)");
+        sl!(ui, lq.viscosity, 0.0..=1.0, "Viscosity (resists gravity)");
         if lq.v2.mode == Mode::Pour {
-            sl!(ui, lq.v2.stretch, 0.3..=3.0, "drip length stretch");
+            sl!(ui, lq.v2.stretch, 0.3..=3.0, "Drip length stretch");
         }
         if lq.v2.mode == Mode::Jet {
             crate::theme::kit::Fold::new("Jet").default_open(true).show(ui, |ui| {
                 let j = &mut lq.v2.jet;
-                sl!(ui, j.travel, 0.1..=4.0, "travel time s (source -> target)");
-                sl!(ui, j.duration, 0.1..=12.0, "duration s");
-                sl!(ui, lq.start, 0.0..=20.0, "start time s");
+                sl!(ui, j.travel, 0.1..=4.0, "Travel time s (source -> target)");
+                sl!(ui, j.duration, 0.1..=12.0, "Duration s");
+                sl!(ui, lq.start, 0.0..=20.0, "Start time s");
                 ck!(ui, j.pulses, "pulses / bursts");
                 if j.pulses {
-                    sl!(ui, j.rate, 0.2..=8.0, "bursts per second");
-                    sl!(ui, j.burst, 0.05..=2.0, "burst length s");
+                    sl!(ui, j.rate, 0.2..=8.0, "Bursts per second");
+                    sl!(ui, j.burst, 0.05..=2.0, "Burst length s");
                 }
-                sl!(ui, j.arc_height, -400.0..=600.0, "arc height px");
+                sl!(ui, j.arc_height, -400.0..=600.0, "Arc height px");
                 ck!(ui, j.gravity_arc, "arc from gravity");
-                sl!(ui, j.taper, 0.0..=1.0, "taper toward the head");
-                sl!(ui, j.bulb, 0.6..=2.0, "head bulb");
-                sl!(ui, j.turbulence, 0.0..=2.0, "wobble / turbulence");
-                sl!(ui, j.turb_freq, 0.2..=8.0, "turbulence frequency");
-                sl!(ui, j.breakup, 0.0..=1.0, "break into droplets");
-                sl!(ui, lq.thickness, 2.0..=160.0, "stream thickness px");
+                sl!(ui, j.taper, 0.0..=1.0, "Taper toward the head");
+                sl!(ui, j.bulb, 0.6..=2.0, "Head bulb");
+                sl!(ui, j.turbulence, 0.0..=2.0, "Wobble / turbulence");
+                sl!(ui, j.turb_freq, 0.2..=8.0, "Turbulence frequency");
+                sl!(ui, j.breakup, 0.0..=1.0, "Break into droplets");
+                sl!(ui, lq.thickness, 2.0..=160.0, "Stream thickness px");
             });
             crate::theme::kit::Fold::new("Splatter").default_open(true).show(ui, |ui| {
                 let s = &mut lq.v2.splat;
                 ck!(ui, s.on, "splash at the target");
                 {
                     let mut c = s.count as i32;
-                    let r = ui.add(crate::theme::slider(&mut c, 0..=60).text("droplets per impact"));
+                    let r = ui.add(crate::theme::slider(&mut c, 0..=60).text("Droplets per impact"));
                     s.count = c as u32;
                     moved |= r.changed();
                     done |= r.drag_stopped();
                 }
-                sl!(ui, s.spread, 10.0..=360.0, "spread angle deg");
-                sl!(ui, s.dir_offset, -180.0..=180.0, "direction offset deg");
-                sl!(ui, s.speed, 20.0..=1200.0, "speed px/s");
-                sl!(ui, s.size, 1.0..=60.0, "droplet size px");
-                sl!(ui, s.size_var, 0.0..=0.95, "size variation");
-                sl!(ui, s.life, 0.2..=4.0, "flight time s");
-                sl!(ui, s.puddle, 0.0..=500.0, "puddle width px");
-                sl!(ui, s.puddle_r, 1.0..=60.0, "puddle thickness px");
+                sl!(ui, s.spread, 10.0..=360.0, "Spread angle deg");
+                sl!(ui, s.dir_offset, -180.0..=180.0, "Direction offset deg");
+                sl!(ui, s.speed, 20.0..=1200.0, "Speed px/s");
+                sl!(ui, s.size, 1.0..=60.0, "Droplet size px");
+                sl!(ui, s.size_var, 0.0..=0.95, "Size variation");
+                sl!(ui, s.life, 0.2..=4.0, "Flight time s");
+                sl!(ui, s.puddle, 0.0..=500.0, "Puddle width px");
+                sl!(ui, s.puddle_r, 1.0..=60.0, "Puddle thickness px");
                 {
                     let mut c = s.puddle_drips as i32;
-                    let r = ui.add(crate::theme::slider(&mut c, 0..=8).text("puddle drips"));
+                    let r = ui.add(crate::theme::slider(&mut c, 0..=8).text("Puddle drips"));
                     s.puddle_drips = c as u32;
                     moved |= r.changed();
                     done |= r.drag_stopped();
                 }
-                sl!(ui, s.puddle_fade, 0.0..=8.0, "puddle fade s (0 = stays)");
+                sl!(ui, s.puddle_fade, 0.0..=8.0, "Puddle fade s (0 = stays)");
                 {
                     let mut c = s.stains as i32;
-                    let r = ui.add(crate::theme::slider(&mut c, 0..=30).text("stains left behind"));
+                    let r = ui.add(crate::theme::slider(&mut c, 0..=30).text("Stains left behind"));
                     s.stains = c as u32;
                     moved |= r.changed();
                     done |= r.drag_stopped();
                 }
-                sl!(ui, s.stain_fade, 0.0..=20.0, "stain fade s (0 = permanent)");
-                sl!(ui, s.floor, -100.0..=600.0, "landing line px past the target");
+                sl!(ui, s.stain_fade, 0.0..=20.0, "Stain fade s (0 = permanent)");
+                sl!(ui, s.floor, -100.0..=600.0, "Landing line px past the target");
                 {
                     let mut sd = s.seed as i32;
                     let r = ui.add(crate::theme::drag_value(&mut sd).range(0..=9999).prefix("splash seed "));
@@ -277,30 +277,30 @@ impl Rig2d {
                     done |= r.lost_focus() || r.drag_stopped();
                 }
                 let j = &mut lq.v2.jet;
-                sl!(ui, j.ambient, 0.0..=40.0, "ambient droplets / s along the stream");
-                sl!(ui, j.ambient_speed, 0.0..=400.0, "ambient sideways speed");
+                sl!(ui, j.ambient, 0.0..=40.0, "Ambient droplets / s along the stream");
+                sl!(ui, j.ambient_speed, 0.0..=400.0, "Ambient sideways speed");
             });
         }
         crate::theme::kit::Fold::new("Look").default_open(true).show(ui, |ui| {
             let st = lq.v2.look.style;
             let mut c = false;
             ui.label(egui::RichText::new("Colours").strong());
-            c |= col3(ui, &mut lq.color, "body color");
+            c |= col3(ui, &mut lq.color, "Body colour");
             {
                 let k = &mut lq.v2.look;
                 if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Anime | Style::Ink) {
-                    c |= col3(ui, &mut k.edge_col, if st == Style::Anime { "shade / rim tint" } else { "edge color" });
+                    c |= col3(ui, &mut k.edge_col, if st == Style::Anime { "shade / rim tint" } else { "edge colour" });
                 }
                 if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Glow) {
-                    c |= col3(ui, &mut k.sss_col, "subsurface color");
+                    c |= col3(ui, &mut k.sss_col, "Subsurface colour");
                 }
                 if st != Style::Ink || k.glow > 0.0 {
-                    c |= col3(ui, &mut k.hl_col, "highlight color");
+                    c |= col3(ui, &mut k.hl_col, "Highlight colour");
                 }
                 if matches!(st, Style::Cartoon | Style::Anime) || k.outline > 0.0 {
-                    c |= col3(ui, &mut k.outline_col, "outline color");
+                    c |= col3(ui, &mut k.outline_col, "Outline colour");
                 }
-                c |= col3(ui, &mut k.drip_col, "drip color");
+                c |= col3(ui, &mut k.drip_col, "Drip colour");
             }
             if c {
                 moved = true;
@@ -310,114 +310,114 @@ impl Rig2d {
             ui.label(egui::RichText::new(format!("{} controls", st.label())).strong());
             {
                 let k = &mut lq.v2.look;
-                sl!(ui, lq.opacity, 0.05..=1.0, "opacity");
+                sl!(ui, lq.opacity, 0.05..=1.0, "Opacity");
                 match st {
                     Style::Gel => {
-                        sl!(ui, k.falloff, 0.0..=0.95, "clarity (centre more transparent than rim)");
-                        sl!(ui, k.sss, 0.0..=2.0, "subsurface tint by thickness");
-                        sl!(ui, k.fresnel, 0.0..=2.0, "fresnel rim");
-                        sl!(ui, k.fresnel_pow, 0.5..=8.0, "fresnel sharpness");
-                        sl!(ui, lq.gloss, 0.0..=2.0, "specular strength");
-                        sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness");
-                        sl!(ui, k.sheen, 0.0..=3.0, "broad sheen");
-                        sl!(ui, k.env, 0.0..=3.0, "environment reflection");
-                        sl!(ui, k.wrap, 0.0..=1.5, "soft diffuse wrap");
-                        sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
-                        sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, k.refract, 0.0..=40.0, "refraction px (distorts what is below)");
-                        sl!(ui, k.bulge, 0.3..=3.0, "bulge (surface steepness)");
+                        sl!(ui, k.falloff, 0.0..=0.95, "Clarity (centre more transparent than rim)");
+                        sl!(ui, k.sss, 0.0..=2.0, "Subsurface tint by thickness");
+                        sl!(ui, k.fresnel, 0.0..=2.0, "Fresnel rim");
+                        sl!(ui, k.fresnel_pow, 0.5..=8.0, "Fresnel sharpness");
+                        sl!(ui, lq.gloss, 0.0..=2.0, "Specular strength");
+                        sl!(ui, k.spec_pow, 4.0..=300.0, "Specular tightness");
+                        sl!(ui, k.sheen, 0.0..=3.0, "Broad sheen");
+                        sl!(ui, k.env, 0.0..=3.0, "Environment reflection");
+                        sl!(ui, k.wrap, 0.0..=1.5, "Soft diffuse wrap");
+                        sl!(ui, k.meniscus, 0.0..=1.0, "Meniscus rim");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
+                        sl!(ui, k.edge_mix, 0.0..=1.0, "Gradient to edge colour");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, k.refract, 0.0..=40.0, "Refraction px (distorts what is below)");
+                        sl!(ui, k.bulge, 0.3..=3.0, "Bulge (surface steepness)");
                     }
                     Style::Water => {
-                        sl!(ui, k.falloff, 0.0..=0.95, "clarity (centre more transparent than rim)");
-                        sl!(ui, k.sss, 0.0..=2.0, "depth tint");
-                        sl!(ui, k.fresnel, 0.0..=2.0, "fresnel rim");
-                        sl!(ui, k.fresnel_pow, 0.5..=8.0, "fresnel sharpness");
-                        sl!(ui, lq.gloss, 0.0..=2.0, "specular strength");
-                        sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness");
-                        sl!(ui, k.sheen, 0.0..=3.0, "caustic / sheen highlights");
-                        sl!(ui, k.env, 0.0..=3.0, "sky reflection");
-                        sl!(ui, k.refract, 0.0..=40.0, "refraction px");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim");
-                        sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
+                        sl!(ui, k.falloff, 0.0..=0.95, "Clarity (centre more transparent than rim)");
+                        sl!(ui, k.sss, 0.0..=2.0, "Depth tint");
+                        sl!(ui, k.fresnel, 0.0..=2.0, "Fresnel rim");
+                        sl!(ui, k.fresnel_pow, 0.5..=8.0, "Fresnel sharpness");
+                        sl!(ui, lq.gloss, 0.0..=2.0, "Specular strength");
+                        sl!(ui, k.spec_pow, 4.0..=300.0, "Specular tightness");
+                        sl!(ui, k.sheen, 0.0..=3.0, "Caustic / sheen highlights");
+                        sl!(ui, k.env, 0.0..=3.0, "Sky reflection");
+                        sl!(ui, k.refract, 0.0..=40.0, "Refraction px");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, k.meniscus, 0.0..=1.0, "Meniscus rim");
+                        sl!(ui, k.edge_mix, 0.0..=1.0, "Gradient to edge colour");
                     }
                     Style::Milky => {
-                        sl!(ui, k.falloff, 0.0..=0.95, "translucency of the centre");
-                        sl!(ui, k.sss, 0.0..=2.0, "subsurface scattering");
-                        sl!(ui, k.wrap, 0.0..=1.5, "soft diffuse wrap");
-                        sl!(ui, k.sheen, 0.0..=3.0, "creamy sheen");
-                        sl!(ui, lq.gloss, 0.0..=2.0, "specular strength");
-                        sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
-                        sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, k.refract, 0.0..=20.0, "refraction px");
+                        sl!(ui, k.falloff, 0.0..=0.95, "Translucency of the centre");
+                        sl!(ui, k.sss, 0.0..=2.0, "Subsurface scattering");
+                        sl!(ui, k.wrap, 0.0..=1.5, "Soft diffuse wrap");
+                        sl!(ui, k.sheen, 0.0..=3.0, "Creamy sheen");
+                        sl!(ui, lq.gloss, 0.0..=2.0, "Specular strength");
+                        sl!(ui, k.spec_pow, 4.0..=300.0, "Specular tightness");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
+                        sl!(ui, k.edge_mix, 0.0..=1.0, "Gradient to edge colour");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, k.refract, 0.0..=20.0, "Refraction px");
                     }
                     Style::Cartoon => {
                         {
                             let mut b = k.bands.round() as i32;
-                            let r = ui.add(crate::theme::slider(&mut b, 2..=4).text("shading bands"));
+                            let r = ui.add(crate::theme::slider(&mut b, 2..=4).text("Shading bands"));
                             k.bands = b as f32;
                             moved |= r.changed();
                             done |= r.drag_stopped();
                         }
-                        sl!(ui, k.outline, 0.0..=12.0, "outline width px");
-                        sl!(ui, k.shine, 0.3..=2.5, "shine size");
-                        sl!(ui, lq.gloss, 0.0..=1.0, "shine strength");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
+                        sl!(ui, k.outline, 0.0..=12.0, "Outline width px");
+                        sl!(ui, k.shine, 0.3..=2.5, "Shine size");
+                        sl!(ui, lq.gloss, 0.0..=1.0, "Shine strength");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
                     }
                     Style::Anime => {
-                        sl!(ui, k.shine, 0.3..=2.5, "specular shape size");
-                        sl!(ui, lq.gloss, 0.0..=1.0, "specular strength");
-                        sl!(ui, k.edge_mix, 0.0..=1.0, "soft gradient / shade amount");
-                        sl!(ui, k.outline, 0.0..=12.0, "outline width px");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
+                        sl!(ui, k.shine, 0.3..=2.5, "Specular shape size");
+                        sl!(ui, lq.gloss, 0.0..=1.0, "Specular strength");
+                        sl!(ui, k.edge_mix, 0.0..=1.0, "Soft gradient / shade amount");
+                        sl!(ui, k.outline, 0.0..=12.0, "Outline width px");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
                     }
                     Style::Ink => {
-                        sl!(ui, k.grain, 0.0..=1.0, "painterly grain / dry edge");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge pooling");
-                        sl!(ui, lq.gloss, 0.0..=1.0, "specular strength");
-                        sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness");
-                        sl!(ui, k.shadow, 0.0..=1.0, "contact shadow");
-                        sl!(ui, k.outline, 0.0..=12.0, "outline width px");
+                        sl!(ui, k.grain, 0.0..=1.0, "Painterly grain / dry edge");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge pooling");
+                        sl!(ui, lq.gloss, 0.0..=1.0, "Specular strength");
+                        sl!(ui, k.spec_pow, 4.0..=300.0, "Specular tightness");
+                        sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
+                        sl!(ui, k.outline, 0.0..=12.0, "Outline width px");
                     }
                     Style::Glow => {
-                        sl!(ui, k.falloff, 0.0..=0.95, "clarity (centre more transparent than rim)");
-                        sl!(ui, k.sss, 0.0..=2.0, "subsurface tint");
-                        sl!(ui, lq.gloss, 0.0..=2.0, "specular strength");
-                        sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness");
-                        sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
+                        sl!(ui, k.falloff, 0.0..=0.95, "Clarity (centre more transparent than rim)");
+                        sl!(ui, k.sss, 0.0..=2.0, "Subsurface tint");
+                        sl!(ui, lq.gloss, 0.0..=2.0, "Specular strength");
+                        sl!(ui, k.spec_pow, 4.0..=300.0, "Specular tightness");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
                     }
                 }
-                sl!(ui, k.light_dir, -180.0..=180.0, "light direction deg");
-                sl!(ui, k.light_h, 0.1..=2.0, "light height");
-                sl!(ui, k.edge_soft, 0.3..=12.0, "edge softness px (anti-aliasing)");
-                sl!(ui, k.profile, 0.3..=3.0, "thickness profile (flat .. pointed)");
+                sl!(ui, k.light_dir, -180.0..=180.0, "Light direction deg");
+                sl!(ui, k.light_h, 0.1..=2.0, "Light height");
+                sl!(ui, k.edge_soft, 0.3..=12.0, "Edge softness px (anti-aliasing)");
+                sl!(ui, k.profile, 0.3..=3.0, "Thickness profile (flat .. pointed)");
             }
             ui.separator();
             ui.label(egui::RichText::new("Glow").strong());
             {
                 let k = &mut lq.v2.look;
-                let r = crate::theme::kit::switch(ui, &mut k.glow_follow, "glow follows liquid color", "");
+                let r = crate::theme::kit::switch(ui, &mut k.glow_follow, "Glow follows liquid colour", "");
                 if r.changed() {
                     moved = true;
                     done = true;
                 }
                 crate::theme::enabled_group(ui, !k.glow_follow, "Turn off Glow follows the liquid first", |ui| {
-                    if col3(ui, &mut k.glow_col, "glow color") {
+                    if col3(ui, &mut k.glow_col, "Glow colour") {
                         moved = true;
                         done = true;
                     }
                 });
-                sl!(ui, k.glow, 0.0..=3.0, "glow strength");
-                sl!(ui, k.glow_radius, 2.0..=150.0, "glow radius px");
-                sl!(ui, k.glow_falloff, 0.1..=4.0, "glow falloff (higher = tighter)");
+                sl!(ui, k.glow, 0.0..=3.0, "Glow strength");
+                sl!(ui, k.glow_radius, 2.0..=150.0, "Glow radius px");
+                sl!(ui, k.glow_falloff, 0.1..=4.0, "Glow falloff (higher = tighter)");
                 ui.horizontal(|ui| {
-                    ui.label("glow blend");
+                    ui.label("Glow blend");
                     for (b, n) in [(GlowBlend::Add, "additive"), (GlowBlend::Screen, "screen")] {
                         if crate::theme::kit::selectable_label(ui, k.glow_blend == b, n).clicked() {
                             k.glow_blend = b;
@@ -431,14 +431,14 @@ impl Rig2d {
             ui.label(egui::RichText::new("Surface details").strong());
             {
                 let k = &mut lq.v2.look;
-                sl!(ui, k.drip_mix, 0.0..=1.0, "drip color mix");
-                sl!(ui, k.foam, 0.0..=1.0, "foam / bubbles");
-                sl!(ui, k.streaks, 0.0..=1.0, "streaks");
-                sl!(ui, k.noise, 0.0..=1.0, "surface variation");
-                sl!(ui, k.noise_scale, 4.0..=200.0, "variation scale px");
+                sl!(ui, k.drip_mix, 0.0..=1.0, "Drip colour mix");
+                sl!(ui, k.foam, 0.0..=1.0, "Foam / bubbles");
+                sl!(ui, k.streaks, 0.0..=1.0, "Streaks");
+                sl!(ui, k.noise, 0.0..=1.0, "Surface variation");
+                sl!(ui, k.noise_scale, 4.0..=200.0, "Variation scale px");
                 let name = k.tex.and_then(|t| self.ext_ui.shared.iter().find(|x| x.id == t)).map_or("none".to_string(), |t| t.name.clone());
                 ui.horizontal(|ui| {
-                    ui.label("texture overlay");
+                    ui.label("Texture overlay");
                     crate::theme::kit::ComboBox::from_id_salt("liq_tex").selected_text(name).show_ui(ui, |ui| {
                         if crate::theme::kit::selectable_label(ui, k.tex.is_none(), "none").clicked() {
                             k.tex = None;
@@ -458,8 +458,8 @@ impl Rig2d {
                     });
                 });
                 if k.tex.is_some() {
-                    sl!(ui, k.tex_scale, 0.1..=6.0, "texture scale");
-                    sl!(ui, k.tex_strength, 0.0..=1.0, "texture strength");
+                    sl!(ui, k.tex_scale, 0.1..=6.0, "Texture scale");
+                    sl!(ui, k.tex_strength, 0.0..=1.0, "Texture strength");
                 }
             }
             let mut bl = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(Blend::Normal, |l| l.blend);

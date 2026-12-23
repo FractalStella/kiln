@@ -13,8 +13,6 @@ impl Paint {
                 quick: super::quick::load(),
                 quick_renaming: None,
                 quick_deleted: None,
-                drop: None,
-                drop_seen: false,
                 want_panel: None,
                 effects_for: None,
             },
@@ -22,6 +20,7 @@ impl Paint {
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
             canvases: parts::Canvases {
+                copy_wanted: false,
                 docs: HashMap::new(),
                 linked: None,
                 cur: None,
@@ -34,6 +33,7 @@ impl Paint {
                 pngs: Mutex::new(HashMap::new()),
                 kept: HashMap::new(),
                 export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),
+                export_name: None,
             },
             board: parts::Board {
                 board_on: false,
@@ -51,11 +51,10 @@ impl Paint {
                 harmony: 0,
                 recent: vec![],
                 palette: s.palette,
-                hex1: ops::rgb2hex(s.c1),
                 extract_n: 16,
                 palette_before: None,
                 wheel: s.wheel,
-                wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
+                wheel_hsv: crate::ui::colour::wheel::hsv_from_rgb(s.c1),
             },
             tile_off: (0, 0),
             pen: parts::Pen {
@@ -70,7 +69,7 @@ impl Paint {
             back_undoes: false,
             drag_button: None,
             nav_tex: None,
-            lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: false },
+            lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: None },
             view: parts::View {
                 zoom: 8.0,
                 pan: egui::Vec2::ZERO,
@@ -149,7 +148,7 @@ impl Paint {
                 brush_previews: brush_panel::Previews::default(),
                 brush_sample: None,
                 brush_name: String::new(),
-                brush_pop: None,
+                brush_editor: Default::default(),
                 pin_recording: None,
             },
             kit: s.kit.unwrap_or_default(),
@@ -165,7 +164,6 @@ impl Paint {
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
-            shortcuts: Default::default(),
             shift_held: false,
             fine: None,
             pace: 0.0,
@@ -181,7 +179,6 @@ impl Paint {
             self.col.c2 = c;
         } else {
             self.col.c1 = c;
-            self.col.hex1 = ops::rgb2hex(c);
         }
     }
     pub(super) fn push_recent(&mut self, c: [u8; 3]) {

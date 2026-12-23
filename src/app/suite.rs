@@ -442,7 +442,7 @@ pub const ALL_TABS: &[&str] = &[
 ];
 
 pub fn is_panel(id: &str) -> bool {
-    matches!(base_id(id), "customize" | "projects" | "team")
+    base_id(id) == "customize"
 }
 // Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
 // The one list: take an id out of it to show the module again.

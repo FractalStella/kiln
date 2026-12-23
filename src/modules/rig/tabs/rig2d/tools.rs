@@ -21,7 +21,6 @@ pub struct ExtUi {
     pub shared: Vec<SharedTex>,
     pub gtex: std::collections::HashMap<(u32, u32), GpuTex>,
     pub thumbs: std::collections::HashMap<u32, (u32, egui::TextureHandle)>,
-    pub assets_open: bool,
     pub assets_q: String,
     pub asset_sel: Option<u32>,
     liq_draft: Vec<V2>,
@@ -49,7 +48,6 @@ impl Default for ExtUi {
             shared: vec![],
             gtex: Default::default(),
             thumbs: Default::default(),
-            assets_open: false,
             assets_q: String::new(),
             asset_sel: None,
             liq_draft: vec![],
@@ -77,9 +75,6 @@ impl Default for ExtUi {
 impl Rig2d {
     pub(super) fn is_ext_tool(&self) -> bool {
         matches!(self.tool, Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text)
-    }
-    pub(super) fn has_options_bar(&self) -> bool {
-        self.doc.is_some() && self.tool != Tool::Select
     }
     pub(super) fn ext_cancel(&mut self) -> bool {
         let u = &mut self.ext_ui;
@@ -674,80 +669,63 @@ impl Rig2d {
         }
     }
 
-    pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
+    /// The controls of the options row, on one line. What to do next is in the status bar (`coach`).
+    pub(super) fn tool_options(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::kit;
         match self.tool {
-            Tool::Liquid => {
-                ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { crate::theme::kit::selectable_value(ui, &mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)"); } crate::theme::kit::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); });
-            }
-            Tool::Text => self.text_options_bar(ui),
-            Tool::Hole => {
-                ui.horizontal(|ui| { ui.strong("Hole"); ui.label(match self.sel_node() { Some(_) => "drag across the opening (its width and tilt), or click for an automatic one. Then move the object near it: it bends in by itself.", None => "click the thing that should go in first." }); });
-            }
-            Tool::Mask => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong("Mask");
-                    for (k, l) in [
-                        (MaskKind::Polygon, "Polygon"),
-                        (MaskKind::Freehand, "Freehand"),
-                        (MaskKind::Ellipse, "Ellipse"),
-                        (MaskKind::Brush, "Brush"),
-                    ] {
-                        crate::theme::kit::selectable_value(ui, &mut self.ext_ui.mask_kind, k, l);
-                    }
-                    ui.separator();
-                    crate::theme::kit::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| {
-                        for m in MaskMode::ALL {
-                            crate::theme::kit::selectable_value(ui, &mut self.ext_ui.mask_op, m, m.label());
-                        }
-                    });
-                    ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather "));
-                    crate::forge_ui::toggle(ui, &mut self.ext_ui.mask_invert, "invert", "");
-                    if self.ext_ui.mask_kind == MaskKind::Brush {
-                        ui.add(crate::theme::drag_value(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius "));
-                    }
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut self.ext_ui.follow_layer,
-                        "follow layer",
-                        "The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)",
+            Tool::Select if self.mode == Mode::Animate && !self.qa.simple => {
+                kit::checkbox(ui, &mut self.qa.ik, "Tip follows the mouse").on_hover_text(
+                    "Dragging a bone bends its chain so that the bone's tip follows the mouse (IK). Alt+drag still moves a bone",
+                );
+                let ik = self.qa.ik;
+                crate::theme::enabled_group(ui, ik, "Turn on Tip follows the mouse first", |ui| {
+                    kit::checkbox(ui, &mut self.qa.ik_full, "Whole chain").on_hover_text(
+                        "Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain",
                     );
-                    ui.weak(if self.ext_ui.mask_kind == MaskKind::Polygon {
-                        "click points, click the first one / double-click / Enter to close"
-                    } else {
-                        "drag in the view"
-                    });
                 });
+            }
+            Tool::Liquid => {
+                for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] {
+                    kit::selectable_value(ui, &mut self.ext_ui.x2.new_mode, m, m.label())
+                        .on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)");
+                }
+                let preset = &mut self.ext_ui.x2.new_preset;
+                kit::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[*preset]).show_ui(ui, |ui| {
+                    for (i, n) in liquid2::PRESETS.iter().enumerate() {
+                        kit::selectable_value(ui, preset, i, *n);
+                    }
+                });
+            }
+            Tool::Text => self.text_options(ui),
+            Tool::Mask => {
+                for (k, l) in [
+                    (MaskKind::Polygon, "Polygon"),
+                    (MaskKind::Freehand, "Freehand"),
+                    (MaskKind::Ellipse, "Ellipse"),
+                    (MaskKind::Brush, "Brush"),
+                ] {
+                    kit::selectable_value(ui, &mut self.ext_ui.mask_kind, k, l);
+                }
+                ui.separator();
+                kit::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| {
+                    for m in MaskMode::ALL {
+                        kit::selectable_value(ui, &mut self.ext_ui.mask_op, m, m.label());
+                    }
+                });
+                ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather "));
+                kit::checkbox(ui, &mut self.ext_ui.mask_invert, "Invert");
+                kit::checkbox(ui, &mut self.ext_ui.follow_layer, "Follow layer").on_hover_text(
+                    "The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)",
+                );
+                // Last, so that picking the brush moves nothing before it.
+                if self.ext_ui.mask_kind == MaskKind::Brush {
+                    ui.add(crate::theme::drag_value(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius "));
+                }
             }
             Tool::Mesh => self.mesh_options(ui),
             Tool::Weights => self.weights_options(ui),
-            Tool::Pivot => {
-                ui.horizontal(|ui| {
-                    ui.strong("Pivot");
-                    ui.separator();
-                    match self.sel_node().filter(|i| self.doc.as_ref().is_some_and(|d| d.layer(*i).is_some())) {
-                        Some(id) => {
-                            ui.label("Snap to");
-                            self.pivot_grid(ui, id);
-                            crate::theme::note(
-                                ui,
-                                crate::theme::Tone::Gold,
-                                "or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross.",
-                            );
-                        }
-                        None => {
-                            crate::theme::note(
-                                ui,
-                                crate::theme::Tone::Gold,
-                                "Select a layer, then click where it should rotate and scale from.",
-                            );
-                        }
-                    }
-                });
-            }
-            Tool::Bone => {
-                ui.horizontal(|ui| { ui.strong("Bone"); ui.separator(); ui.weak(if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone; keep dragging for a chain. Esc ends the chain, Alt+drag draws an unparented bone." } else { "Drag to draw a root bone. The next bone auto-parents to it. Alt+drag draws unparented." }); });
-            }
-            _ => {}
+            // Their one setting is where you click; the pivot's nine places are in the inspector.
+            Tool::Select | Tool::Bone | Tool::Pivot | Tool::Hole => {}
         }
     }
     pub(super) fn pivot_grid(&mut self, ui: &mut egui::Ui, id: Id) {
@@ -827,7 +805,7 @@ impl Rig2d {
             }
         });
         if self.ext_ui.liq_preview {
-            let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s"));
+            let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("Time s"));
             if r.changed() {
                 self.ext_ui.liq_play = false;
                 self.dirty = true;
@@ -841,13 +819,11 @@ impl Rig2d {
             }};
         }
         ui.horizontal(|ui| {
-            let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8);
-            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+            if crate::ui::colour::button(ui, &mut lq.color).changed() {
                 moved = true;
                 done = true;
             }
-            ui.label("colour");
+            ui.label("Colour");
         });
         sl!(lq.thickness, 2.0..=160.0, "thickness px");
         sl!(lq.amount, 0.0..=2.0, "amount of liquid");
@@ -867,7 +843,7 @@ impl Rig2d {
             sl!(lq.viscosity, 0.0..=1.0, "viscosity");
             {
                 let mut d = lq.drips as i32;
-                let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("drip count"));
+                let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("Drip count"));
                 lq.drips = d as u32;
                 moved |= r.changed();
                 done |= r.drag_stopped() || r.lost_focus();
@@ -927,12 +903,10 @@ impl Rig2d {
         sl!(f.off[1], -2000.0..=2000.0, "offset y");
         sl!(f.opacity, 0.0..=1.0, "opacity");
         ui.horizontal(|ui| {
-            let mut c = egui::Color32::from_rgb((f.tint[0] * 255.0) as u8, (f.tint[1] * 255.0) as u8, (f.tint[2] * 255.0) as u8);
-            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
-                f.tint = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
+            if crate::ui::colour::button(ui, &mut f.tint).changed() {
                 done = true;
             }
-            ui.label("tint");
+            ui.label("Tint");
         });
         if f != before {
             if let Some(d) = self.doc.as_mut() {
@@ -1063,7 +1037,7 @@ impl Rig2d {
                             }
                         }
                     });
-                    if crate::forge_ui::toggle(ui, &mut m.invert, "invert", "") {
+                    if crate::forge_ui::toggle(ui, &mut m.invert, "Invert", "") {
                         commit = true;
                     }
                     let r = ui.add(crate::theme::drag_value(&mut m.feather).range(0.0..=400.0).prefix("feather "));
@@ -1083,7 +1057,7 @@ impl Rig2d {
                     Follow::Bone(b) => format!("bone: {}", bones.iter().find(|x| x.0 == b).map_or("?", |x| x.1.as_str())),
                 };
                 ui.horizontal(|ui| {
-                    ui.label("moves with");
+                    ui.label("Moves with");
                     crate::theme::kit::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
                         if crate::theme::kit::selectable_label(ui, m.follow == Follow::None, "scene (fixed)").clicked() {
                             new_follow = Some((m.id, Follow::None));

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
 const EVERY: Duration = Duration::from_secs(30);
 
@@ -44,35 +44,26 @@ impl Engine {
             ctx.request_repaint_after(EVERY);
         }
         let Some(offer) = self.recovery_offer.clone().filter(|o| *o == scene) else { return };
-        let mut choice = None;
-        window::Modal::new(egui::Id::unique("engine_recovery")).show(ctx, |ui| {
-            ui.set_max_width(420.0);
-            ui.heading("Restore unsaved changes?");
+        let form = Dialog::new("Restore unsaved changes?").main("Restore").cancel("Later").other("Throw away", "Delete the kept copy");
+        let answer = form.show(ctx, |ui, _| {
             ui.label(format!(
                 "Changes to {} were kept before the engine or Kiln stopped. Restoring does not save over the scene until you save.",
                 offer.rsplit('/').next().unwrap_or(&offer)
             ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::theme::primary_button(ui, "", "Restore", "").clicked() {
-                    choice = Some(true);
-                }
-                if crate::theme::btn(ui, "Throw away").clicked() {
-                    choice = Some(false);
-                }
-            });
         });
-        match choice {
-            Some(true) => {
+        match answer {
+            Answer::Main => {
                 self.recovery_offer = None;
                 self.recovery_at = Instant::now();
                 self.call("recovery_open", json!([offer.clone(), copy_res(&offer)]), Rk::Open(offer));
             }
-            Some(false) => {
+            Answer::Other(_) => {
                 self.recovery_offer = None;
                 self.forget_recovery();
             }
-            None => {}
+            // The copy stays until the scene changes again.
+            Answer::Cancel => self.recovery_offer = None,
+            Answer::Waiting => {}
         }
     }
 }

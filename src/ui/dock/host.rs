@@ -18,6 +18,10 @@ pub trait Content {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str);
     /// Extra entries for the menu of the group whose front tab is `panel`.
     fn menu(&mut self, _ui: &mut egui::Ui, _panel: &str) {}
+    /// A count after `panel`'s tab name (problems, changes); zero shows none.
+    fn count(&self, _panel: &str) -> usize {
+        0
+    }
     /// Whether `panel`'s tab shows now: a panel only useful for some documents (Paint's Fill layer tab, for a fill
     /// layer) is left out of its group the rest of the time. The other tabs keep their order and the group keeps
     /// the hidden tab's place in the layout.
@@ -28,6 +32,17 @@ pub trait Content {
     /// layout never draws it shorter: a split gives it room from its neighbours and a seam stops there.
     fn least_body(&self, _panel: &str) -> f32 {
         LEAST_BODY
+    }
+    /// Whether the docks at `side` are out of sight now (Model's N hides the columns and keeps the shelf). Their
+    /// layout is kept. The `hidden` of `Host::show` hides every side and the floats.
+    fn hides(&self, _side: Side) -> bool {
+        false
+    }
+    /// `least_body` in a column too short for every dock at its least: a panel that can give way a little more (a
+    /// picture that shrinks, a list with fewer rows) says how far, and the column folds a dock only when that is not
+    /// enough.
+    fn tight_body(&self, panel: &str) -> f32 {
+        self.least_body(panel)
     }
 }
 
@@ -107,6 +122,44 @@ struct Dragging {
     whole: Vec<String>,
     /// Where the `live` float was when the drag began, so Esc puts it back.
     start: Option<[f32; 4]>,
+    /// Begun on the header of a pop-out's card (`lift`): that header is gone, so no group reports the release.
+    lifted: bool,
+}
+
+/// Goes on with a drag begun on a pop-out's card, now that the card is the float at `live`.
+pub(super) fn lift(ctx: &egui::Context, module: &str, panel: &str, live: usize, rect: [f32; 4]) {
+    let state = Dragging { panel: panel.to_string(), live: Some(live), whole: Vec::new(), start: Some(rect), lifted: true };
+    ctx.data_mut(|d| d.insert_temp(drag_id(module), state));
+}
+
+fn hidden_id(module: &str) -> egui::Id {
+    egui::Id::unique(("dock_hidden", module))
+}
+
+/// Whether the module's docks and floats are all hidden (Tab), as of its last `Host::show`.
+pub(super) fn hidden(ctx: &egui::Context, module: &str) -> bool {
+    ctx.data(|d| d.get_temp(hidden_id(module))).unwrap_or(false)
+}
+
+fn drawn_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_drawn", module, panel))
+}
+
+fn note_drawn(ctx: &egui::Context, module: &str, panel: &str) {
+    // Read before data_mut: the context is locked inside it.
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(drawn_id(module, panel), pass));
+}
+
+/// Whether the body of `panel` is on screen: not folded, behind another tab, or closed to an icon.
+pub(super) fn drawn(ctx: &egui::Context, module: &str, panel: &str) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(drawn_id(module, panel))).is_some_and(|n| n + 2 >= now)
+}
+
+/// Where a panel was when it was last put away.
+fn place_id(module: &str, panel: &str) -> egui::Id {
+    egui::Id::unique(("dock_place_kept", module, panel))
 }
 
 fn drag_id(module: &str) -> egui::Id {
@@ -127,6 +180,10 @@ struct Frame<'c> {
     dropped: bool,
     moves: Vec<(String, Drop)>,
     hides: Vec<String>,
+    /// Panels to open in a window of their own.
+    tears: Vec<String>,
+    /// Panels whose window closed.
+    closes: Vec<String>,
     content: &'c mut dyn Content,
     /// The width the adaptive plan gives the left and right edges this frame (they narrow before they fold).
     room: [Option<f32>; 2],
@@ -149,7 +206,7 @@ impl Host<'_> {
         tree
     }
 
-    fn tab(&self, panel: &str) -> PanelTab<'_> {
+    pub(super) fn tab(&self, panel: &str) -> PanelTab<'_> {
         self.panels.iter().find(|(id, _)| *id == panel).map_or(PanelTab { glyph: "docks", name: "Panel", colour: theme::TEXT }, |p| p.1)
     }
 
@@ -228,6 +285,9 @@ impl Host<'_> {
         }
         write(ctx, self.module, &tree);
         opened(ctx, self.module, &tree, panel);
+        if tree.windows.iter().any(|w| w.panel == panel) {
+            ctx.send_viewport_cmd_to(self.window_id(panel), egui::ViewportCommand::Focus);
+        }
         let now = ctx.cumulative_pass_nr();
         for on_left in [true, false] {
             let id = format!("{}_strip_{}", self.module, if on_left { "left" } else { "right" });
@@ -238,14 +298,93 @@ impl Host<'_> {
         }
     }
 
+    /// Takes away a panel that is only there while it has something to show, and keeps its place for `bring`.
+    pub fn put_away(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
+        let mut tree = self.load(ctx, default);
+        let Some(place) = tree.place_of(panel) else { return };
+        let was_docked = tree.docked(panel);
+        tree.hide(panel);
+        // The tab it was put in front of comes back to the front.
+        if was_docked
+            && let Drop::Into(other) = &place
+            && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(other)
+        {
+            *active = tabs.iter().position(|p| p == other).unwrap_or(0);
+        }
+        ctx.data_mut(|d| d.insert_persisted(place_id(self.module, panel), place));
+        write(ctx, self.module, &tree);
+    }
+
+    /// Shows `panel` in front where `put_away` found it, or at `home` the first time and when the docks there are gone.
+    pub fn bring(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
+        let mut tree = self.load(ctx, &default);
+        if !tree.shown(panel) {
+            let kept = ctx.data_mut(|d| d.get_persisted::<Drop>(place_id(self.module, panel)));
+            let to = kept.filter(|to| tree.takes(to)).unwrap_or_else(|| home(&tree));
+            let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
+            tree.move_panel(panel, to, size);
+            write(ctx, self.module, &tree);
+        }
+        self.front(ctx, default, panel);
+    }
+
+    /// A Show menu's row for each panel, ticked while it is shown: one that was hidden comes back in front, where it was
+    /// or at `home`. `tip` says what a panel is for ("" for none).
+    pub fn show_rows(
+        &self,
+        ui: &mut egui::Ui,
+        default: impl Fn() -> Tree,
+        home: impl Fn(&Tree, &str) -> Drop,
+        tip: impl Fn(&str) -> &'static str,
+    ) {
+        let ctx = ui.ctx().clone();
+        let tree = self.load(&ctx, &default);
+        for (panel, tab) in self.panels {
+            let shown = tree.shown(panel);
+            let mut row = crate::ui::menu::tick(ui, shown, tab.name);
+            if !tip(panel).is_empty() {
+                row = row.on_hover_text(tip(panel));
+            }
+            match (row.clicked(), shown) {
+                (true, true) => self.put_away(&ctx, &default, panel),
+                (true, false) => self.bring(&ctx, &default, panel, |t| home(t, panel)),
+                _ => {}
+            }
+        }
+    }
+
+    /// The last row of a Show menu.
+    pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
+        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+            write(ui.ctx(), self.module, &default());
+            ui.close();
+        }
+    }
+
+    /// Draws `panel` as a card at `at` while its dock is out of sight (hidden with Tab, or shut to an icon in a narrow
+    /// window), for a panel the user must be able to reach. Call it after `show`, with the plan that gave.
+    pub fn keep_in_sight(&self, ctx: &egui::Context, plan: &Plan, panel: &str, at: Rect, body: impl FnOnce(&mut egui::Ui)) {
+        let strips = [plan.left, plan.right].contains(&adaptive::Side::Strip);
+        if !plan.hidden && !(strips && !drawn(ctx, self.module, panel)) {
+            return;
+        }
+        let id = format!("{}_card_{panel}", self.module);
+        // With the windows, so that one opened later is over it.
+        super::movable::float_area(ctx, &id, egui::Order::Middle, at.min, at.size(), |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, body);
+        });
+    }
+
     /// Draws the docks around what is left of `ui` (the module adds its work area after). `hidden` hides every dock
     /// (Tab). Changes to the tree are kept.
     pub fn show(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree, hidden: bool, content: &mut dyn Content) -> Plan {
         let ctx = ui.ctx().clone();
         let mut tree = self.load(&ctx, default);
         let before = tree.clone();
+        ctx.data_mut(|d| d.insert_temp(hidden_id(self.module), hidden));
         let area = ui.available_rect_before_wrap();
         let used_before = used(&ctx, self.module);
+        let away = Side::ALL.map(|s| if content.hides(s) { tree.edges[s as usize].take() } else { None });
         let body = |p: &str| content.least_body(p);
         let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
         let rows = self.row_heights(&ctx, &tree, area.height(), &body);
@@ -256,6 +395,8 @@ impl Host<'_> {
             dropped: false,
             moves: Vec::new(),
             hides: Vec::new(),
+            tears: Vec::new(),
+            closes: Vec::new(),
             content,
             room: [plan.left, plan.right].map(|s| match s {
                 adaptive::Side::Dock { width } => Some(width),
@@ -280,10 +421,16 @@ impl Host<'_> {
                 self.edges(ui, &mut tree, &mut frame);
             }
             self.floats(&ctx, &mut tree, &mut frame);
+            self.windows(&ctx, &tree, &mut frame);
             self.drag(&ctx, area, &mut tree, &mut frame);
         } else {
             // Hiding the docks mid-drag ends the drag.
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
+        }
+        for (edge, kept) in tree.edges.iter_mut().zip(away) {
+            if kept.is_some() {
+                *edge = kept;
+            }
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
             let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
@@ -292,6 +439,12 @@ impl Host<'_> {
         }
         for p in std::mem::take(&mut frame.hides) {
             tree.hide(&p);
+        }
+        for p in std::mem::take(&mut frame.tears) {
+            tree.tear(&p);
+        }
+        for p in std::mem::take(&mut frame.closes) {
+            tree.untear(&p, |side| self.dock(side).default);
         }
         if tree != before {
             write(&ctx, self.module, &tree);
@@ -394,16 +547,15 @@ impl Host<'_> {
                         let shut = *axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
                         tree::Slot {
                             share: *share,
-                            // A split in a column folds docks of its own when it is short.
-                            least: match k {
-                                Node::Split { .. } if *axis == Axis::Column => k.tightest(&|p| frame.content.least_body(p)),
-                                _ => k.least(*axis, across, &|p| frame.content.least_body(p)),
-                            },
+                            least: k.least_in_split(*axis, across, &|p| frame.content.least_body(p)),
                             fixed: shut.then(super::folded_height),
                         }
                     })
                     .collect();
                 if *axis == Axis::Column {
+                    let body = |p: &str| frame.content.tight_body(p);
+                    let tight: Vec<f32> = kids.iter().map(|(_, k)| k.least_in_split(*axis, across, &body)).collect();
+                    tree::squeeze(r.height(), &mut slots, &tight);
                     tree::fold_to_fit(r.height(), &mut slots, super::folded_height(), &open_order(kids, &frame.used));
                 }
                 let rects = split_rects(r, *axis, &slots);
@@ -479,34 +631,22 @@ impl Host<'_> {
         let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: true, control_rows: 0, footer: false };
         let front = tabs[shown[at]].clone();
         let name = list[at].name;
-        let (mut float, mut hide, mut edge) = (false, false, None);
+        let mut go = None;
         // The menu and the body both draw into the module's content, one after the other.
         let content = std::cell::RefCell::new(&mut *frame.content);
         let mut menu = |ui: &mut egui::Ui| {
             content.borrow_mut().menu(ui, &front);
-            for (side, icon, label) in [(Side::Left, "left", "left"), (Side::Right, "right", "right"), (Side::Bottom, "down", "bottom")] {
-                if crate::ui::menu::item(ui, icon, &format!("Dock {name} at the {label}"))
-                    .on_hover_text("Dragging its tab moves it too")
-                    .clicked()
-                {
-                    edge = Some(side);
-                    ui.close();
-                }
-            }
-            if crate::ui::menu::item(ui, "open", &format!("Float {name}")).on_hover_text("Over the canvas, where you drag it").clicked() {
-                float = true;
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "eye", &format!("Hide {name}")).on_hover_text("Show it again from the Docks menu").clicked() {
-                hide = true;
-                ui.close();
-            }
+            go = place_menu(ui, name, false).or(go);
         };
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(r.intersect(ui.clip_rect()));
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
-        let parts = Parts { menu: Some(&mut menu), ..Default::default() };
+        let counts: Vec<usize> = shown.iter().map(|i| content.borrow().count(&tabs[*i])).collect();
+        let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
         let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
+        if out.inner.is_some() {
+            note_drawn(&ctx, self.module, &front);
+        }
         if let Some(i) = out.picked.and_then(|i| shown.get(i).copied()) {
             *active = i;
             super::set_active(&ctx, &id, i);
@@ -534,17 +674,60 @@ impl Host<'_> {
         {
             frame.dropped = true;
         }
-        if hide {
-            frame.hides.push(front.clone());
+        if let Some(go) = go {
+            self.go(&ctx, front, go, r.min + vec2(-self.column.default - size::GAP_L, size::GAP_L), frame);
         }
-        if float {
-            let at = r.min + vec2(-self.column.default - size::GAP_L, size::GAP_L);
-            let c = ctx.content_rect();
-            let q = super::movable::clamp_float(at, c);
-            frame.moves.push((front.clone(), Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
+    }
+
+    /// Does what the user picked in the menu of `panel`; a float opens at `at`.
+    fn go(&self, ctx: &egui::Context, panel: String, go: Go, at: Pos2, frame: &mut Frame) {
+        match go {
+            Go::Edge(side) => frame.moves.push((panel, Drop::Edge(side))),
+            Go::Float => {
+                let q = super::movable::clamp_float(at, ctx.content_rect());
+                frame.moves.push((panel, Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
+            }
+            Go::Window => frame.tears.push(panel),
+            Go::Hide => frame.hides.push(panel),
         }
-        if let Some(side) = edge {
-            frame.moves.push((front, Drop::Edge(side)));
+    }
+
+    fn window_id(&self, panel: &str) -> egui::ViewportId {
+        egui::ViewportId::from_hash_of(("dock_window", self.module, panel))
+    }
+
+    /// The panels in windows of their own. Closing one, or its menu, puts the panel back.
+    fn windows(&self, ctx: &egui::Context, tree: &Tree, frame: &mut Frame) {
+        let at = ctx.content_rect().center();
+        for torn in &tree.windows {
+            let tab = self.tab(&torn.panel);
+            let builder = egui::ViewportBuilder::default()
+                .with_title(format!("Kiln: {}", tab.name))
+                .with_inner_size([size::WINDOW_FORM_W, size::CARD_H])
+                .with_min_inner_size([self.column.min, size::CARD_H / 2.0]);
+            let mut go = None;
+            let shut = ctx.show_viewport_immediate(self.window_id(&torn.panel), builder, |ui, _| {
+                egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| {
+                    theme::chrome_scale(ui.style_mut());
+                    let id = format!("{}_window_{}", self.module, torn.panel);
+                    let spec = PanelSpec { id: &id, tabs: &[tab], active: 0, menu: true, fold: false, control_rows: 0, footer: false };
+                    let counts = [frame.content.count(&torn.panel)];
+                    let content = std::cell::RefCell::new(&mut *frame.content);
+                    let mut menu = |ui: &mut egui::Ui| {
+                        content.borrow_mut().menu(ui, &torn.panel);
+                        go = place_menu(ui, tab.name, true).or(go);
+                    };
+                    let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
+                    super::show(ui, &spec, parts, |ui| content.borrow_mut().body(ui, &torn.panel));
+                });
+                ui.ctx().input(|i| i.viewport().close_requested())
+            });
+            note_drawn(ctx, self.module, &torn.panel);
+            match go {
+                Some(go) => self.go(ctx, torn.panel.clone(), go, at, frame),
+                None if shut => frame.closes.push(torn.panel.clone()),
+                None => {}
+            }
         }
     }
 
@@ -567,16 +750,20 @@ impl Host<'_> {
                 .show(ctx, |ui| {
                     theme::chrome_scale(ui.style_mut());
                     let (r, _) = ui.allocate_exact_size(want, Sense::hover());
-                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::chrome(theme::WINDOW_GAP));
+                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::WINDOW_GAP);
                     ui.painter().add(theme::card_shadow().as_shape(r, size::GAP_S));
+                    // Opaque under the panel's own see-through fills: it stands over other content.
+                    ui.painter().rect_filled(r, size::GAP_S, theme::DOCK);
                     // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
                     // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
                     let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));
-                    let head = ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::drag());
+                    let head = super::grab_area(head, 2);
+                    let head =
+                        ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::click_and_drag());
                     if head.hovered() || head.dragged() {
                         ctx.set_cursor_icon(if head.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                     }
-                    if head.dragged() {
+                    if super::moves(&head) {
                         frame.picked_up = Some((first.clone(), Some(n)));
                         frame.whole = f.node.names();
                     }
@@ -627,9 +814,12 @@ impl Host<'_> {
                 Some(s) if s.panel == panel && s.live == live => s.start,
                 _ => live.and_then(|n| tree.floats.get(n)).map(|f| f.rect),
             };
-            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start });
+            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start, lifted: false });
         }
         let Some(st) = state.clone() else { return };
+        if st.lifted {
+            frame.dropped |= ctx.input(|i| i.pointer.any_released()) || theme::esc_pressed(ctx);
+        }
         // A release no group saw (its group was not drawn that frame) still ends the drag.
         if !frame.dropped && !ctx.input(|i| i.pointer.any_down()) {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
@@ -735,6 +925,7 @@ impl Host<'_> {
                 let content = &mut *frame.content;
                 let name = names[i].clone();
                 let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| content.body(ui, &name));
+                note_drawn(&ctx, self.module, &names[i]);
                 state.pinned = pinned;
                 if !keep {
                     state = Default::default();
@@ -743,6 +934,37 @@ impl Host<'_> {
             super::set_card_state(&ctx, &id, state);
         }
     }
+}
+
+/// What the user picked in a panel's menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Go {
+    Edge(Side),
+    Float,
+    Window,
+    Hide,
+}
+
+/// The rows every panel's menu ends with: where the panel goes. `own_window`: it is in one now.
+fn place_menu(ui: &mut egui::Ui, name: &str, own_window: bool) -> Option<Go> {
+    let mut rows = vec![
+        ("left", format!("Dock {name} at the left"), "Dragging its tab moves it too", Go::Edge(Side::Left)),
+        ("right", format!("Dock {name} at the right"), "Dragging its tab moves it too", Go::Edge(Side::Right)),
+        ("down", format!("Dock {name} at the bottom"), "Dragging its tab moves it too", Go::Edge(Side::Bottom)),
+        ("open", format!("Float {name}"), "Over the work area, where you drag it", Go::Float),
+    ];
+    if !own_window {
+        rows.push(("export", format!("Open {name} in its own window"), "For another screen. Closing it puts the panel back", Go::Window));
+    }
+    rows.push(("eye", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
+    let mut out = None;
+    for (icon, label, tip, go) in rows {
+        if crate::ui::menu::item(ui, icon, &label).on_hover_text(tip).clicked() {
+            out = Some(go);
+            ui.close();
+        }
+    }
+    out
 }
 
 /// An edge's saved size after a frame: unchanged unless its seam moved (`grow`), so a narrower layout that draws the

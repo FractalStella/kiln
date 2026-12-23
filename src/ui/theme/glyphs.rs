@@ -1,6 +1,7 @@
 use super::*;
 
-pub(super) fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
+/// The icon of a module, drawn 9 px to every side of `c`; false when `id` has none here. Reached through `draw_glyph`.
+fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
     let st = Stroke::new(1.6, col);
     let l = |a: (f32, f32), b: (f32, f32)| p.line_segment([pos2(c.x + a.0, c.y + a.1), pos2(c.x + b.0, c.y + b.1)], st);
     let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
@@ -32,26 +33,6 @@ pub(super) fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
                     if x == 0.0 { col } else { a(col, 120) },
                     st,
                 ));
-            }
-        }
-        "paint" => {
-            for (i, j, f) in [
-                (0, 0, true),
-                (1, 0, false),
-                (2, 0, false),
-                (0, 1, false),
-                (1, 1, true),
-                (2, 1, false),
-                (0, 2, false),
-                (1, 2, false),
-                (2, 2, true),
-            ] {
-                let r = Rect::from_min_size(pt(-8.0 + i as f32 * 6.0, -8.0 + j as f32 * 6.0), vec2(5.0, 5.0));
-                if f {
-                    p.rect_filled(r, 0.0, col);
-                } else {
-                    p.rect_stroke(r, 0.0, Stroke::new(1.0, a(col, 150)), StrokeKind::Inside);
-                }
             }
         }
         "generate" => {
@@ -138,10 +119,9 @@ pub(super) fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 p.rect_stroke(Rect::from_min_size(pt(x, 8.0 - h), vec2(*w, *h)), 0.0, st, StrokeKind::Inside);
             }
         }
-        _ => {
-            p.circle_stroke(c, 7.0, st);
-        }
+        _ => return false,
     }
+    true
 }
 
 pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
@@ -326,20 +306,20 @@ pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
 
 pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-    let p = ui.painter();
-    let c = rect.center();
-    let st = Stroke::new(1.3, col);
-    p.line_segment([pos2(c.x - 6.5, c.y), pos2(c.x + 6.5, c.y)], st);
-    p.rect_filled(Rect::from_center_size(pos2(c.x + 2.0, c.y), vec2(4.0, 9.0)), 0.0, col);
+    glyph(ui.painter(), "drive", rect.center(), col);
 }
 
-/// `glyph` drawn `width` wide instead of `size::ICON`. The glyphs are drawn for the icon size, so the shapes it
-/// adds are scaled about `c` afterwards (line widths too) rather than every glyph taking a size.
+/// `glyph` drawn `width` wide instead of `size::ICON`.
 pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
+    scaled(p, c, width / size::ICON, || glyph(p, id, c, col));
+}
+
+/// What the closure `draw` adds to `p`, scaled by `s` about `c`. Icons are drawn for one size, so their shapes are scaled
+/// afterwards (line widths too) rather than every icon taking a size.
+fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
     let first = p.add(Shape::Noop);
-    glyph(p, id, c, col);
+    let out = draw();
     let end = p.add(Shape::Noop);
-    let s = width / size::ICON;
     let t = egui::emath::TSTransform::new(c.to_vec2() * (1.0 - s), s);
     p.ctx().graphics_mut(|g| {
         let list = g.entry(p.layer_id());
@@ -347,6 +327,7 @@ pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
             list.mutate_shape(egui::layers::ShapeIdx(i), |cs| cs.shape.transform(t));
         }
     });
+    out
 }
 
 /// A `size::BADGE` icon at the bottom right corner inside `rect` (a thumbnail), on a backing that keeps it readable
@@ -360,7 +341,17 @@ pub fn corner_badge(p: &Painter, rect: Rect, id: &str, col: Color32) -> Rect {
     badge
 }
 
+/// The icon `id`, drawn for a box of `size::ICON` around `c`. An unknown id is a plain ring; a test keeps the source
+/// free of those.
 pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
+    if !draw_glyph(p, id, c, col) {
+        p.circle_stroke(c, 5.0, Stroke::new(1.5, col));
+    }
+}
+
+/// Draws the icon `id`, or says that there is none. Every icon id of Kiln is known here: the arms below, then the
+/// modules' own icons.
+pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
     let st = Stroke::new(1.5, col);
     let thin = Stroke::new(1.1, col);
@@ -735,7 +726,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "key" => {
             p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.5, 0.0), pt(0.0, 6.5), pt(-5.5, 0.0)], soft, st));
         }
-        "loop" => {
+        "loop" | "restart" => {
             p.add(Shape::line(arc(0.0, 0.0, 5.6, -0.6, TAU - 1.0), st));
             let e = pt(5.6 * (-0.6f32).cos(), 5.6 * (-0.6f32).sin());
             p.add(Shape::convex_polygon(vec![e + vec2(-3.0, -2.6), e + vec2(3.2, -1.2), e + vec2(-0.6, 3.4)], col, Stroke::NONE));
@@ -764,6 +755,92 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_filled(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, soft);
             p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside);
             p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
+        }
+        "columns" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.0, -6.0), pt(7.0, 6.0)), 1.5, st, StrokeKind::Inside);
+            l((0.0, -6.0), (0.0, 6.0), st);
+        }
+        "heading" => {
+            l((-4.5, -6.0), (-4.5, 6.0), st);
+            l((4.5, -6.0), (4.5, 6.0), st);
+            l((-4.5, 0.0), (4.5, 0.0), st);
+        }
+        "bold" => {
+            let heavy = Stroke::new(2.4, col);
+            l((-3.5, -6.0), (-3.5, 6.0), heavy);
+            p.add(Shape::line(vec![pt(-3.5, -6.0), pt(1.5, -6.0), pt(3.5, -3.0), pt(1.5, 0.0), pt(-3.5, 0.0)], heavy));
+            p.add(Shape::line(vec![pt(1.5, 0.0), pt(4.5, 3.0), pt(2.0, 6.0), pt(-3.5, 6.0)], heavy));
+        }
+        "italic" => {
+            l((-1.0, -6.0), (5.0, -6.0), st);
+            l((-5.0, 6.0), (1.0, 6.0), st);
+            l((2.0, -6.0), (-2.0, 6.0), st);
+        }
+        "bullets" => {
+            for y in [-5.0f32, 0.0, 5.0] {
+                p.circle_filled(pt(-6.0, y), 1.3, col);
+                l((-2.5, y), (7.0, y), st);
+            }
+        }
+        "checkbox" => {
+            p.rect_stroke(Rect::from_min_max(pt(-6.5, -6.5), pt(6.5, 6.5)), 2.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-3.5, 0.0), pt(-1.0, 2.8), pt(3.8, -2.8)], st));
+        }
+        "link" => {
+            // Two rings of a chain, leaning.
+            p.add(Shape::line(vec![pt(-1.0, -3.0), pt(2.5, -6.5), pt(6.5, -2.5), pt(3.0, 1.0)], st));
+            p.add(Shape::line(vec![pt(1.0, 3.0), pt(-2.5, 6.5), pt(-6.5, 2.5), pt(-3.0, -1.0)], st));
+            l((-2.5, 2.5), (2.5, -2.5), st);
+        }
+        "wikilink" => {
+            // The brackets of [[a link]], one bold pair: two thin pairs read as a film strip at this size.
+            for side in [-1.0f32, 1.0] {
+                p.add(Shape::line(
+                    vec![pt(side * 2.5, -6.0), pt(side * 6.0, -6.0), pt(side * 6.0, 6.0), pt(side * 2.5, 6.0)],
+                    Stroke::new(2.2, col),
+                ));
+            }
+        }
+        "note" => {
+            // A page with a folded corner and lines of text.
+            p.add(Shape::closed_line(vec![pt(-5.5, -7.0), pt(1.5, -7.0), pt(5.5, -3.0), pt(5.5, 7.0), pt(-5.5, 7.0)], st));
+            p.add(Shape::line(vec![pt(1.5, -7.0), pt(1.5, -3.0), pt(5.5, -3.0)], thin));
+            l((-3.0, 0.5), (3.0, 0.5), thin);
+            l((-3.0, 3.5), (1.5, 3.5), thin);
+        }
+        "paste" => {
+            // A clipboard with a sheet's lines.
+            p.rect_stroke(Rect::from_min_max(pt(-5.5, -5.5), pt(5.5, 7.0)), 0.0, st, StrokeKind::Inside);
+            p.rect_filled(Rect::from_min_max(pt(-2.5, -7.5), pt(2.5, -3.5)), 0.0, col);
+            l((-3.0, 0.0), (3.0, 0.0), thin);
+            l((-3.0, 3.0), (3.0, 3.0), thin);
+        }
+        "outline" => {
+            // A solid shape with a line around it.
+            p.rect_filled(Rect::from_center_size(c, vec2(7.0, 7.0)), 0.0, col);
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 0.0, st, StrokeKind::Inside);
+        }
+        "drive" => {
+            // A slider and its handle: one value drives another.
+            l((-6.5, 0.0), (6.5, 0.0), st);
+            p.rect_filled(Rect::from_center_size(pt(2.0, 0.0), vec2(4.0, 9.0)), 0.0, col);
+        }
+        "flame" => {
+            p.add(Shape::closed_line(
+                vec![pt(0.5, -7.5), pt(4.5, -2.0), pt(5.0, 2.5), pt(2.5, 6.5), pt(-2.5, 6.5), pt(-5.0, 2.5), pt(-3.5, -1.5), pt(-1.5, 0.0)],
+                st,
+            ));
+            p.add(Shape::line(vec![pt(-1.5, 6.0), pt(-1.0, 3.5), pt(0.5, 1.5), pt(1.8, 4.0), pt(1.5, 6.0)], thin));
+        }
+        "tag" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(0.0, -6.0), pt(7.0, 1.0), pt(1.0, 7.0), pt(-7.0, -1.0)], st));
+            p.circle_filled(pt(-3.5, -2.5), 1.4, col);
+        }
+        "pin" => {
+            l((-4.0, -7.5), (4.0, -7.5), st);
+            p.add(Shape::convex_polygon(vec![pt(-2.4, -7.5), pt(2.4, -7.5), pt(3.4, -1.0), pt(-3.4, -1.0)], soft, st));
+            l((-5.5, 0.5), (5.5, 0.5), st);
+            l((0.0, 0.5), (0.0, 7.5), st);
         }
         "eye" => {
             let top: Vec<Pos2> = (0..=12)
@@ -828,8 +905,6 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((0.0, 3.0), (-3.5, 8.0), st);
             l((0.0, 3.0), (3.5, 8.0), st);
         }
-        "animate" => icon(p, "animate", c, col),
-        "music" => icon(p, "music", c, col),
         "volume" | "mute" => {
             p.add(Shape::convex_polygon(
                 vec![pt(-8.0, -3.0), pt(-4.0, -3.0), pt(1.0, -7.5), pt(1.0, 7.5), pt(-4.0, 3.0), pt(-8.0, 3.0)],
@@ -1023,6 +1098,39 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_stroke(Rect::from_center_size(c, vec2(16.0, 14.0)), 1.5, st, StrokeKind::Inside);
             l((2.5, -6.5), (2.5, 6.5), st);
             l((2.5, 0.0), (7.5, 0.0), thin);
+        }
+        "dots" => {
+            for x in [-5.0f32, 0.0, 5.0] {
+                p.circle_filled(pt(x, 0.0), 1.5, col);
+            }
+        }
+        "board" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 14.0)), 1.5, st, StrokeKind::Inside);
+            for (x, h) in [(-3.5f32, 7.0f32), (0.0, 4.0), (3.5, 6.0)] {
+                l((x, -3.5), (x, -3.5 + h), st);
+            }
+        }
+        "calendar" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.0, -5.5), pt(7.0, 7.0)), 1.5, st, StrokeKind::Inside);
+            l((-6.5, -1.5), (6.5, -1.5), thin);
+            l((-3.5, -7.5), (-3.5, -4.0), st);
+            l((3.5, -7.5), (3.5, -4.0), st);
+            p.circle_filled(pt(3.0, 3.0), 1.4, col);
+        }
+        "roadmap" => {
+            for (x0, x1, y) in [(-7.0f32, 0.0f32, -5.0f32), (-3.0, 4.5, 0.0), (1.5, 7.0, 5.0)] {
+                l((x0, y), (x1, y), Stroke::new(2.6, col));
+            }
+        }
+        "archive" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.5, -6.5), pt(7.5, -2.5)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-6.0, 6.5), pt(6.0, 6.5), pt(6.0, -2.5)], st));
+            l((-2.0, 1.0), (2.0, 1.0), st);
+        }
+        "sort" => {
+            for (x, y) in [(7.0f32, -5.0f32), (3.0, 0.0), (-1.0, 5.0)] {
+                l((-7.0, y), (x, y), st);
+            }
         }
         "menu" => {
             for y in [-4.5f32, 0.0, 4.5] {
@@ -1241,8 +1349,8 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             }
             p.add(Shape::convex_polygon(v, soft, st));
         }
-        _ => {
-            p.circle_stroke(c, 5.0, st);
-        }
+        // The module icons are drawn larger than the rest, so they are brought down to the same box.
+        _ => return scaled(p, c, 0.85, || icon(p, id, c, col)),
     }
+    true
 }

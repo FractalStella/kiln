@@ -111,7 +111,7 @@ impl Rig2d {
                 self.x.cv.fit_pending = true;
             }
             ui.separator();
-            ui.label("handles:");
+            ui.label("Handles:");
             let n = self.x.ksel.len();
             for (lbl, kind, tip) in [
                 ("Auto", 0, "Smooth tangents computed from the neighbours"),
@@ -474,7 +474,7 @@ impl Rig2d {
                                 s.push(*ks);
                             }
                         }
-                        self.status = format!("{} keys selected", s.len());
+                        self.status = crate::util::text::pl(format!("{} key(s) selected", s.len()));
                         self.x.ksel = s;
                     }
                 }

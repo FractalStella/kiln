@@ -41,10 +41,7 @@ impl Projects {
         };
         if self.cfg.token.is_empty() {
             if !with_header {
-                ui.label(
-                    egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.")
-                        .color(theme::TEXT_MUTED),
-                );
+                crate::github_login::sign_in_note(ui, "Sign in to list your repositories that are not on this computer.");
             }
             return None;
         }

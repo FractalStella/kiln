@@ -105,6 +105,7 @@ impl Shell {
         }
         let after = self.wall_state();
         self.home_undo.changed(before, &after);
+        self.search_as_you_type(ctx);
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.prefs_window(ctx);
@@ -126,6 +127,16 @@ impl Shell {
         }
         if self.auto_shot.is_some() {
             ctx.request_repaint();
+        }
+    }
+
+    // Typing on Home, with no box or window to take it, opens Search holding what was typed.
+    fn search_as_you_type(&mut self, ctx: &egui::Context) {
+        if self.palette.is_some() || self.info.is_some() || ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        if let Some(query) = ctx.input(|i| home::search_start(&i.events)) {
+            self.palette = Some(Palette { query, seeded: true, ..Default::default() });
         }
     }
 

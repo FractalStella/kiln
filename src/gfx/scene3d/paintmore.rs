@@ -185,11 +185,11 @@ impl BuildTab {
                     crate::theme::kit::selectable_value(ui, &mut self.pm.blend, b, l);
                 }
             });
-            crate::theme::color_rgb(ui, &mut self.paint_color);
+            crate::ui::colour::button(ui, &mut self.paint_color);
             if self.pm.gradient {
                 ui.label("to");
                 let mut second = self.second_colour();
-                if crate::theme::color_rgb(ui, &mut second).changed() {
+                if crate::ui::colour::button(ui, &mut second).changed() {
                     self.pm.second = Some(second);
                 }
             }
@@ -222,7 +222,10 @@ impl BuildTab {
     pub(super) fn mask_buttons(&mut self, ui: &mut egui::Ui) {
         if let Some((_, faces)) = &self.pm.mask {
             let n = faces.len();
-            if crate::theme::btn_any(ui, format!("Unmask ({n} faces only)")).on_hover_text("Paint everywhere again").clicked() {
+            if crate::theme::btn_any(ui, crate::util::text::pl(format!("Unmask ({n} face(s) only)")))
+                .on_hover_text("Paint everywhere again")
+                .clicked()
+            {
                 self.pm.mask = None;
             }
         } else {
@@ -474,12 +477,12 @@ impl BuildTab {
                 }
             });
             if self.pm.tool != TexTool::Clone && self.pm.tool != TexTool::Stencil {
-                crate::theme::color_rgb(ui, &mut self.paint_color);
+                crate::ui::colour::button(ui, &mut self.paint_color);
             }
             if self.pm.tool == TexTool::Gradient {
                 ui.label("to");
                 let mut second = self.second_colour();
-                if crate::theme::color_rgb(ui, &mut second).changed() {
+                if crate::ui::colour::button(ui, &mut second).changed() {
                     self.pm.second = Some(second);
                 }
             }

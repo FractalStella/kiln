@@ -1,7 +1,9 @@
 use super::*;
 
+/// The pop-outs and Filter are left out: a tool bar button or an open filter shows them.
 fn all_panels() -> Vec<String> {
-    let mut v: Vec<String> = PANELS.iter().map(|p| p.0.to_string()).collect();
+    let popouts = [drops::BRUSH, drops::GRADIENT, drops::SYMMETRY, adjust_panel::PANEL];
+    let mut v: Vec<String> = PANELS.iter().map(|p| p.0.to_string()).filter(|p| !popouts.contains(&p.as_str())).collect();
     v.sort();
     v
 }
@@ -35,7 +37,7 @@ fn the_default_is_the_mockup() {
 #[test]
 fn a_saved_layout_loses_the_panels_paint_no_longer_has() {
     let mut t = default_tree();
-    t.put("props", Drop::Into("brushes".into()), crate::theme::size::DOCK_TOOLS.default);
+    t.put("props", crate::ui::dock::tree::Drop::Into("brushes".into()), crate::theme::size::DOCK_TOOLS.default);
     t.hidden.push("library".into());
     // What Host::load does with a saved tree.
     let known = PANELS.map(|p| p.0);
@@ -92,4 +94,15 @@ fn six_brushes_and_four_layers_show_at_1600_by_900() {
     assert!(tall[0] >= open_height(least[0]), "the wheel, the colour row and a palette row show whole: {tall:?}");
     assert!(tall[1] >= open_height(brushes_body(6.0)), "six brushes: {tall:?}");
     assert!(tall[2] >= open_height(layers_body(4.0)), "four layers: {tall:?}");
+}
+
+#[test]
+fn no_dock_folds_at_1024_by_700() {
+    use crate::theme::size;
+    use crate::ui::dock::open_height;
+    // The seams between the bars take two points.
+    let room = 700.0 - size::TOP_BAR - size::BAR - size::STATUS - 2.0;
+    let tight = [super::super::colour_panel::tight_body(), brushes_body(TIGHT_BRUSH_ROWS), layers_body(LEAST_LIST_ROWS)];
+    let tall = tight.iter().map(|b| open_height(*b)).sum::<f32>();
+    assert!(tall <= room, "{tall} in {room}");
 }

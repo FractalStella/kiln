@@ -63,7 +63,7 @@ impl Rig2d {
         }
         let names: Vec<String> = bones.iter().map(|b| self.bone_name(*b)).collect();
         resp.on_hover_text(format!(
-            "Skinned to {} bone{}: {}\n(each dot is the bone's color on the canvas and in the bone list)",
+            "Skinned to {} bone{}: {}\n(each dot is the bone's colour on the canvas and in the bone list)",
             names.len(),
             if names.len() == 1 { "" } else { "s" },
             names.join(", ")
@@ -107,9 +107,9 @@ impl Rig2d {
             nd.name = format!("Deform group {gid}");
         }
         self.status = if set.is_empty() {
-            format!("Deform group of {} layers (no bones yet: bind the group once bones exist)", layers.len())
+            crate::util::text::pl(format!("Deform group of {} layer(s) (no bones yet: bind the group once bones exist)", layers.len()))
         } else {
-            crate::pl(format!("Deform group: {n} layers share a binding to {} bone(s)", set.len()))
+            crate::pl(crate::util::text::pl(format!("Deform group: {n} layer(s) share a binding to {} bone(s)", set.len())))
         };
         bump_rev();
         self.dirty = true;
@@ -161,7 +161,7 @@ impl Rig2d {
         let (x0, y0, x1, y1) = (x0.floor(), y0.floor(), x1.ceil(), y1.ceil());
         let (w, h) = ((x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32);
         if w > 4096 || h > 4096 {
-            self.status = format!("Merge: result would be {w}x{h}, over the 4096 px limit");
+            self.status = format!("Merge: result would be {w} × {h}, over the 4096 px limit");
             return;
         }
         let mut keep: HashSet<Id> = layers.iter().copied().collect();
@@ -220,7 +220,7 @@ impl Rig2d {
         self.set_items(layers.clone(), vec![], None);
         self.delete_selection();
         self.sel_only(Sel::Node(id));
-        self.status = format!("Merged {} layers into '{name}' ({w}x{h}); Ctrl+Z undoes", layers.len());
+        self.status = crate::util::text::pl(format!("Merged {} layer(s) into '{name}' ({w} × {h}); Ctrl+Z undoes", layers.len()));
         bump_rev();
         self.dirty = true;
         self.refresh_pose();
@@ -237,11 +237,11 @@ impl Rig2d {
                 "Light direction in degrees (0 = from the right, 90 = from above, 180 = from the left)",
                 "Blur radius of the height field in texels: larger = softer, rounder shading",
             ];
-            let r = ui.add(crate::theme::slider(&mut s.strength, 0.0..=1.5).text("strength")).on_hover_text(tips[0]);
+            let r = ui.add(crate::theme::slider(&mut s.strength, 0.0..=1.5).text("Strength")).on_hover_text(tips[0]);
             done |= r.drag_stopped() || r.lost_focus();
-            let r = ui.add(crate::theme::slider(&mut s.angle, -180.0..=180.0).text("light °")).on_hover_text(tips[1]);
+            let r = ui.add(crate::theme::slider(&mut s.angle, -180.0..=180.0).text("Light °")).on_hover_text(tips[1]);
             done |= r.drag_stopped() || r.lost_focus();
-            let r = ui.add(crate::theme::slider(&mut s.soft, 1.0..=48.0).text("softness px")).on_hover_text(tips[2]);
+            let r = ui.add(crate::theme::slider(&mut s.soft, 1.0..=48.0).text("Softness px")).on_hover_text(tips[2]);
             done |= r.drag_stopped() || r.lost_focus();
         }
         if s != old {

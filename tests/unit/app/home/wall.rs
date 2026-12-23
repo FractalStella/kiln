@@ -33,3 +33,10 @@ fn wall_history_undoes_and_redoes_one_change_at_a_time() {
     h.changed(2, &5);
     assert_eq!(h.redo(5), None, "a new change drops the redo steps");
 }
+#[test]
+fn typing_a_word_starts_a_search_but_shortcut_keys_do_not() {
+    let typed = |t: &str| super::search_start(&[eframe::egui::Event::Text(t.into())]);
+    assert_eq!(typed("pa"), Some("pa".into()));
+    assert_eq!(typed("?"), None);
+    assert_eq!(typed(" "), None);
+}

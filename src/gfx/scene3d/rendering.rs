@@ -444,7 +444,7 @@ impl BuildTab {
             }
             self.still.status = match failed {
                 Some(e) => format!("Could not write the frames: {e}"),
-                None => format!("Wrote {} frames to {}", film.made.len(), folder.display()),
+                None => crate::util::text::pl(format!("Wrote {} frame(s) to {}", film.made.len(), folder.display())),
             };
         } else {
             let (format, ext) = match output {
@@ -641,7 +641,7 @@ impl BuildTab {
                         "0 is black and white",
                     );
                     crate::theme::kit::prop_row(ui, "Tint", "", |ui| {
-                        crate::theme::color_rgb(ui, &mut e.tint);
+                        crate::ui::colour::button(ui, &mut e.tint);
                     });
                     row(
                         ui,
@@ -672,7 +672,7 @@ impl BuildTab {
                     );
                     if e.outline > 0.0 {
                         crate::theme::kit::prop_row(ui, "Line colour", "", |ui| {
-                            crate::theme::color_rgb(ui, &mut e.outline_colour);
+                            crate::ui::colour::button(ui, &mut e.outline_colour);
                         });
                     }
                     if ui
