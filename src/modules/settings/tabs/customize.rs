@@ -11,22 +11,24 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod computer;
 mod storage;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Look,
-    Accounts,
     Storage,
+    Computer,
 }
 pub struct Customize {
     msg: String,
     target: Option<String>,
     page: Page,
     storage: storage::Storage,
+    computer: computer::Computer,
 }
 pub fn new() -> Box<dyn Tab> {
-    Box::new(Customize { msg: String::new(), target: None, page: Page::Look, storage: Default::default() })
+    Box::new(Customize { msg: String::new(), target: None, page: Page::Look, storage: Default::default(), computer: Default::default() })
 }
 
 fn shown(off: &[String], group: &str, id: &str) -> bool {
@@ -200,7 +202,7 @@ impl Tab for Customize {
         "customize"
     }
     fn help(&self) -> &'static str {
-        "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it."
+        "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it.\nThis computer: your name and GitHub account."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         use crate::forge_ui as f;
@@ -235,6 +237,9 @@ impl Tab for Customize {
                 self.target = None;
             }
         }
+        if !mailbox::receive::<crate::modules::settings::ShowThisComputer>().is_empty() {
+            self.page = Page::Computer;
+        }
         let mut page = self.page;
         theme::module_bar(
             ui,
@@ -245,33 +250,18 @@ impl Tab for Customize {
                     &mut page,
                     &[
                         (Page::Look, "Look", "Effects and backgrounds"),
-                        (Page::Accounts, "Accounts", "Your GitHub account"),
                         (Page::Storage, "Storage", "What you imported and the space it takes"),
+                        (Page::Computer, "This computer", "Your name and GitHub account"),
                     ],
                 );
             },
             |_| {},
         );
         self.page = page;
-        if self.page == Page::Accounts {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
-                theme::kit::section_card(ui, "GitHub", "Optional: Kiln works without it", "user", |ui| {
-                    if let Some(name) = crate::github_login::who() {
-                        ui.label(format!("Signed in as {name}"));
-                        if theme::btn(ui, "Account…").on_hover_text("See who is signed in, or sign out").clicked() {
-                            crate::github_login::account();
-                        }
-                    } else {
-                        crate::github_login::sign_in_note(ui, "To publish projects, see issues, and list your repositories.");
-                    }
-                });
-            });
-            return;
-        }
-        if self.page == Page::Storage {
+        if self.page != Page::Look {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16)))
-                .show(ui, |ui| self.storage.ui(ui));
+                .show(ui, |ui| if self.page == Page::Storage { self.storage.ui(ui) } else { self.computer.ui(ui) });
             return;
         }
         let mut cfg = wallpaper::config();
