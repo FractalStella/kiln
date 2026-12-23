@@ -97,6 +97,9 @@ fn line(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
     ((child.min_rect().right() - x0).max(0.0), child.min_rect())
 }
 
+/// Added to the bar's width for a slot that takes several lines, so `place` never takes it for one that fits.
+const WIDER: f32 = 1.0;
+
 /// Draws a bar of `height` (one line; it grows by lines when it wraps) over the width left in `ui`, with `INSET`
 /// margins at both ends. `id` keeps the slot widths between frames.
 pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
@@ -173,7 +176,7 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 let got = child.min_rect();
                 // On several lines its width says nothing: it asks for a line of its own next time, and is measured there.
                 let one_line = got.height() <= height.max(if shares { free.height() } else { 0.0 }) + 0.5;
-                now.right = if one_line { (inner.right() - got.left()).max(0.0) } else { inner.width() };
+                now.right = if one_line { (inner.right() - got.left()).max(0.0) } else { inner.width() + WIDER };
                 // A right slot that drew nothing takes no line of its own.
                 if now.right > 0.0 && !shares {
                     y += got.height().max(height);

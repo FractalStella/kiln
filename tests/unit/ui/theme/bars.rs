@@ -241,3 +241,23 @@ fn a_right_slot_that_grows_leaves_the_shared_line_and_comes_back() {
     assert!(settled(7) > shared, "seven items do not fit beside the last line");
     assert_eq!(settled(1), shared);
 }
+
+#[test]
+fn a_right_end_wider_than_the_bar_stays_wrapped_on_every_frame() {
+    let ctx = context();
+    let mut heights = vec![];
+    for _ in 0..6 {
+        draw(&ctx, |ui| {
+            let top = ui.cursor().top();
+            let right = |ui: &mut egui::Ui| {
+                for _ in 0..12 {
+                    ui.allocate_exact_size(vec2(100.0, 20.0), egui::Sense::hover());
+                }
+            };
+            bar(ui, "right_only", 30.0, Slots { right: Some(Box::new(right)), ..Default::default() });
+            heights.push(ui.cursor().top() - top);
+        });
+    }
+    let settled = &heights[heights.len() - 3..];
+    assert!(settled.iter().all(|h| *h > 40.0), "two lines each time: {heights:?}");
+}
