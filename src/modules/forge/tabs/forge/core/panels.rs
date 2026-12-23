@@ -811,26 +811,23 @@ impl Engine {
                 })));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More"))
-                    .show(|ui| {
-                        crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
-                            crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
-                        })
-                        .response
-                        .on_hover_text("Make a new scene  Ctrl+N");
-                        if crate::ui::menu::item(ui, "expand", "Open every branch").clicked() {
-                            if let Some(s) = &this.scene {
-                                this.expanded.extend(tree_paths(&s.tree));
-                            }
-                            ui.close();
-                        }
-                        if crate::ui::menu::item(ui, "collapse", "Close every branch").clicked() {
-                            this.expanded.retain(|p| p == ".");
-                            ui.close();
-                        }
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "New scene, open or close every branch")).show(|ui| {
+                    crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
+                        crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })
                     .response
-                    .on_hover_text("New scene, open or close every branch");
+                    .on_hover_text("Make a new scene  Ctrl+N");
+                    if crate::ui::menu::item(ui, "expand", "Open every branch").clicked() {
+                        if let Some(s) = &this.scene {
+                            this.expanded.extend(tree_paths(&s.tree));
+                        }
+                        ui.close();
+                    }
+                    if crate::ui::menu::item(ui, "collapse", "Close every branch").clicked() {
+                        this.expanded.retain(|p| p == ".");
+                        ui.close();
+                    }
+                });
                 if !narrow {
                     ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
                 }

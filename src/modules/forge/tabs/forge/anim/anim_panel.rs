@@ -590,62 +590,59 @@ impl Engine {
                     }
                 });
             crate::theme::kit::menu_button(ui, "+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More"))
-                .show(|ui| {
-                    ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                    for (index, label) in LOOPS.iter().enumerate() {
-                        if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
-                            acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Looping, plays on start, snapping, libraries")).show(|ui| {
+                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
+                for (index, label) in LOOPS.iter().enumerate() {
+                    if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
+                        acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
+                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                let mut starts = self.xf.x.anim.autoplay == name;
+                if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
+                    acts.push(Act::Call(
+                        "anim_settings",
+                        json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
+                        Rk::Quiet,
+                    ));
+                    acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Snap step");
+                    let mut wanted = step;
+                    let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
+                    if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
+                        acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
+                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Onion frames");
+                    if self.xf.x.anim.onion_count < 1 {
+                        self.xf.x.anim.onion_count = 2;
+                    }
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
+                });
+                crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
+                    let root = self.xf.x.anim.root_motion.clone();
+                    for (value, label) in std::iter::once((String::new(), "Off".to_string()))
+                        .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
+                    {
+                        if crate::ui::menu::choice(ui, root == value, &label).clicked() {
+                            acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             ui.close();
                         }
                     }
-                    ui.separator();
-                    let mut starts = self.xf.x.anim.autoplay == name;
-                    if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
-                        acts.push(Act::Call(
-                            "anim_settings",
-                            json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
-                            Rk::Quiet,
-                        ));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label("Snap step");
-                        let mut wanted = step;
-                        let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
-                        if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
-                            acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
-                            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Onion frames");
-                        if self.xf.x.anim.onion_count < 1 {
-                            self.xf.x.anim.onion_count = 2;
-                        }
-                        ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
-                    });
-                    crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
-                        let root = self.xf.x.anim.root_motion.clone();
-                        for (value, label) in std::iter::once((String::new(), "Off".to_string()))
-                            .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
-                        {
-                            if crate::ui::menu::choice(ui, root == value, &label).clicked() {
-                                acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
-                                acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                                ui.close();
-                            }
-                        }
-                    });
-                    if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
-                        self.xf.x.anim.libraries_open = true;
-                        ui.close();
-                    }
-                    ui.separator();
-                })
-                .response
-                .on_hover_text("Looping, plays on start, snapping, libraries");
+                });
+                if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
+                    self.xf.x.anim.libraries_open = true;
+                    ui.close();
+                }
+                ui.separator();
+            });
             ui.add_space(4.0);
             if theme::icon_btn(ui, "key_before", "Jump to the key before").clicked() {
                 seek = Some(times.iter().rev().find(|t| **t < self.anim_time - 0.001).copied().unwrap_or(0.0));

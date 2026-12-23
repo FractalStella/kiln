@@ -1,5 +1,5 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts and switches. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, a};
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND};
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke, StrokeKind, vec2};
 
 /// Eight small bricks lit from the bottom: how hard something works the machine.

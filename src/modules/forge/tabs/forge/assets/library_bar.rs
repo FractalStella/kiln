@@ -118,74 +118,71 @@ impl Engine {
     }
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More"))
-            .show(|ui| {
-                if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
-                    .on_disabled_hover_text("Nothing to go forward to")
-                    .clicked()
-                {
-                    if let Some(dir) = self.xf.x.lib.forward.pop() {
-                        let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
-                        self.xf.x.lib.back.push(here);
-                    }
-                    ui.close();
+        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Search text, asset library, sorting and more")).show(|ui| {
+            if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
+                .on_disabled_hover_text("Nothing to go forward to")
+                .clicked()
+            {
+                if let Some(dir) = self.xf.x.lib.forward.pop() {
+                    let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
+                    self.xf.x.lib.back.push(here);
                 }
-                self.load_favorites(project);
-                let favorites = self.xf.x.lib.favorites.clone();
-                crate::ui::menu::sub(ui, "star", "Favourites", |ui| {
-                    if favorites.is_empty() {
-                        ui.label("Right-click a file or folder to add it here");
+                ui.close();
+            }
+            self.load_favorites(project);
+            let favorites = self.xf.x.lib.favorites.clone();
+            crate::ui::menu::sub(ui, "star", "Favourites", |ui| {
+                if favorites.is_empty() {
+                    ui.label("Right-click a file or folder to add it here");
+                }
+                for resource in &favorites {
+                    if crate::ui::menu::item(ui, "", &resource.trim_start_matches("res://")).clicked() {
+                        self.library_show(project, resource, acts);
+                        ui.close();
                     }
-                    for resource in &favorites {
-                        if crate::ui::menu::item(ui, "", &resource.trim_start_matches("res://")).clicked() {
-                            self.library_show(project, resource, acts);
-                            ui.close();
-                        }
+                }
+            });
+            ui.separator();
+            if crate::ui::menu::item(ui, "search", "Search text…")
+                .on_hover_text("Find text in every script and scene  Ctrl+Shift+F")
+                .clicked()
+            {
+                acts.push(Act::FindInFiles);
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "library", "Asset library…")
+                .on_hover_text("Browse community add-ons and install them into this project")
+                .clicked()
+            {
+                self.xf.x.assets.open = true;
+                ui.close();
+            }
+            ui.separator();
+            crate::ui::menu::sub(ui, "sort", "Sort by", |ui| {
+                for (index, name) in super::libx::SORTS.iter().enumerate() {
+                    if crate::ui::menu::choice(ui, self.xf.x.lib.sort as usize == index, &name).clicked() {
+                        self.xf.x.lib.sort = index as u8;
+                        self.xf.x.lib_cache = None;
+                        ui.close();
                     }
+                }
+            });
+            crate::ui::menu::check(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
+            let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
+            if crate::ui::menu::check(ui, &mut internal, "Show Kiln's own files")
+                .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
+                .changed()
+            {
+                super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
+            }
+            if self.xf.lib_view == 0 {
+                ui.horizontal(|ui| {
+                    ui.label("Picture size");
+                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false))
+                        .on_hover_text("Ctrl+scroll does this too");
                 });
-                ui.separator();
-                if crate::ui::menu::item(ui, "search", "Search text…")
-                    .on_hover_text("Find text in every script and scene  Ctrl+Shift+F")
-                    .clicked()
-                {
-                    acts.push(Act::FindInFiles);
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "library", "Asset library…")
-                    .on_hover_text("Browse community add-ons and install them into this project")
-                    .clicked()
-                {
-                    self.xf.x.assets.open = true;
-                    ui.close();
-                }
-                ui.separator();
-                crate::ui::menu::sub(ui, "sort", "Sort by", |ui| {
-                    for (index, name) in super::libx::SORTS.iter().enumerate() {
-                        if crate::ui::menu::choice(ui, self.xf.x.lib.sort as usize == index, &name).clicked() {
-                            self.xf.x.lib.sort = index as u8;
-                            self.xf.x.lib_cache = None;
-                            ui.close();
-                        }
-                    }
-                });
-                crate::ui::menu::check(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
-                let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
-                if crate::ui::menu::check(ui, &mut internal, "Show Kiln's own files")
-                    .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
-                    .changed()
-                {
-                    super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
-                }
-                if self.xf.lib_view == 0 {
-                    ui.horizontal(|ui| {
-                        ui.label("Picture size");
-                        ui.add(crate::theme::kit::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false))
-                            .on_hover_text("Ctrl+scroll does this too");
-                    });
-                }
-            })
-            .response
-            .on_hover_text("Search text, asset library, sorting and more");
+            }
+        });
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {

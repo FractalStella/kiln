@@ -1289,10 +1289,10 @@ impl Library {
             }
             let r = ui
                 .horizontal(|ui| {
-                    ui.add_space(depth as f32 * theme::SPACE_L);
+                    ui.add_space(depth as f32 * crate::theme::SPACE_L);
                     let label = format!("{leaf}  ({})", count(f, &self.items));
                     let on = self.filter.folder.as_deref() == Some(f.as_str());
-                    crate::ui::usage::as_one("Folder row", || theme::icon_text_button(ui, "folder", &label, on, f))
+                    crate::ui::usage::as_one("Folder row", || crate::theme::icon_text_button(ui, "folder", &label, on, f))
                 })
                 .inner;
             if r.clicked() {
