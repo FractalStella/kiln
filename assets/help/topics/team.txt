@@ -1,0 +1,2 @@
+# The team
+The people on this project are saved inside it, so teammates get the same list. Board offers them as card owners in their colour, and the Git Tracker marks who made each commit.

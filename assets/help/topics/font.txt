@@ -1,0 +1,15 @@
+# Characters
+Every character of the font is listed; click one to draw it. Tick what the font covers on the left.
+[Ctrl+C / Ctrl+V] Copy and paste a drawing
+
+# Print and scan
+Save the template pages, print them at 100% or draw over the PNGs, then import the scans, photos or edited files, or drop them on the window.
+
+# Accents
+Draw letters and accent marks once, then use Build accented letters (Characters view, left).
+
+# Ligatures
+Add letters that join (fi, ->) in the Characters view and draw them. They switch in automatically where the font is used.
+
+# Font info and export
+Font info (top bar) sets spacing and guide lines. Export font sets the designer, smoothing, and filling undrawn characters from a fallback font.

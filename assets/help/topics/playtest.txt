@@ -1,0 +1,10 @@
+# Reporting a bug
+Report a bug… at the top of the list takes what you type and Enter; !high #ui @tester v0.4.2 set severity, tags or kind, tester and build. New report (top right) opens the full form.
+[N or Ctrl+Shift+B] Report a bug
+
+# Screenshots
+Use Add, drop pictures on the window, or paste them.
+[Ctrl+V] Paste
+
+# Sorting and sharing
+Open, Closed and All switch the list like GitHub issues. Send to Board makes a card, Send open reports sends every new or confirmed one, and Export writes Markdown or CSV.

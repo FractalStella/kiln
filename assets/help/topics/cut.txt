@@ -1,0 +1,33 @@
+# Adding media
+Add media or drop files on the window, then press + next to a file to put it on the timeline. Cut needs the ffmpeg program for adding media, the preview and exporting.
+
+# Playing
+The playhead plays from where it is, and clicking or dragging the ruler moves it.
+[Space] Play
+[J / L] Step a second
+[Left / Right] Step a frame
+[Up / Down] Jump between cuts
+
+# Editing clips
+Drag a clip edge to trim or a clip sideways to move it; clips snap to each other and the playhead. Clips on a track play one after another, a gap shows black, and Close gaps removes them.
+[N] Turn snapping off
+[S] Split the selected clip at the playhead
+[Delete] Remove it
+[Shift+Delete] Remove it and close the hole
+[Ctrl+D] Duplicate
+[Ctrl+Z] Undo
+[+ / -] Zoom the timeline
+
+# Layers
+V2 and up sit on top of V1: drag a clip up to layer it, then key or mask it to see through.
+
+# Inspector and effects
+The inspector (right, while something is selected) has Clip, Effects, Motion and Key & mask pages. Drag an effect or transition onto a clip, click it for the selected clip, or drag it to the FX row to cover a stretch of time.
+
+# Viewer tools
+Move, Crop, Mask and Zoom in on… above the picture work right on it.
+[K] Add a keyframe
+[Esc] Stop a tool
+
+# Export
+Export makes an MP4. Saving a file inside a project with a game also puts the video in the game (OGV).

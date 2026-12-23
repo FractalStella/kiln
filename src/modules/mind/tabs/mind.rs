@@ -1506,9 +1506,6 @@ impl Tab for Mind {
         self.hist.sync(&self.doc);
         self.placed = false;
     }
-    fn help(&self) -> &'static str {
-        "Tools on the left: Select (V), Hand (H / Space / middle drag), Sticky (N), Text (T), Shapes (S, right-click for forms), Mind-map node (M), Connector (C), Pen (P), Highlighter, Eraser (E), Frame (F), Stamp, Picture, Templates\nWheel zooms at the cursor, Shift+wheel pans; Shift+1 fits everything, Shift+2 the selection; minimap and frame list bottom right\nClick selects, Shift adds, drag empty space to box-select; white squares resize (Shift keeps shape), the dot turns; drag a blue dot to connect or to grow a new sticky\nDouble-click edits text (empty space: new sticky); Tab adds a child, Enter a sibling; Esc stops\nThe bar over the selection: colour, shape, border, text size, bold, align, + Child, ⋯ (order, align, group, lock, duplicate); connectors: straight / elbow / curved, ends, colour, width, dash, label\nCtrl+C / X / V / D, Ctrl+G group, Ctrl+Z / Y, arrows nudge. Drop or paste pictures. Export: PNG (board or frame), SVG, Markdown outline"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc.objs.is_empty() && self.doc.conns.is_empty() {
             return vec![];

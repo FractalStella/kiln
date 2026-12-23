@@ -2045,9 +2045,6 @@ impl Tab for Studio {
     fn id(&self) -> &'static str {
         "studio"
     }
-    fn help(&self) -> &'static str {
-        "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script\nCtrl+Z / Ctrl+Shift+Z - undo / redo takes, clips, the script and effects"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.more_items(ui);
     }

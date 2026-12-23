@@ -885,9 +885,6 @@ impl Tab for Foley {
         }
         self.sel = self.doc.sounds.get(2).map(|s| s.id);
     }
-    fn help(&self) -> &'static str {
-        "Add sounds (or drop WAV, OGG, MP3, FLAC on the window), or Record from the microphone\nClick a sound to hear it; Ctrl or Shift click picks several; Space plays, Del removes\nDrag the white handles on the waveform to trim; set gain or normalise, fades, kind, rating, tags\nSearch finds names, tags and notes\nExport WAV writes the chosen sounds as they sound here; Send to sound bank shares them with the other modules"
-    }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "wav" | "ogg" | "mp3" | "flac"))
         {

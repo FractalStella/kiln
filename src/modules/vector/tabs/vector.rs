@@ -1231,9 +1231,6 @@ impl Tab for Vector {
             self.seen = self.art.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "V select, A points, P pen, M box, L oval, Y polygon or star, - line, T text\nPen: click for corners, drag for curves; click the first point to close\nPoints: drag anchors and handles, click a line to add one, double-click to switch corner and curve\nCtrl+D duplicate, Ctrl+G group, Ctrl+C and Ctrl+V, arrows nudge, wheel zooms, Space or middle-drag pans\nOpens and saves SVG; exports PNG"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         crate::modules::json_entry("vector.json", &self.art, &Art::default())
     }

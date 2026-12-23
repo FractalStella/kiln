@@ -512,9 +512,6 @@ impl Tab for Projects {
     fn id(&self) -> &'static str {
         "projects"
     }
-    fn help(&self) -> &'static str {
-        "The history of the project you are working in: changes, commits, pull and push, branches, issues and releases. 'See every project on this computer' lists the rest"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let cur_git = self.current().is_some_and(|p| p.is_git);
 

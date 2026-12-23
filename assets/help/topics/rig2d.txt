@@ -1,0 +1,28 @@
+# Setup and Animate
+Animate mode records a key for every change, at the playhead. Reset the pose to bring the selected bones, or all, back to the Setup pose there.
+
+# Bones
+To give a bone a new parent, use Set the parent and click the new one, or empty space for none. Esc also ends a bone chain.
+
+# Bending a chain
+With Tip follows the mouse (Select options, Animate), drag a bone to bend its chain.
+
+# Selecting and the pivot
+Alt while box selecting takes only what is fully inside.
+[Alt+drag the origin cross] Move the pivot
+
+# Layers
+Right-click a layer or bone for every action on the selection. Drag a layer row to reorder or regroup, and double-click to rename.
+
+# Pictures
+Drop PNG, JPG or WebP files on an open rig to add them as layers.
+
+# Bone colours
+Each bone keeps one colour: dots on a layer row show its skinned bones, and the anchor the bone it is pinned to. Select a layer to light up its bones, or a bone to outline its layers.
+
+# Keys on the timeline
+Delete removes the selected keys, and copy and paste work on keys.
+[Ctrl+C / Ctrl+V] Copy and paste keys
+
+# Sounds
+In the lane under the timeline, right-click to add a sound, drag to move, click to hear and Delete to remove. Drop WAV, OGG or MP3 files to place one at the playhead, and edit or split sounds in Tracker > SOUNDS.

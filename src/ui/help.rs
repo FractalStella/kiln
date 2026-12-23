@@ -1,5 +1,7 @@
-//! The one help window (F1; docs/design.md, Shortcuts): what the keys do, in every module and in the one on screen,
-//! searchable and changed in place, then what else there is to know about the module. The shell opens it.
+//! The one help window (F1; docs/design.md, Shortcuts): a list of pages at the left (the shortcuts, then short topics
+//! about the module on screen and about Kiln) and the picked one beside it. One search covers both. The shell opens it.
+pub mod topics;
+
 use super::actions::Action;
 use super::key_list::KeyList;
 use super::keymap;
@@ -10,9 +12,15 @@ use crate::ui::window;
 
 pub const TITLE: &str = "Help and shortcuts";
 
-const WIDTH: f32 = 720.0;
-const MAX_WIDTH: f32 = 900.0;
-const MIN_WIDTH: f32 = 560.0;
+const WIDTH: f32 = 880.0;
+const MAX_WIDTH: f32 = 1040.0;
+const MIN_WIDTH: f32 = 720.0;
+/// The list of pages.
+const LIST_W: f32 = 190.0;
+/// Column for the key caps of a topic.
+const TOPIC_KEYS_W: f32 = 210.0;
+/// The tallest the two panes grow.
+const PANE_MAX_H: f32 = 560.0;
 /// Room kept between the window and the edges of the screen.
 const EDGE: f32 = 32.0;
 /// Room taken by the title, the search row and the frame; the list gets the rest of the window.
@@ -47,25 +55,40 @@ const EVERYWHERE: &[(&str, &str)] = &[
 const ALSO_EVERYWHERE: &[(&str, &str)] =
     &[("Back to the Kiln tab", "Alt+Left"), ("Larger interface", "Ctrl+Num +"), ("Smaller interface", "Ctrl+-")];
 
-const ABOUT_KILN: &[&str] = &[
-    "Undo and redo belong to each module: they act in the one you are looking at. Opening or creating a project clears \
-     the undo history.",
-    "Right-click a module's tab, or click its small window button, to move it into its own window, for example on a second \
-     screen. Keys pressed there act on that module. Dock back, or closing that window, puts it back. Its file, Save and \
-     unsaved changes stay its own.",
-    "Projects save themselves every 2 minutes while there are unsaved changes. After a crash the work is offered back on \
-     the next start. A dot in the window title means unsaved changes.",
-    "Drop files on the window: a Kiln file opens in its module, anything else in the module that can use it.",
-    "On the Kiln tab, click a module's brick to open it and right-click it for its recent files. The empty cell adds a \
-     module. Going back to the Kiln tab leaves the module's work open.",
-];
-
 /// A module as the window lists it.
 pub struct Page {
     /// The module's id.
     pub id: &'static str,
     pub title: &'static str,
     pub lists: Vec<&'static KeyList>,
+    pub tabs: Vec<Tab>,
+}
+
+/// One tab of a module: its topics are found by its id.
+pub struct Tab {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// One line on what it is for; empty for none.
+    pub blurb: &'static str,
+}
+
+/// A topic as the window lists it.
+struct Entry<'a> {
+    /// The topic file's id and the place in it; 0 is the tab's blurb.
+    at: (&'static str, usize),
+    /// The heading it stands under in the list.
+    section: &'a str,
+    title: String,
+    text: &'static str,
+    keys: &'static [(&'static str, &'static str)],
+}
+
+/// The page shown beside the list.
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Sel {
+    #[default]
+    Shortcuts,
+    Topic(&'static str, usize),
 }
 
 /// What the module picker shows.
@@ -81,13 +104,14 @@ enum Pick {
 #[derive(Default)]
 pub struct HelpWindow {
     pick: Pick,
+    sel: Sel,
     filter: String,
     editor: KeyEditor,
 }
 
 impl HelpWindow {
-    /// Draws the window. False once it was closed. `here` is the module on screen; `about` has a title and a text for each of its tabs.
-    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>, about: &[(&str, String)]) -> bool {
+    /// Draws the window. False once it was closed. `here` is the module on screen.
+    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>) -> bool {
         let all: Vec<&'static KeyList> = pages.iter().flat_map(|p| p.lists.iter().copied()).collect();
         self.editor.listen(ctx, &all);
         let recording = super::shortcuts_window::recording(ctx);
@@ -105,8 +129,8 @@ impl HelpWindow {
                 theme::dialog_look(ui);
                 self.bar(ui, pages, here);
                 self.editor.refusal(ui);
-                let height = (screen.y - LIST_CHROME_H).max(LIST_MIN_H);
-                egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| self.body(ui, pages, here, about));
+                let height = (screen.y - LIST_CHROME_H).clamp(LIST_MIN_H, PANE_MAX_H);
+                self.body(ui, pages, here, height);
             });
         open && (recording || !theme::pressed_outside_windows(ctx))
     }
@@ -116,7 +140,7 @@ impl HelpWindow {
         let shown = self.shown(pages, here);
         ui.horizontal(|ui| {
             ui.add(
-                kit::TextEdit::search(&mut self.filter, "Find an action or a key")
+                kit::TextEdit::search(&mut self.filter, "Find an action, a key or a topic")
                     .id(egui::Id::unique("help_filter"))
                     .desired_width(SEARCH_W),
             );
@@ -138,6 +162,7 @@ impl HelpWindow {
             });
             if pick != current {
                 self.pick = pick;
+                self.sel = Sel::Shortcuts;
                 self.editor.stop();
             }
             let lists = || shown.iter().flat_map(|p| p.lists.iter());
@@ -160,19 +185,80 @@ impl HelpWindow {
         pages.iter().filter(|p| Some(p.id) == only).collect()
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, pages: &[Page], here: Option<&'static str>, about: &[(&str, String)]) {
+    /// The list of pages at the left, the picked page at the right.
+    fn body(&mut self, ui: &mut egui::Ui, pages: &[Page], here: Option<&'static str>, height: f32) {
         let needle = self.filter.trim().to_lowercase();
         let shown = self.shown(pages, here);
-        let mut found = everywhere(ui, &needle, shown.is_empty());
+        let entries: Vec<Entry> = entries(&shown).into_iter().filter(|e| found(e, &needle)).collect();
+        let keys = needle.is_empty() || any_keys(&shown, &needle);
+        if !keys && entries.is_empty() {
+            theme::empty_note(ui, "search", "Nothing found", "Try another word, or pick All modules.");
+            return;
+        }
+        // A search shows the first page that has a hit, when the picked one has none.
+        let there = match self.sel {
+            Sel::Shortcuts => keys,
+            Sel::Topic(id, i) => entries.iter().any(|e| e.at == (id, i)),
+        };
+        if !there {
+            self.sel = match entries.first() {
+                Some(e) if !keys => Sel::Topic(e.at.0, e.at.1),
+                _ => Sel::Shortcuts,
+            };
+        }
+        let before = self.sel;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(LIST_W, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                egui::ScrollArea::vertical().id_salt("help_pages").max_height(height).auto_shrink(false).show(ui, |ui| {
+                    if keys {
+                        kit::selectable_value(ui, &mut self.sel, Sel::Shortcuts, "Shortcuts");
+                    }
+                    let mut section = "";
+                    for e in &entries {
+                        if e.section != section {
+                            section = e.section;
+                            theme::section(ui, section);
+                        }
+                        kit::selectable_value(ui, &mut self.sel, Sel::Topic(e.at.0, e.at.1), e.title.as_str());
+                    }
+                });
+            });
+            ui.separator();
+            ui.vertical(|ui| {
+                let area = egui::ScrollArea::vertical().id_salt(("help_page", self.page_salt())).max_height(height).auto_shrink(false);
+                area.show(ui, |ui| match self.sel {
+                    Sel::Shortcuts => self.shortcuts(ui, &shown, &needle),
+                    Sel::Topic(id, i) => {
+                        if let Some(e) = entries.iter().find(|e| e.at == (id, i)) {
+                            topic(ui, e);
+                        }
+                    }
+                });
+            });
+        });
+        if self.sel != before {
+            self.editor.stop();
+        }
+    }
+
+    /// Each page keeps its own place in the scroll.
+    fn page_salt(&self) -> (&'static str, usize) {
+        match self.sel {
+            Sel::Shortcuts => ("", 0),
+            Sel::Topic(id, i) => (id, i),
+        }
+    }
+
+    fn shortcuts(&mut self, ui: &mut egui::Ui, shown: &[&Page], needle: &str) {
+        everywhere(ui, needle, shown.is_empty());
         let several = shown.len() > 1;
-        for page in &shown {
+        for page in shown {
             for list in &page.lists {
                 for (group, actions) in list.groups {
-                    let rows: Vec<&'static Action> = actions.iter().filter(|a| fits(list, group, a, &needle)).collect();
+                    let rows: Vec<&'static Action> = actions.iter().filter(|a| fits(list, group, a, needle)).collect();
                     if rows.is_empty() {
                         continue;
                     }
-                    found = true;
                     if several || page.lists.len() > 1 {
                         theme::section(ui, &format!("{}: {group}", list.title));
                     } else {
@@ -189,37 +275,92 @@ impl HelpWindow {
                 }
             }
         }
-        if !needle.is_empty() {
-            if !found {
-                theme::empty_note(ui, "search", "Nothing found", "Try another word, or pick All modules.");
-            }
-            return;
-        }
-        if self.pick == Pick::Here || here.map(Pick::Module) == Some(self.pick) {
-            for (title, text) in about.iter().filter(|(_, text)| !text.is_empty()) {
-                if kit::fold(ui, ("help_about", title), &format!("About {title}"), false) {
-                    paragraphs(ui, text.lines());
-                }
-            }
-        }
-        if kit::fold(ui, "help_about_kiln", "About Kiln", false) {
-            paragraphs(ui, ABOUT_KILN.iter().copied());
-        }
     }
 }
 
+/// The topics of the shown modules, then those about Kiln.
+fn entries<'a>(shown: &[&'a Page]) -> Vec<Entry<'a>> {
+    let several = shown.iter().map(|p| p.tabs.len()).sum::<usize>() > 1;
+    let mut all = Vec::new();
+    let of = |id: &'static str, section: &'a str| {
+        topics::of(id).iter().enumerate().map(move |(i, t)| Entry {
+            at: (id, i + 1),
+            section,
+            title: t.title.to_string(),
+            text: t.text,
+            keys: &t.keys,
+        })
+    };
+    for page in shown {
+        for tab in &page.tabs {
+            let section = if several { tab.title } else { page.title };
+            if !tab.blurb.is_empty() {
+                all.push(Entry { at: (tab.id, 0), section, title: format!("About {}", tab.title), text: tab.blurb, keys: &[] });
+            }
+            all.extend(of(tab.id, section));
+        }
+    }
+    all.extend(of("kiln", "Kiln"));
+    all
+}
+
+/// Whether a search finds the topic.
+fn found(e: &Entry, needle: &str) -> bool {
+    let mut texts = vec![e.section, e.title.as_str(), e.text];
+    texts.extend(e.keys.iter().flat_map(|(what, keys)| [*what, *keys]));
+    matches(needle, &texts)
+}
+
+/// Whether a search finds any row of the shortcuts page.
+fn any_keys(shown: &[&Page], needle: &str) -> bool {
+    let listed = shown
+        .iter()
+        .flat_map(|p| p.lists.iter())
+        .any(|list| list.groups.iter().any(|(group, actions)| actions.iter().any(|a| fits(list, group, a, needle))));
+    listed || !everywhere_rows(needle).is_empty()
+}
+
+/// One topic: its title, what there is to know, and its keys.
+fn topic(ui: &mut egui::Ui, e: &Entry) {
+    ui.add(egui::Label::new(egui::RichText::new(&e.title).size(theme::text::HEADING)).wrap());
+    ui.add_space(theme::SPACE_S);
+    ui.add(egui::Label::new(egui::RichText::new(e.text).color(theme::TEXT_SECONDARY)).wrap());
+    ui.add_space(theme::SPACE_L);
+    for (what, keys) in e.keys {
+        topic_key(ui, what, keys);
+    }
+}
+
+/// The keys as caps where every part is a key ("R / O / L" too), else in words.
+fn topic_key(ui: &mut egui::Ui, what: &str, keys: &str) {
+    let caps: Vec<&str> = keys.split(" / ").collect();
+    let caps = caps.iter().all(|k| theme::is_shortcut(k)).then(|| caps.join(" "));
+    ui.horizontal_top(|ui| {
+        if let Some(caps) = &caps {
+            let wide = theme::keycaps_width(ui.painter(), caps).max(TOPIC_KEYS_W);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, keys));
+            let right = rect.left_center() + egui::vec2(theme::keycaps_width(ui.painter(), caps), 0.0);
+            theme::keycaps(ui.painter(), right, caps, theme::TEXT_SECONDARY);
+        } else {
+            ui.allocate_ui_with_layout(egui::vec2(TOPIC_KEYS_W, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_width(TOPIC_KEYS_W);
+                ui.add(egui::Label::new(egui::RichText::new(keys).color(theme::TEXT_SECONDARY)).wrap());
+            });
+        }
+        ui.add(egui::Label::new(what).wrap());
+    });
+}
+
 /// The keys that do the same in every module. Folded away under a module's own, open on the Kiln tab and in a search.
-/// Returns whether any fits the search.
-fn everywhere(ui: &mut egui::Ui, needle: &str, open: bool) -> bool {
-    let fixed = EVERYWHERE.iter().map(|(what, name)| (*name, keymap::reserved_label(what).unwrap_or_default()));
-    let more = ALSO_EVERYWHERE.iter().map(|(name, keys)| (*name, keys.to_string()));
-    let rows: Vec<(&str, String)> = fixed.chain(more).filter(|(name, keys)| matches(needle, &[name, keys])).collect();
+fn everywhere(ui: &mut egui::Ui, needle: &str, open: bool) {
+    let rows = everywhere_rows(needle);
     if rows.is_empty() {
-        return false;
+        return;
     }
     if needle.is_empty() {
         if !kit::fold(ui, ("help_everywhere", open), "Everywhere", open) {
-            return true;
+            return;
         }
     } else {
         theme::section(ui, "Everywhere");
@@ -227,14 +368,12 @@ fn everywhere(ui: &mut egui::Ui, needle: &str, open: bool) -> bool {
     for (name, keys) in rows {
         fixed_row(ui, name, &keys);
     }
-    true
 }
 
-fn paragraphs<'a>(ui: &mut egui::Ui, texts: impl Iterator<Item = &'a str>) {
-    for text in texts {
-        ui.add(egui::Label::new(egui::RichText::new(text).color(theme::TEXT_SECONDARY)).wrap());
-        ui.add_space(theme::SPACE_S);
-    }
+fn everywhere_rows(needle: &str) -> Vec<(&'static str, String)> {
+    let fixed = EVERYWHERE.iter().map(|(what, name)| (*name, keymap::reserved_label(what).unwrap_or_default()));
+    let more = ALSO_EVERYWHERE.iter().map(|(name, keys)| (*name, keys.to_string()));
+    fixed.chain(more).filter(|(name, keys)| matches(needle, &[name, keys])).collect()
 }
 
 fn fits(list: &KeyList, group: &str, action: &Action, needle: &str) -> bool {

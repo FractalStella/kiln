@@ -1456,9 +1456,6 @@ impl Tab for Particles {
             self.seen = self.fx.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "Start from a preset, then change the emitters on the right; the preview updates as you go\nEach emitter is a layer: tick to show it, + Add for another (flames plus embers, glow plus motes)\nSpace pauses, scroll zooms the preview, Loop is the length of one cycle (bursts fire each loop)\nExport: a Godot CPUParticles2D scene with its textures, a sprite sheet, or a GIF of one loop"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.fx == Effect::default() && self.custom_png.is_empty() {
             return vec![];

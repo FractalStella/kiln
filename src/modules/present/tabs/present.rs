@@ -1784,9 +1784,6 @@ impl Tab for Present {
         self.cur = 1;
         self.sel = vec![id];
     }
-    fn help(&self) -> &'static str {
-        "Top bar: + Slide (pick a layout), Text (T), Shape (R rectangle, O ellipse, L line), Picture… (or drop a file on the slide)\nClick to select, Shift+click adds, drag empty space to box-select; drag to move (snaps to edges and centres, Alt = no snapping); white squares resize (Shift keeps shape), the dot turns\nDouble-click or Enter edits text; Esc stops\nCtrl+C / X / V / D copy, cut, paste, duplicate; Ctrl+G group, Ctrl+Shift+G ungroup; arrows nudge (Shift = 10); Delete removes\nThe bar under the top bar formats the selection (fill, border, font, size, colour, align, bullets, Arrange, Build), or the slide when nothing is picked (layout, background, transition, theme)\nSlides on the left: drag to reorder, right-click for more. Play (F5): click or → next, ← back, Esc ends. Export: PDF, PowerPoint, PNG pictures, web page"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.deck == Deck::default() {
             return vec![];

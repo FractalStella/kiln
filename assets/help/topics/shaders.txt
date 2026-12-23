@@ -1,0 +1,7 @@
+# Preview and effects
+Drag in the preview to orbit and scroll to zoom. Tick an effect card to enable it, and click its arrow to open the sliders.
+
+# Names
+Double-click a shader name to rename it.
+[Enter] Keep
+[Esc] Cancel

@@ -45,7 +45,6 @@ How to work on it:
 | 2.22 Lists, pictures | new `ui/tree_list.rs`, `ui/thumbs.rs` | Paint's `layer_panel.rs` rows and `fresh_thumb` | `eye_toggle`, `lock_toggle`, `radio_eye`, Rig's `lists.rs`, 3D's `outliner` and `outliner_panel`, Forge's two `tree_row`s, the other picture caches |
 | 2.23 Timeline | `ui/timeline.rs`, `ui/timeline/` | the same | done for Rig, 3D's Animate mode and Cut's ruler, playhead and play buttons. Left, each with its own task: Forge's animation and cutscene (4.11), Cut's clips (8.11), Audio (8.9, 8.10), Paint's frames. The curves of keys in Rig's `curves.rs` and 3D's `animate/graph.rs` share the ruler and playhead; their lines move onto `ui::curve` once 2.13 is in |
 | 2.24 Nodes (in, Model, Texture and Story) | `ui/nodekit.rs`, `ui/nodekit/` | the same | Forge's blend tree |
-| 2.25 Help topics | `assets/help/` | the `help()` texts | `Tab::help`, once every text has moved |
 
 Where two tasks meet:
 - **2.2 and 2.4:** 2.2 draws the closed drop-down, `ui::menu::style` spaces the list it opens.

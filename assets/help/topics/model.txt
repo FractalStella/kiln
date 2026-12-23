@@ -1,0 +1,49 @@
+# Looking around
+Views can be flat or in perspective, and the ` key opens the view menu. Alt-pick the opposite side of the front, right and top views with Ctrl.
+
+# Objects and edit mode
+Tab switches between object and edit mode. A skinned mesh shows in its rest pose while you edit it, and its weights follow the edit.
+
+# Moving, turning and sizing
+Drag the gizmo, or press G to move freely with the pointer, then E or R to turn or scale instead. X, Y or Z locks an axis: Y is up, a second press uses the local axis, a third frees it.
+[Shift+X] Lock the plane
+[Type a number] An exact amount
+[Hold Shift] Precision
+[Ctrl] Snap
+[Click or Enter] Confirm
+[Right-click or Esc] Cancel
+[G twice] Slide edges
+
+# Cursor, pivot and snapping
+The 3D cursor is where new objects are added, and the Pivot box sets what rotate and scale turn around. Alt+E opens the extrude menu in edit mode instead of clearing.
+
+# Geometry and material nodes
+Right-click or Shift+A adds a node; drag from a socket to wire, and click a wired input to unplug. Ctrl+G groups what you selected.
+[Del] Remove
+[Shift+drag] Select several
+[Double-click a line] Bend it
+
+# Animating
+The Shape | Animate switch in the top bar, or the Animation workspace, opens the timeline, graph editor, clips and sounds. Ctrl+Z undoes there too, from the same history as modelling.
+[+ in the top bar] New clip
+[I, then A L R S B K] Key everything, location, rotation, scale, location and rotation, or shape keys
+[Esc] Drop the key selection
+[Ctrl+C / Ctrl+V] Copy and paste keys
+
+# Posing with Auto IK
+With Auto IK, drag a hand or foot bone and the limb follows.
+
+# Keys on the timeline
+Click keys to select them, Shift+click to add, and drag to move them. Drag beside the keys to select them with a box.
+
+# Moving through time
+Press the ruler to move the playhead.
+[Wheel] Zoom; over the names, scroll the rows
+[Shift+Wheel] Scroll along
+[Double-click the ruler] Fit the clip
+
+# Sounds
+The sounds lane is at the bottom of the timeline: right-click to add a sound and drag to move it. Drop an audio file to place it at the playhead.
+
+# Export
+Clips export with the GLB or engine bundle, and looping clips get -loop.

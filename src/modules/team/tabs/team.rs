@@ -498,9 +498,6 @@ impl Tab for TeamTab {
             self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
         }
     }
-    fn help(&self) -> &'static str {
-        "The people on this project, saved inside it so teammates get the same list. Board offers them as card owners in their colour, and the Git Tracker marks who made each commit"
-    }
     fn revision(&self) -> Option<u64> {
         Some(0)
     }

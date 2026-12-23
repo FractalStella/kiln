@@ -1,0 +1,5 @@
+# Look
+Pick a background, and choose for every module whether it shows and which picture it has. You can set your own pictures and tune how Kiln looks.
+
+# Storage
+See what you brought into Kiln and how much space it takes, and remove it.

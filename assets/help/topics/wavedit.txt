@@ -1,0 +1,26 @@
+# Waveform editor
+It has the same keys as Audacity. Effects work on the selection, or on everything.
+
+# Playing
+Home and End skip to the ends.
+[Space] Play or stop
+[Shift+Space] Loop
+[R] Record
+[P] Pause
+
+# Editing
+Drag to select.
+[Shift+click] Extend the selection
+[Double-click] Select all
+[Ctrl+X / C / V / D] Cut, copy, paste, duplicate
+[Del] Delete
+[Ctrl+T] Trim
+[Ctrl+L] Silence
+[Ctrl+Z] Undo
+
+# Zooming
+Zoom to the selection or fit the whole file.
+[Ctrl+1 / 2 / 3] Zoom
+[Ctrl+E] Zoom to selection
+[Ctrl+Shift+F] Fit
+[Ctrl+Wheel] Zoom at the pointer

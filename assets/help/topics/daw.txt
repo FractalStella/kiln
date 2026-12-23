@@ -1,0 +1,21 @@
+# Arranging
+Drag sounds from the left list onto audio tracks, drag clips to move them, also to another track, and drag their edges to trim.
+[Click the ruler] Move the cursor
+[Drag the ruler] Loop region
+[Space] Play or stop from the cursor
+
+# Editing clips
+Double-click an instrument track to open it in the piano roll.
+[S] Split the clip at the cursor
+[Ctrl+D] Duplicate the clip or selected bars
+[Delete] Delete
+
+# Moving around
+Undo and redo are shared with the Tracker.
+[Wheel] Scroll tracks
+[Shift+Wheel] Scroll time
+[Ctrl+Wheel] Zoom
+[Ctrl+Z / Ctrl+Shift+Z] Undo and redo
+
+# Recording
+● rec on an audio track records from the Studio's microphone while the song plays.
