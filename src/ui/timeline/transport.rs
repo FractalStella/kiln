@@ -139,7 +139,7 @@ impl Moved {
 }
 
 /// Loop, then "Frame 9 of 24 at 24 fps", each number a field. `locked` greys the frame and says why. `short`
-/// leaves out the first word, for a narrow window.
+/// leaves out "Frame" and "at", for a narrow window.
 pub fn clip_fields(ui: &mut egui::Ui, time: &mut f32, clip: Clip, locked: Option<&str>, short: bool) -> Moved {
     let mut moved = Moved::default();
     if theme::icon_toggle(ui, clip.looped, "loop", "Play the clip in a loop, here and in the game").changed() {
@@ -171,7 +171,9 @@ pub fn clip_fields(ui: &mut egui::Ui, time: &mut f32, clip: Clip, locked: Option
         moved.clip = true;
     }
     moved.done |= field.drag_stopped() || field.lost_focus();
-    muted(ui, "at");
+    if !short {
+        muted(ui, "at");
+    }
     let field = ui
         .add(theme::drag_value(clip.fps).range(1.0..=FPS_MOST).speed(0.2).max_decimals(0).suffix(" fps"))
         .on_hover_text("Frames per second. The clip keeps its length in seconds");

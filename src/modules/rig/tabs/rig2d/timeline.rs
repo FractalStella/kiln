@@ -2,6 +2,7 @@ use super::{keyops::*, *};
 use crate::theme;
 use crate::ui::dialog::{Answer, Dialog};
 
+const CLIP_TIP: &str = "New, duplicate, rename or delete clips";
 const CLIP_W: f32 = 120.0;
 const CLIP_NARROW_W: f32 = 76.0;
 /// Under this width the bar above the keys does not fit on one line with everything in it.
@@ -525,7 +526,9 @@ impl Rig2d {
         if let Some((aid, slot)) = drop {
             self.drop_clip(aid, slot);
         }
-        crate::ui::menu::more(ui, "New, duplicate, rename or delete clips", |ui| self.clip_menu(ui));
+        if !narrow {
+            crate::ui::menu::more(ui, CLIP_TIP, |ui| self.clip_menu(ui));
+        }
         if !self.qa.simple && !narrow {
             let views = [(false, "Keys", "Keys on a lane for each bone and layer"), (true, "Curves", CURVES_TIP)];
             if theme::segmented(ui, &mut self.x.curves, &views) {
@@ -566,7 +569,7 @@ impl Rig2d {
     /// Laid out from the right end.
     fn bar_keys(&mut self, ui: &mut egui::Ui, narrow: bool) {
         if narrow {
-            crate::ui::menu::more(ui, "Edit keys, zoom and timeline options", |ui| {
+            crate::ui::menu::more(ui, "Clips, Edit keys, zoom and timeline options", |ui| {
                 self.narrow_options(ui);
                 ui.separator();
                 self.timeline_options(ui);
@@ -599,6 +602,7 @@ impl Rig2d {
     }
     /// What a narrow bar has no room for.
     fn narrow_options(&mut self, ui: &mut egui::Ui) {
+        crate::ui::menu::sub(ui, "clip", "Clip", |ui| self.clip_menu(ui)).response.on_hover_text(CLIP_TIP);
         crate::ui::menu::sub(ui, "key", &self.edit_keys_name(), |ui| self.keys_menu(ui)).response.on_hover_text(EDIT_KEYS_TIP);
         if !self.qa.simple && crate::ui::menu::check(ui, &mut self.x.curves, "Curves").on_hover_text(CURVES_TIP).changed() {
             self.x.cv.fit_pending |= self.x.curves;
