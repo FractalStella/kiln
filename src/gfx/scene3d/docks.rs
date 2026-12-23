@@ -185,8 +185,10 @@ pub(super) fn tool_glyph(t: Tool) -> &'static str {
         Tool::Poly => "poly",
         Tool::Scatter => "scatter",
         Tool::Measure => "measure",
-        Tool::Annotate | Tool::TexPaint => "brush",
-        Tool::Bone | Tool::Weights => "bone",
+        Tool::Annotate => "pen",
+        Tool::TexPaint => "brush",
+        Tool::Bone => "bone",
+        Tool::Weights => "weights",
         Tool::Pose => "pose",
         Tool::Light => "light",
         Tool::Camera => "camera",
@@ -244,6 +246,14 @@ impl Content for Panels<'_, '_> {
 
 impl BuildTab {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        if self.kind == Kind::Model {
+            egui::Panel::left("model_tools")
+                .exact_size(theme::rail_width(ui.ctx(), super::model_bar::RAIL))
+                .resizable(false)
+                .frame(theme::flush_dock())
+                .show(ui, |ui| self.model_rail(ui));
+            return;
+        }
         let w = 2.0 * size::TOOL_BUTTON + size::GAP_S + 2.0 * size::INSET;
         egui::Panel::left("build_tools")
             .exact_size(w)
@@ -371,8 +381,12 @@ impl BuildTab {
         q.is_empty() || name.to_lowercase().contains(&q)
     }
 
+    pub(super) fn tool_badge(&self) -> PanelTab<'static> {
+        PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT }
+    }
+
     pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let badge = PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT };
+        let badge = self.tool_badge();
         theme::tool_row(ui, "build_tool_options", |ui| {
             dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
         });

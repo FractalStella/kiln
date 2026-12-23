@@ -110,6 +110,9 @@ pub(super) fn ask_import_dialog() {
     });
 }
 
+/// The grid sizes the bars and the bracket keys offer, in metres.
+pub(super) const GRID_SIZES: [f32; 7] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0];
+
 impl BuildTab {
     pub(super) fn ask_import(&mut self) {
         ask_import_dialog();
@@ -138,53 +141,53 @@ impl BuildTab {
     }
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let level = self.kind == Kind::Level;
+        if self.kind == Kind::Model {
+            self.model_bar(ui, scene, cx);
+            return;
+        }
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
         crate::theme::module_bar(
             ui,
-            if level { "level" } else { "model" },
+            "level",
             |ui| {
                 let mut g = me.borrow_mut();
                 let (this, scene, cx) = &mut *g;
-                if this.kind == Kind::Model {
-                    this.mode_switch(ui, scene);
+
+                let mut q = this.quad;
+                if crate::theme::segmented(
+                    ui,
+                    &mut q,
+                    &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")],
+                ) && q != this.quad
+                {
+                    this.toggle_quad();
                 }
-                if this.kind == Kind::Level {
-                    let mut q = this.quad;
-                    if crate::theme::segmented(
-                        ui,
-                        &mut q,
-                        &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")],
-                    ) && q != this.quad
+                let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
+                    if crate::ui::menu::item(ui, "play", "Play from here  F5")
+                        .on_hover_text("Walk the level in first person from the camera, with collision")
+                        .clicked()
                     {
-                        this.toggle_quad();
+                        let c = ui.ctx().clone();
+                        this.start_play(scene, &c, false);
+                        ui.close();
                     }
-                    let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
-                        if crate::ui::menu::item(ui, "play", "Play from here  F5")
-                            .on_hover_text("Walk the level in first person from the camera, with collision")
-                            .clicked()
-                        {
-                            let c = ui.ctx().clone();
-                            this.start_play(scene, &c, false);
-                            ui.close();
-                        }
-                        if crate::ui::menu::item(ui, "play", "Play from the spawn  Shift+F5").clicked() {
-                            let c = ui.ctx().clone();
-                            this.start_play(scene, &c, true);
-                            ui.close();
-                        }
-                        ui.separator();
-                        if crate::ui::menu::item(ui, "play", "Run in Godot  Ctrl+F5")
-                            .on_hover_text("Export into your Godot project and open it there with a simple first-person player")
-                            .clicked()
-                        {
-                            this.run_in_godot(scene, cx);
-                            ui.close();
-                        }
-                    });
-                    let _ = pl;
+                    if crate::ui::menu::item(ui, "play", "Play from the spawn  Shift+F5").clicked() {
+                        let c = ui.ctx().clone();
+                        this.start_play(scene, &c, true);
+                        ui.close();
+                    }
                     ui.separator();
-                }
+                    if crate::ui::menu::item(ui, "play", "Run in Godot  Ctrl+F5")
+                        .on_hover_text("Export into your Godot project and open it there with a simple first-person player")
+                        .clicked()
+                    {
+                        this.run_in_godot(scene, cx);
+                        ui.close();
+                    }
+                });
+                let _ = pl;
+                ui.separator();
+
                 let mut edit = this.sel.mode != Mode::Object;
                 if crate::theme::segmented(
                     ui,
@@ -194,18 +197,7 @@ impl BuildTab {
                         (true, "Edit", "Work on the faces, edges and vertices of the selected mesh (Tab)"),
                     ],
                 ) {
-                    let m = if edit {
-                        if this.last_edit_mode == Mode::Object { Mode::Face } else { this.last_edit_mode }
-                    } else {
-                        if this.sel.mode != Mode::Object {
-                            this.last_edit_mode = this.sel.mode;
-                        }
-                        Mode::Object
-                    };
-                    if !this.tool.modes().contains(&m) {
-                        this.set_tool(Tool::Select);
-                    }
-                    this.set_mode(scene, m);
+                    this.set_editing(scene, edit);
                 }
                 if edit {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -229,65 +221,51 @@ impl BuildTab {
                 }
                 ui.add_space(4.0);
                 crate::ui::menu::named(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
-                if this.kind == Kind::Level
-                    && crate::theme::kit::selectable_label(ui, this.view.game, "Game look")
+                if crate::theme::kit::selectable_label(ui, this.view.game, "Game look")
                         .on_hover_text("The level with its own sun, fog and sky, as in the game. Set them under Scene > Environment. Top, Front and Side stay evenly lit")
                         .clicked()
                 {
                     this.view.game = !this.view.game;
                 }
-                if this.kind == Kind::Level {
-                    crate::ui::menu::named(ui, "world", "World", |ui| {
-                        for (name, env) in crate::gfx::scene3d::world::presets() {
-                            if crate::ui::menu::item(ui, "", &name)
-                                .on_hover_text("Start from this sky, fog and light. Everything stays editable in Env")
-                                .clicked()
-                            {
-                                scene.env = env;
-                                scene.touch_xf();
-                                this.commit(scene, "environment");
-                                ui.close();
-                            }
+
+                crate::ui::menu::named(ui, "world", "World", |ui| {
+                    for (name, env) in crate::gfx::scene3d::world::presets() {
+                        if crate::ui::menu::item(ui, "", &name)
+                            .on_hover_text("Start from this sky, fog and light. Everything stays editable in Env")
+                            .clicked()
+                        {
+                            scene.env = env;
+                            scene.touch_xf();
+                            this.commit(scene, "environment");
+                            ui.close();
                         }
-                    });
-                    crate::ui::menu::named(ui, "camera", "Camera", |ui| {
-                        for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
-                            if crate::ui::menu::choice(ui, this.cam.view == v, &v.label()).clicked() {
-                                this.cam.set_view(v);
-                                ui.close();
-                            }
-                        }
-                        let cams: Vec<(ObjId, String)> =
-                            scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
-                        if !cams.is_empty() {
-                            ui.separator();
-                        }
-                        for (id, name) in cams {
-                            if crate::ui::menu::item(ui, "camera", &format!("Look through {name}")).clicked() {
-                                if let Some(o) = scene.obj(id) {
-                                    let fov = o.cam.as_ref().map_or(50.0, |c| c.fov);
-                                    let w = scene.world_of(id);
-                                    this.cam.look_through(w, fov);
-                                }
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-                crate::theme::kit::menu_button(ui, "Select", |ui| {
-                    this.select_menu(ui, scene);
-                    if edit && this.kind == Kind::Model {
-                        ui.separator();
-                        crate::ui::menu::sub(ui, "select", "More ways to select", |ui| {
-                            let list = super::model_keys::entries(super::model_keys::MenuKind::SelectTools)
-                                .1
-                                .into_iter()
-                                .map(|e| (e.0, e.2))
-                                .collect();
-                            this.command_buttons(ui, scene, cx, list);
-                        });
                     }
                 });
+                crate::ui::menu::named(ui, "camera", "Camera", |ui| {
+                    for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
+                        if crate::ui::menu::choice(ui, this.cam.view == v, &v.label()).clicked() {
+                            this.cam.set_view(v);
+                            ui.close();
+                        }
+                    }
+                    let cams: Vec<(ObjId, String)> =
+                        scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
+                    if !cams.is_empty() {
+                        ui.separator();
+                    }
+                    for (id, name) in cams {
+                        if crate::ui::menu::item(ui, "camera", &format!("Look through {name}")).clicked() {
+                            if let Some(o) = scene.obj(id) {
+                                let fov = o.cam.as_ref().map_or(50.0, |c| c.fov);
+                                let w = scene.world_of(id);
+                                this.cam.look_through(w, fov);
+                            }
+                            ui.close();
+                        }
+                    }
+                });
+
+                crate::theme::kit::menu_button(ui, "Select", |ui| this.select_menu(ui, scene));
                 crate::theme::kit::menu_button(ui, "Add", |ui| this.add_menu_bar(ui, scene, cx));
                 if edit {
                     crate::theme::kit::menu_button(ui, "Mesh", |ui| {
@@ -296,45 +274,8 @@ impl BuildTab {
                         }
                     });
                 }
-                if edit && this.kind == Kind::Model {
-                    use super::model_keys::MenuKind;
-                    for (title, kind) in [
-                        ("Vertex", MenuKind::VertexMenu),
-                        ("Edge", MenuKind::EdgeMenu),
-                        ("Face", MenuKind::FaceMenu),
-                        ("Shape tools", MenuKind::MeshTools),
-                        ("UV", MenuKind::Uv),
-                    ] {
-                        crate::theme::kit::menu_button(ui, title, |ui| {
-                            let list = super::model_keys::entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-                            this.command_buttons(ui, scene, cx, list);
-                        });
-                    }
-                } else {
+                if !edit {
                     crate::theme::kit::menu_button(ui, "Object", |ui| {
-                        if this.kind == Kind::Model {
-                            use super::model_keys::MenuKind;
-                            for (title, kind) in [("Apply", MenuKind::Apply), ("Snap", MenuKind::Snap), ("Mirror", MenuKind::Mirror)] {
-                                crate::ui::menu::sub(ui, "", &title, |ui| {
-                                    let list = super::model_keys::entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-                                    this.command_buttons(ui, scene, cx, list);
-                                });
-                            }
-                            crate::ui::menu::sub(ui, "pivot", "Set Origin", |ui| {
-                                use super::model_keys::Cmd;
-                                this.command_buttons(
-                                    ui,
-                                    scene,
-                                    cx,
-                                    vec![
-                                        ("Origin to Geometry", Cmd::OriginToGeometry),
-                                        ("Origin to 3D Cursor", Cmd::OriginToCursor),
-                                        ("Geometry to Origin", Cmd::GeometryToOrigin),
-                                    ],
-                                );
-                            });
-                            ui.separator();
-                        }
                         if let Some(op) = this.object_items(ui, scene) {
                             this.obj_op(scene, op);
                         }
@@ -351,90 +292,23 @@ impl BuildTab {
                     .selected_text(format!("{gs} m"))
                     .width(64.0)
                     .show_ui(ui, |ui| {
-                        for v in [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0] {
+                        for v in GRID_SIZES {
                             crate::theme::kit::selectable_value(ui, &mut gs, v, format!("{v} m"));
                         }
                     })
                     .response
-                    .on_hover_text(if level { "Grid size ([ and ])" } else { "Grid size" });
+                    .on_hover_text("Grid size ([ and ])");
                 if gs != scene.grid {
                     scene.grid = gs;
                     this.commit(scene, "grid");
                 }
-                if this.kind == Kind::Model {
-                    use super::model_ops::Pivot;
-                    crate::theme::kit::ComboBox::from_id_salt("model_pivot")
-                        .selected_text(this.mk.pivot.label())
-                        .width(104.0)
-                        .show_ui(ui, |ui| {
-                            for p in Pivot::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.pivot, p, p.label());
-                            }
-                        })
-                        .response
-                        .on_hover_text("Pivot point for rotating and scaling");
-                }
-                if this.kind == Kind::Model {
-                    this.workspace_box(ui, scene);
-                }
-                if this.kind == Kind::Model {
-                    use super::xform::Orient;
-                    crate::theme::kit::ComboBox::from_id_salt("model_orient")
-                        .selected_text(this.mk.orient.label())
-                        .width(70.0)
-                        .show_ui(ui, |ui| {
-                            for (o, l) in Orient::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.orient, o, l);
-                            }
-                        })
-                        .response
-                        .on_hover_text("Orientation: which way the move, turn and scale axes point. Press an axis key twice to switch");
-                }
-                if this.kind == Kind::Model {
-                    use super::model_ops::SnapTo;
-                    crate::theme::kit::ComboBox::from_id_salt("model_snap_to")
-                        .selected_text(this.mk.snap_to.label())
-                        .width(86.0)
-                        .show_ui(ui, |ui| {
-                            for to in SnapTo::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.snap_to, to, to.label());
-                            }
-                            ui.separator();
-                            crate::theme::kit::checkbox(ui, &mut this.mk.snap_align, "Turn objects to face the surface");
-                        })
-                        .response
-                        .on_hover_text("Snap To: what moving snaps to while Snap is on, or while Ctrl is held");
-                }
-                crate::theme::kit::switch(ui, &mut this.snap, "Snap", "").on_hover_text(if level {
-                    "Snap moves and new brushes to the grid (Shift+G)"
-                } else {
-                    "Snap moves and new shapes to the grid"
-                });
-                if level {
-                    let mut l = scene.tex_lock;
-                    if crate::theme::kit::switch(ui, &mut l, "Texture lock", "").on_hover_text("On: moving a brush takes its world-aligned textures along. Off: object-aligned textures stay put in the world while the brush slides under them (Alt+T)").changed() { scene.tex_lock = l; this.commit(scene, "texture lock"); }
-                }
+                crate::theme::kit::switch(ui, &mut this.snap, "Snap", "").on_hover_text("Snap moves and new brushes to the grid (Shift+G)");
+
+                let mut l = scene.tex_lock;
+                if crate::theme::kit::switch(ui, &mut l, "Texture lock", "").on_hover_text("On: moving a brush takes its world-aligned textures along. Off: object-aligned textures stay put in the world while the brush slides under them (Alt+T)").changed() { scene.tex_lock = l; this.commit(scene, "texture lock"); }
             },
         );
         self.poll_files(ui, scene, cx);
-    }
-    pub(super) fn workspace_box(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        const NAMES: [&str; 8] =
-            ["Modelling", "Sculpting", "UV editing", "Texture painting", "Materials", "Rigging", "Animation", "Rendering"];
-        let now = self.mk.workspace.min(7) as usize;
-        crate::theme::kit::ComboBox::from_id_salt("model_workspace")
-            .selected_text(NAMES[now])
-            .width(112.0)
-            .show_ui(ui, |ui| {
-                for (i, n) in NAMES.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == now, *n).clicked() {
-                        self.workspace(scene, i as u8);
-                        ui.ctx().request_repaint();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("Workspace: sets the tools and panels up for one kind of work");
     }
     pub(super) fn poll_files(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         self.poll_conversion(ui.ctx(), scene, cx.shared);
@@ -465,26 +339,13 @@ impl BuildTab {
     }
     fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.set_min_width(290.0);
-        let model = self.kind == Kind::Model;
-        for (v, k) in [
-            (ViewName::Persp, if model { "Numpad 0" } else { "" }),
-            (ViewName::Top, if model { "Numpad 7" } else { "" }),
-            (ViewName::Front, if model { "Numpad 1" } else { "" }),
-            (ViewName::Right, if model { "Numpad 3" } else { "" }),
-        ] {
-            if crate::ui::menu::choice(ui, self.cam.view == v, &format!("{}  {}", &v.label(), k)).clicked() {
+        for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
+            if crate::ui::menu::choice(ui, self.cam.view == v, v.label()).clicked() {
                 self.cam.set_view(v);
                 ui.close();
             }
         }
-        if model {
-            if crate::ui::menu::tick(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
-                self.cam.free();
-                self.cam.flat = !self.cam.flat;
-                ui.close();
-            }
-        }
-        if crate::ui::menu::item(ui, "image", &format!("Render image…  {}", if model { "F12" } else { "" }))
+        if crate::ui::menu::item(ui, "image", "Render image…")
             .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
             .clicked()
         {
@@ -497,7 +358,7 @@ impl BuildTab {
             ui.close();
         }
         ui.separator();
-        if crate::ui::menu::item(ui, "fit", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
+        if crate::ui::menu::item(ui, "fit", "Frame selected  F").clicked() {
             self.focus(scene);
             ui.close();
         }
@@ -506,19 +367,8 @@ impl BuildTab {
             ui.close();
         }
         if crate::ui::menu::item(ui, "eye", "Show hidden  Alt+H").clicked() {
-            for o in scene.objects.iter_mut() {
-                o.visible = true;
-            }
-            scene.touch();
-            self.commit(scene, "unhide");
+            self.show_hidden(scene);
             ui.close();
-        }
-        if model {
-            self.overlay_menu(ui);
-            if crate::ui::menu::item(ui, "move", "Walk through the scene  Shift+`").clicked() {
-                self.start_walk();
-                ui.close();
-            }
         }
         crate::theme::section(ui, "Overlays and look");
         render::view_ui(ui, "build", &mut self.view, render::ViewUi { game: true, xray: true, shading: true });
@@ -533,7 +383,14 @@ impl BuildTab {
             ui.ctx().request_repaint();
         }
     }
-    fn select_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+    pub(super) fn show_hidden(&mut self, scene: &mut BuildScene) {
+        for o in scene.objects.iter_mut() {
+            o.visible = true;
+        }
+        scene.touch();
+        self.commit(scene, "unhide");
+    }
+    pub(super) fn select_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.set_min_width(220.0);
         let edit = self.sel.mode != Mode::Object;
         let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
@@ -744,7 +601,7 @@ impl BuildTab {
         self.commit(scene, "new character");
         self.focus(scene);
     }
-    fn object_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<ObjOp> {
+    pub(super) fn object_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<ObjOp> {
         ui.set_min_width(230.0);
         let n = self.sel.objs.len();
         let meshes = self.sel.objs.iter().filter(|i| scene.obj(**i).is_some_and(|o| o.is_mesh())).count();
@@ -993,7 +850,7 @@ impl BuildTab {
             ObjOp::Isolate => self.toggle_isolate(scene),
         }
     }
-    fn mesh_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<MeshOp> {
+    pub(super) fn mesh_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<MeshOp> {
         ui.set_min_width(230.0);
         let o = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh());
         let n = self.sel.sub_count();
@@ -1117,7 +974,7 @@ impl BuildTab {
         row(ui, holes > 0, &hl, "", "Selects the edges that border only one face", "This mesh has no holes", MeshOp::Holes);
         out
     }
-    fn command_buttons(
+    pub(super) fn command_buttons(
         &mut self,
         ui: &mut egui::Ui,
         scene: &mut BuildScene,
@@ -1291,6 +1148,7 @@ impl BuildTab {
         format!("Imported {}: {}{vrm}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary())
     }
 
+    /// Level's tools. Model's are in `model_bar.rs`.
     pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         let tb = |ui: &mut egui::Ui, on: bool, icon: &str, name: &str, key: &str, tip: &str| {
             crate::theme::tool_button(ui, icon, on, name, key, tip).clicked()
@@ -1311,54 +1169,139 @@ impl BuildTab {
             });
         };
         let sel = self.tool == Tool::Select;
-        let level = self.kind == Kind::Level;
-        let bk = !level;
-        let key = |b: &'static str, o: &'static str| if bk { b } else { o };
         egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
             grid(ui, &mut |ui| {
-                if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", key("", "Q"), "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
-                if tb(ui, self.tool == Tool::Block, "cube", if level { "Block brush" } else { "Block" }, key("", "B"), "Drag on the grid or a surface to draw a box") { self.set_tool(Tool::Block); }
-                if level && tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); }
-                if level && tb(ui, self.tool == Tool::Opening, "hole", "Door / window", "D", "Click a wall to cut a door, window or opening (with the door or glass)") { self.set_tool(Tool::Opening); }
-                if level && tb(ui, self.tool == Tool::Path, "extrude", "Corridor / wall / stairs", "C", "Click points on the floor to lay a corridor, a wall or a flight of stairs") { self.set_tool(Tool::Path); }
-                for (g, icon, l) in [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")] {
-                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::mode_key(g).name(), "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
-            });
-            gap(ui);
-            grid(ui, &mut |ui| {
-                for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
-                    (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
-                    (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "select", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
-            });
-            gap(ui);
-            grid(ui, &mut |ui| {
-                if level {
-                    if tb(ui, self.tool == Tool::Collider, "collider", "Collider", "Shift+C", "Click brushes to set what the player collides with") { self.set_tool(Tool::Collider); }
-                    if tb(ui, self.tool == Tool::Fog, "fog", "Fog wall", "Shift+F", "Draw a volume of fog") { self.set_tool(Tool::Fog); }
-                    if tb(ui, self.tool == Tool::Clip, "clip", "Clip", "S", "Slice the selected brushes along a plane: 2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts") { self.set_tool(Tool::Clip); }
-                    if tb(ui, self.tool == Tool::Poly, "poly", "Poly shape", "Shift+N", "Click the outline of a room, platform or pillar on the floor, Enter raises it") { self.set_tool(Tool::Poly); }
-                    if tb(ui, self.tool == Tool::Sculpt, "sculpt", "Terrain", "Shift+T", "Raise, lower, smooth, flatten and paint a terrain") { self.set_tool(Tool::Sculpt); }
-                    if tb(ui, self.tool == Tool::Scatter, "scatter", "Scatter", "Shift+S", "Paint copies of an object (rocks, grass, trees) over surfaces") { self.set_tool(Tool::Scatter); }
-                    if tb(ui, self.tool == Tool::Measure, "measure", "Measure", "Shift+R", "Click two points to see the distance") { self.set_tool(Tool::Measure); }
-                } else {
-                    if tb(ui, self.tool == Tool::Measure, "measure", "Measure", "", "Click two points to see the distance") { self.set_tool(Tool::Measure); }
-                    if tb(ui, self.tool == Tool::Annotate, "brush", "Annotate", "", "Sketch notes on the model") { self.set_tool(Tool::Annotate); }
-                    if tb(ui, self.tool == Tool::Bone, "bone", "Bone", "", "Drag to draw a bone chain") { self.set_tool(Tool::Bone); }
-                    if tb(ui, self.tool == Tool::Pose, "pose", "Pose", "", "Rotate bones to test the skin") { self.set_tool(Tool::Pose); }
+                if tb(
+                    ui,
+                    sel && self.gizmo_mode == GizmoMode::Translate,
+                    "select",
+                    "Select",
+                    "Q",
+                    "Click objects (Shift adds); drag the gizmo to transform",
+                ) {
+                    self.set_tool(Tool::Select);
                 }
-                if tb(ui, self.tool == Tool::Light, "light", "Light", key("", "Shift+L"), if level { "Click to place a light" } else { "Click to place a light for previews and renders" }) { self.set_tool(Tool::Light); }
-                if tb(ui, self.tool == Tool::Camera, "camera", "Camera", key("", "Shift+K"), "Click to place a camera") { self.set_tool(Tool::Camera); }
+                if tb(ui, self.tool == Tool::Block, "cube", "Block brush", "B", "Drag on the grid or a surface to draw a box") {
+                    self.set_tool(Tool::Block);
+                }
+                if tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") {
+                    self.set_tool(Tool::Room);
+                }
+                if tb(
+                    ui,
+                    self.tool == Tool::Opening,
+                    "hole",
+                    "Door / window",
+                    "D",
+                    "Click a wall to cut a door, window or opening (with the door or glass)",
+                ) {
+                    self.set_tool(Tool::Opening);
+                }
+                if tb(
+                    ui,
+                    self.tool == Tool::Path,
+                    "extrude",
+                    "Corridor / wall / stairs",
+                    "C",
+                    "Click points on the floor to lay a corridor, a wall or a flight of stairs",
+                ) {
+                    self.set_tool(Tool::Path);
+                }
+                for (g, icon, l) in
+                    [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")]
+                {
+                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::mode_key(g).name(), "Gizmo mode for the selection") {
+                        self.set_tool(Tool::Select);
+                        self.gizmo_mode = g;
+                    }
+                }
             });
             gap(ui);
             grid(ui, &mut |ui| {
-                if tb(ui, self.tool == Tool::TexPaint, "brush", if level { "Texture faces" } else { "Texture" }, key("", "T"), "Click faces to apply the active texture") { self.set_tool(Tool::TexPaint); }
-                if !level {
-                    if tb(ui, self.tool == Tool::Weights, "bone", "Weights", "", "Paint which bones move which parts of a mesh") { self.set_tool(Tool::Weights); self.want_panel = Some(super::docks::OBJECT); self.hide_side = false; }
-                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex colour", "", "Paint colours onto vertices") { self.set_tool(Tool::VPaint); }
-                    if tb(ui, self.tool == Tool::ModelPaint, "paint3d", "Paint 3D", "", "Paint directly on the model's texture") { self.set_tool(Tool::ModelPaint); }
+                for (t, icon, l, k, tip) in [
+                    (Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"),
+                    (Tool::Inset, "inset", "Inset", "I", "Press a face and drag to make a smaller face inside it"),
+                    (Tool::Bevel, "bevel", "Bevel", "Shift+B", "Press an edge and drag to round it off"),
+                    (Tool::LoopCut, "loopcut", "Loop cut", "K", "Hover an edge to preview a ring of cuts, click to cut"),
+                    (Tool::Knife, "knife", "Knife", "V", "Click points on edges, Enter slices the faces"),
+                    (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
+                    (Tool::Subdivide, "subdiv", "Subdivide", "U", "Click a face to split it, or round the whole mesh"),
+                    (Tool::Merge, "merge", "Merge", "Shift+M", "Drag a vertex onto another to fuse them"),
+                    (Tool::Separate, "separate", "Separate", "Shift+P", "Click a part to make it its own object"),
+                    (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other"),
+                    (Tool::Linked, "linked", "Select linked", "L", "Click a part to select everything connected to it"),
+                ] {
+                    if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) {
+                        self.set_tool(t);
+                    }
                 }
-                if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") { self.uv.open = !self.uv.open; }
+            });
+            gap(ui);
+            grid(ui, &mut |ui| {
+                if tb(
+                    ui,
+                    self.tool == Tool::Collider,
+                    "collider",
+                    "Collider",
+                    "Shift+C",
+                    "Click brushes to set what the player collides with",
+                ) {
+                    self.set_tool(Tool::Collider);
+                }
+                if tb(ui, self.tool == Tool::Fog, "fog", "Fog wall", "Shift+F", "Draw a volume of fog") {
+                    self.set_tool(Tool::Fog);
+                }
+                if tb(
+                    ui,
+                    self.tool == Tool::Clip,
+                    "clip",
+                    "Clip",
+                    "S",
+                    "Slice the selected brushes along a plane: 2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts",
+                ) {
+                    self.set_tool(Tool::Clip);
+                }
+                if tb(
+                    ui,
+                    self.tool == Tool::Poly,
+                    "poly",
+                    "Poly shape",
+                    "Shift+N",
+                    "Click the outline of a room, platform or pillar on the floor, Enter raises it",
+                ) {
+                    self.set_tool(Tool::Poly);
+                }
+                if tb(ui, self.tool == Tool::Sculpt, "sculpt", "Terrain", "Shift+T", "Raise, lower, smooth, flatten and paint a terrain") {
+                    self.set_tool(Tool::Sculpt);
+                }
+                if tb(
+                    ui,
+                    self.tool == Tool::Scatter,
+                    "scatter",
+                    "Scatter",
+                    "Shift+S",
+                    "Paint copies of an object (rocks, grass, trees) over surfaces",
+                ) {
+                    self.set_tool(Tool::Scatter);
+                }
+                if tb(ui, self.tool == Tool::Measure, "measure", "Measure", "Shift+R", "Click two points to see the distance") {
+                    self.set_tool(Tool::Measure);
+                }
+                if tb(ui, self.tool == Tool::Light, "light", "Light", "Shift+L", "Click to place a light") {
+                    self.set_tool(Tool::Light);
+                }
+                if tb(ui, self.tool == Tool::Camera, "camera", "Camera", "Shift+K", "Click to place a camera") {
+                    self.set_tool(Tool::Camera);
+                }
+            });
+            gap(ui);
+            grid(ui, &mut |ui| {
+                if tb(ui, self.tool == Tool::TexPaint, "brush", "Texture faces", "T", "Click faces to apply the active texture") {
+                    self.set_tool(Tool::TexPaint);
+                }
+                if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") {
+                    self.uv.open = !self.uv.open;
+                }
             });
         });
     }
@@ -2774,10 +2717,15 @@ impl Tab for BuildTab {
         let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
         self.export_card(ui, &mut scene, cx);
     }
-    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+    fn menus(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {
             self.history = !self.history;
             ui.close();
+        }
+        if self.kind == Kind::Model {
+            let handle = self.handle.clone();
+            let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
+            self.model_menus(ui, &mut scene, cx);
         }
         if self.animating {
             return;
@@ -2847,12 +2795,15 @@ impl Tab for BuildTab {
         if editing {
             self.status_bar(ui, scene);
         }
+        if self.kind == Kind::Model {
+            self.model_options(ui, scene);
+        }
         if !self.hide_tools {
             self.tool_column(ui, scene);
         }
         self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            if editing && self.has_options(scene) {
+            if self.kind == Kind::Level && editing && self.has_options(scene) {
                 self.tool_bar_row(ui, scene);
             }
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);

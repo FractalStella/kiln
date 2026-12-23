@@ -70,7 +70,14 @@ fn clear_pose_and_apply_as_rest() {
 }
 #[test]
 fn names_flip_and_the_other_side_is_built() {
-    for (a, b) in [("arm.L", "arm.R"), ("hand_R", "hand_L"), ("LeftLeg", "RightLeg"), ("l_toe", "r_toe"), ("ear.L.001", "ear.R.001")] {
+    for (a, b) in [
+        ("arm.L", "arm.R"),
+        ("hand_R", "hand_L"),
+        ("LeftLeg", "RightLeg"),
+        ("l_toe", "r_toe"),
+        ("ear.L.001", "ear.R.001"),
+        ("ear.L 2", "ear.R 2"),
+    ] {
         assert_eq!(flip_name(a).as_deref(), Some(b));
     }
     assert_eq!(flip_name("spine"), None);
