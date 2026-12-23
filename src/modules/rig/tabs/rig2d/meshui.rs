@@ -14,6 +14,8 @@ pub struct MDrag {
     jinv: Vec<[f32; 4]>,
     animate: bool,
 }
+/// The bone picker of the Weights tool: a longer name is cut.
+const WEIGHTS_BONE_W: f32 = 110.0;
 pub const CURVES: [&str; 3] = ["smooth", "linear", "sharp"];
 pub fn falloff(curve: u8, x: f32) -> f32 {
     let s = (1.0 - x).clamp(0.0, 1.0);
@@ -608,36 +610,56 @@ impl Rig2d {
         self.shade_ui(ui, id);
     }
     pub(super) fn mesh_options(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong("Mesh");
-            ui.separator();
-            ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point");
-            ui.add(crate::theme::slider(&mut self.soft, 0.0..=400.0).suffix(" px"));
-            ui.label("Falloff");
-            for (k, n) in CURVES.iter().enumerate() {
-                crate::theme::kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
-            }
-            let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
-            CurveView::new(0.0..=1.0, 0.0..=1.0, &line, 22.0).width(60.0).show(ui);
-            ui.separator();
-            ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
-        });
+        use crate::theme::{kit, slider};
+        ui.add(slider(&mut self.soft, 0.0..=400.0).suffix(" px").text("Soft radius"))
+            .on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point");
+        ui.label("Falloff");
+        for (k, n) in CURVES.iter().enumerate() {
+            kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
+        }
+        let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
+        CurveView::new(0.0..=1.0, 0.0..=1.0, &line, theme::size::CONTROL).width(60.0).show(ui);
     }
     pub(super) fn weights_options(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::{kit, slider};
         let bones: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
-        ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
-            if bones.is_empty() { crate::theme::note(ui, crate::theme::Tone::Gold, "Draw bones first (B in Setup)."); return; }
-            ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
-            crate::theme::kit::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if crate::theme::kit::selectable_label(ui, self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
-            for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { crate::theme::kit::selectable_value(ui, &mut self.wp_mode, m, l).on_hover_text(tip); }
-            ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
-            ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
-            if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");
-                let mut pc = self.qa.wp_cap * 100.0; if ui.add(crate::theme::slider(&mut pc, 5.0..=100.0).suffix("%")).changed() { self.qa.wp_cap = pc / 100.0; }
-                for v in [50.0f32, 100.0] { if crate::theme::small(ui, format!("{v:.0}%")).clicked() { self.qa.wp_cap = v / 100.0; } } }
-            if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(crate::theme::slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
-        });
+        if bones.is_empty() {
+            theme::hint(ui, "Draw bones first (B)");
+            return;
+        }
+        let painted = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("Bone", |x| x.1.as_str());
+        let pick = kit::ComboBox::from_id_salt("wp_bone").selected_text(painted).width(WEIGHTS_BONE_W).truncate();
+        pick.show_ui(ui, |ui| {
+            for (id, name) in &bones {
+                if kit::selectable_label(ui, self.wp_bone == Some(*id), name).clicked() {
+                    self.wp_bone = Some(*id);
+                }
+            }
+        })
+        .response
+        .on_hover_text("The bone you paint for (or click a bone on the canvas)");
+        for (mode, name, tip) in [
+            (0u8, "Add", "More influence of this bone (hold Ctrl to remove)"),
+            (1, "Remove", "Less influence of this bone (hold Ctrl to add)"),
+            (2, "Smooth", "Even out the weights between neighbours"),
+        ] {
+            kit::selectable_value(ui, &mut self.wp_mode, mode, name).on_hover_text(tip);
+        }
+        ui.add(slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px").text("Size"));
+        ui.add(slider(&mut self.wp_strength, 0.02..=1.0).percent().text("Strength"));
+        ui.add_enabled(self.wp_mode == 0, slider(&mut self.qa.wp_cap, 0.05..=1.0).percent().text("Up to"))
+            .on_disabled_hover_text("Only while adding")
+            .on_hover_text(
+                "Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones \
+                 already there (paint each bone up to 50% for an even blend)",
+            );
+        let bend = slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("\u{b0}").text("Bend");
+        let bend = ui
+            .add_enabled(self.mode == Mode::Setup, bend)
+            .on_disabled_hover_text("Only in Setup")
+            .on_hover_text("Turns the bone for a moment, to see the picture bend while you paint");
+        self.dirty |= bend.changed();
     }
 }
 fn jacobians(doc: &Doc, pose: &Pose, id: Id, n: usize) -> Vec<[f32; 4]> {

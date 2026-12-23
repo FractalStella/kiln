@@ -14,10 +14,10 @@ mod attach;
 use crate::gfx::rig2d::bend;
 mod bonesui;
 mod camera;
-mod canvasbar;
 mod chain;
 mod chrome;
 mod curves;
+mod docks;
 mod dope;
 mod drive_ui;
 mod exportui;
@@ -153,6 +153,7 @@ pub struct Rig2d {
     ext_ui: tools::ExtUi,
     multi: selection::Multi,
     dr: drive_ui::DriveUi,
+    panels: docks::State,
     sc: scene_ui::State,
     qa: qa::Qa,
     ex: exportui::ExportUi,
@@ -160,20 +161,6 @@ pub struct Rig2d {
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
 const UNDO_BUDGET: usize = 768 << 20;
-const INSPECTOR_MIN: f32 = 260.0;
-const INSPECTOR_WIDE: f32 = 360.0;
-use crate::ui::dock::{PanelSpec, PanelTab};
-const LAYERS_TABS: &[PanelTab<'static>] = &[
-    PanelTab { glyph: "layers", name: "Layers", colour: theme::GROUP_2 },
-    PanelTab { glyph: "bone", name: "Bones", colour: theme::GROUP_5 },
-];
-const TIMELINE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "key", name: "Timeline", colour: theme::GROUP_6 }];
-const INSPECTOR_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "fit", name: "Inspector", colour: theme::GROUP_5 }];
-
-fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'static> {
-    PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
-}
-
 fn accent() -> Color32 {
     theme::ACCENT
 }
@@ -238,6 +225,7 @@ impl Rig2d {
             ext_ui: Default::default(),
             multi: Default::default(),
             dr: Default::default(),
+            panels: Default::default(),
             sc: Default::default(),
             qa: Default::default(),
             ex: Default::default(),
@@ -1058,55 +1046,20 @@ impl Rig2d {
         self.multi.scene_hover = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
         self.toolbar(ui);
-        if self.has_options_bar() {
-            theme::tool_row(ui, "rig_options", |ui| self.ext_options_bar(ui));
-        }
+        self.options_row(ui);
         self.status_bar(ui);
-        let (w, h) = (ui.available_width(), ui.available_height());
-        egui::Panel::bottom("timeline")
-            .default_size((h * 0.3).clamp(170.0, 360.0))
-            .min_size(140.0)
-            .max_size((h * 0.55).max(160.0))
+        egui::Panel::left("rig_tool_column")
+            .exact_size(theme::rail_width(ctx, chrome::RAIL))
+            .resizable(false)
             .frame(theme::flush_dock())
-            .show_still(ui, |ui| {
-                crate::ui::dock::show(ui, &spec("rig_timeline", TIMELINE_TAB), Default::default(), |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| self.timeline(ui));
-                });
-            });
-        egui::Panel::left("layers")
-            .default_size((w * 0.24).clamp(230.0, 360.0))
-            .min_size(200.0)
-            .max_size((w * 0.32).max(220.0))
-            .frame(theme::flush_dock())
-            .show_still(ui, |ui| {
-                let id = ui.make_persistent_id("rig_layers_tab");
-                let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-                let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_layers", LAYERS_TABS) }, Default::default(), |ui| {
-                    crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui, active))
-                });
-                if let Some(i) = out.picked {
-                    ui.data_mut(|d| d.insert_temp(id, i));
-                }
-            });
-        egui::Panel::right("inspector")
-            .default_size((w * 0.24).clamp(INSPECTOR_MIN, INSPECTOR_WIDE))
-            .min_size(INSPECTOR_MIN)
-            .max_size((w * 0.34).max(INSPECTOR_MIN))
-            .frame(theme::flush_dock())
-            .show_still(ui, |ui| {
-                crate::ui::dock::show(ui, &spec("rig_inspector", INSPECTOR_TAB), Default::default(), |ui| {
-                    crate::theme::fixed_panel(ui, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
-                    })
-                });
-            });
+            .show(ui, |ui| self.tool_rail(ui));
+        self.docks_ui(ui);
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.canvas(ui));
-        self.assets_window(ctx);
         self.confirm_dialog(ctx);
         self.open_ask_dialog(ctx);
-        self.drive_window(ctx);
+        self.import_dialog(ctx);
         self.export_window(ctx);
         if self.dirty {
             ctx.request_repaint();
@@ -1406,30 +1359,32 @@ impl Rig2d {
         }
     }
 
-    fn layers_panel(&mut self, ui: &mut egui::Ui, tab: usize) {
+    fn layers_panel(&mut self, ui: &mut egui::Ui) {
         if ui.ui_contains_pointer() {
             self.multi.scene_hover = true;
         }
-        if tab == 0 {
-            ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.").clicked() { self.request_delete(); }
-                if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
-                if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
-                if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
-                if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
-                if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
-            });
+        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.").clicked() { self.request_delete(); }
+            if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
+            if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
+            if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
+            if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
+            if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
         });
-            let lh = ui.available_height();
-            theme::scroll_list(ui, "layers_scroll", lh, |ui| {
-                if let Some(d) = &self.doc {
-                    let roots = d.roots.clone();
-                    self.layer_tree(ui, roots);
-                }
-            });
-            self.apply_layer_drop();
-            return;
+        });
+        let lh = ui.available_height();
+        theme::scroll_list(ui, "layers_scroll", lh, |ui| {
+            if let Some(d) = &self.doc {
+                let roots = d.roots.clone();
+                self.layer_tree(ui, roots);
+            }
+        });
+        self.apply_layer_drop();
+    }
+    fn bones_panel(&mut self, ui: &mut egui::Ui) {
+        if ui.ui_contains_pointer() {
+            self.multi.scene_hover = true;
         }
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1533,7 +1488,7 @@ impl Rig2d {
         }
 
         self.mini_preview(ui.ctx(), rect);
-        self.mode_overlay(ui, rect);
+        self.prompt_overlay(ui, rect);
         if self.clean {
             if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() {
                 if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) {
@@ -1660,10 +1615,6 @@ impl Rig2d {
             painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::ACCENT));
             painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::ACCENT));
             painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::ACCENT));
-        }
-        if self.drag.is_none() && !resp.dragged() {
-            self.action_bar(ui, origin, rect);
-            self.canvas_bar(ui, origin, rect);
         }
         self.smart_overlay(&painter, origin, resp.hover_pos().or(ptr));
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() {
@@ -2131,7 +2082,10 @@ impl Tab for Rig2d {
         "rig2d"
     }
     fn help(&self) -> &'static str {
-        "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAnimate mode records a key for every change, at the playhead\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      IK (Overlays menu, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename"
+        "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAnimate mode records a key for every change, at the playhead\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      Tip follows the mouse (Select options, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename"
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_menus(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {

@@ -9,7 +9,6 @@ pub enum DDrag {
 }
 #[derive(Default)]
 pub struct DriveUi {
-    pub open: bool,
     pub overlay: bool,
     pub sel: Option<u32>,
     pub only_sel: bool,
@@ -91,7 +90,7 @@ impl Rig2d {
         }
         doc.ext.rigx.drives.push(d);
         self.dr.sel = Some(id);
-        self.dr.open = true;
+        self.panels.want = Some(docks::DRIVE);
         self.dirty = true;
         self.commit();
     }
@@ -100,7 +99,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         let id = preset(doc, kind, target);
         self.dr.sel = Some(id);
-        self.dr.open = true;
+        self.panels.want = Some(docks::DRIVE);
         self.dr.overlay = true;
         bump_rev();
         self.dirty = true;
@@ -193,25 +192,7 @@ impl Rig2d {
         };
     }
 
-    pub(super) fn drive_window(&mut self, ctx: &egui::Context) {
-        if !self.dr.open {
-            return;
-        }
-        let mut open = true;
-        window::Window::new("Drive controls")
-            .open(&mut open)
-            .esc_closes(false)
-            .default_pos(pos2(1500.0, 60.0))
-            .default_width(380.0)
-            .default_height(560.0)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.drive_panel(ui));
-            });
-        if !open {
-            self.dr.open = false;
-        }
-    }
-    fn drive_panel(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn drive_panel(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = &self.doc else { return };
         let ids: Vec<u32> = doc.ext.rigx.drives.iter().map(|d| d.id).collect();
         ui.horizontal_wrapped(|ui| {

@@ -184,21 +184,18 @@ impl Rig2d {
         self.dirty = true;
     }
 
-    pub(super) fn assets_window(&mut self, ctx: &egui::Context) {
-        if !self.ext_ui.assets_open {
-            return;
-        }
-        let mut open = true;
+    pub(super) fn assets_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
-        window::Window::new("Assets").open(&mut open).esc_closes(false).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
-            ui.horizontal(|ui| { ui.label("Search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
-            crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
-            let q = self.ext_ui.assets_q.to_lowercase();
-            let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
-            // The list takes the height the window has, less the Shaders row under it.
-            let list_h = (ui.available_height() - 2.0 * crate::theme::ROW_H).max(crate::theme::ROW_H);
-            egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
+        ui.add(crate::theme::kit::TextEdit::search(&mut self.ext_ui.assets_q, "Search textures").desired_width(f32::INFINITY));
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
+        let q = self.ext_ui.assets_q.to_lowercase();
+        let list: Vec<SharedTex> =
+            self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
+        // The list takes the height the panel has, less the Shaders row under it.
+        let list_h = (ui.available_height() - 2.0 * crate::theme::ROW_H).max(crate::theme::ROW_H);
+        egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
                 if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in Paint." } else { "No match." }); }
                 for t in &list {
                     let th = self.thumb(ctx, t); let selected = self.ext_ui.asset_sel == Some(t.id);
@@ -215,14 +212,10 @@ impl Rig2d {
                     }); });
                 }
             });
-            ui.separator();
-            crate::theme::kit::Fold::new("Shaders").default_open(false).show(ui, |ui| {
-                crate::theme::note(ui, crate::theme::Tone::Gold, "Shader assets are not available here yet.");
-            });
+        ui.separator();
+        crate::theme::kit::Fold::new("Shaders").default_open(false).show(ui, |ui| {
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Shader assets are not available here yet.");
         });
-        if !open {
-            self.ext_ui.assets_open = false;
-        }
         if let Some((k, t)) = act {
             match (k, sel_layer) {
                 (0, _) => self.asset_add_layer(&t, None),

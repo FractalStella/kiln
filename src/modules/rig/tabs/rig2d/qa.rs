@@ -17,11 +17,14 @@ pub struct Qa {
     pub pose_clip: super::qol::PoseClip,
     pub(super) sync: super::sync::SyncState,
     pub simple: bool,
+    /// The Import options window is open.
+    pub import_open: bool,
 }
 impl Default for Qa {
     fn default() -> Self {
         Self {
             simple: load_simple(),
+            import_open: false,
             wp_cap: 1.0,
             open_ask: vec![],
             reparent: None,
@@ -57,14 +60,13 @@ impl Rig2d {
                 self.tool = Tool::Select;
             }
             self.x.curves = false;
-            self.dr.open = false;
-            self.ext_ui.assets_open = false;
+            self.panels.put_scene_away = true;
             self.sc.cam_view = false;
             self.dirty = true;
         }
         self.save_prefs();
         self.status = if on {
-            "Simple mode: bones, mesh bend, swap sets and opacity. Click Simple again for every tool".into()
+            "Simple mode: bones, mesh bend, swap sets and opacity. The rest is one click away: Show, Simple".into()
         } else {
             "Full mode: every tool and panel".into()
         };
@@ -75,19 +77,8 @@ impl Rig2d {
         self.qa.nudge = Some((m, Instant::now(), switch));
     }
 
-    pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
-        let anim = self.mode == Mode::Animate;
-        let mut badge = None;
-        egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Middle).show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).fill(if anim { ui.style().visuals.window_fill } else { theme::CONTROL }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
-                let (t, tip) = if anim { (format!("ANIMATE  ·  {:.2} s", self.t), "Animate: moving, rotating or scaling records keys at the playhead.\nClick (or Tab) to go back to Setup and edit the rest pose: bones, binding, meshes.") }
-                    else { ("SETUP  ·  rest pose".to_string(), "Setup: edits change the rest pose (draw bones, bind layers, shape meshes).\nClick (or Tab) to switch to Animate and record keys.") };
-                if ui.add(egui::Label::new(egui::RichText::new(t).strong().color(theme::TEXT)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { badge = Some(if anim { Mode::Setup } else { Mode::Animate }); }
-            }); });
-        });
-        if let Some(m) = badge {
-            self.set_mode(m);
-        }
+    /// A prompt or a message that asks for something, over the canvas.
+    pub(super) fn prompt_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
         let prompt = self.qa.reparent.map(|b| {
             (format!("Re-parent '{}': click the new parent bone · click empty space = no parent · Esc cancels", self.bone_name(b)), None)
         });

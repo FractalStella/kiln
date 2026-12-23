@@ -1,3 +1,4 @@
+use crate::ui::canvas2d;
 use crate::util::picture_link::{Link, picture_link};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
@@ -108,9 +109,8 @@ const NEW_NOTE: f32 = 0.4;
 /// The room around a note's text, and the text's size, at scale 1.
 const NOTE_PAD: f32 = 8.0;
 const NOTE_TEXT: f32 = 15.0;
-/// How far the board zooms, and one step of its zoom keys and buttons.
+/// How far the board zooms.
 const ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
-const ZOOM_STEP: f32 = 1.25;
 
 impl Item {
     fn is_note(&self) -> bool {
@@ -437,7 +437,7 @@ impl RefBoard {
     /// Zooms to `zoom` and keeps the point `at` (from the board's corner) where it is.
     fn zoom_to(&mut self, zoom: f32, at: Vec2) {
         let z = zoom.max(*ZOOM.start()).min(*ZOOM.end());
-        self.pan = crate::ui::canvas2d::zoom_about(self.pan, at, self.zoom, z);
+        self.pan = canvas2d::zoom_about(self.pan, at, self.zoom, z);
         self.zoom = z;
     }
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
@@ -458,8 +458,8 @@ impl RefBoard {
                     self.edit(id);
                 }
             }
-            "zoom_in" => self.zoom_to(self.zoom * ZOOM_STEP, view.size() / 2.0),
-            "zoom_out" => self.zoom_to(self.zoom / ZOOM_STEP, view.size() / 2.0),
+            "zoom_in" => self.zoom_to(self.zoom * canvas2d::ZOOM_STEP, view.size() / 2.0),
+            "zoom_out" => self.zoom_to(self.zoom / canvas2d::ZOOM_STEP, view.size() / 2.0),
             "actual_size" => self.zoom_to(1.0, view.size() / 2.0),
             "fit" => {
                 let all = self.doc.items.iter().map(|i| i.rect()).reduce(|a, b| a.union(b));
@@ -572,20 +572,13 @@ impl RefBoard {
                 ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).percent().text("Opacity"));
             },
             |ui| {
-                if theme::icon_btn_if(ui, some, "fit", &actions::tip(&actions::FIT)).clicked() {
-                    push(&actions::FIT);
-                }
-                if theme::icon_btn(ui, "plus", &actions::tip(&actions::ZOOM_IN)).clicked() {
-                    push(&actions::ZOOM_IN);
-                }
-                // As wide as the longest value, so the buttons beside it stand still.
-                let percent = theme::kit::Button::new(format!("{:.0}%", zoom * 100.0));
-                let percent = percent.frame_when_inactive(false).min_size(vec2(theme::size::NUMBER_W, 0.0));
-                if ui.add(percent).on_hover_text(actions::tip(&actions::ACTUAL_SIZE)).clicked() {
-                    push(&actions::ACTUAL_SIZE);
-                }
-                if theme::icon_btn(ui, "minus", &actions::tip(&actions::ZOOM_OUT)).clicked() {
-                    push(&actions::ZOOM_OUT);
+                let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::ACTUAL_SIZE, &actions::FIT].map(actions::tip);
+                match canvas2d::zoom_buttons(ui, zoom, some, tips.each_ref().map(String::as_str)) {
+                    Some(canvas2d::Zoom::In) => push(&actions::ZOOM_IN),
+                    Some(canvas2d::Zoom::Out) => push(&actions::ZOOM_OUT),
+                    Some(canvas2d::Zoom::Actual) => push(&actions::ACTUAL_SIZE),
+                    Some(canvas2d::Zoom::Fit) => push(&actions::FIT),
+                    None => {}
                 }
                 ui.separator();
                 docks::show_menu(ui);

@@ -18,10 +18,8 @@ floating-area src/modules/paint/tabs/paint/sel_bar.rs 1
 floating-area src/modules/paint/tabs/paint/status_bar.rs 1
 floating-area src/modules/paint/tabs/paint/text_edit.rs 1
 floating-area src/modules/present/tabs/present.rs 1
-floating-area src/modules/rig/tabs/rig2d/canvasbar.rs 1
-floating-area src/modules/rig/tabs/rig2d/qa.rs 2
+floating-area src/modules/rig/tabs/rig2d/qa.rs 1
 floating-area src/modules/rig/tabs/rig2d/text.rs 1
-floating-area src/modules/rig/tabs/rig2d/x2ui.rs 1
 floating-area src/modules/story/tabs/dialogue/canvas.rs 2
 forge-ui src/app/shell/prefs_window.rs 2
 forge-ui src/gfx/scene3d/brush.rs 3
@@ -84,7 +82,7 @@ forge-ui src/modules/rig/tabs/rig2d/fx_layers.rs 2
 forge-ui src/modules/rig/tabs/rig2d/fx_tracks.rs 1
 forge-ui src/modules/rig/tabs/rig2d/inspector.rs 1
 forge-ui src/modules/rig/tabs/rig2d/minipv.rs 2
-forge-ui src/modules/rig/tabs/rig2d/tools.rs 5
+forge-ui src/modules/rig/tabs/rig2d/tools.rs 3
 forge-ui src/modules/rig/tabs/rig2d/x2ui.rs 6
 forge-ui src/modules/scenes/tabs/scenes.rs 2
 forge-ui src/modules/scribe/tabs/scribe.rs 2
@@ -262,7 +260,7 @@ side-panel src/modules/paint/tabs/paint.rs 1
 side-panel src/modules/particles/tabs/particles.rs 2
 side-panel src/modules/playtest/tabs/playtest.rs 1
 side-panel src/modules/present/tabs/present.rs 3
-side-panel src/modules/rig/tabs/rig2d.rs 3
+side-panel src/modules/rig/tabs/rig2d.rs 1
 side-panel src/modules/scenes/tabs/scenes.rs 3
 side-panel src/modules/scribe/tabs/scribe.rs 4
 side-panel src/modules/story/tabs/dialogue.rs 3
@@ -345,8 +343,6 @@ window src/modules/forge/tabs/forge/script/scripts.rs 1
 window src/modules/forge/tabs/forge/stage/arrange.rs 1
 window src/modules/git/tabs/projects/tools.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
-window src/modules/rig/tabs/rig2d/assets.rs 1
-window src/modules/rig/tabs/rig2d/drive_ui.rs 1
 window src/modules/rig/tabs/rig2d/exportui.rs 1
 window src/modules/rig/tabs/rig2d/minipv.rs 1
 window src/ui/shortcuts_window.rs 1

@@ -388,6 +388,11 @@ impl Rig2d {
                     self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() }));
                 }
             }
+            if bones.is_empty()
+                && crate::theme::btn(ui, "Skin to all bones").on_hover_text("Automatic-weight skinning to every bone").clicked()
+            {
+                self.bind_nodes_to_bones(nodes, list.iter().map(|b| b.0).collect());
+            }
             if bones.len() > 1 {
                 if crate::theme::btn_any(ui, format!("Skin to the {} selected bones", bones.len()))
                     .on_hover_text("Automatic-weight skinning to exactly the selected bones")

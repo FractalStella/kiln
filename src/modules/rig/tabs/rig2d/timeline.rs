@@ -582,6 +582,17 @@ impl Rig2d {
                 "The first key you set after frame 0 also keys the Setup pose at frame 0, so the animation starts from the rest pose",
             );
         }
+        let ghosts = "Ghost the previous (red) and next (blue) frames while posing in Animate mode";
+        let mut changed = crate::ui::menu::check(ui, &mut self.onion, "Onion skin").on_hover_text(ghosts).changed();
+        if self.onion {
+            theme::kit::prop_row(ui, "Frames each side", "How many frames to ghost before and after this one", |ui| {
+                changed |= ui.add(theme::drag_value(&mut self.onion_n).range(1..=4)).changed();
+            });
+            theme::kit::prop_row(ui, "Ghost opacity", "", |ui| {
+                changed |= ui.add(theme::slider(&mut self.onion_a, 0.1..=0.8).percent()).changed();
+            });
+        }
+        self.dirty |= changed;
         ui.separator();
         if crate::ui::menu::item(ui, "key", "Key the whole pose  Shift+I")
             .on_hover_text("Key every bone and every unskinned layer at the playhead")
