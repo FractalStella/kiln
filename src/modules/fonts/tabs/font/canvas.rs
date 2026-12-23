@@ -2,6 +2,9 @@
 use super::*;
 use theme::size;
 
+/// The part of the canvas the names of the guide lines may take: the guide letter starts after it.
+const NAMES_PART: f32 = 0.2;
+
 impl FontTab {
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui) {
         let area = ui.available_rect_before_wrap();
@@ -27,7 +30,11 @@ impl FontTab {
             format!("Small letter {}", d.xh),
             "Baseline 0".to_string(),
             format!("Descender -{}", d.desc),
-        ];
+        ]
+        .map(|name| p.layout_no_wrap(name, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_MUTED.gamma_multiply(0.8)));
+        // On a small canvas the names would run into the guide letter: only the lines stay, the panel has the numbers.
+        let widest = names.iter().map(|name| name.size().x).fold(0.0, f32::max);
+        let named = widest + 8.0 < rect.width() * NAMES_PART;
         for (i, gy) in self.guides().iter().enumerate() {
             let y = rect.top() + gy * k;
             if y < rect.top() + 2.0 || y > rect.bottom() - 2.0 {
@@ -35,13 +42,10 @@ impl FontTab {
             }
             let col = if i == 3 { theme::ACCENT.gamma_multiply(0.55) } else { theme::TEXT_MUTED.gamma_multiply(0.38) };
             p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0, col));
-            p.text(
-                pos2(rect.left() + 8.0, y - 2.0),
-                egui::Align2::LEFT_BOTTOM,
-                &names[i],
-                egui::FontId::proportional(theme::text::SMALL),
-                theme::TEXT_MUTED.gamma_multiply(0.8),
-            );
+            if named {
+                let name = names[i].clone();
+                p.galley(pos2(rect.left() + 8.0, y - 2.0 - name.size().y), name, theme::TEXT_MUTED);
+            }
         }
         let cap_px = (self.doc.cap as f32 / UNIT * k).max(8.0);
         if self.guide_letter {
