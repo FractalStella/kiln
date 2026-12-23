@@ -41,13 +41,13 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
 | Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `ui::menu::find` in a menu for a long list, with search and with adding a name that is not in it; `kit::arrow` on anything else that opens a list | same |
 | Chip or tag | `kit::chip` | same |
-| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit or a marked name; `kit::shown_value` for a value that is only shown | same |
+| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit, a marked name or a dot on a changed setting; `kit::shown_value` for a value that is only shown | same |
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
 | Date | `ui::date::field`: a month of days, quick picks, or typed; `short` for how a date reads | same; Jams still has its own |
 | Text or number field | `kit::TextEdit`, `kit::DragValue` | same |
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
-| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
+| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
 | Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches`, `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours are swatches without the wheel; Mind's named colours and the tab groups' colours still draw their own |
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
@@ -125,7 +125,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints) and one settings editor, `gfx/brush/editor` (every setting row). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints) and one brush editor, `gfx/brush/editor`: `panel::panel` draws every setting in groups that fold, `panel::State` is what it remembers, and `panel::Host` says what is a place's own (Paint: which settings the eraser has, the locks, the paper). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|

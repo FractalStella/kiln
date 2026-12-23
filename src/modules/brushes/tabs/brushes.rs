@@ -1,5 +1,6 @@
 pub use crate::gfx::brush::{engine, model, settings, tips};
 
+use crate::gfx::brush::editor::panel;
 use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
@@ -10,13 +11,11 @@ use crate::util::color::luma;
 use eframe::egui::{self, Rect, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
-use settings::{SECTIONS, TABLE};
 use std::collections::HashMap;
 
 use crate::ui::dock::{self, PanelSpec, PanelTab};
 
 const SET_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }];
-const CATS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Categories", colour: theme::GROUP_5 }];
 const PREVIEW_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "eye", name: "Preview", colour: theme::GROUP_3 }];
 const PROPS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "brush", name: "Settings", colour: theme::GROUP_4 }];
 
@@ -30,16 +29,21 @@ const DRAW_TIME: f32 = 1.6;
 /// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
 const PAD_TOOLS_GUESS_W: f32 = 240.0;
 
-/// The settings panel's card margins (31 px) and solid scroll bar (14 px).
-const PANEL_CHROME: f32 = 45.0;
-/// The gaps of a setting row: after the name and after the rail.
-const ROW_GAPS: f32 = 2.0 * theme::SPACE_S;
-/// The narrowest settings panel where a row still fits whole: the name, the narrowest rail and the value (the shared
-/// brush settings rows, `gfx::brush::editor`).
-const PROPS_MIN_W: f32 = theme::LABEL_W + theme::ROW_RAIL_MIN + theme::ROW_VALUE_W + ROW_GAPS + PANEL_CHROME;
-/// Opens a little wider than the narrowest, so the sliders keep some travel.
-const PROPS_W: f32 = 380.0;
+/// The settings panel's margins.
+const PANEL_CHROME: f32 = 2.0 * theme::size::INSET;
+/// The narrowest settings panel where every row still shows whole.
+const PROPS_MIN_W: f32 = panel::LEAST_W + PANEL_CHROME;
+/// Opens wider than the narrowest (owner, 2026-12-22: a wide settings panel), so the bars keep some travel.
+const PROPS_W: f32 = 440.0;
 const PROPS_MAX_W: f32 = 640.0;
+
+/// The brush editor in this module: every setting, and nothing of its own beside them.
+struct EditorHost;
+impl panel::Host for EditorHost {
+    fn owner(&self) -> &'static str {
+        "brushes"
+    }
+}
 
 struct Preview {
     plan: [Vec<Dab>; 2],
@@ -89,8 +93,7 @@ pub struct Brushes {
     rev: u64,
     prev: Preview,
     prev_key: Option<(Brush, Look)>,
-    only_changed: bool,
-    search: String,
+    editor: panel::State,
     playing: bool,
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
     saved_rev: u64,
@@ -98,7 +101,6 @@ pub struct Brushes {
     /// The brush in hand, while Kiln asks about deleting it.
     ask_delete: bool,
     pics: Option<Pics>,
-    section: usize,
     pad: Pad,
     shelf: Option<crate::gfx::brush::library::Shelf>,
 }
@@ -125,15 +127,13 @@ impl Brushes {
             rev: 0,
             prev: Preview::new(),
             prev_key: None,
-            only_changed: false,
-            search: String::new(),
+            editor: panel::State::default(),
             playing: true,
             saved: None,
             saved_rev: 0,
             todo: vec![],
             ask_delete: false,
             pics: None,
-            section: 0,
             pad: Pad::default(),
             shelf: None,
         }
@@ -370,11 +370,9 @@ fn preview_scale(b: &Brush) -> f32 {
 
 impl Tab for Brushes {
     fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
-        let (search, section, changed) = (self.search.clone(), self.section, self.only_changed);
+        let editor = std::mem::take(&mut self.editor);
         self.load_entries(e, cx);
-        self.search = search;
-        self.section = section;
-        self.only_changed = changed;
+        self.editor = editor;
     }
     fn shell_undo(&self) -> bool {
         true
@@ -596,111 +594,11 @@ impl Tab for Brushes {
             },
         );
 
-        let q = self.search.to_lowercase();
-        let cur = self.info.cur;
-        let rows_of = |this: &Self, sec: &str, search: bool| -> Vec<&'static settings::S> {
-            TABLE
-                .iter()
-                .filter(|s| {
-                    (search || s.sec == sec)
-                        && (!search || s.label.to_lowercase().contains(&q) || s.help.to_lowercase().contains(&q))
-                        && (!this.only_changed || this.set[cur].vals.changed(s))
-                })
-                .collect()
-        };
-
-        crate::ui::dock::movable::movable(
-            ui,
-            "br_cats",
-            crate::ui::dock::Edge::Left,
-            crate::theme::size::DOCK_NARROW,
-            &spec("br_cats", CATS_TAB),
-            Default::default(),
-            |ui| {
-                ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Find a setting").desired_width(f32::INFINITY));
-                ui.add_space(crate::theme::size::GAP_S);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (i, sec) in SECTIONS.iter().enumerate() {
-                        let n = rows_of(self, sec, false).len();
-                        let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
-                        let sel = self.search.is_empty() && self.section == i;
-                        let (r, resp) =
-                            crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), egui::Sense::click(), "Brush section");
-                        let p = ui.painter();
-                        crate::theme::look::row(p, r, crate::theme::look::State::row(sel, resp.hovered() && n > 0));
-                        p.text(
-                            pos2(r.left() + 8.0, r.center().y),
-                            egui::Align2::LEFT_CENTER,
-                            *sec,
-                            egui::FontId::proportional(crate::theme::text::BODY),
-                            if n == 0 {
-                                theme::TEXT_MUTED.gamma_multiply(0.6)
-                            } else if sel {
-                                theme::TEXT
-                            } else {
-                                theme::TEXT_SECONDARY
-                            },
-                        );
-                        if changed > 0 {
-                            p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
-                        }
-                        let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
-                        if resp.clicked() && n > 0 {
-                            self.section = i;
-                            self.search.clear();
-                        }
-                    }
-                });
-            },
-        );
-
-        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
+        egui::Panel::right("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
             ui,
             |ui| {
                 dock::show(ui, &spec("br_props", PROPS_TAB), Default::default(), |ui| {
-                    let searching = !self.search.is_empty();
-                    self.section = self.section.min(SECTIONS.len() - 1);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] })
-                                .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                                .color(theme::TEXT),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
-                        });
-                    });
-                    ui.separator();
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        if searching {
-                            let mut any = false;
-                            for sec in SECTIONS {
-                                let rows: Vec<&'static settings::S> =
-                                    rows_of(self, sec, true).into_iter().filter(|s| s.sec == *sec).collect();
-                                if rows.is_empty() {
-                                    continue;
-                                }
-                                any = true;
-                                theme::section(ui, sec);
-                                for s in rows {
-                                    crate::gfx::brush::editor::row(ui, &mut self.set[cur], s, "brushes");
-                                }
-                            }
-                            if !any {
-                                ui.add_space(crate::theme::size::GAP_L);
-                                ui.label(egui::RichText::new("No setting matches").color(theme::TEXT_MUTED));
-                            }
-                        } else {
-                            let rows = rows_of(self, SECTIONS[self.section], false);
-                            if rows.is_empty() {
-                                ui.add_space(crate::theme::size::GAP_L);
-                                ui.label(egui::RichText::new("Nothing changed here").color(theme::TEXT_MUTED));
-                            }
-                            for s in rows {
-                                crate::gfx::brush::editor::row(ui, &mut self.set[cur], s, "brushes");
-                            }
-                        }
-                    });
+                    panel::panel(ui, &mut self.set[self.info.cur], &mut self.editor, &mut EditorHost);
                 })
             },
         );
@@ -777,7 +675,7 @@ impl Tab for Brushes {
         }
     }
     fn help(&self) -> &'static str {
-        "Pick a category in the second column and change its settings in the middle\nThe preview on the right shows a pressure stroke and a tilt stroke, redrawn after every change, and a pad to try the brush yourself\nExport (top right) saves a Kiln brush file (.kbrush)\nSave to My brushes keeps a brush for every set; brushes also appear in Assets"
+        "Change the brush in the settings on the right: the everyday ones are open, an icon at their left unfolds the rest\nThe preview in the middle shows a pressure stroke and a tilt stroke, redrawn after every change, and a pad to try the brush yourself\nExport (top right) saves a Kiln brush file (.kbrush)\nSave to My brushes keeps a brush for every set; brushes also appear in Assets"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut v = vec![("set.json".to_string(), serde_json::to_vec(&self.info).unwrap_or_default())];

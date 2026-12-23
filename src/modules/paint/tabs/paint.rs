@@ -66,7 +66,6 @@ mod ops;
 mod parts;
 mod pen_curve;
 mod pinned;
-mod pressure_panel;
 mod preview;
 mod quick;
 mod quick_panel;

@@ -173,7 +173,7 @@ window=(
   app::shell::audit::monkey
   modules::panel_check::panel_overflow
   modules::panel_check::paint_layout_rules
-  modules::brushes::tabs::brushes::tests::every_settings_section_fits_its_panel
+  modules::brushes::tabs::brushes::tests::every_settings_group_fits_its_panel
   modules::paint::tabs::paint::tests::brush_and_layers_work_through_the_real_tab
   modules::paint::tabs::paint::tests::snap_to_palette_moves_colours_or_says_why_not
   modules::paint::tabs::paint::tests::hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy
