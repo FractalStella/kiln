@@ -657,6 +657,7 @@ impl Tab for Paint {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.frames_upkeep(d);
+            self.animation_upkeep(&ctx, d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
@@ -708,6 +709,9 @@ impl Tab for Paint {
             );
         }
         self.new_dialog(cx);
+    }
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
+        self.animations_given()
     }
     /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
     /// canvas's layers to find out (QA-0122).
