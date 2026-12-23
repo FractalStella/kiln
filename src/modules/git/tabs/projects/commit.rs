@@ -201,8 +201,10 @@ impl Commit {
         self.files = files;
         self.drop_old_amend();
         self.drafts.retain(|p, _| self.files.iter().any(|f| f.conflicted && &f.path == p));
-        if self.picked.as_ref().is_some_and(|p| !self.files.iter().any(|f| &f.path == p)) {
-            self.picked = None;
+        // One file is always picked while there are any, so the work area never says that nothing changed.
+        if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
+            self.picked = self.files.first().map(|f| f.path.clone());
+            self.preview = None;
         }
     }
 
@@ -318,10 +320,6 @@ impl Commit {
     pub(super) fn keep_up(&mut self, ctx: &egui::Context) -> bool {
         let changed = self.watch(ctx);
         self.skip.retain(|p| self.files.iter().any(|f| &f.path == p));
-        if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
-            self.picked = self.files.first().map(|f| f.path.clone());
-            self.preview = None;
-        }
         changed
     }
 
