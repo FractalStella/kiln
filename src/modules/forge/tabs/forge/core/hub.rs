@@ -1782,7 +1782,7 @@ impl Engine {
                         crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
                             ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
                             for p in &hs.ledger_problems {
-                                theme::status_item(ui, "warning", theme::WARNING, p);
+                                theme::note(ui, theme::Tone::Gold, p);
                             }
                         });
                     } else {
@@ -1811,7 +1811,7 @@ impl Engine {
                                 &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" }),
                             );
                             for p in &hs.ledger_problems {
-                                theme::status_item(ui, "warning", theme::WARNING, p);
+                                theme::note(ui, theme::Tone::Gold, p);
                             }
                         }
                         theme::section(ui, "Moments");

@@ -62,6 +62,7 @@ fn labels_pick_their_icon_and_colour() {
     for (label, icon) in [
         ("+ New scene", "plus"),
         ("Create", "plus"),
+        ("+ Language", "plus"),
         ("Save changes", "save"),
         ("Clone", "import"),
         ("Publish to GitHub", "export"),

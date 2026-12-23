@@ -181,7 +181,7 @@ fn no_field_moves_or_leaves_general_while_it_is_edited() {
     assert!(h.get_all_by_label("text").next().unwrap().is_focused(), "the field keeps the keyboard");
     assert_eq!(rects(&h), before, "the field being typed into does not move or change width");
     assert!(h.query_by_label("You changed").is_none(), "nothing joins You changed mid-edit");
-    assert!(h.query_all_by_label("↺").next().is_some(), "but the revert button shows at once");
+    assert!(h.query_all_by_label("Back to the default").next().is_some(), "but the revert button shows at once");
     assert!(h.query_by_label("Common").is_some(), "and nothing leaves Common");
     h.key_press(egui::Key::Escape);
     h.run();

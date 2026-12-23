@@ -109,7 +109,11 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
 /// The icon of the action a label names, or "" when it names none. Only how the label begins counts: "Close other tabs"
 /// closes, whatever it closes.
 pub fn action_icon(label: &str) -> &'static str {
-    let label = label.trim_start_matches(['+', ' ']);
+    let label = label.trim_start();
+    // "+ Language": the plus says it adds one.
+    if label.starts_with("+ ") {
+        return "plus";
+    }
     let begins = |words: &str| {
         let bytes = label.as_bytes();
         bytes.len() >= words.len()
