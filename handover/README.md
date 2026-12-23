@@ -17,16 +17,16 @@ Your first set is all merged. This is the second (23 December).
 | Task | What | Start |
 |---|---|---|
 | 2.17 | Nothing moves under the pointer | now (#331 and #334 also edit `theme.rs` and `theme/bars.rs`: merge `release` often) |
-| 2.20 | One search that finds everything | now; its Forge F3 part after #331 (#330 also edits `shell/menus.rs`) |
+| 2.20 | One search that finds everything | now; its Forge F3 part after #331 |
 | 3.6 | Project settings and small dialogs | now |
-| 3.1 | Top bar and ☰ | after #330 and #331 merge |
-| 3.3 | Settings pages | after #330 and #331 merge |
-| 6.7 | Level: bar, view and camera | after #335 merges |
-| 6.4 | Model and Level: one set of menus | after #335 merges |
+| 3.1 | Top bar and ☰ | after #331 merges |
+| 3.3 | Settings pages | after #331 merges |
+| 6.7 | Level: bar, view and camera | now |
+| 6.4 | Model and Level: one set of menus | now |
 
 ## Files to stay out of
 
-Stay out of what this side's open work edits, until it merges: #330 (Settings, `shell/menus.rs`, `shell/tab_strip.rs`), #331 (Forge's layout and rows, `theme.rs`, `theme/bars.rs`), #333 (Rooms), #334 (Pose), #335 (`gfx/scene3d` docks, panels, viewport). This side also keeps the other 4.x tasks (Forge), 6.5 (Model's Animate; it shares `scene3d` with your 6.4 and 6.7, so check `status.md`) and 9.1 to 9.3. Hidden modules come back only if the user asks.
+Stay out of what this side's open work edits, until it merges: #331 (Forge's layout and rows, `theme.rs`, `theme/bars.rs`), #334 (Pose). This side also keeps the other 4.x tasks (Forge), 6.5 (Model's Animate; it shares `scene3d` with your 6.4 and 6.7, so check `status.md`) and 9.1 to 9.3. Hidden modules come back only if the user asks.
 
 In `src/ui/`, edit only what your own task owns (see "One UI kit" in `docs/refactor.md`).
 

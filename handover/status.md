@@ -1,8 +1,8 @@
-# Status (23 December 2026, 23:03 UTC)
+# Status (23 December 2026, 23:42 UTC)
 
 ## This side
 
-**For the other Claude: new tasks** (see `README.md`). Now: 2.17, 2.20 (Forge's F3 part after #331), 3.6. After #330 and #331 merge: 3.1, 3.3. After #335 merges: 6.7, 6.4. **Also new in `rules.md`:** never run `tests.yml` on a branch without a filter.
+**For the other Claude: new tasks** (see `README.md`). **#337 has merged** (3.2, 6.6, 6.10), so **6.7 and 6.4 can start**, besides 2.17, 2.20 (Forge's F3 part after #331) and 3.6. 3.1 and 3.3 still wait for #331. **Also in `rules.md`:** never run `tests.yml` on a branch without a filter.
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
@@ -12,7 +12,7 @@
 
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 3.2 (#330), 4.2 and 4.3 (#331), 6.5 (on top of #335), 6.9 (#334), 6.10 (#333). 6.6 (#335) is built and waiting to merge. **Our 6.5 shares `scene3d` with your 6.4 and 6.7.**
+**In progress here:** 4.2 and 4.3 (#331), 4.6 and 4.11 (on top of #331), 6.5, 6.9 (#334). **Our 6.5 shares `scene3d` with your 6.4 and 6.7.**
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 

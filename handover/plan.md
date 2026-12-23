@@ -489,7 +489,7 @@ Undo and Redo are in Edit, not File. File name, Search, name and version keep fi
 
 ### 3.2 One Settings
 
-*Opus · medium · after 2.5* · **In progress**
+*Opus · medium · after 2.5* · **Merged (#337)**
 
 Looks, Preferences, Storage, Shortcuts and About become pages of one Settings screen with a list at the left, in its own tab. This computer moves here from Team. Every setting approved in the mockups stays.
 
@@ -593,7 +593,7 @@ Move about 40 stock windows to the shared dialog, in two pull requests: scenes a
 
 ### 4.6 Inspector
 
-*Opus · large · after 2.3, 4.1*
+*Opus · large · after 2.3, 4.1* · **In progress**
 
 Everyday properties first, each shown once, one Script section, plain section names. Links reads as sentences ("When pressed, Door opens"). Rows stay still while editing.
 
@@ -643,7 +643,7 @@ Line colours for lights, cameras and shapes, and hiding them by kind, are drawn 
 
 ### 4.11 Animation, audio and tiles panels
 
-*Opus · large · after 2.23, 4.1*
+*Opus · large · after 2.23, 4.1* · **In progress**
 
 Animation on the shared timeline, audio on the shared mixer rows, with Kiln's own arrangement.
 
@@ -830,7 +830,7 @@ Animate keeps the same docks, outliner and tool column, and only adds the timeli
 
 ### 6.6 Model: UV editor, nodes and history as panels
 
-*Opus · medium · after 2.7, 2.24* · **Waiting to merge (#335)**
+*Opus · medium · after 2.7, 2.24* · **Merged (#337)**
 
 They open as docks or floats beside the view. The UV drawing gets most of its panel, and the 40 controls are grouped.
 
@@ -870,7 +870,7 @@ Nothing cut in the figure panel. Full names, picture tiles for figures and props
 
 ### 6.10 Rooms
 
-*Sonnet · medium · after 2.6, 2.21* · **In progress**
+*Sonnet · medium · after 2.6, 2.21* · **Merged (#337)**
 
 The floor plan uses the same docks, tools and Export as the 3D side. Labels are readable and do not cover furniture. Shared walls are measured once. New furniture lands in free space.
 
