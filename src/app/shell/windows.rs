@@ -9,6 +9,9 @@ enum SaveStep {
     Waiting,
 }
 
+// Above the modules' status bars, so the notice covers none of their controls.
+const TOAST_BOTTOM: f32 = 40.0;
+
 impl Shell {
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
@@ -300,28 +303,33 @@ impl Shell {
         SaveStep::Saved
     }
 
+    // One notice at a time (task 2.14): the newest takes the place. A tool's hint answers what the user just did, so it
+    // shows even over an error (which stays on the Messages page).
+    fn show_toast(&mut self, level: Level, msg: String) {
+        let secs = match level {
+            Level::Error => 10,
+            Level::Warn => 7,
+            _ => 4,
+        };
+        self.toasts.clear();
+        self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs) });
+    }
+
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
         super::update_toast(ctx);
         for note in tabs::take_notes() {
-            let (level, msg) = (note.level, note.msg.clone());
-            super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
-            let secs = match level {
-                Level::Error => 10,
-                Level::Warn => 7,
-                _ => 4,
-            };
-            if let Some(t) = self.toasts.iter_mut().find(|t| t.msg == msg) {
-                t.until = Instant::now() + Duration::from_secs(secs);
-                continue;
+            // A note under a standing error waits on the Messages page.
+            let error_up = self.toasts.iter().any(|t| t.level == Level::Error && t.msg != note.msg);
+            if note.level == Level::Error || !error_up {
+                self.show_toast(note.level, note.msg.clone());
             }
-            self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs) });
+            super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
+        }
+        if let Some(hint) = tabs::take_hint() {
+            self.show_toast(hint.level, hint.msg);
         }
         let now = Instant::now();
         self.toasts.retain(|t| t.until > now);
-        if self.toasts.len() > 5 {
-            let k = self.toasts.len() - 5;
-            self.toasts.drain(..k);
-        }
         self.messages_page(ctx);
         if self.toasts.is_empty() {
             return;
@@ -331,7 +339,7 @@ impl Shell {
         egui::Area::new(egui::Id::unique("kiln_toasts"))
             .anchor(
                 egui::Align2::RIGHT_BOTTOM,
-                vec2(-16.0, -16.0 - if super::update_toast_wanted() { super::UPDATE_TOAST_LIFT } else { 0.0 }),
+                vec2(-16.0, -TOAST_BOTTOM - if super::update_toast_wanted() { super::UPDATE_TOAST_LIFT } else { 0.0 }),
             )
             .order(egui::Order::Foreground)
             .interactable(true)

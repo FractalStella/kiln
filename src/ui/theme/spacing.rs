@@ -27,7 +27,7 @@ pub mod size {
     pub const HEADER: f32 = 28.0;
     /// A bar docked at a window edge (module bar, tool bar, status bar): one line of `CONTROL` items, centred.
     pub const BAR: f32 = 28.0;
-    /// Kiln's own bar at the top of the window.
+    /// Kiln's own bar at the top of the window: menus stay below it.
     pub const TOP_BAR: f32 = 32.0;
     /// A status bar: one line of small print.
     pub const STATUS: f32 = 24.0;

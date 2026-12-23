@@ -52,7 +52,7 @@ impl Engine {
         }
         let data: Value = self.xf.x.sm.clone();
         if self.sel_class() != "AnimationTree" || data["has"].as_bool() != Some(true) {
-            crate::forge_ui::empty(ui, "switch", "No state machine selected", "Select an AnimationTree that uses a state machine.");
+            crate::theme::empty_note(ui, "switch", "No state machine selected", "Select an AnimationTree that uses a state machine.");
             return;
         }
         let sel: String = self.sel.clone();
@@ -89,7 +89,7 @@ impl Engine {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Shift+drag between two states to link them.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Shift+drag between two states to link them.");
         });
         let area: Rect = ui.available_rect_before_wrap();
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(area.size(), egui::Sense::click_and_drag());

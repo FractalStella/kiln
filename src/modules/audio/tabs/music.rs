@@ -925,7 +925,7 @@ impl Music {
                 let r = ui
                     .add(crate::theme::kit::Button::new((egui::RichText::new(song_name.to_string()).strong(), crate::theme::kit::arrow())))
                     .on_hover_text("Songs: pick, rename, new, duplicate, delete");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.song_menu_items(ui));
+                crate::ui::menu::of(&r).stays_open().show(|ui| self.song_menu_items(ui));
                 ui.add_space(4.0);
                 crate::theme::segmented(ui, &mut view, views);
             },
@@ -975,17 +975,15 @@ impl Music {
                 if crate::theme::primary_button(ui, "export", "Export", "WAV, MIDI or everything at once for your game").clicked() {
                     act_r = Some("export");
                 }
-                crate::theme::more_menu(ui, "More: undo, import, audio device", |ui| {
-                    if ui
-                        .add_enabled(can_undo, crate::theme::kit::Button::new("Undo").shortcut_text("Ctrl+Z"))
+                crate::ui::menu::more(ui, "More: undo, import, audio device", |ui| {
+                    if crate::ui::menu::item_if(ui, can_undo, "undo", "Undo  Ctrl+Z")
                         .on_disabled_hover_text("Nothing to undo yet")
                         .clicked()
                     {
                         act_r = Some("undo");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(can_redo, crate::theme::kit::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"))
+                    if crate::ui::menu::item_if(ui, can_redo, "redo", "Redo  Ctrl+Shift+Z")
                         .on_disabled_hover_text("Nothing to redo")
                         .clicked()
                     {
@@ -993,23 +991,23 @@ impl Music {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn_any(ui, "Import a song, instrument or sound file…")
+                    if crate::ui::menu::item(ui, "import", "Import a song, instrument or sound file…")
                         .on_hover_text("Kiln song / instrument / sound FX JSON, or a whole web project")
                         .clicked()
                     {
                         act_r = Some("import");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add a SoundFont (.sf2)…").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add a SoundFont (.sf2)…").clicked() {
                         act_r = Some("sf2");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add a sample (.wav)…").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add a sample (.wav)…").clicked() {
                         act_r = Some("sample");
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Audio output device…").clicked() {
+                    if crate::ui::menu::item(ui, "volume", "Audio output device…").clicked() {
                         act_r = Some("audio");
                         ui.close();
                     }
@@ -1095,10 +1093,7 @@ impl Music {
         crate::theme::section(ui, "Songs");
         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
             for s in self.d.songs.iter().filter(|s| s.mode == mode) {
-                if ui
-                    .add(crate::theme::kit::Button::selectable(self.song_id.as_deref() == Some(&s.id), &s.name).min_size(vec2(260.0, 0.0)))
-                    .clicked()
-                {
+                if crate::ui::menu::choice(ui, self.song_id.as_deref() == Some(&s.id), &s.name).clicked() {
                     pick = Some(s.id.clone());
                 }
             }
@@ -1122,12 +1117,12 @@ impl Music {
             });
         }
         ui.separator();
-        if crate::theme::btn(ui, "+ New song").clicked() {
+        if crate::ui::menu::item(ui, "plus", "New song").clicked() {
             let m = self.mode();
             self.new_song(m);
             ui.close();
         }
-        if ui.add_enabled(has, crate::theme::kit::Button::new("Duplicate")).on_disabled_hover_text("Make or pick a song first").clicked() {
+        if crate::ui::menu::item_if(ui, has, "duplicate", "Duplicate").on_disabled_hover_text("Make or pick a song first").clicked() {
             if let Some(si) = self.song_idx() {
                 let mut c = self.d.songs[si].clone();
                 c.id = uid("g");
@@ -1138,25 +1133,25 @@ impl Music {
             }
             ui.close();
         }
-        if crate::theme::btn(ui, "Load the demo songs").clicked() {
+        if crate::ui::menu::item(ui, "music", "Load the demo songs").clicked() {
             self.load_demos();
             ui.close();
         }
         ui.separator();
-        if ui
-            .add_enabled(
-                has,
-                crate::theme::kit::Button::new(if self.flavor == Flavor::Tracker { "Copy to Arrange" } else { "Copy to Compose" }),
-            )
-            .on_disabled_hover_text("Make or pick a song first")
-            .on_hover_text("A converted copy of this song, opened in the other view")
-            .clicked()
+        if crate::ui::menu::item_if(
+            ui,
+            has,
+            "duplicate",
+            if self.flavor == Flavor::Tracker { "Copy to Arrange" } else { "Copy to Compose" },
+        )
+        .on_disabled_hover_text("Make or pick a song first")
+        .on_hover_text("A converted copy of this song, opened in the other view")
+        .clicked()
         {
             self.convert(if self.flavor == Flavor::Tracker { Mode::Roll } else { Mode::Tracker });
             ui.close();
         }
-        if ui
-            .add_enabled(has, crate::theme::kit::Button::new("Bounce to the sound bank"))
+        if crate::ui::menu::item_if(ui, has, "export", "Bounce to the sound bank")
             .on_disabled_hover_text("Make or pick a song first")
             .on_hover_text("Render this song into the project sound bank (usable in Record, Arrange, Rig 2D, Animate)")
             .clicked()
@@ -1165,7 +1160,7 @@ impl Music {
             ui.close();
         }
         ui.separator();
-        if crate::theme::btn_if(ui, has, "Delete song…").on_disabled_hover_text("Make or pick a song first").clicked() {
+        if crate::ui::menu::item_if(ui, has, "delete", "Delete song…").on_disabled_hover_text("Make or pick a song first").clicked() {
             if let Some(id) = &self.song_id {
                 self.confirm = Some(Confirm::Song(id.clone()));
             }
@@ -1221,32 +1216,32 @@ impl Music {
                         if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) {
                             continue;
                         }
-                        if crate::theme::btn_any(ui, ty.label()).clicked() {
+                        if crate::ui::menu::item(ui, "", &ty.label()).clicked() {
                             add = Some(ty);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    crate::theme::kit::menu_button(ui, "From the sound bank", |ui| {
+                    crate::ui::menu::sub(ui, "library", "From the sound bank", |ui| {
                         let names = crate::sfx::bank().names();
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (id, n) in names {
-                                if crate::theme::btn_any(ui, n).clicked() {
+                                if crate::ui::menu::item(ui, "", &n).clicked() {
                                     self.bank_insts(&[id]);
                                     ui.close();
                                 }
                             }
                         });
                     });
-                    if crate::theme::btn(ui, "SoundFont (.sf2)…").clicked() {
+                    if crate::ui::menu::item(ui, "music", "SoundFont (.sf2)…").clicked() {
                         sf = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Sample (.wav)…").clicked() {
+                    if crate::ui::menu::item(ui, "volume", "Sample (.wav)…").clicked() {
                         sm = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Generated SFX (pitched)").clicked() {
+                    if crate::ui::menu::item(ui, "sparkle", "Generated SFX (pitched)").clicked() {
                         add = Some(InstType::Sfx);
                         ui.close();
                     }
@@ -1284,18 +1279,18 @@ impl Music {
                 if r.double_clicked() {
                     dbl = true;
                 }
-                r.context_menu(|ui| {
-                    if crate::theme::btn(ui, "Edit").clicked() {
+                crate::ui::menu::right_click(&r, |ui| {
+                    if crate::ui::menu::item(ui, "pen", "Edit").clicked() {
                         pick = Some((i.id.clone(), k));
                         dbl = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Duplicate").clicked() {
+                    if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("copy");
                         ui.close();
                     }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Delete…").color(DANGER)).clicked() {
+                    if crate::ui::menu::item(ui, "delete", "Delete…").clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("del");
                         ui.close();
@@ -1420,15 +1415,15 @@ impl Music {
                 commit = true;
                 roll_changed = true;
             }
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Shift+drag on the ruler sets the loop region. Click the ruler to set where Play starts.",
             );
         } else {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Tracker song: BPM and rows/beat control speed. The whole order list loops (or a Bxx jump loop).",
             );
         }
@@ -1542,11 +1537,7 @@ impl Music {
             slider_row(ui, "feedback", &mut m.delay.fb, 0.0..=0.9, &mut f);
             slider_row(ui, "amount ", &mut m.delay.mix, 0.0..=1.0, &mut f);
             commit |= f.commit;
-            crate::forge_ui::callout(
-                ui,
-                crate::forge_ui::Tone::Teal,
-                "Per-track sends are in the mixer. Effects update live while playing.",
-            );
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Per-track sends are in the mixer. Effects update live while playing.");
         });
         if commit {
             self.commit();
@@ -1695,12 +1686,12 @@ impl Music {
                 match ty {
                     InstType::Pulse | InstType::Tri | InstType::Saw | InstType::Sine | InstType::Noise | InstType::Fm => {
                         ui.label(egui::RichText::new("Tone").strong());
-                        if ty == InstType::Pulse { slider_row(ui, "duty", &mut p.duty, 0.05..=0.95, &mut f); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "50% = classic square, 25% / 12.5% = thin NES leads."); }
+                        if ty == InstType::Pulse { slider_row(ui, "duty", &mut p.duty, 0.05..=0.95, &mut f); crate::theme::note(ui, crate::theme::Tone::Teal, "50% = classic square, 25% / 12.5% = thin NES leads."); }
                         if ty == InstType::Fm { slider_row(ui, "ratio", &mut p.ratio, 0.25..=12.0, &mut f); slider_row(ui, "index", &mut p.index, 0.0..=12.0, &mut f); slider_row(ui, "idx decay", &mut p.idecay, 0.0..=1.0, &mut f); }
                         if ty != InstType::Noise { slider_row(ui, "vibrato", &mut p.vib.depth, 0.0..=100.0, &mut f); slider_row(ui, "vib rate", &mut p.vib.rate, 0.5..=14.0, &mut f); slider_row(ui, "vib delay", &mut p.vib.delay, 0.0..=1.0, &mut f); slider_row(ui, "pitch drop", &mut p.pe.cents, -2400.0..=2400.0, &mut f); slider_row(ui, "drop time", &mut p.pe.time, 0.005..=0.6, &mut f); }
-                        else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Noise pitch changes the playback speed of the noise buffer: low notes = rumble, high notes = hiss."); }
+                        else { crate::theme::note(ui, crate::theme::Tone::Teal, "Noise pitch changes the playback speed of the noise buffer: low notes = rumble, high notes = hiss."); }
                     }
-                    InstType::Drums => { ui.label(egui::RichText::new("Drum map (GM layout)").strong()); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Each note triggers a synthesized drum. Use these notes in the tracker / piano roll.");
+                    InstType::Drums => { ui.label(egui::RichText::new("Drum map (GM layout)").strong()); crate::theme::note(ui, crate::theme::Tone::Teal, "Each note triggers a synthesized drum. Use these notes in the tracker / piano roll.");
                         ui.horizontal_wrapped(|ui| { for (m, n) in [(36, "Kick"), (38, "Snare"), (37, "Rim"), (39, "Clap"), (42, "Closed hat"), (46, "Open hat"), (41, "Low tom"), (45, "Mid tom"), (48, "High tom"), (49, "Crash"), (51, "Ride"), (56, "Cowbell")] { if crate::theme::small(ui, format!("{n} ({})", note_name(m))).clicked() { aud = Some(m); } } }); }
                     InstType::Sf2 => {
                         ui.label(egui::RichText::new("SoundFont presets").strong());
@@ -1728,7 +1719,7 @@ impl Music {
                                 if crate::theme::small(ui, "Whole sample").on_hover_text("loop start 0, end = sample length").clicked() { p.loop_start = 0.0; p.loop_end = dur; f.commit = true; }
                                 if crate::theme::small(ui, "Snap to zero crossings").on_hover_text("move both markers to the nearest rising zero crossing (click-free loops)").clicked() { if let Some((_, Ok((pcm, rate)))) = &wave { p.loop_start = snap_zero(pcm, *rate, p.loop_start); p.loop_end = snap_zero(pcm, *rate, p.loop_end).max(p.loop_start + 0.001); f.commit = true; } }
                             });
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the green markers on the waveform to set the loop.");
+                            crate::theme::note(ui, crate::theme::Tone::Teal, "Drag the green markers on the waveform to set the loop.");
                         }
                         ui.horizontal(|ui| { ui.label("root note"); crate::theme::kit::ComboBox::from_id_salt("root").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
                         if crate::forge_ui::toggle(ui, &mut p.looping, "Loop sustain", "") { f.commit = true; }
@@ -1739,13 +1730,13 @@ impl Music {
                         ui.label(egui::RichText::new("Generated sound").strong());
                         ui.horizontal(|ui| { ui.label("sound"); let cur = sfx_names.iter().find(|s| Some(&s.0) == p.sfx.as_ref()).map_or("(none)".to_string(), |s| s.1.clone()); crate::theme::kit::ComboBox::from_id_salt("sfxsel").selected_text(cur).show_ui(ui, |ui| { for (id, n) in &sfx_names { if crate::theme::kit::selectable_label(ui, p.sfx.as_ref() == Some(id), n).clicked() { p.sfx = Some(id.clone()); f.commit = true; } } }); });
                         ui.horizontal(|ui| { ui.label("root note"); crate::theme::kit::ComboBox::from_id_salt("root2").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The Sound FX generator output is pitched across the keyboard like a sample. Edit the sound in Sound FX and every song updates.");
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "The Sound FX generator output is pitched across the keyboard like a sample. Edit the sound in Sound FX and every song updates.");
                         if crate::theme::small(ui, "Open in Sound FX").clicked() { open_sfx = p.sfx.clone(); }
                     }
                 }
             });
             ui.separator();
-            let mut o = self.octave; ui.horizontal(|ui| { ui.label("octave"); ui.add(crate::theme::drag_value(&mut o).range(0..=8)); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
+            let mut o = self.octave; ui.horizontal(|ui| { ui.label("octave"); ui.add(crate::theme::drag_value(&mut o).range(0..=8)); crate::theme::note(ui, crate::theme::Tone::Teal, "click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
             if let Some(m) = piano(ui, 36, 84) { aud = Some(m); }
         });
         self.preset_filter = filter;
@@ -1863,9 +1854,9 @@ impl Music {
             });
             ui.add_space(8.0);
             crate::theme::section(ui, "Everything for your game");
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Writes audio/music/<song>.wav (+ .mid) and audio/sfx/<sound>.wav. Pick your game project folder, or save a zip.",
             );
             ui.horizontal(|ui| {
@@ -1889,9 +1880,9 @@ impl Music {
                 }
             });
             ui.add_space(6.0);
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.",
             );
             ui.add_space(8.0);
@@ -1965,7 +1956,7 @@ impl Music {
             ui.horizontal(|ui| { ui.label("Buffer"); crate::theme::kit::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { format!("{} frames", self.audio.buffer) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { crate::theme::kit::selectable_value(ui, &mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { format!("{b} frames") }); } });
                 if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
             ui.label(egui::RichText::new(self.eng.as_ref().map_or("not started", |e| e.note.as_str())).small().weak());
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.");
             ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::primary_button(ui, "", "Apply", "").clicked() { apply_audio = true; close = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
         if m.should_close() || close {

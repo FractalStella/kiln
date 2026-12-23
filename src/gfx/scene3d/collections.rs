@@ -191,7 +191,7 @@ pub struct Mover {
 impl BuildTab {
     pub(super) fn ask_collection(&mut self, ctx: &egui::Context) {
         if self.sel.objs.is_empty() {
-            self.toast("Select the objects to move first");
+            crate::modules::notify_brief("Select the objects to move first");
             return;
         }
         let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center());
@@ -204,7 +204,7 @@ impl BuildTab {
         let name = to.and_then(|c| scene.collections.iter().find(|x| x.id == c)).map_or("no collection".to_string(), |c| c.name.clone());
         scene.touch();
         self.commit(scene, "move to collection");
-        self.toast(format!("{moved} object(s) moved to {name}"));
+        crate::modules::notify_brief(format!("{moved} object(s) moved to {name}"));
     }
 
     pub(super) fn collection_popup(&mut self, scene: &mut BuildScene, ctx: &egui::Context) {
@@ -212,39 +212,27 @@ impl BuildTab {
         let mut picked: Option<Option<u32>> = None;
         let mut make = false;
         let fresh = std::mem::take(&mut mover.fresh);
-        let shown = egui::Area::new(egui::Id::unique("move_to_collection"))
-            .fixed_pos(mover.at)
-            .constrain(true)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(220.0);
-                    ui.label(egui::RichText::new("Move to collection").strong());
-                    ui.separator();
-                    if crate::theme::btn(ui, "No collection").clicked() {
-                        picked = Some(None);
-                    }
-                    for c in &scene.collections {
-                        if crate::theme::btn_any(ui, &c.name).clicked() {
-                            picked = Some(Some(c.id));
-                        }
-                    }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        let field = ui
-                            .add(crate::theme::kit::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
-                        if fresh {
-                            field.request_focus();
-                        }
-                        if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                        {
-                            make = true;
-                        }
-                    });
-                });
-            })
-            .response
-            .rect;
+        let shown = crate::ui::menu::at_point(ctx, egui::Id::unique("move_to_collection"), mover.at, "Move to collection", |ui| {
+            if crate::ui::menu::item(ui, "close", "No collection").clicked() {
+                picked = Some(None);
+            }
+            for c in &scene.collections {
+                if crate::ui::menu::item(ui, "folder", &c.name).clicked() {
+                    picked = Some(Some(c.id));
+                }
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let field =
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
+                if fresh {
+                    field.request_focus();
+                }
+                if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    make = true;
+                }
+            });
+        });
         if make {
             let id = scene.new_collection(&mover.name);
             picked = Some(Some(id));
@@ -266,7 +254,7 @@ impl BuildTab {
     pub(super) fn add_instance(&mut self, scene: &mut BuildScene, collection: u32) {
         let Some(c) = scene.collections.iter().find(|c| c.id == collection).cloned() else { return };
         if scene.members(collection).is_empty() {
-            self.toast("That collection is empty");
+            crate::modules::notify_brief("That collection is empty");
             return;
         }
         if self.sel.mode != Mode::Object {
@@ -301,40 +289,37 @@ impl BuildTab {
         crate::theme::kit::Fold::new(format!("Collections ({})", list.len())).default_open(true).show(ui, |ui| {
             for c in &list {
                 let members = scene.members(c.id);
-                ui.horizontal(|ui| {
-                    if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
-                        change = Some((c.id, !c.visible, c.locked));
+                use crate::ui::tree_list::{Part, Row};
+                let label = format!("{} ({})", c.name, members.len());
+                let line = Row::new(egui::Id::unique(("collection_row", c.id)), &label).eye_right().lock(c.locked);
+                let hr = line.show(ui, |ui, part| match part {
+                    Part::Eye => {
+                        if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
+                            change = Some((c.id, !c.visible, c.locked));
+                        }
                     }
-                    if crate::theme::kit::selectable_label(ui, c.locked, "lock")
-                        .on_hover_text("Locked: its objects cannot be clicked in the view")
-                        .clicked()
-                    {
-                        change = Some((c.id, c.visible, !c.locked));
+                    Part::Picture => {
+                        let (r, _) = ui.allocate_exact_size(eframe::egui::vec2(16.0, 16.0), eframe::egui::Sense::hover());
+                        crate::theme::glyph(ui.painter(), "folder", r.center(), crate::theme::TEXT_MUTED);
                     }
-                    if crate::theme::kit::link(ui, format!("{} ({})", c.name, members.len()))
-                        .on_hover_text("Click to select what is in it")
-                        .clicked()
-                    {
-                        choose = Some(members.clone());
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::theme::more_menu(ui, "Rename, instance, export, remove", |ui| {
+                    Part::Marks => {
+                        crate::ui::menu::more(ui, "Rename, instance, export, remove", |ui| {
                             ui.set_min_width(200.0);
                             if let Some(new) = panels::buffered_text_pub(ui, egui::Id::unique(("collection_name", c.id)), &c.name) {
                                 rename = Some((c.id, new));
                             }
-                            if crate::theme::btn_any(ui, "Add an instance")
+                            if crate::ui::menu::item(ui, "plus", "Add an instance")
                                 .on_hover_text("A copy of the whole collection that follows every change")
                                 .clicked()
                             {
                                 instance = Some(c.id);
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Export as .glb…").clicked() {
+                            if crate::ui::menu::item(ui, "export", "Export as .glb…").clicked() {
                                 export = Some((c.id, c.name.clone()));
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER))
+                            if crate::ui::menu::item(ui, "delete", "Remove the collection")
                                 .on_hover_text("The objects stay in the scene")
                                 .clicked()
                             {
@@ -342,8 +327,15 @@ impl BuildTab {
                                 ui.close();
                             }
                         });
-                    });
+                    }
+                    Part::Name => {}
                 });
+                if hr.lock_clicked {
+                    change = Some((c.id, c.visible, !c.locked));
+                }
+                if hr.row.on_hover_text("Click to select what is in it").clicked() {
+                    choose = Some(members.clone());
+                }
             }
         });
         if let Some((id, visible, locked)) = change {
@@ -382,7 +374,7 @@ impl BuildTab {
                         bytes,
                     );
                 }
-                Err(e) => self.toast(format!("Export failed: {e}")),
+                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
             }
         }
     }

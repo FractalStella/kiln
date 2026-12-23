@@ -284,7 +284,7 @@ impl BuildTab {
     pub(super) fn start_play(&mut self, scene: &BuildScene, ctx: &egui::Context, from_spawn: bool) {
         let (t, any) = collision_tris(scene);
         if t.is_empty() {
-            self.toast("Nothing to walk on yet: draw a floor first");
+            crate::modules::notify_brief("Nothing to walk on yet: draw a floor first");
             return;
         }
         let tris = Tris::new(t);
@@ -304,7 +304,7 @@ impl BuildTab {
                     p + Vec3::Y * 0.05
                 }
                 None => {
-                    self.toast("No player spawn: starting from the camera");
+                    crate::modules::notify_brief("No player spawn: starting from the camera");
                     self.cam.eye()
                 }
             }
@@ -343,7 +343,11 @@ impl BuildTab {
         self.grab = false;
         self.lv.play = Some(play);
         self.grab_mouse(ctx, true);
-        self.toast(if any { "Playing: Esc to stop" } else { "Playing (no colliders set, so every brush is solid): Esc to stop" });
+        crate::modules::notify_brief(if any {
+            "Playing: Esc to stop"
+        } else {
+            "Playing (no colliders set, so every brush is solid): Esc to stop"
+        });
     }
     fn grab_mouse(&mut self, ctx: &egui::Context, on: bool) {
         ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(if on { egui::CursorGrab::Locked } else { egui::CursorGrab::None }));
@@ -503,25 +507,25 @@ impl BuildTab {
 
     pub(super) fn run_in_godot(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(dir) = scene.godot_dir.clone().filter(|d| d.is_dir()) else {
-            self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot");
+            crate::modules::notify_brief("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot");
             return;
         };
         let Some(root) = crate::project::godot::godot_root(&dir) else {
-            self.toast(format!("{} is not inside a Godot project (no project.godot above it)", dir.display()));
+            crate::modules::notify_brief(format!("{} is not inside a Godot project (no project.godot above it)", dir.display()));
             return;
         };
         // Stock Godot cannot open a Kiln game: it only reads project.godot.
         if crate::project::godot::is_game(&root) {
-            self.toast("This is a Kiln game: open it in Forge and press Play");
+            crate::modules::notify_brief("This is a Kiln game: open it in Forge and press Play");
             return;
         }
         let Some(exe) = godot_exe() else {
             crate::ui::files::pick("godot_exe", || crate::ui::files::Dialog::new().set_title("Where is the Godot program?"));
-            self.toast("Godot not found: pick the Godot program");
+            crate::modules::notify_brief("Godot not found: pick the Godot program");
             return;
         };
         if let Err(e) = super::panels::write_bundle(scene, cx.shared, &dir) {
-            self.toast(format!("Export failed: {e}"));
+            crate::modules::notify_brief(format!("Export failed: {e}"));
             return;
         }
         let res = crate::export::res_path(&dir);
@@ -558,7 +562,7 @@ impl BuildTab {
         // The player comes from the 3D player package, at the game's root.
         let package: Vec<(String, Vec<u8>)> = crate::project::packages::package("player_3d").map_or_else(Vec::new, |p| p.game_files(""));
         if let Err(e) = glb::write_files(&dir, &files).and_then(|_| glb::write_files(&root, &package)) {
-            self.toast(format!("Could not write the player scene: {e}"));
+            crate::modules::notify_brief(format!("Could not write the player scene: {e}"));
             return;
         }
         let scene_res = format!("{res}/{base}_play.tscn");
@@ -571,8 +575,8 @@ impl BuildTab {
             .stderr(std::process::Stdio::null())
             .spawn()
         {
-            Ok(_) => self.toast(format!("Opening {scene_res} in Godot (the first start imports the files)")),
-            Err(e) => self.toast(format!("Could not start Godot: {e}")),
+            Ok(_) => crate::modules::notify_brief(format!("Opening {scene_res} in Godot (the first start imports the files)")),
+            Err(e) => crate::modules::notify_brief(format!("Could not start Godot: {e}")),
         }
     }
 }

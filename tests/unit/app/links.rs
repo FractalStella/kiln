@@ -87,7 +87,7 @@ fn no_visible_label_leads_to_a_hidden_module() {
 
 #[test]
 fn the_scan_sees_a_link_and_a_gate_lifts_it() {
-    assert!(leads_to(r#"menu_item(ui, "Open in Generate")"#, "Generate"));
+    assert!(leads_to(r#"menu::item(ui, "generate", "Open in Generate")"#, "Generate"));
     assert!(leads_to(r#""add it in Shaders > Screen FX""#, "Shaders"));
     assert!(leads_to(r#""Create shaders in the Shaders tab""#, "Shaders"));
     assert!(leads_to(r#""animated texture (Generate / Library)""#, "Generate"));

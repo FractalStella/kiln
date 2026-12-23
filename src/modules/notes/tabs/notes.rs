@@ -112,7 +112,7 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
 }
 
 fn tag_colour(t: &str) -> egui::Color32 {
-    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::DANGER, theme::GROUP_6, theme::GROUP_1];
+    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::GROUP_3, theme::GROUP_6, theme::GROUP_1];
     C[t.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % C.len()]
 }
 
@@ -282,28 +282,28 @@ impl Notes {
         if r.clicked() || r.secondary_clicked() {
             self.cur = i;
         }
-        r.context_menu(|ui| {
+        crate::ui::menu::right_click(&r, |ui| {
             let folders = self.all_folders();
             let n = &mut self.doc.notes[i];
-            if crate::theme::btn_any(ui, if n.pinned { "Unpin" } else { "Pin to the top" }).clicked() {
+            if crate::ui::menu::item(ui, "pivot", if n.pinned { "Unpin" } else { "Pin to the top" }).clicked() {
                 n.pinned = !n.pinned;
                 ui.close();
             }
             if !folders.is_empty() {
-                crate::theme::sub_menu(ui, "Move to folder", "folder", |ui| {
-                    if crate::theme::btn(ui, "No folder").clicked() {
+                crate::ui::menu::sub(ui, "folder", "Move to folder", |ui| {
+                    if crate::ui::menu::item(ui, "close", "No folder").clicked() {
                         n.folder.clear();
                         ui.close();
                     }
                     for f in &folders {
-                        if crate::theme::btn_any(ui, f).clicked() {
+                        if crate::ui::menu::item(ui, "", &f).clicked() {
                             n.folder = f.clone();
                             ui.close();
                         }
                     }
                 });
             }
-            if crate::theme::btn_any(ui, egui::RichText::new("Delete note").color(theme::DANGER)).clicked() {
+            if crate::ui::menu::item(ui, "delete", "Delete note").clicked() {
                 self.cur = i;
                 self.todo.push("delete");
                 ui.close();
@@ -553,8 +553,8 @@ impl Tab for Notes {
                 if theme::primary_button(ui, "plus", "New note", "A new empty note").clicked() {
                     self.todo.push("new");
                 }
-                theme::more_menu(ui, "Notebook", |ui| {
-                    if crate::theme::btn_icon(ui, "import", crate::theme::INFO, "Import a folder…")
+                crate::ui::menu::more(ui, "Notebook", |ui| {
+                    if crate::ui::menu::item(ui, "import", "Import a folder…")
                         .on_hover_text(
                             "Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here",
                         )
@@ -563,7 +563,7 @@ impl Tab for Notes {
                         self.todo.push("import");
                         ui.close();
                     }
-                    if crate::theme::btn_if(ui, has, "Export as files…")
+                    if crate::ui::menu::item_if(ui, has, "export", "Export as files…")
                         .on_disabled_hover_text("Write a note first")
                         .on_hover_text("Writes every note as its own .md file")
                         .clicked()
@@ -572,7 +572,10 @@ impl Tab for Notes {
                         ui.close();
                     }
                     ui.separator();
-                    if theme::btn_if(ui, has, "Delete this note").on_disabled_hover_text("Write a note first").clicked() {
+                    if crate::ui::menu::item_if(ui, has, "delete", "Delete this note")
+                        .on_disabled_hover_text("Write a note first")
+                        .clicked()
+                    {
                         self.todo.push("delete");
                         ui.close();
                     }
@@ -605,17 +608,14 @@ impl Tab for Notes {
                 crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
                     egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if theme::btn_icon(ui, "plus", theme::SUCCESS, "").on_hover_text("A new note").clicked() {
+                            if theme::btn_icon(ui, "plus", "").on_hover_text("A new note").clicked() {
                                 self.todo.push("new");
                             }
-                            if theme::btn_icon(ui, "folder", theme::TEXT_SECONDARY, "")
-                                .on_hover_text("A folder to group notes. Drag notes onto it")
-                                .clicked()
-                            {
+                            if theme::btn_icon(ui, "folder", "").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
                                 self.new_folder = Some(String::new());
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", theme::DANGER, ""));
+                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", ""));
                                 if del.on_hover_text("Delete this note").clicked() {
                                     self.todo.push("delete");
                                 }
@@ -671,7 +671,7 @@ impl Tab for Notes {
                             let f = self.search.trim().to_lowercase();
                             let filtering = !f.is_empty() || self.tag.is_some();
                             if self.doc.notes.is_empty() && self.doc.folders.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No notes yet", "");
+                                crate::theme::empty_note(ui, "star", "No notes yet", "");
                             }
                             let mut moved: Option<(usize, String)> = None;
                             let mut gone: Option<String> = None;
@@ -712,17 +712,15 @@ impl Tab for Notes {
                                 if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
                                     moved = Some((d.0, folder.clone()));
                                 }
-                                r.context_menu(|ui| {
-                                    if crate::theme::btn(ui, "New note in this folder").clicked() {
+                                crate::ui::menu::right_click(&r, |ui| {
+                                    if crate::ui::menu::item(ui, "plus", "New note in this folder").clicked() {
                                         self.todo.push("new");
                                         if let Some(i) = inside.first() {
                                             self.cur = *i;
                                         }
                                         ui.close();
                                     }
-                                    if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER))
-                                        .clicked()
-                                    {
+                                    if crate::ui::menu::item(ui, "delete", "Remove folder (notes are kept)").clicked() {
                                         gone = Some(folder.clone());
                                         ui.close();
                                     }

@@ -47,7 +47,7 @@ fn threshold_and_gradient_map_follow_lightness() {
     let mut a = img(&[[20, 20, 20, 255], [230, 230, 230, 255]]);
     threshold(&mut a, 128.0);
     assert_eq!(a.d, vec![0, 0, 0, 255, 255, 255, 255, 255]);
-    gradient_map_stops(&mut a, &super::super::gradient::two([10, 0, 0], [0, 0, 200]));
+    gradient_map_stops(&mut a, &crate::ui::gradient::two([10, 0, 0], [0, 0, 200]));
     assert_eq!(&a.d[..3], &[10, 0, 0]);
     assert_eq!(&a.d[4..7], &[0, 0, 200]);
 }

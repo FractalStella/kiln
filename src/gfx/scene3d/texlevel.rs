@@ -149,7 +149,7 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn_any(ui, if f0.tx.world { "Snap to world grid" } else { "Zero offset" }).on_hover_text("Offset back to 0: world-aligned faces then start on the world grid").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "texture offset", |f| { f.tx.ox = 0.0; f.tx.oy = 0.0; f.tx.auto = true; })); }
-            if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(format!("{e:#}")) } }
+            if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); crate::modules::notify_brief(crate::pl(format!("{n} face(s) matched"))); } Err(e) => crate::modules::notify_brief(format!("{e:#}")) } }
         });
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn_any(ui, "Copy")
@@ -157,7 +157,7 @@ impl BuildTab {
                 .clicked()
             {
                 self.lv.tx_clip = Some((f0.m, f0.tx));
-                self.toast("Texture copied");
+                crate::modules::notify_brief("Texture copied");
             }
             let has = self.lv.tx_clip.is_some();
             if ui
@@ -180,7 +180,7 @@ impl BuildTab {
     }
     pub(super) fn paste_mapping(&mut self, scene: &mut BuildScene, with_tex: bool) {
         let Some((m, tx)) = self.lv.tx_clip else {
-            self.toast("Nothing copied: Alt+click a face with Texture faces, or Copy in the Texture tab");
+            crate::modules::notify_brief("Nothing copied: Alt+click a face with Texture faces, or Copy in the Texture tab");
             return;
         };
         let s = self.sel.clone();

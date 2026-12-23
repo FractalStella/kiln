@@ -87,7 +87,8 @@ fn an_invisible_end_leaves_the_drawing_and_an_opaque_gradient_covers_it() {
 
 #[test]
 fn halfway_to_invisible_is_half_covered_with_no_colour_shift() {
-    use super::super::gradient::{Fade, ends, mix};
+    use super::super::gradient::{Fade, ends};
+    use crate::ui::gradient::mix;
     let (a, z) = ends(Fade::ToClear, [200, 40, 10, 255], [0, 0, 0, 255]);
     let m = mix(a, z, 0.5);
     assert!((m[3] as i32 - 128).abs() <= 1, "about half alpha, got {}", m[3]);

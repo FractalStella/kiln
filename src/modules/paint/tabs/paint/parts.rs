@@ -166,7 +166,6 @@ pub(super) struct BrushPanel {
     /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
     pub(super) brush_sample: Option<egui::TextureHandle>,
     pub(super) brush_name: String,
-    pub(super) brush_error: Option<String>,
     /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
     pub(super) brush_pop: Option<&'static str>,
     /// The pinned brush whose keys are being recorded (pinned.rs).

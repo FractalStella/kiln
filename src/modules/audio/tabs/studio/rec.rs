@@ -28,6 +28,11 @@ pub fn list_inputs() -> Vec<Input> {
                 let id = d.id().ok()?.to_string();
                 let name = d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.clone());
                 let (channels, rate) = d.default_input_config().map(|c| (c.channels(), c.sample_rate())).unwrap_or((1, 48000));
+                // ALSA's "null" device records silence and is named by a sentence of driver text.
+                if name.starts_with("Discard all samples") {
+                    return None;
+                }
+                let name = name.lines().next().unwrap_or(&id).to_string();
                 Some(Input { id, name, channels, rate })
             })
             .collect()

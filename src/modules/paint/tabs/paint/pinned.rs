@@ -131,13 +131,13 @@ impl Paint {
             if resp.clicked() {
                 act = Some(PinAct::Pick(brush.uuid.clone()));
             }
-            resp.context_menu(|ui| {
-                if crate::theme::menu_item_icon(ui, "record", crate::theme::TEXT_SECONDARY, "Set keys for this brush").clicked() {
+            crate::ui::menu::right_click(&resp, |ui| {
+                if crate::ui::menu::item(ui, "record", "Set keys for this brush").clicked() {
                     act = Some(PinAct::Keys(brush.uuid.clone()));
                     ui.close();
                 }
                 if crate::theme::enabled_group(ui, !keys.is_empty(), "This brush has no keys", |ui| {
-                    crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Clear its keys")
+                    crate::ui::menu::item(ui, "close", "Clear its keys")
                 })
                 .inner
                 .clicked()
@@ -145,11 +145,11 @@ impl Paint {
                     act = Some(PinAct::ClearKeys(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "bolt", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                if crate::ui::menu::item(ui, "bolt", "Add to Quick access").clicked() {
                     act = Some(PinAct::Quick(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "minus", crate::theme::TEXT_SECONDARY, "Unpin brush").clicked() {
+                if crate::ui::menu::item(ui, "minus", "Unpin brush").clicked() {
                     act = Some(PinAct::Remove(brush.uuid.clone()));
                     ui.close();
                 }

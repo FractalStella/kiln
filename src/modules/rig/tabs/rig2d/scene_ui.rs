@@ -148,7 +148,7 @@ impl Rig2d {
         }
         ui.set_min_width(330.0);
         ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Pushes every bone with Simulate on. Bone wind adds to it.");
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Pushes every bone with Simulate on. Bone wind adds to it.");
         self.env_flag(
             ui,
             "Wind on",
@@ -248,17 +248,13 @@ impl Rig2d {
                 if let Some(a) = self.anim_mut() { a.params.retain(|k, _| !k.starts_with("env:")); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
         if self.mode == Mode::Animate {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Gold,
+                crate::theme::Tone::Gold,
                 "Animate: moving a slider records a key at the playhead; keyed values show as rows in the timeline.",
             );
         } else {
-            crate::forge_ui::callout(
-                ui,
-                crate::forge_ui::Tone::Gold,
-                "Setup edits the base values. Switch to Animate (Tab) to key them over time.",
-            );
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Setup edits the base values. Switch to Animate (Tab) to key them over time.");
         }
     }
 }

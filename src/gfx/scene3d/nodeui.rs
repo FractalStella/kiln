@@ -19,12 +19,14 @@ pub struct View {
 }
 
 pub fn socket_colour(t: Ty) -> Color32 {
+    use crate::theme::Port;
     match t {
-        Ty::Number => crate::theme::TEXT_MUTED,
-        Ty::Vector => crate::theme::GROUP_7,
-        Ty::Colour => crate::theme::WARNING,
-        Ty::Shape => crate::theme::INFO,
+        Ty::Number => Port::Number,
+        Ty::Vector => Port::Vector,
+        Ty::Colour => Port::Colour,
+        Ty::Shape => Port::Shape,
     }
+    .colour()
 }
 
 fn rows(graph: &Graph, book: &Book, id: u32) -> usize {
@@ -169,8 +171,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             }
         }
         if node.key != book.output {
-            grip.context_menu(|ui| {
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete node").color(crate::theme::DANGER)).clicked() {
+            crate::ui::menu::right_click(&grip, |ui| {
+                if crate::ui::menu::item(ui, "delete", "Delete node").clicked() {
                     remove = Some(id);
                     ui.close();
                 }

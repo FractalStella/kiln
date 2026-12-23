@@ -17,7 +17,7 @@ pub(super) fn cell_uv(cell: &Value) -> Option<(String, Rect, f32)> {
 impl Engine {
     pub(super) fn frames_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.sel_class() != "AnimatedSprite2D" {
-            crate::forge_ui::empty(ui, "onion", "No animated sprite selected", "Select a Frames node.");
+            crate::theme::empty_note(ui, "onion", "No animated sprite selected", "Select a Frames node.");
             return;
         }
         let sel = self.sel.clone();
@@ -172,25 +172,23 @@ impl Engine {
                         if response.clicked() {
                             self.xf.x.frame_pick = (name.clone(), index);
                         }
-                        response.context_menu(|ui| {
-                            if index > 0 && crate::theme::btn(ui, "Move earlier").clicked() {
+                        crate::ui::menu::right_click(&response, |ui| {
+                            if index > 0 && crate::ui::menu::item(ui, "left", "Move earlier").clicked() {
                                 send(acts, "frame_move", json!([index, index - 1]));
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if index + 1 < cells.len() && crate::theme::btn(ui, "Move later").clicked() {
+                            if index + 1 < cells.len() && crate::ui::menu::item(ui, "right", "Move later").clicked() {
                                 send(acts, "frame_move", json!([index, index + 1]));
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Make a copy").clicked() {
+                            if crate::ui::menu::item(ui, "duplicate", "Make a copy").clicked() {
                                 send(acts, "frame_dup", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER))
-                                .clicked()
-                            {
+                            if crate::ui::menu::item(ui, "delete", "Remove this frame").clicked() {
                                 send(acts, "frame_del", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();

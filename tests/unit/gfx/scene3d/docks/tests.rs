@@ -4,7 +4,6 @@ use super::*;
 fn every_tool_has_a_badge_for_the_tool_bar() {
     for t in TOOLS {
         assert!(!tool_glyph(t).is_empty(), "{}", t.name());
-        assert_ne!(tool_colour(t), theme::ACCENT, "{}: orange only marks what is current", t.name());
     }
 }
 

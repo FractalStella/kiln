@@ -123,7 +123,7 @@ impl Engine {
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         crate::theme::kit::menu_button(ui, "⋯", |ui| {
-            if crate::theme::btn_if(ui, !self.xf.x.lib.forward.is_empty(), "Forward again")
+            if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()
             {
@@ -135,23 +135,26 @@ impl Engine {
             }
             self.load_favorites(project);
             let favorites = self.xf.x.lib.favorites.clone();
-            crate::theme::kit::menu_button(ui, "★ Favourites", |ui| {
+            crate::ui::menu::sub(ui, "star", "Favourites", |ui| {
                 if favorites.is_empty() {
                     ui.label("Right-click a file or folder to add it here");
                 }
                 for resource in &favorites {
-                    if crate::theme::btn_any(ui, resource.trim_start_matches("res://")).clicked() {
+                    if crate::ui::menu::item(ui, "", &resource.trim_start_matches("res://")).clicked() {
                         self.library_show(project, resource, acts);
                         ui.close();
                     }
                 }
             });
             ui.separator();
-            if crate::theme::btn(ui, "Search text…").on_hover_text("Find text in every script and scene  Ctrl+Shift+F").clicked() {
+            if crate::ui::menu::item(ui, "search", "Search text…")
+                .on_hover_text("Find text in every script and scene  Ctrl+Shift+F")
+                .clicked()
+            {
                 acts.push(Act::FindInFiles);
                 ui.close();
             }
-            if crate::theme::btn(ui, "Asset library…")
+            if crate::ui::menu::item(ui, "library", "Asset library…")
                 .on_hover_text("Browse community add-ons and install them into this project")
                 .clicked()
             {
@@ -159,18 +162,18 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            crate::theme::kit::menu_button(ui, "Sort by", |ui| {
+            crate::ui::menu::sub(ui, "rows", "Sort by", |ui| {
                 for (index, name) in super::libx::SORTS.iter().enumerate() {
-                    if crate::theme::kit::radio(ui, self.xf.x.lib.sort as usize == index, *name).clicked() {
+                    if crate::ui::menu::choice(ui, self.xf.x.lib.sort as usize == index, &name).clicked() {
                         self.xf.x.lib.sort = index as u8;
                         self.xf.x.lib_cache = None;
                         ui.close();
                     }
                 }
             });
-            crate::theme::kit::checkbox(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
+            crate::ui::menu::check(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
             let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
-            if crate::theme::kit::checkbox(ui, &mut internal, "Show Kiln's own files")
+            if crate::ui::menu::check(ui, &mut internal, "Show Kiln's own files")
                 .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
                 .changed()
             {
@@ -197,22 +200,22 @@ impl Engine {
         crate::theme::kit::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();
-            if crate::theme::btn(ui, "Folder...").clicked() {
+            if crate::ui::menu::item(ui, "folder", "Folder...").clicked() {
                 acts.push(Act::Dlg(Dlg::NewFolder { dir: here.to_path_buf(), name: "folder".into() }));
                 ui.close();
             }
             self.add_editor_menu(ui);
-            if crate::theme::btn(ui, "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
+            if crate::ui::menu::item(ui, "pen", "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
                 acts.push(Act::NewScript(None));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Shader (code)").on_hover_text("A text shader with a live preview").clicked() {
+            if crate::ui::menu::item(ui, "shaders", "Shader (code)").on_hover_text("A text shader with a live preview").clicked() {
                 if let Some(file) = self.new_text_shader(here) {
                     acts.push(Act::OpenFile(file));
                 }
                 ui.close();
             }
-            if crate::theme::btn(ui, "Visual shader (nodes)").on_hover_text("Build a shader by wiring nodes").clicked() {
+            if crate::ui::menu::item(ui, "nodes", "Visual shader (nodes)").on_hover_text("Build a shader by wiring nodes").clicked() {
                 self.new_visual_shader(here);
                 ui.close();
             }

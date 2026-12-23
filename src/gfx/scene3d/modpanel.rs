@@ -39,7 +39,12 @@ impl BuildTab {
     pub(super) fn modifiers_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
             ui.add_space(12.0);
-            crate::forge_ui::empty(ui, "select", "No mesh selected", "Click a mesh in the view or the outliner: its modifiers show here.");
+            crate::theme::empty_note(
+                ui,
+                "select",
+                "No mesh selected",
+                "Click a mesh in the view or the outliner: its modifiers show here.",
+            );
             return;
         };
         let mut open_nodes = None;
@@ -61,7 +66,7 @@ impl BuildTab {
                     for g in ["Generate", "Deform", "Normals", "UV"] {
                         crate::theme::section(ui, g);
                         for (k, l, _, tip) in KINDS.iter().filter(|x| x.2 == g) {
-                            if crate::theme::btn_any(ui, *l).on_hover_text(*tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).on_hover_text(*tip).clicked() {
                                 if let Some(kind) = ModKind::new(k) {
                                     mods.push(Modifier::new(kind));
                                 }
@@ -94,37 +99,34 @@ impl BuildTab {
                 st.show_header(ui, |ui| {
                     ui.label(RichText::new(m.kind.label()).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::theme::more_menu(ui, "Apply, order, remove", |ui| {
+                        crate::ui::menu::more(ui, "Apply, order, remove", |ui| {
                             ui.set_min_width(190.0);
-                            crate::forge_ui::toggle(ui, &mut m.edit, "Show while editing", "Also shown in edit mode (Tab)");
-                            crate::forge_ui::toggle(ui, &mut m.render, "Use in export", "Off: the export leaves this modifier out");
+                            crate::ui::menu::check(ui, &mut m.edit, "Show while editing").on_hover_text("Also shown in edit mode (Tab)");
+                            crate::ui::menu::check(ui, &mut m.render, "Use in export")
+                                .on_hover_text("Off: the export leaves this modifier out");
                             ui.separator();
-                            if crate::theme::btn(ui, "Apply").on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)").clicked() {
+                            if crate::ui::menu::item(ui, "merge", "Apply")
+                                .on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)")
+                                .clicked()
+                            {
                                 act = Some((i, 4));
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Duplicate").clicked() {
+                            if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                                 act = Some((i, 3));
                                 ui.close();
                             }
-                            if ui
-                                .add_enabled(i > 0, crate::theme::kit::Button::new("Move up"))
-                                .on_disabled_hover_text("Already first")
-                                .clicked()
-                            {
+                            if crate::ui::menu::item_if(ui, i > 0, "up", "Move up").on_disabled_hover_text("Already first").clicked() {
                                 act = Some((i, 0));
                                 ui.close();
                             }
-                            if ui
-                                .add_enabled(i + 1 < n, crate::theme::kit::Button::new("Move down"))
-                                .on_disabled_hover_text("Already last")
-                                .clicked()
+                            if crate::ui::menu::item_if(ui, i + 1 < n, "down", "Move down").on_disabled_hover_text("Already last").clicked()
                             {
                                 act = Some((i, 1));
                                 ui.close();
                             }
                             ui.separator();
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() {
+                            if crate::ui::menu::item(ui, "delete", "Remove").clicked() {
                                 act = Some((i, 2));
                                 ui.close();
                             }
@@ -183,7 +185,7 @@ impl BuildTab {
         if let Some(which) = apply {
             let r = scene.obj_mut(id).map(|o| modifiers::apply(o, which));
             match r {
-                Some(Err(e)) => self.toast(format!("{e:#}")),
+                Some(Err(e)) => crate::modules::notify_brief(format!("{e:#}")),
                 _ => {
                     scene.touch();
                     self.sel.clear_sub();
@@ -230,7 +232,7 @@ impl BuildTab {
             let mask = matches!(m.kind, ModKind::Mask { .. });
             if groups.is_empty() {
                 if mask {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Mask needs a vertex group. Make one in the Object tab.");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Mask needs a vertex group. Make one in the Object tab.");
                 }
                 return;
             }
@@ -317,7 +319,7 @@ impl BuildTab {
                 }
             }
             ModKind::Triangulate {} => {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every face becomes triangles.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "Every face becomes triangles.");
             }
             ModKind::SimpleDeform { mode, angle, factor, axis } => {
                 use super::modifiers::Deform;
@@ -392,7 +394,7 @@ impl BuildTab {
             ModKind::Lattice { strength } => num(ui, "Strength", strength, 0.01, -2.0..=2.0, "", "How much of the lattice's bend is used"),
             ModKind::Curve { axis } => {
                 pick_axis(ui, "Along axis", axis);
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The path is the target's longest chain of loose edges.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "The path is the target's longest chain of loose edges.");
             }
             ModKind::Remesh { voxel, smooth } => {
                 num(ui, "Voxel size", voxel, 0.002, 0.01..=10.0, " m", "Smaller keeps more detail and makes more faces");

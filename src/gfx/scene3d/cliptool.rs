@@ -142,7 +142,7 @@ impl BuildTab {
             );
             if enter {
                 if targets.is_empty() {
-                    self.toast("Select the brushes to clip first");
+                    crate::modules::notify_brief("Select the brushes to clip first");
                 } else {
                     let keep = self.lv.clip.keep;
                     self.run(scene, |sc, sel| clip_brushes(sc, sel, p, n, keep));
@@ -212,7 +212,7 @@ impl BuildTab {
         let t = self.lv.clip.wall.max(0.01);
         let ids = self.clip_targets(scene);
         if ids.is_empty() {
-            self.toast("Select solid brushes to hollow");
+            crate::modules::notify_brief("Select solid brushes to hollow");
             return;
         }
         self.run(scene, |sc, sel| {
@@ -334,13 +334,12 @@ impl BuildTab {
                 }
                 ui.label(format!("{name} ({})", members.len()));
                 crate::theme::kit::menu_button(ui, "...", |ui| {
-                    if crate::theme::btn(ui, "Select its objects").clicked() {
+                    if crate::ui::menu::item(ui, "select", "Select its objects").clicked() {
                         let ids: Vec<ObjId> = members.iter().map(|&i| scene.objects[i].id).collect();
                         self.sel.set_objs(ids, scene);
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(!self.sel.objs.is_empty(), crate::theme::kit::Button::new("Move selection here"))
+                    if crate::ui::menu::item_if(ui, !self.sel.objs.is_empty(), "move", "Move selection here")
                         .on_disabled_hover_text("Select something first")
                         .clicked()
                     {
@@ -358,12 +357,7 @@ impl BuildTab {
                             scene.layers[k as usize - 1] = nm;
                             changed = Some("rename layer");
                         }
-                        if crate::theme::btn_any(
-                            ui,
-                            eframe::egui::RichText::new("Delete layer (objects go to Default)").color(crate::theme::DANGER),
-                        )
-                        .clicked()
-                        {
+                        if crate::ui::menu::item(ui, "delete", "Delete layer (objects go to Default)").clicked() {
                             for o in scene.objects.iter_mut() {
                                 if o.layer == k {
                                     o.layer = 0;

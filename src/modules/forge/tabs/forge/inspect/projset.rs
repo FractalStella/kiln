@@ -494,7 +494,7 @@ impl ProjSet {
 }
 
 fn info(ui: &mut egui::Ui, s: &str) {
-    crate::forge_ui::callout(ui, if s.starts_with("No ") { crate::forge_ui::Tone::Gold } else { crate::forge_ui::Tone::Teal }, s);
+    crate::theme::note(ui, if s.starts_with("No ") { crate::theme::Tone::Gold } else { crate::theme::Tone::Teal }, s);
 }
 fn pick_res(proj: &Path, p: &Path) -> String {
     if p.starts_with(proj) { super::res_path(proj, p) } else { p.display().to_string() }
@@ -648,7 +648,7 @@ fn add_new_action(st: &mut ProjSet) -> bool {
 
 fn pad_status(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     use super::pad;
-    use crate::forge_ui::{Tone, callout};
+    use crate::theme::{Tone, note as callout};
     pad::ensure(ui.ctx());
     if !pad::working() && pad::started() {
         callout(
@@ -733,7 +733,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         ui.add(crate::theme::kit::TextEdit::search(&mut st.afilter, "Filter actions").desired_width(160.0));
         crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", "");
         {
-            use crate::forge_ui::Tone;
+            use crate::theme::Tone;
             use crate::theme::kit::chip;
             let names = super::pad::names();
             if !super::pad::working() {
@@ -797,7 +797,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     }
                     crate::theme::kit::menu_button(ui, "+ mouse", |ui| {
                         for b in 1..=9usize {
-                            if crate::theme::btn_any(ui, MOUSE[b]).clicked() {
+                            if crate::ui::menu::item(ui, "", &MOUSE[b]).clicked() {
                                 st.actions[i].ev.push(Ev::Mouse(b as i64));
                                 changed = true;
                                 ui.close();
@@ -805,7 +805,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         }
                     });
                     crate::theme::kit::menu_button(ui, "+ pad", |ui| {
-                        if crate::theme::btn_any(ui, "Listen: press a button")
+                        if crate::ui::menu::item(ui, "record", "Listen: press a button")
                             .on_hover_text("Press a button or push a stick on your controller instead of picking from the list")
                             .clicked()
                         {
@@ -815,7 +815,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         }
                         ui.separator();
                         for (b, n) in PAD.iter().enumerate() {
-                            if crate::theme::btn_any(ui, *n).clicked() {
+                            if crate::ui::menu::item(ui, "", &n).clicked() {
                                 st.actions[i].ev.push(Ev::JoyBtn(b as i64));
                                 changed = true;
                                 ui.close();
@@ -824,7 +824,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         ui.separator();
                         for (a, n) in AXES.iter().enumerate() {
                             for sg in [-1i64, 1] {
-                                if crate::theme::btn_any(ui, format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
+                                if crate::ui::menu::item(ui, "", &format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
                                     st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg));
                                     changed = true;
                                     ui.close();
@@ -1284,13 +1284,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 }
                 ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                 if !p.version.is_empty() {
-                    crate::theme::kit::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
+                    crate::theme::kit::chip(ui, &p.version, crate::theme::Tone::Plain);
                 }
                 crate::forge_ui::tip(
                     crate::theme::kit::chip(
                         ui,
                         if p.enabled { "On" } else { "Off" },
-                        if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
+                        if p.enabled { crate::theme::Tone::Moss } else { crate::theme::Tone::Plain },
                     ),
                     if p.enabled { "Switched on" } else { "Switched off" },
                     "Tick the box to change it. It is saved with the game.",

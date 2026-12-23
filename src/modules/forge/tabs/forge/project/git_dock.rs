@@ -38,14 +38,14 @@ impl Engine {
     pub(super) fn git_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
         // Without git every lookup fails, which would read as "not tracked".
-        if !crate::forge_ui::git_missing(ui) {
+        if !crate::theme::git_missing(ui) {
             return;
         }
         let repo_root = crate::platform::git::toplevel(&project);
         let Some(root) = repo_root else {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "This game is not tracked with git",
                 "Open Git Tracker from the Kiln home to start tracking it.",
             );
@@ -62,7 +62,7 @@ impl Engine {
             let current: String = self.xf.x.gitv.current.clone().unwrap_or_else(|| "HEAD".into());
             crate::theme::kit::menu_button(ui, format!("⎇ {current} ▾"), |ui| {
                 for (name, is_current) in &branches {
-                    if crate::theme::kit::selectable_label(ui, *is_current, name).clicked() && !is_current {
+                    if crate::ui::menu::choice(ui, *is_current, &name).clicked() && !is_current {
                         match net::checkout(&root, name) {
                             Ok(()) => {
                                 notify(Level::Success, format!("Now on {name}"));
@@ -80,7 +80,7 @@ impl Engine {
                         .hint_text("New branch name")
                         .desired_width(160.0),
                 );
-                if crate::theme::btn(ui, "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
+                if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
                     match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
                         Ok(()) => self.xf.x.gitv.new_branch.clear(),
                         Err(error) => notify(Level::Error, format!("{error:#}")),

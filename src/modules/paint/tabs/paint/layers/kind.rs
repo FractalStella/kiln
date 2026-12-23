@@ -32,10 +32,10 @@ impl LayerKind {
     }
     pub fn colour(self) -> Color32 {
         match self {
-            LayerKind::Pixels => crate::theme::GROUP_2,
-            LayerKind::Folder => crate::theme::glyph_tint("folder"),
-            LayerKind::Fill => crate::theme::GROUP_4,
-            LayerKind::Text => crate::theme::GROUP_7,
+            LayerKind::Pixels => crate::theme::Thing::Picture.colour(),
+            LayerKind::Folder => crate::theme::Thing::Folder.colour(),
+            LayerKind::Fill => crate::theme::Thing::Material.colour(),
+            LayerKind::Text => crate::theme::Thing::Text.colour(),
             // The drawing rulers' own colour on the canvas.
             LayerKind::Rulers => crate::theme::GROUP_6,
         }

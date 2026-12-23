@@ -10,19 +10,19 @@ pub(super) fn module_menu(
 ) {
     let files: Vec<&PathBuf> = recent.iter().filter(|x| x.2.id == m.id).map(|x| &x.1).collect();
     let at = pins.iter().position(|x| x == m.id);
-    resp.context_menu(|ui| {
+    crate::ui::menu::right_click(&resp, |ui| {
         ui.set_min_width(220.0);
-        if crate::theme::btn_any(ui, format!("Open Kiln {}", m.title)).clicked() {
+        if crate::ui::menu::item(ui, "open", &format!("Open Kiln {}", m.title)).clicked() {
             acts.push(Act::Open(m));
             ui.close();
         }
         if at.is_some() {
-            if crate::theme::btn(ui, "Unpin").clicked() {
+            if crate::ui::menu::item(ui, "pivot", "Unpin").clicked() {
                 acts.push(Act::SetPins(pins.iter().filter(|x| *x != m.id).cloned().collect()));
                 ui.close();
             }
         } else if crate::theme::enabled_group(ui, pins.len() < PIN_MAX, "All six pins are taken. Drag this onto one to swap it in", |ui| {
-            crate::theme::btn(ui, "Pin to the top")
+            crate::ui::menu::item(ui, "pivot", "Pin to the top")
         })
         .inner
         .clicked()
@@ -34,14 +34,14 @@ pub(super) fn module_menu(
             ui.separator();
             ui.label(egui::RichText::new("Recent files").small().color(theme::TEXT_MUTED));
             for file in files.iter().take(6) {
-                if crate::theme::btn_any(ui, file_name(file)).on_hover_text(file.display().to_string()).clicked() {
+                if crate::ui::menu::item(ui, "", &file_name(file)).on_hover_text(file.display().to_string()).clicked() {
                     acts.push(Act::OpenFile(m, (*file).clone()));
                     ui.close();
                 }
             }
         }
         ui.separator();
-        if crate::theme::btn_any(ui, crate::theme::danger("Take off the wall"))
+        if crate::ui::menu::item(ui, "minus", "Take off the wall")
             .on_hover_text("Hides this module from the wall. Its files stay where they are; add it back any time")
             .clicked()
         {

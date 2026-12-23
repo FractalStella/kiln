@@ -283,7 +283,7 @@ pub fn act(scene: &mut BuildScene, id: ObjId, step: Step) -> anyhow::Result<Stri
 impl BuildTab {
     pub(super) fn multires_step(&mut self, scene: &mut BuildScene, step: Step) {
         let Some(id) = self.sel.active() else {
-            self.toast("Select a mesh");
+            crate::modules::notify_brief("Select a mesh");
             return;
         };
         match act(scene, id, step) {
@@ -291,9 +291,9 @@ impl BuildTab {
                 self.sel.clear_sub();
                 self.sel.touch();
                 self.commit(scene, "multiresolution");
-                self.toast(told);
+                crate::modules::notify_brief(told);
             }
-            Err(e) => self.toast(format!("{e:#}")),
+            Err(e) => crate::modules::notify_brief(format!("{e:#}")),
         }
     }
 
@@ -362,7 +362,7 @@ impl BuildTab {
         if to != current {
             self.multires_step(scene, Step::To(to));
         } else {
-            self.toast(if up { "Already at the highest level" } else { "Already at the lowest level" });
+            crate::modules::notify_brief(if up { "Already at the highest level" } else { "Already at the lowest level" });
         }
         true
     }

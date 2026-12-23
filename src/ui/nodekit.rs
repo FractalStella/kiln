@@ -227,16 +227,16 @@ pub fn interact(
         if r.clicked() {
             picks.set = layout.groups[k].members.iter().copied().collect();
         }
-        r.context_menu(|ui| {
-            if crate::theme::btn(ui, "Rename").clicked() {
+        crate::ui::menu::right_click(&r, |ui| {
+            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                 picks.renaming = Some((k, layout.groups[k].name.clone()));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Select its nodes").clicked() {
+            if crate::ui::menu::item(ui, "select", "Select its nodes").clicked() {
                 picks.set = layout.groups[k].members.iter().copied().collect();
                 ui.close();
             }
-            if crate::theme::btn(ui, "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
+            if crate::ui::menu::item(ui, "group", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
                 drop_group = Some(k);
                 ui.close();
             }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::theme;
+use crate::ui::curve::CurveView;
 
 #[derive(Default)]
 pub struct MeshUi {
@@ -307,7 +308,7 @@ impl Rig2d {
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
         if let Some((h, t, _)) = self.bone_ends(bone) {
             let (a, b) = (self.w2s(origin, h), self.w2s(origin, t));
-            painter.line_segment([a, b], Stroke::new(7.0, theme::a(theme::WARNING, 200)));
+            painter.line_segment([a, b], Stroke::new(7.0, theme::a(theme::ACCENT, 200)));
             painter.circle_filled(a, 5.0, theme::TEXT);
         }
         hint(&format!(
@@ -616,19 +617,8 @@ impl Rig2d {
             for (k, n) in CURVES.iter().enumerate() {
                 crate::theme::kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
             }
-            let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover());
-            let p = ui.painter_at(rect);
-            p.rect_filled(rect, 2.0, theme::BACKGROUND);
-            let pts: Vec<Pos2> = (0..=24)
-                .map(|i| {
-                    let x = i as f32 / 24.0;
-                    pos2(
-                        rect.min.x + 3.0 + x * (rect.width() - 6.0),
-                        rect.max.y - 3.0 - falloff(self.x.soft_curve, x) * (rect.height() - 6.0),
-                    )
-                })
-                .collect();
-            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
+            let line: Vec<[f32; 2]> = (0..=24).map(|i| i as f32 / 24.0).map(|x| [x, falloff(self.x.soft_curve, x)]).collect();
+            CurveView::new(0.0..=1.0, 0.0..=1.0, &line, 22.0).width(60.0).show(ui);
             ui.separator();
             ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
         });
@@ -637,7 +627,7 @@ impl Rig2d {
         let bones: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
-            if bones.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Draw bones first (B in Setup)."); return; }
+            if bones.is_empty() { crate::theme::note(ui, crate::theme::Tone::Gold, "Draw bones first (B in Setup)."); return; }
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
             crate::theme::kit::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if crate::theme::kit::selectable_label(ui, self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
             for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { crate::theme::kit::selectable_value(ui, &mut self.wp_mode, m, l).on_hover_text(tip); }

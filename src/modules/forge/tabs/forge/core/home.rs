@@ -247,14 +247,14 @@ impl Engine {
                             ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Scenes");
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if theme::btn_icon(ui, "plus", theme::SUCCESS, "New scene  Ctrl N").clicked() {
+                                if theme::btn_icon(ui, "plus", "New scene  Ctrl N").clicked() {
                                     new_scene = true;
                                 }
                             });
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if recent_scenes.is_empty() {
-                            crate::forge_ui::empty(ui, "nodes", "No scenes yet", "");
+                            crate::theme::empty_note(ui, "nodes", "No scenes yet", "");
                         }
                         for scene in recent_scenes.iter().take(6) {
                             let relative: String = res_path(&project, scene);
@@ -303,7 +303,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if scripts.is_empty() {
-                            crate::forge_ui::empty(ui, "text", "No scripts yet", "");
+                            crate::theme::empty_note(ui, "text", "No scripts yet", "");
                         }
                         for (edited, script) in scripts.iter().take(5) {
                             let relative: String = res_path(&project, script);

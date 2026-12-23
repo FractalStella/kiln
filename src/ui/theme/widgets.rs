@@ -110,7 +110,7 @@ pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response {
 pub const EXPORT_WIDTH: f32 = 300.0;
 
 pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
-    crate::theme::kit::settings_menu(button, |ui| {
+    crate::ui::menu::of(button).stays_open().show(|ui| {
         ui.set_width(EXPORT_WIDTH);
         section(ui, "Export");
         add(ui);
@@ -361,30 +361,6 @@ pub fn danger(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(DANGER)
 }
 
-/// The colour of an inferred icon: green for making, teal for moving files, red for removing.
-pub fn glyph_tint(id: &str) -> Color32 {
-    match id {
-        "plus" | "check" => SUCCESS,
-        "import" | "export" => INFO,
-        "open" | "search" => GROUP_6,
-        "folder" => GROUP_2,
-        "loop" => WARNING,
-        "delete" | "stop" | "record" => DANGER,
-        "play" => SUCCESS,
-        "pen" => GROUP_1,
-        "sparkle" => DECORATION,
-        "linked" | "layers" => INFO,
-        "mirror" | "mirror_h" | "radial" | "kaleido" | "wrap" => GROUP_7,
-        "paper" => GROUP_3,
-        "pressure" => GROUP_5,
-        "measure" => GROUP_6,
-        "text" | "step_over" | "step_into" | "step_out" => GROUP_6,
-        "git" => GROUP_2,
-        "user" | "team" => DECORATION,
-        _ => TEXT_SECONDARY,
-    }
-}
-
 /// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
 pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
     let (w, h) = (rect.width(), rect.height());
@@ -412,65 +388,6 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
     resp.on_hover_text(tip)
 }
 
-/// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene. The › sits at the menu's right
-/// edge (the justified row, not the text's width), so every row's arrow lines up.
-pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    sub_menu_with(ui, text, glyph_id, egui::containers::menu::SubMenu::new(), add)
-}
-
-/// A `sub_menu` that a click inside does not close (a list to pick from, where a click may become a double-click);
-/// a click outside, Esc or `ui.close()` still close it.
-pub fn sub_menu_open(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let config = crate::theme::kit::settings_menu_config();
-    sub_menu_with(ui, text, glyph_id, egui::containers::menu::SubMenu::new().config(config), add)
-}
-
-fn sub_menu_with(
-    ui: &mut egui::Ui,
-    text: &str,
-    glyph_id: &str,
-    menu: egui::containers::menu::SubMenu,
-    add: impl FnOnce(&mut egui::Ui),
-) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
-    let (_, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
-    let rect = resp.rect;
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(rect, 4.0, CONTROL);
-    }
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
-    menu.show(ui, &resp, add);
-    resp
-}
-
-/// A menu's entries, scrolling when they would run past the bottom of the window, so a long right-click menu opened
-/// low on a small screen keeps its last entries reachable above the status bar.
-pub fn fit_menu<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let room = (ui.ctx().content_rect().bottom() - ui.next_widget_position().y - 36.0).max(120.0);
-    egui::ScrollArea::vertical().id_salt("fit_menu").max_height(room).show(ui, add).inner
-}
-
-/// Closes the menu opened from `resp` when the pointer presses the plain background (QA-0261). egui leaves a menu open
-/// when a click outside closes one of its submenus (File, Edit...): the menu only sees a click while no submenu is open.
-/// Every top-level menu here calls it after showing its popup.
-pub fn close_menu_on_background_press(ctx: &egui::Context, resp: &egui::Response) {
-    if pressed_outside_windows(ctx) && egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(resp)) {
-        egui::Popup::close_all(ctx);
-    }
-}
-
-pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
-    crate::theme::kit::settings_menu(&r, |ui| {
-        ui.set_min_width(220.0);
-        add(ui);
-    });
-}
-
 /// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
 pub fn named(resp: egui::Response, label: &str) -> egui::Response {
     let id = resp.id;
@@ -486,66 +403,6 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
     let words = id.replace(['_', '-'], " ");
     let mut c = words.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::InnerResponse<()> {
-    let r = icon_btn(ui, id, tip);
-    crate::theme::kit::settings_menu(&r, |ui| {
-        ui.set_min_width(160.0);
-        add(ui);
-    });
-    egui::InnerResponse::new((), r)
-}
-
-/// A menu in a module's menu bar, as the redesign mockups draw it: its icon, the name and a small down chevron, quiet
-/// until hovered or open (File, Edit, Image, Layer, Select, Filter, View). Inside a menu (the shell's top-bar menu,
-/// where `Tab::menus` draws) it is a `sub_menu` row instead: icon, name and ›, opening to the side.
-pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    if egui::containers::menu::is_in_menu(ui) {
-        return sub_menu(ui, text, glyph_id, |ui| {
-            ui.set_min_width(180.0);
-            add(ui);
-        });
-    }
-    let font = FontId::proportional(body(ui));
-    let gal = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
-    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 52.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-    let p = ui.painter();
-    look::choice(p, rect, look::State::of(&resp, open));
-    let col = if open || resp.hovered() { TEXT } else { TEXT_SECONDARY };
-    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, col);
-    let c = pos2(rect.max.x - 11.0, rect.center().y + 0.5);
-    p.line_segment([c + vec2(-3.0, -1.5), c + vec2(0.0, 1.5)], Stroke::new(1.0, TEXT_MUTED));
-    p.line_segment([c + vec2(0.0, 1.5), c + vec2(3.0, -1.5)], Stroke::new(1.0, TEXT_MUTED));
-    crate::theme::kit::settings_menu(&resp, |ui| {
-        ui.set_min_width(180.0);
-        add(ui);
-    });
-    resp
-}
-
-/// A menu in a menu bar: the name with its icon, opening a menu of entries (Image, Filter, View, World, Camera).
-pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let r = icon_text_button(ui, id, text, false, &format!("{text} menu"));
-    crate::theme::kit::settings_menu(&r, |ui| {
-        ui.set_min_width(160.0);
-        add(ui);
-    });
-    r
-}
-
-pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-pub fn set_accent(colour: Option<Color32>) {
-    ACCENT_OVERRIDE.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
-}
-
-pub fn accent() -> Color32 {
-    let [on, r, g, b] = ACCENT_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
-    if on == 0 { ACCENT } else { Color32::from_rgb(r, g, b) }
 }
 
 // `right` is laid out right to left: add the main action first so it ends up right-most.
@@ -566,7 +423,7 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
             ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
                 Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
                 0.0,
-                accent().gamma_multiply(0.75),
+                SEPARATOR,
             );
         },
     );

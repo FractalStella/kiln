@@ -329,12 +329,12 @@ impl BuildTab {
                                 changed = true;
                                 done = true;
                             }
-                            crate::theme::icon_menu(ui, "plus", "", |ui| {
+                            crate::ui::menu::icon(ui, "plus", "", |ui| {
                                 if names.is_empty() {
                                     ui.weak("No other entities yet");
                                 }
                                 for n in &names {
-                                    if crate::theme::btn_any(ui, n).clicked() {
+                                    if crate::ui::menu::item(ui, "", &n).clicked() {
                                         let mut l: Vec<String> =
                                             v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
                                         if !l.contains(n) {
@@ -347,7 +347,6 @@ impl BuildTab {
                                     }
                                 }
                             })
-                            .response
                             .on_hover_text("Add an entity by name");
                         });
                     }

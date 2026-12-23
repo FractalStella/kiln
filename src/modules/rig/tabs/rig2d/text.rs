@@ -203,9 +203,9 @@ impl Rig2d {
                     self.text_preset = p.to_string();
                 }
             }
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Gold,
+                crate::theme::Tone::Gold,
                 "then type in the box. Select an existing text and click its words to edit them.",
             );
         });
