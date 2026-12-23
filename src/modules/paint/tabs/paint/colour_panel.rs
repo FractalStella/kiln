@@ -140,8 +140,8 @@ impl Paint {
         let second = crate::theme::kit::name(ui, ui.interact(back, ui.scope_id().with("second"), egui::Sense::click()), "Swap colours");
         ring(ui, back, BORDER_WIDTH, crate::theme::SEPARATOR);
         swatch(ui.painter(), back.shrink(RING_INSET), self.col.shown(1));
-        // After the second one, so the part they share is the brush colour's.
-        let first = crate::theme::kit::name(ui, ui.interact(front, ui.scope_id().with("first"), egui::Sense::hover()), "Brush colour");
+        // After the second one and clickable, so a click on the part they share is the brush colour's and does nothing.
+        let first = crate::theme::kit::name(ui, ui.interact(front, ui.scope_id().with("first"), egui::Sense::click()), "Brush colour");
         ring(ui, front, size::SELECTED_EDGE, crate::theme::ACCENT);
         swatch(ui.painter(), front.shrink(RING_INSET), self.col.shown(0));
         first.on_hover_text("Brush colour (left mouse): the wheel edits it");

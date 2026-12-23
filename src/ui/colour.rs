@@ -178,11 +178,12 @@ pub struct Swatches<'a> {
     picked: Option<[u8; 3]>,
     second: bool,
     removable: bool,
+    tip: &'a str,
 }
 
 impl<'a> Swatches<'a> {
     pub fn new(list: &'a [[u8; 3]], side: f32) -> Self {
-        Self { list, side, picked: None, second: false, removable: false }
+        Self { list, side, picked: None, second: false, removable: false, tip: "" }
     }
     /// Marks the current colour.
     pub fn picked(mut self, colour: Option<[u8; 3]>) -> Self {
@@ -199,6 +200,11 @@ impl<'a> Swatches<'a> {
         self.removable = true;
         self
     }
+    /// What a click does, when it does not pick the colour.
+    pub fn tip(mut self, tip: &'a str) -> Self {
+        self.tip = tip;
+        self
+    }
     pub fn show(self, ui: &mut Ui) -> Option<Press> {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(theme::SPACE_XS);
@@ -211,6 +217,10 @@ impl<'a> Swatches<'a> {
         for (i, c) in self.list.iter().enumerate() {
             let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
             let mut tip = rgb_hex(*c);
+            if !self.tip.is_empty() {
+                tip += ": ";
+                tip += self.tip;
+            }
             if self.second {
                 tip += "  ·  click = primary, right-click = secondary";
             }
@@ -258,13 +268,29 @@ pub fn button<C: Colour>(ui: &mut Ui, colour: &mut C) -> Response {
         ui.painter().rect_stroke(rect, SWATCH_ROUND, Stroke::new(BORDER_WIDTH, theme::TEXT), StrokeKind::Inside);
     }
     theme::focus_ring(ui, &resp);
-    if let Some(new) = card(ui, &resp, now, C::ALPHA, C::NONE)
-        && new != now
+    let id = resp.id.with("colour");
+    // A type that forgets the colour of what is fully see-through gives back less than was picked.
+    let kept: Option<Kept> = ui.data(|d| d.get_temp(id.with("kept")));
+    let shown = kept.filter(|k| now == Some(k.read)).map_or(now, |k| Some(k.picked));
+    if let Some(new) = card(ui, id, &resp, shown, C::ALPHA, C::NONE)
+        && new != shown
     {
         colour.set(new);
         resp.mark_changed();
+        let kept = new.zip(colour.rgba()).map(|(picked, read)| Kept { picked, read });
+        ui.data_mut(|d| match kept.filter(|k| k.picked != k.read) {
+            Some(k) => d.insert_temp(id.with("kept"), k),
+            None => d.remove::<Kept>(id.with("kept")),
+        });
     }
     resp
+}
+
+/// The colour picked, and what the value gave back for it.
+#[derive(Clone, Copy)]
+struct Kept {
+    picked: [u8; 4],
+    read: [u8; 4],
 }
 
 /// What an open card remembers: the hue of a grey, and whether something was picked.
@@ -275,13 +301,15 @@ struct Open {
 }
 
 /// The card of `button`; gives the colour picked in this pass.
-fn card(ui: &mut Ui, button: &Response, now: Option<[u8; 4]>, alpha: bool, none: bool) -> Option<Option<[u8; 4]>> {
-    let id = button.id.with("colour");
-    let [r, g, b, a] = now.unwrap_or([0, 0, 0, 255]);
+fn card(ui: &mut Ui, id: egui::Id, button: &Response, now: Option<[u8; 4]>, alpha: bool, none: bool) -> Option<Option<[u8; 4]>> {
+    // With no colour yet it starts at a full red, so that turning only the hue already gives a colour.
+    let [r, g, b, a] = now.unwrap_or([255, 0, 0, 255]);
     let rgb = [r, g, b];
     let kept: Option<Open> = ui.data(|d| d.get_temp(id));
     let mut open = kept.unwrap_or(Open { hsv: wheel::hsv_from_rgb(rgb), picked: false });
-    wheel::follow(&mut open.hsv, rgb);
+    if now.is_some() {
+        wheel::follow(&mut open.hsv, rgb);
+    }
     let shown = crate::ui::menu::card(ui, button, |ui| {
         ui.set_width(CARD_W);
         let mut out = None;
@@ -415,17 +443,29 @@ fn read_hex(text: &str) -> Option<Hex> {
     Some(Hex { rgb: [r, g, b], alpha: (hex_digits(text).len() == 8).then_some(a) })
 }
 
-/// The text being typed in a hex field, and the pass it was last drawn in: a card closed meanwhile leaves it behind.
-type HexText = (String, u64);
+/// What is being typed in a hex field.
+#[derive(Clone)]
+struct HexText {
+    text: String,
+    /// The colour it was made from.
+    from: [u8; 3],
+    /// The pass it was last drawn in: a card closed meanwhile leaves it behind.
+    pass: u64,
+}
+
+impl HexText {
+    /// Whether the field still shows it. A colour changed elsewhere (the wheel, a swatch) while the field has the focus
+    /// takes its place, or leaving the field would set the old one again.
+    fn holds(&self, cur: [u8; 3], pass: u64) -> bool {
+        self.pass + 1 >= pass && (self.from == cur || read_hex(&self.text).is_some_and(|c| c.rgb == cur))
+    }
+}
 
 fn hex_field(ui: &mut Ui, cur: [u8; 3], width: f32, live: bool) -> Option<Hex> {
     let id = ui.make_persistent_id("hex");
     let pass = ui.ctx().cumulative_pass_nr();
     let typing: Option<HexText> = ui.data(|d| d.get_temp(id));
-    let mut text = match typing {
-        Some((text, at)) if at + 1 >= pass => text,
-        _ => rgb_hex(cur),
-    };
+    let mut text = typing.filter(|t| t.holds(cur, pass)).map_or_else(|| rgb_hex(cur), |t| t.text);
     let field = kit::TextEdit::singleline(&mut text)
         .id(id)
         .font(egui::FontId::monospace(theme::text::SMALL))
@@ -438,7 +478,7 @@ fn hex_field(ui: &mut Ui, cur: [u8; 3], width: f32, live: bool) -> Option<Hex> {
         if live && r.changed() && hex_digits(&text).len() >= 6 {
             out = read_hex(&text);
         }
-        ui.data_mut(|d| d.insert_temp::<HexText>(id, (text, pass)));
+        ui.data_mut(|d| d.insert_temp(id, HexText { text, from: cur, pass }));
     } else if r.lost_focus() {
         out = hex_commit(&text, cur, theme::enter_pressed(ui), theme::esc_pressed(ui.ctx()));
         ui.data_mut(|d| d.remove::<HexText>(id));

@@ -44,6 +44,16 @@ fn a_hex_sets_the_opacity_only_with_eight_digits() {
 }
 
 #[test]
+fn a_colour_changed_elsewhere_takes_the_place_of_a_focused_hex() {
+    let typed = |text: &str, from| HexText { text: text.into(), from, pass: 7 };
+    let (old, new) = ([255, 122, 46], [0, 0, 255]);
+    assert!(typed("#ff7", old).holds(old, 8), "half typed");
+    assert!(!typed("#ff7a2e", old).holds(new, 8), "the wheel moved meanwhile");
+    assert!(typed("#0000ff", old).holds(new, 8), "the field itself set the new colour");
+    assert!(!typed("#ff7a2e", old).holds(old, 20), "left behind by a closed card");
+}
+
+#[test]
 fn picked_colours_come_before_the_basic_ones_once_each() {
     let ctx = egui::Context::default();
     assert_eq!(quick_colours(&ctx, CARD_SWATCHES), BASIC);

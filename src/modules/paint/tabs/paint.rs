@@ -438,7 +438,6 @@ pub struct Paint {
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
-use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }

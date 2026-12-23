@@ -48,7 +48,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
 | Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
-| Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches`, `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours and the tab groups' colours are swatches without the wheel |
+| Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches`, `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours are swatches without the wheel; Mind's named colours and the tab groups' colours still draw their own |
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
 | **Containers** | | |
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |

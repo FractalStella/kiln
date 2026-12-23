@@ -164,7 +164,7 @@ impl Paint {
         self.palette_more(ui, doc);
     }
 
-    /// The palette under the colour row: a locked canvas's own row, then the swatches, sized so whole swatches fill
+    /// The palette under the row of values: a locked canvas's own row, then the swatches, sized so whole swatches fill
     /// each row.
     pub(super) fn palette_rows(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         ui.add_space(colour_panel::PALETTE_GAP);

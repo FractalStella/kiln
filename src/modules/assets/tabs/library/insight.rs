@@ -149,16 +149,10 @@ impl Library {
         }
         if let Some(p) = &self.seen.picture {
             crate::theme::section(ui, "Colours");
-            ui.horizontal_wrapped(|ui| {
-                for c in &p.colours {
-                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(24.0, 24.0), Sense::click(), "Colour swatch");
-                    ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2]));
-                    let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
-                    if resp.on_hover_text(format!("{hex}: click to copy")).clicked() {
-                        ui.ctx().copy_text(hex);
-                    }
-                }
-            });
+            let swatches = crate::ui::colour::Swatches::new(&p.colours, crate::theme::size::ICON_BUTTON).tip("click to copy");
+            if let Some(crate::ui::colour::Press::Pick(c)) = swatches.show(ui) {
+                ui.ctx().copy_text(crate::util::color::rgb_hex(c));
+            }
             ui.horizontal_wrapped(|ui| {
                 badge(
                     ui,

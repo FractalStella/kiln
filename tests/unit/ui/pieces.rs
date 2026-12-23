@@ -80,7 +80,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "colour-picker",
         marks: &["color_edit_button", "color_picker::"],
-        home: &["src/ui/colour/", "src/ui/theme/kit.rs"],
+        home: &["src/ui/colour.rs", "src/ui/colour/"],
         instead: "ui::colour",
     },
     Rule {
