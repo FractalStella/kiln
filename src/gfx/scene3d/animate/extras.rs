@@ -56,7 +56,7 @@ impl Animator {
     pub(super) fn insert_keys(&mut self, s: &mut BuildScene, what: Insert) {
         let ids = self.sel.objs.clone();
         if ids.is_empty() {
-            self.toast("select an object first");
+            crate::modules::notify_brief("select an object first");
             return;
         }
         if what == Insert::All {
@@ -87,9 +87,9 @@ impl Animator {
         if n > 0 {
             self.touch(s);
             self.commit(s);
-            self.toast(crate::pl(format!("keyed {n} object(s)")));
+            crate::modules::notify_brief(crate::pl(format!("keyed {n} object(s)")));
         } else {
-            self.toast("Nothing of that kind to key here");
+            crate::modules::notify_brief("Nothing of that kind to key here");
         }
     }
 
@@ -115,7 +115,7 @@ impl Animator {
             self.touch(s);
             self.commit(s);
         }
-        self.toast(if n > 0 {
+        crate::modules::notify_brief(if n > 0 {
             crate::pl(format!("removed {n} key(s)"))
         } else {
             "No keys under the playhead for the selection".to_string()
@@ -168,7 +168,7 @@ impl Animator {
         let t = self.time;
         if let Some(a) = self.anim_mut(s) {
             if a.markers.iter().any(|m| (m.t - t).abs() < 0.5 / a.fps.max(1.0)) {
-                self.toast("There is already a marker here");
+                crate::modules::notify_brief("There is already a marker here");
                 return;
             }
             let name = format!("marker {}", a.markers.len() + 1);

@@ -180,7 +180,7 @@ impl Rig2d {
                 if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "plus", "New rig", false, "Put the open file away and start an empty rig (Ctrl+N). You are asked to save first if it has changes.")).on_disabled_hover_text("Nothing is open").clicked() { crate::modules::request_new_file(); }
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Applies the next time you open a file");
                     crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
                     crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
                     crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
@@ -259,71 +259,14 @@ impl Rig2d {
     }
     pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let loading = self.loading.as_ref().map(|l| l.0.clone());
-        let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0);
-        let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
-        ui.scope_builder(
-            egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))),
-            |ui| {
-                egui::Frame::new().fill(theme::BAR).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new("Rig 2D").font(FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT),
-                            );
-                        });
-                    });
-                    ui.add_space(10.0);
-                    if let Some(p) = loading {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy()));
-                        });
-                    } else {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_sized(
-                                    [130.0, 30.0],
-                                    crate::theme::main_button("Open file…")
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(130.0, 30.0)),
-                                )
-                                .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")
-                                .clicked()
-                            {
-                                self.open_dialog(ui.ctx());
-                            }
-                            ui.label(
-                                egui::RichText::new("or drop a PSD, CLIP or PNG on this window")
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        });
-                    }
-                    ui.add_space(12.0);
-                    ui.label(RichText::new("First steps").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                    for (n, g, head, body) in [
-                        ("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
-                        ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
-                        ("3", "animate", "Switch to Animate (Tab)", "Move parts to record keys."),
-                        ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video."),
-                    ] {
-                        ui.horizontal_top(|ui| {
-                            ui.label(RichText::new(n).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::ACCENT));
-                            chrome_glyph(ui, g);
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(head).strong().color(theme::TEXT));
-                                ui.label(RichText::new(body).small().color(theme::TEXT_SECONDARY));
-                            });
-                        });
-                        ui.add_space(3.0);
-                    }
-                });
-            },
-        );
+        if let Some(p) = self.loading.as_ref().map(|l| l.0.clone()) {
+            let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            theme::state_card(ui, rect, theme::StateKind::Loading, "", &format!("Loading {name}…"), "", &[], "", "");
+            return;
+        }
+        let body = "Drop a PSD, CLIP or PNG on this window, draw bones (B), then animate (Tab).";
+        if theme::empty_state(ui, rect, "Open a layered picture", body, &["Open file…"]) == Some(0) {
+            self.open_dialog(ui.ctx());
+        }
     }
-}
-fn chrome_glyph(ui: &mut egui::Ui, g: &str) {
-    inline_glyph(ui, g, theme::ACCENT);
 }

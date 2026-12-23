@@ -1208,7 +1208,7 @@ impl Rooms {
             .collect();
     }
     fn catalogue(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click to add, or drag onto the plan or the 3D view");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "Click to add, or drag onto the plan or the 3D view");
         let mut shelf = "";
         let gap = 6.0;
         let tw = ((ui.available_width() - gap) / 2.0).floor();
@@ -1310,7 +1310,7 @@ impl Rooms {
             }
         }
         if self.meshes.is_empty() && !self.from_model {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Your own furniture appears here");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Your own furniture appears here");
         }
         for i in 0..self.meshes.len() {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
@@ -1432,7 +1432,7 @@ impl Rooms {
             }
             None => {
                 ui.label(egui::RichText::new("Room").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
+                crate::theme::empty_note(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
                 let d = &mut self.doc;
                 theme::section(ui, "Size");
                 row(ui, "Floor", |ui| {

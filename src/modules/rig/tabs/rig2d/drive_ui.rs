@@ -221,7 +221,7 @@ impl Rig2d {
                 self.new_drive(true);
             }
             crate::theme::kit::menu_button(ui, "Presets", |ui| {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "built for the selected layer / switch");
+                crate::theme::note(ui, crate::theme::Tone::Gold, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] {
                     if crate::theme::btn_any(ui, k).clicked() {
                         self.drive_preset(k);
@@ -238,7 +238,7 @@ impl Rig2d {
         });
         if ids.is_empty() {
             ui.separator();
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Add a slider, press Start posing, pose, then Record binding.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Add a slider, press Start posing, pose, then Record binding.");
         }
         for (n, id) in ids.iter().enumerate() {
             self.drive_row(ui, *id, n, ids.len());
@@ -479,9 +479,9 @@ impl Rig2d {
                 changed |= r.changed();
                 committed |= r.drag_stopped() || r.lost_focus();
             });
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Gold,
+                crate::theme::Tone::Gold,
                 "Drag the title chip over the canvas to move the control; drag inside it to change the value.",
             );
         }
@@ -572,9 +572,9 @@ impl Rig2d {
         ui.label(egui::RichText::new("Authoring").strong().small());
         let posing = self.dr.neutral.as_ref().is_some_and(|x| x.0 == id);
         if !posing {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Gold,
+                crate::theme::Tone::Gold,
                 "1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.",
             );
             if crate::theme::btn_any(ui, "Start posing")
@@ -741,7 +741,7 @@ impl Rig2d {
             let mut add: Option<Prop> = None;
             match sel {
                 Sel::None => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Select a layer, group or bone first");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Select a layer, group or bone first");
                 }
                 Sel::Bone(b) => {
                     for c in &Chan::ALL[..5] {

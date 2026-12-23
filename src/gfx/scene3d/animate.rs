@@ -77,7 +77,6 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene
         tl_drag: None,
         order: (0, vec![]),
         filter: String::new(),
-        toast: None,
         rename: None,
         framed: false,
         marq: None,
@@ -139,7 +138,6 @@ pub struct Animator {
     tl_drag: Option<TlDrag>,
     order: (u64, Vec<(usize, usize)>),
     filter: String,
-    pub(crate) toast: Option<(String, Instant)>,
     rename: Option<String>,
     pub(crate) framed: bool,
     marq: Option<egui::Pos2>,
@@ -247,9 +245,6 @@ fn differs(c: &Chan, a: [f32; 3], b: [f32; 3]) -> bool {
 }
 
 impl Animator {
-    pub(crate) fn toast(&mut self, s: impl Into<String>) {
-        self.toast = Some((s.into(), Instant::now()));
-    }
     fn anim<'a>(&self, s: &'a BuildScene) -> Option<&'a Anim> {
         let id = self.cur?;
         s.anims.iter().find(|a| a.id == id)
@@ -355,7 +350,7 @@ impl Animator {
         if n > 0 {
             self.touch(s);
             self.commit(s);
-            self.toast(crate::pl(format!("keyed {n} object(s) at {:.2}s", self.time)));
+            crate::modules::notify_brief(crate::pl(format!("keyed {n} object(s) at {:.2}s", self.time)));
         }
     }
     fn commit_live(&mut self, s: &mut BuildScene, ids: &[ObjId]) {
@@ -400,7 +395,7 @@ impl Animator {
         if let Some(a) = self.anim(s) {
             self.clipboard = a.copy_keys(&self.selkeys);
             let n = self.clipboard.len();
-            self.toast(crate::pl(format!("copied {n} key(s)")));
+            crate::modules::notify_brief(crate::pl(format!("copied {n} key(s)")));
         }
     }
     fn do_paste(&mut self, s: &mut BuildScene) {
@@ -412,7 +407,7 @@ impl Animator {
         self.selkeys = ids.into_iter().collect();
         self.touch(s);
         self.commit(s);
-        self.toast(crate::pl(format!("pasted {} key(s)", self.clipboard.len())));
+        crate::modules::notify_brief(crate::pl(format!("pasted {} key(s)", self.clipboard.len())));
     }
 
     fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene) {
@@ -502,7 +497,7 @@ impl Animator {
                 Key::I if m.alt => self.remove_keys_here(s),
                 Key::I => {
                     if self.sel.objs.is_empty() {
-                        self.toast("select an object first");
+                        crate::modules::notify_brief("select an object first");
                     } else if self.ex.key_menu.is_none() {
                         self.ex.key_menu = Some(ctx.input(|i| i.pointer.latest_pos()).unwrap_or_else(|| ctx.content_rect().center()));
                         return;
@@ -644,7 +639,7 @@ impl Animator {
                         let ids = multisel::click_ids(&self.sel.objs, hit, mods);
                         self.sel.set_objs(ids, real);
                         if fresh && !mods.shift && !mods.ctrl && !mods.command && po.obj(h).is_some_and(|o| !o.is_mesh()) {
-                            self.toast("Click again to select what's behind it");
+                            crate::modules::notify_brief("Click again to select what's behind it");
                         }
                     } else {
                         self.marq = Some(p);
@@ -715,7 +710,7 @@ impl Animator {
                 self.commit_live(real, &ids);
                 self.pose_key = None;
             } else {
-                self.toast("auto-key is off: edit is preview only (it is lost when the time changes)");
+                crate::modules::notify_brief("auto-key is off: edit is preview only (it is lost when the time changes)");
             }
         }
         let sel_for_render = if self.sel.objs.is_empty() { Sel::default() } else { self.sel.clone() };
@@ -732,22 +727,9 @@ impl Animator {
             multisel::draw_marquee(&painter, a, b);
         }
         for w in render::take_warnings() {
-            self.toast(w);
+            crate::modules::notify_brief(w);
         }
         self.draw_ghosts(&painter, rect, real);
-        if let Some((t, at)) = &self.toast {
-            if at.elapsed().as_secs_f32() < 3.0 {
-                let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::SHADOW, 200));
-                painter.text(
-                    r.center(),
-                    egui::Align2::CENTER_CENTER,
-                    t,
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    crate::theme::TEXT,
-                );
-            }
-        }
         let _ = down;
     }
 
@@ -905,7 +887,7 @@ impl Animator {
                 p.touch_xf();
                 self.commit_live(real, &[id]);
                 if !self.auto_key {
-                    self.toast("auto-key is off: preview only");
+                    crate::modules::notify_brief("auto-key is off: preview only");
                 }
             }
         }
@@ -1120,7 +1102,7 @@ impl Animator {
         {
             let ids = self.sel.objs.clone();
             if ids.is_empty() {
-                self.toast("select an object first");
+                crate::modules::notify_brief("select an object first");
             } else {
                 self.key_objects(real, &ids);
             }
@@ -1767,7 +1749,7 @@ impl Animator {
         if placed {
             self.commit(g);
         }
-        self.toast(if placed {
+        crate::modules::notify_brief(if placed {
             format!("{msg} - placed at {t:.2} s on the Sounds lane")
         } else {
             format!("{msg} to the sound bank (create a clip to place it)")
@@ -1793,7 +1775,7 @@ impl Animator {
             "anim:key" => {
                 let ids = self.sel.objs.clone();
                 if ids.is_empty() {
-                    self.toast("select an object first");
+                    crate::modules::notify_brief("select an object first");
                 } else {
                     self.key_objects(real, &ids);
                 }

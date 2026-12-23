@@ -869,7 +869,7 @@ impl Engine {
                     }
                 }
                 _ => {
-                    crate::forge_ui::empty(ui, "nodes", "No scene open", "Open one from Files.");
+                    crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Files.");
                 }
             }
         });
@@ -906,17 +906,13 @@ impl Engine {
 
     fn tiles_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.sel_class() != "TileMapLayer" {
-            crate::forge_ui::empty(ui, "grid", "No tile map selected", "Select or add a Tiles node.");
+            crate::theme::empty_note(ui, "grid", "No tile map selected", "Select or add a Tiles node.");
             return;
         }
         let sel = self.sel.clone();
         let has = self.xf.tinfo["has_set"].as_bool().unwrap_or(false);
         if !has {
-            crate::forge_ui::callout(
-                ui,
-                crate::forge_ui::Tone::Teal,
-                "This layer has no tiles yet. Pick a sprite sheet and the size of one tile.",
-            );
+            crate::theme::note(ui, crate::theme::Tone::Teal, "This layer has no tiles yet. Pick a sprite sheet and the size of one tile.");
             theme::row(ui, |ui| {
                 self.img_combo(ui, "tile_img");
                 ui.add(crate::theme::kit::DragValue::new(&mut self.xf.tw.0).range(1..=512).prefix("w "));
@@ -1487,7 +1483,7 @@ impl Engine {
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
             ui.scope(|ui| {
-                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a part in the view or in the Parts list.");
+                crate::theme::empty_note(ui, "select", "Nothing selected", "Click a part in the view or in the Parts list.");
             });
             return;
         }
@@ -1963,7 +1959,7 @@ impl Engine {
                     if this.playing {
                         cols[0].label(egui::RichText::new("Running game").color(theme::TEXT_MUTED));
                     } else {
-                        crate::forge_ui::empty(&mut cols[0], "play", "The game is not running", "Press Play to inspect it.");
+                        crate::theme::empty_note(&mut cols[0], "play", "The game is not running", "Press Play to inspect it.");
                     }
                     egui::ScrollArea::vertical().id_salt("eng_rtree").auto_shrink([false, false]).show(&mut cols[0], |ui| {
                         if !this.remote.is_null() {
@@ -2195,9 +2191,9 @@ impl Engine {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(260.0));
                     theme::autofocus(&nr);
-                    crate::forge_ui::callout(
+                    crate::theme::note(
                         ui,
-                        crate::forge_ui::Tone::Teal,
+                        crate::theme::Tone::Teal,
                         "Scenes, scripts and settings that point at this file are updated too.",
                     );
                     theme::row(ui, |ui| {
@@ -2239,17 +2235,13 @@ impl Engine {
                         let names: Vec<String> =
                             users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
                         let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
-                        crate::forge_ui::callout(
+                        crate::theme::note(
                             ui,
-                            crate::forge_ui::Tone::Gold,
+                            crate::theme::Tone::Gold,
                             &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
                         );
                     }
-                    crate::forge_ui::callout(
-                        ui,
-                        crate::forge_ui::Tone::Teal,
-                        "It goes to the project's trash and Edit > Undo brings it back.",
-                    );
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "It goes to the project's trash and Edit > Undo brings it back.");
                     theme::row(ui, |ui| {
                         if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() || enter {
                             acts.push(Act::DeleteFile(path.clone()));

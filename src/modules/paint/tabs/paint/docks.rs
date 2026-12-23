@@ -198,7 +198,7 @@ const LAYER_CONTROL_ROWS: f32 = 4.0;
 const HISTORY_HINT_ROWS: f32 = 1.0;
 
 /// What a dock that shows a canvas's parts says when no canvas is open.
-const NO_CANVAS_HINT: &str = "No canvas open. Make one with New canvas in the File menu, or open one.";
+const NO_CANVAS_HINT: &str = "No canvas open.";
 
 /// What Paint's docks draw: each panel's body.
 struct Bodies<'p, 'c, 'g> {
@@ -220,11 +220,6 @@ impl Content for Bodies<'_, '_, '_> {
         }
         let Some(d) = self.doc.as_mut() else {
             dock_hint(ui, NO_CANVAS_HINT);
-            dock_form(ui, |ui| {
-                if crate::theme::primary_button(ui, "plus", "New canvas", "A new blank canvas").clicked() {
-                    paint.new_dialog(self.cx);
-                }
-            });
             return;
         };
         // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.

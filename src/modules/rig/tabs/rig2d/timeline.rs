@@ -537,7 +537,7 @@ impl Rig2d {
         let Some(a) = self.cur_anim().cloned() else {
             ui.add_space(6.0);
             ui.vertical_centered(|ui| {
-                crate::forge_ui::empty(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +.")
+                crate::theme::empty_note(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +.")
             });
             return;
         };

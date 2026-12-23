@@ -728,16 +728,16 @@ impl Rig2d {
                         Some(id) => {
                             ui.label("Snap to");
                             self.pivot_grid(ui, id);
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Gold,
+                                crate::theme::Tone::Gold,
                                 "or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross.",
                             );
                         }
                         None => {
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Gold,
+                                crate::theme::Tone::Gold,
                                 "Select a layer, then click where it should rotate and scale from.",
                             );
                         }
@@ -943,9 +943,9 @@ impl Rig2d {
         if done {
             self.commit();
         }
-        crate::forge_ui::callout(
+        crate::theme::note(
             ui,
-            crate::forge_ui::Tone::Gold,
+            crate::theme::Tone::Gold,
             "Re-rendered on the GPU from the library texture; the result is saved with the layer.",
         );
     }
@@ -1036,9 +1036,9 @@ impl Rig2d {
         }
         let list: Vec<MaskDef> = self.doc.as_ref().unwrap().ext.masks_of(id).cloned().collect();
         if list.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "No masks",
                 "Masks are vector shapes that never change the pixels; a group's masks cut everything inside it.",
             );

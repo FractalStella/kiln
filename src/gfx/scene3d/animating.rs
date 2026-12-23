@@ -105,9 +105,6 @@ impl BuildTab {
             }
             a.after_undo(scene);
         }
-        if let Some(t) = self.toast.take() {
-            a.toast = Some(t);
-        }
         self.key = (scene.sgen, scene.xgen);
     }
 
@@ -115,9 +112,6 @@ impl BuildTab {
         let mut a = self.take_animator();
         a.key_requested(scene, asked);
         self.absorb_steps(&mut a, scene);
-        if let Some(t) = a.toast.take() {
-            self.toast = Some(t);
-        }
         self.anim = Some(a);
     }
 

@@ -530,7 +530,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
-        crate::forge_ui::git_missing(ui);
+        crate::theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();
             let fresh = net::load();
@@ -948,7 +948,7 @@ impl Tab for Projects {
                     }
                     Page::History => {
                         if self.rows.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
                             return;
                         }
                         let lw = 14.0;
@@ -1096,7 +1096,7 @@ impl Tab for Projects {
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
-                                    crate::forge_ui::empty(ui, "plus", "Nothing open", "");
+                                    crate::theme::empty_note(ui, "star", "Nothing open", "");
                                 }
                                 for i in v {
                                     ui.horizontal(|ui| {
@@ -1117,9 +1117,9 @@ impl Tab for Projects {
                     Page::Release => {
                         theme::section(ui, "Build with Godot");
                         if self.presets.is_empty() {
-                            crate::forge_ui::empty(
+                            crate::theme::empty_note(
                                 ui,
-                                "plus",
+                                "star",
                                 "No export presets in this project yet",
                                 "Add them in Godot (Project > Export).",
                             );
@@ -1197,7 +1197,7 @@ impl Tab for Projects {
                             ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
                         }
                         if self.changelog.1.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
+                            crate::theme::empty_note(ui, "star", "No commits yet", "Tick files on the Changes page and commit them.");
                         }
                         let text = self.changelog.1.join("\n");
                         let ver = net::version(&p.path);
@@ -1431,9 +1431,9 @@ impl Projects {
                 .show(&ctx, |ui| {
                     match &self.repos {
                         _ if self.cfg.token.is_empty() => {
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::theme::Tone::Teal,
                                 "Sign in to GitHub (More) to pick from your repositories, or paste an https URL.",
                             );
                         }
@@ -1560,9 +1560,9 @@ impl Projects {
             egui::Window::new("itch.io API key").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
-                    crate::forge_ui::callout(
+                    crate::theme::note(
                         ui,
-                        crate::forge_ui::Tone::Teal,
+                        crate::theme::Tone::Teal,
                         "Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.",
                     );
                     ui.add(crate::theme::kit::TextEdit::singleline(k).password(true).desired_width(320.0));

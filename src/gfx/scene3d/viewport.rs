@@ -559,7 +559,7 @@ impl BuildTab {
                                                     self.active_mat = Some(m);
                                                 }
                                                 self.lv.tx_clip = Some((f.m, f.tx));
-                                                self.toast("Picked texture and mapping (Ctrl+click stamps both)");
+                                                crate::modules::notify_brief("Picked texture and mapping (Ctrl+click stamps both)");
                                             } else {
                                                 let stamp = (mods.ctrl || mods.command).then_some(clip).flatten();
                                                 let m = o.mesh_mut();
@@ -671,7 +671,7 @@ impl BuildTab {
             ctx.request_repaint();
         }
         for wn in render::take_warnings() {
-            self.toast(wn);
+            crate::modules::notify_brief(wn);
         }
         if self.selftest == 1 && self.rendered {
             self.selftest = 2;
@@ -823,22 +823,6 @@ impl BuildTab {
         if self.kind == Kind::Model {
             self.adjust_panel(scene, &ctx);
             self.model_popups(scene, cx, &ctx);
-        }
-        if let Some((t, at)) = &self.toast {
-            if at.elapsed().as_secs_f32() < 3.0 {
-                let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::SHADOW, 200));
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    t,
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    crate::theme::TEXT,
-                );
-                ctx.request_repaint_after(std::time::Duration::from_millis(500));
-            } else {
-                self.toast = None;
-            }
         }
     }
 
@@ -1006,7 +990,7 @@ impl BuildTab {
     fn knife_finish(&mut self, scene: &mut BuildScene) {
         let pts = std::mem::take(&mut self.knife);
         if pts.len() < 2 {
-            self.toast("Knife: click at least two points");
+            crate::modules::notify_brief("Knife: click at least two points");
             return;
         }
         let Some(id) = self.sel.active() else { return };
@@ -2249,9 +2233,9 @@ impl BuildTab {
                     match ops::carve_room(scene, nid) {
                         Ok(Some(i)) => {
                             self.sel.set_objs(vec![i], scene);
-                            self.toast("Rooms joined: walls opened where they overlap");
+                            crate::modules::notify_brief("Rooms joined: walls opened where they overlap");
                         }
-                        Err(e) => self.toast(&format!("Rooms overlap but could not join: {e}")),
+                        Err(e) => crate::modules::notify_brief(format!("Rooms overlap but could not join: {e}")),
                         _ => {}
                     }
                 }
@@ -2392,7 +2376,6 @@ impl BuildTab {
             if self.grab {
                 if k == Key::G && self.kind == Kind::Model && self.sel.mode != Mode::Object && self.modal_kind == GizmoMode::Translate {
                     self.cancel_modal(scene);
-                    self.toast = None;
                     self.exec(model_keys::Cmd::EdgeSlide, scene, cx, ctx);
                     continue;
                 }
@@ -2462,7 +2445,7 @@ impl BuildTab {
                     if let Some((id, fs)) = ops::target_faces(scene, &self.sel) {
                         if let Some(f) = fs.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f))) {
                             self.lv.tx_clip = Some((f.m, f.tx));
-                            self.toast("Texture copied");
+                            crate::modules::notify_brief("Texture copied");
                         }
                     }
                 } else {
@@ -2474,7 +2457,7 @@ impl BuildTab {
                 scene.tex_lock = !scene.tex_lock;
                 let on = scene.tex_lock;
                 self.commit(scene, "texture lock");
-                self.toast(if on { "Texture lock on" } else { "Texture lock off" });
+                crate::modules::notify_brief(if on { "Texture lock on" } else { "Texture lock off" });
                 continue;
             }
             if ctrl && m.shift && k == Key::H && self.kind == Kind::Level {
@@ -2502,7 +2485,7 @@ impl BuildTab {
                     Key::C => {
                         if self.sel.mode == Mode::Object {
                             self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                            self.toast(format!("Copied {}", self.clip.len()));
+                            crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
                         }
                     }
                     Key::V => self.paste(scene),
@@ -2634,7 +2617,7 @@ impl BuildTab {
             }
             if m.shift && k == Key::G {
                 self.snap = !self.snap;
-                self.toast(if self.snap { "Snap on" } else { "Snap off" });
+                crate::modules::notify_brief(if self.snap { "Snap on" } else { "Snap off" });
                 continue;
             }
             if m.shift && k == Key::O {
@@ -2667,7 +2650,7 @@ impl BuildTab {
             }
             if k == Key::I && self.tool == Tool::Pose {
                 if self.sel.objs.is_empty() {
-                    self.toast("select an object first");
+                    crate::modules::notify_brief("select an object first");
                 } else {
                     KEYS.lock().unwrap_or_else(|e| e.into_inner()).extend(self.sel.objs.iter().copied());
                 }
@@ -2690,7 +2673,7 @@ impl BuildTab {
                         self.set_mode(scene, want);
                     } else {
                         let note = self.tool.mode_note();
-                        self.toast(note);
+                        crate::modules::notify_brief(note);
                     }
                 }
                 Key::D if self.kind == Kind::Level => self.set_tool(Tool::Opening),
@@ -2771,7 +2754,7 @@ impl BuildTab {
                 }
                 Key::Tab if self.tool.modes().len() < 2 => {
                     let note = self.tool.mode_note();
-                    self.toast(note);
+                    crate::modules::notify_brief(note);
                 }
                 Key::Tab => {
                     if self.sel.mode == Mode::Object {
@@ -2920,7 +2903,7 @@ impl BuildTab {
         self.modal_lock = None;
         let i = self.undo_idx;
         self.restore(scene, i);
-        self.toast("Cancelled");
+        crate::modules::notify_brief("Cancelled");
     }
     pub(super) fn set_tool(&mut self, t: Tool) {
         if !self.kind.allows(t) {
@@ -2957,13 +2940,13 @@ impl BuildTab {
                     } else {
                         "Text is edited in the side panel. Convert to mesh to edit faces"
                     };
-                    self.toast(what);
+                    crate::modules::notify_brief(what);
                     return;
                 }
             }
         }
         if let Err(e) = ops::set_mode(scene, &mut self.sel, m) {
-            self.toast(format!("{e:#}"));
+            crate::modules::notify_brief(format!("{e:#}"));
         }
         self.hover = Default::default();
     }

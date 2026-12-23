@@ -533,13 +533,13 @@ impl BuildTab {
         self.normal_bake_ui(ui.ctx(), scene, cx.shared);
         if let Some(p) = crate::ui::files::take("build_import") {
             match self.import_path(scene, cx, &p) {
-                Ok(m) => self.toast(m),
-                Err(e) => self.toast(format!("Import failed: {e}")),
+                Ok(m) => crate::modules::notify_brief(m),
+                Err(e) => crate::modules::notify_brief(format!("Import failed: {e}")),
             }
         }
         if let Some(d) = crate::ui::files::take("build_bundle") {
             self.bundling = Some(start_bundle(scene, cx.shared, d));
-            self.toast("Writing the bundle…".to_string());
+            crate::modules::notify_brief("Writing the bundle…".to_string());
         }
         if let Some(finished) = crate::auto_export::done(&mut self.bundling) {
             self.export_msg = match finished {
@@ -550,7 +550,7 @@ impl BuildTab {
                 Some((_, Err(e))) => format!("Export failed: {e}"),
                 None => "Export failed: it stopped unexpectedly".to_string(),
             };
-            self.toast(self.export_msg.clone());
+            crate::modules::notify_brief(self.export_msg.clone());
         }
         self.poll_refs(scene, cx);
     }
@@ -597,7 +597,7 @@ impl BuildTab {
                     );
                     ui.close();
                 }
-                Err(why) => self.toast(format!("{why:#}")),
+                Err(why) => crate::modules::notify_brief(format!("{why:#}")),
             }
         }
         let bundle = |ui: &mut egui::Ui| {
@@ -611,7 +611,7 @@ impl BuildTab {
         };
         let gltf = |ui: &mut egui::Ui| {
             let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
             r.clicked()
         };
         let (b, g) = if level {
@@ -651,7 +651,7 @@ impl BuildTab {
                         bytes,
                     );
                 }
-                Err(e) => self.toast(format!("Export failed: {e}")),
+                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
             }
             ui.close();
         }
@@ -953,7 +953,7 @@ impl BuildTab {
         }
         ui.separator();
         crate::theme::kit::menu_button(ui, "Reference image", |ui| {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
                 if crate::theme::btn_any(ui, l).clicked() {
                     crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
@@ -961,7 +961,7 @@ impl BuildTab {
                 }
             }
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) {
         let pl = self.place(self.view_center(), 0.0);
@@ -1151,7 +1151,7 @@ impl BuildTab {
     pub(super) fn set_subdivision(&mut self, scene: &mut BuildScene, level: u8) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
         if ids.is_empty() {
-            self.toast("Select a mesh object first");
+            crate::modules::notify_brief("Select a mesh object first");
             return;
         }
         for id in ids {
@@ -1179,7 +1179,7 @@ impl BuildTab {
         }
         scene.touch();
         self.commit(scene, "subdivision level");
-        self.toast(format!("Subdivision level {level}"));
+        crate::modules::notify_brief(format!("Subdivision level {level}"));
     }
     pub(super) fn obj_op(&mut self, scene: &mut BuildScene, op: ObjOp) {
         match op {
@@ -1226,7 +1226,7 @@ impl BuildTab {
             }
             ObjOp::ApplyMods => {
                 if let Err(e) = super::model_keys::own_shape(scene, &self.sel.objs) {
-                    self.toast(format!("{e:#}"));
+                    crate::modules::notify_brief(format!("{e:#}"));
                     return;
                 }
                 for id in self.sel.objs.clone() {
@@ -1499,7 +1499,7 @@ impl BuildTab {
         let converted = match rx.try_recv() {
             Ok(done) => done,
             Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.toast(format!("Reading {}…", source.file_name().and_then(|n| n.to_str()).unwrap_or("the FBX file")));
+                crate::modules::notify_brief(format!("Reading {}…", source.file_name().and_then(|n| n.to_str()).unwrap_or("the FBX file")));
                 ctx.request_repaint_after(std::time::Duration::from_millis(150));
                 return;
             }
@@ -1511,9 +1511,9 @@ impl BuildTab {
         match converted.and_then(|glb| import::import_converted(scene, shared, &source, &glb)) {
             Ok(done) => {
                 let message = self.finish_import(scene, &source, done);
-                self.toast(message);
+                crate::modules::notify_brief(message);
             }
-            Err(e) => self.toast(format!("Import failed: {e}")),
+            Err(e) => crate::modules::notify_brief(format!("Import failed: {e}")),
         }
     }
     fn finish_import(&mut self, scene: &mut BuildScene, p: &std::path::Path, (rep, roots): (import::Report, Vec<ObjId>)) -> String {
@@ -1673,14 +1673,14 @@ impl BuildTab {
                         ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity);
                         self.commit(scene, "add reference");
                     }
-                    None => self.toast("That file is not an image Kiln can read"),
+                    None => crate::modules::notify_brief("That file is not an image Kiln can read"),
                 }
             }
         }
     }
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Reference images");
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For tracing in Front, Side or Top view. Never exported.");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "For tracing in Front, Side or Top view. Never exported.");
         ui.horizontal_wrapped(|ui| {
             ui.label("Add");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
@@ -1708,7 +1708,7 @@ impl BuildTab {
             }
         });
         if any {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "To move or size one, unlock it in the outliner.");
         }
     }
     pub(super) fn shapes_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -1814,7 +1814,7 @@ impl BuildTab {
                         {
                             let n = self.replace_material(scene, id, a);
                             self.commit(scene, "replace texture");
-                            self.toast(crate::pl(format!("{n} face(s) changed")));
+                            crate::modules::notify_brief(crate::pl(format!("{n} face(s) changed")));
                             ui.close();
                         }
                     }
@@ -1921,7 +1921,7 @@ impl BuildTab {
             ui.label("New material from shared texture:");
             let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
             if texs.is_empty() {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "(no textures yet - make some in Paint)");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
             }
             for (id, name) in texs {
                 if crate::theme::btn_any(ui, &name).clicked() {
@@ -2167,7 +2167,7 @@ impl BuildTab {
             },
         );
         if scene.objects.is_empty() {
-            crate::forge_ui::empty(ui, "plus", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            crate::theme::empty_note(ui, "star", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
@@ -2329,7 +2329,7 @@ impl BuildTab {
     fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else {
             ui.add_space(12.0);
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
                 "select",
                 "Nothing selected",
@@ -2624,7 +2624,7 @@ impl BuildTab {
 
     fn uv_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some((id, faces)) = ops::target_faces(scene, &self.sel) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select faces (3) or an object to edit mapping.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Select faces (3) or an object to edit mapping.");
             return;
         };
         let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else {
@@ -2889,7 +2889,7 @@ impl BuildTab {
             {
                 let made = cx.shared.add_texture(&format!("{name}_normal"), w, h, px);
                 m.set_normal_map(Some(made));
-                self.toast(format!("Made {name}_normal"));
+                crate::modules::notify_brief(format!("Made {name}_normal"));
             }
         }
         self.material_extras(ui, cx.shared, &mut m);
@@ -3232,11 +3232,11 @@ impl Tab for BuildTab {
         let scene: &mut BuildScene = &mut g;
         match self.import_path(scene, cx, p) {
             Ok(m) => {
-                self.toast(m);
+                crate::modules::notify_brief(m);
                 true
             }
             Err(e) => {
-                self.toast(format!("Import failed: {e}"));
+                crate::modules::notify_brief(format!("Import failed: {e}"));
                 false
             }
         }

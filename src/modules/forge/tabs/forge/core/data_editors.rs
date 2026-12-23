@@ -668,9 +668,9 @@ impl DataEditors {
         }
         let available = Self::available(project);
         if available.is_empty() {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Switch on Items, Battles, Quests, Relationships, Time or Music room in Plugins to edit their data here.",
             );
             return;
@@ -696,7 +696,7 @@ impl DataEditors {
         let doc = &DOCS[self.doc];
         let list = problems(doc, &self.data, project);
         for line in list.iter().take(6) {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, line);
+            crate::theme::note(ui, crate::theme::Tone::Gold, line);
         }
         theme::row(ui, |ui| {
             if doc.sections.len() > 1 {

@@ -1164,7 +1164,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         });
                         if let Some(why) = update::install_error() {
                             ui.add_space(6.0);
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Rust, &format!("The last try failed: {why}."));
+                            crate::theme::note(ui, crate::theme::Tone::Rust, &format!("The last try failed: {why}."));
                             ui.add_space(theme::SPACE_S);
                             if crate::theme::btn(ui, "Open releases page").clicked()
                                 && crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err()

@@ -317,15 +317,16 @@ pub(super) struct GfxUi {
 const LOOK: [(&str, Color32, usize); 7] = [
     ("chip", theme::INFO, 2),
     ("bolt", theme::SUCCESS, 4),
-    ("flame", theme::ACCENT, 6),
+    ("flame", ACCENT, 6),
     ("crown", theme::DECORATION, 8),
     ("phone", theme::INFO, 3),
     ("globe", theme::INFO, 2),
-    ("pixels", theme::ACCENT_FILL, 1),
+    ("pixels", ACCENT_FILL, 1),
 ];
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
-    use crate::forge_ui::{self as f, Brick, Tone};
+    use crate::forge_ui::{self as f, Brick};
+    use crate::theme::Tone;
     if !st.inited {
         st.inited = true;
     }
@@ -372,9 +373,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         }
     });
     let Some(p) = st.pick else {
-        f::callout(ui, Tone::Plain, "Picking a preset shows its changes first.");
+        crate::theme::note(ui, Tone::Plain, "Picking a preset shows its changes first.");
         if !st.msg.is_empty() {
-            f::callout(ui, Tone::Moss, &st.msg);
+            crate::theme::note(ui, Tone::Moss, &st.msg);
         }
         return;
     };
@@ -408,7 +409,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                                 ui.painter(),
                                 "right",
                                 ui.cursor().left_center() + egui::vec2(6.0, 0.0),
-                                if diff { theme::ACCENT } else { theme::TEXT_MUTED },
+                                if diff { ACCENT } else { theme::TEXT_MUTED },
                             );
                             ui.add_space(14.0);
                             f::value(ui, values[p].trim_matches('"'), diff);
@@ -427,7 +428,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         });
         ui.add_space(8.0);
         if matches!(PRESETS[p].0, "Low" | "Web" | "Pixel art") {
-            f::callout(
+            crate::theme::note(
                 ui,
                 Tone::Gold,
                 "The compatibility renderer has no SDFGI, volumetric fog, ambient occlusion or screen-space reflections, so those settings are ignored there.",
@@ -437,9 +438,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             .iter()
             .any(|r| r.0 == "rendering/renderer/rendering_method" && !r.3[p].is_empty() && !cur.get(r.0).is_some_and(|c| same(c, r.3[p])))
         {
-            f::callout(ui, Tone::Teal, "The renderer changes on the next start of the engine: use Shut down, then Start.");
+            crate::theme::note(ui, Tone::Teal, "The renderer changes on the next start of the engine: use Shut down, then Start.");
         }
-        f::callout(
+        crate::theme::note(
             ui,
             Tone::Teal,
             "Players can pick a preset in the game: Kiln's engine reads kiln/graphics.tres (KilnQuality.apply(\"High\") from your settings screen) and remembers the choice.",
@@ -475,7 +476,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         });
         if !st.msg.is_empty() {
             ui.add_space(6.0);
-            f::callout(ui, Tone::Moss, &st.msg);
+            crate::theme::note(ui, Tone::Moss, &st.msg);
         }
     });
 }

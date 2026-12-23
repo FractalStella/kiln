@@ -1111,7 +1111,7 @@ impl BuildTab {
             return;
         }
         if let Some(why) = info(cmd).and_then(|i| self.missing(scene, i.3)) {
-            self.toast(why);
+            crate::modules::notify_brief(why);
             return;
         }
         if !matches!(cmd, Cmd::Undo | Cmd::Redo | Cmd::Move | Cmd::Rotate | Cmd::Scale | Cmd::MoveFreely) {
@@ -1131,7 +1131,7 @@ impl BuildTab {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
                         let faces = emesh::faces_of_verts(&o.mesh, &self.sel.sel_verts(&o.mesh), true);
                         if faces.is_empty() {
-                            self.toast("Select whole faces to duplicate them");
+                            crate::modules::notify_brief("Select whole faces to duplicate them");
                             return;
                         }
                         self.sel.clear_sub();
@@ -1146,12 +1146,12 @@ impl BuildTab {
                         self.commit(scene, l);
                         self.start_move(scene);
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Cmd::DuplicateLinked => {
                 if edit {
-                    self.toast("Linked duplicates are whole objects. Press Tab first");
+                    crate::modules::notify_brief("Linked duplicates are whole objects. Press Tab first");
                     return;
                 }
                 let from = self.sel.objs.clone();
@@ -1165,7 +1165,7 @@ impl BuildTab {
                         self.commit(scene, "linked duplicate");
                         self.start_move(scene);
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Cmd::RenderImage => {
@@ -1335,7 +1335,7 @@ impl BuildTab {
             Cmd::ApplyAll => self.run(scene, |s, _| apply_transform(s, &objects, true, true, true)),
             Cmd::ClearLocation | Cmd::ClearRotation | Cmd::ClearScale => {
                 if edit {
-                    self.toast("Clearing works on whole objects. Press Tab first");
+                    crate::modules::notify_brief("Clearing works on whole objects. Press Tab first");
                     return;
                 }
                 for id in objects {
@@ -1427,12 +1427,12 @@ impl BuildTab {
             Cmd::EdgeSlide => self.start_keyed(scene, ctx, tools::DragKind::Slide),
             Cmd::AdjustLast => match &mut self.mk.adjust {
                 Some(last) => last.open = !last.open,
-                None => self.toast("Nothing to adjust yet"),
+                None => crate::modules::notify_brief("Nothing to adjust yet"),
             },
             Cmd::PivotNext => {
                 let at = model_ops::Pivot::ALL.iter().position(|p| *p == self.mk.pivot).unwrap_or(0);
                 self.mk.pivot = model_ops::Pivot::ALL[(at + 1) % model_ops::Pivot::ALL.len()];
-                self.toast(format!("Pivot: {}", self.mk.pivot.label()));
+                crate::modules::notify_brief(format!("Pivot: {}", self.mk.pivot.label()));
             }
             Cmd::MergeFirst | Cmd::MergeLast => {
                 let chosen = if cmd == Cmd::MergeFirst { self.mk.first } else { self.mk.clicked };
@@ -1442,7 +1442,7 @@ impl BuildTab {
                         from.remove(&to);
                         self.run(scene, |s, sel| ops::merge_into(s, sel, &from, to));
                     }
-                    _ => self.toast("Click the vertices one by one in vertex mode first"),
+                    _ => crate::modules::notify_brief("Click the vertices one by one in vertex mode first"),
                 }
             }
             Cmd::Inset => self.start_keyed(scene, ctx, tools::DragKind::Inset),
@@ -1590,13 +1590,13 @@ impl BuildTab {
             Cmd::BoxSelect => {
                 self.set_tool(Tool::Select);
                 self.box_next = true;
-                self.toast("Drag to box select");
+                crate::modules::notify_brief("Drag to box select");
             }
             Cmd::CircleSelect => {
                 if !edit {
                     self.set_tool(Tool::Select);
                     self.box_next = true;
-                    self.toast("Circle select works on mesh parts. Drag to box select objects");
+                    crate::modules::notify_brief("Circle select works on mesh parts. Drag to box select objects");
                 } else {
                     self.set_tool(Tool::Select);
                     self.mk.circle = Some(30.0);
@@ -1672,7 +1672,7 @@ impl BuildTab {
             Cmd::Wireframe => self.view.wire = !self.view.wire,
             Cmd::XRay => {
                 self.view.xray = !self.view.xray;
-                self.toast(if self.view.xray { "X-ray on" } else { "X-ray off" });
+                crate::modules::notify_brief(if self.view.xray { "X-ray on" } else { "X-ray off" });
             }
             Cmd::ShadeTextured => self.view.shading = 0,
             Cmd::ShadeUnlit => self.view.shading = 1,
@@ -1705,11 +1705,11 @@ impl BuildTab {
             Cmd::ToggleToolbar => self.hide_tools = !self.hide_tools,
             Cmd::ToggleProportional => {
                 self.soft_on = !self.soft_on;
-                self.toast(if self.soft_on { "Proportional editing on" } else { "Proportional editing off" });
+                crate::modules::notify_brief(if self.soft_on { "Proportional editing on" } else { "Proportional editing off" });
             }
             Cmd::ToggleSnap => {
                 self.snap = !self.snap;
-                self.toast(if self.snap { "Snapping on" } else { "Snapping off" });
+                crate::modules::notify_brief(if self.snap { "Snapping on" } else { "Snapping off" });
             }
             Cmd::Undo => {
                 if !(self.tool == Tool::ModelPaint && self.paint_undo(cx)) {
@@ -1725,7 +1725,7 @@ impl BuildTab {
             self.set_tool(Tool::Select);
             self.move_freely();
         } else {
-            self.toast("Select something first");
+            crate::modules::notify_brief("Select something first");
         }
     }
 
@@ -1748,7 +1748,7 @@ impl BuildTab {
                         self.mk.axis = normal;
                         self.move_freely();
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             Mode::Edge => {
@@ -1770,7 +1770,7 @@ impl BuildTab {
                 let Some(o) = scene.obj(id) else { return };
                 let verts = self.sel.verts.clone();
                 if verts.is_empty() {
-                    self.toast("Select something to extrude");
+                    crate::modules::notify_brief("Select something to extrude");
                     return;
                 }
                 let whole = emesh::faces_of_verts(&o.mesh, &verts, true);
@@ -1809,7 +1809,7 @@ impl BuildTab {
                 self.set_tool(Tool::Select);
                 self.move_freely();
             }
-            Mode::Object => self.toast("Switch to edit mode (Tab) to extrude"),
+            Mode::Object => crate::modules::notify_brief("Switch to edit mode (Tab) to extrude"),
         }
     }
 
@@ -1954,7 +1954,7 @@ impl BuildTab {
             if let Some(p) = favourites_path() {
                 if let Ok(b) = serde_json::to_vec_pretty(&list) {
                     if let Err(e) = std::fs::write(p, b) {
-                        self.toast(format!("Could not remember favourites: {e}"));
+                        crate::modules::notify_brief(format!("Could not remember favourites: {e}"));
                     }
                 }
             }
@@ -2079,7 +2079,7 @@ impl BuildTab {
             K::C if ctrl => {
                 if !edit {
                     self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                    self.toast(format!("Copied {}", self.clip.len()));
+                    crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
                 }
                 None
             }
@@ -2125,7 +2125,7 @@ impl BuildTab {
                 if edit {
                     Some(Cmd::Inset)
                 } else {
-                    self.toast("Keyframes: switch to Animate in the top bar, or press I with the Pose tool");
+                    crate::modules::notify_brief("Keyframes: switch to Animate in the top bar, or press I with the Pose tool");
                     None
                 }
             }
@@ -2183,7 +2183,7 @@ impl BuildTab {
             K::R if shift => match self.mk.last {
                 Some(last) => Some(last),
                 None => {
-                    self.toast("Nothing to repeat yet");
+                    crate::modules::notify_brief("Nothing to repeat yet");
                     None
                 }
             },
@@ -2226,7 +2226,7 @@ impl BuildTab {
             }
             K::Q if plain => {
                 if self.favourites().is_empty() {
-                    self.toast("No favourites yet: press F3 and click the star beside a tool");
+                    crate::modules::notify_brief("No favourites yet: press F3 and click the star beside a tool");
                 } else {
                     menu(self, MenuKind::Favourites);
                 }
@@ -2297,7 +2297,7 @@ impl BuildTab {
                     self.cam.flat = false;
                 }
                 self.cam.through = None;
-                self.toast(if self.cam.flat { "Orthographic" } else { "Perspective" });
+                crate::modules::notify_brief(if self.cam.flat { "Orthographic" } else { "Perspective" });
                 None
             }
             K::Num0 => Some(Cmd::ViewPersp),
@@ -2349,13 +2349,13 @@ impl BuildTab {
             return;
         }
         let Some(at) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) else {
-            self.toast("Point at a part of the mesh, then press L");
+            crate::modules::notify_brief("Point at a part of the mesh, then press L");
             return;
         };
         let ray = self.ray(self.vp_rect, at);
         let Some(id) = self.sel.active() else { return };
         let Some(face) = self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face) else {
-            self.toast("Point at a part of the mesh, then press L");
+            crate::modules::notify_brief("Point at a part of the mesh, then press L");
             return;
         };
         let Some(o) = scene.obj(id) else { return };

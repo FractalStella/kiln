@@ -25,7 +25,7 @@ impl BuildTab {
             o.text = Some(TextShape { align: 1, ..Default::default() });
             o.pos = self.mk.cursor.to_array();
             if let Err(e) = refresh(o) {
-                self.toast(format!("{e:#}"));
+                crate::modules::notify_brief(format!("{e:#}"));
             }
             for f in o.mesh_mut().faces.iter_mut() {
                 f.m = material;
@@ -100,7 +100,7 @@ impl BuildTab {
                 }
             }
             if let Some(e) = failed {
-                self.toast(format!("{e:#}"));
+                crate::modules::notify_brief(format!("{e:#}"));
             }
             scene.touch();
             self.picker.invalidate();

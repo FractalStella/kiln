@@ -725,9 +725,9 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
         out.mix = true;
     }
     ui.collapsing("Keys & effects", |ui| {
-        crate::forge_ui::callout(
+        crate::theme::note(
             ui,
-            crate::forge_ui::Tone::Teal,
+            crate::theme::Tone::Teal,
             "Notes: Z to M, and Q to I one octave up. 1 = note off. Tab = next channel. Space plays.",
         );
         for (a, b) in FX_HELP {

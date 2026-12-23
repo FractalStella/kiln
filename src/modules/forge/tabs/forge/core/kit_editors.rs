@@ -220,7 +220,7 @@ impl KitEditors {
 
     pub fn regions_ui(&mut self, ui: &mut egui::Ui, project: &Path) {
         self.follow(project);
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag on the picture to mark an area.");
+        crate::theme::note(ui, crate::theme::Tone::Teal, "Drag on the picture to mark an area.");
         theme::row(ui, |ui| {
             for (target, label) in [(Target::Censor, "Censor areas"), (Target::Touch, "Touch areas of a scene")] {
                 if crate::theme::kit::selectable_label(ui, self.target == target, label).clicked() && self.target != target {

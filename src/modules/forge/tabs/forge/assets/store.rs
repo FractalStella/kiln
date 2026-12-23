@@ -99,7 +99,7 @@ pub(super) fn history(project: &Path) -> Vec<Value> {
 pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
     let h = history(project);
     if h.is_empty() {
-        crate::forge_ui::empty(ui, "export", "No builds yet", "");
+        crate::theme::empty_note(ui, "export", "No builds yet", "");
         return;
     }
     egui::ScrollArea::vertical().id_salt("fire_history").max_height(150.0).show(ui, |ui| {

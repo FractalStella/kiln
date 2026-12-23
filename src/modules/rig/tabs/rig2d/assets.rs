@@ -192,7 +192,7 @@ impl Rig2d {
         let mut act: Option<(u8, SharedTex)> = None;
         egui::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| { ui.label("Search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Textures made in Paint. Drag one onto the canvas to add it as a layer.");
             let q = self.ext_ui.assets_q.to_lowercase();
             let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
@@ -214,7 +214,7 @@ impl Rig2d {
             });
             ui.separator();
             egui::CollapsingHeader::new("Shaders").default_open(false).show(ui, |ui| {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Shader assets are not available here yet.");
+                crate::theme::note(ui, crate::theme::Tone::Gold, "Shader assets are not available here yet.");
             });
         });
         if !open {

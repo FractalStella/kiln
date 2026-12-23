@@ -35,7 +35,6 @@ How to work on it:
 | 2.11 Kinds | new `theme/kinds.rs` | `suite::colour_of`, Forge's `file_kinds::tint` | `glyph_tint`, `insight::colour_of`, `cutscene_ed::colour`, `vshader::port_color`, `lang::ide` `kind_colour`, `adjust_ui::kind_tint`, `bone_color`, `sound_color`, `Tone` for anything but a message |
 | 2.12 Colour | new `ui/colour/` (wheel, button, swatches, hex) | `theme/colour_wheel.rs`, Paint's `colour_panel.rs` | the five `kit::color_edit_button_*`, `color_rgb`, `color_rgba`, stock pickers, the six hex readers, the swatch rows of Board, Texture, Ref, Rig and 3D |
 | 2.13 Gradient, curve | new `ui/gradient.rs`, `ui/curve.rs` | Paint's `gradient.rs`, `adjust_ui::curve_editor` | Forge's `gradient_ed.rs` and `curve_ed.rs`, Paint's `pen_curve::curve_graph`, the brush editor's `curve_graph` (3D's `curveedit.rs` shapes objects, a different job: it stays. Curves of keys over time belong to 2.23) |
-| 2.14 States, notices | `theme/states.rs`, new `theme/note.rs`, the toasts in `app/shell/windows.rs` | `state_card`, `modules::notify`, `forge_ui::callout` | `forge_ui` empty, callout, git_missing, heat_meter; Rig's two empty screens, both 3D `toast`s, Code's and Forge's banners, raw `ProgressBar` |
 | 2.15 Pattern | `app/backdrop.rs`, `app/wallpaper.rs`, `theme/chrome.rs` heat lines | `wallpaper::solid`, `exclude` | `heat_lines` and `window_heat` in windows and panels |
 | 2.16 Words | new `tests/unit/ui/words.rs`, `util/text.rs`, `util/time.rs` | `size_text`, `ago` | `storage::human`, `debug_more::bytes_text`, number text written by hand |
 | 2.17 Stillness | the scroll settings in `theme::apply`, `scroll_list` | `scroll_list`, `enabled_group` | bold as a selected look, bare `ScrollArea` where a list jumps |
@@ -56,7 +55,7 @@ Where two tasks meet:
 - **2.6, 2.7 and 2.9:** 2.6 owns where a panel sits, 2.7 the step from popup to panel, 2.9 how its tab is drawn.
 - **2.10 and 2.11:** 2.10 owns the shape, 2.11 the colour.
 - **2.19 and 2.25:** 2.19 builds the window with the key list, 2.25 adds the topics.
-- **`forge_ui.rs`:** 2.2, 2.3, 2.9, 2.10, 2.14 and 2.18 each empty their part. The last one deletes the file.
+- **`forge_ui.rs`:** 2.2, 2.3, 2.9, 2.10 and 2.18 each empty their part. The last one deletes the file.
 - **No new `Tab` method is needed:** menus use `Tab::menus`, Export uses `Tab::bar_end`, keys and search use `Tab::actions`.
 
 ## Shared library: everyone reads, changes go through its functions

@@ -580,6 +580,23 @@ pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String
         }
     }
 }
+static HINT: Mutex<Option<Notice>> = Mutex::new(None);
+/// A passing hint from a tool ("Snap on"): shown like any notice but, unless it is a warning or an error, not kept
+/// on the Messages page.
+pub fn notify_brief(msg: impl Into<String>) {
+    let msg = msg.into();
+    match Level::guess(&msg) {
+        level @ (Level::Warn | Level::Error) => notify(level, msg),
+        level => {
+            if let Ok(mut hint) = HINT.lock() {
+                *hint = Some(Notice { level, msg, detail: None });
+            }
+        }
+    }
+}
+pub fn take_hint() -> Option<Notice> {
+    HINT.lock().ok().and_then(|mut h| h.take())
+}
 pub fn take_notes() -> Vec<Notice> {
     NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
 }

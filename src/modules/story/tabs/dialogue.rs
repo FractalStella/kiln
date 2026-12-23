@@ -966,7 +966,7 @@ impl DialogueTab {
             for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+            if tab == 0 && self.d.graphs.is_empty() { crate::theme::empty_note(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
@@ -976,7 +976,7 @@ impl DialogueTab {
             for c in self.d.characters.iter().filter(|_| tab == 0) { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(crate::theme::kit::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(TEXT));
                 if r.clicked() { pick = Some(c.id.clone()); } }
-            if tab == 0 && self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
+            if tab == 0 && self.d.characters.is_empty() { crate::theme::empty_note(ui, "select", "No characters yet", ""); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             if tab == 1 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
@@ -1007,7 +1007,7 @@ impl DialogueTab {
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
                 if ch { self.dirty = true; }
             }); }
         });
@@ -1214,9 +1214,9 @@ impl DialogueTab {
             return;
         }
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note.",
             );
             return;
@@ -1715,7 +1715,7 @@ impl DialogueTab {
                     crate::theme::kit::text_edit_singleline(ui, name);
                 });
                 {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Kiln writes these into the game folder:");
                     ui.label(
                         RichText::new(
                             "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
@@ -1723,9 +1723,9 @@ impl DialogueTab {
                         .monospace()
                         .small(),
                     );
-                    crate::forge_ui::callout(
+                    crate::theme::note(
                         ui,
-                        crate::forge_ui::Tone::Teal,
+                        crate::theme::Tone::Teal,
                         "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
                     );
                 }

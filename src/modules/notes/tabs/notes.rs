@@ -675,7 +675,7 @@ impl Tab for Notes {
                             let f = self.search.trim().to_lowercase();
                             let filtering = !f.is_empty() || self.tag.is_some();
                             if self.doc.notes.is_empty() && self.doc.folders.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No notes yet", "");
+                                crate::theme::empty_note(ui, "star", "No notes yet", "");
                             }
                             let mut moved: Option<(usize, String)> = None;
                             let mut gone: Option<String> = None;

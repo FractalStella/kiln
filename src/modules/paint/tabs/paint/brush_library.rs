@@ -4,6 +4,7 @@ use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
 use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{kiln, library, model::Brush};
+use crate::modules::{Level, notify};
 use crate::theme::size;
 use crate::ui::list_view::{self, ListMode};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
@@ -94,17 +95,13 @@ impl Paint {
             .cloned()
             .collect();
         let mode = header(ui, &mut view, &all, &shelf, &mine);
-        let error_room = if self.brushes.brush_error.is_some() { size::ROW } else { 0.0 };
-        let body_h = (ui.available_height() - size::FOOTER - size::GAP_S - error_room).max(size::ROW);
+        let body_h = (ui.available_height() - size::FOOTER - size::GAP_S).max(size::ROW);
         let mut act = None;
         ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
             ui.set_min_height(body_h);
             act = self.tiles(ui, &view, mode, &shown, searching);
         });
         self.brush_footer(ui);
-        if let Some(e) = &self.brushes.brush_error {
-            ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
-        }
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
@@ -123,7 +120,9 @@ impl Paint {
     }
 
     pub(super) fn keep_shelf(&mut self) {
-        self.brushes.brush_error = self.brushes.brush_shelf.save().err().map(|e| format!("Could not save the brush order: {e:#}"));
+        if let Err(e) = self.brushes.brush_shelf.save() {
+            notify(Level::Error, format!("Could not save the brush order: {e:#}"));
+        }
     }
 
     /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.

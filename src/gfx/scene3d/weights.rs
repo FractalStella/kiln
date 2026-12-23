@@ -512,7 +512,7 @@ impl BuildTab {
                 if let Some(bone) = self.bone_under(scene, mesh, Vec2::new(p.x - rect.min.x, p.y - rect.min.y), size) {
                     self.wp.bone = Some(bone);
                     let name = scene.obj(bone).map(|o| o.name.clone()).unwrap_or_default();
-                    self.toast(format!("Painting {name}"));
+                    crate::modules::notify_brief(format!("Painting {name}"));
                 }
             }
             return;
@@ -550,7 +550,7 @@ impl BuildTab {
             let at = self.mk.group_at;
             if !scene.obj(mesh).is_some_and(|o| at < o.mesh.groups.len()) {
                 if pressed {
-                    self.toast("Make a vertex group first (Weights panel)");
+                    crate::modules::notify_brief("Make a vertex group first (Weights panel)");
                 }
                 return;
             }
@@ -578,7 +578,7 @@ impl BuildTab {
         }
         let Some(joint) = self.weight_bone(scene, mesh) else {
             if pressed {
-                self.toast("Bind this mesh to the bones first (Weights panel)");
+                crate::modules::notify_brief("Bind this mesh to the bones first (Weights panel)");
             }
             return;
         };
@@ -663,7 +663,7 @@ impl BuildTab {
             scene.touch();
         } else {
             let Some(joint) = self.weight_bone(scene, mesh) else {
-                self.toast("Bind this mesh to the bones first");
+                crate::modules::notify_brief("Bind this mesh to the bones first");
                 return;
             };
             let locked: Vec<u16> = scene
@@ -854,7 +854,7 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "clean weights");
                 }
-                self.toast(format!("Removed {n} tiny weights"));
+                crate::modules::notify_brief(format!("Removed {n} tiny weights"));
             }
             if crate::theme::btn_any(ui, "Copy +X to -X")
                 .on_hover_text("Copies the weights of the positive side to the other side, swapping left and right bones")
@@ -864,7 +864,7 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "mirror weights");
                 }
-                self.toast(format!("Mirrored {n} corners"));
+                crate::modules::notify_brief(format!("Mirrored {n} corners"));
             }
             if crate::theme::btn(ui, "Automatic again").on_hover_text("Replaces all painting with automatic weights").clicked() {
                 let sel = self.sel.clone();
@@ -946,7 +946,7 @@ impl BuildTab {
             }
             scene.touch();
             self.commit(scene, "normalise groups");
-            self.toast(format!("Normalised {n} vertices"));
+            crate::modules::notify_brief(format!("Normalised {n} vertices"));
         }
     }
 }

@@ -516,7 +516,7 @@ impl BuildTab {
                     }
                     let n = plan.f.iter().flatten().filter(|b| **b).count();
                     ui.horizontal(|ui| {
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paint on the map: left adds floor, right removes");
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");
                         if g.edit.is_some() && crate::theme::small(ui, "Undo my edits").clicked() {
                             g.edit = None;
                         }

@@ -149,7 +149,6 @@ impl Paint {
                 brush_previews: brush_panel::Previews::default(),
                 brush_sample: None,
                 brush_name: String::new(),
-                brush_error: None,
                 brush_pop: None,
                 pin_recording: None,
             },

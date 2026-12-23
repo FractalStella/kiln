@@ -935,7 +935,8 @@ fn choice(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, items: 
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Context) {
-    use crate::forge_ui::{self as f, Brick, Tone};
+    use crate::forge_ui::{self as f, Brick};
+    use crate::theme::Tone;
     if st.opts.is_none() || st.root != proj {
         st.opts = Some(load(proj));
         st.root = proj.to_path_buf();
@@ -979,7 +980,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     });
     f::slab(ui, "Size and scaling", "How the game fits whatever window it is opened in", "fit", |ui| {
         if site {
-            f::callout(ui, Tone::Teal, "On a website the game fills its box and the box scales with the page.");
+            crate::theme::note(ui, Tone::Teal, "On a website the game fills its box and the box scales with the page.");
         } else {
             let fits: [(&str, &str, &str, &str, &str); 5] = [
                 (
@@ -1140,7 +1141,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             "Faster for heavy games, but the page must be served with special headers that most free hosts cannot send. Leave off unless you know yours can.",
         );
         if o.threads {
-            f::callout(ui, Tone::Gold, "Most hosts cannot send the headers threads need. The hosting files below add them where possible.");
+            crate::theme::note(
+                ui,
+                Tone::Gold,
+                "Most hosts cannot send the headers threads need. The hosting files below add them where possible.",
+            );
         }
         if !site {
             f::toggle(ui, &mut o.pwa, "Installable app", "Lets players add the game to their home screen; it also works offline.");
@@ -1329,7 +1334,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             st.job = None;
         }
         if !st.msg.is_empty() {
-            f::callout(ui, Tone::Teal, &st.msg);
+            crate::theme::note(ui, Tone::Teal, &st.msg);
         }
         if !st.log.is_empty() {
             egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {

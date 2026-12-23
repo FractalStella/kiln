@@ -382,7 +382,7 @@ impl BuildTab {
         let picked: HashSet<Corner> = self.uv.sel.clone();
         let needs = !matches!(op, UvOp::Cube | UvOp::ByAngle | UvOp::Follow | UvOp::Reset | UvOp::Relax);
         if needs && picked.is_empty() {
-            self.toast("Select something in the layout first");
+            crate::modules::notify_brief("Select something in the layout first");
             return;
         }
         let texel = scene.texel;
@@ -452,7 +452,7 @@ impl BuildTab {
         };
         match said {
             Err(why) => {
-                self.toast(why);
+                crate::modules::notify_brief(why);
                 self.key = (scene.sgen, scene.xgen);
             }
             Ok(note) => {
@@ -460,7 +460,7 @@ impl BuildTab {
                 self.commit(scene, "uv edit");
                 self.picker.invalidate();
                 if let Some(n) = note {
-                    self.toast(n);
+                    crate::modules::notify_brief(n);
                 }
             }
         }
@@ -728,7 +728,7 @@ impl BuildTab {
                     .map(|c| (*c, m.faces[c.0].uv[c.1]))
                     .collect();
                 if start.is_empty() {
-                    self.toast("Select something in the layout first");
+                    crate::modules::notify_brief("Select something in the layout first");
                 } else {
                     let about = self.uv.at_cursor.then_some(self.uv.cursor);
                     self.uv.modal = Some(UvModal { kind, from: p, start, axis: None, typed: String::new(), about });
@@ -793,7 +793,7 @@ impl BuildTab {
     }
     fn uv_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a mesh to lay out its faces.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Select a mesh to lay out its faces.");
             return;
         };
         let (faces, scl) = {
@@ -944,7 +944,7 @@ impl BuildTab {
                 self.picker.invalidate();
             }
             if let Some(n) = note {
-                self.toast(n);
+                crate::modules::notify_brief(n);
             }
         }
         if let Some(k) = xf {

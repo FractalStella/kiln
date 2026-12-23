@@ -377,7 +377,7 @@ impl Engine {
 
     fn easy_start(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some((name, class)) = self.node_info(if self.sel.is_empty() { "." } else { &self.sel }) else {
-            crate::forge_ui::empty(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
+            crate::theme::empty_note(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
             return;
         };
         let target: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };

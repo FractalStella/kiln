@@ -139,7 +139,7 @@ impl Rig2d {
             return;
         }
         if bones.is_empty() {
-            crate::forge_ui::empty(ui, "select", "Draw bones first (B, Setup mode)", "then pin or skin this to them.");
+            crate::theme::empty_note(ui, "select", "Draw bones first (B, Setup mode)", "then pin or skin this to them.");
             return;
         }
         let mut pick = state;
@@ -227,11 +227,7 @@ impl Rig2d {
                 if np.is_some() || fl != (a.rot, a.scale) {
                     self.attach_nodes(&[id], Some(Attach { bone: np.unwrap_or(a.bone), rot: fl.0, scale: fl.1 }));
                 }
-                crate::forge_ui::callout(
-                    ui,
-                    crate::forge_ui::Tone::Gold,
-                    "Moves rigidly with the bone; Transform values are relative to it.",
-                );
+                crate::theme::note(ui, crate::theme::Tone::Gold, "Moves rigidly with the bone; Transform values are relative to it.");
             }
             2 => {
                 let cur: Vec<u32> = if let Some(b) = &bind {
@@ -249,7 +245,7 @@ impl Rig2d {
                     v
                 };
                 let mut set = cur.clone();
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Bones that bend it (untick to leave a bone out):");
+                crate::theme::note(ui, crate::theme::Tone::Gold, "Bones that bend it (untick to leave a bone out):");
                 ui.horizontal_wrapped(|ui| {
                     for (b, n) in &bones {
                         let mut on = set.contains(b);
@@ -332,9 +328,9 @@ impl Rig2d {
             return;
         }
         if pinned.is_empty() && skinned.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "None yet",
                 "Select layers and this bone together (Ctrl+click) to pin or skin them, or use a layer's Rig section.",
             );

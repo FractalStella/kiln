@@ -607,7 +607,7 @@ impl BuildTab {
 
     pub(super) fn run_plus(&mut self, scene: &mut BuildScene, tool: meshplus::Plus) {
         let Some(base) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()).cloned() else {
-            self.toast("Select a mesh object first");
+            crate::modules::notify_brief("Select a mesh object first");
             return;
         };
         let mode = self.sel.mode;
@@ -620,7 +620,7 @@ impl BuildTab {
         let adjustable = !tool.params().is_empty();
         match result {
             Err(why) => {
-                self.toast(format!("{why:#}"));
+                crate::modules::notify_brief(format!("{why:#}"));
                 if adjustable && matches!(tool, meshplus::Plus::Bisect | meshplus::Plus::SelectSides | meshplus::Plus::SelectSharp) {
                     self.remember_adjust(
                         Adjust::Plus { tool, values, pick, frame },
@@ -639,7 +639,7 @@ impl BuildTab {
             Ok(picked) => {
                 if tool.only_selects() {
                     if mode == Mode::Object {
-                        self.toast("Press Tab to edit the mesh first");
+                        crate::modules::notify_brief("Press Tab to edit the mesh first");
                         return;
                     }
                     self.take_pick(picked);
@@ -802,7 +802,7 @@ impl BuildTab {
         let Some(o) = scene.obj(id) else { return };
         let picked = self.sel.sel_verts(&o.mesh);
         if picked.is_empty() {
-            self.toast("Select something first");
+            crate::modules::notify_brief("Select something first");
             return;
         }
         let touched: HashSet<usize> = if self.sel.mode == Mode::Face {
@@ -991,7 +991,7 @@ impl BuildTab {
 
     pub(super) fn rip_and_move(&mut self, scene: &mut BuildScene, ctx: &egui::Context, fill: bool) {
         if !matches!(self.sel.mode, Mode::Vertex | Mode::Edge) {
-            self.toast("Rip works on vertices or edges");
+            crate::modules::notify_brief("Rip works on vertices or edges");
             return;
         }
         let Some(id) = self.sel.active() else { return };
@@ -1007,7 +1007,7 @@ impl BuildTab {
         let before = (*o.mesh).clone();
         let made = rip(o.mesh_mut(), &verts, &edges, |p| cam.project(w.transform_point3(p), size).0.distance(cur));
         if made.is_empty() {
-            self.toast("Nothing to rip there. Select an edge or vertex inside the mesh");
+            crate::modules::notify_brief("Nothing to rip there. Select an edge or vertex inside the mesh");
             return;
         }
         if fill {

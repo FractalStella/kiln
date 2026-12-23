@@ -203,7 +203,8 @@ impl Tab for Customize {
         "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        use crate::forge_ui::{self as f, Tone};
+        use crate::forge_ui as f;
+        use crate::theme::Tone;
         if let Some(list) = crate::ui::files::take_many("customize_own") {
             let mut added = 0;
             for p in list {
@@ -320,7 +321,7 @@ impl Tab for Customize {
                         }
                     });
                     if !self.msg.is_empty() {
-                        f::callout(ui, Tone::Moss, &self.msg.clone());
+                        crate::theme::note(ui, Tone::Moss, &self.msg.clone());
                     }
                 })
             },
@@ -420,7 +421,7 @@ impl Tab for Customize {
                             wallpaper::solid(ui, swatch, kind);
                             ui.label(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                f::chip(ui, "Always solid", f::Tone::Plain);
+                                f::chip(ui, "Always solid", crate::theme::Tone::Plain);
                             });
                         });
                     }

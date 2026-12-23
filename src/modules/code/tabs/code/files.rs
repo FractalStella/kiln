@@ -170,7 +170,7 @@ impl Code {
         let root = self.root.clone().unwrap_or_default();
         // Changed-file colours, gutter marks and blame need git: say so in a git folder.
         if root.join(".git").exists() {
-            crate::forge_ui::git_missing(ui);
+            crate::theme::git_missing(ui);
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;

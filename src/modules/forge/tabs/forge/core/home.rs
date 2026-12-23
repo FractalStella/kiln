@@ -268,7 +268,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if recent_scenes.is_empty() {
-                            crate::forge_ui::empty(ui, "nodes", "No scenes yet", "");
+                            crate::theme::empty_note(ui, "nodes", "No scenes yet", "");
                         }
                         for scene in recent_scenes.iter().take(6) {
                             let relative: String = res_path(&project, scene);
@@ -317,7 +317,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if scripts.is_empty() {
-                            crate::forge_ui::empty(ui, "text", "No scripts yet", "");
+                            crate::theme::empty_note(ui, "text", "No scripts yet", "");
                         }
                         for (edited, script) in scripts.iter().take(5) {
                             let relative: String = res_path(&project, script);

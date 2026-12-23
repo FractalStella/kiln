@@ -170,9 +170,9 @@ impl Rig2d {
             });
         });
         if lq.v2.mode == Mode::Jet {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Gold,
+                crate::theme::Tone::Gold,
                 "Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below.",
             );
         }

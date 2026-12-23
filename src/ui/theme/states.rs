@@ -6,6 +6,7 @@ use super::*;
 pub const UI_SCALE_MIN: f32 = 0.9;
 pub const UI_SCALE_MAX: f32 = 1.5;
 const BADGE: f32 = 52.0;
+const NOTE_BADGE: f32 = 36.0;
 const CARD_W: f32 = 460.0;
 const SKELETON_ROW: f32 = 22.0;
 
@@ -103,8 +104,17 @@ pub fn state_card(
                 ui.add_space(super::size::GAP_M);
                 ui.label(egui::RichText::new(note).size(text::SMALL).color(TEXT_MUTED));
             }
+            let open_id = ui.make_persistent_id(("state_card_details", title));
+            let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
             if !details.is_empty() {
                 ui.add_space(super::size::GAP_M);
+                if quiet_button(ui, if open { "Hide details" } else { "Details" }, "The message as the system gave it").clicked() {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(open_id, open));
+                }
+            }
+            if !details.is_empty() && open {
+                ui.add_space(super::size::GAP_S);
                 egui::Frame::new().fill(BAR).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(egui::RichText::new(details).monospace().size(text::SMALL).color(TEXT_SECONDARY));
@@ -113,6 +123,22 @@ pub fn state_card(
         });
     });
     out
+}
+
+/// An empty list or panel: the same picture, sentence and help line as a state card, without buttons.
+pub fn empty_note(ui: &mut egui::Ui, glyph_id: &str, title: &str, body: &str) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(super::size::GAP_M);
+        let (hole, _) = ui.allocate_exact_size(vec2(NOTE_BADGE, NOTE_BADGE), egui::Sense::hover());
+        ui.painter().circle_filled(hole.center(), NOTE_BADGE / 2.0, BAR);
+        glyph(ui.painter(), glyph_id, hole.center(), StateKind::Empty.ink());
+        ui.add_space(super::size::GAP_S);
+        ui.add(egui::Label::new(egui::RichText::new(title).color(TEXT)).wrap());
+        if !body.is_empty() {
+            ui.add(egui::Label::new(egui::RichText::new(body).color(TEXT_SECONDARY)).wrap());
+        }
+        ui.add_space(super::size::GAP_M);
+    });
 }
 
 pub fn offline_state(ui: &mut egui::Ui, rect: Rect, what_waits: &str) -> bool {

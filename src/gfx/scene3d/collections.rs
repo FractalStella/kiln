@@ -191,7 +191,7 @@ pub struct Mover {
 impl BuildTab {
     pub(super) fn ask_collection(&mut self, ctx: &egui::Context) {
         if self.sel.objs.is_empty() {
-            self.toast("Select the objects to move first");
+            crate::modules::notify_brief("Select the objects to move first");
             return;
         }
         let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center());
@@ -204,7 +204,7 @@ impl BuildTab {
         let name = to.and_then(|c| scene.collections.iter().find(|x| x.id == c)).map_or("no collection".to_string(), |c| c.name.clone());
         scene.touch();
         self.commit(scene, "move to collection");
-        self.toast(format!("{moved} object(s) moved to {name}"));
+        crate::modules::notify_brief(format!("{moved} object(s) moved to {name}"));
     }
 
     pub(super) fn collection_popup(&mut self, scene: &mut BuildScene, ctx: &egui::Context) {
@@ -266,7 +266,7 @@ impl BuildTab {
     pub(super) fn add_instance(&mut self, scene: &mut BuildScene, collection: u32) {
         let Some(c) = scene.collections.iter().find(|c| c.id == collection).cloned() else { return };
         if scene.members(collection).is_empty() {
-            self.toast("That collection is empty");
+            crate::modules::notify_brief("That collection is empty");
             return;
         }
         if self.sel.mode != Mode::Object {
@@ -382,7 +382,7 @@ impl BuildTab {
                         bytes,
                     );
                 }
-                Err(e) => self.toast(format!("Export failed: {e}")),
+                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
             }
         }
     }

@@ -178,7 +178,7 @@ impl BuildTab {
         if target.is_some() {
             self.set_tool(Tool::Select);
             self.set_mode(scene, Mode::Vertex);
-            self.toast("Move the cage's points to bend the mesh. Tab leaves the cage");
+            crate::modules::notify_brief("Move the cage's points to bend the mesh. Tab leaves the cage");
         }
     }
 

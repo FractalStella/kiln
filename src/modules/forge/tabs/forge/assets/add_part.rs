@@ -289,7 +289,7 @@ pub(super) fn window(
                                 tree.iter().filter(|e| e.2 && e.0.to_lowercase().contains(&needle)).collect();
                             found.sort_by_key(|e| (!e.0.to_lowercase().starts_with(&needle), e.0.len(), e.0.clone()));
                             if found.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No matching nodes", "Try another word.");
+                                crate::theme::empty_note(ui, "star", "No matching nodes", "Try another word.");
                             }
                             for entry in found.into_iter().take(80) {
                                 let (resp, _) = class_row(ui, &entry.0, true, 0, false, false, *selected == entry.0);

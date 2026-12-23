@@ -229,9 +229,9 @@ impl CutsceneEditor {
             }
         });
         if self.current.is_empty() {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Pick a cutscene or make one. They are saved in kiln/cutscenes and played with the cutscene command.",
             );
             return;
