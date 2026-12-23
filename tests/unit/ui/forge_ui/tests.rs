@@ -3,17 +3,6 @@ use super::*;
 fn the_widgets_lay_out_without_overlapping_text() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
-    let items = [
-        Brick {
-            title: "Low",
-            tagline: "Old laptops and integrated graphics",
-            icon: "chip",
-            glaze: INFO,
-            tip_title: "Low",
-            tip_body: "Light on the card",
-        },
-        Brick { title: "Ultra", tagline: "Strong graphics cards", icon: "crown", glaze: ACCENT, tip_title: "", tip_body: "" },
-    ];
     let mut on = true;
     let mut open = true;
     let mut v = "a".to_string();
@@ -22,16 +11,15 @@ fn the_widgets_lay_out_without_overlapping_text() {
         egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(700.0, 600.0))), ..Default::default() },
         |ui| {
             slab(ui, "Graphics", "Quality presets", "gauge", |ui| {
-                bricks(ui, 220.0, &items, Some(0));
                 heat_meter(ui, 3, 8, "Cost", "");
                 ui.horizontal(|ui| {
-                    chip(ui, "On", Tone::Moss);
-                    chip(ui, "Needs restart", Tone::Gold);
+                    theme::kit::chip(ui, "On", Tone::Moss);
+                    theme::kit::chip(ui, "Needs restart", Tone::Gold);
                     value(ui, "forward_plus", true);
                 });
                 callout(ui, Tone::Gold, "The compatibility renderer ignores these settings.");
                 field(ui, "Sharpness", "How sharp", |ui| toggle(ui, &mut on, "Use threads", "Faster"));
-                pick(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
+                theme::segmented_str(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
             });
             slab_fold(ui, &mut open, "Look", "Colours", "paint3d", |ui| {
                 ui.label("body");

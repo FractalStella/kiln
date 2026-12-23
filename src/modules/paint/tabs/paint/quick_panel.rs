@@ -337,7 +337,7 @@ impl Paint {
             Entry::Action(id) => {
                 let Some(a) = entry_action(id) else { return gone(ui, "action") };
                 // Actions have no icons of their own, so they show their name, shortened to fit the dock.
-                let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                let font = egui::FontId::proportional(crate::theme::text::BODY);
                 let room = (ui.available_width().max(ui.max_rect().width()) - ACTION_PAD * 2.0).max(size::TOOL_BUTTON);
                 let label = crate::theme::elide(ui.painter(), a.label, &font, room, false);
                 let text = ui.painter().layout_no_wrap(label, font, crate::theme::TEXT);

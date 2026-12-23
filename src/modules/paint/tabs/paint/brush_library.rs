@@ -290,7 +290,7 @@ fn tile(
     if let (Some(well), Some(t)) = (at.preview, &tex) {
         list_view::show_preview(p, well, t);
     }
-    let font = egui::FontId::proportional(crate::theme::text::PANEL);
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
     let star_rect = Rect::from_center_size(at.trailing, vec2(size::CONTROL, size::CONTROL));
     // The name stops a gap before the star instead of running under it.
     let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - at.name_at.x, false);

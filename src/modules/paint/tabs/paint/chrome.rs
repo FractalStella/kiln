@@ -230,12 +230,13 @@ impl Paint {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str, &str); 5] = [
+            let rows: [(&str, &str, &str); 6] = [
                 ("paint", "Colour", "The colour wheel, the palette and the sliders"),
                 ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
                 ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+                ("animate", "Frames", "The frames of an animation: draw, play and time them"),
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
@@ -251,7 +252,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                for k in 0..docks::FAMILIES.len() {
+                for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
                 ui.close();
@@ -307,7 +308,7 @@ impl Paint {
                         let right = at.trailing.x + crate::theme::size::ICON / 2.0;
                         p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
                         // The name stops a gap before the size.
-                        let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                        let font = egui::FontId::proportional(crate::theme::text::BODY);
                         let label =
                             crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
                         p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);
@@ -482,7 +483,7 @@ impl Paint {
                 ui.close();
             }
             let mut linear = d.stack.blend == layers::BlendSpace::Linear;
-            if crate::theme::chip_toggle(ui, &mut linear, "Linear blending")
+            if crate::theme::kit::switch(ui, &mut linear, "Linear blending", "")
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {

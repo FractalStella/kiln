@@ -27,7 +27,10 @@ fn halign(a: layers::Align) -> egui::Align {
 impl Paint {
     /// A press of the Text tool at (x, y): the text layer under it opens for editing, else a new one starts there.
     pub(super) fn text_press(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8) {
-        let hit = doc.stack.list.iter().rposition(|l| l.shown && l.text.as_ref().is_some_and(|t| layers::text_covers(t, x, y)));
+        let hit = (0..doc.stack.list.len()).rev().find(|k| {
+            let l = &doc.stack.list[*k];
+            l.shown && l.text.as_ref().is_some_and(|t| layers::text_covers(t, x, y)) && !doc.stack.hidden_by_folder(*k)
+        });
         if let Some(k) = hit {
             doc.stack.switch(&mut doc.buf, k);
             if doc.stack.list[k].lock_pixels {

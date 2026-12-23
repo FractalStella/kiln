@@ -116,14 +116,14 @@ impl Shell {
                                 icon_label(ui, "bolt", "Debug", DEBUG_INK);
                                 ui.horizontal(|ui| {
                                     let mut overlay = theme::dev();
-                                    if theme::chip_toggle(ui, &mut overlay, "Developer overlay")
+                                    if theme::kit::switch(ui, &mut overlay, "Developer overlay", "")
                                         .on_hover_text("Timings and counters over the window (Ctrl+Shift+D)")
                                         .clicked()
                                     {
                                         theme::toggle_dev();
                                     }
                                     let mut names = crate::ui::usage::names_shown();
-                                    if theme::chip_toggle(ui, &mut names, "Control names")
+                                    if theme::kit::switch(ui, &mut names, "Control names", "")
                                         .on_hover_text("Every control's name over it; red outline: no name")
                                         .clicked()
                                     {

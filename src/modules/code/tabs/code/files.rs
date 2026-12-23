@@ -167,20 +167,20 @@ impl Code {
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if theme::tinted_icon_button(ui, "plus", theme::GROUP_4, "New file in the folder", "").clicked() {
+            if theme::icon_btn(ui, "plus", "New file in the folder").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::tinted_icon_button(ui, "open", theme::GROUP_6, "New folder", "").clicked() {
+            if theme::icon_btn(ui, "open", "New folder").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
-            if theme::tinted_icon_button(ui, "loop", theme::GROUP_2, "Read the folder again", "").clicked() {
+            if theme::icon_btn(ui, "loop", "Read the folder again").clicked() {
                 self.refresh_tree();
                 self.refresh_git_state();
             }
-            if theme::tinted_icon_button(ui, "up", theme::TEXT_SECONDARY, "Close every folder", "").clicked() {
+            if theme::icon_btn(ui, "up", "Close every folder").clicked() {
                 self.expanded.clear();
             }
-            if theme::tinted_icon_button(ui, "select", theme::GROUP_5, "Find the open file in the tree", "").clicked() {
+            if theme::icon_btn(ui, "select", "Find the open file in the tree").clicked() {
                 self.reveal_current();
             }
         });
