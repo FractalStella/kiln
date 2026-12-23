@@ -6,7 +6,6 @@ use egui::{Key, KeyboardShortcut, Modifiers as M};
 
 const NONE: M = M::NONE;
 const CTRL: M = M::COMMAND;
-const ALT: M = M::ALT;
 const SHIFT: M = M::SHIFT;
 
 const fn act(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
