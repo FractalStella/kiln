@@ -432,7 +432,7 @@ impl Tab for NodesTab {
         true
     }
     fn help(&self) -> &'static str {
-        "Right click or Shift+A - add a node      Drag a node - move it      Del / Backspace - delete\nDrag from a right dot to a left dot - connect      Drag a wired left dot away - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom\nShift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it"
+        "Right click or Shift+A - add a node      Drag a node - move it      Del / Backspace - delete\nDrag from a right dot to a left dot - connect      Click or drag a wired left dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom\nShift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("nodes") {

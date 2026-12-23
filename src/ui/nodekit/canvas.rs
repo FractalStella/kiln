@@ -57,6 +57,9 @@ pub trait Nodes {
 pub struct View {
     /// The part of the graph on screen; empty until the graph is first shown.
     scene: Rect,
+    /// The canvas size at the last frame, so resizing a window shows more of the graph instead of scaling it.
+    size: Vec2,
+    added: u32,
     fit_all: bool,
     pulling: Option<(u32, usize)>,
     /// Where the Add card is (on screen), and where its node goes (in the graph).
@@ -70,6 +73,8 @@ impl Default for View {
     fn default() -> Self {
         Self {
             scene: Rect::ZERO,
+            size: Vec2::ZERO,
+            added: 0,
             fit_all: false,
             pulling: None,
             adding: None,
@@ -93,6 +98,12 @@ impl View {
 }
 
 const MARGIN: f32 = 24.0;
+const ZOOM: std::ops::RangeInclusive<f32> = 0.25..=1.5;
+
+/// How large the graph is drawn when `scene` fills a canvas of `size`.
+fn zoom(size: Vec2, scene: Rect) -> f32 {
+    (size.x / scene.width()).min(size.y / scene.height()).clamp(*ZOOM.start(), *ZOOM.end())
+}
 
 /// A graph opens at full size, never zoomed out: node text gets too small to read. Fit may zoom out to show it all.
 pub(crate) fn frame(bounds: Rect, area: Vec2, fit_all: bool) -> Rect {
@@ -122,13 +133,16 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if !view.scene.is_positive() || view.fit_all {
         view.scene = frame(bounds(g), size, view.fit_all);
         view.fit_all = false;
+    } else if view.size != size {
+        view.scene = Rect::from_center_size(view.scene.center(), size / zoom(view.size, view.scene));
     }
+    view.size = size;
     ui.painter().rect_filled(area, 4.0, crate::theme::BACKGROUND);
     let mut changed = false;
     let mut scene = view.scene;
     let shown = ui
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            egui::containers::Scene::new().zoom_range(0.25..=1.5).max_inner_size(vec2(6000.0, 6000.0)).scroll_zooms(false).show(
+            egui::containers::Scene::new().zoom_range(ZOOM).max_inner_size(vec2(6000.0, 6000.0)).scroll_zooms(false).show(
                 ui,
                 &mut scene,
                 |ui| changed = contents(ui, salt, g, view),
@@ -143,9 +157,8 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if back.clicked() {
         view.picks.set.clear();
     }
-    // Screen to graph: the scene rect is what the area shows.
-    let zoom = (area.width() / view.scene.width()).min(area.height() / view.scene.height());
-    let world = |p: Pos2| view.scene.center() + (p - area.center()) / zoom;
+    let scale = zoom(area.size(), view.scene);
+    let world = |p: Pos2| view.scene.center() + (p - area.center()) / scale;
     if (back.secondary_clicked() || shift_a)
         && let Some(p) = pointer
     {
@@ -153,7 +166,10 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         view.search.clear();
     }
     if let Some(p) = view.add_asked.take() {
-        view.adding = Some((p, view.scene.center() - vec2(WIDTH / 2.0, 40.0)));
+        // Stepped, so nodes added one after another do not hide each other.
+        let step = (view.added % 5) as f32 * 14.0;
+        view.added = view.added.wrapping_add(1);
+        view.adding = Some((p, view.scene.center() - vec2(WIDTH / 2.0 - step, 40.0 - step)));
         view.search.clear();
     }
     changed | add_card(ui.ctx(), Id::unique((salt, "add_node")), g, view)
@@ -277,7 +293,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         if hit.clicked() || hit.drag_started() || hit.secondary_clicked() {
             view.picks.click(id, ui.input(|i| i.modifiers.command));
         }
-        if hit.dragged() && !ui.input(|i| i.modifiers.shift) {
+        if hit.dragged_by(egui::PointerButton::Primary) && !ui.input(|i| i.modifiers.shift) {
             let by = hit.drag_delta();
             for m in view.picks.moving(id) {
                 g.move_by(m, by);
@@ -305,11 +321,15 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
             let p = frame.min + s.at;
             let fill = if s.source.is_some() { s.colour } else { crate::theme::DOCK };
             ui.painter().circle(p, 5.0, fill, Stroke::new(2.0, s.colour));
-            if ui.interact(grab(p), Id::unique((salt, "in", id, s.port)), Sense::click_and_drag()).drag_started()
-                && let Some(from) = s.source
+            // A click unplugs; a drag unplugs and carries the wire on.
+            let socket = ui.interact(grab(p), Id::unique((salt, "in", id, s.port)), Sense::click_and_drag());
+            if let Some(from) = s.source
+                && (socket.clicked() || socket.drag_started())
             {
                 unplug = Some((id, s.port));
-                start = Some(from);
+                if socket.drag_started() {
+                    start = Some(from);
+                }
             }
             if pointer.is_some_and(|at| at.distance(p) < 12.0) {
                 drop_on = Some((id, s.port));
@@ -350,7 +370,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if changed {
         *g.layout_mut() = layout;
     }
-    let delete = pointer.is_some_and(|p| area.contains(p))
+    let delete = ui.rect_contains_pointer(area)
         && !ui.ctx().egui_wants_keyboard_input()
         && ui.input(|i| [egui::Key::Delete, egui::Key::Backspace, egui::Key::X].iter().any(|k| i.key_pressed(*k)));
     if delete {
