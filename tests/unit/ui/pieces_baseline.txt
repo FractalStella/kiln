@@ -15,7 +15,6 @@ floating-area src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 floating-area src/modules/mind/tabs/mind.rs 2
 floating-area src/modules/paint/tabs/paint/references.rs 1
 floating-area src/modules/paint/tabs/paint/sel_bar.rs 1
-floating-area src/modules/paint/tabs/paint/status_bar.rs 1
 floating-area src/modules/paint/tabs/paint/text_edit.rs 1
 floating-area src/modules/present/tabs/present.rs 1
 floating-area src/modules/rig/tabs/rig2d/text.rs 1
@@ -27,12 +26,10 @@ forge-ui src/gfx/scene3d/level.rs 2
 forge-ui src/gfx/scene3d/levelgen.rs 3
 forge-ui src/gfx/scene3d/mpaint.rs 5
 forge-ui src/gfx/scene3d/panels.rs 5
-forge-ui src/gfx/scene3d/render.rs 1
 forge-ui src/gfx/scene3d/shapes.rs 1
 forge-ui src/gfx/scene3d/sprite.rs 4
 forge-ui src/gfx/scene3d/terrain.rs 5
 forge-ui src/gfx/scene3d/tools.rs 6
-forge-ui src/gfx/scene3d/uv_editor.rs 6
 forge-ui src/gfx/scene3d/world.rs 3
 forge-ui src/modules/assets/tabs/library.rs 10
 forge-ui src/modules/audio/tabs/foley.rs 1
@@ -262,13 +259,9 @@ tooltip-card src/modules/forge/tabs/forge/assets/library.rs 1
 window src/app/shell/menus.rs 3
 window src/app/shell/prefs_window.rs 1
 window src/app/shell/usage_window.rs 2
-window src/gfx/scene3d/geonodewin.rs 1
-window src/gfx/scene3d/matnodes.rs 1
 window src/gfx/scene3d/normalbake.rs 1
 window src/gfx/scene3d/rendering.rs 1
 window src/gfx/scene3d/tools.rs 5
-window src/gfx/scene3d/uv_editor.rs 1
-window src/gfx/scene3d/viewport.rs 1
 window src/lang/ide/popups.rs 1
 window src/modules/board/tabs/board.rs 2
 window src/modules/code/tabs/code.rs 1

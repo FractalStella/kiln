@@ -236,7 +236,7 @@ impl BuildTab {
                         {
                             scene.env = env;
                             scene.touch_xf();
-                            this.commit(scene, "environment");
+                            this.commit(scene, "change world");
                             ui.close();
                         }
                     }
@@ -300,7 +300,7 @@ impl BuildTab {
                     .on_hover_text("Grid size ([ and ])");
                 if gs != scene.grid {
                     scene.grid = gs;
-                    this.commit(scene, "grid");
+                    this.commit(scene, "change grid");
                 }
                 crate::theme::kit::switch(ui, &mut this.snap, "Snap", "").on_hover_text("Snap moves and new brushes to the grid (Shift+G)");
 
@@ -1089,7 +1089,7 @@ impl BuildTab {
     fn begin_import(&mut self, scene: &mut BuildScene) {
         if self.undo.is_empty() {
             self.initialized = true;
-            self.push_snap(scene, "open");
+            self.push_snap(scene, super::history_panel::OPENED);
         }
     }
     pub(super) fn poll_conversion(&mut self, ctx: &egui::Context, scene: &mut BuildScene, shared: &mut Shared) {
@@ -1299,8 +1299,8 @@ impl BuildTab {
                 if tb(ui, self.tool == Tool::TexPaint, "brush", "Texture faces", "T", "Click faces to apply the active texture") {
                     self.set_tool(Tool::TexPaint);
                 }
-                if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") {
-                    self.uv.open = !self.uv.open;
+                if tb(ui, self.uv.shown, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") {
+                    self.flip_panel = Some(super::docks::UV);
                 }
             });
         });
@@ -1388,7 +1388,7 @@ impl BuildTab {
                     o.visible = hidden;
                 }
                 scene.touch();
-                self.commit(scene, "references");
+                self.commit(scene, "change references");
             }
         });
         if any {
@@ -1521,7 +1521,7 @@ impl BuildTab {
                         let (i, nm) = (n.id, n.name.clone());
                         *n = Material { id: i, name: nm, ..m };
                         self.active_mat = Some(nid);
-                        self.commit(scene, "dup material");
+                        self.commit(scene, "duplicate material");
                     }
                     ui.close();
                 }
@@ -1884,7 +1884,7 @@ impl BuildTab {
             }
         }
         scene.touch();
-        self.commit(scene, "collider");
+        self.commit(scene, "change collider");
     }
     fn fog_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
@@ -2206,7 +2206,7 @@ impl BuildTab {
             }
         }
         if done && changed {
-            self.commit(scene, "inspector");
+            self.commit(scene, "change settings");
         }
     }
 
@@ -2242,7 +2242,7 @@ impl BuildTab {
         crate::theme::kit::Fold::new("Texture mapping").id_salt("texture_mapping").default_open(level).show(ui, |ui| {
             self.uv_panel(ui, scene, cx);
             if crate::theme::btn(ui, "UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
             }
         });
     }
@@ -2314,7 +2314,7 @@ impl BuildTab {
             });
         }
         if done && ch {
-            self.commit(scene, "uv");
+            self.commit(scene, "change texture mapping");
         }
         ui.horizontal_wrapped(|ui| {
             let s = self.sel.clone();
@@ -2522,7 +2522,7 @@ impl BuildTab {
                 *t = m;
             }
             scene.touch();
-            self.commit(scene, "material");
+            self.commit(scene, "change material");
         }
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -2600,7 +2600,7 @@ impl BuildTab {
         }
         if self.env_dirty && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
             self.env_dirty = false;
-            self.commit(scene, "environment");
+            self.commit(scene, "change world");
         }
     }
 }
@@ -2718,7 +2718,8 @@ impl Tab for BuildTab {
         self.export_card(ui, &mut scene, cx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {
+        // Everywhere else it is one of the panels.
+        if self.animating && crate::ui::menu::tick(ui, self.history, "History").on_hover_text("Every step you can go back to").clicked() {
             self.history = !self.history;
             ui.close();
         }
@@ -2729,13 +2730,6 @@ impl Tab for BuildTab {
         }
         if self.animating {
             return;
-        }
-        if crate::ui::menu::tick(ui, self.uv.open, "UV editor")
-            .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
-            .clicked()
-        {
-            self.uv.open = !self.uv.open;
-            ui.close();
         }
         if crate::ui::menu::tick(ui, !self.hide_tools, "Tool column").on_hover_text("T").clicked() {
             self.hide_tools = !self.hide_tools;
@@ -2764,8 +2758,9 @@ impl Tab for BuildTab {
             }
             self.solved_key = (scene.sgen, scene.xgen);
         }
-        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting {
-            self.push_snap(scene, "external edit");
+        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting && !self.nodes_waiting() {
+            // The Library, Pose and Rooms change the scene too.
+            self.push_snap(scene, "change from another module");
             self.sel.validate(scene);
         }
         let ctx = ui.ctx().clone();
@@ -2775,14 +2770,10 @@ impl Tab for BuildTab {
             super::play::remember_godot(&p);
             self.run_in_godot(scene, cx);
         }
-        self.uv_window(&ui.ctx().clone(), scene, cx);
-        self.material_node_window(&ui.ctx().clone(), scene, cx.shared);
-        self.geometry_node_window(&ui.ctx().clone(), scene);
         if self.kind == Kind::Model {
             self.physics_tick(&ui.ctx().clone(), scene);
         }
         self.render_window(&ui.ctx().clone(), scene, cx.shared);
-        self.history_window(&ui.ctx().clone(), scene);
         self.rename_popup_pub(&ui.ctx().clone(), scene);
         if let Some(c) = self.pending.take() {
             self.run_named(&c, scene);
@@ -2894,7 +2885,7 @@ impl Tab for BuildTab {
             self.active_mat = g.materials.first().map(|m| m.id);
             let sc = g.clone();
             drop(g);
-            self.push_snap(&sc, "open");
+            self.push_snap(&sc, super::history_panel::OPENED);
         }
         if self.kind != Kind::Model {
             return;

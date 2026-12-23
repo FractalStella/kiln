@@ -113,3 +113,52 @@ fn an_older_level_layout_gets_generate_and_the_checker_once() {
     assert!(!add_shelf_tabs(&mut t));
     assert!(!t.shown(GENERATE) && !t.shown(CHECK));
 }
+
+#[test]
+fn a_drawing_in_front_gets_a_tall_row_and_gives_it_back() {
+    let mut t = default_tree(Kind::Model);
+    assert!(!make_room(&mut t));
+    let front = |t: &mut Tree, p: &str| {
+        if let Some(Node::Tabs { tabs, active, .. }) = t.group_mut(p) {
+            *active = tabs.iter().position(|q| q == p).unwrap();
+        }
+    };
+    front(&mut t, UV);
+    assert!(make_room(&mut t));
+    assert_eq!(t.size(Side::Bottom), ROW.max);
+    front(&mut t, SHAPES);
+    assert!(make_room(&mut t));
+    assert_eq!(t.size(Side::Bottom), ROW.default);
+}
+
+#[test]
+fn a_drawing_fills_most_of_its_panel_at_both_sizes() {
+    for screen in ROOMS {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut tree = default_tree(Kind::Model);
+        if let Some(Node::Tabs { active, .. }) = tree.group_mut(UV) {
+            *active = 2;
+        }
+        make_room(&mut tree);
+        host::write(&ctx, "model", &tree);
+        let mut room = Room::default();
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, screen)), ..Default::default() };
+        theme::run_headless(&ctx, input, |ui| {
+            host(Kind::Model).show(ui, || default_tree(Kind::Model), false, &mut room);
+        });
+        let uv = room.drawn.iter().find(|d| d.0 == UV).unwrap_or_else(|| panic!("no UV panel at {screen}: {:?}", room.drawn));
+        // What a third of the module's height leaves under the header.
+        assert!(uv.1.height() >= screen.y / 3.0, "{screen}: {:?}", uv.1);
+    }
+}
+
+#[test]
+fn the_new_panels_come_back_beside_their_neighbours() {
+    let level = default_tree(Kind::Level);
+    assert!(!level.shown(UV) && !level.shown(NODES));
+    assert_eq!(home(&level, UV), Drop::Into(SHAPES.to_string()));
+    let mut t = default_tree(Kind::Model);
+    t.hide(HISTORY);
+    assert_eq!(home(&t, HISTORY), Drop::Into(OUTLINER.to_string()));
+}

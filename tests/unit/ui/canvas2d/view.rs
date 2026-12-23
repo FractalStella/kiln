@@ -90,3 +90,16 @@ fn ruler_without_scale_has_no_ticks() {
     assert!(ruler_ticks(0.0, 100.0, 0.0, 0.0).is_empty());
     assert!(ruler_ticks(100.0, 0.0, 0.0, 1.0).is_empty());
 }
+
+#[test]
+fn a_part_that_runs_past_the_content_is_shown_whole() {
+    let rect = Rect::from_min_size(pos2(50.0, 20.0), vec2(300.0, 200.0));
+    let (size, part) = (vec2(64.0, 64.0), Rect::from_min_max(pos2(-10.0, 0.0), pos2(128.0, 64.0)));
+    for anchor in [Anchor::Center, Anchor::TopLeft] {
+        let mut v = View2D::new(anchor, 1.0, 0.01, 64.0);
+        v.fit_part(rect, size, part, 8.0);
+        let drawn = Rect::from_two_pos(v.to_screen(rect, size, part.min.to_vec2()), v.to_screen(rect, size, part.max.to_vec2()));
+        assert!(rect.shrink(7.9).contains_rect(drawn), "{drawn:?}");
+        assert!((drawn.center() - rect.center()).length() < 0.01, "{drawn:?}");
+    }
+}
