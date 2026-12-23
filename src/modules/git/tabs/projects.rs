@@ -42,11 +42,15 @@ enum Filter {
     Software,
     Other,
     Cloud,
+    /// Taken off the list by the user.
+    Removed,
 }
 impl Filter {
     fn takes(self, kind: Kind) -> bool {
         match self {
             Filter::All | Filter::Cloud => true,
+            // Not a kind: the list looks these up itself.
+            Filter::Removed => false,
             Filter::Godot => kind == Kind::Godot,
             Filter::Web => kind == Kind::Web,
             Filter::Software => kind == Kind::Software,
@@ -116,7 +120,6 @@ pub struct Projects {
     clone: Option<CloneForm>,
     repos: Option<anyhow::Result<Vec<net::Repo>>>,
     repos_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Repo>>>>,
-    account: Option<String>,
     key_edit: Option<String>,
     ask: Option<branches_ui::Ask>,
     issues_asked: bool,
@@ -124,6 +127,9 @@ pub struct Projects {
     issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
     steam_user: String,
     private: bool,
+    /// The question who may see it, before the project goes to GitHub.
+    publish: bool,
+    step: release_ui::Step,
     changelog: (String, Vec<String>),
     tools: tools::GitTools,
     commit: commit::Commit,
@@ -171,7 +177,6 @@ fn with_root(root: PathBuf) -> Projects {
         clone: None,
         repos: None,
         repos_rx: None,
-        account: None,
         key_edit: None,
         ask: None,
         issues_asked: false,
@@ -179,6 +184,8 @@ fn with_root(root: PathBuf) -> Projects {
         issues_rx: None,
         steam_user: String::new(),
         private: true,
+        publish: false,
+        step: release_ui::Step::Build,
         changelog: (String::new(), vec![]),
         tools: Default::default(),
         commit: Default::default(),
@@ -489,11 +496,7 @@ impl Tab for Projects {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let account = if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
         if crate::ui::menu::item(ui, "user", &account).clicked() {
-            if self.cfg.token.is_empty() {
-                crate::github_login::ask("");
-            } else {
-                self.account = Some(String::new());
-            }
+            crate::github_login::account();
             ui.close();
         }
         // What is needed rarely, once there is a project to do it to.
@@ -522,7 +525,7 @@ impl Tab for Projects {
                 self.rx = None;
                 self.update_cloud();
                 if self.sel.is_none() {
-                    self.sel = self.list.first().map(|p| p.path.clone());
+                    self.select_first();
                 }
             } else {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
@@ -538,8 +541,15 @@ impl Tab for Projects {
             self.cfg.login = fresh.login;
             self.repos = None;
             self.repos_rx = None;
+            if self.cfg.token.is_empty() {
+                self.cloud.clear();
+                self.sel_cloud = None;
+            }
             self.forget_issues();
             self.load_repos();
+        }
+        if crate::github_login::ready("git_publish") {
+            self.publish = true;
         }
         self.follow_workspace();
         self.load_detail();

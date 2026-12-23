@@ -14,21 +14,24 @@ fn short(name: &str) -> String {
     name.chars().take(NAME_CHARS - 1).chain(['…']).collect()
 }
 
+const OPEN_FOLDER: &str = "Open folder";
+const FOLDER_TIP: &str = "Show the project folder in your file manager";
+
 /// What opening the project does: the words of the row and its tip.
 fn open_words(p: &Project, editor: &str) -> (&'static str, &'static str) {
     if !editor.trim().is_empty() {
         ("Open in editor", "Open the project in the editor chosen in ☰ > Project setup")
     } else if p.kind != Kind::Godot {
-        ("Open folder", "Show the project folder in your file manager")
+        (OPEN_FOLDER, FOLDER_TIP)
     } else if crate::project::godot::is_game(&p.path) {
-        ("Open the game", "Open the game in Kiln")
+        ("Open in Forge", "Open the game in Forge")
     } else {
         ("Open in Godot", "Open the project in the Godot editor")
     }
 }
 
 /// The menu under the project's name: its folder, its page and its people.
-fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &mut Vec<Act>) {
+pub(super) fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &mut Vec<Act>) {
     let mut row = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
         if menu::item(ui, icon, label).on_hover_text(tip).clicked() {
             acts.push(act);
@@ -37,6 +40,9 @@ fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &mut Vec<Act
     };
     let (label, tip) = open_words(p, editor);
     row(ui, "open", label, tip, Act::Open);
+    if label != OPEN_FOLDER {
+        row(ui, "folder", OPEN_FOLDER, FOLDER_TIP, Act::Folder);
+    }
     if let Some(url) = net::web_url(&p.remote) {
         row(ui, "link", "Open in browser", "Open the repository's web page", Act::Url(url));
     }
@@ -54,7 +60,6 @@ impl Projects {
         let project = self.open_project().cloned();
         let editor = project.as_ref().map(|p| self.pcfg(&p.path).editor).unwrap_or_default();
         let (in_project, everything, busy) = (self.local.is_some(), self.everything, self.job.is_some());
-        let private = &mut self.private;
         let (mut left, mut right) = (vec![], vec![]);
         theme::module_bar(
             ui,
@@ -92,8 +97,13 @@ impl Projects {
                     }
                 };
                 if p.remote.is_empty() {
-                    button(ui, "export", "Publish to GitHub", "Create a GitHub repository and push", Act::Publish(*private));
-                    theme::kit::switch(ui, private, "Private", "Only people you add can see it");
+                    button(
+                        ui,
+                        "export",
+                        "Publish to GitHub…",
+                        "Create a GitHub repository and push. You are asked who can see it",
+                        Act::AskPublish,
+                    );
                     return;
                 }
                 button(ui, "up", &counted("Push", p.ahead), "Share your commits", Act::Push);

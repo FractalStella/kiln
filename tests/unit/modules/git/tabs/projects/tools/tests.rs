@@ -17,7 +17,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
     for (page, shows) in [
         (Page::History, "Oldest first. Only rewrite commits you have not pushed."),
         (Page::ByHash, "Undo it"),
-        (Page::GitHub, "Sign in with GitHub"),
+        (Page::GitHub, "Sign in to GitHub"),
         (Page::Setup, "Your name"),
     ] {
         t.open_at(page);

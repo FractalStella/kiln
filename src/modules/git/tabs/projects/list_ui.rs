@@ -5,13 +5,14 @@ use crate::ui::menu;
 /// A project's row: its name, and under it what kind it is and how it stands.
 const ROW_H: f32 = 46.0;
 
-const FILTERS: [(Filter, &str, &str); 6] = [
+const FILTERS: [(Filter, &str, &str); 7] = [
     (Filter::All, "All", "Every project"),
     (Filter::Godot, "Games", "Kiln and Godot games"),
     (Filter::Web, "Web", "Websites"),
     (Filter::Software, "Software", "Programs"),
     (Filter::Other, "Other", "Everything else"),
     (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
+    (Filter::Removed, "Removed", "Projects you took off the list. Right-click one to put it back"),
 ];
 
 impl Projects {
@@ -35,25 +36,57 @@ impl Projects {
         match (left_out, self.search.is_empty()) {
             (true, false) => Some(format!("No project matches “{}”", self.search)),
             (true, true) if self.filter != Filter::All => Some("No project in this filter".to_string()),
+            (true, true) => Some("Every project is off the list".to_string()),
             _ => None,
         }
     }
 
     pub(super) fn clear_label(&self) -> &'static str {
-        if self.search.is_empty() { "Show all projects" } else { "Clear search" }
+        match (self.search.is_empty(), self.filter) {
+            (false, _) => "Clear search",
+            (true, Filter::All) => "Show the removed ones",
+            _ => "Show all projects",
+        }
     }
 
     pub(super) fn clear_search(&mut self) {
+        let none_left = self.search.is_empty() && self.filter == Filter::All;
         self.search.clear();
-        self.filter = Filter::All;
+        self.filter = if none_left { Filter::Removed } else { Filter::All };
     }
 
     fn matches(&self) -> Vec<usize> {
         let q = self.search.to_lowercase();
         let fits = |p: &Project| {
-            self.filter != Filter::Cloud && self.filter.takes(p.kind) && (q.is_empty() || p.name().to_lowercase().contains(&q))
+            let kind = if self.hidden(p) { self.filter == Filter::Removed } else { self.filter.takes(p.kind) };
+            self.filter != Filter::Cloud && kind && (q.is_empty() || p.name().to_lowercase().contains(&q))
         };
         (0..self.list.len()).filter(|i| fits(&self.list[*i])).collect()
+    }
+
+    fn hidden(&self, p: &Project) -> bool {
+        self.cfg.hidden.contains(&Self::key(&p.path))
+    }
+
+    /// Selects the first project that is on the list.
+    pub(super) fn select_first(&mut self) {
+        self.sel = self.list.iter().find(|p| !self.hidden(p)).map(|p| p.path.clone());
+    }
+
+    /// Takes a project off the list, or puts it back. Its files are never touched.
+    pub(super) fn hide(&mut self, path: &Path, hide: bool) {
+        let key = Self::key(path);
+        if hide {
+            self.cfg.hidden.insert(key);
+            self.select_first();
+            notify(Level::Success, "Off the list. Its files are still there, and the filter Removed shows it");
+        } else {
+            self.cfg.hidden.remove(&key);
+            if self.cfg.hidden.is_empty() {
+                self.filter = Filter::All;
+            }
+        }
+        net::save(&self.cfg);
     }
 
     pub(super) fn list_panel(&mut self, ui: &mut egui::Ui) {
@@ -72,7 +105,8 @@ impl Projects {
             let label = if self.filter == Filter::All { "" } else { shown };
             let button = theme::icon_text_button(ui, "filter", label, self.filter != Filter::All, "Which projects to list");
             menu::of(&button).show(|ui| {
-                for (filter, name, tip) in FILTERS {
+                let any_removed = !self.cfg.hidden.is_empty();
+                for (filter, name, tip) in FILTERS.into_iter().filter(|f| f.0 != Filter::Removed || any_removed) {
                     menu::value(ui, &mut self.filter, filter, name).on_hover_text(tip);
                 }
             });
@@ -93,11 +127,28 @@ impl Projects {
         let shown = self.matches();
         let mut pick = None;
         let mut pick_cloud = None;
+        let mut acts = vec![];
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for i in shown {
                 let p = &self.list[i];
                 let on = self.sel_cloud.is_none() && self.sel.as_ref() == Some(&p.path);
-                if project_row(ui, p, on).clicked() {
+                let row = project_row(ui, p, on);
+                let asked = acts.len();
+                menu::right_click(&row, |ui| {
+                    headline::project_menu(ui, p, &self.pcfg(&p.path).editor, &mut acts);
+                    ui.separator();
+                    let (icon, label, tip) = if self.hidden(p) {
+                        ("undo", "Put back in the list", "Show it with the others again")
+                    } else {
+                        ("close", "Remove from the list", "Its files stay where they are")
+                    };
+                    if menu::item(ui, icon, label).on_hover_text(tip).clicked() {
+                        acts.push(Act::Hide(!self.hidden(p)));
+                        ui.close();
+                    }
+                });
+                // What the menu asked for is done to the selected project.
+                if row.clicked() || acts.len() > asked {
                     pick = Some(p.path.clone());
                 }
             }
@@ -109,6 +160,7 @@ impl Projects {
             self.sel = Some(path);
             self.sel_cloud = None;
         }
+        self.acts.extend(acts);
         if pick_cloud.is_some() {
             self.sel_cloud = pick_cloud;
         }
@@ -128,3 +180,7 @@ fn project_row(ui: &mut egui::Ui, p: &Project, on: bool) -> egui::Response {
     }
     resp.on_hover_text(p.path.to_string_lossy())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/list_ui/tests.rs"]
+mod tests;

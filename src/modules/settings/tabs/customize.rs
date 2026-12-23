@@ -16,6 +16,7 @@ mod storage;
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Look,
+    Accounts,
     Storage,
 }
 pub struct Customize {
@@ -244,6 +245,7 @@ impl Tab for Customize {
                     &mut page,
                     &[
                         (Page::Look, "Look", "Effects and backgrounds"),
+                        (Page::Accounts, "Accounts", "Your GitHub account"),
                         (Page::Storage, "Storage", "What you imported and the space it takes"),
                     ],
                 );
@@ -251,6 +253,21 @@ impl Tab for Customize {
             |_| {},
         );
         self.page = page;
+        if self.page == Page::Accounts {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+                theme::kit::section_card(ui, "GitHub", "Optional: Kiln works without it", "user", |ui| {
+                    if let Some(name) = crate::github_login::who() {
+                        ui.label(format!("Signed in as {name}"));
+                        if theme::btn(ui, "Account…").on_hover_text("See who is signed in, or sign out").clicked() {
+                            crate::github_login::account();
+                        }
+                    } else {
+                        crate::github_login::sign_in_note(ui, "To publish projects, see issues, and list your repositories.");
+                    }
+                });
+            });
+            return;
+        }
         if self.page == Page::Storage {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16)))
