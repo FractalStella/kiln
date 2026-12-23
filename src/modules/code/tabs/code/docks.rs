@@ -77,7 +77,7 @@ pub(super) fn default_tree() -> Tree {
 /// Where a hidden `panel` comes back: as a tab beside a shown panel of the same side, or on that side when none is.
 pub(super) fn home_drop(t: &Tree, panel: &str) -> Drop {
     let side = home(panel);
-    let beside = PANELS.iter().find(|p| p.2 == side && p.0 != panel && t.shown(p.0));
+    let beside = PANELS.iter().find(|p| p.2 == side && p.0 != panel && t.docked(p.0));
     beside.map_or(Drop::Edge(side), |p| Drop::Into(p.0.to_string()))
 }
 
