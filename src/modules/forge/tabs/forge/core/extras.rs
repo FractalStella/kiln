@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::BTreeMap;
 
 pub struct Extras {
     pub lint: super::engine_lint::LintState,
@@ -12,7 +11,7 @@ pub struct Extras {
     /// When the inspector last re-read its properties after a host edit (at most a few times a second while dragging).
     pub props_read_at: Instant,
     pub info_for: String,
-    pub panel_for: Option<(super::Bottom, String)>,
+    pub panel_for: Option<(Vec<super::Bottom>, String)>,
     pub material: Value,
     pub bones: Value,
     pub sm: Value,
@@ -44,8 +43,12 @@ pub struct Extras {
     pub proto_warned: bool,
     pub quit_seen: u32,
     pub main_prompt: bool,
-    pub dock_strips: [eframe::egui::Rect; 3],
-    pub dock_last: [super::Bottom; 2],
+    /// The panels to show or hide when the docks are next drawn.
+    pub dock_asks: Vec<docks::Ask>,
+    /// The panels in front of their docks when the docks were last drawn.
+    pub dock_fronts: Vec<String>,
+    /// The page of the Animate and of the Output dock.
+    pub dock_pages: [super::Bottom; 2],
     pub out_find: String,
     pub problem_pick: usize,
     pub excerpt: Option<(std::path::PathBuf, u32, std::time::Instant, Vec<(u32, String)>)>,
@@ -108,9 +111,6 @@ pub struct Extras {
     pub live_id: i64,
     pub scripts_checked: std::time::SystemTime,
     pub step_until: Option<Instant>,
-    pub dock_drag: Option<docking::Dock>,
-    pub dock_area: eframe::egui::Rect,
-    pub float_at: Option<(docking::Dock, eframe::egui::Pos2)>,
     pub lib_open: std::collections::BTreeSet<String>,
     pub lib_tree: bool,
     pub lib_uses: Option<(String, Instant, Vec<String>)>,
@@ -118,8 +118,6 @@ pub struct Extras {
     pub anim_stale: bool,
     pub anim_wait: Option<(String, u8)>,
     pub frame_pick: (String, usize),
-    pub layout: docking::Layout,
-    pub layouts: BTreeMap<String, docking::Layout>,
     pub prefs_for: Option<PathBuf>,
     pub prefs_hash: u64,
     pub prefs_at: Instant,
@@ -179,8 +177,9 @@ impl Default for Extras {
             proto_warned: false,
             quit_seen: 0,
             main_prompt: false,
-            dock_strips: [eframe::egui::Rect::NOTHING; 3],
-            dock_last: [super::Bottom::Anim, super::Bottom::Output],
+            dock_asks: Vec::new(),
+            dock_fronts: docks::FIRST_FRONTS.map(String::from).to_vec(),
+            dock_pages: [super::Bottom::Anim, super::Bottom::Output],
             out_find: String::new(),
             problem_pick: 0,
             excerpt: None,
@@ -242,9 +241,6 @@ impl Default for Extras {
             live_id: 0,
             scripts_checked: std::time::SystemTime::now(),
             step_until: None,
-            dock_drag: None,
-            dock_area: eframe::egui::Rect::NOTHING,
-            float_at: None,
             lib_open: std::collections::BTreeSet::new(),
             lib_tree: true,
             lib_uses: None,
@@ -252,8 +248,6 @@ impl Default for Extras {
             anim_stale: false,
             anim_wait: None,
             frame_pick: (String::new(), 0),
-            layout: docking::Layout::default(),
-            layouts: BTreeMap::new(),
             prefs_for: None,
             prefs_hash: 0,
             prefs_at: Instant::now(),

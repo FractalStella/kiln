@@ -42,8 +42,6 @@ mod data_editors;
 pub(crate) mod dbg;
 #[path = "forge/debug/debug_more.rs"]
 mod debug_more;
-#[path = "forge/core/dock_tabs.rs"]
-mod dock_tabs;
 #[path = "forge/host/engine_dl.rs"]
 mod engine_dl;
 #[path = "forge/project/export.rs"]
@@ -197,8 +195,8 @@ mod budget;
 mod console;
 #[path = "forge/project/desk_export.rs"]
 mod desk_export;
-#[path = "forge/core/docking.rs"]
-mod docking;
+#[path = "forge/core/docks.rs"]
+mod docks;
 #[path = "forge/anim/dope_sheet.rs"]
 mod dope_sheet;
 #[path = "forge/core/drawer.rs"]
@@ -304,6 +302,8 @@ mod view;
 mod viewcube;
 #[path = "forge/core/welcome.rs"]
 mod welcome;
+#[path = "forge/core/workspaces.rs"]
+mod workspaces;
 use crate::ember::{self, Diag, ide as eide};
 use crate::project::refs;
 use host::Host;
@@ -350,7 +350,6 @@ pub struct Engine {
     classes: Vec<(String, i64)>,
     resclasses: HashMap<String, Vec<String>>,
     dlg: Option<Dlg>,
-    insp_tab: InspTab,
     prop_filter: String,
     cam2: [f32; 3],
     cam3: [f32; 6],
@@ -362,8 +361,6 @@ pub struct Engine {
     collapsed: HashSet<PathBuf>,
     file_sel: Option<PathBuf>,
     center: usize,
-    bottom: Bottom,
-    show_bottom: bool,
     pending_play: Option<Option<String>>,
     play_import: Option<(mpsc::Receiver<anyhow::Result<(Vec<String>, std::time::SystemTime)>>, Option<String>)>,
     recovery_seen: String,
@@ -482,7 +479,6 @@ fn make() -> Engine {
         classes: vec![],
         resclasses: HashMap::new(),
         dlg: None,
-        insp_tab: InspTab::Props,
         prop_filter: String::new(),
         cam2: [1.0, 0.0, 0.0],
         cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0],
@@ -504,8 +500,6 @@ fn make() -> Engine {
         was_playing: false,
         game_host: None,
         center: 0,
-        bottom: Bottom::Library,
-        show_bottom: true,
         anims: Value::Null,
         anim_cur: String::new(),
         anim_time: 0.0,
@@ -758,7 +752,6 @@ impl Engine {
         let mut go_home: bool = false;
         let ws_now: usize = self.workspace_now();
         let mut pick_workspace: Option<usize> = None;
-        let mut layout_cmd: Option<String> = None;
         let mut want_pause: bool = false;
         let mut want_step: bool = false;
         let mut stop_play = false;
@@ -835,8 +828,8 @@ impl Engine {
                     }
                     if full_nav {
                         ui.add_space(8.0);
-                        if top_button(ui, "Ship", ws_now == docking::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() {
-                            pick_workspace = Some(docking::WORKSPACE_SHIP);
+                        if top_button(ui, "Ship", ws_now == workspaces::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() {
+                            pick_workspace = Some(workspaces::WORKSPACE_SHIP);
                         }
                         ui.add_space(8.0);
                         self.language_badge(ui);
@@ -846,10 +839,10 @@ impl Engine {
             );
             if full_nav {
                 let story_on: bool = self.content_installed();
-                let items: Vec<(usize, &str, &str)> = docking::BAR_ORDER
+                let items: Vec<(usize, &str, &str)> = workspaces::BAR_ORDER
                     .iter()
-                    .filter(|i| **i != docking::WORKSPACE_STORY || story_on)
-                    .map(|i| (*i, docking::WORKSPACES[*i].0, docking::WORKSPACES[*i].1))
+                    .filter(|i| **i != workspaces::WORKSPACE_STORY || story_on)
+                    .map(|i| (*i, workspaces::WORKSPACES[*i].0, workspaces::WORKSPACES[*i].1))
                     .collect();
                 let natural: f32 = items
                     .iter()
@@ -900,9 +893,6 @@ impl Engine {
         if bar.restart {
             want_stop = true;
         }
-        if let Some(l) = bar.layout.take() {
-            layout_cmd = Some(l);
-        }
         if let Some(w) = bar.workspace {
             pick_workspace = Some(w);
         }
@@ -911,9 +901,6 @@ impl Engine {
         }
         if let Some(w) = pick_workspace {
             self.apply_workspace(w);
-        }
-        if let Some(chosen) = layout_cmd {
-            self.apply_layout_cmd(&chosen);
         }
         if want_pause {
             self.toggle_pause();
@@ -1088,7 +1075,6 @@ impl Engine {
         let shown: forge::Station = self.xf.station;
         self.run_commands(&mut acts);
         self.shortcuts(&ctx, &mut acts);
-        self.xf.x.dock_area = ui.max_rect();
         crate::wallpaper::set_context(match self.xf.station {
             forge::Station::Forge => "engine_home",
             forge::Station::Systems => "engine_settings",
@@ -1104,13 +1090,7 @@ impl Engine {
                         self.game_pane_ui(ui, &mut acts);
                     });
                 } else {
-                    if !self.xf.maximized {
-                        self.draw_left(ui, &mut acts);
-                        self.draw_right(ui, &mut acts);
-                        if self.show_bottom {
-                            self.draw_bottom(ui, &mut acts);
-                        }
-                    }
+                    self.docks_ui(ui, self.xf.maximized || self.xf.x.zen, &mut acts);
                 }
                 if !game_full {
                     self.draw_center(ui, &mut acts);
@@ -1125,7 +1105,6 @@ impl Engine {
             _ if page => self.page_view(ui, &ctx),
             _ => {}
         }
-        self.dock_overlay(ui);
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.editor_prefs_windows(&ctx);

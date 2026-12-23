@@ -839,7 +839,7 @@ impl Engine {
                 None
             };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
-            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles;
+            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles);
             let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
@@ -1348,7 +1348,7 @@ impl Engine {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
                     self.call("gm_info", json!([self.sel.clone()]), Rk::GmInfo);
-                } else if !is3d && self.xf.paint && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles {
+                } else if !is3d && self.xf.paint && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles) {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_press((vx, vy), sh);
                     self.tile_release(sh);
@@ -1407,8 +1407,7 @@ impl Engine {
         self.file_sel = self.project().map(|project| project.join(relative));
         self.xf.lib_q.clear();
         self.xf.lib_tab = 0;
-        self.bottom = Bottom::Library;
-        self.show_bottom = true;
+        self.open_tool(Bottom::Library);
     }
 
     fn side_menu(&mut self, ui: &mut egui::Ui, view_id: u8, choose: bool) {

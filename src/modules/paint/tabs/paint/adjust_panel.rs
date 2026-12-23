@@ -35,7 +35,7 @@ fn beside(canvas: ERect, picture: ERect) -> Option<[f32; 4]> {
 fn home(tree: &Tree, free: Option<[f32; 4]>) -> Drop {
     match free {
         Some(at) => Drop::Float(at),
-        None if tree.shown("layers") => Drop::Into("layers".into()),
+        None if tree.docked("layers") => Drop::Into("layers".into()),
         None => Drop::Edge(Side::Right),
     }
 }

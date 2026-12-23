@@ -306,13 +306,13 @@ impl Engine {
         if one_row {
             ui.horizontal(|ui| {
                 if tabbed {
-                    self.sub_tabs(ui);
+                    self.output_pages(ui);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
             });
         } else {
             if tabbed {
-                self.sub_tabs(ui);
+                self.output_pages(ui);
             }
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));

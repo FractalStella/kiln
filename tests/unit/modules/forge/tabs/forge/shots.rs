@@ -263,8 +263,7 @@ fn other_panels_screenshots() {
     }
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
     engine.playing = true;
-    engine.bottom = Bottom::Profiler;
-    engine.show_bottom = true;
+    engine.open_tool(Bottom::Profiler);
     for i in 0..90 {
         let t = i as f32 * 0.1;
         engine.xf.x.prof.push(super::profiler::Sample {
@@ -380,15 +379,11 @@ fn stage_station_screenshots() {
     ] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.xf.station = station;
-        engine.bottom = bottom;
-        engine.show_bottom = true;
+        engine.open_tool(bottom);
         let _ = (&gpu, &mut shared);
         png(&rs, &ctx, (1400, 860), &out.join(format!("{name}.png")), |ui| {
             let mut acts = vec![];
-            engine.xf.x.dock_area = ui.max_rect();
-            engine.draw_left(ui, &mut acts);
-            engine.draw_right(ui, &mut acts);
-            engine.draw_bottom(ui, &mut acts);
+            engine.docks_ui(ui, false, &mut acts);
             egui::CentralPanel::default().show(ui, |_| {});
         });
     }
@@ -452,8 +447,7 @@ fn site_screenshots() {
     });
     let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng4.playing = true;
-    eng4.bottom = Bottom::Profiler;
-    eng4.show_bottom = true;
+    eng4.open_tool(Bottom::Profiler);
     for i in 0..120 {
         let t = i as f32 * 0.1;
         eng4.xf.x.prof.push(super::profiler::Sample {
