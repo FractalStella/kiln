@@ -1323,7 +1323,7 @@ impl Engine {
                 ui.add_space(crate::theme::size::GAP_S);
             }
             Bottom::Debug | Bottom::Profiler => {
-                this.debug_pages(ui);
+                this.debugger_pages(ui);
                 ui.add_space(4.0);
             }
             _ => {}

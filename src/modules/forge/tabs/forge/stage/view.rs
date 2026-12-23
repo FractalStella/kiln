@@ -1448,7 +1448,7 @@ impl Engine {
                 self.call("pick_all", json!([vx, vy]), Rk::PickList);
             }
         }
-        self.view_overlay(ui, &ctx, &resp, scene3, is3d);
+        self.view_overlay(ui, &ctx, &resp, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
         if !poly_on && !list_click && !self.xf.nav.cinematic {
             self.view_context(&resp, acts, is3d, menu_at);

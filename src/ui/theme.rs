@@ -43,8 +43,8 @@ mod bar_slider;
 pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{
-    Slots, bar, chrome_scale, edge_bar, fact, fact_ink, hint, inset_foot, inset_row, message, message_fresh, module_bar, module_bar_slots,
-    rail, rail_width, status_bar, tool_row, tool_strip,
+    End, Slots, bar, chrome_scale, edge_bar, fact, fact_ink, folding_bar, hint, inset_foot, inset_row, message, message_fresh, module_bar,
+    module_bar_slots, rail, rail_width, status_bar, tool_row, tool_strip,
 };
 mod widgets;
 pub use crate::ui::tip::steady as steady_tip;

@@ -142,7 +142,7 @@ impl Engine {
         let builder: egui::ViewportBuilder =
             egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]).with_window_level(level);
         ctx.show_viewport_immediate(id, builder, |ctx, _class| {
-            egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui, acts));
+            egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui));
             if ctx.input(|input| input.viewport().close_requested()) {
                 self.xf.x.game.popped = false;
                 self.xf.x.game.focused_once = false;
@@ -239,7 +239,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn game_pane_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    pub(super) fn game_pane_ui(&mut self, ui: &mut egui::Ui) {
         self.sync_free_camera();
         let ctx: egui::Context = ui.ctx().clone();
         let ppp: f32 = ctx.pixels_per_point();

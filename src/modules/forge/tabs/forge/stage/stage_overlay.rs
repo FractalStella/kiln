@@ -1,7 +1,6 @@
-use super::grid2d;
 use super::viewcube;
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, RichText, Stroke, pos2, vec2};
+use eframe::egui::{Rect, RichText, pos2, vec2};
 
 /// The tools of the scene, by `xf.tool`: their actions in `keymap::KEYS`.
 pub(super) const TOOL_KEYS: [&str; 5] = ["tool_select", "tool_move", "tool_rotate", "tool_scale", "tool_rect"];
@@ -86,7 +85,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn view_overlay(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, resp: &egui::Response, scene3: bool, is3d: bool) {
+    pub(super) fn view_overlay(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, resp: &egui::Response, is3d: bool) {
         if self.xf.nav.cinematic {
             // The Game tab's camera view has no editor buttons.
             return;

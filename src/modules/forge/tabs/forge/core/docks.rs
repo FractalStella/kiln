@@ -298,7 +298,7 @@ impl Engine {
     }
 
     /// The pages of the Debugger dock.
-    pub(super) fn debug_pages(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn debugger_pages(&mut self, ui: &mut egui::Ui) {
         theme::segmented(ui, &mut self.xf.x.dock_pages[2], &DEBUG_PAGES);
     }
 

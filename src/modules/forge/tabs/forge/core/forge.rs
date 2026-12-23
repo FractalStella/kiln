@@ -1,6 +1,5 @@
 use super::hub;
 use super::*;
-use crate::ui::window::StillPanel as _;
 use eframe::egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -722,7 +721,7 @@ impl Engine {
     pub(super) fn game_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         self.game_row(ui, acts);
         if self.playing {
-            self.game_pane_ui(ui, acts);
+            self.game_pane_ui(ui);
         } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
             // Stopped: what the scene's camera sees, with no editor lines (was the camera menu's Cinematic preview, user
             // 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
