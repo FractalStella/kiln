@@ -642,6 +642,12 @@ pub fn hand_drawn_selected(ui: &mut Ui, size: Vec2, sense: Sense, name: &str, se
     (rect, finish(ui, resp))
 }
 
+/// `name` for a row or tab that can be the chosen one.
+pub fn name_selected(ui: &Ui, resp: Response, name: &str, selected: bool) -> Response {
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), selected, name));
+    finish(ui, resp)
+}
+
 /// Names a hand-drawn control made with `ui.interact` or a sensing `Ui`, for screen readers and feature usage.
 pub fn name(ui: &Ui, resp: Response, name: &str) -> Response {
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), name));

@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-23 (shared list rows, UI task 2.22): Paint layers, Rig layers and bones, Model outliner, collections and Animate outliner moved to `ui::tree_list`; never seen on screen (no shots), and drag, rename and right-click on the new rows are not tried.
 - 2026-12-22 (parallel shots, branch claude/project-thread-p82i55): a test run and a screenshot run of one branch side by side has not been tried on GitHub.
 - 2026-12-22 (UI task 1.9, Rig): the Export window's height after the column separator was removed, and the mouse behaviour of the narrower row opacity field (drag, double-click to type), were not seen on screen; never tried in a real window.
 - 2026-12-22 (screenshot branch cleanup, PR 274): shots_cleanup.yml, which removes shots/<branch> when a pull request closes, has not run yet.

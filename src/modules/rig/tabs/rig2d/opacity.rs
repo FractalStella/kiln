@@ -49,7 +49,9 @@ impl Rig2d {
         let mut pct = (self.node_opacity(id) * 100.0).round();
         let faded = pct < 99.5;
         let col = if faded { theme::ACCENT } else { theme::TEXT_MUTED };
-        if !faded && !selected && !ui.rect_contains_pointer(ui.max_rect()) {
+        // `max_rect` is the right end of the row only, so the row's height is what is asked about.
+        let row = egui::Rect::from_x_y_ranges(ui.clip_rect().x_range(), ui.max_rect().y_range());
+        if !faded && !selected && !ui.rect_contains_pointer(row) {
             ui.add_space(FIELD_W);
             return;
         }

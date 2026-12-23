@@ -16,6 +16,7 @@ pub mod shortcuts_window;
 pub mod texture;
 pub mod theme;
 pub mod touchpad;
+pub mod tree_list;
 pub mod usage;
 
 #[cfg(test)]
