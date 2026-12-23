@@ -6,7 +6,7 @@
 
 **Open pull requests:** 2.19 (#305), 3.5 (#304), 4.1 (#295). Yours: #309.
 
-**In progress here:** 2.10, 2.16, 6.2.
+**In progress here:** 2.10, 2.16, 2.21 (your 5.7 waits on it), 3.4 (your 7.6 to 7.8 wait on it), 6.2.
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.
 

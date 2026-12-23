@@ -430,7 +430,7 @@ Ctrl K and F3 are one search with one list: name left, kind and key right, best 
 
 ### 2.21 One Export
 
-*Opus · medium · after 2.7 · Export goes in the top bar*
+*Opus · medium · after 2.7 · Export goes in the top bar* · **In progress**
 
 One Export card for all modules: what, format, size, where, one main button. It says first when there is nothing to export. Same place in every module.
 
@@ -507,7 +507,7 @@ Look, pattern, storage and size pages on shared rows: no cards inside cards, pat
 
 ### 3.4 Team and Git Tracker as modules
 
-*Sonnet · small · after 2.5 · both become tabs*
+*Sonnet · small · after 2.5 · both become tabs* · **In progress**
 
 Open them as tabs like every other module, not as windows over the one below.
 
