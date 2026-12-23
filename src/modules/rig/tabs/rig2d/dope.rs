@@ -209,7 +209,7 @@ impl Rig2d {
         fx_tracks::unpick();
     }
     /// Selects only this key; with `add` puts it in the selection, or takes it out.
-    fn pick(&mut self, id: Pick, add: bool) {
+    fn pick_key(&mut self, id: Pick, add: bool) {
         let out = add && self.is_picked(&id);
         if !add {
             self.unpick_all();
@@ -254,13 +254,13 @@ impl Rig2d {
                     Pick::Group { t, .. } | Pick::Fx(_, t) => *t,
                     Pick::Extra(k) => k.t,
                 };
-                self.pick(key, add);
+                self.pick_key(key, add);
                 self.count_picked();
                 self.set_playhead(t as f32 / 1e4);
             }
             Act::Menu(key) => {
                 if !self.is_picked(&key) {
-                    self.pick(key, false);
+                    self.pick_key(key, false);
                 }
             }
             Act::Grab { key, add } => {
@@ -270,7 +270,7 @@ impl Rig2d {
                     Pick::Fx(..) => Kind::Fx,
                 };
                 if !self.is_picked(&key) {
-                    self.pick(key, add);
+                    self.pick_key(key, add);
                 }
             }
             Act::Move(by) => {
@@ -296,7 +296,7 @@ impl Rig2d {
                 // Bone and layer keys come first: the other sorts are only taken when the box holds nothing else.
                 for id in if tracks.is_empty() { others } else { tracks } {
                     if !self.is_picked(&id) {
-                        self.pick(id, true);
+                        self.pick_key(id, true);
                     }
                 }
                 self.count_picked();

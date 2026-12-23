@@ -407,7 +407,7 @@ impl Cut {
                         self.drop_item(i, &it);
                     }
                     let hx = x0 + self.head * pps;
-                    let strip = ui.interact(
+                    let scrub = ui.interact(
                         Rect::from_min_max(pos2(x0, rect.top()), pos2(rect.right(), rect.top() + ruler + 2.0)),
                         ui.scope_id().with("cut_ruler"),
                         egui::Sense::click_and_drag(),
@@ -417,10 +417,10 @@ impl Cut {
                         ui.scope_id().with("cut_playhead"),
                         egui::Sense::click_and_drag(),
                     );
-                    if grab.hovered() || grab.dragged() || strip.hovered() {
+                    if grab.hovered() || grab.dragged() || scrub.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
-                    for r in [&strip, &grab] {
+                    for r in [&scrub, &grab] {
                         if (r.dragged() || r.clicked())
                             && let Some(q) = r.interact_pointer_pos()
                         {
