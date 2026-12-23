@@ -39,6 +39,20 @@ fn a_fold_opens_on_a_click_and_remembers_it() {
 }
 
 #[test]
+fn a_button_elsewhere_can_unfold_it_and_it_folds_again() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut open = false;
+    let mut draw = |now: bool| {
+        frame(&ctx, vec![], |ui| open = Fold::new("Rare").unfold(now).head(ui));
+        open
+    };
+    assert!(!draw(false));
+    assert!(draw(true));
+    assert!(draw(false), "it stays open until it is folded");
+}
+
+#[test]
 fn a_fold_inside_a_fold_is_a_quiet_row() {
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);

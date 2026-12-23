@@ -145,3 +145,21 @@ fn the_names_give_way_first_in_a_narrow_panel() {
     assert_eq!(label_width(ROW_VALUE_W + ROW_RAIL_MIN), 0.0);
     assert!(label_width(260.0) > 80.0);
 }
+
+#[test]
+fn a_changed_setting_wears_a_dot_and_its_value_stays_in_place() {
+    let mut dots = vec![];
+    let mut bars = vec![];
+    for changed in [false, true] {
+        let mut v = 0.5f32;
+        let shapes = draw(300.0, |ui| {
+            PropRow::new("A very long name of a setting").changed(changed).show(ui, |ui| ui.add(crate::theme::slider(&mut v, 0.0..=1.0)));
+        });
+        let mut all = Vec::new();
+        flat(&shapes, &mut all);
+        dots.push(all.iter().filter(|s| matches!(s, Shape::Circle(c) if c.radius == DOT_R)).count());
+        bars.push(texts(&shapes).iter().find(|(t, _)| t == "0.50").expect("the value").1);
+    }
+    assert_eq!(dots, [0, 1]);
+    assert_eq!(bars[0], bars[1]);
+}
