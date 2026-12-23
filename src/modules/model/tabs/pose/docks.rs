@@ -76,7 +76,7 @@ impl Pose {
                 .clicked();
             floor = ui
                 .add_enabled(picked.is_some(), |ui: &mut egui::Ui| {
-                    theme::tool_button(ui, "down", false, "To floor", "", "Stand it on the floor")
+                    theme::tool_button(ui, "align_bottom", false, "To floor", "", "Stand it on the floor")
                 })
                 .on_disabled_hover_text("Pick something first")
                 .clicked();

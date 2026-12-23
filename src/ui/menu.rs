@@ -353,6 +353,15 @@ pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> 
     button
 }
 
+/// `named` for a bar's button that shows what is picked now (a view, a size) or the ways of one tool: an arrow after
+/// the text, and a `tip` that says what it does. With no `text` it is the icon alone.
+pub fn pick(ui: &mut Ui, icon: &str, text: &str, selected: bool, tip: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    let label = if text.is_empty() { String::new() } else { format!("{text} ▾") };
+    let button = crate::theme::icon_text_button(ui, icon, &label, selected, tip);
+    of(&button).stays_open().show(add);
+    button
+}
+
 /// A drop-down the width of its panel whose list holds more than plain choices (submenus, actions, a search field).
 /// A plain list of choices is `kit::ComboBox`.
 pub fn field(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) -> Response {

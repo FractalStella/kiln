@@ -2785,7 +2785,7 @@ impl BuildTab {
                 }
                 Key::M => self.set_tool(Tool::ModelPaint),
                 Key::OpenBracket | Key::CloseBracket => {
-                    let l = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0];
+                    let l = panels::GRID_SIZES;
                     let i = l.iter().position(|v| (*v - scene.grid).abs() < 1e-4).unwrap_or(3) as i32
                         + if k == Key::CloseBracket { 1 } else { -1 };
                     scene.grid = l[i.clamp(0, 6) as usize];
@@ -2948,6 +2948,7 @@ impl BuildTab {
     }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) {
         if m != Mode::Object {
+            self.pick_only_mesh(scene);
             if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
                 if o.curve.is_some() || o.text.is_some() {
                     let what = if o.curve.is_some() {

@@ -6,7 +6,7 @@ fn hiding_a_collection_hides_its_members_and_new_ones_follow() {
     let b = s.add_mesh_object("b", emesh::make_box(1.0, 1.0, 1.0));
     let c = s.new_collection("Props");
     assert_ne!(s.new_collection("Props"), c);
-    assert_eq!(s.collections[1].name, "Props.001");
+    assert_eq!(s.collections[1].name, "Props 2");
     s.move_to_collection(&[a], Some(c));
     s.set_collection_state(c, false, true);
     assert!(!s.obj(a).unwrap().visible && s.obj(a).unwrap().locked && s.obj(b).unwrap().visible);

@@ -12,7 +12,7 @@ Drag the gizmo, or press G to move freely with the pointer, then E or R to turn 
 [G twice] Slide edges
 
 # Cursor, pivot and snapping
-The 3D cursor is where new objects are added, and the Pivot box sets what rotate and scale turn around. Alt+E opens the extrude menu in edit mode instead of clearing.
+The 3D cursor is where new objects are added, and Pivot in the bar sets what rotate and scale turn around. Alt+E opens the extrude menu in edit mode instead of clearing.
 [Shift+right-click] Place the 3D cursor
 
 # Geometry and material nodes
@@ -22,7 +22,7 @@ Right-click or Shift+A adds a node; drag from a socket to wire, and click a wire
 [Double-click a line] Bend it
 
 # Animating
-The Shape | Animate switch in the top bar, or the Animation workspace, opens the timeline, graph editor, clips and sounds. Ctrl+Z undoes there too, from the same history as modelling.
+The Shape | Animate switch in the bar opens the timeline, graph editor, clips and sounds. Ctrl+Z undoes there too, from the same history as modelling.
 [+ in the top bar] New clip
 [I, then A L R S B K] Key everything, location, rotation, scale, location and rotation, or shape keys
 [Esc] Drop the key selection

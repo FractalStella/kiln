@@ -68,6 +68,7 @@ pub mod journey;
 mod level;
 pub(crate) mod levelgen;
 pub mod model;
+mod model_bar;
 mod model_keys;
 mod model_ops;
 pub mod modelpaint;
@@ -125,7 +126,6 @@ impl Kind {
                     | Tool::Opening
                     | Tool::Path
                     | Tool::Clip
-                    | Tool::Measure
                     | Tool::Poly
                     | Tool::Sculpt
                     | Tool::Scatter
