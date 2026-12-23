@@ -165,9 +165,13 @@ impl End {
 }
 
 /// The Export button of a module whose export is a page of its own (Forge: a game has a budget, profiles and builds, too
-/// much for a card). True when it was pressed.
-pub fn page_button(ui: &mut Ui, tip: &str) -> bool {
-    theme::primary_button(ui, "export", "Export", tip).clicked()
+/// much for a card). While that page is `open` its own main button is the filled one. True when it was pressed.
+pub fn page_button(ui: &mut Ui, open: bool, tip: &str) -> bool {
+    let button = match open {
+        true => theme::icon_text_button(ui, "export", "Export", true, tip),
+        false => theme::primary_button(ui, "export", "Export", tip),
+    };
+    button.clicked()
 }
 
 /// What the export is called: the name of the file or folder, without its ending.

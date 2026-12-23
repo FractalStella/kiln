@@ -16,10 +16,10 @@ pub(crate) enum Station {
 }
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
-    (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
+    (Station::Forge, "Overview", "Project overview: scenes, changes, builds"),
     (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
     (Station::Anvil, "Play", "Run the game"),
-    (Station::Fire, "Build", "Export for each platform and store"),
+    (Station::Fire, "Export", "Export for each platform and store"),
     (Station::Systems, "Project", "Input, layers, autoloads and packages"),
     (Station::Cast, "Cast", "Content package: characters, outfits, expressions, voices"),
     (Station::Moments, "Moments", "Content package: scenes, CGs and cutscenes with variants and tags"),
@@ -719,7 +719,7 @@ impl Engine {
 
     /// The Game tab: the running game, or what the scene's camera sees.
     pub(super) fn game_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.game_row(ui, acts);
+        self.tool_row(ui, true, acts);
         if self.playing {
             self.game_pane_ui(ui);
         } else if self.scene.as_ref().is_some_and(|s| s.is3d) {

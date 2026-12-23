@@ -174,10 +174,6 @@ impl Content for Bodies<'_, '_> {
         }
     }
 
-    fn count(&self, panel: &str) -> usize {
-        if panel == OUTPUT { self.engine.error_count() } else { 0 }
-    }
-
     /// Tiles is there only for a tile layer, or once it was asked for by name.
     fn shows(&self, panel: &str) -> bool {
         panel != TILES || self.engine.panel_open(TILES) || super::kinds::is_a(&self.engine.sel_class(), "TileMapLayer")

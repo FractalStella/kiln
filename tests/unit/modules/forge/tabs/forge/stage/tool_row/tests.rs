@@ -38,7 +38,7 @@ fn the_row_is_one_line_at_every_width_and_nothing_overlaps() {
         for (class, is3d) in [("Control", false), ("Sprite2D", false), ("MeshInstance3D", true), ("Camera3D", true)] {
             let mut engine = engine(class, is3d);
             assert!(!engine.extras(is3d).is_empty(), "{class}");
-            let (height, bad, apart) = draw(&mut engine, width, |e, ui| e.scene_row(ui, &mut Vec::new()));
+            let (height, bad, apart) = draw(&mut engine, width, |e, ui| e.tool_row(ui, false, &mut Vec::new()));
             assert!(bad.is_empty(), "{class} at {width}: {bad:?}");
             assert_eq!(apart, Some(true), "{class} at {width}: the two ends touch or the row does not fit");
             assert!(height <= theme::size::BAR + 2.0 * theme::size::GAP_L, "{class} at {width}: {height} is more than one line");
@@ -48,11 +48,11 @@ fn the_row_is_one_line_at_every_width_and_nothing_overlaps() {
 
 #[test]
 fn the_row_above_the_game_is_as_high_as_the_row_above_the_scene() {
-    for playing in [false, true] {
-        let mut engine = engine("Sprite2D", false);
+    for (playing, is3d, width) in [(false, false, 1000.0), (true, false, 1000.0), (true, true, 600.0), (true, true, 1400.0)] {
+        let mut engine = engine("Sprite2D", is3d);
         engine.playing = playing;
-        let scene = draw(&mut engine, 1000.0, |e, ui| e.scene_row(ui, &mut Vec::new()));
-        let game = draw(&mut engine, 1000.0, |e, ui| e.game_row(ui, &mut Vec::new()));
+        let scene = draw(&mut engine, width, |e, ui| e.tool_row(ui, false, &mut Vec::new()));
+        let game = draw(&mut engine, width, |e, ui| e.tool_row(ui, true, &mut Vec::new()));
         assert_eq!(scene.0, game.0);
         assert_eq!((game.1.len(), game.2), (0, Some(true)));
     }

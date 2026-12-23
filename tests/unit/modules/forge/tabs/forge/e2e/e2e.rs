@@ -265,7 +265,7 @@ fn animation_screen(h: &mut H) {
 const STAGE: &str = "Scene";
 const PLAY: &str = "Play";
 const BUILD: &str = "Export";
-const HOME: &str = "Home";
+const HOME: &str = "Overview";
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]

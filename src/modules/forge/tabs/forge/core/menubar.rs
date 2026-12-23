@@ -129,7 +129,8 @@ impl Engine {
 
     /// The end of the top bar: Export opens the page with the budget, the profiles and the builds.
     pub(super) fn export_button(&mut self, ui: &mut egui::Ui) {
-        if self.in_game() && crate::ui::export_card::page_button(ui, "Budget, profiles and builds") {
+        if self.in_game() && crate::ui::export_card::page_button(ui, self.xf.station == forge::Station::Fire, "Budget, profiles and builds")
+        {
             self.apply_workspace(workspaces::WORKSPACE_SHIP);
         }
     }

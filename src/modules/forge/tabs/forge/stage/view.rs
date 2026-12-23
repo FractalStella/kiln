@@ -118,7 +118,7 @@ use crate::ui::egui_util::seg_dist;
 
 /// The pages that open as a tab beside the scenes: (their place in `WORKSPACES`, name, icon).
 const PAGES: [(usize, &str, &str); 5] = [
-    (0, "Home", "info"),
+    (0, "Overview", "info"),
     (workspaces::WORKSPACE_GAME, "Game", "play"),
     (workspaces::WORKSPACE_STORY, "Story", "dialogue"),
     (workspaces::WORKSPACE_SHIP, "Export", "export"),
@@ -347,7 +347,7 @@ impl Engine {
         } else if self.scene.is_none() {
             self.welcome(ui, acts);
         } else {
-            self.scene_row(ui, acts);
+            self.tool_row(ui, false, acts);
             self.draw_view(ui, acts);
         }
     }

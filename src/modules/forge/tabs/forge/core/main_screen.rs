@@ -48,8 +48,7 @@ impl Engine {
     }
 
     /// The one 3D and 2D switch, at the end of the row above the scene.
-    pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui) {
-        let mut flat = self.main_screen_now() == Some(Screen::Flat);
+    pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui, mut flat: bool) {
         let space_tip = keymap::KEYS.tip("The 3D world", "screen_3d");
         let flat_tip = keymap::KEYS.tip("The flat layer: 2D nodes and screens", "screen_2d");
         if theme::segmented(ui, &mut flat, &[(false, "3D", space_tip.as_str()), (true, "2D", flat_tip.as_str())]) {

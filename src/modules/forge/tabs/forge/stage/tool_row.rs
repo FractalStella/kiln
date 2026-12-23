@@ -43,44 +43,48 @@ fn drop_down(ui: &mut egui::Ui, small: bool, icon: &str, label: &str, tip: &str,
 }
 
 impl Engine {
-    /// The row above the scene.
-    pub(super) fn scene_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let flat = self.main_screen_now() == Some(main_screen::Screen::Flat);
-        let extras = self.extras(!flat);
-        let content = (flat, extras.clone(), self.xf.nav.shade, self.xf.local, self.through());
+    /// The row above the scene, or above the Game tab with `game`: the same tools in the same places. What does not
+    /// work on a running game is greyed there, and the game's own switch and menu join the row.
+    pub(super) fn tool_row(&mut self, ui: &mut egui::Ui, game: bool, acts: &mut Vec<Act>) {
+        let scene3 = self.scene.as_ref().is_some_and(|s| s.is3d);
+        let flat = if game { self.xf.mode2d || !scene3 } else { self.main_screen_now() == Some(main_screen::Screen::Flat) };
+        let extras = if game { vec![] } else { self.extras(!flat) };
+        let playing = self.playing;
+        let content = (game, playing, flat, extras.clone(), self.xf.nav.shade, self.xf.local, self.through());
+        let why = "Only for the scene: open its tab";
         self.arrange_sync();
         theme::tool_strip(ui, "forge_tools", |ui| {
             theme::folding_bar(ui, "forge_tools", content, theme::size::BAR, FOLDS, |ui, end, fold| match end {
                 End::Left => {
-                    self.scene_tools(ui);
-                    self.placing(ui, flat, fold);
+                    if game {
+                        let idle = "These work on a running game: press Play first";
+                        theme::enabled_group(ui, playing, idle, |ui| self.game_tools(ui));
+                        theme::enabled_group(ui, false, why, |ui| self.scene_only_tools(ui));
+                    } else {
+                        self.scene_tools(ui);
+                        self.scene_only_tools(ui);
+                    }
+                    ui.separator();
+                    theme::enabled_group(ui, !game, why, |ui| self.placing(ui, flat, fold));
+                    if game {
+                        ui.separator();
+                        theme::enabled_group(ui, playing, "No game is running", |ui| self.game_input(ui));
+                    }
                     self.extra_tools(ui, &extras, fold > 0, acts);
                 }
                 End::Right => {
-                    self.main_screen_switcher(ui);
-                    self.show_menu(ui, !flat, fold > 1);
-                    if !flat {
-                        self.shading_menu(ui, fold > 1);
-                        self.camera_menu(ui, fold > 1);
+                    theme::enabled_group(ui, !game, why, |ui| self.main_screen_switcher(ui, flat));
+                    if game {
+                        let tip = "Speed, screen shape, the free camera and where the game shows";
+                        drop_down(ui, fold > 1, "gauge", "Game", tip, |ui| self.game_menu(ui, acts));
                     }
-                }
-            });
-        });
-    }
-
-    /// The same row above the Game tab.
-    pub(super) fn game_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let playing = self.playing;
-        theme::tool_strip(ui, "forge_tools", |ui| {
-            theme::folding_bar(ui, "forge_tools", ("game", playing), theme::size::BAR, FOLDS, |ui, end, fold| match end {
-                End::Left => {
-                    theme::enabled_group(ui, playing, "These work on a running game: press Play first", |ui| self.game_tools(ui));
-                }
-                End::Right => {
-                    let tip = "Speed, screen shape, the free camera and where the game shows";
-                    drop_down(ui, fold > 1, "sliders", "Game", tip, |ui| self.game_menu(ui, acts));
-                    let is3d = self.scene.as_ref().is_some_and(|s| s.is3d);
-                    self.show_menu(ui, is3d, fold > 1);
+                    self.show_menu(ui, game, !flat, fold > 1);
+                    if !flat {
+                        theme::enabled_group(ui, !game, why, |ui| {
+                            self.shading_menu(ui, fold > 1);
+                            self.camera_menu(ui, fold > 1);
+                        });
+                    }
                 }
             });
         });
@@ -103,7 +107,10 @@ impl Engine {
                 }
             });
         }
-        ui.separator();
+    }
+
+    /// Who has the keyboard and mouse: the game, or the tools.
+    fn game_input(&mut self, ui: &mut egui::Ui) {
         let mut to_game = self.xf.x.game.mode == 0;
         let tip = "Give the game the input: keyboard, mouse and gamepad go to it";
         if theme::icon_toggle(ui, &mut to_game, "keyboard", tip).changed() {
@@ -112,18 +119,27 @@ impl Engine {
     }
 
     fn scene_tools(&mut self, ui: &mut egui::Ui) {
-        for (index, (glyph, name, tip)) in TOOLS.iter().enumerate() {
-            let on = self.xf.tool == index as u8;
-            if theme::tool_button(ui, glyph, on, name, &keymap::KEYS.label(TOOL_KEYS[index]), tip).clicked() {
-                self.xf.tool = index as u8;
-            }
+        for index in 0..GAME_TOOLS.len() - 1 {
+            self.scene_tool(ui, index);
         }
+    }
+
+    fn scene_tool(&mut self, ui: &mut egui::Ui, index: usize) {
+        let (glyph, name, tip) = TOOLS[index];
+        let on = self.xf.tool == index as u8;
+        if theme::tool_button(ui, glyph, on, name, &keymap::KEYS.label(TOOL_KEYS[index]), tip).clicked() {
+            self.xf.tool = index as u8;
+        }
+    }
+
+    /// The tools that a running game has not: Rect and the ruler.
+    fn scene_only_tools(&mut self, ui: &mut egui::Ui) {
+        self.scene_tool(ui, TOOLS.len() - 1);
         let on = self.xf.x.arrange.ruler_on;
         if theme::tool_button(ui, "measure", on, "Ruler", &keymap::KEYS.label("ruler"), "Drag in the view to measure").clicked() {
             self.xf.x.arrange.ruler_on = !on;
             self.xf.x.arrange.ruler = None;
         }
-        ui.separator();
     }
 
     /// Whose axes and pivot the tools use, and what they snap to.
@@ -146,7 +162,7 @@ impl Engine {
         } else {
             format!("{} m  {}°", self.xf.step, self.xf.x.arrange.rot_step)
         };
-        let resp = drop_down(ui, fold > 0, "sliders", &steps, "Snap steps, and what else a dragged node snaps to", |ui| {
+        let resp = drop_down(ui, fold > 0, "snap_edges", &steps, "Snap steps, and what else a dragged node snaps to", |ui| {
             self.snap_rows(ui, flat);
         });
         if std::mem::take(&mut self.xf.x.arrange.snap_open) {
@@ -222,7 +238,7 @@ impl Engine {
         let sel = self.sel.clone();
         let through = self.through();
         let (icon, name, tip) = match extra {
-            Extra::Layout => ("rect", "Layout", "Where this node sticks to its parent and how it grows".to_string()),
+            Extra::Layout => ("anchor", "Layout", "Where this node sticks to its parent and how it grows".to_string()),
             Extra::Collider => ("collider", "Add collider", "Make a collision shape from this mesh".to_string()),
             Extra::MeshOutline => ("inset", "Outline mesh", "A slightly bigger copy next to this mesh: an outline look".to_string()),
             Extra::SpriteCollider => {
@@ -231,7 +247,7 @@ impl Engine {
             Extra::Bones => ("bone", "Make bones", "Select the parts of a limb from its start to its end, two or more".to_string()),
             Extra::Floor => {
                 let tip = keymap::KEYS.tip("Drop the selection onto whatever is under it, or onto height 0", "snap_floor");
-                ("down", "Drop to floor", tip)
+                ("snap_surface", "Drop to floor", tip)
             }
             Extra::Pivot => ("own_pivot", "Set pivot", "Click in the view to put the selection's pivot there".to_string()),
             Extra::Through if through => ("camera", "Leave the camera", "Back to the editor camera".to_string()),
@@ -248,7 +264,8 @@ impl Engine {
             if listed {
                 menu::sub(ui, icon, name, rows).response.on_hover_text(tip);
             } else {
-                drop_down(ui, false, icon, name, &tip, rows);
+                let button = theme::btn_icon(ui, icon, &format!("{name}  ▾")).on_hover_text(tip);
+                menu::of(&button).stays_open().show(rows);
             }
             return;
         }
@@ -380,7 +397,7 @@ impl Engine {
     }
 
     /// What is drawn over the scene or the running game.
-    fn show_menu(&mut self, ui: &mut egui::Ui, is3d: bool, small: bool) {
+    fn show_menu(&mut self, ui: &mut egui::Ui, game: bool, is3d: bool, small: bool) {
         // Recorded heat and the running game name scenes by their res:// path.
         let scene: String = match self.scene.as_ref().map(|s| s.path.clone()) {
             Some(path) if path.starts_with("res://") => path,
@@ -389,16 +406,18 @@ impl Engine {
         };
         let tip = "What is drawn over the scene. Drop a node here to follow it with the play heat";
         let resp = drop_down(ui, small, "eye", "Show", tip, |ui| {
-            menu::check(ui, &mut self.xf.nav.grid, "Grid");
-            if !is3d {
-                // One switch for the rulers and their guides: turning it off removes the guides (user, 2026-12-21).
-                let rulers = menu::check(ui, &mut self.xf.nav.rulers, "Rulers");
-                if rulers.on_hover_text("At the view's edges; drag from them to make guides. Off removes the guides").changed()
-                    && !self.xf.nav.rulers
-                {
-                    self.xf.nav.guides.clear();
+            theme::enabled_group(ui, !game, "Only in the scene", |ui| {
+                menu::check(ui, &mut self.xf.nav.grid, "Grid");
+                if !is3d {
+                    // One switch for the rulers and their guides: turning it off removes the guides (user, 2026-12-21).
+                    let rulers = menu::check(ui, &mut self.xf.nav.rulers, "Rulers");
+                    if rulers.on_hover_text("At the view's edges; drag from them to make guides. Off removes the guides").changed()
+                        && !self.xf.nav.rulers
+                    {
+                        self.xf.nav.guides.clear();
+                    }
                 }
-            }
+            });
             menu::check(ui, &mut self.xf.stats, "Statistics")
                 .on_hover_text("Frames per second, draw calls, objects and memory, in the status bar");
             ui.separator();

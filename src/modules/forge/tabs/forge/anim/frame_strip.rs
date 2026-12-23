@@ -36,7 +36,7 @@ impl Engine {
                 ui.add(crate::theme::kit::DragValue::new(&mut self.xf.fcols.1).range(1..=64).prefix("rows "));
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.fname).hint_text("Walk").desired_width(90.0));
                 ui.add(crate::theme::kit::DragValue::new(&mut self.xf.ffps).range(1.0..=120.0).suffix(" per second"));
-                if theme::primary_button(ui, "", "Make animation", "Cut the sheet into frames").clicked()
+                if crate::theme::btn(ui, "Make animation").on_hover_text("Cut the sheet into frames").clicked()
                     && !self.xf.pick_img.is_empty()
                     && !self.xf.fname.trim().is_empty()
                 {

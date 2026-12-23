@@ -2,12 +2,12 @@ use super::*;
 
 /// One click sets the station and the bottom tool for a job.
 pub const WORKSPACES: [(&str, &str); 8] = [
-    ("Home", "Project overview: scenes, changes, builds"),
+    ("Overview", "Project overview: scenes, changes, builds"),
     ("Scene", "Nodes, properties and assets"),
     ("Story", "Cast, moments and the story map"),
     ("Code", "Edit the scripts of this game in Code"),
     ("Game", "Run the game and watch it"),
-    ("Ship", "Budget, profiles and builds"),
+    ("Export", "Budget, profiles and builds"),
     ("Settings", "Project settings, input, autoloads and packages"),
     ("Animation", "Nodes, properties and the scene view with the timeline underneath"),
 ];
