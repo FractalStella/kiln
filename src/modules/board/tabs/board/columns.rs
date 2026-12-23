@@ -153,6 +153,7 @@ impl Board {
         field.put(
             name,
             theme::kit::TextEdit::singleline(&mut col.name)
+                .id(egui::Id::unique(("board_column_name", b, ci)))
                 .margin(Margin::ZERO)
                 .frame(egui::Frame::NONE)
                 .desired_width(name.width())
@@ -288,11 +289,12 @@ fn lanes(bd: &Bd, g: u8, f: &Flt, blocked: &HashSet<u32>) -> Vec<(String, String
         .into_iter()
         .collect();
     values.sort_by_key(|v| lane_sort(g, v));
-    if values.is_empty() {
-        values.push(lane_val(&Card::default(), g));
-    }
     if g == 4 {
         values.retain(|v| v == "0" || bd.columns.iter().any(|c| c.cards.iter().any(|x| x.id.to_string() == *v)));
+    }
+    // After the filter, so there is always a lane to add a card to.
+    if values.is_empty() {
+        values.push(lane_val(&Card::default(), g));
     }
     values.into_iter().map(|v| (v.clone(), lane_name(bd, g, &v))).collect()
 }

@@ -2959,6 +2959,10 @@ impl Tab for Board {
         }
         let mut acts: Vec<Act> = vec![];
         // Escape stays Kiln's (`keymap::RESERVED`), and a menu or window that closes on it must still hear it.
+        if typing {
+            // Ctrl+D in a text field must not copy the card behind it.
+            self.todo.retain(|t| *t != actions::DUPLICATE.id);
+        }
         if !typing && theme::esc_pressed(&ctx) {
             self.picked.clear();
         }
