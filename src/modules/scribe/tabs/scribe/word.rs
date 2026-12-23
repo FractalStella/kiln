@@ -163,7 +163,7 @@ impl Proofing {
                 .wrap(),
             );
         } else {
-            ui.label(RichText::new(format!("Spelling and grammar · {} words", self.dictionary.len())).small().color(theme::TEXT_MUTED));
+            ui.label(RichText::new(crate::util::text::pl(format!("Spelling and grammar · {} word(s)", self.dictionary.len()))).small().color(theme::TEXT_MUTED));
         }
         if !self.problem.is_empty() {
             ui.colored_label(theme::DANGER, &self.problem);
@@ -447,7 +447,7 @@ impl Scribe {
             }
             crate::ui::menu::sub(ui, "grid", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                    if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
+                    if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         self.ed.insert_table(r, c);
                         ui.close();
                     }
@@ -535,7 +535,7 @@ impl Scribe {
             }
             if item(ui, "Word count", "") {
                 let (w, c) = self.ed.doc.word_count();
-                notify(Level::Info, format!("{w} words, {c} characters"));
+                notify(Level::Info, crate::util::text::pl(format!("{w} word(s), {c} character(s)")));
             }
         });
     }
@@ -561,11 +561,11 @@ impl Scribe {
                     ui,
                     "words",
                     match selected {
-                        Some(n) => format!("{n} of {words} words selected"),
-                        None => format!("{words} words"),
+                        Some(n) => crate::util::text::pl(format!("{n} of {words} word(s) selected")),
+                        None => crate::util::text::pl(format!("{words} word(s)")),
                     },
                 )
-                .on_hover_text(format!("{chars} characters"));
+                .on_hover_text(crate::util::text::pl(format!("{chars} character(s)")));
                 if ui
                     .add(
                         crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })

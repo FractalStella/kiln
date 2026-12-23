@@ -345,7 +345,7 @@ impl BuildTab {
                     step = Some(Step::Apply);
                 }
             });
-            ui.small(format!("{faces} faces at level {current}. Page Up and Page Down change level while sculpting"));
+            ui.small(crate::util::text::pl(format!("{faces} face(s) at level {current}. Page Up and Page Down change level while sculpting")));
         }
         if let Some(s) = step {
             self.multires_step(scene, s);

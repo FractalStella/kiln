@@ -573,7 +573,7 @@ impl BuildTab {
                     dv(ui, "Width", &mut p.w, 0.3, 50.0);
                     dv(ui, "Rise", &mut p.rise, 0.1, 50.0);
                     dv(ui, "Step", &mut p.step, 0.05, 2.0);
-                    ui.label(format!("{} steps", ((p.rise / p.step.max(0.05)).round() as usize).clamp(1, 200)));
+                    ui.label(crate::util::text::pl(format!("{} step(s)", ((p.rise / p.step.max(0.05)).round() as usize).clamp(1, 200))));
                 }
             }
             ui.separator();

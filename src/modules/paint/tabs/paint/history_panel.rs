@@ -17,7 +17,7 @@ pub(super) fn jump(row: usize, done: usize) -> Option<(bool, usize)> {
 pub(super) fn kept_words(steps: usize) -> String {
     match steps {
         1 => "1 step kept".to_string(),
-        n => format!("{n} steps kept"),
+        n => crate::util::text::pl(format!("{n} step(s) kept")),
     }
 }
 
@@ -103,7 +103,7 @@ impl Paint {
                         .size(crate::theme::text::SMALL)
                         .color(crate::theme::TEXT_MUTED),
                 )
-                .on_hover_text(format!("History keeps the last {} steps; each layer keeps up to 100 strokes of its own", layers::KEPT));
+                .on_hover_text(crate::util::text::pl(format!("History keeps the last {} step(s); each layer keeps up to 100 strokes of its own", layers::KEPT)));
             });
         });
         let jumps = match (picked.and_then(|r| jump(r, done.len())), step) {

@@ -129,7 +129,7 @@ impl Rig2d {
             return;
         }
         if bones.len() > 12 {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.multi.bone_q).hint_text("filter bones").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.multi.bone_q).hint_text("Filter bones").desired_width(f32::INFINITY));
         }
         let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;
@@ -205,11 +205,11 @@ impl Rig2d {
                                 .on_hover_text(if nodes.is_empty() {
                                     "Select layers first, then skin them to this whole group".to_string()
                                 } else {
-                                    crate::pl(format!(
-                                        "Skin the {} selected layer(s) to all {} bones of this group (automatic weights)",
+                                    crate::pl(crate::util::text::pl(format!(
+                                        "Skin the {} selected layer(s) to all {} bone(s) of this group (automatic weights)",
                                         nodes.len(),
                                         members.len()
-                                    ))
+                                    )))
                                 })
                                 .clicked()
                             {
@@ -482,7 +482,7 @@ impl Rig2d {
                     "follow-through",
                     "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)"
                 );
-                let r = crate::theme::kit::switch(ui, &mut ph.limit, "rotation limits", "");
+                let r = crate::theme::kit::switch(ui, &mut ph.limit, "Rotation limits", "");
                 changed |= r.changed();
                 done |= r.changed();
                 if ph.limit {

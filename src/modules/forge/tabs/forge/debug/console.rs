@@ -426,7 +426,7 @@ impl Engine {
                         if level == Level::Info { theme::TEXT_SECONDARY } else { theme::TEXT },
                     );
                     let row = row.on_hover_text(if lines.len() > 1 {
-                        format!("Click to see where it came from ({} more lines)", lines.len() - 1)
+                        crate::util::text::pl(format!("Click to see where it came from ({} more line(s))", lines.len() - 1))
                     } else {
                         "Click to see the whole message".to_string()
                     });

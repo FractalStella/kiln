@@ -232,7 +232,7 @@ impl Engine {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
                         crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.new_library)
-                            .hint_text("library name")
+                            .hint_text("Library name")
                             .desired_width(130.0),
                     );
                     if crate::theme::btn(ui, "Add empty library").clicked() {

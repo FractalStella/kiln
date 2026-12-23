@@ -720,12 +720,12 @@ impl Music {
                     self.roll = roll::RollUi::default();
                     self.sfx_id = None;
                     self.commit();
-                    self.status = format!(
-                        "Web project music opened: {} songs, {} instruments, {} sounds",
+                    self.status = crate::util::text::pl(format!(
+                        "Web project music opened: {} songs, {} instruments, {} sound(s)",
                         self.d.songs.len(),
                         self.d.instruments.len(),
                         self.d.sfx.len()
-                    );
+                    ));
                 }
                 Err(e) => self.status = format!("Import failed: {e}"),
             }
@@ -867,7 +867,7 @@ impl Music {
         self.spawn_job("Exporting everything", move |pr| {
             let t = Instant::now();
             let n = export_everything(&songs, &insts, &rt, &sfxl, &o, mark, &target, zip, pr)?;
-            Ok(format!("Wrote {n} files to {} in {:.2} s", target.display(), t.elapsed().as_secs_f64()))
+            Ok(crate::util::text::pl(format!("Wrote {n} file(s) to {} in {:.2} s", target.display(), t.elapsed().as_secs_f64())))
         });
     }
 
@@ -1378,7 +1378,7 @@ impl Music {
         if song.mode == Mode::Roll {
             let r = song.roll.as_mut().unwrap();
             ui.horizontal_wrapped(|ui| {
-                ui.label("time sig");
+                ui.label("Time sig");
                 let a = ui.add(crate::theme::drag_value(&mut r.ts[0]).range(1..=16));
                 let mut den = r.ts[1];
                 crate::theme::kit::ComboBox::from_id_salt("tsd").width(50.0).selected_text(format!("/{den}")).show_ui(ui, |ui| {
@@ -1395,7 +1395,7 @@ impl Music {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("bars");
+                ui.label("Bars");
                 let a = ui.add(crate::theme::drag_value(&mut r.bars).range(1..=256));
                 if a.drag_stopped() || a.lost_focus() {
                     commit = true;
@@ -1662,7 +1662,7 @@ impl Music {
             ui.columns(2, |cols| {
                 let ui = &mut cols[0];
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
-                ui.horizontal(|ui| { ui.label("name"); let r = crate::theme::kit::text_edit_singleline(ui, &mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
+                ui.horizontal(|ui| { ui.label("Name"); let r = crate::theme::kit::text_edit_singleline(ui, &mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
                 if ui.horizontal(|ui| ui.add(crate::theme::kit::Button::new("▶  Play C-4").min_size(vec2(0.0, crate::theme::size::CONTROL)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
@@ -1711,22 +1711,22 @@ impl Music {
                             });
                             crate::theme::note(ui, crate::theme::Tone::Teal, "Drag the green markers on the waveform to set the loop.");
                         }
-                        ui.horizontal(|ui| { ui.label("root note"); crate::theme::kit::ComboBox::from_id_salt("root").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
+                        ui.horizontal(|ui| { ui.label("Root note"); crate::theme::kit::ComboBox::from_id_salt("root").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
                         if crate::forge_ui::toggle(ui, &mut p.looping, "Loop sustain", "") { f.commit = true; }
                         slider_row(ui, "loop start", &mut p.loop_start, 0.0..=dur.max(0.01), &mut f); slider_row(ui, "loop end", &mut p.loop_end, 0.0..=dur.max(0.01), &mut f); slider_row(ui, "attack", &mut p.a, 0.0..=1.0, &mut f); slider_row(ui, "release", &mut p.r, 0.0..=2.0, &mut f);
                         if crate::theme::small(ui, "Re-link file…").clicked() { relink = true; }
                     }
                     InstType::Sfx => {
                         ui.label(egui::RichText::new("Generated sound").strong());
-                        ui.horizontal(|ui| { ui.label("sound"); let cur = sfx_names.iter().find(|s| Some(&s.0) == p.sfx.as_ref()).map_or("(none)".to_string(), |s| s.1.clone()); crate::theme::kit::ComboBox::from_id_salt("sfxsel").selected_text(cur).show_ui(ui, |ui| { for (id, n) in &sfx_names { if crate::theme::kit::selectable_label(ui, p.sfx.as_ref() == Some(id), n).clicked() { p.sfx = Some(id.clone()); f.commit = true; } } }); });
-                        ui.horizontal(|ui| { ui.label("root note"); crate::theme::kit::ComboBox::from_id_salt("root2").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
+                        ui.horizontal(|ui| { ui.label("Sound"); let cur = sfx_names.iter().find(|s| Some(&s.0) == p.sfx.as_ref()).map_or("(none)".to_string(), |s| s.1.clone()); crate::theme::kit::ComboBox::from_id_salt("sfxsel").selected_text(cur).show_ui(ui, |ui| { for (id, n) in &sfx_names { if crate::theme::kit::selectable_label(ui, p.sfx.as_ref() == Some(id), n).clicked() { p.sfx = Some(id.clone()); f.commit = true; } } }); });
+                        ui.horizontal(|ui| { ui.label("Root note"); crate::theme::kit::ComboBox::from_id_salt("root2").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if crate::theme::kit::selectable_value(ui, &mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
                         crate::theme::note(ui, crate::theme::Tone::Teal, "The Sound FX generator output is pitched across the keyboard like a sample. Edit the sound in Sound FX and every song updates.");
                         if crate::theme::small(ui, "Open in Sound FX").clicked() { open_sfx = p.sfx.clone(); }
                     }
                 }
             });
             ui.separator();
-            let mut o = self.octave; ui.horizontal(|ui| { ui.label("octave"); ui.add(crate::theme::drag_value(&mut o).range(0..=8)); crate::theme::note(ui, crate::theme::Tone::Teal, "click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
+            let mut o = self.octave; ui.horizontal(|ui| { ui.label("Octave"); ui.add(crate::theme::drag_value(&mut o).range(0..=8)); crate::theme::note(ui, crate::theme::Tone::Teal, "click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
             if let Some(m) = piano(ui, 36, 84) { aud = Some(m); }
         });
         self.preset_filter = filter;
@@ -1812,14 +1812,14 @@ impl Music {
                 ui.add(crate::theme::drag_value(&mut self.exp.tail).range(0.0..=10.0).speed(0.1).suffix(" s"))
                     .on_hover_text("Seconds rendered after the last note (reverb and delay ring out)");
             });
-            crate::forge_ui::toggle(ui, &mut self.exp.norm, "Normalize", "");
+            crate::forge_ui::toggle(ui, &mut self.exp.norm, "Normalise", "");
             crate::forge_ui::toggle(
                 ui,
                 &mut self.exp.loop_trim,
                 "Seamless loop: render only the loop region, tails wrapped",
                 "Needs a loop region (Arrange) or a Bxx loop (Compose)",
             );
-            crate::forge_ui::toggle(ui, &mut self.exp.mark_loop, "Write loop points into the WAV (Godot reads them)", "");
+            crate::forge_ui::toggle(ui, &mut self.exp.mark_loop, "Write loop points into the WAV (game engines read them)", "");
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 crate::theme::enabled_group(ui, si.is_some() && self.job.is_none(), "Pick a song, and wait for any running export", |ui| {
@@ -1866,7 +1866,7 @@ impl Music {
             crate::theme::note(
                 ui,
                 crate::theme::Tone::Teal,
-                "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.",
+                "Loop points carry into your game. SoundFonts and samples are baked into the WAV.",
             );
             if let Some(j) = &self.job {
                 let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
@@ -1924,7 +1924,7 @@ impl Music {
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
             ui.horizontal(|ui| { ui.label("Device"); crate::theme::kit::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { crate::theme::kit::selectable_value(ui, &mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { crate::theme::kit::selectable_value(ui, &mut self.audio.device, Some(id), n); } }); if crate::theme::small(ui, "Rescan").clicked() { self.devices = engine::list_devices(); } });
-            ui.horizontal(|ui| { ui.label("Buffer"); crate::theme::kit::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { format!("{} frames", self.audio.buffer) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { crate::theme::kit::selectable_value(ui, &mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { format!("{b} frames") }); } });
+            ui.horizontal(|ui| { ui.label("Buffer"); crate::theme::kit::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { crate::util::text::pl(format!("{} frame(s)", self.audio.buffer)) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { crate::theme::kit::selectable_value(ui, &mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { crate::util::text::pl(format!("{b} frame(s)")) }); } });
                 if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
             ui.label(egui::RichText::new(self.eng.as_ref().map_or("not started", |e| e.note.as_str())).small().weak());
             crate::theme::note(ui, crate::theme::Tone::Teal, "Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.");
@@ -2400,7 +2400,7 @@ impl Music {
                 false,
                 &AtomicU32::new(0),
             ) {
-                Ok(n) => report.push(format!("export all: {n} files to {dir} in {:.2}s", t.elapsed().as_secs_f64())),
+                Ok(n) => report.push(crate::util::text::pl(format!("export all: {n} file(s) to {dir} in {:.2}s", t.elapsed().as_secs_f64()))),
                 Err(e) => report.push(format!("export failed: {e}")),
             }
             if let Some(si) = self.d.songs.iter().position(|s| s.mode == Mode::Roll) {

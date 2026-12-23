@@ -274,7 +274,7 @@ impl Shell {
                 if count == 1 {
                     format!("Added {} to the Assets library", items[0].name)
                 } else {
-                    format!("Added {count} files to the Assets library")
+                    crate::util::text::pl(format!("Added {count} file(s) to the Assets library"))
                 },
             );
         } else {
@@ -711,7 +711,7 @@ impl Shell {
         } else if name.is_empty() {
             Some("That address has no repository name".to_string())
         } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
-            Some(format!("{} already has files in it", target.display()))
+            Some(crate::util::text::pl(format!("{} already has file(s) in it", target.display())))
         } else {
             None
         };
@@ -983,7 +983,7 @@ impl Shell {
                         ui.horizontal(|ui| {
                             ui.add(crate::theme::kit::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
                             let usable = at.trim().is_empty() || crate::ui::files::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
-                            let field = crate::theme::kit::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
+                            let field = crate::theme::kit::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("Folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                             if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }

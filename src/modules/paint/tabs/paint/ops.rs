@@ -37,7 +37,7 @@ pub fn palette_presets() -> Vec<(&'static str, Vec<&'static str>)> {
             ],
         ),
         (
-            "Grayscale",
+            "Greyscale",
             vec![
                 "#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777", "#888888", "#999999", "#aaaaaa",
                 "#bbbbbb", "#cccccc", "#dddddd", "#eeeeee", "#ffffff",

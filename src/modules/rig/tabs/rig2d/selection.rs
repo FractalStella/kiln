@@ -247,7 +247,7 @@ impl Rig2d {
         }
         let n = out.len();
         self.set_items(out, vec![], None);
-        self.status = format!("{n} layers selected (Ctrl+click to toggle, Del deletes)");
+        self.status = crate::util::text::pl(format!("{n} layer(s) selected (Ctrl+click to toggle, Del deletes)"));
     }
     pub(super) fn paint_order(&self) -> Vec<Id> {
         let Some(d) = &self.doc else { return vec![] };
@@ -355,7 +355,7 @@ impl Rig2d {
         let others: Vec<Id> = all.into_iter().filter(|i| !keep.contains(i) && d.layer(*i).is_some()).collect();
         let n = others.len();
         self.set_locks(&others, &[], true);
-        self.status = format!("{n} other layers locked");
+        self.status = crate::util::text::pl(format!("{n} other layer(s) locked"));
     }
     pub(super) fn unlock_all(&mut self) {
         if let Some(d) = self.doc.as_mut() {
@@ -960,7 +960,7 @@ impl Rig2d {
             n.xf.sy = d.sy;
         }
         self.set_items(vec![gid], vec![], None);
-        self.status = format!("Grouped {} layers (Ctrl+Z undoes)", tops.len());
+        self.status = crate::util::text::pl(format!("Grouped {} layer(s) (Ctrl+Z undoes)", tops.len()));
         bump_rev();
         self.dirty = true;
         self.commit();

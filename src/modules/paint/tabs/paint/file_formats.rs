@@ -477,7 +477,7 @@ pub fn open_layered(p: &std::path::Path) -> Result<(Stack, PixBuf), String> {
     let doc = crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).map_err(|_| format!("Could not read {name}"))?;
     let max = super::new_texture::MAX_SIDE;
     if doc.width > max as u32 || doc.height > max as u32 {
-        return Err(format!("{name} is {} x {} px: Paint opens layered files up to {max} px a side", doc.width, doc.height));
+        return Err(format!("{name} is {} × {} px: Paint opens layered files up to {max} px a side", doc.width, doc.height));
     }
     stack_from(&doc).ok_or_else(|| format!("{name} has no paint layers to open"))
 }

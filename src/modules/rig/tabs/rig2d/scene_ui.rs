@@ -233,7 +233,7 @@ impl Rig2d {
         ui.separator();
         let (on, total) = self.doc.as_ref().map_or((0, 0), |d| (d.bones.iter().filter(|b| b.phys.active()).count(), d.bones.len()));
         ui.label(
-            egui::RichText::new(format!("{on} of {total} bones simulate and feel the wind. Exports bake it in."))
+            egui::RichText::new(crate::util::text::pl(format!("{on} of {total} bone(s) simulate and feel the wind. Exports bake it in.")))
                 .small()
                 .color(if on > 0 { theme::TEXT_SECONDARY } else { theme::ACCENT }),
         );

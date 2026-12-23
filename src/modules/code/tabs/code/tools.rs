@@ -347,7 +347,7 @@ impl Code {
         }
         let Some((_, _, all)) = &self.tools.sizes else { return };
         let total: usize = all.iter().map(|a| a.1.code).sum();
-        ui.label(RichText::new(format!("{} scripts, {total} lines of code", all.len())).color(theme::TEXT_SECONDARY));
+        ui.label(RichText::new(crate::util::text::pl(format!("{} script(s), {total} line(s) of code", all.len()))).color(theme::TEXT_SECONDARY));
         egui::Grid::new("code_sizes_grid").striped(true).num_columns(5).show(ui, |ui| {
             for head in ["Script", "Code", "Functions", "Longest function", "Branches"] {
                 ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -357,7 +357,7 @@ impl Code {
                 ui.label(name);
                 ui.label(m.code.to_string());
                 ui.label(m.functions.to_string());
-                ui.label(if m.longest.1 > 0 { format!("{} ({} lines)", m.longest.0, m.longest.1) } else { "-".into() });
+                ui.label(if m.longest.1 > 0 { crate::util::text::pl(format!("{} ({} line(s))", m.longest.0, m.longest.1)) } else { "-".into() });
                 ui.label(m.branches.to_string());
                 ui.end_row();
             }

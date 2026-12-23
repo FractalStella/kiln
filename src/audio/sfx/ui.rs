@@ -163,10 +163,10 @@ pub fn lane(
                         }
                     }
                 });
-                out.commit |= ui.add(crate::theme::slider(&mut e.vol, 0.0..=2.0).text("volume")).drag_stopped();
-                out.commit |= ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("pitch (semitones)")).drag_stopped();
+                out.commit |= ui.add(crate::theme::slider(&mut e.vol, 0.0..=2.0).text("Volume")).drag_stopped();
+                out.commit |= ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("Pitch (semitones)")).drag_stopped();
                 out.commit |= ui
-                    .add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("random pitch"))
+                    .add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("Random pitch"))
                     .on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)")
                     .drag_stopped();
                 let (mut dup, mut del) = (false, false);
@@ -318,7 +318,7 @@ impl Editor {
                     }
                 });
                 ui.label(
-                    egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them to Godot.")
+                    egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them.")
                         .small()
                         .weak(),
                 );
@@ -503,12 +503,12 @@ impl Editor {
                 play::stop();
             }
             ui.separator();
-            ui.label("gain");
+            ui.label("Gain");
             ui.add(crate::theme::drag_value(&mut e.gain_db).range(-36.0..=24.0).speed(0.1).suffix(" dB"));
-            ui.label("pitch");
+            ui.label("Pitch");
             ui.add(crate::theme::drag_value(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
-            crate::theme::kit::checkbox(ui, &mut e.normalize, "normalise");
-            crate::theme::kit::checkbox(ui, &mut e.reverse, "reverse");
+            crate::theme::kit::checkbox(ui, &mut e.normalize, "Normalise");
+            crate::theme::kit::checkbox(ui, &mut e.reverse, "Reverse");
             if crate::theme::btn(ui, "Reset").on_hover_text("Back to the untouched source").clicked() {
                 e = Edit::default();
             }
@@ -543,16 +543,16 @@ impl Editor {
                     crate::theme::kit::selectable_value(ui, &mut self.use_slices, true, "Equal slices");
                 });
                 if self.use_slices {
-                    ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("slices"));
+                    ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("Slices"));
                 } else {
-                    ui.add(crate::theme::slider(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("silence below peak"));
+                    ui.add(crate::theme::slider(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("Silence below peak"));
                     ui.add(crate::theme::slider(&mut self.gap, 0.02..=2.0).suffix(" s").text("min. gap"));
                     ui.add(crate::theme::slider(&mut self.min_len, 0.0..=2.0).suffix(" s").text("min. length"));
-                    ui.add(crate::theme::slider(&mut self.pad, 0.0..=0.3).suffix(" s").text("padding"));
+                    ui.add(crate::theme::slider(&mut self.pad, 0.0..=0.3).suffix(" s").text("Padding"));
                 }
                 ui.horizontal(|ui| {
                     ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
-                    if crate::theme::primary_button_if(ui, !regions.is_empty(), "", &format!("Create {} sounds", regions.len()))
+                    if crate::theme::primary_button_if(ui, !regions.is_empty(), "", &crate::util::text::pl(format!("Create {} sound(s)", regions.len())))
                         .on_disabled_hover_text("There are no marked parts to split off yet")
                         .clicked()
                     {
@@ -564,7 +564,7 @@ impl Editor {
                             first = first.or(nid);
                         }
                         drop(b);
-                        self.status = format!("Created {} sounds from \"{name}\"", regions.len());
+                        self.status = crate::util::text::pl(format!("Created {} sound(s) from \"{name}\"", regions.len()));
                         self.sel = first;
                         self.split = false;
                     }

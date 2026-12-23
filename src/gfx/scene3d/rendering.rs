@@ -444,7 +444,7 @@ impl BuildTab {
             }
             self.still.status = match failed {
                 Some(e) => format!("Could not write the frames: {e}"),
-                None => format!("Wrote {} frames to {}", film.made.len(), folder.display()),
+                None => crate::util::text::pl(format!("Wrote {} frame(s) to {}", film.made.len(), folder.display())),
             };
         } else {
             let (format, ext) = match output {

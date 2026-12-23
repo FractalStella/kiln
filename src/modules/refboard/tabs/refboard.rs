@@ -557,7 +557,7 @@ impl RefBoard {
                 let Some(it) = picked else { return };
                 ui.separator();
                 let mut locked = it.locked;
-                if theme::icon_toggle(ui, &mut locked, "lock", &actions::tip(&actions::LOCK)).clicked() {
+                if theme::icon_toggle(ui, &mut locked, "Lock", &actions::tip(&actions::LOCK)).clicked() {
                     push(&actions::LOCK);
                 }
                 // A note is not drawn with these.
@@ -565,7 +565,7 @@ impl RefBoard {
                     return;
                 }
                 let mut grey = it.grey;
-                if theme::icon_toggle(ui, &mut grey, "blend", &actions::tip(&actions::GREY)).clicked() {
+                if theme::icon_toggle(ui, &mut grey, "Blend", &actions::tip(&actions::GREY)).clicked() {
                     push(&actions::GREY);
                 }
                 ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0;
@@ -583,7 +583,7 @@ impl RefBoard {
                 ui.separator();
                 docks::show_menu(ui);
                 let mut top = on_top;
-                if theme::icon_toggle(ui, &mut top, "pin", "Keep Kiln above other windows, over the program you draw in").clicked() {
+                if theme::icon_toggle(ui, &mut top, "Pin", "Keep Kiln above other windows, over the program you draw in").clicked() {
                     push(&actions::ON_TOP);
                 }
             },

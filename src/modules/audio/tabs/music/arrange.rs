@@ -269,7 +269,7 @@ impl Music {
                 commit = true;
             }
             ui.separator();
-            ui.label("snap");
+            ui.label("Snap");
             crate::theme::kit::ComboBox::from_id_salt("arr_snap")
                 .width(70.0)
                 .selected_text(match self.arr.snap {
@@ -283,10 +283,10 @@ impl Music {
                         crate::theme::kit::selectable_value(ui, &mut self.arr.snap, v, l);
                     }
                 });
-            ui.label("zoom");
+            ui.label("Zoom");
             ui.add(crate::theme::slider(&mut self.arr.ppb, 6.0..=160.0).logarithmic(true).show_value(false));
             if let Some(r) = self.d.songs[si].roll.as_mut() {
-                ui.label("bars");
+                ui.label("Bars");
                 let a = ui.add(crate::theme::drag_value(&mut r.bars).range(1..=512));
                 if a.drag_stopped() || a.lost_focus() {
                     commit = true;
@@ -320,7 +320,7 @@ impl Music {
             if let Some((tr, ci)) = self.arr.sel {
                 if let Some(c) = self.d.songs[si].roll.as_mut().and_then(|r| r.tracks.get_mut(tr)).and_then(|t| t.clips.get_mut(ci)) {
                     ui.separator();
-                    ui.label("clip gain");
+                    ui.label("Clip gain");
                     let mut db = crate::sfx::fx::a2db(c.gain).max(-40.0);
                     let r = ui.add(crate::theme::drag_value(&mut db).range(-40.0..=12.0).suffix(" dB").speed(0.2));
                     if r.changed() {
@@ -348,7 +348,7 @@ impl Music {
     }
 
     pub(super) fn sound_browser(&mut self, ui: &mut egui::Ui, si: usize) {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.arr.q).hint_text("search").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.arr.q).hint_text("Search").desired_width(f32::INFINITY));
         let folders = bank::bank().folders();
         crate::theme::kit::ComboBox::from_id_salt("arr_fold")
             .width(ui.available_width() - 8.0)

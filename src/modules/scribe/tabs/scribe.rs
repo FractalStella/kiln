@@ -368,7 +368,7 @@ impl Scribe {
             }
             crate::ui::menu::sub(ui, "grid", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                    if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
+                    if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         ed.insert_table(r, c);
                         ui.close();
                     }
@@ -535,7 +535,7 @@ impl Tab for Scribe {
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     )
                     .changed();
-                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));
+                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(crate::util::text::pl(format!("{c} character(s)")));
             },
             |ui| {
                 let r = theme::primary_button(

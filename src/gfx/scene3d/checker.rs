@@ -164,10 +164,10 @@ pub fn run(scene: &BuildScene, shared: &Shared, outdoor: bool) -> (Vec<Problem>,
                             let c = fa.2.iter().copied().sum::<Vec3>() / fa.2.len() as f32;
                             out.push(p(
                                 1,
-                                format!(
-                                    "{} and {} have faces on top of each other: they will flicker in the game",
+                                crate::util::text::pl(format!(
+                                    "{} and {} have face(s) on top of each other: they will flicker in the game",
                                     scene.objects[fa.0].name, scene.objects[fb.0].name
-                                ),
+                                )),
                                 Some(scene.objects[fa.0].id),
                                 Some(c),
                             ));
@@ -326,7 +326,7 @@ impl BuildTab {
             if crate::forge_ui::toggle(ui, &mut outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") {
                 rerun = true;
             }
-            ui.label(egui::RichText::new(format!("{e} errors, {wn} warnings")).size(text::SMALL).color(theme::TEXT_MUTED));
+            ui.label(egui::RichText::new(crate::util::text::pl(format!("{e} error(s), {wn} warning(s)"))).size(text::SMALL).color(theme::TEXT_MUTED));
         };
         let items = &self.lv.check.items;
         let parts = Parts { controls: Some(&mut controls), ..Parts::default() };

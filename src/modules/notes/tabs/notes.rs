@@ -422,7 +422,7 @@ impl Notes {
                                 .map_err(|e| e.to_string())
                                 .map_err(anyhow::Error::msg)?;
                         }
-                        Ok(format!("Wrote {} notes to {}", notes.len(), dir.display()))
+                        Ok(crate::util::text::pl(format!("Wrote {} note(s) to {}", notes.len(), dir.display())))
                     },
                 );
             }
@@ -531,12 +531,12 @@ impl Notes {
             "notes",
             |ui| {
                 if let Some(n) = self.doc.notes.get(self.cur) {
-                    theme::fact(ui, "words", format!("{} words", n.text.split_whitespace().count()));
+                    theme::fact(ui, "words", crate::util::text::pl(format!("{} word(s)", n.text.split_whitespace().count())));
                 }
             },
             |ui| {
                 theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
-                theme::fact(ui, "notes", format!("{} notes", self.doc.notes.len()));
+                theme::fact(ui, "notes", crate::util::text::pl(format!("{} note(s)", self.doc.notes.len())));
             },
         );
     }
@@ -642,7 +642,7 @@ impl Notes {
         }
         notify(
             if n > 0 { Level::Success } else { Level::Warn },
-            if n > 0 { format!("Added {n} notes from {}", root.display()) } else { "No .md or .txt files in that folder".to_string() },
+            if n > 0 { crate::util::text::pl(format!("Added {n} note(s) from {}", root.display())) } else { "No .md or .txt files in that folder".to_string() },
         );
     }
 }

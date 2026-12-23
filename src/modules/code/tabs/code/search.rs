@@ -225,7 +225,7 @@ impl Code {
             }
             changed += n;
         }
-        let mut note = format!("Changed {}", if changed == 1 { "1 match".into() } else { format!("{changed} matches") });
+        let mut note = format!("Changed {}", if changed == 1 { "1 match".into() } else { crate::util::text::pl(format!("{changed} match(es)")) });
         if saved > 0 {
             note += &format!(". {} without a tab saved: the old text is in Earlier versions of this file", counted(saved, "file"));
         }
@@ -277,7 +277,7 @@ impl Code {
             } else {
                 self.find_in_folder();
                 self.folder.note = match self.folder.rows.len() {
-                    MOST_ROWS => format!("The first {MOST_ROWS} lines: narrow the search to see the others"),
+                    MOST_ROWS => crate::util::text::pl(format!("The first {MOST_ROWS} line(s): narrow the search to see the others")),
                     n => counted(n, "line"),
                 };
             }

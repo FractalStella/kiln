@@ -302,7 +302,7 @@ impl Home {
                         }
                         if used.values().sum::<usize>() >= crate::workspace::MOST_FILES {
                             ui.label(
-                                egui::RichText::new(format!("Only the first {} files are counted", crate::workspace::MOST_FILES))
+                                egui::RichText::new(crate::util::text::pl(format!("Only the first {} file(s) are counted", crate::workspace::MOST_FILES)))
                                     .small()
                                     .color(theme::TEXT_MUTED),
                             );

@@ -912,7 +912,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             p.look.face = [0.0; 10];
         }
         pick(ui, "look_expression", "Expression", &EXPRESSIONS, &mut p.look.expression);
-        crate::forge_ui::toggle(ui, &mut p.look.mouth_on, "draw mouth", "Lips, teeth and tongue");
+        crate::forge_ui::toggle(ui, &mut p.look.mouth_on, "Draw mouth", "Lips, teeth and tongue");
     });
     part(ui, "Makeup and skin", |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -983,7 +983,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
             crate::ui::colour::button(ui, &mut l.acc_col);
         });
-        crate::forge_ui::toggle(ui, &mut l.bounce, "loose parts swing", "Hair, earrings and bust lag behind while a clip plays");
+        crate::forge_ui::toggle(ui, &mut l.bounce, "Loose parts swing", "Hair, earrings and bust lag behind while a clip plays");
     });
     part(ui, "Character library", |ui| super::library::ui(ui, p));
 }

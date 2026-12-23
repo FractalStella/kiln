@@ -58,7 +58,7 @@ fn reshape(o: &mut Object) {
 impl BuildTab {
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if crate::ui::menu::item(ui, "portrait", "Sprite from image…")
-            .on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters")
+            .on_hover_text("A flat picture standing in the level: signs, grass cards, posters")
             .clicked()
         {
             crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
@@ -78,7 +78,7 @@ impl BuildTab {
                 crate::ui::menu::sub(ui, "", &a.name, |ui| {
                     for c in &a.clips {
                         if crate::ui::menu::item(ui, "", &c.name)
-                            .on_hover_text(format!("{} frames at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" }))
+                            .on_hover_text(crate::util::text::pl(format!("{} frame(s) at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" })))
                             .clicked()
                         {
                             if let Some((w, h, px)) = crate::rigasset::frame(&a, c, 0) {
@@ -96,7 +96,7 @@ impl BuildTab {
             }
         })
         .response
-        .on_hover_text("A Rig 2D character or prop playing one of its clips (Godot AnimatedSprite3D): moving trees, flags, NPCs");
+        .on_hover_text("A Rig 2D character or prop playing one of its clips: moving trees, flags, NPCs");
     }
     pub(super) fn poll_sprites(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(p) = crate::ui::files::take("sprite_img") else { return };
@@ -140,7 +140,7 @@ impl BuildTab {
                     ui.end_row();
                 }
             }
-            ui.label("Pixel size").on_hover_text("Metres per image pixel (Godot pixel_size)");
+            ui.label("Pixel size").on_hover_text("Metres per image pixel");
             if ui.add(crate::theme::drag_value(&mut s.pixel_size).speed(0.0002).range(0.0001..=1.0).max_decimals(4)).changed() {
                 shape = true;
             }
@@ -162,7 +162,7 @@ impl BuildTab {
                     }
                 })
                 .response
-                .on_hover_text("Billboard: the view shows it fixed; Godot turns it to the camera");
+                .on_hover_text("Billboard: the view shows it fixed; the game turns it to the camera");
             ui.end_row();
             ui.label("Edges");
             crate::theme::kit::ComboBox::from_id_salt("sp_alpha")

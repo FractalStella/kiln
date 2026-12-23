@@ -1030,11 +1030,11 @@ impl Engine {
                         acts.push(Act::Call("bus_set", json!([i, "db", db]), Rk::Quiet));
                     }
                     let mut m = b["mute"].as_bool().unwrap_or(false);
-                    if crate::forge_ui::toggle(ui, &mut m, "mute", "") {
+                    if crate::forge_ui::toggle(ui, &mut m, "Mute", "") {
                         acts.push(Act::Call("bus_set", json!([i, "mute", m]), Rk::Quiet));
                     }
                     let mut so = b["solo"].as_bool().unwrap_or(false);
-                    if crate::forge_ui::toggle(ui, &mut so, "solo", "") {
+                    if crate::forge_ui::toggle(ui, &mut so, "Solo", "") {
                         acts.push(Act::Call("bus_set", json!([i, "solo", so]), Rk::Quiet));
                     }
                     if i > 0 {
@@ -1444,7 +1444,7 @@ impl Engine {
             }
             if this.xf.multi.len() > 1 {
                 ui.label(
-                    egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
+                    egui::RichText::new(crate::util::text::pl(format!("{} node(s) selected: edits apply to all", this.xf.multi.len())))
                         .color(theme::ACCENT)
                         .size(crate::theme::text::BODY),
                 );
@@ -1530,7 +1530,7 @@ impl Engine {
         let mut target_changed: bool = false;
         ui.horizontal_wrapped(|ui| {
             ui.label("Connect");
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("Signal").desired_width(90.0));
             ui.label("to");
             crate::theme::kit::ComboBox::from_id_salt("conn_target")
                 .width(110.0)
@@ -1554,7 +1554,7 @@ impl Engine {
                         }
                     }
                 });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("Method").desired_width(90.0));
             if !methods.is_empty() {
                 crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("").show_ui(ui, |ui| {
                     for m in &methods {
@@ -2048,7 +2048,7 @@ impl Engine {
             Some(Dlg::NewScene { dir, name, root }) => {
                 window::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
+                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("Scene name").desired_width(260.0));
                     theme::autofocus(&nr);
                     let roots = ["Node2D", "Node3D", "Control", "Node"];
                     crate::theme::kit::ComboBox::from_id_salt("newscene_root")

@@ -37,7 +37,7 @@ pub const CLASSES: &[Class] = &[
         tip: "When the player walks in: sets off its targets and sends an event your scripts can listen to",
         fields: &[
             TARGET,
-            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in Godot"),
+            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in the game"),
             f("once", "Only once", FK::Bool, "true", ""),
             f("delay", "Delay (s)", FK::Num, "0", ""),
         ],

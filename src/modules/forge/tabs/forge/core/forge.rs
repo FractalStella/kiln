@@ -177,7 +177,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         t
     };
     ui.horizontal_wrapped(|ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("find a moment").desired_width(160.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Find a moment").desired_width(160.0));
         if crate::theme::kit::selectable_label(ui, tag.is_empty(), "all").clicked() {
             tag.clear();
         }

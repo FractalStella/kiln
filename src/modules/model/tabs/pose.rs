@@ -390,7 +390,7 @@ impl Tab for Pose {
                 crate::theme::export_window(&r, |ui| {
                     theme::section(ui, "Render this scene");
                     for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() {
-                        crate::theme::kit::selectable_value(ui, &mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1));
+                        crate::theme::kit::selectable_value(ui, &mut size, i as u8, format!("{} × {}   ({l})", s.0, s.1));
                     }
                     ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::TEXT_MUTED));
                     ui.add_space(4.0);

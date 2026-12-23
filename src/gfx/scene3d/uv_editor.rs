@@ -931,7 +931,7 @@ impl BuildTab {
                     3 => {
                         bake_auto(m, scl, Some(&wmx), &faces, size, texel);
                         let n = share_mirrored(m, &faces);
-                        note = Some(format!("{n} faces now share their mirror's layout"));
+                        note = Some(crate::util::text::pl(format!("{n} face(s) now share their mirror's layout")));
                     }
                     _ => {
                         for &i in &faces {
@@ -975,7 +975,7 @@ impl BuildTab {
             self.commit(scene, "uv transform");
         }
         self.uv_extra_rows(ui, scene, id, &faces, size);
-        ui.small(format!("{} faces on {}x{}. W E R move, turn, scale (X Y lock). A all, L island, P pin, Alt P unpin, V stitch, M weld. Shift right click puts the 2D cursor.", faces.len(), size.0, size.1));
+        ui.small(crate::util::text::pl(format!("{} face(s) on {}x{}. W E R move, turn, scale (X Y lock). A all, L island, P pin, Alt P unpin, V stitch, M weld. Shift right click puts the 2D cursor.", faces.len(), size.0, size.1)));
         let avail = ui.available_size().max(vec2(200.0, 200.0));
         let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
         self.uv.canvas = rect;

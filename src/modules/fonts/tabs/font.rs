@@ -1034,7 +1034,7 @@ impl FontTab {
             ui,
             "font",
             |ui| {
-                theme::fact(ui, "characters", format!("{} characters in the sets", self.list.len()));
+                theme::fact(ui, "characters", crate::util::text::pl(format!("{} character(s) in the sets", self.list.len())));
                 theme::fact(ui, "drawn", format!("{} drawn", self.drawn(&self.list)));
             },
             |ui| {
@@ -1842,11 +1842,11 @@ impl FontTab {
         let pages = list.len().div_ceil(per);
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new(format!(
-                "{} characters · {per} per page · {pages} {}",
+            egui::RichText::new(crate::util::text::pl(format!(
+                "{} character(s) · {per} per page · {pages} {}",
                 list.len(),
                 if pages == 1 { "page" } else { "pages" }
-            ))
+            )))
             .color(theme::TEXT),
         );
         ui.add_space(6.0);

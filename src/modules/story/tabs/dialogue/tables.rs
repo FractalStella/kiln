@@ -75,7 +75,7 @@ impl DialogueTab {
             }
             for (i, v) in self.d.variables.iter_mut().enumerate() {
                 let bin = table_row(ui, ("variable", i), "Remove this variable", |ui| {
-                    let name = kit::TextEdit::singleline(&mut v.name).hint_text("name");
+                    let name = kit::TextEdit::singleline(&mut v.name).hint_text("Name");
                     if ui.add_sized(vec2(widths[0], size::CONTROL), name).changed() {
                         v.name = identifier(&v.name);
                         changed = true;
@@ -87,7 +87,7 @@ impl DialogueTab {
                             }
                         });
                     });
-                    let start = kit::TextEdit::singleline(&mut v.default).hint_text("start value");
+                    let start = kit::TextEdit::singleline(&mut v.default).hint_text("Start value");
                     changed |= ui.add_sized(vec2(widths[2], size::CONTROL), start).changed();
                 });
                 if bin {
@@ -149,7 +149,7 @@ fn arguments_field(ui: &mut egui::Ui, width: f32, args: &mut Vec<String>) -> boo
     let typing = ui.memory(|m| m.has_focus(id));
     let kept = if typing { ui.data(|d| d.get_temp::<String>(id)) } else { None };
     let mut typed = kept.unwrap_or_else(|| args.join(", "));
-    let field = kit::TextEdit::singleline(&mut typed).id(id).hint_text("sound, volume");
+    let field = kit::TextEdit::singleline(&mut typed).id(id).hint_text("Sound, volume");
     let changed = ui.add_sized(vec2(width, size::CONTROL), field).changed();
     if changed {
         *args = arguments(&typed);

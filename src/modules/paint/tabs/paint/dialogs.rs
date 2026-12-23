@@ -30,10 +30,10 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
 /// The Export window's sizes, for pixel art that must stay crisp where it is shown bigger.
 const EXPORT_TIMES: [(u32, &str, &str); 4] = [
-    (1, "1x", "The canvas's own size"),
-    (2, "2x", "Twice as big, every pixel a hard square"),
-    (4, "4x", "Four times as big, every pixel a hard square"),
-    (8, "8x", "Eight times as big, every pixel a hard square"),
+    (1, "1×", "The canvas's own size"),
+    (2, "2×", "Twice as big, every pixel a hard square"),
+    (4, "4×", "Four times as big, every pixel a hard square"),
+    (8, "8×", "Eight times as big, every pixel a hard square"),
 ];
 /// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
 const MAX_EXPORT_SIDE: i32 = 16384;
@@ -360,7 +360,7 @@ impl Paint {
                         }
                     };
                     ui.label(
-                        egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
+                        egui::RichText::new(format!("{} × {} px, placed at {tw} × {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
                     );
                     if (tw, th) != (img.w, img.h) {
                         crate::theme::segmented_icons(

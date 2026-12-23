@@ -227,7 +227,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "shade ramp",
         "default colour",
         "colours",
-        "flat color",
+        "flat colour",
         "re-skin",
     ]) {
         "sparkle"

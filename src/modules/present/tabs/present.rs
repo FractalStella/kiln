@@ -708,7 +708,7 @@ impl Present {
         }
         let Some(o) = self.objs().iter().find(|o| self.sel.contains(&o.id)).cloned() else { return };
         ui.label(
-            egui::RichText::new(if self.sel.len() > 1 { format!("{} objects", self.sel.len()) } else { o.kind.name().to_string() })
+            egui::RichText::new(if self.sel.len() > 1 { crate::util::text::pl(format!("{} object(s)", self.sel.len())) } else { o.kind.name().to_string() })
                 .color(theme::TEXT_MUTED),
         );
         if !o.kind.is_line() && o.kind != Kind::Image {
@@ -1633,7 +1633,7 @@ impl Tab for Present {
             let (deck, media) = (self.deck.clone(), self.media.clone());
             std::thread::spawn(move || {
                 match save_slide_pictures(deck.slides.len(), &dir, |i| export::png_rgb(&export::render(&deck, i, &media, 1920))) {
-                    Ok(n) => notify(Level::Info, format!("Saved {n} slide pictures in {}", dir.display())),
+                    Ok(n) => notify(Level::Info, crate::util::text::pl(format!("Saved {n} slide picture(s) in {}", dir.display()))),
                     Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             });

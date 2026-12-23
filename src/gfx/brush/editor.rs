@@ -129,7 +129,7 @@ fn pen_button(ui: &mut egui::Ui, v: &mut Vals, label: &str, dynamic: Option<Key>
     };
     let mut on = v.dynm(id).src & PRESS != 0;
     let tip = format!("Pen pressure changes {}. Its curve and the other pen inputs are under {}", label.to_lowercase(), panel::PEN);
-    let pressed = gated(ui, needs(v, id), |ui| theme::icon_toggle(ui, &mut on, "pressure", &tip).changed());
+    let pressed = gated(ui, needs(v, id), |ui| theme::icon_toggle(ui, &mut on, "Pressure", &tip).changed());
     if pressed {
         set_source(v, id, PRESS, on, first_min(id, PRESS));
     }

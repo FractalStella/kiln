@@ -85,7 +85,7 @@ impl Code {
             ui.label(RichText::new(&name).strong().color(theme::TEXT));
             ui.label(RichText::new(crate::util::text::size_text(shown.bytes)).color(theme::TEXT_MUTED));
             if let Some([w, h]) = shown.size {
-                ui.label(RichText::new(format!("{w} x {h}")).color(theme::TEXT_MUTED));
+                ui.label(RichText::new(format!("{w} × {h}")).color(theme::TEXT_MUTED));
             }
             if kind == Kind::Image {
                 if theme::quiet_button(ui, "Fit", "Fit the picture to the window").clicked() {

@@ -115,7 +115,7 @@ impl DialogueTab {
                 act = Some(Act::StartFromSelected);
             }
             let tip = "Follow along on the canvas: the node being played stays in the middle, even in other conversations";
-            theme::icon_toggle(ui, &mut self.follow, "camview", tip);
+            theme::icon_toggle(ui, &mut self.follow, "Camera view", tip);
             if self.stage.active && self.runner.as_ref().is_none_or(|r| r.state == State::Idle) {
                 ui.label(RichText::new("The end").color(DIM));
             }
@@ -220,7 +220,7 @@ impl DialogueTab {
                 expr::V::Float(n) => ui.add(kit::DragValue::new(n).speed(0.05)).changed(),
                 expr::V::Str(words) => ui.add(kit::TextEdit::singleline(words)).changed(),
                 expr::V::Null => {
-                    ui.label("null");
+                    ui.label("Null");
                     false
                 }
             });

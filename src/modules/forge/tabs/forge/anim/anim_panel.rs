@@ -383,7 +383,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("anim_start").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(14.0);
             ui.vertical_centered(|ui| {
-                let heading = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
+                let heading = if player.is_some() { "No animations here yet".to_string() } else { crate::util::text::pl(format!("{name} has no animation(s) yet")) };
                 ui.add(
                     egui::Label::new(
                         RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
@@ -605,7 +605,7 @@ impl Engine {
 
     fn anim_create(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str) {
         ui.set_min_width(200.0);
-        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("name, like walk"));
+        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("Name, like walk"));
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (crate::theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
             let name = std::mem::take(&mut self.xf.x.dope.new_name).trim().to_string();
