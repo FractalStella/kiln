@@ -1317,3 +1317,12 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
     assert!(tips > 20, "only {tips} tooltips appeared");
     assert!(bad.is_empty(), "{} overlaps in popups", bad.len());
 }
+
+#[test]
+fn team_and_git_tracker_open_as_tabs() {
+    let (_ctx, _rs, mut app, _frame) = setup();
+    for id in ["team", "projects"] {
+        app.switch_to(suite::module(id));
+        assert!(app.sheet.is_none() && app.module.is_some_and(|m| m.id == id), "{id} opens as a tab");
+    }
+}
