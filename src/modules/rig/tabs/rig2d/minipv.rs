@@ -1,4 +1,10 @@
 use super::*;
+use crate::ui::window;
+
+/// The title and the two rows under the picture.
+const CONTROLS_H: f32 = 4.0 * crate::theme::ROW_H;
+/// Least width for those rows: the picture may be dragged smaller than its buttons.
+const CONTROLS_W: f32 = 300.0;
 
 pub struct Mini {
     pub on: bool,
@@ -103,12 +109,13 @@ impl Rig2d {
         let Some(tex) = self.mini.tex else { return };
         let (mut open, mut play, mut cam, mut follow, mut mt) = (true, self.mini.play, self.mini.cam, self.mini.follow, self.mini.t);
         let mut disp = self.mini.disp;
-        egui::Window::new("Preview (P)")
+        let margin = ctx.global_style().spacing.window_margin.sum() + egui::Vec2::splat(2.0 * crate::theme::BORDER_WIDTH);
+        window::Window::new("Preview (P)")
             .id(egui::Id::unique("rig2d_minipv"))
             .open(&mut open)
             .resizable(false)
             .collapsible(true)
-            .fixed_size(vec2(disp.x, disp.y + 56.0))
+            .fixed_size(vec2(disp.x.max(CONTROLS_W), disp.y + CONTROLS_H) + margin)
             .default_pos(canvas.right_bottom() - vec2(370.0, 346.0))
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover());

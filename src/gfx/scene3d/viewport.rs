@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use egui::Align2;
 use rayon::prelude::*;
 
@@ -1267,7 +1268,7 @@ impl BuildTab {
         }
         let mut open = true;
         let mut go = None;
-        egui::Window::new("History")
+        window::Window::new("History")
             .open(&mut open)
             .default_size(vec2(240.0, 320.0))
             .default_pos(self.vp_rect.right_top() + vec2(-260.0, 40.0))

@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{
         Level, Tab, TabCtx,
@@ -697,7 +698,7 @@ impl Foley {
         let shown = self.shown().len();
         let mut close = false;
         let mut act = None;
-        let m = egui::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
             ui.set_width(400.0);
             ui.label(egui::RichText::new("Export sounds").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);

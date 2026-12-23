@@ -1,5 +1,6 @@
 use super::uv_tools;
 use super::*;
+use crate::ui::window;
 use egui::{Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
 
 pub type Corner = (usize, usize);
@@ -782,7 +783,7 @@ impl BuildTab {
             return;
         }
         let mut open = true;
-        egui::Window::new("UV editor")
+        window::Window::new("UV editor")
             .open(&mut open)
             .default_size(vec2(560.0, 620.0))
             .default_pos(pos2(300.0, 70.0))

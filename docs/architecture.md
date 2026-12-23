@@ -52,6 +52,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Gradient editor, curve editor | `ui::gradient`, `ui::curve`, being built (2.13) | Paint's `gradient.rs`, `adjust_ui.rs` (do not copy: wait for the move) |
 | **Containers** | | |
 | Menu, submenu, right-click menu | `ui::menu`, being built (2.4) | `theme::menu_item_icon`, `sub_menu`, `more_menu`, `icon_menu` |
+| Any window or modal, and its size | `ui::window`: `Window`, `Modal`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |

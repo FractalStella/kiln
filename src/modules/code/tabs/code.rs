@@ -17,6 +17,8 @@ pub mod tree;
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -980,7 +982,8 @@ impl Code {
         hits.truncate(40);
         let mut pick: Option<PathBuf> = None;
         let mut close = false;
-        egui::Window::new("Go to file")
+        window::Window::new("Go to file")
+            .default_height(crate::theme::size::CARD_H)
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
@@ -989,6 +992,10 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
                 r.request_focus();
+                if r.changed() {
+                    sel = 0;
+                }
+                let before = if r.changed() { usize::MAX } else { sel };
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     sel = (sel + 1).min(hits.len().saturating_sub(1));
                 }
@@ -1001,11 +1008,17 @@ impl Code {
                 if ui.input(|i| i.key_pressed(Key::Enter)) {
                     pick = hits.get(sel).map(|h| h.1.clone());
                 }
-                for (i, (_, p)) in hits.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p)).clicked() {
-                        pick = Some(p.clone());
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    for (i, (_, p)) in hits.iter().enumerate() {
+                        let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
+                        if i == sel && sel != before {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() {
+                            pick = Some(p.clone());
+                        }
                     }
-                }
+                });
             });
         self.quick = if close || pick.is_some() { None } else { Some((q, sel.min(hits.len().saturating_sub(1)))) };
         if let Some(p) = pick {
@@ -1268,8 +1281,11 @@ impl Tab for Code {
             self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
-        egui::Panel::bottom(egui::Id::unique("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
+        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show_still(ui, |ui| self.tree_panel(ui));
+        egui::Panel::bottom(egui::Id::unique("code_bottom_panel"))
+            .resizable(true)
+            .default_size(180.0)
+            .show_still(ui, |ui| self.bottom_ui(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             if self.godot.reference.open {
                 self.reference_page(ui);

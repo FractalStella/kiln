@@ -1,6 +1,7 @@
 use super::{Bottom, Code, Row, tree};
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -337,7 +338,7 @@ impl Code {
             FileAsk::Rename(..) => "Rename",
             FileAsk::Delete(..) => "Delete",
         };
-        egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
+        window::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
             theme::dialog_look(ui);
             match &mut ask {
                 FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {

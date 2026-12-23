@@ -1,5 +1,6 @@
 use super::{keyops::*, *};
 use crate::theme;
+use crate::ui::window;
 
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
     let key = egui::Id::unique("rig2d_clip_drag");
@@ -492,7 +493,7 @@ impl Rig2d {
                 None => self.x.del_clip = None,
                 Some(name) => {
                     let mut act = None;
-                    egui::Window::new("Delete clip?")
+                    window::Window::new("Delete clip?")
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])

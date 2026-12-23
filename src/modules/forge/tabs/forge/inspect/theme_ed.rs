@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
@@ -52,7 +53,7 @@ impl Engine {
         let mut new_name: String = self.xf.x.theme_ed.new_name.clone();
         let err: String = self.xf.x.theme_ed.err.clone();
         let mut calls: Vec<(&'static str, Value)> = Vec::new();
-        egui::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
+        window::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
             ui.label(RichText::new(&path).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             if !err.is_empty() {
                 ui.label(RichText::new(&err).color(crate::theme::DANGER));
