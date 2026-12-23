@@ -66,8 +66,11 @@ pub fn look_panel(app: &mut Rig2d, ui: &mut egui::Ui) {
         crate::theme::empty_note(ui, "filter", "No rig open", "Open a file first");
         return;
     }
+    use crate::screenfx::filter::{Previews, filter_ui};
     let mut look = current_filter(app);
-    if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut look) {
+    let (gpu, rs) = (&app.gpu, &app.rs);
+    let pictures = app.looks.get_or_insert_with(|| Previews::new(gpu, rs));
+    if filter_ui(ui, "rig2d", &mut look, pictures) {
         if ui.input(|i| i.pointer.any_down()) {
             set_filter_live(app, look);
         } else {

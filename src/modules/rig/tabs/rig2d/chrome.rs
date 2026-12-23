@@ -158,8 +158,6 @@ impl Rig2d {
             .on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in")
             .changed();
         self.dirty |= changed;
-        menu::check(ui, &mut self.mini.on, "Small preview  P")
-            .on_hover_text("Plays the clip on its own loop, without helpers, while you keep editing");
         ui.separator();
         self.panel_rows(ui);
         if menu::tick(ui, self.qa.simple, "Simple")
@@ -243,21 +241,37 @@ impl Rig2d {
         if self.doc.is_none() {
             return String::new();
         }
+        if let Some(b) = self.qa.reparent {
+            return format!("Click the new parent of {}. Empty space means no parent, Esc cancels.", self.bone_name(b));
+        }
         match self.tool {
             Tool::Select => String::new(),
-            Tool::Bone => if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone (chain: just keep dragging out bones). Esc ends the chain, Alt+drag draws an unparented bone.".into() } else { "Drag to draw a root bone. The next bone you draw auto-parents to the selected one, so a chain is just drag, drag, drag. Esc ends the chain, Alt+drag draws unparented.".into() },
-            Tool::Mesh => "Select a layer, then drag its points to bend it. Mesh detail is in the inspector (Mesh).".into(),
-            Tool::Weights => "Click a bone to pick it (or choose it above), then paint over a skinned layer.".into(),
+            Tool::Bone if matches!(self.sel, Sel::Bone(_)) => {
+                "Drag to add a child of the selected bone. Esc ends the chain, Alt+drag draws one without a parent.".into()
+            }
+            Tool::Bone => "Drag to draw a bone. The next one you draw becomes its child.".into(),
+            Tool::Mesh if self.sel_node().is_none() => "Click a layer to bend it.".into(),
+            Tool::Mesh if self.mode == Mode::Animate => "Drag the points: the bend is keyed at the playhead.".into(),
+            Tool::Mesh => "Drag the points to shape the layer at rest.".into(),
+            Tool::Weights => self.weights_step().into(),
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
-            Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
-            Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options above).".into(),
-            Tool::Text => "Click where the bubble goes (pick a style in the row above), then type. Click an existing text to edit it; drag its white dot to aim the tail.".into(),
-            Tool::Hole => if self.sel_node().is_some() { "Drag across the opening (its width and tilt), or just click it. Then move the object toward the hole: it bends in on its own. Pink handles move / size the hole.".into() } else { "Select the layer or group that should go into the hole first.".into() },
+            Tool::Liquid => "Drag from start to end, or click the points of a path and double-click to finish.".into(),
+            Tool::Mask if self.sel_node().is_none() => "Click the layer or group to mask.".into(),
+            Tool::Mask if self.ext_ui.mask_kind == tools::MaskKind::Polygon => {
+                "Click the points of the mask. Click the first one or press Enter to close it.".into()
+            }
+            Tool::Mask => "Drag over the part to show.".into(),
+            Tool::Text => "Click where the bubble goes, then type. Click a text to edit it, drag its white dot to aim the tail.".into(),
+            Tool::Hole if self.sel_node().is_some() => {
+                "Drag across the opening, or click it. Then move the layer near it: it bends in by itself.".into()
+            }
+            Tool::Hole => "Click the layer or group that goes into the hole.".into(),
         }
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let fresh = theme::message_fresh(ui, "rig2d", &self.status);
+        // A question that waits for a click goes before the last message.
+        let fresh = theme::message_fresh(ui, "rig2d", &self.status) && self.qa.reparent.is_none();
         let step = self.coach();
         theme::status_bar(
             ui,

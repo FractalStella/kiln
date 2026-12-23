@@ -39,14 +39,17 @@ impl Rig2d {
     pub(super) fn smart_pick(&self, p: Pos2, w: V2) -> Option<Id> {
         let st = self.pick_stack(w);
         let first = st.first().copied();
-        let again = self.multi.last_click.get().is_some_and(|q| q.distance(p) < 6.0);
-        match (again, self.sel) {
+        match (self.clicked_here(p), self.sel) {
             (true, Sel::Node(cur)) => match st.iter().position(|x| *x == cur) {
                 Some(i) => st.get(i + 1).or(st.first()).copied(),
                 None => first,
             },
             _ => first,
         }
+    }
+    /// The last click was at this spot, so another one takes the layer below.
+    fn clicked_here(&self, p: Pos2) -> bool {
+        self.multi.last_click.get().is_some_and(|q| q.distance(p) < 6.0)
     }
     fn outline(&self, id: Id) -> Vec<(V2, V2)> {
         let (Some(doc), Some((_, v))) = (self.doc.as_ref(), self.layer_world.iter().find(|(i, _)| *i == id)) else { return vec![] };
@@ -101,34 +104,23 @@ impl Rig2d {
                 }
             }
         }
-        if self.show_bones {
+        // Names only while something is being picked: a bone's new parent, or the layer below one just clicked.
+        if self.qa.reparent.is_some() {
             if let Some(b) = self.hit_bone(origin, p) {
-                let n = doc
-                    .bones
-                    .iter()
-                    .find(|x| x.id == b)
-                    .map_or("bone".to_string(), |x| crate::gfx::rig2d::rig::display_name(&x.name).to_string());
-                Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), crate::theme::INFO);
-                return;
+                Self::tag(painter, p + vec2(18.0, 14.0), &self.bone_name(b), crate::theme::TEXT_MUTED);
             }
+            return;
         }
         let w = self.s2w(origin, p);
-        let st = self.pick_stack(w);
         let Some(next) = self.smart_pick(p, w) else { return };
-        let selected = matches!(self.sel, Sel::Node(c) if c == next);
-        if !selected {
+        if !matches!(self.sel, Sel::Node(c) if c == next) {
             let col = crate::theme::a(crate::theme::TEXT, 170);
             for (a, b) in self.outline(next) {
                 painter.line_segment([self.w2s(origin, a), self.w2s(origin, b)], Stroke::new(1.5, col));
             }
+            if self.clicked_here(p) {
+                Self::tag(painter, p + vec2(18.0, 14.0), &format!("Click again: {}", name(next)), crate::theme::TEXT_MUTED);
+            }
         }
-        let below = st.len().saturating_sub(1);
-        let txt = match (selected, below) {
-            (true, 0) => return,
-            (true, _) => format!("{} - click again for the layer below", name(next)),
-            (false, 0) => name(next),
-            (false, n) => format!("{}  (+{n} below: click again to dig)", name(next)),
-        };
-        Self::tag(painter, p + vec2(18.0, 14.0), &txt, if selected { ember } else { crate::theme::TEXT_MUTED });
     }
 }

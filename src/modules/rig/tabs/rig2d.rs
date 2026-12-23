@@ -126,7 +126,7 @@ pub struct Rig2d {
     show_mesh: bool,
     opts: ImportOpts,
     status: String,
-    loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
+    loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>)>,
     drag: Option<Drag>,
     pose: Option<Pose>,
     layer_world: Vec<(Id, Vec<V2>)>,
@@ -154,6 +154,8 @@ pub struct Rig2d {
     dr: drive_ui::DriveUi,
     panels: docks::State,
     sc: scene_ui::State,
+    /// The pictures of the Look panel, drawn when it first opens.
+    looks: Option<crate::screenfx::filter::Previews>,
     qa: qa::Qa,
     ex: exportui::ExportUi,
 }
@@ -195,7 +197,7 @@ impl Rig2d {
             playing: false,
             fx_on: true,
             show_bones: true,
-            show_mesh: true,
+            show_mesh: false,
             opts: ImportOpts::default(),
             status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(),
             loading: None,
@@ -226,6 +228,7 @@ impl Rig2d {
             dr: Default::default(),
             panels: Default::default(),
             sc: Default::default(),
+            looks: None,
             qa: Default::default(),
             ex: Default::default(),
         }
@@ -238,7 +241,7 @@ impl Rig2d {
             let _ = tx.send(import::open(&p, &o));
         });
         self.status = format!("Loading {}…", path.display());
-        self.loading = Some((path, rx, std::time::Instant::now()));
+        self.loading = Some((path, rx));
     }
     fn poll_loading(&mut self) {
         self.record_export();
@@ -268,17 +271,16 @@ impl Rig2d {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
-        let Some((path, rx, t0)) = &self.loading else { return };
+        let Some((path, rx)) = &self.loading else { return };
         let res = match rx.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return,
             Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("the importer stopped unexpectedly (the file may be corrupt)")),
         };
-        let (path, t0) = (path.clone(), *t0);
+        let path = path.clone();
         self.loading = None;
         match res {
             Ok(imp) => {
-                let t1 = std::time::Instant::now();
                 let mut doc = Doc::from_import(&self.gpu, imp);
                 sync::link(&mut doc, &path);
                 let (mut l, mut g) = (0, 0);
@@ -289,14 +291,12 @@ impl Rig2d {
                     }
                 }
                 self.status = format!(
-                    "{} - {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}",
+                    "{}: {} × {} px, {} layers, {} groups{}",
                     path.file_name().unwrap_or_default().to_string_lossy(),
                     doc.width,
                     doc.height,
                     l,
                     g,
-                    (t1 - t0).as_secs_f64() * 1000.0,
-                    t1.elapsed().as_secs_f64() * 1000.0,
                     if doc.notes.is_empty() { String::new() } else { crate::pl(format!(" · {} note(s)", doc.notes.len())) }
                 );
                 self.multi.undo_rev += 1;
@@ -543,10 +543,7 @@ impl Rig2d {
         if self.mode == Mode::Animate {
             if let Target::Node(i) = t {
                 if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) {
-                    self.nudge(
-                        "This layer is skinned to bones: in Animate, pose the bones instead (move the layer itself in Setup)",
-                        Some(Mode::Setup),
-                    );
+                    self.nudge("This layer is skinned to bones: in Animate, pose the bones instead (move the layer itself in Setup)");
                     return false;
                 }
             }
@@ -940,7 +937,7 @@ impl Rig2d {
                 self.clean = !self.clean;
             }
             if k(egui::Key::P) {
-                self.mini.on = !self.mini.on;
+                self.panels.flip = Some(docks::PREVIEW);
             }
             if k(egui::Key::Enter) && self.is_ext_tool() {
                 self.ext_enter();
@@ -1293,7 +1290,7 @@ impl Rig2d {
     fn set_tool(&mut self, t: Tool) {
         if t == Tool::Bone && self.mode == Mode::Animate {
             self.set_mode(Mode::Setup);
-            self.nudge("Switched to Setup: bones are drawn in Setup (Tab goes back to Animate)", Some(Mode::Animate));
+            self.nudge("Switched to Setup: bones are drawn in Setup (Tab goes back to Animate)");
         }
         self.tool = t;
     }
@@ -1314,10 +1311,7 @@ impl Rig2d {
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {
-            self.nudge(
-                "Setup edits the rest pose, so the playhead is locked. Switch to Animate (Tab) to scrub and key",
-                Some(Mode::Animate),
-            );
+            self.nudge("Setup edits the rest pose, so the playhead is locked. Switch to Animate (Tab) to scrub and key");
             true
         } else {
             false
@@ -1326,7 +1320,7 @@ impl Rig2d {
     fn toggle_play(&mut self) {
         if !self.playing && self.mode == Mode::Setup {
             self.set_mode(Mode::Animate);
-            self.nudge("Playing switched to Animate (Tab goes back to Setup)", Some(Mode::Setup));
+            self.nudge("Playing switched to Animate (Tab goes back to Setup)");
         }
         self.playing = !self.playing;
         if self.playing {
@@ -1486,8 +1480,6 @@ impl Rig2d {
             self.drag_end();
         }
 
-        self.mini_preview(ui.ctx(), rect);
-        self.prompt_overlay(ui, rect);
         if self.clean {
             if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() {
                 if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) {
@@ -1688,7 +1680,7 @@ impl Rig2d {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_drag_begin(origin, p),
             Tool::Bone => {
                 if self.mode == Mode::Animate {
-                    self.nudge("Bones are drawn in Setup", Some(Mode::Setup));
+                    self.nudge("Bones are drawn in Setup");
                     return;
                 }
                 let (mut head, mut parent) = (w, None);
@@ -1714,8 +1706,6 @@ impl Rig2d {
                         return;
                     }
                 }
-                self.status =
-                    "Weights: select a skinned layer, pick the bone in the row above (or click a bone), then drag over the mesh".into();
                 self.drag = Some(Drag::Pan);
             }
             Tool::Mesh => self.mesh_drag_begin(origin, p),
@@ -1806,7 +1796,6 @@ impl Rig2d {
                     if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) {
                         self.nudge(
                             "This layer is skinned to bones: in Animate, drag its bones to pose it (move the layer itself in Setup)",
-                            Some(Mode::Setup),
                         );
                         return;
                     }

@@ -305,3 +305,15 @@ pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
         std::thread::yield_now();
     }
 }
+
+/// A look whose effect was renamed or removed would silently do less.
+#[test]
+fn every_ready_made_look_has_all_its_effects() {
+    let mut ids = std::collections::HashSet::new();
+    for l in filter::FILTERS {
+        assert!(ids.insert(l.id), "{} twice", l.id);
+        let stack = filter::make(l.id).unwrap();
+        assert_eq!(stack.items.len(), l.templates.len(), "{}", l.id);
+        assert_eq!(stack.name, l.id, "files find the look by its id");
+    }
+}

@@ -57,17 +57,24 @@ fn every_panel_has_one_place() {
     for (panel, ..) in PANELS {
         assert_ne!(t.shown(panel), t.hidden.iter().any(|h| h == panel), "{panel}");
     }
-    assert_eq!(t.hidden, SCENE);
+    assert_eq!(t.hidden[..SCENE.len()], SCENE);
 }
 
 #[test]
 fn a_scene_panel_opens_beside_the_inspector() {
     let ctx = egui::Context::default();
-    HOST.bring(&ctx, default_tree, LOOK, |t| home(t, LOOK));
+    HOST.bring(&ctx, default_tree, LOOK, |t| home(t, LOOK, Rect::NOTHING));
     let t = HOST.load(&ctx, default_tree);
     assert!(t.shown(LOOK));
     HOST.put_away(&ctx, default_tree, LOOK);
     assert!(!HOST.load(&ctx, default_tree).shown(LOOK));
+}
+
+#[test]
+fn the_preview_floats_inside_the_canvas() {
+    let canvas = egui::Rect::from_min_size(pos2(40.0, 60.0), vec2(800.0, 500.0));
+    let Drop::Float([x, y, w, h]) = home(&default_tree(), PREVIEW, canvas) else { panic!("the preview floats") };
+    assert!(canvas.contains_rect(egui::Rect::from_min_size(pos2(x, y), vec2(w, h))));
 }
 
 #[test]
