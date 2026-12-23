@@ -612,7 +612,9 @@ impl Host<'_> {
                     // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
                     // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
                     let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));
-                    let head = ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::drag());
+                    let head = super::grab_area(head, 2);
+                    let head =
+                        ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::click_and_drag());
                     if head.hovered() || head.dragged() {
                         ctx.set_cursor_icon(if head.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                     }
