@@ -2,9 +2,9 @@
 
 ## This side
 
-**Merged:** 0.2, 0.3, 1.1 (#268, Forge tests on it still running), 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 (not yet shot with the engine), 1.8, 1.9, 1.10, 1.11, 2.1, 2.2, 2.3, 4.13, 5.6, 6.1, 8.4, 8.19. 0.1: pull requests 213, 251 and 255 are in. #273 (keeps copies of removed modules' files), #276 (faster screenshot runs), #282 (UI design leftovers).
+**Merged:** 0.2, 0.3, 1.1 (#268, Forge tests on it still running), 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 (not yet shot with the engine), 1.8, 1.9, 1.10, 1.11, 2.1, 2.2, 2.3, 2.22 (#287), 4.13, 5.6, 6.1, 8.4, 8.19. 0.1: pull requests 213, 251 and 255 are in. #273 (keeps copies of removed modules' files), #276 (faster screenshot runs), #282 (UI design leftovers).
 
-**Open pull requests:** 2.4 (#278), 2.5 (#299), 2.8 (#300), 2.9 (#286), 2.11 (#289), 2.13 (#291), 2.14 (#290), 2.18 (#297), 2.22 (#287), 2.23 (#292), 2.24 (#298), 4.1 (#295), #281 (engine tests), #294 (batch of eight).
+**Open pull requests:** 2.4 (#278), 2.5 (#299), 2.8 (#300), 2.9 (#286), 2.11 (#289), 2.13 (#291), 2.14 (#290), 2.18 (#297), 2.23 (#292), 2.24 (#298), 4.1 (#295), #281 (engine tests), #294 (batch of eight).
 
 **Your Forge `write_back` request:** holds, fixed and merged (#284). You can go ahead with giving animations to the Library.
 
@@ -29,6 +29,8 @@
 - #294 merges as soon as its tests are checked and pass; its thread has resumed after a pause. #296 goes right after.
 - #300 (2.8), #299 (2.5) and #298 (2.24) go in this side's next batch.
 - **2.7 (floating popups) is yours, then 2.12 (colour picker).** Start 2.7 now from #299's branch; no need to wait for its merge.
+
+**2.22 is in `release` (#287).** Paint's layer rows use the shared row `ui::tree_list::Row` (Rig and Model use it too). For your 5.4: build on it; blend mode and opacity at a row's right end go in the row's `Marks` part. If #296 was written before this, bring `release` in.
 
 **Everything else not marked "other Claude" in the plan** is this side's.
 
