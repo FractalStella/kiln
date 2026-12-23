@@ -556,10 +556,8 @@ impl Rig2d {
             if moved.play {
                 self.toggle_play();
             }
-            if moved.time && !self.playhead_locked() {
-                self.t = time;
-                self.dirty = true;
-                self.refresh_pose();
+            if moved.time {
+                self.set_playhead(time);
             }
             if moved.clip {
                 bump_rev();

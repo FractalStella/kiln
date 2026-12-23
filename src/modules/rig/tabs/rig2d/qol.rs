@@ -145,7 +145,7 @@ impl Rig2d {
     fn fps(&self) -> f32 {
         self.cur_anim().map_or(30.0, |a| a.fps.max(1.0))
     }
-    fn goto(&mut self, t: f32) {
+    pub(super) fn goto(&mut self, t: f32) {
         if self.playhead_locked() {
             return;
         }

@@ -45,6 +45,10 @@ impl Animator {
         if pinned > 0 {
             let strip = Rect::from_min_size(out.lanes.min, vec2(out.lanes.width(), crate::theme::size::ROW));
             self.marker_flags(ui, real, strip, &|t| axis.x(t), &|x| axis.at(x));
+            let guides = ui.painter_at(Rect::from_min_max(pos2(out.lanes.left(), strip.bottom()), out.lanes.max));
+            for m in &a.markers {
+                timeline::guide(&guides, &axis, strip.bottom(), out.lanes.bottom(), m.t);
+            }
         }
         let mut sounds = a.sfx.clone();
         let o = crate::sfx::ui::lane(ui, out.foot, &|t| axis.x(t), &|x| axis.time(x), a.length, a.fps, &mut sounds, &mut self.sfx_lane);

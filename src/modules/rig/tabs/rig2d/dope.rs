@@ -94,11 +94,11 @@ impl Rig2d {
             self.timeline_act(act, &lanes.leads, &a);
         }
         out.resp.context_menu(|ui| self.keys_menu(ui));
-        if out.resp.hovered() {
-            fx_tracks::delete_over(self, ui);
-        }
         if setup.locked.is_some() {
             return;
+        }
+        if out.resp.hovered() {
+            fx_tracks::delete_over(self, ui);
         }
         let mut sounds = a.sfx.clone();
         let axis = out.axis;
@@ -181,7 +181,9 @@ impl Rig2d {
 
     /// The row of one channel, or of the mesh when `ch` is None.
     fn track_row(&self, l: &mut Lanes, a: &Anim, target: Target, ch: Option<Chan>, name: String, picked: &std::collections::HashSet<KSel>) {
-        let row = l.row(Row { name, indent: self.x.tl_all as usize * 2, ..Default::default() }, Lead::Target(target));
+        // Without the row of its item above it, the rows are the selection's own, and pressing one selects nothing.
+        let lead = if self.x.tl_all { Lead::Target(target) } else { Lead::None };
+        let row = l.row(Row { name, indent: self.x.tl_all as usize * 2, ..Default::default() }, lead);
         let Some(tr) = track_of(a, target) else { return };
         let keys: Vec<(f32, Ease)> = match ch {
             Some(c) => tr.chan(c).iter().map(|k| (k.t, k.e)).collect(),
@@ -227,12 +229,15 @@ impl Rig2d {
                     self.x.frames.push(t);
                 }
             }
+            // These are not picked together with bone and layer keys.
             Pick::Extra(k) => {
                 self.x.ksel.clear();
+                self.x.frames.clear();
                 if out { self.dr.xsel.retain(|x| *x != k) } else { self.dr.xsel.push(k) }
             }
             Pick::Fx(name, t) => {
                 self.x.ksel.clear();
+                self.x.frames.clear();
                 fx_tracks::select((name, t), add);
             }
         }
@@ -306,12 +311,13 @@ impl Rig2d {
                     self.unpick_all();
                 }
             }
-            Act::Row { row, .. } => {
+            Act::Row { row, add } => {
                 if let Lead::Target(tg) = leads[row] {
-                    self.sel_only(match tg {
+                    let item = match tg {
                         Target::Node(i) => Sel::Node(i),
                         Target::Bone(b) => Sel::Bone(b),
-                    });
+                    };
+                    if add { self.sel_toggle(item) } else { self.sel_only(item) }
                 }
             }
             Act::Fold(row) => match leads[row] {
@@ -328,16 +334,17 @@ impl Rig2d {
                     an.length = length;
                 }
                 bump_rev();
-                self.set_playhead(self.t.min(length));
+                self.t = self.t.min(length);
+                self.dirty = true;
+                self.refresh_pose();
             }
             Act::Locked => {
                 self.playhead_locked();
             }
         }
     }
-    fn set_playhead(&mut self, t: f32) {
-        self.t = t;
-        self.dirty = true;
+    pub(super) fn set_playhead(&mut self, t: f32) {
+        self.goto(t);
         self.refresh_pose();
     }
     fn count_picked(&mut self) {

@@ -11,7 +11,7 @@ mod transport;
 
 pub use axis::{Axis, View};
 pub use board::{Act, Key, NAMES_W, On, Out, Row, Setup, Timeline};
-pub use draw::{RULER_H, Shape, box_select, grid, key, playhead, playhead_line, ruler};
+pub use draw::{RULER_H, Shape, box_select, grid, guide, key, playhead, playhead_line, ruler};
 pub use transport::{Clip, Hints, Moved, clip_fields, key_button, play_buttons, zoom_slider};
 
 #[cfg(test)]

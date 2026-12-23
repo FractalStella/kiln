@@ -49,6 +49,15 @@ pub fn grid(p: &Painter, plot: Rect, axis: &Axis) {
     }
 }
 
+/// A faint line down the lanes, for a marker.
+pub fn guide(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32) {
+    const FAINT: u8 = 60;
+    let x = axis.x(time);
+    if axis.shows(x, 1.0) {
+        p.line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new(theme::BORDER_WIDTH, theme::a(theme::DECORATION, FAINT)));
+    }
+}
+
 /// The playhead's line. Drawn before the keys, so a key under it stays readable.
 pub fn playhead_line(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32) {
     let x = axis.x(time);

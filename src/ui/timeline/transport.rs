@@ -79,7 +79,7 @@ fn draw(p: &Painter, symbol: Symbol, c: Pos2, ink: Color32) {
 }
 
 /// Start, key before, a frame back, play, a frame on, key after, end. `keys` are the times of the clip's keys, in
-/// order; None leaves the two key buttons out.
+/// order; None leaves the two key buttons out. "A frame on" may pass `length`: a module that stops there clamps it.
 pub fn play_buttons(
     ui: &mut egui::Ui,
     time: &mut f32,
@@ -107,7 +107,7 @@ pub fn play_buttons(
     step(ui, Symbol::Back, "One frame back", hints.back, Some((now - frame).max(0.0)));
     let (icon, name, tip) = if playing { ("pause", "Pause", "Stop here") } else { ("play", "Play", "Play from the playhead") };
     let play = theme::tool_button(ui, icon, playing, name, hints.play, tip).clicked();
-    step(ui, Symbol::On, "One frame on", hints.on, Some((now + frame).min(length)));
+    step(ui, Symbol::On, "One frame on", hints.on, Some(now + frame));
     if let Some(keys) = keys {
         step(ui, Symbol::KeyAfter, "Go to the key after", hints.key_after, key_after(keys, now));
     }

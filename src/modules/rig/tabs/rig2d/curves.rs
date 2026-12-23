@@ -394,9 +394,7 @@ impl Rig2d {
             if let Some(p) = resp.interact_pointer_pos() {
                 match self.x.cv.drag.clone() {
                     CDrag::Time => {
-                        self.t = axis.snap(axis.time(p.x));
-                        self.dirty = true;
-                        self.refresh_pose();
+                        self.set_playhead(axis.snap(axis.time(p.x)));
                     }
                     CDrag::Pan => {
                         let d = resp.drag_delta();
@@ -459,13 +457,7 @@ impl Rig2d {
                         self.refresh_pose();
                     }
                     CDrag::Marquee { from, .. } => {
-                        pa.rect(
-                            Rect::from_two_pos(from, p),
-                            0.0,
-                            theme::a(theme::ACCENT, 28),
-                            Stroke::new(1.0, theme::ACCENT),
-                            egui::StrokeKind::Inside,
-                        );
+                        timeline::box_select(&pa, from, p);
                     }
                     CDrag::None => {}
                 }
