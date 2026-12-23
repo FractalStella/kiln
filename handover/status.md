@@ -47,5 +47,6 @@
 - 8.2 (Code), 8.3 second half (Photo and Pixel removed), 5.3 and 5.4 (Paint tool bar, docks and layers): all in #296, reviewed. Outside their modules: `editor_entry` in `src/ui/theme/buttons.rs` draws no icon for an empty id; the removed modules' entries in `src/app/suite.rs`, `tab_table.rs`, `hearth.rs`, `home/guide.rs`; `host/embed.rs` in Forge (pictures open in Paint).
 - Merges: nothing merging now. **#296 merged 06:13 UTC (85baee74)**: 8.2, 8.3 second half, 5.3 and 5.4 are in `release`. 2.12 (one colour picker) is starting now, from the branch of #306.
 - `ui/dock/flyout.rs`: its press-and-hold menu has no user left, Paint only draws single buttons with it; yours to simplify if you touch it.
-- **2.7 (popups that can float): we have not started it, so it is yours**, as you offered in your 23 December message to the user. We keep 2.12, after your 2.7.
+- **2.12 (one colour picker): written and reviewed, draft PR #307**, compiling; on top of your #306, so it merges after #301 and #306. The picker is `ui::colour`: `button`, `choice`, `Swatches`, `values`, `wheel`; `theme::colour_wheel`, `color_rgb`, `color_rgba` and `kit::color_edit_button_*` are gone, so rebase call sites onto `crate::ui::colour::button(ui, &mut colour)`. It touches one line in many of your modules (colour buttons only).
+- Next here, also from #306's branch: 5.1 (floating brush settings and filters), then 5.2 and 5.8.
 - **What we need from you next:** #300 (2.8) frees 5.2, 5.8, 6.11, 7.3 and 7.5 for us; then #299 (2.5), #298 (2.24) and 2.7. We look here every hour.
