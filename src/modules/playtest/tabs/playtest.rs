@@ -1,4 +1,5 @@
 use crate::formats::csv::write_csv;
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -537,8 +538,8 @@ impl Playtest {
                                         if rr.clicked() {
                                             view = Some(*s);
                                         }
-                                        rr.context_menu(|ui| {
-                                            if crate::theme::btn(ui, "Remove picture").clicked() {
+                                        crate::ui::menu::right_click(&rr, |ui| {
+                                            if crate::ui::menu::item(ui, "delete", "Remove picture").clicked() {
                                                 drop = Some(*s);
                                                 ui.close();
                                             }
@@ -786,8 +787,8 @@ impl Tab for Playtest {
                 {
                     self.todo.push("new");
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn_any(ui, "Send open reports to Board")
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "export", "Send open reports to Board")
                         .on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card")
                         .clicked()
                     {
@@ -938,7 +939,7 @@ impl Tab for Playtest {
         if let Some(s) = self.view {
             let mut open = true;
             if let Some(t) = self.tex(&ctx, s) {
-                egui::Window::new("Screenshot")
+                window::Window::new("Screenshot")
                     .open(&mut open)
                     .resizable(true)
                     .default_size([900.0, 560.0])

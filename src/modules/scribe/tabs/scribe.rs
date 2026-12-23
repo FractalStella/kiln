@@ -4,6 +4,7 @@ pub mod rich;
 mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -171,7 +172,7 @@ impl Scribe {
         ui.spacing_mut().item_spacing.x = 2.0;
         crate::theme::kit::menu_button(ui, format!("{:.0}%", ed.zoom * 100.0), |ui| {
             for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
-                if crate::theme::btn_any(ui, format!("{:.0}%", z * 100.0)).clicked() {
+                if crate::ui::menu::item(ui, "", &format!("{:.0}%", z * 100.0)).clicked() {
                     ed.zoom = z;
                     ui.close();
                 }
@@ -217,7 +218,7 @@ impl Scribe {
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
         crate::theme::kit::menu_button(ui, format!("{size:.0}"), |ui| {
             for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] {
-                if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
+                if crate::ui::menu::item(ui, "", &format!("{z:.0}")).clicked() {
                     ed.style(move |s| s.size = Some(z));
                     ui.close();
                 }
@@ -259,7 +260,7 @@ impl Scribe {
                     .wide(28.0),
             )
             .on_hover_text("Text colour");
-        egui::Popup::menu(&r).show(|ui| {
+        crate::ui::menu::of(&r).show(|ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.set_max_width(170.0);
                 if crate::theme::btn(ui, "Auto").clicked() {
@@ -287,7 +288,7 @@ impl Scribe {
                 .wide(28.0),
             )
             .on_hover_text("Highlight");
-        egui::Popup::menu(&r).show(|ui| {
+        crate::ui::menu::of(&r).show(|ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.set_max_width(170.0);
                 if crate::theme::btn(ui, "None").clicked() {
@@ -327,21 +328,21 @@ impl Scribe {
                     .wide(28.0),
             )
             .on_hover_text("Line and paragraph spacing");
-        egui::Popup::menu(&r).show(|ui| {
+        crate::ui::menu::of(&r).show(|ui| {
             for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] {
-                if crate::theme::kit::selectable_label(ui, (pa.spacing - v).abs() < 0.01, l).clicked() {
+                if crate::ui::menu::choice(ui, (pa.spacing - v).abs() < 0.01, &l).clicked() {
                     ed.para(move |p| p.spacing = v);
                     ui.close();
                 }
             }
             ui.separator();
-            if crate::theme::btn(ui, "Add space before").clicked() {
+            if crate::ui::menu::item(ui, "up", "Add space before").clicked() {
                 ed.para(|p| p.before = Some(p.before.unwrap_or(0.0) + 12.0));
             }
-            if crate::theme::btn(ui, "Add space after").clicked() {
+            if crate::ui::menu::item(ui, "down", "Add space after").clicked() {
                 ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0));
             }
-            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove custom spacing").color(crate::theme::DANGER)).clicked() {
+            if crate::ui::menu::item(ui, "delete", "Remove custom spacing").clicked() {
                 ed.para(|p| {
                     p.before = None;
                     p.after = None;
@@ -370,27 +371,27 @@ impl Scribe {
         sep(ui);
         crate::theme::kit::menu_button(ui, "Insert ▾", |ui| {
             ui.set_min_width(200.0);
-            if crate::theme::btn(ui, "Picture…").clicked() {
+            if crate::ui::menu::item(ui, "portrait", "Picture…").clicked() {
                 self.todo.push("image");
                 ui.close();
             }
-            crate::theme::kit::menu_button(ui, "Table", |ui| {
+            crate::ui::menu::sub(ui, "grid", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                    if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
+                    if crate::ui::menu::item(ui, "", &format!("{c} columns × {r} rows")).clicked() {
                         ed.insert_table(r, c);
                         ui.close();
                     }
                 }
             });
-            if crate::theme::btn(ui, "Link…   Ctrl+K").clicked() {
+            if crate::ui::menu::item(ui, "linked", "Link…   Ctrl+K").clicked() {
                 ed.want_link = true;
                 ui.close();
             }
-            if crate::theme::btn(ui, "Horizontal line").clicked() {
+            if crate::ui::menu::item(ui, "minus", "Horizontal line").clicked() {
                 ed.insert_block(Block::Rule);
                 ui.close();
             }
-            if crate::theme::btn(ui, "Page break   Ctrl+Enter").clicked() {
+            if crate::ui::menu::item(ui, "paper", "Page break   Ctrl+Enter").clicked() {
                 ed.page_break();
                 ui.close();
             }
@@ -573,23 +574,23 @@ impl Tab for Scribe {
                         ui.close();
                     }
                 });
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Open a document (.docx, .md, .txt)…")
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "open", "Open a document (.docx, .md, .txt)…")
                         .on_hover_text("Replaces what is in Scribe now")
                         .clicked()
                     {
                         self.todo.push("open");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Find and replace   Ctrl+H").clicked() {
+                    if crate::ui::menu::item(ui, "search", "Find and replace   Ctrl+H").clicked() {
                         self.todo.push("replace");
                         ui.close();
                     }
                     ui.separator();
-                    crate::forge_ui::toggle(ui, &mut self.outline, "Show the outline", "");
+                    crate::ui::menu::check(ui, &mut self.outline, "Show the outline");
                 });
                 let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                crate::ui::menu::of(&r).stays_open().show(|ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
                         self.ed.rev += 1;
                     }
@@ -670,7 +671,7 @@ impl Tab for Scribe {
         if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
             let mut open = true;
             let mut done = false;
-            egui::Window::new("Link")
+            window::Window::new("Link")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0))

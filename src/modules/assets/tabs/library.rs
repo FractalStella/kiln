@@ -4,6 +4,7 @@ use crate::texgen::{
     AnimDraw, Lab, LabTex,
     anim::{self, EFFECTS, Graph, QuickOpts},
 };
+use crate::ui::window;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -721,24 +722,19 @@ impl Library {
                 {
                     acts.push("send_game");
                 }
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .add_enabled(shown > 0, crate::theme::kit::Button::new("Select all shown"))
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item_if(ui, shown > 0, "select", "Select all shown")
                         .on_disabled_hover_text("Nothing is shown")
                         .clicked()
                     {
                         acts.push("all");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(n > 0, crate::theme::kit::Button::new("Deselect"))
-                        .on_disabled_hover_text("Nothing is picked")
-                        .clicked()
-                    {
+                    if crate::ui::menu::item_if(ui, n > 0, "close", "Deselect").on_disabled_hover_text("Nothing is picked").clicked() {
                         acts.push("none");
                         ui.close();
                     }
-                    if crate::theme::btn_if(ui, !deletable.is_empty(), "Delete selected…")
+                    if crate::ui::menu::item_if(ui, !deletable.is_empty(), "delete", "Delete selected…")
                         .on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made")
                         .on_hover_text("Textures and imported files (Del)")
                         .clicked()
@@ -747,7 +743,7 @@ impl Library {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn_any(ui, "Import a folder (with sub-folders)…")
+                    if crate::ui::menu::item(ui, "import", "Import a folder (with sub-folders)…")
                         .on_hover_text(
                             "Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders",
                         )
@@ -756,16 +752,16 @@ impl Library {
                         acts.push("import_dir");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Export the whole project…").clicked() {
+                    if crate::ui::menu::item(ui, "export", "Export the whole project…").clicked() {
                         acts.push("exp_all");
                         ui.close();
                     }
                     ui.separator();
-                    crate::forge_ui::toggle(ui, &mut animate, "Live animated thumbnails", "");
+                    crate::ui::menu::check(ui, &mut animate, "Live animated thumbnails");
                     ui.separator();
-                    crate::theme::kit::menu_button(ui, "Make something new", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "Make something new", |ui| {
                         for (t, l, tip) in insight::MADE_HERE {
-                            if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
+                            if crate::ui::menu::item(ui, "", &l).on_hover_text(tip).clicked() {
                                 nav(t);
                                 ui.close();
                             }
@@ -1200,7 +1196,7 @@ impl Library {
                 pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs"));
             }
         }
-        egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
+        window::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
             let o = &mut req.opts;
             crate::theme::section(ui, "Format");
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
@@ -1220,7 +1216,7 @@ impl Library {
             ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
             ui.add_space(8.0);
-            ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
+            window::footer(ui, |ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
         if go {
             let r = self.exp.take().unwrap();
@@ -1232,7 +1228,7 @@ impl Library {
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        let m = egui::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
             ui.heading("Delete");
             ui.label(crate::pl(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", "))));
             ui.label(
@@ -1358,21 +1354,16 @@ impl Library {
             if let Some(k) = r.dnd_release_payload::<Vec<Key>>() {
                 drop_to = Some((f.clone(), (*k).clone()));
             }
-            r.context_menu(|ui| {
-                if crate::theme::btn(ui, "Rename").clicked() {
+            crate::ui::menu::right_click(&r, |ui| {
+                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                     self.ren_folder = Some((f.clone(), f.clone()));
                     ui.close();
                 }
-                if crate::theme::btn(ui, "New sub-folder").clicked() {
+                if crate::ui::menu::item(ui, "plus", "New sub-folder").clicked() {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
-                if crate::theme::btn_any(
-                    ui,
-                    eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER),
-                )
-                .clicked()
-                {
+                if crate::ui::menu::item(ui, "delete", "Delete folder (assets become unfiled)").clicked() {
                     del = Some(f.clone());
                     ui.close();
                 }
@@ -1523,17 +1514,17 @@ impl Library {
             cats.sort();
             cats.dedup();
             let mut pick = None;
-            crate::theme::icon_menu(ui, "down", "", |ui| {
+            crate::ui::menu::icon(ui, "down", "", |ui| {
                 if cats.is_empty() {
                     ui.weak("no categories yet");
                 }
                 for c in &cats {
-                    if crate::theme::btn_any(ui, c.as_str()).clicked() {
+                    if crate::ui::menu::item(ui, "", &c.as_str()).clicked() {
                         pick = Some(c.clone());
                         ui.close();
                     }
                 }
-                if crate::theme::btn(ui, "(none)").clicked() {
+                if crate::ui::menu::item(ui, "close", "(none)").clicked() {
                     pick = Some(String::new());
                     ui.close();
                 }
@@ -1584,7 +1575,7 @@ impl Library {
                 for o in
                     ["paint", "generate", "model", "level", "rig2d", "daw", "soundfx", "foley", "particles", "fonts", "dialogue", "import"]
                 {
-                    if crate::theme::btn_any(ui, crate::modules::origin_label(o)).clicked() {
+                    if crate::ui::menu::item(ui, "", &crate::modules::origin_label(o)).clicked() {
                         let o = o.to_string();
                         self.edit_meta(&keys, move |m| m.origin = o.clone());
                         ui.close();

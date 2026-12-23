@@ -6,6 +6,7 @@ use super::{
 };
 use crate::gpu::{Gpu, GpuTex};
 use crate::modules::TabCtx;
+use crate::ui::window::StillPanel as _;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{RichText, pos2, vec2};
 
@@ -45,9 +46,9 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             ui.close();
         }
     };
-    b.context_menu(&mut menu);
+    crate::ui::menu::right_click(&b, &mut menu);
     if let Some(r) = slider {
-        r.context_menu(&mut menu);
+        crate::ui::menu::right_click(&r, &mut menu);
     }
 }
 
@@ -56,7 +57,7 @@ pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     for g in lib::GROUPS {
         ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
-            if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
+            if crate::ui::menu::item(ui, "", &t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
                 ui.close();
             }
@@ -508,7 +509,7 @@ impl FxLab {
             .default_size(360.0)
             .resizable(false)
             .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right(ui)));
-        egui::Panel::bottom("fx_bottom").default_size(150.0).resizable(true).show(ui, |ui| self.bottom(ui));
+        egui::Panel::bottom("fx_bottom").default_size(150.0).resizable(true).show_still(ui, |ui| self.bottom(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview(ui, cx));
         super::publish_stacks(&self.stacks);
     }

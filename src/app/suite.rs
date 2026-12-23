@@ -29,14 +29,14 @@ pub struct Group {
 }
 
 pub const GROUPS: &[Group] = &[
-    Group { id: "art", name: "Art", colour: crate::theme::GROUP_2 },
+    Group { id: "art", name: "Art", colour: crate::theme::Thing::Picture.colour() },
     Group { id: "planning", name: "Planning", colour: crate::theme::GROUP_3 },
-    Group { id: "3d", name: "3D", colour: crate::theme::GROUP_6 },
-    Group { id: "levels", name: "Levels", colour: crate::theme::GROUP_4 },
+    Group { id: "3d", name: "3D", colour: crate::theme::Thing::Model.colour() },
+    Group { id: "levels", name: "Levels", colour: crate::theme::Thing::Zone.colour() },
     Group { id: "game", name: "Game", colour: crate::theme::GROUP_1 },
-    Group { id: "sound", name: "Sound", colour: crate::theme::GROUP_5 },
-    Group { id: "writing", name: "Writing", colour: crate::theme::GROUP_7 },
-    Group { id: "kiln", name: "Kiln", colour: crate::theme::GROUP_8 },
+    Group { id: "sound", name: "Sound", colour: crate::theme::Thing::Sound.colour() },
+    Group { id: "writing", name: "Writing", colour: crate::theme::GROUP_5 },
+    Group { id: "kiln", name: "Kiln", colour: crate::theme::GROUP_2 },
 ];
 
 pub fn group(id: &str) -> Option<&'static Group> {

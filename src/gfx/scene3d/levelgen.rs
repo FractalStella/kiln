@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use glam::{Mat4, Vec3};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -400,7 +401,8 @@ impl BuildTab {
         }
         let mut open = true;
         let mut build = false;
-        egui::Window::new("Generate a level")
+        window::Window::new("Generate a level")
+            .min_height(crate::theme::size::CARD_H)
             .open(&mut open)
             .default_width(crate::theme::size::WINDOW_FORM_W)
             .resizable(true)
@@ -515,8 +517,9 @@ impl BuildTab {
                         p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::ACCENT);
                     }
                     let n = plan.f.iter().flatten().filter(|b| **b).count();
+                    // A callout is as wide as its column: in one row with the buttons it pushed them out of the window.
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");
                     ui.horizontal(|ui| {
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paint on the map: left adds floor, right removes");
                         if g.edit.is_some() && crate::theme::small(ui, "Undo my edits").clicked() {
                             g.edit = None;
                         }

@@ -91,9 +91,9 @@ pub fn mode_button(ui: &mut egui::Ui, dock: &str) -> ListMode {
     let ctx = ui.ctx().clone();
     let now = mode(&ctx, dock);
     let mut pick = now;
-    theme::icon_menu(ui, now.glyph(), &format!("View: {}", now.label()), |ui| {
+    crate::ui::menu::icon(ui, now.glyph(), &format!("View: {}", now.label()), |ui| {
         for m in ListMode::ALL {
-            if theme::icon_text_button(ui, m.glyph(), m.label(), m == now, m.tip()).clicked() {
+            if crate::ui::menu::choice(ui, m == now, m.label()).on_hover_text(m.tip()).clicked() {
                 pick = m;
                 ui.close();
             }

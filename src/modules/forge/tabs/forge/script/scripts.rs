@@ -2,6 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
@@ -231,7 +232,7 @@ pub(super) fn new_script_window(
     acts: &mut Vec<Act>,
 ) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_TOP, [0.0, 72.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
+    window::Window::new("Add a script").room(2.0 * theme::ROW_H).collapsible(false).anchor(Align2::CENTER_TOP, [0.0, 72.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let name_box = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);
@@ -290,7 +291,7 @@ pub(super) fn new_script_window(
         ui.add_space(8.0);
         let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
         if theme::esc_pressed(ctx) { close = true; }
-        theme::row(ui, |ui| {
+        window::footer(ui, |ui| {
             crate::theme::enabled_group(ui, !stem.is_empty() && !clash, "Type a name that is not taken", |ui| {
                 if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
                     let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
@@ -445,10 +446,10 @@ impl Engine {
         let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
         let button =
             theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
-        egui::Popup::menu(&button).show(|ui| {
+        crate::ui::menu::of(&button).show(|ui| {
             ui.set_min_width(300.0);
             if entries.is_empty() {
-                crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
+                crate::theme::empty_note(ui, "text", "No scripts in the project yet", "");
             }
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for entry in &entries {

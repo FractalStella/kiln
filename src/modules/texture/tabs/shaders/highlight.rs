@@ -186,7 +186,7 @@ pub fn color(t: Tok) -> Color32 {
         Tok::Comment => crate::theme::TEXT_MUTED,
         Tok::Keyword => crate::theme::ACCENT,
         Tok::Type => crate::theme::GROUP_6,
-        Tok::Builtin => crate::theme::WARNING,
+        Tok::Builtin => crate::theme::GROUP_3,
         Tok::Hint => crate::theme::GROUP_2,
         Tok::Number => crate::theme::GROUP_8,
         Tok::Func => crate::theme::GROUP_7,

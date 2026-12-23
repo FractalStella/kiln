@@ -583,7 +583,7 @@ impl BuildTab {
                 self.sel.set_objs(vec![id], scene);
                 self.commit(scene, "poly shape");
             } else {
-                self.toast("That outline has no area");
+                crate::modules::notify_brief("That outline has no area");
             }
             return;
         }

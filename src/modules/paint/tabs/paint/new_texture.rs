@@ -496,7 +496,7 @@ impl Form {
 
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+            if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
                 out = Outcome::Cancel;
             }
             let ok = self.size.fits_within(max);
@@ -648,5 +648,6 @@ mod tests;
 fn column_clip(ui: &mut egui::Ui, width: f32) {
     let left = ui.cursor().left();
     let c = ui.clip_rect();
-    ui.set_clip_rect(egui::Rect::from_min_max(egui::pos2(left, c.top()), egui::pos2(left + width, c.bottom())));
+    let column = egui::Rect::from_min_max(egui::pos2(left, c.top()), egui::pos2(left + width, c.bottom()));
+    ui.set_clip_rect(column.intersect(c));
 }

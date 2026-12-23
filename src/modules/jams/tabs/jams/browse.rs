@@ -77,6 +77,8 @@ pub(super) struct Browse {
     sort: u8,
     pub sel: Option<String>,
     list_rx: Option<mpsc::Receiver<anyhow::Result<Vec<Listed>>>>,
+    // Why the last reading of the calendar failed.
+    list_err: Option<String>,
     check_rx: Option<mpsc::Receiver<(String, anyhow::Result<Page>)>>,
     stop: Arc<AtomicBool>,
     checking: (usize, usize),
@@ -100,6 +102,7 @@ impl Default for Browse {
             sort: 0,
             sel: None,
             list_rx: None,
+            list_err: None,
             check_rx: None,
             stop: Arc::new(AtomicBool::new(false)),
             checking: (0, 0),
@@ -257,13 +260,20 @@ impl Browse {
         if let Some(rx) = &self.list_rx {
             match rx.try_recv() {
                 Ok(Ok(v)) => {
+                    self.list_err = None;
                     self.cache.list = v;
                     self.cache.listed_at = now();
                     self.list_rx = None;
                     self.save();
                 }
                 Ok(Err(e)) => {
-                    notify(Level::Error, format!("{e:#}"));
+                    let raw = format!("{e:#}");
+                    // With nothing to show, the page itself says it; otherwise a notice does.
+                    if !self.cache.list.is_empty() {
+                        let what = format!("Couldn't reach itch.io. {}", crate::util::text::network_advice(&raw));
+                        crate::modules::notify_detail(Level::Error, what, Some(raw.clone()));
+                    }
+                    self.list_err = Some(raw);
                     self.list_rx = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.list_rx = None,
@@ -755,15 +765,26 @@ impl Browse {
             ui,
             |ui| {
                 if self.cache.list.is_empty() {
-                    ui.add_space(60.0);
-                    ui.vertical_centered(|ui| {
-                        if self.list_rx.is_some() {
-                            ui.spinner();
-                            ui.label("Reading the jam calendar from itch.io…");
-                        } else {
-                            crate::forge_ui::empty(ui, "plus", "No jams loaded", "Press Reload.");
-                        }
-                    });
+                    let mut retry = false;
+                    if let Some(raw) = self.list_err.as_ref().filter(|_| self.list_rx.is_none()) {
+                        let advice = crate::util::text::network_advice(raw);
+                        let rect = ui.available_rect_before_wrap();
+                        retry = theme::error_state(ui, rect, "Couldn't reach itch.io", advice, raw) == Some(0);
+                    } else {
+                        ui.add_space(60.0);
+                        ui.vertical_centered(|ui| {
+                            if self.list_rx.is_some() {
+                                ui.spinner();
+                                ui.label("Reading the jam calendar from itch.io…");
+                            } else {
+                                crate::theme::empty_note(ui, "star", "No jams loaded", "Press Reload.");
+                            }
+                        });
+                    }
+                    if retry {
+                        self.list_err = None;
+                        self.reload();
+                    }
                     return;
                 }
                 if self.look == 1 {

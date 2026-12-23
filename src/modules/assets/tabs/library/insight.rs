@@ -47,15 +47,17 @@ pub(super) fn made_in(origin: &str, kind: Kind) -> Option<(&'static str, &'stati
 }
 
 pub(super) fn colour_of(kind: Kind) -> Color32 {
+    use crate::theme::Thing;
     match kind {
-        Kind::Tex => crate::theme::GROUP_2,
-        Kind::Material => crate::theme::GROUP_1,
-        Kind::Model => crate::theme::GROUP_6,
-        Kind::Shader => crate::theme::GROUP_7,
-        Kind::Audio => crate::theme::GROUP_4,
-        Kind::Dialogue => crate::theme::WARNING,
-        Kind::Other => crate::theme::TEXT_MUTED,
+        Kind::Tex => Thing::Picture,
+        Kind::Material => Thing::Material,
+        Kind::Model => Thing::Model,
+        Kind::Shader => Thing::Effect,
+        Kind::Audio => Thing::Sound,
+        Kind::Dialogue => Thing::Text,
+        Kind::Other => Thing::Other,
     }
+    .colour()
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]

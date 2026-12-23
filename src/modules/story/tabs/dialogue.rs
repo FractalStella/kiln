@@ -1,5 +1,7 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Color32, RichText, pos2, vec2};
@@ -798,7 +800,7 @@ impl DialogueTab {
                     false,
                     "Add a node in the middle of the view (or right-click the canvas)",
                 );
-                egui::Popup::menu(&r).show(|ui| {
+                crate::ui::menu::of(&r).show(|ui| {
                     ui.set_min_width(250.0);
                     for t in ADD_ORDER {
                         if canvas::type_row(ui, t) {
@@ -866,31 +868,33 @@ impl DialogueTab {
                 {
                     act = Some("play");
                 }
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked()
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "import", "Import JSON…")
+                        .on_hover_text("Adds the conversations of a Kiln dialogue JSON file")
+                        .clicked()
                     {
                         act = Some("import");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add the sample story").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add the sample story").clicked() {
                         act = Some("sample");
                         ui.close();
                     }
                     ui.separator();
                     let (mut l, mut r) = (!self.hide_left, !self.hide_right);
-                    if crate::forge_ui::toggle(ui, &mut l, "Show the story panel (left)", "") {
+                    if crate::ui::menu::check(ui, &mut l, "Show the story panel (left)").changed() {
                         self.hide_left = !l;
                     }
-                    if crate::forge_ui::toggle(ui, &mut r, "Show the side panel (right)", "") {
+                    if crate::ui::menu::check(ui, &mut r, "Show the side panel (right)").changed() {
                         self.hide_right = !r;
                     }
                     let mut look = crate::wallpaper::config();
-                    if crate::forge_ui::toggle(
-                        ui,
-                        &mut look.ligatures,
-                        "Ligatures",
-                        "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed",
-                    ) {
+                    if crate::ui::menu::check(ui, &mut look.ligatures, "Ligatures")
+                        .on_hover_text(
+                            "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed",
+                        )
+                        .changed()
+                    {
                         crate::wallpaper::set_config(look);
                         crate::wallpaper::apply_look(ui.ctx());
                     }
@@ -965,8 +969,8 @@ impl DialogueTab {
             let (mut pick, mut rename, mut delete) = (None, None, None);
             for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
-                r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+                crate::ui::menu::right_click(&r, |ui| { if crate::ui::menu::item(ui, "pen", "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::ui::menu::item(ui, "delete", "Delete conversation").clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
+            if tab == 0 && self.d.graphs.is_empty() { crate::theme::empty_note(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
@@ -976,7 +980,7 @@ impl DialogueTab {
             for c in self.d.characters.iter().filter(|_| tab == 0) { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(crate::theme::kit::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(TEXT));
                 if r.clicked() { pick = Some(c.id.clone()); } }
-            if tab == 0 && self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
+            if tab == 0 && self.d.characters.is_empty() { crate::theme::empty_note(ui, "select", "No characters yet", ""); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             if tab == 1 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
@@ -1007,7 +1011,7 @@ impl DialogueTab {
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
                 if ch { self.dirty = true; }
             }); }
         });
@@ -1122,7 +1126,7 @@ impl DialogueTab {
             let mut open = true;
             let mut add = false;
             let mut close = false;
-            egui::Window::new("Add expression")
+            window::Window::new("Add expression")
                 .open(&mut open)
                 .collapsible(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
@@ -1214,9 +1218,9 @@ impl DialogueTab {
             return;
         }
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note.",
             );
             return;
@@ -1698,7 +1702,7 @@ impl DialogueTab {
         let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
         let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        egui::Window::new("Export the dialogue")
+        window::Window::new("Export the dialogue")
             .open(&mut open)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
@@ -1715,7 +1719,7 @@ impl DialogueTab {
                     crate::theme::kit::text_edit_singleline(ui, name);
                 });
                 {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Kiln writes these into the game folder:");
                     ui.label(
                         RichText::new(
                             "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
@@ -1723,9 +1727,9 @@ impl DialogueTab {
                         .monospace()
                         .small(),
                     );
-                    crate::forge_ui::callout(
+                    crate::theme::note(
                         ui,
-                        crate::forge_ui::Tone::Teal,
+                        crate::theme::Tone::Teal,
                         "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
                     );
                 }
@@ -1902,23 +1906,26 @@ impl DialogueTab {
         let mut open = true;
         let mut ok = false;
         let mut cancel = false;
-        egui::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
-            if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                ok = true;
-            }
-            ui.horizontal(|ui| {
-                if crate::theme::btn(ui, "OK").clicked() {
+        window::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(
+            ctx,
+            |ui| {
+                let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
+                if !r.has_focus() && !r.lost_focus() {
+                    r.request_focus();
+                }
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     ok = true;
                 }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    cancel = true;
-                }
-            });
-        });
+                ui.horizontal(|ui| {
+                    if crate::theme::btn(ui, "OK").clicked() {
+                        ok = true;
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            },
+        );
         if !open || cancel {
             self.prompt = None;
             return;
@@ -2078,7 +2085,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.2).clamp(230.0, 290.0))
                 .size_range(170.0..=420.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     let out = crate::ui::dock::show(ui, &spec("dlg_left", LEFT_TABS, self.left_tab), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))
                     });
@@ -2093,7 +2100,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.25).clamp(260.0, 340.0))
                 .size_range(220.0..=480.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     let active = if self.side == 2 { 0 } else { 1 };
                     let out = crate::ui::dock::show(ui, &spec("dlg_right", RIGHT_TABS, active), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| {
@@ -2133,7 +2140,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.34).clamp(300.0, 520.0))
                 .size_range(260.0..=760.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     crate::ui::dock::show(ui, &spec("dlg_ink", INK_TAB, 0), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| self.ink_editor(ui))
                     });

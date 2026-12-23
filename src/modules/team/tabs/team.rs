@@ -331,10 +331,7 @@ impl Tab for TeamTab {
         self.sel = self.sel.min(self.team.members.len().saturating_sub(1));
         let sel = self.sel;
         let mut remove_footer = |ui: &mut egui::Ui| {
-            if theme::btn_icon(ui, "delete", theme::DANGER, "Remove from the team")
-                .on_hover_text("Cards they own keep their name")
-                .clicked()
-            {
+            if theme::btn_icon(ui, "delete", "Remove from the team").on_hover_text("Cards they own keep their name").clicked() {
                 remove = Some(sel);
             }
         };
@@ -414,7 +411,7 @@ impl Tab for TeamTab {
                         });
                         ui.add_space(10.0);
                         if !m.name.trim().is_empty() && self.team.me != m.name {
-                            if theme::btn_icon(ui, "user", theme::TEXT_SECONDARY, "This is me")
+                            if theme::btn_icon(ui, "user", "This is me")
                                 .on_hover_text("Cards and commits with this name, e-mail or GitHub handle count as yours")
                                 .clicked()
                             {

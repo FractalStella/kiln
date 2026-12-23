@@ -1,6 +1,7 @@
 use super::anim_ed::{TRACK_KINDS, snapped};
 use super::dope_sheet::{EASES, ease_curve, nice_step};
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const LOOPS: [&str; 3] = ["Once", "Loop", "Ping-pong"];
@@ -356,12 +357,8 @@ impl Engine {
                 ("States", Bottom::States, false),
                 ("Sprite frames", Bottom::Frames, false),
             ] {
-                if crate::theme::kit::selectable_label(
-                    ui,
-                    self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
-                    label,
-                )
-                .clicked()
+                if crate::ui::menu::choice(ui, self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves), &label)
+                    .clicked()
                 {
                     self.bottom = bottom;
                     if bottom == Bottom::Anim {
@@ -377,7 +374,7 @@ impl Engine {
 
     fn easy_start(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some((name, class)) = self.node_info(if self.sel.is_empty() { "." } else { &self.sel }) else {
-            crate::forge_ui::empty(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
+            crate::theme::empty_note(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
             return;
         };
         let target: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
@@ -545,7 +542,7 @@ impl Engine {
             self.picked_key(&mut child, &name, &tracks, length, &mut edits);
         } else if picked && area.width() < 520.0 {
             let mut open = true;
-            egui::Window::new("Picked key")
+            window::Window::new("Picked key")
                 .id(egui::Id::unique("anim_key_float"))
                 .open(&mut open)
                 .default_width(230.0)
@@ -663,7 +660,7 @@ impl Engine {
             crate::theme::kit::menu_button(ui, "⋯", |ui| {
                 ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 for (index, label) in LOOPS.iter().enumerate() {
-                    if crate::theme::kit::radio(ui, loop_mode == index, *label).clicked() {
+                    if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
                         acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                         ui.close();
@@ -671,7 +668,7 @@ impl Engine {
                 }
                 ui.separator();
                 let mut starts = self.xf.x.anim.autoplay == name;
-                if crate::theme::kit::checkbox(ui, &mut starts, "Plays on start").changed() {
+                if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
                     acts.push(Act::Call(
                         "anim_settings",
                         json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
@@ -695,19 +692,19 @@ impl Engine {
                     }
                     ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
                 });
-                crate::theme::kit::menu_button(ui, "Root motion", |ui| {
+                crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
                     let root = self.xf.x.anim.root_motion.clone();
                     for (value, label) in std::iter::once((String::new(), "Off".to_string()))
                         .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
                     {
-                        if crate::theme::kit::radio(ui, root == value, label).clicked() {
+                        if crate::ui::menu::choice(ui, root == value, &label).clicked() {
                             acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             ui.close();
                         }
                     }
                 });
-                if crate::theme::btn(ui, "Libraries…").clicked() {
+                if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
                     self.xf.x.anim.libraries_open = true;
                     ui.close();
                 }
@@ -831,10 +828,10 @@ impl Engine {
                 if response.clicked() {
                     self.anim_pick(&full);
                 }
-                response.context_menu(|ui| {
+                crate::ui::menu::right_click(&response, |ui| {
                     let (library, short) =
                         full.split_once('/').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((String::new(), full.clone()));
-                    if crate::theme::btn_any(ui, if auto { "Stop playing on start" } else { "Play on start" }).clicked() {
+                    if crate::ui::menu::item(ui, "play", if auto { "Stop playing on start" } else { "Play on start" }).clicked() {
                         acts.push(Act::Call(
                             "anim_settings",
                             json!([player, full, "autoplay", if auto { "" } else { full.as_str() }]),
@@ -843,12 +840,12 @@ impl Engine {
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                         ui.close();
                     }
-                    crate::theme::kit::menu_button(ui, "Rename", |ui| {
+                    crate::ui::menu::sub(ui, "pen", "Rename", |ui| {
                         let id = egui::Id::unique(("anim_rename", &full));
                         let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
                         crate::theme::kit::text_edit_singleline(ui, &mut text);
                         ui.data_mut(|d| d.insert_temp(id, text.clone()));
-                        if crate::theme::btn(ui, "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
+                        if crate::ui::menu::item(ui, "pen", "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
                             let next = text.trim().to_string();
                             self.anim_cur = if library.is_empty() { next.clone() } else { format!("{library}/{next}") };
                             acts.push(Act::Call("anim_library", json!([player, "rename", library, short, next]), Rk::Toast));
@@ -858,7 +855,7 @@ impl Engine {
                         }
                     });
                     for (label, action) in [("Make a copy", "duplicate"), ("Delete", "delete")] {
-                        if crate::theme::btn_any(ui, label).clicked() {
+                        if crate::ui::menu::item(ui, action, label).clicked() {
                             acts.push(Act::Call("anim_library", json!([player, action, library, short, ""]), Rk::Toast));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             self.xf.x.dope.sel = None;
@@ -967,7 +964,7 @@ impl Engine {
             for (node, members) in &order {
                 let resolved = from_root(player, node);
                 let (shown, class) = self.node_info(&resolved).unwrap_or_else(|| (node.clone(), String::new()));
-                let colour = super::kinds::family_color(super::kinds::family(&class));
+                let colour = super::kinds::thing_of(&class).colour();
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
                 ui.painter().rect_filled(rect, 0.0, theme::DOCK);
@@ -1147,7 +1144,7 @@ impl Engine {
         if title.clicked() {
             self.xf.x.dope.track = at;
         }
-        title.context_menu(|ui| self.track_menu(ui, acts, track, at, player, name));
+        crate::ui::menu::right_click(&title, |ui| self.track_menu(ui, acts, track, at, player, name));
         let insert =
             ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
         insert.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a key to {shown}")));
@@ -1234,17 +1231,17 @@ impl Engine {
                 }
             }
         }
-        response.context_menu(|ui| {
+        crate::ui::menu::right_click(&response, |ui| {
             if let Some((t, k)) = self.xf.x.dope.sel {
                 if t == at {
                     ui.label(RichText::new("Easing of this key").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                     for (label, value) in EASES {
-                        if crate::theme::btn_any(ui, label).clicked() {
+                        if crate::ui::menu::item(ui, "", &label).clicked() {
                             edits.eased = Some((t, k, value));
                             ui.close();
                         }
                     }
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this key").color(crate::theme::DANGER)).clicked() {
+                    if crate::ui::menu::item(ui, "delete", "Remove this key").clicked() {
                         edits.deleted = Some((t, k));
                         ui.close();
                     }

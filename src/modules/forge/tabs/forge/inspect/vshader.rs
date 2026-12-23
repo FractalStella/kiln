@@ -1,20 +1,14 @@
 use super::*;
+use crate::theme::Port;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =
     ["Vertex", "Fragment", "Light", "Start", "Process", "Collide", "Start (custom)", "Process (custom)", "Sky", "Fog"];
 const MODE_NAMES: [&str; 5] = ["3D material", "2D item", "Particles", "Sky", "Fog"];
-const PORT_COLORS: [(u8, u8, u8); 9] = [
-    (170, 170, 170),
-    (90, 200, 170),
-    (90, 170, 200),
-    (210, 150, 230),
-    (240, 200, 90),
-    (230, 120, 90),
-    (120, 200, 90),
-    (230, 110, 160),
-    (235, 235, 235),
-];
+/// Godot's port types, in its order: scalar, int, uint, vector 2, 3 and 4, boolean, transform, sampler.
+const PORTS: [Port; 9] =
+    [Port::Number, Port::Whole, Port::Count, Port::Pair, Port::Vector, Port::Quad, Port::Switch, Port::Shape, Port::Picture];
 const INPUT_NAMES: [&str; 22] = [
     "vertex",
     "normal",
@@ -62,8 +56,7 @@ pub struct VsEd {
 }
 
 fn port_color(kind: i64) -> Color32 {
-    let (r, g, b) = PORT_COLORS[(kind.max(0) as usize).min(PORT_COLORS.len() - 1)];
-    Color32::from_rgb(r, g, b)
+    PORTS[(kind.max(0) as usize).min(PORTS.len() - 1)].colour()
 }
 
 pub(super) fn short_class(class: &str) -> String {
@@ -171,7 +164,7 @@ impl Engine {
         let title: String = format!("Visual shader: {}", graph["path"].as_str().unwrap_or("").trim_start_matches("res://"));
         let mut open: bool = true;
         let mut edits: Vec<(&'static str, Vec<Value>)> = vec![];
-        egui::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
+        window::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
             ctx,
             |ui| {
                 theme::dialog_look(ui);
@@ -353,10 +346,8 @@ impl Engine {
                     }
                 }
             }
-            body.context_menu(|ui| {
-                if id > 1
-                    && crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked()
-                {
+            crate::ui::menu::right_click(&body, |ui| {
+                if id > 1 && crate::ui::menu::item(ui, "delete", "Delete this node").clicked() {
                     edits.push(("remove", vec![json!(id)]));
                     ui.close();
                 }
@@ -518,14 +509,14 @@ impl Engine {
             }
         }
         let at: Pos2 = self.xf.x.vs.add_at;
-        response.context_menu(|ui| {
+        crate::ui::menu::right_click(&response, |ui| {
             ui.set_min_width(240.0);
             let search = ui.add(
                 crate::theme::kit::TextEdit::search(&mut self.xf.x.vs.search, "Search nodes: add, texture, input…")
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);
-            if crate::theme::btn(ui, "Group (a titled box around nodes)").clicked() {
+            if crate::ui::menu::item(ui, "group", "Group (a titled box around nodes)").clicked() {
                 edits.push(("frame_add", vec![json!("Group"), json!(at.x), json!(at.y), json!(320.0), json!(220.0)]));
                 ui.close();
             }
@@ -533,7 +524,7 @@ impl Engine {
             let wanted: String = self.xf.x.vs.search.to_lowercase();
             egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
-                    if crate::theme::btn_any(ui, short_class(class)).clicked() {
+                    if crate::ui::menu::item(ui, "", &short_class(class)).clicked() {
                         edits.push(("add", vec![json!(class), json!(at.x), json!(at.y)]));
                         ui.close();
                     }

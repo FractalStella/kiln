@@ -4,6 +4,7 @@ use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::{CodeDoc, ViewPrefs};
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -116,7 +117,7 @@ impl Code {
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
         let Some(before) = self.settings_before.clone() else { return };
         let mut s = self.settings.clone();
-        let answer = dialogs::ask(ctx, "Editor settings", Main::Do("Done"), "", |ui| {
+        let answer = dialogs::ask(ctx, "Editor settings", Main::Do("Done"), "", 0.0, |ui| {
             egui::Grid::new("code_settings").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
                 ui.label("Font size");
                 ui.add(crate::theme::kit::Slider::new(&mut s.font_size, 9.0..=24.0).step_by(0.5));
@@ -233,7 +234,7 @@ impl Code {
             self.finish_leave(leave);
             return;
         }
-        let answer = dialogs::ask(ctx, "Unsaved changes", Main::Do("Save"), "Don't save", |ui| {
+        let answer = dialogs::ask(ctx, "Unsaved changes", Main::Do("Save"), "Don't save", 0.0, |ui| {
             ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
             true
         });
@@ -294,7 +295,8 @@ impl Code {
             .collect();
         let mut run: Option<String> = None;
         let mut close = false;
-        egui::Window::new("Commands")
+        window::Window::new("Commands")
+            .default_height(crate::theme::size::CARD_H)
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
@@ -303,6 +305,10 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
                 r.request_focus();
+                if r.changed() {
+                    p.sel = 0;
+                }
+                let before = if r.changed() { usize::MAX } else { p.sel };
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
                 }
@@ -313,11 +319,17 @@ impl Code {
                     close = true;
                 }
                 let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                for (i, (id, label)) in cmds.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == p.sel, label).clicked() || (enter && i == p.sel) {
-                        run = Some(id.clone());
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    for (i, (id, label)) in cmds.iter().enumerate() {
+                        let row = crate::theme::kit::selectable_label(ui, i == p.sel, label);
+                        if i == p.sel && p.sel != before {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() || (enter && i == p.sel) {
+                            run = Some(id.clone());
+                        }
                     }
-                }
+                });
             });
         if let Some(id) = run {
             super::Tab::run_command(self, &id);

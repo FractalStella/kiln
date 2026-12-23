@@ -233,34 +233,34 @@ impl Code {
         let selection = self.selection(ui.ctx());
         let selected = selection.is_some();
         let (from, to) = selection.unwrap_or_default();
-        if theme::editor_entry(ui, "", self.other_style(), "", true).clicked() {
+        if crate::ui::menu::item(ui, "", self.other_style()).clicked() {
             self.rewrite_script();
             ui.close();
         }
-        if ember && theme::editor_entry(ui, "", "See the GDScript made from it", "", true).clicked() {
+        if ember && crate::ui::menu::item(ui, "", "See the GDScript made from it").clicked() {
             self.show_written_gdscript();
             ui.close();
         }
         ui.separator();
-        let sum = theme::editor_entry(ui, "", "Work out the selection", "", selected);
+        let sum = crate::ui::menu::item_if(ui, selected, "", "Work out the selection");
         if sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result").clicked() {
             self.ask_evaluate(from, to);
             ui.close();
         }
-        let extract = theme::editor_entry(ui, "", "Make a function from the selection", "", selected && gd_style);
+        let extract = crate::ui::menu::item_if(ui, selected && gd_style, "", "Make a function from the selection");
         if extract.on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script").clicked() {
             self.extract_selection(from, to);
             ui.close();
         }
         ui.separator();
         if editor_script {
-            let run = theme::editor_entry(ui, "", "Run as an editor script", "", true);
+            let run = crate::ui::menu::item(ui, "", "Run as an editor script");
             if run.on_hover_text("Runs _run() on the scene open in Forge").clicked() {
                 self.ask_editor_script();
                 ui.close();
             }
         }
-        if theme::editor_entry(ui, "", "Online class reference", "", true).clicked() {
+        if crate::ui::menu::item(ui, "", "Online class reference").clicked() {
             self.open_online_reference();
             ui.close();
         }

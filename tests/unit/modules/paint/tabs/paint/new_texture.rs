@@ -113,9 +113,10 @@ fn esc_closes_the_new_canvas_window_like_cancel() {
     let esc =
         egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
     let input = egui::RawInput { events: vec![esc], ..Default::default() };
-    let mut out = None;
-    let _ = ctx.run_ui(input, |ui| out = Some(form.window(ui.ctx(), [0; 3], [255; 3], 4096)));
-    assert!(matches!(out, Some(Outcome::Cancel)));
+    // egui may lay a frame out twice while the window finds its size; only the first pass gets the key.
+    let mut cancelled = false;
+    let _ = ctx.run_ui(input, |ui| cancelled |= matches!(form.window(ui.ctx(), [0; 3], [255; 3], 4096), Outcome::Cancel));
+    assert!(cancelled);
 }
 
 #[test]

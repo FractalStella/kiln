@@ -1,4 +1,5 @@
 use crate::project::tres::{Tres, color, num, text};
+use crate::ui::window::StillPanel as _;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     rigasset, theme,
@@ -909,20 +910,20 @@ impl Scenes {
                     if resp.clicked() {
                         act = Some((0, k));
                     }
-                    resp.context_menu(|ui| {
-                        if crate::theme::btn(ui, "Duplicate").clicked() {
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                             act = Some((1, k));
                             ui.close();
                         }
-                        if crate::theme::btn(ui, "Move left").clicked() {
+                        if crate::ui::menu::item(ui, "left", "Move left").clicked() {
                             act = Some((2, k));
                             ui.close();
                         }
-                        if crate::theme::btn(ui, "Move right").clicked() {
+                        if crate::ui::menu::item(ui, "right", "Move right").clicked() {
                             act = Some((3, k));
                             ui.close();
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                        if crate::ui::menu::item(ui, "delete", "Delete").clicked() {
                             act = Some((4, k));
                             ui.close();
                         }
@@ -1408,7 +1409,7 @@ impl Tab for Scenes {
             .min_size(100.0)
             .max_size(140.0)
             .frame(theme::card().inner_margin(egui::Margin::same(8)))
-            .show(ui, |ui| self.steps_strip(ui, now));
+            .show_still(ui, |ui| self.steps_strip(ui, now));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.stage(ui, now));

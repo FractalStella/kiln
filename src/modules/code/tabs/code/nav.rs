@@ -4,7 +4,7 @@ use crate::modules::Tab;
 use crate::ui::code::external;
 use crate::ui::code::text::{hash_of, line_col};
 use crate::ui::code::widget::Lang;
-use crate::ui::theme;
+use crate::ui::menu;
 use eframe::egui::{self, Key, Modifiers};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -200,7 +200,7 @@ impl Code {
         ui.separator();
         self.entries(ui, &CLIPBOARD);
         ui.separator();
-        theme::kit::menu_button(ui, "Go to", |ui| self.entries(ui, &GO_TO));
+        menu::sub(ui, "", "Go to", |ui| self.entries(ui, &GO_TO));
     }
 
     /// Code's menus in the shell's one menu (`Tab::menus`).
@@ -208,7 +208,7 @@ impl Code {
         if self.current().is_none() {
             return;
         }
-        theme::menu_text(ui, "pen", "Edit", |ui| {
+        menu::named(ui, "pen", "Edit", |ui| {
             for (k, group) in EDIT.iter().enumerate() {
                 if k > 0 {
                     ui.separator();
@@ -216,17 +216,17 @@ impl Code {
                 self.entries(ui, group);
             }
         });
-        theme::menu_text(ui, "step_over", "Debug", |ui| self.entries(ui, &DEBUG));
-        theme::menu_text(ui, "git", "Git", |ui| self.entries(ui, &GIT));
+        menu::named(ui, "step_over", "Debug", |ui| self.entries(ui, &DEBUG));
+        menu::named(ui, "git", "Git", |ui| self.entries(ui, &GIT));
         if self.script_here() {
-            theme::menu_text(ui, "text", "Script", |ui| self.script_submenu(ui));
+            menu::named(ui, "text", "Script", |ui| self.script_submenu(ui));
         }
     }
 
     fn entries(&mut self, ui: &mut egui::Ui, list: &[Entry]) {
         for e in list {
             // No icons: most of these have none that says more than their name.
-            if theme::editor_entry(ui, "", e.label, e.keys, self.can(e.id)).clicked() {
+            if menu::item_if(ui, self.can(e.id), "", &format!("{}  {}", e.label, e.keys)).clicked() {
                 match e.id {
                     "cut" | "copy" => self.copy_selection(ui.ctx(), e.id == "cut"),
                     "paste" => {

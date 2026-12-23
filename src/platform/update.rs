@@ -65,7 +65,7 @@ impl Channel {
     pub fn colour(self) -> eframe::egui::Color32 {
         match self {
             Channel::Stable => crate::theme::SUCCESS,
-            Channel::Beta => crate::theme::WARNING,
+            Channel::Beta => crate::theme::INFO,
         }
     }
     // Beta takes betas and releases; Stable takes releases only.

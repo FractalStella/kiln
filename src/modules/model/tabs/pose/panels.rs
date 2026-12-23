@@ -199,7 +199,8 @@ impl Pose {
                 let p = &mut self.sc_mut().props[k];
                 let mann = is_mann(p);
                 if mann {
-                    if let Some(t) = theme::tab_bar(ui, &["Pose", "Body", "Look", "Place"], insp as usize) {
+                    let pages = ["Pose", "Body", "Look", "Place"].map(|name| crate::ui::tabs::Panel { name, ..Default::default() });
+                    if let Some(t) = crate::ui::tabs::strip(ui, |ui| crate::ui::tabs::panel_tabs(ui, &pages, insp as usize)) {
                         insp = t as u8;
                     }
                     ui.add_space(2.0);

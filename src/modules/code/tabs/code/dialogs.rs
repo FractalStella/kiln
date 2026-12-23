@@ -1,6 +1,7 @@
 //! The frame of Code's questions: `theme::dialog_window` with Cancel, then the main button at the right. The shared
 //! dialog (`ui::dialog`, UI plan 2.5) takes its place when it is built.
 use crate::theme;
+use crate::ui::window;
 use eframe::egui;
 
 /// How a question was answered.
@@ -24,7 +25,7 @@ pub(super) enum Main<'a> {
 pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Option<Answer> {
     let mut answer = None;
     ui.add_space(theme::size::GAP_M);
-    ui.horizontal(|ui| {
+    window::footer(ui, |ui| {
         if !other.is_empty() && theme::btn_any(ui, theme::danger(other)).clicked() {
             answer = Some(Answer::Other);
         }
@@ -65,10 +66,18 @@ pub(super) fn take_keyboard(ctx: &egui::Context, name: &str) {
     }
 }
 
-/// A question in the middle of the window. `body` draws it and says whether the main button can be pressed.
-pub(super) fn ask(ctx: &egui::Context, title: &str, main: Main, other: &str, body: impl FnOnce(&mut egui::Ui) -> bool) -> Option<Answer> {
+/// A question in the middle of the window. `body` draws it and says whether the main button can be pressed; `room` is
+/// the height kept for what it may show later (a window never grows).
+pub(super) fn ask(
+    ctx: &egui::Context,
+    title: &str,
+    main: Main,
+    other: &str,
+    room: f32,
+    body: impl FnOnce(&mut egui::Ui) -> bool,
+) -> Option<Answer> {
     take_keyboard(ctx, title);
-    let shown = theme::dialog_window(title, theme::MODAL_W).show(ctx, |ui| {
+    let shown = theme::dialog_window(title, theme::MODAL_W).room(room).show(ctx, |ui| {
         theme::dialog_look(ui);
         let on = body(ui);
         foot(ui, main, on, other)

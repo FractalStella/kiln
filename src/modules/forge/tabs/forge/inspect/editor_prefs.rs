@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::RichText;
 use serde::{Deserialize, Serialize};
 
@@ -204,8 +205,7 @@ impl Engine {
         ui.separator();
         // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
         let keys: String = keymap::binding(&self.xf.x.settings, "focus_mode");
-        if ui
-            .add(crate::theme::kit::Button::selectable(self.xf.x.zen, "Focus mode").shortcut_text(keys))
+        if crate::ui::menu::tick(ui, self.xf.x.zen, &format!("Focus mode  {}", keys))
             .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {
@@ -213,7 +213,7 @@ impl Engine {
             ui.close();
         }
         // Stays until Kiln has a window-wide key for it: F11 is the debugger's Step into (questions.md).
-        if crate::theme::btn(ui, "Toggle fullscreen").clicked() {
+        if crate::ui::menu::item(ui, "", "Toggle fullscreen").clicked() {
             let now: bool = ui.ctx().input(|input| input.viewport().fullscreen.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
             ui.close();
@@ -221,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("Shift+F1")).clicked() {
+        if crate::ui::menu::item(ui, "help", "Reference: Ember, Kiln and Godot...  Shift+F1").clicked() {
             self.show_reference(None);
             ui.close();
         }
@@ -292,7 +292,7 @@ impl Engine {
         let mut open: bool = !theme::pressed_outside_windows(ctx);
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let mut stage_keys: bool = false;
-        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
+        window::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
             // Moved here from the Editor menu (user, 2026-12-21).
@@ -351,7 +351,7 @@ impl Engine {
                     if (query.is_empty() && cat == SHORTCUTS_CATEGORY)
                         || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0))
                     {
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
                                 theme::cell_label(ui, label);
@@ -364,7 +364,7 @@ impl Engine {
                         }
                     }
                     if !query.is_empty() && shown == 0 {
-                        crate::forge_ui::empty(ui, "select", "No settings match", "Try a different word.");
+                        crate::theme::empty_note(ui, "select", "No settings match", "Try a different word.");
                     }
                 });
             });

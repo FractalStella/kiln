@@ -68,7 +68,7 @@ pub enum ToolKind {
     Crop,
 }
 
-/// The tool column's groups (QA-0185), in column order; each has its colour.
+/// The tool column's groups (QA-0185), in column order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ToolGroup {
     Select,
@@ -77,20 +77,6 @@ pub enum ToolGroup {
     Shapes,
     Text,
     Picker,
-}
-
-impl ToolGroup {
-    pub fn colour(self) -> egui::Color32 {
-        use crate::theme::*;
-        match self {
-            ToolGroup::Select => GROUP_6,
-            ToolGroup::Paint => GROUP_2,
-            ToolGroup::Fill => GROUP_4,
-            ToolGroup::Shapes => GROUP_5,
-            ToolGroup::Text => GROUP_7,
-            ToolGroup::Picker => GROUP_8,
-        }
-    }
 }
 
 /// Parts of Paint that are built but kept out of sight until they are reworked (docs/status/tasks.md, "Later").
@@ -383,7 +369,7 @@ pub struct Opts {
     pub gmode: super::gradient::Fade,
     /// Gradient shape, and the multi-stop colours (two or more replace the two-colour mode; empty uses it).
     pub gshape: super::gradient::Shape,
-    pub gstops: Vec<super::gradient::Stop>,
+    pub gstops: Vec<crate::ui::gradient::Stop>,
     /// The canvas's paper texture (QA-0206): every brush stroke catches on it. `paper_kind` names a built-in grain
     /// (`gfx::brush::tips::GRAINS`), `paper_scale` is its size in percent and `paper_depth` how deep its valleys are,
     /// in percent.
@@ -684,7 +670,8 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     let dith = c.o.gdither;
     let shape = c.o.gshape;
     let (a, to) = super::gradient::ends(c.o.gmode, a, o);
-    let stops = if c.o.gstops.len() >= 2 { super::gradient::tidy(&c.o.gstops, (a, to)) } else { super::gradient::tidy(&[], (a, to)) };
+    let stops =
+        if c.o.gstops.len() >= 2 { crate::ui::gradient::tidy(&c.o.gstops, (a, to)) } else { crate::ui::gradient::tidy(&[], (a, to)) };
     let ramp = (!dith).then(|| super::gradient::Ramp::new(&stops));
     // Linear and Reflected grow by a fixed step along a row, so they skip the per-pixel `param` call.
     let l2 = (d.0 * d.0 + d.1 * d.1).max(1.0);
@@ -704,7 +691,7 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
                 let noise = ops::hash32(x as u32 ^ (y as u32).wrapping_mul(0x9e37_79b9)) as f32 / u32::MAX as f32 - 0.5;
                 ramp.at(t, noise)
             } else {
-                let (s0, s1, k) = super::gradient::segment(&stops, t);
+                let (s0, s1, k) = crate::ui::gradient::segment(&stops, t);
                 if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
             };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.

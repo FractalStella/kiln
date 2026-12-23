@@ -52,23 +52,11 @@ pub fn is_text(path: &Path) -> bool {
 }
 
 pub fn tint(path: &Path) -> Color32 {
-    if let Some(m) = module_of(path) {
-        return crate::hearth::glaze(m);
+    // Kiln's own documents take the colour of the module that makes them.
+    if let Some(m) = crate::suite::module_for(path) {
+        return crate::hearth::glaze(m.id);
     }
-    match ext(path).as_str() {
-        "tscn" | "scn" => crate::theme::GROUP_2,
-        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => crate::theme::GROUP_1,
-        "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => crate::theme::GROUP_6,
-        "ogg" | "wav" | "mp3" => crate::theme::GROUP_4,
-        "gd" => crate::theme::GROUP_5,
-        "kn" => crate::theme::GROUP_2,
-        "cs" => crate::theme::GROUP_7,
-        "gdshader" | "gdshaderinc" | "shader" => crate::theme::GROUP_8,
-        "md" | "markdown" | "txt" => crate::theme::TEXT_SECONDARY,
-        "tres" | "res" | "material" => crate::theme::GROUP_5,
-        "ttf" | "otf" => crate::theme::GROUP_7,
-        _ => crate::theme::TEXT_MUTED,
-    }
+    crate::theme::Thing::of_ext(&ext(path)).colour()
 }
 
 pub fn head(ctx: &egui::Context, path: &Path, lines: usize) -> Option<String> {

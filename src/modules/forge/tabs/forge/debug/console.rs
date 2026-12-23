@@ -288,9 +288,9 @@ impl Engine {
                 }
             }
             crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                crate::theme::kit::checkbox(ui, &mut this.xf.x.out_collapse, "Fold repeats");
+                crate::ui::menu::check(ui, &mut this.xf.x.out_collapse, "Fold repeats");
                 this.break_on_errors_toggle(ui);
-                if crate::theme::btn(ui, "Copy everything").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Copy everything").clicked() {
                     ui.ctx().copy_text(this.visible_log().join("\n"));
                     ui.close();
                 }
@@ -325,17 +325,14 @@ impl Engine {
             ui.horizontal(|ui| {
                 let words = format!("{hidden} known engine message{} hidden", if hidden == 1 { "" } else { "s" });
                 ui.label(egui::RichText::new(words).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                if crate::theme::btn_icon(ui, "eye", crate::theme::glyph_tint("eye"), "Show them")
-                    .on_hover_text("Also in Settings > Editor")
-                    .clicked()
-                {
+                if crate::theme::btn_icon(ui, "eye", "Show them").on_hover_text("Also in Settings > Editor").clicked() {
                     self.xf.x.ep.prefs.show_known_godot_messages = true;
                 }
             });
         }
         let project: PathBuf = self.project().unwrap_or_default();
         if rows.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
                 "text",
                 if needle.is_empty() { "No messages" } else { "Nothing matches" },
@@ -433,8 +430,8 @@ impl Engine {
                     } else {
                         "Click to see the whole message".to_string()
                     });
-                    row.context_menu(|ui| {
-                        if crate::theme::btn(ui, "Copy this message").clicked() {
+                    crate::ui::menu::right_click(&row, |ui| {
+                        if crate::ui::menu::item(ui, "duplicate", "Copy this message").clicked() {
                             ui.ctx().copy_text(lines.join("\n"));
                             ui.close();
                         }

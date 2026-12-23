@@ -21,6 +21,8 @@ pub mod tree;
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
+use crate::ui::window;
+use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -623,51 +625,52 @@ impl Code {
         let mut beside: Option<PathBuf> = None;
         let mut order: Vec<usize> = (0..self.docs.len()).collect();
         order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
-        ui.horizontal_wrapped(|ui| {
-            for i in order {
-                let d = &self.docs[i];
-                let pinned = self.pinned.contains(&d.path);
-                let file = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let name = if pinned { format!("▪ {file}") } else { file.clone() };
-                let label = if d.dirty() { format!("{name} ●") } else { name };
-                let r = crate::forge_ui::tab_chip_icon(
-                    ui,
-                    i == self.cur,
-                    "text",
-                    files::badge_of(&file).1,
-                    &label,
-                    &d.path.display().to_string(),
-                );
-                if r.clicked() {
-                    self.cur = i;
-                }
-                if r.middle_clicked() && !pinned {
-                    close.push(d.path.clone());
-                }
-                r.context_menu(|ui| {
-                    if theme::menu_item(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
-                        pin = Some(d.path.clone());
-                        ui.close();
-                    }
-                    if i != self.cur && theme::menu_item(ui, "Show beside the open file").clicked() {
-                        beside = Some(d.path.clone());
-                        ui.close();
-                    }
-                    ui.separator();
-                    // Close others and Close all leave the pinned tabs open, as a middle click does.
-                    let loose = |keep: Option<usize>| -> Vec<PathBuf> {
-                        let docs = self.docs.iter().enumerate().filter(|(k, d)| Some(*k) != keep && !self.pinned.contains(&d.path));
-                        docs.map(|(_, d)| d.path.clone()).collect()
+        tabs::strip(ui, |ui| {
+            tabs::scroll(ui, "code_file_tabs", |ui| {
+                for i in order {
+                    let d = &self.docs[i];
+                    let pinned = self.pinned.contains(&d.path);
+                    let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let label = if pinned { format!("▪ {name}") } else { name };
+                    let tab = tabs::Document {
+                        name: &label,
+                        open: i == self.cur,
+                        unsaved: d.dirty(),
+                        close: (!pinned).then_some("Close  (middle click)"),
                     };
-                    for (label, paths) in [("Close", vec![d.path.clone()]), ("Close others", loose(Some(i))), ("Close all", loose(None))] {
-                        let on = !paths.is_empty();
-                        if ui.add_enabled_ui(on, |ui| theme::menu_item(ui, label)).inner.clicked() {
-                            close = paths;
+                    let out = tabs::document(ui, &tab, tabs::icon("text"));
+                    let r = out.tab.on_hover_text(d.path.display().to_string());
+                    if out.closed {
+                        close.push(d.path.clone());
+                    } else if r.clicked() {
+                        self.cur = i;
+                    }
+                    menu::right_click(&r, |ui| {
+                        if menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
+                            pin = Some(d.path.clone());
                             ui.close();
                         }
-                    }
-                });
-            }
+                        if i != self.cur && menu::item(ui, "docks", "Show beside the open file").clicked() {
+                            beside = Some(d.path.clone());
+                            ui.close();
+                        }
+                        ui.separator();
+                        // Close others and Close all leave the pinned tabs open.
+                        let loose = |keep: Option<usize>| -> Vec<PathBuf> {
+                            let docs = self.docs.iter().enumerate().filter(|(k, d)| Some(*k) != keep && !self.pinned.contains(&d.path));
+                            docs.map(|(_, d)| d.path.clone()).collect()
+                        };
+                        for (icon, label, paths) in
+                            [("close", "Close", vec![d.path.clone()]), ("", "Close others", loose(Some(i))), ("", "Close all", loose(None))]
+                        {
+                            if menu::item_if(ui, !paths.is_empty(), icon, label).clicked() {
+                                close = paths;
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
         });
         if beside.is_some() {
             self.views.split = beside;
@@ -723,7 +726,8 @@ impl Code {
         hits.truncate(40);
         let mut pick: Option<PathBuf> = None;
         let mut close = false;
-        egui::Window::new("Go to file")
+        window::Window::new("Go to file")
+            .default_height(crate::theme::size::CARD_H)
             .collapsible(false)
             .resizable(false)
             .title_bar(false)
@@ -732,6 +736,10 @@ impl Code {
                 theme::dialog_look(ui);
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
                 r.request_focus();
+                if r.changed() {
+                    sel = 0;
+                }
+                let before = if r.changed() { usize::MAX } else { sel };
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     sel = (sel + 1).min(hits.len().saturating_sub(1));
                 }
@@ -744,11 +752,17 @@ impl Code {
                 if ui.input(|i| i.key_pressed(Key::Enter)) {
                     pick = hits.get(sel).map(|h| h.1.clone());
                 }
-                for (i, (_, p)) in hits.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p)).clicked() {
-                        pick = Some(p.clone());
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    for (i, (_, p)) in hits.iter().enumerate() {
+                        let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
+                        if i == sel && sel != before {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() {
+                            pick = Some(p.clone());
+                        }
                     }
-                }
+                });
             });
         self.quick = if close || pick.is_some() { None } else { Some((q, sel.min(hits.len().saturating_sub(1)))) };
         if let Some(p) = pick {
@@ -834,7 +848,7 @@ impl Code {
         self.script_popups(ui.ctx(), out.caret_top);
         self.cs_popups(ui.ctx(), out.caret);
         if let Some(r) = &out.response {
-            r.context_menu(|ui| self.editor_menu(ui));
+            crate::ui::menu::right_click(&r, |ui| self.editor_menu(ui));
         }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {

@@ -1,4 +1,5 @@
 use super::get::{self, Job};
+use crate::ui::window;
 use crate::{
     modules::{Level, notify},
     theme,
@@ -61,7 +62,10 @@ pub fn window(ctx: &egui::Context) {
     } else if TELL_WHEN_DONE.swap(false, Ordering::Relaxed) {
         match &job {
             Job::Done => notify(Level::Success, "Blender is ready. The dimmed features work now"),
-            Job::Failed(e) => notify(Level::Warn, format!("Blender was not set up: {e}")),
+            Job::Failed(e) => {
+                let what = format!("Blender was not set up. {}", crate::util::text::network_advice(e));
+                crate::modules::notify_detail(Level::Warn, what, Some(e.clone()));
+            }
             _ => {}
         }
     }
@@ -69,7 +73,8 @@ pub fn window(ctx: &egui::Context) {
     let ready = super::ready_version();
     let mut open = true;
     let mut done = false;
-    egui::Window::new("Set up Blender")
+    window::Window::new("Set up Blender")
+        .room(2.0 * theme::ROW_H)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -79,7 +84,7 @@ pub fn window(ctx: &egui::Context) {
             if let Some(version) = &ready {
                 ui.add(egui::Label::new(format!("{version} is ready.")).wrap());
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                window::footer(ui, |ui| {
                     done |= crate::theme::btn(ui, "Done").clicked();
                     if crate::theme::btn(ui, "Use another copy…").clicked() {
                         pick();
@@ -95,7 +100,7 @@ pub fn window(ctx: &egui::Context) {
                     let text = format!("Downloading {:.0} of {} MB", at * get::DOWNLOAD_MB as f32, get::DOWNLOAD_MB);
                     ui.add(crate::theme::look::progress(at).text(text));
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         done |= crate::theme::btn(ui, "Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();
                         if crate::theme::btn(ui, "Cancel download").clicked() {
                             get::cancel();
@@ -108,11 +113,11 @@ pub fn window(ctx: &egui::Context) {
                         ui.label("Unpacking. This takes a minute");
                     });
                     ui.add_space(8.0);
-                    done |= crate::theme::btn(ui, "Keep working").clicked();
+                    window::footer(ui, |ui| done |= crate::theme::btn(ui, "Keep working").clicked());
                 }
                 other => {
                     if let Job::Failed(why) = other {
-                        ui.add(egui::Label::new(RichText::new(why).color(theme::DANGER)).wrap());
+                        theme::failure(ui, "Blender was not set up.", why);
                         ui.add_space(8.0);
                     }
                     if get::supported() {
@@ -130,7 +135,7 @@ pub fn window(ctx: &egui::Context) {
                         let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
                     }
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         if crate::theme::btn(ui, "I already have it…").on_hover_text("Pick the Blender program on this computer").clicked() {
                             pick();
                         }

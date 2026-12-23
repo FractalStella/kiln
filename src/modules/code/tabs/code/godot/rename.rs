@@ -50,7 +50,9 @@ impl Code {
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.godot.rename.take() else { return };
         let title = format!("Rename {}", ask.old);
-        let answer = dialogs::ask(ctx, &title, Main::Do("Rename"), "", |ui| {
+        // For the scripts that "In every script" lists; a longer list scrolls.
+        let room = if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 };
+        let answer = dialogs::ask(ctx, &title, Main::Do("Rename"), "", room, |ui| {
             let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name").desired_width(f32::INFINITY));
             theme::autofocus(&field);
             if ask.local.is_none() {

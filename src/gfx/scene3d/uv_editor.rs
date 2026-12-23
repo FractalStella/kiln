@@ -1,5 +1,6 @@
 use super::uv_tools;
 use super::*;
+use crate::ui::window;
 use egui::{Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
 
 pub type Corner = (usize, usize);
@@ -382,7 +383,7 @@ impl BuildTab {
         let picked: HashSet<Corner> = self.uv.sel.clone();
         let needs = !matches!(op, UvOp::Cube | UvOp::ByAngle | UvOp::Follow | UvOp::Reset | UvOp::Relax);
         if needs && picked.is_empty() {
-            self.toast("Select something in the layout first");
+            crate::modules::notify_brief("Select something in the layout first");
             return;
         }
         let texel = scene.texel;
@@ -452,7 +453,7 @@ impl BuildTab {
         };
         match said {
             Err(why) => {
-                self.toast(why);
+                crate::modules::notify_brief(why);
                 self.key = (scene.sgen, scene.xgen);
             }
             Ok(note) => {
@@ -460,7 +461,7 @@ impl BuildTab {
                 self.commit(scene, "uv edit");
                 self.picker.invalidate();
                 if let Some(n) = note {
-                    self.toast(n);
+                    crate::modules::notify_brief(n);
                 }
             }
         }
@@ -728,7 +729,7 @@ impl BuildTab {
                     .map(|c| (*c, m.faces[c.0].uv[c.1]))
                     .collect();
                 if start.is_empty() {
-                    self.toast("Select something in the layout first");
+                    crate::modules::notify_brief("Select something in the layout first");
                 } else {
                     let about = self.uv.at_cursor.then_some(self.uv.cursor);
                     self.uv.modal = Some(UvModal { kind, from: p, start, axis: None, typed: String::new(), about });
@@ -782,7 +783,7 @@ impl BuildTab {
             return;
         }
         let mut open = true;
-        egui::Window::new("UV editor")
+        window::Window::new("UV editor")
             .open(&mut open)
             .default_size(vec2(560.0, 620.0))
             .default_pos(pos2(300.0, 70.0))
@@ -793,7 +794,7 @@ impl BuildTab {
     }
     fn uv_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a mesh to lay out its faces.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Select a mesh to lay out its faces.");
             return;
         };
         let (faces, scl) = {
@@ -944,7 +945,7 @@ impl BuildTab {
                 self.picker.invalidate();
             }
             if let Some(n) = note {
-                self.toast(n);
+                crate::modules::notify_brief(n);
             }
         }
         if let Some(k) = xf {
@@ -1115,7 +1116,7 @@ impl BuildTab {
             if over == Some(*i) || selected {
                 painter.add(egui::Shape::convex_polygon(
                     p.clone(),
-                    crate::theme::a(crate::theme::WARNING, if selected { 56 } else { 28 }),
+                    crate::theme::a(crate::theme::ACCENT, if selected { 56 } else { 28 }),
                     Stroke::NONE,
                 ));
             }
@@ -1133,13 +1134,13 @@ impl BuildTab {
         for (n, i) in faces.iter().enumerate() {
             for (k, q) in polys[n].iter().enumerate() {
                 if uv_tools::pinned(&m, (*i, k)) {
-                    painter.rect_filled(Rect::from_center_size(*q, vec2(7.0, 7.0)), 1.0, crate::theme::DANGER);
+                    painter.rect_filled(Rect::from_center_size(*q, vec2(7.0, 7.0)), 1.0, crate::theme::GROUP_1);
                 }
             }
         }
         {
             let c = to(self.uv.cursor);
-            painter.circle_stroke(c, 6.0, Stroke::new(1.0, crate::theme::DANGER));
+            painter.circle_stroke(c, 6.0, Stroke::new(1.0, crate::theme::GROUP_1));
             for d in [vec2(10.0, 0.0), vec2(0.0, 10.0)] {
                 painter.line_segment([c - d, c + d], Stroke::new(1.0, crate::theme::TEXT));
             }

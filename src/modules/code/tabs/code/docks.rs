@@ -6,6 +6,7 @@ use crate::theme::{self, GROUP_1, GROUP_4, GROUP_6, SUCCESS, WARNING, size};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Drop, Node, Side, Tree};
+use crate::ui::menu;
 use eframe::egui;
 
 pub(super) const MODULE: &str = "code";
@@ -181,31 +182,31 @@ impl Code {
 
     /// The bar's Show menu: every panel, on when it shows, then what else can stand beside the code.
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
-        theme::menu_text(ui, "docks", "Show", |ui| {
+        menu::named(ui, "docks", "Show", |ui| {
             let ctx = ui.ctx().clone();
             for (id, t, _, tip) in PANELS {
-                if theme::icon_text_button(ui, t.glyph, t.name, is_shown(&ctx, id), tip).clicked() {
+                if menu::tick(ui, is_shown(&ctx, id), t.name).on_hover_text(*tip).clicked() {
                     toggle(&ctx, id);
                 }
             }
             ui.separator();
             if self.shader_here() {
                 let tip = "The shader drawn beside the code as you type. The game has to be open in Forge";
-                if theme::icon_text_button(ui, "eye", "Shader preview", self.godot.preview_open, tip).clicked() {
+                if menu::tick(ui, self.godot.preview_open, "Shader preview").on_hover_text(tip).clicked() {
                     self.godot.preview_open = !self.godot.preview_open;
                 }
             }
-            for (id, glyph, name, on, tip) in [
-                ("code_reference", "help", "Reference", self.godot.reference.open, "The pages about Ember and Godot classes (Shift+F1)"),
-                ("code_blame", "git", "Who changed each line", self.checks.blame_on, "The last commit that changed the line you are on"),
+            for (id, name, on, tip) in [
+                ("code_reference", "Reference", self.godot.reference.open, "The pages about Ember and Godot classes (Shift+F1)"),
+                ("code_blame", "Who changed each line", self.checks.blame_on, "The last commit that changed the line you are on"),
             ] {
-                if theme::icon_text_button(ui, glyph, name, on, tip).clicked() {
+                if menu::tick(ui, on, name).on_hover_text(tip).clicked() {
                     self.run_command(id);
                     ui.close();
                 }
             }
             ui.separator();
-            if theme::btn(ui, "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+            if menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
                 host::write(&ctx, MODULE, &default_tree());
                 ui.close();
             }
@@ -219,7 +220,7 @@ impl Code {
             if *id == "code_save_all" && self.root.is_none() {
                 continue;
             }
-            if theme::menu_item_icon(ui, glyph, theme::TEXT_MUTED, label).clicked() {
+            if menu::item(ui, glyph, label).clicked() {
                 self.run_command(id);
                 ui.close();
             }

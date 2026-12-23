@@ -196,7 +196,7 @@ impl Code {
         }
         let Some(mut n) = self.new_project.clone() else { return };
         let mut choose = false;
-        let answer = dialogs::ask(ctx, "New project", Main::Do("Create"), "", |ui| {
+        let answer = dialogs::ask(ctx, "New project", Main::Do("Create"), "", theme::ROW_H, |ui| {
             egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(size::GAP_L, size::GAP_M)).show(ui, |ui| {
                 ui.label("Name");
                 let field = crate::theme::kit::TextEdit::singleline(&mut n.name).hint_text("e.g. Tally").desired_width(FIELD_W);

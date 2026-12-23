@@ -89,7 +89,7 @@ impl Engine {
             ui.label(RichText::new("Recent scenes").strong().color(theme::ACCENT));
             ui.add_space(4.0);
             if recent.is_empty() {
-                crate::forge_ui::empty(ui, "nodes", "No scenes", "");
+                crate::theme::empty_note(ui, "nodes", "No scenes", "");
             }
             for path in recent {
                 let relative: String = res_path(&project, &path);

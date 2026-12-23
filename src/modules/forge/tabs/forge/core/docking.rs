@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{Rect, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -494,7 +496,7 @@ impl Engine {
                                 .resizable(true)
                                 .default_size(room / group.len() as f32)
                                 .size_range(least..=(room - least * place as f32).max(least + 1.0))
-                                .show(ui, |ui| self.dock_frame(ui, *other, None, acts));
+                                .show_still(ui, |ui| self.dock_frame(ui, *other, None, acts));
                         }
                         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_frame(ui, dock, None, acts));
                     }
@@ -534,7 +536,7 @@ impl Engine {
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                let mut window = egui::Window::new(dock.title())
+                let mut window = window::Window::new(dock.title())
                     .id(egui::Id::unique(("float", dock.id(), salt)))
                     .open(&mut open)
                     .default_size(dock.float_size())
@@ -654,7 +656,7 @@ impl Engine {
         }
         let layout = self.xf.x.layout.clone();
         let mut cmd: Option<DockCmd> = None;
-        response.context_menu(|ui| cmd = dock_menu(ui, &layout, dock));
+        crate::ui::menu::right_click(&response, |ui| cmd = dock_menu(ui, &layout, dock));
         if let Some(c) = cmd {
             self.apply_dock_cmd(dock, c);
         }
@@ -792,35 +794,35 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
     let mode: Mode = layout.mode(dock);
     let mut cmd = None;
     for (target, label) in [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")] {
-        if crate::theme::kit::selectable_label(ui, mode == Mode::Docked && side == target, label).clicked() {
+        if crate::ui::menu::choice(ui, mode == Mode::Docked && side == target, &label).clicked() {
             cmd = Some(DockCmd::Side(target));
         }
     }
     let slot = side as usize;
     if mode == Mode::Docked
-        && crate::theme::kit::selectable_label(ui, layout.tabbed[slot], "Share this side as tabs")
+        && crate::ui::menu::tick(ui, layout.tabbed[slot], "Share this side as tabs")
             .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
             .clicked()
     {
         cmd = Some(DockCmd::Tabs);
     }
     if mode == Mode::Docked
-        && crate::theme::kit::selectable_label(ui, layout.split[slot], "Split this side with a divider")
+        && crate::ui::menu::tick(ui, layout.split[slot], "Split this side with a divider")
             .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
             .clicked()
     {
         cmd = Some(DockCmd::Split);
     }
-    if crate::theme::kit::selectable_label(ui, mode == Mode::Floating, "Float in a window").clicked() {
+    if crate::ui::menu::choice(ui, mode == Mode::Floating, "Float in a window").clicked() {
         cmd = Some(DockCmd::Float);
     }
-    if crate::theme::kit::selectable_label(ui, mode == Mode::Window, "Tear off into its own window")
+    if crate::ui::menu::choice(ui, mode == Mode::Window, "Tear off into its own window")
         .on_hover_text("A separate window you can move to another screen")
         .clicked()
     {
         cmd = Some(DockCmd::Window);
     }
-    if theme::menu_item(ui, "Hide (Editor › Windows brings it back)").clicked() {
+    if crate::ui::menu::item(ui, "eye", "Hide (Editor › Windows brings it back)").clicked() {
         cmd = Some(DockCmd::Hide);
     }
     if cmd.is_some() {
@@ -838,10 +840,10 @@ pub(super) fn windows_menu(
     bottom: Option<Bottom>,
 ) -> Option<String> {
     let mut command: Option<String> = None;
-    crate::theme::kit::menu_button(ui, "Windows", |ui| {
+    crate::ui::menu::sub(ui, "docks", "Windows", |ui| {
         for dock in Dock::ALL {
             let shown: bool = layout.mode(dock) != Mode::Hidden;
-            if crate::theme::kit::selectable_label(ui, shown, dock.title()).clicked() {
+            if crate::ui::menu::tick(ui, shown, &dock.title()).clicked() {
                 command = Some(format!("{}:{}", dock.key(), if shown { Mode::Hidden.name() } else { Mode::Floating.name() }));
                 ui.close();
             }
@@ -849,7 +851,7 @@ pub(super) fn windows_menu(
         ui.separator();
         for (key, title, panel) in super::stage_cmds::BOTTOM_PANELS {
             let shown: bool = bottom == Some(panel);
-            if crate::theme::kit::selectable_label(ui, shown, title).clicked() {
+            if crate::ui::menu::tick(ui, shown, &title).clicked() {
                 command = Some(if shown { "panel-hide".into() } else { format!("panel:{key}") });
                 ui.close();
             }
@@ -870,12 +872,12 @@ pub(super) fn windows_menu(
         let mut name: String = ui.data(|data| data.get_temp::<String>(name_id)).unwrap_or_default();
         ui.horizontal(|ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Name this layout").desired_width(130.0));
-            if theme::menu_item(ui, "Save this layout").clicked() && !name.trim().is_empty() {
+            if crate::ui::menu::item(ui, "docks", "Save this layout").clicked() && !name.trim().is_empty() {
                 command = Some(format!("save:{}", name.trim()));
             }
         });
         ui.data_mut(|data| data.insert_temp(name_id, name));
-        if theme::menu_item(ui, "Reset to default").clicked() {
+        if crate::ui::menu::item(ui, "undo", "Reset to default").clicked() {
             command = Some("reset".into());
             ui.close();
         }

@@ -750,16 +750,13 @@ impl Home {
                 acts.extend(dos.into_iter().map(from_overview));
             }
             // New, import and the pinned projects live in the project menu: one way to do each.
-            if theme::btn_icon(ui, "help", theme::ACCENT, "New to making games?")
+            if theme::btn_icon(ui, "help", "New to making games?")
                 .on_hover_text("Pick what you want to make and follow the steps")
                 .clicked()
             {
                 self.guide.open = true;
             }
-            if theme::btn_icon(ui, "import", theme::GROUP_4, "Clone from GitHub")
-                .on_hover_text("Copy a GitHub repository into a new project")
-                .clicked()
-            {
+            if theme::btn_icon(ui, "import", "Clone from GitHub").on_hover_text("Copy a GitHub repository into a new project").clicked() {
                 acts.push(Act::Project(crate::workspace::Ask::FromGit));
             }
             if let Some(p) = ws.active()

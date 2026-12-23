@@ -4,6 +4,7 @@ use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
+use crate::ui::window::StillPanel as _;
 use crate::util::color::luma;
 use eframe::egui::{self, Rect, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
@@ -432,12 +433,12 @@ impl Tab for Brushes {
                     if theme::primary_button(ui, "export", "Export", "Save this brush as a Kiln brush file (.kbrush)").clicked() {
                         want = Some("export_kbrush");
                     }
-                    theme::more_menu(ui, "More", |ui| {
-                        if crate::theme::btn(ui, "Duplicate brush").clicked() {
+                    crate::ui::menu::more(ui, "More", |ui| {
+                        if crate::ui::menu::item(ui, "duplicate", "Duplicate brush").clicked() {
                             want = Some("dup");
                             ui.close();
                         }
-                        if crate::theme::btn_if(ui, n_set > 1, crate::theme::danger("Delete brush"))
+                        if crate::ui::menu::item_if(ui, n_set > 1, "delete", "Delete brush")
                             .on_disabled_hover_text("The last one has to stay")
                             .clicked()
                         {
@@ -445,7 +446,7 @@ impl Tab for Brushes {
                             ui.close();
                         }
                         ui.separator();
-                        if crate::theme::btn(ui, "Add brush files…")
+                        if crate::ui::menu::item(ui, "plus", "Add brush files…")
                             .on_hover_text(".kbrush brushes, and .kpp presets and .bundle packs from other painting programs")
                             .clicked()
                         {
@@ -497,14 +498,14 @@ impl Tab for Brushes {
                     }
                     ui.add_space(crate::theme::size::GAP_S);
                     crate::theme::kit::menu_button(ui, "+ New brush", |ui| {
-                        if crate::theme::btn(ui, "Empty brush").clicked() {
+                        if crate::ui::menu::item(ui, "brush", "Empty brush").clicked() {
                             self.todo.push("new".into());
                             ui.close();
                         }
                         ui.separator();
                         ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for p in PRESETS {
-                            if crate::theme::btn_any(ui, *p).clicked() {
+                            if crate::ui::menu::item(ui, "", &p).clicked() {
                                 self.todo.push(format!("preset:{p}"));
                                 ui.close();
                             }
@@ -636,7 +637,7 @@ impl Tab for Brushes {
             },
         );
 
-        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
+        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
             ui,
             |ui| {
                 dock::show(ui, &spec("br_props", PROPS_TAB), Default::default(), |ui| {

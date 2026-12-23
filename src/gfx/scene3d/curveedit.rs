@@ -53,21 +53,21 @@ impl BuildTab {
         self.commit(scene, "add curve");
         self.set_tool(Tool::Curve);
         self.curve_ui = Default::default();
-        self.toast("Drag points and handles. Shift+E extrudes, Ctrl click adds a point, Tab leaves");
+        crate::modules::notify_brief("Drag points and handles. Shift+E extrudes, Ctrl click adds a point, Tab leaves");
     }
 
     pub(super) fn curve_from_wires(&mut self, scene: &mut BuildScene) {
         let Some(id) = self.sel.active() else { return };
         let Some(o) = scene.obj(id).filter(|o| o.is_mesh() && o.curve.is_none()) else {
-            self.toast("Select a mesh made of loose edges");
+            crate::modules::notify_brief("Select a mesh made of loose edges");
             return;
         };
         if !o.mesh.faces.is_empty() {
-            self.toast("Only a mesh with no faces can become a curve");
+            crate::modules::notify_brief("Only a mesh with no faces can become a curve");
             return;
         }
         let Some(c) = curves::from_wires(&o.mesh) else {
-            self.toast("There are no edges to make a curve from");
+            crate::modules::notify_brief("There are no edges to make a curve from");
             return;
         };
         if self.sel.mode != Mode::Object {
@@ -93,7 +93,7 @@ impl BuildTab {
             .filter(|i| scene.obj(*i).is_some_and(|o| o.curve.is_some() || o.text.is_some() || (o.is_mesh() && !o.mods.is_empty())))
             .collect();
         if ids.is_empty() {
-            self.toast("Select a curve, a text or a mesh with modifiers");
+            crate::modules::notify_brief("Select a curve, a text or a mesh with modifiers");
             return;
         }
         for id in ids {
@@ -102,7 +102,7 @@ impl BuildTab {
             o.text = None;
             if !o.mods.is_empty() {
                 if let Err(e) = modifiers::apply(o, None) {
-                    self.toast(format!("{e:#}"));
+                    crate::modules::notify_brief(format!("{e:#}"));
                 }
             }
         }
@@ -421,7 +421,7 @@ impl BuildTab {
                         }
                     }
                 });
-                self.toast(format!("Handles: {said}"));
+                crate::modules::notify_brief(format!("Handles: {said}"));
             }
             K::C if !need => {
                 let which: HashSet<usize> = chosen.iter().map(|x| x.0).collect();
@@ -450,7 +450,7 @@ impl BuildTab {
                     })
                     .unwrap_or_default();
                 if pairs.is_empty() {
-                    self.toast("Select two neighbouring points first");
+                    crate::modules::notify_brief("Select two neighbouring points first");
                 } else {
                     self.curve_change(scene, id, "subdivide curve", |c, sel| {
                         let mut ordered = pairs;

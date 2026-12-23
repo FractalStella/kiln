@@ -1,5 +1,6 @@
 use super::assets;
 use super::*;
+use crate::ui::window;
 use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
@@ -44,7 +45,7 @@ impl Engine {
         let mut apply: bool = false;
         let mut default_wanted: bool = false;
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
-        egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
+        window::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.label(RichText::new(&res).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.label(RichText::new(format!("Importer: {importer}")).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));

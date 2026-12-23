@@ -1,30 +1,7 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts, switches and rich
 //! tooltips. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, a,
-};
-use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tone {
-    Plain,
-    Ember,
-    Moss,
-    Gold,
-    Rust,
-    Teal,
-}
-
-pub fn tone_color(t: Tone) -> Color32 {
-    match t {
-        Tone::Plain => TEXT_SECONDARY,
-        Tone::Ember => ACCENT,
-        Tone::Moss => SUCCESS,
-        Tone::Gold => DECORATION,
-        Tone::Rust => DANGER,
-        Tone::Teal => INFO,
-    }
-}
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, TEXT, TEXT_SECONDARY, a};
+use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, vec2};
 
 /// A tooltip with a title, a plain sentence and an optional shortcut. Use it on everything that is not obvious.
 pub fn tip(resp: Response, title: &str, body: &str) -> Response {
@@ -163,16 +140,6 @@ pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
     }
 }
 
-fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
-    p.rect_filled(r, 7.0, BACKGROUND);
-    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)), StrokeKind::Inside);
-    p.line_segment(
-        [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
-    );
-    icon(p, icon_id, r.center(), col);
-}
-
 /// Eight small bricks lit from the bottom: how hard something works the machine.
 pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body: &str) -> Response {
     let (r, resp) = ui.allocate_exact_size(vec2(of as f32 * 11.0 + 2.0, 14.0), Sense::hover());
@@ -199,95 +166,6 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
     tip(resp, title, body)
 }
 
-/// A tone is also the ink of a `kit::chip`.
-impl From<Tone> for Color32 {
-    fn from(t: Tone) -> Self {
-        tone_color(t)
-    }
-}
-
-/// A note with a coloured bar on the left. Use instead of coloured loose text.
-pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
-    let col = tone_color(tone);
-    let r = egui::Frame::NONE.fill(DOCK).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(
-        ui,
-        |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).size(crate::theme::text::BODY).color(TEXT_SECONDARY));
-        },
-    );
-    let rect = r.response.rect;
-    ui.painter().rect_filled(Rect::from_min_size(rect.left_top() + vec2(0.0, 3.0), vec2(3.0, (rect.height() - 6.0).max(2.0))), 2.0, col);
-    ui.add_space(4.0);
-}
-
-/// What a panel shows when it has nothing yet: an icon well, one line of what this is, and what to do first.
-pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
-    let w = ui.available_width().min(420.0);
-    egui::Frame::NONE
-        .fill(BACKGROUND)
-        .corner_radius(10)
-        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 140)))
-        .inner_margin(egui::Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.
-            ui.set_width((w - 30.0).max(80.0));
-            ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
-                well(ui.painter(), r, icon_id, TEXT_MUTED);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(TEXT));
-                    if !body.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(body).size(crate::theme::text::BODY).color(TEXT_SECONDARY)).wrap());
-                    }
-                });
-            });
-        });
-    ui.add_space(4.0);
-}
-
-/// A tab chip with a coloured icon in front of its label.
-pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(
-        text.to_string(),
-        FontId::new(crate::theme::text::BODY, theme::medium()),
-        if selected { TEXT } else { TEXT_SECONDARY },
-    );
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let p = ui.painter();
-    p.rect_filled(
-        r,
-        13.0,
-        if selected {
-            a(tint, 40)
-        } else if resp.hovered() {
-            CONTROL
-        } else {
-            DOCK
-        },
-    );
-    p.rect_stroke(
-        r,
-        13.0,
-        Stroke::new(
-            1.0,
-            if selected {
-                a(tint, 190)
-            } else if resp.hovered() {
-                a(tint, 90)
-            } else {
-                crate::theme::a(crate::theme::TEXT, 16)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });
-    p.galley(pos2(r.left() + 29.0, r.center().y - g.size().y * 0.5), g, TEXT);
-    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
-}
-
 /// `kit::switch` under its old name, returning whether it changed. New code calls `kit::switch`.
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> bool {
     theme::kit::switch(ui, on, label, tip_body).changed()
@@ -296,46 +174,3 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/forge_ui/tests.rs"]
 mod tests;
-
-/// The note every git feature shows while git cannot be used: the install command on Linux (with Copy and Check
-/// again), a download button on Windows. Draws nothing once git is ready; returns whether it is.
-pub fn git_missing(ui: &mut egui::Ui) -> bool {
-    use crate::platform::git::{self, State};
-    match git::state() {
-        State::Ready(_) => return true,
-        State::Checking => {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-        }
-        State::Missing => {
-            callout(ui, Tone::Gold, git::install_hint());
-            if git::CAN_DOWNLOAD {
-                let tip = format!("MinGit {} from GitHub (git-for-windows), about 50 MB", git::MINGIT_VERSION);
-                if crate::theme::btn(ui, "Download git").on_hover_text(tip).clicked() {
-                    git::download(ui.ctx());
-                }
-            } else {
-                crate::theme::row(ui, |ui| {
-                    if let Some(command) = git::install_command() {
-                        ui.label(egui::RichText::new(command).monospace());
-                        if crate::theme::btn(ui, "Copy").clicked() {
-                            ui.ctx().copy_text(command.to_string());
-                        }
-                    }
-                    if crate::theme::btn(ui, "Check again").clicked() {
-                        git::check_again();
-                    }
-                });
-            }
-        }
-        State::Downloading(done) => {
-            ui.add(crate::theme::look::progress(done).text("Downloading git…"));
-        }
-        State::Failed(why) => {
-            callout(ui, Tone::Rust, &why);
-            if crate::theme::btn(ui, "Download git again").clicked() {
-                git::download(ui.ctx());
-            }
-        }
-    }
-    false
-}

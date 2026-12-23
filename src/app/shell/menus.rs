@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 pub(super) const ABOUT_TITLE: &str = "About Kiln";
 pub(super) const PALETTE_TITLE: &str = "palette";
@@ -15,7 +16,7 @@ impl Shell {
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
         let Some(lines) = &self.about else { return };
         let mut open = true;
-        egui::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        window::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
             ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED);
@@ -48,7 +49,7 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.painter().rect_filled(screen, 0.0, crate::theme::a(crate::theme::SHADOW, 120));
             });
-        egui::Window::new(m.title)
+        window::Window::new(m.title)
             .id(egui::Id::unique(("kiln_sheet", m.id)))
             .title_bar(false)
             .collapsible(false)
@@ -57,7 +58,6 @@ impl Shell {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 theme::window_heat(ui);
-                ui.set_min_size(size);
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
                 ui.painter().text(
                     head.center(),
@@ -80,13 +80,11 @@ impl Shell {
                     open = false;
                 }
                 tabs::set_current_tab(tab.id());
-                theme::set_accent(Some(hearth::glaze(m.id)));
                 crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
                     tab.ui(ui, &mut cx)
                 }))
                 .is_err();
-                theme::set_accent(None);
             });
         if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {
             tabs::set_current_tab(cur.id());
@@ -189,7 +187,7 @@ impl Shell {
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
         let room = ctx.content_rect().size();
         let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0));
-        let win = egui::Window::new(PALETTE_TITLE)
+        let win = window::Window::new(PALETTE_TITLE)
             .title_bar(false)
             .resizable(false)
             .collapsible(false)

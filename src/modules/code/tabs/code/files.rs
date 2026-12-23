@@ -6,66 +6,59 @@ use std::path::{Path, PathBuf};
 
 pub const ROW_H: f32 = 22.0;
 
+/// The short name on a file's badge; its colour is that of its kind.
 pub fn badge_of(name: &str) -> (&'static str, Color32) {
     let lower = name.to_ascii_lowercase();
-    match lower.as_str() {
-        "dockerfile" | ".dockerignore" | "docker-compose.yml" | "docker-compose.yaml" => return ("DK", theme::GROUP_6),
-        ".gitignore" | ".gitattributes" | ".gitmodules" => return ("GIT", theme::GROUP_2),
-        ".editorconfig" => return ("EC", theme::GROUP_2),
-        "cargo.toml" | "cargo.lock" => return ("CG", theme::GROUP_2),
-        "license" | "license.md" | "license.txt" => return ("LIC", theme::TEXT_SECONDARY),
-        "makefile" | "cmakelists.txt" => return ("MK", theme::GROUP_3),
-        "readme.md" | "readme" => return ("MD", theme::GROUP_2),
-        _ => {}
-    }
-    let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-    match ext {
-        "cs" | "csx" => ("C#", theme::GROUP_7),
-        "csproj" | "fsproj" | "vbproj" | "props" | "targets" => ("PRJ", theme::GROUP_6),
-        "sln" | "slnx" => ("SLN", theme::GROUP_7),
-        "json" | "jsonc" | "json5" => ("{}", theme::GROUP_2),
-        "xml" | "xaml" | "axaml" | "config" | "resx" | "plist" | "svg" => ("<>", theme::GROUP_5),
-        "html" | "htm" | "razor" | "cshtml" => ("<>", theme::GROUP_2),
-        "css" | "scss" | "sass" | "less" => ("#", theme::GROUP_6),
-        "js" | "mjs" | "cjs" | "jsx" => ("JS", theme::GROUP_3),
-        "ts" | "tsx" => ("TS", theme::GROUP_6),
-        "py" | "pyw" | "pyi" => ("PY", theme::GROUP_6),
-        "rs" => ("RS", theme::GROUP_2),
-        "go" => ("GO", theme::GROUP_5),
-        "c" | "h" => ("C", theme::GROUP_6),
-        "cpp" | "cc" | "cxx" | "hpp" | "hh" => ("C++", theme::GROUP_6),
-        "java" | "kt" | "kts" => ("JV", theme::GROUP_2),
-        "gd" | "gdshader" | "gdshaderinc" => ("GD", theme::GROUP_5),
-        "kn" => ("KN", theme::GROUP_2),
-        "tscn" | "scn" | "tres" | "res" => ("SC", theme::GROUP_6),
-        "md" | "markdown" | "mdx" => ("MD", theme::GROUP_2),
-        "txt" | "log" | "rtf" => ("TXT", theme::TEXT_MUTED),
-        "yml" | "yaml" => ("YML", theme::GROUP_1),
-        "toml" | "ini" | "cfg" | "conf" | "env" => ("CFG", theme::GROUP_2),
-        "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" => ("SH", theme::GROUP_3),
-        "sql" => ("SQL", theme::GROUP_2),
-        "db" | "sqlite" | "sqlite3" | "mdb" => ("DB", theme::GROUP_1),
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "tga" | "psd" | "tif" | "tiff" => ("IMG", theme::GROUP_3),
-        "wav" | "ogg" | "mp3" | "flac" | "opus" => ("SND", theme::GROUP_5),
-        "mp4" | "webm" | "mov" | "avi" | "mkv" => ("VID", theme::GROUP_1),
-        "glb" | "gltf" | "obj" | "fbx" | "blend" | "dae" => ("3D", theme::GROUP_7),
-        "zip" | "tar" | "gz" | "7z" | "rar" | "nupkg" => ("ZIP", theme::GROUP_2),
-        "dll" | "exe" | "so" | "pdb" | "o" | "a" | "lib" => ("BIN", theme::TEXT_MUTED),
-        "lock" => ("LK", theme::TEXT_MUTED),
-        "pdf" => ("PDF", theme::GROUP_1),
-        _ => ("·", theme::TEXT_MUTED),
-    }
+    let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
+    (badge_name(&lower, ext), theme::Thing::of_ext(ext).colour())
 }
 
-pub fn folder_colour(name: &str) -> Color32 {
-    match name.to_ascii_lowercase().as_str() {
-        "src" | "source" | "lib" => theme::GROUP_6,
-        "test" | "tests" | "spec" | "specs" => theme::GROUP_3,
-        "docs" | "doc" => theme::GROUP_2,
-        "assets" | "images" | "img" | "resources" | "res" | "content" => theme::GROUP_7,
-        "properties" | "config" | "configs" | "settings" => theme::GROUP_2,
-        "controllers" | "services" | "helpers" | "models" | "database" | "migrations" | "data" | "scripts" => theme::GROUP_2,
-        _ => theme::GROUP_2,
+fn badge_name(lower: &str, ext: &str) -> &'static str {
+    match lower {
+        "dockerfile" | ".dockerignore" | "docker-compose.yml" | "docker-compose.yaml" => return "DK",
+        ".gitignore" | ".gitattributes" | ".gitmodules" => return "GIT",
+        ".editorconfig" => return "EC",
+        "cargo.toml" | "cargo.lock" => return "CG",
+        "license" | "license.md" | "license.txt" => return "LIC",
+        "makefile" | "cmakelists.txt" => return "MK",
+        "readme.md" | "readme" => return "MD",
+        _ => {}
+    }
+    match ext {
+        "cs" | "csx" => "C#",
+        "csproj" | "fsproj" | "vbproj" | "props" | "targets" => "PRJ",
+        "sln" | "slnx" => "SLN",
+        "json" | "jsonc" | "json5" => "{}",
+        "xml" | "xaml" | "axaml" | "config" | "resx" | "plist" | "svg" => "<>",
+        "html" | "htm" | "razor" | "cshtml" => "<>",
+        "css" | "scss" | "sass" | "less" => "#",
+        "js" | "mjs" | "cjs" | "jsx" => "JS",
+        "ts" | "tsx" => "TS",
+        "py" | "pyw" | "pyi" => "PY",
+        "rs" => "RS",
+        "go" => "GO",
+        "c" | "h" => "C",
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" => "C++",
+        "java" | "kt" | "kts" => "JV",
+        "gd" | "gdshader" | "gdshaderinc" => "GD",
+        "kn" => "KN",
+        "tscn" | "scn" | "tres" | "res" => "SC",
+        "md" | "markdown" | "mdx" => "MD",
+        "txt" | "log" | "rtf" => "TXT",
+        "yml" | "yaml" => "YML",
+        "toml" | "ini" | "cfg" | "conf" | "env" => "CFG",
+        "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" => "SH",
+        "sql" => "SQL",
+        "db" | "sqlite" | "sqlite3" | "mdb" => "DB",
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "tga" | "psd" | "tif" | "tiff" => "IMG",
+        "wav" | "ogg" | "mp3" | "flac" | "opus" => "SND",
+        "mp4" | "webm" | "mov" | "avi" | "mkv" => "VID",
+        "glb" | "gltf" | "obj" | "fbx" | "blend" | "dae" => "3D",
+        "zip" | "tar" | "gz" | "7z" | "rar" | "nupkg" => "ZIP",
+        "dll" | "exe" | "so" | "pdb" | "o" | "a" | "lib" => "BIN",
+        "lock" => "LK",
+        "pdf" => "PDF",
+        _ => "·",
     }
 }
 
@@ -170,7 +163,7 @@ impl Code {
         let root = self.root.clone().unwrap_or_default();
         // Changed-file colours, gutter marks and blame need git: say so in a git folder.
         if root.join(".git").exists() {
-            crate::forge_ui::git_missing(ui);
+            crate::theme::git_missing(ui);
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -228,20 +221,7 @@ impl Code {
                     let mid = rect.center().y;
                     let state = if e.dir { dir_has(c.git, &e.path) } else { c.git.get(&e.path).copied() };
                     let bad = if e.dir { c.errors.iter().any(|f| f.starts_with(&e.path)) } else { c.errors.contains(&e.path) };
-                    let mut ink = theme::TEXT_SECONDARY;
-                    match state {
-                        Some('M') => ink = theme::DECORATION,
-                        Some('A') => ink = theme::SUCCESS,
-                        Some('D') | Some('!') => ink = theme::DANGER,
-                        _ => {}
-                    }
-                    if bad {
-                        ink = theme::DANGER;
-                    }
-                    // The open file's name is always readable: its letter, the status bar and Problems say the rest.
-                    if here {
-                        ink = theme::TEXT;
-                    }
+                    let ink = if here { theme::TEXT } else { theme::TEXT_SECONDARY };
                     let text_x;
                     if e.dir {
                         p.text(
@@ -251,23 +231,19 @@ impl Code {
                             FontId::proportional(crate::theme::text::SMALL),
                             theme::TEXT_MUTED,
                         );
-                        paint_folder(p, pos2(x + 13.0, mid - 7.0), folder_colour(&e.name), is_open);
+                        paint_folder(p, pos2(x + 13.0, mid - 7.0), theme::Thing::Folder.colour(), is_open);
                         text_x = x + 33.0;
                     } else {
                         let (label, col) = badge_of(&e.name);
                         paint_badge(p, pos2(x + 12.0, mid - 7.0), label, col);
                         text_x = x + 45.0;
                     }
-                    let right = rect.right() - 14.0;
+                    let right = rect.right() - if bad { 34.0 } else { 14.0 };
                     let font = FontId::proportional(crate::theme::text::BODY);
                     let shown = crate::theme::elide(p, &e.name, &font, (right - text_x).max(20.0), false);
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);
                     if let Some(m) = state {
-                        let col = match m {
-                            'A' => theme::SUCCESS,
-                            'M' => theme::DECORATION,
-                            _ => theme::DANGER,
-                        };
+                        let col = theme::Change::of(m).colour();
                         if e.dir {
                             p.circle_filled(pos2(rect.right() - 8.0, mid), 3.0, col);
                         } else {
@@ -279,6 +255,10 @@ impl Code {
                                 col,
                             );
                         }
+                    }
+                    // An error has its own mark: the name keeps its colour, so the open file still reads as chosen.
+                    if bad {
+                        theme::glyph(p, "warning", pos2(rect.right() - if state.is_some() { 24.0 } else { 8.0 }, mid), theme::DANGER);
                     }
                     if here && c.reveal {
                         resp.scroll_to_me(Some(egui::Align::Center));
@@ -292,20 +272,20 @@ impl Code {
                     }
                     let dir = e.dir;
                     let path = e.path.clone();
-                    resp.context_menu(|ui| {
-                        for (id, label) in [
-                            ("new_file", "New file"),
-                            ("new_folder", "New folder"),
-                            ("rename", "Rename"),
-                            ("copy_path", "Copy path"),
-                            ("reveal", "Open in the file explorer"),
-                            ("terminal_here", "Open a terminal here"),
-                            ("delete", "Delete"),
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        for (id, icon, label) in [
+                            ("new_file", "plus", "New file"),
+                            ("new_folder", "folder", "New folder"),
+                            ("rename", "pen", "Rename"),
+                            ("copy_path", "duplicate", "Copy path"),
+                            ("reveal", "open", "Open in the file explorer"),
+                            ("terminal_here", "", "Open a terminal here"),
+                            ("delete", "delete", "Delete"),
                         ] {
                             if id == "delete" {
                                 ui.separator();
                             }
-                            if theme::menu_item(ui, label).clicked() {
+                            if crate::ui::menu::item(ui, icon, label).clicked() {
                                 *pick = Some((path.clone(), dir, id));
                                 ui.close();
                             }
@@ -326,9 +306,9 @@ impl Code {
             };
             walk(ui, &entries, 0, &c, &mut open, &mut toggle, &mut pick);
             let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, 40.0)), Sense::click());
-            rest.context_menu(|ui| {
-                for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                    if theme::menu_item(ui, label).clicked() {
+            crate::ui::menu::right_click(&rest, |ui| {
+                for (id, icon, label) in [("new_file", "plus", "New file"), ("new_folder", "folder", "New folder")] {
+                    if crate::ui::menu::item(ui, icon, label).clicked() {
                         pick = Some((root.clone(), true, id));
                         ui.close();
                     }

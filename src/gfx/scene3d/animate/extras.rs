@@ -1,5 +1,6 @@
 use super::layers::{self, Driver, Marker, Slot, Strip};
 use super::*;
+use crate::ui::window;
 
 #[derive(Default)]
 pub struct Extras {
@@ -56,7 +57,7 @@ impl Animator {
     pub(super) fn insert_keys(&mut self, s: &mut BuildScene, what: Insert) {
         let ids = self.sel.objs.clone();
         if ids.is_empty() {
-            self.toast("select an object first");
+            crate::modules::notify_brief("select an object first");
             return;
         }
         if what == Insert::All {
@@ -87,9 +88,9 @@ impl Animator {
         if n > 0 {
             self.touch(s);
             self.commit(s);
-            self.toast(crate::pl(format!("keyed {n} object(s)")));
+            crate::modules::notify_brief(crate::pl(format!("keyed {n} object(s)")));
         } else {
-            self.toast("Nothing of that kind to key here");
+            crate::modules::notify_brief("Nothing of that kind to key here");
         }
     }
 
@@ -115,7 +116,7 @@ impl Animator {
             self.touch(s);
             self.commit(s);
         }
-        self.toast(if n > 0 {
+        crate::modules::notify_brief(if n > 0 {
             crate::pl(format!("removed {n} key(s)"))
         } else {
             "No keys under the playhead for the selection".to_string()
@@ -126,20 +127,13 @@ impl Animator {
         let Some(at) = self.ex.key_menu else { return };
         let mut chosen = None;
         let mut close = false;
-        let area = egui::Area::new(egui::Id::unique("anim_key_menu")).order(egui::Order::Foreground).fixed_pos(at).constrain(true).show(
-            ctx,
-            |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(210.0);
-                    ui.label(egui::RichText::new("Insert key").strong());
-                    for (what, label, key) in Insert::MENU {
-                        if ui.add_sized([200.0, 20.0], crate::theme::kit::Button::new(label).shortcut_text(key.name())).clicked() {
-                            chosen = Some(what);
-                        }
-                    }
-                });
-            },
-        );
+        let area = crate::ui::menu::at_point(ctx, egui::Id::unique("anim_key_menu"), at, "Insert key", |ui| {
+            for (what, label, key) in Insert::MENU {
+                if crate::ui::menu::item(ui, "key", &format!("{label}  {}", key.name())).clicked() {
+                    chosen = Some(what);
+                }
+            }
+        });
         ctx.input(|i| {
             for (what, _, key) in Insert::MENU {
                 if i.key_pressed(key) {
@@ -149,9 +143,7 @@ impl Animator {
             if i.key_pressed(egui::Key::Enter) {
                 chosen = Some(Insert::All);
             }
-            if i.key_pressed(egui::Key::Escape)
-                || (i.pointer.any_pressed() && i.pointer.latest_pos().is_some_and(|p| !area.response.rect.contains(p)))
-            {
+            if i.key_pressed(egui::Key::Escape) || (i.pointer.any_pressed() && i.pointer.latest_pos().is_some_and(|p| !area.contains(p))) {
                 close = true;
             }
         });
@@ -168,7 +160,7 @@ impl Animator {
         let t = self.time;
         if let Some(a) = self.anim_mut(s) {
             if a.markers.iter().any(|m| (m.t - t).abs() < 0.5 / a.fps.max(1.0)) {
-                self.toast("There is already a marker here");
+                crate::modules::notify_brief("There is already a marker here");
                 return;
             }
             let name = format!("marker {}", a.markers.len() + 1);
@@ -200,11 +192,10 @@ impl Animator {
         header: Rect,
         t2x: &dyn Fn(f32) -> f32,
         x2t: &dyn Fn(f32) -> f32,
-    ) -> bool {
-        let Some(a) = self.anim(real).cloned() else { return false };
+    ) {
+        let Some(a) = self.anim(real).cloned() else { return };
         let painter = ui.painter_at(header);
         let ctx = ui.ctx().clone();
-        let mut over = false;
         let mut remove = None;
         let mut rename = None;
         for (i, m) in a.markers.iter().enumerate() {
@@ -214,7 +205,6 @@ impl Animator {
             }
             let hit = Rect::from_min_size(pos2(x - 5.0, header.bottom() - 11.0), vec2(10.0, 11.0));
             let r = ui.interact(hit, egui::Id::unique(("anim_marker", a.id, i)), egui::Sense::click_and_drag());
-            over |= r.hovered() || r.dragged();
             painter.add(egui::Shape::convex_polygon(
                 vec![pos2(x - 5.0, header.bottom() - 10.0), pos2(x + 5.0, header.bottom() - 10.0), pos2(x, header.bottom())],
                 if r.hovered() { crate::theme::TEXT } else { crate::theme::DECORATION },
@@ -259,12 +249,12 @@ impl Animator {
                 self.commit(real);
             }
             r.clone().on_hover_text(format!("{}  ·  {:.2} s\nDrag to move, double-click to rename, right-click for more", m.name, m.t));
-            r.context_menu(|ui| {
-                if crate::theme::btn(ui, "Rename").clicked() {
+            crate::ui::menu::right_click(&r, |ui| {
+                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete marker").color(crate::theme::DANGER)).clicked() {
+                if crate::ui::menu::item(ui, "delete", "Delete marker").clicked() {
                     remove = Some(i);
                     ui.close();
                 }
@@ -285,7 +275,7 @@ impl Animator {
         if let Some((i, mut name)) = self.ex.marker_name.take() {
             let mut keep = true;
             let mut save = false;
-            egui::Window::new("Marker name").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            window::Window::new("Marker name").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
                     crate::theme::dialog_look(ui);
@@ -322,15 +312,14 @@ impl Animator {
                 self.ex.marker_name = Some((i, name));
             }
         }
-        over || self.ex.marker_drag.is_some()
     }
 
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::kit::menu_button(ui, "Show", |ui| {
             ui.set_min_width(240.0);
-            crate::theme::kit::checkbox(ui, &mut self.ex.paths, "Motion paths")
+            crate::ui::menu::check(ui, &mut self.ex.paths, "Motion paths")
                 .on_hover_text("The path each selected object or bone tip travels through the clip. Dots are keys");
-            crate::theme::kit::checkbox(ui, &mut self.ex.onion, "Onion skin")
+            crate::ui::menu::check(ui, &mut self.ex.onion, "Onion skin")
                 .on_hover_text("Faint outlines of the selection a few frames before and after");
             if self.ex.every == 0 {
                 self.ex.before = 2;
@@ -349,7 +338,7 @@ impl Animator {
                 }
             });
             ui.separator();
-            if crate::theme::btn(ui, "Add a marker at the playhead").clicked() {
+            if crate::ui::menu::item(ui, "plus", "Add a marker at the playhead").clicked() {
                 self.ex.key_menu = None;
                 ui.close();
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("anim_add_marker"), true));

@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
@@ -740,7 +741,7 @@ impl WaveEdit {
         let mut fx = None;
         let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
         let item = |ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str| {
-            if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
+            if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
                 act.push(what);
                 ui.close();
             }
@@ -802,7 +803,7 @@ impl WaveEdit {
                     (Fx::Speed, "Change speed…", Some(1.25)),
                     (Fx::Gate, "Noise gate…", Some(-40.0)),
                 ] {
-                    if crate::theme::btn_any(ui, label)
+                    if crate::ui::menu::item(ui, "", &label)
                         .on_hover_text("Works on the selection, or on everything when nothing is selected")
                         .clicked()
                     {
@@ -1124,7 +1125,7 @@ impl Tab for WaveEdit {
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
+            let window = window::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
                 ui.set_width(340.0);
                 ui.heading(title);
                 ui.label(label);

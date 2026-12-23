@@ -392,7 +392,7 @@ impl Code {
             FileAsk::Rename(..) => ("Rename", Main::Do("Rename")),
             FileAsk::Delete(..) => ("Delete", Main::Destroy("Delete")),
         };
-        let answer = dialogs::ask(ctx, title, main, "", |ui| match &mut ask {
+        let answer = dialogs::ask(ctx, title, main, "", 0.0, |ui| match &mut ask {
             FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
                 let example = if title == "New folder" { "e.g. enemies" } else { "e.g. player_jump.gd" };
                 let field = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));

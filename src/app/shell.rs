@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     app::inject::Script,
     gpu::Gpu,
@@ -57,7 +58,6 @@ mod undo;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-const TAB_H: f32 = 36.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {
@@ -856,13 +856,11 @@ impl Shell {
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
-                    theme::set_accent(self.module.map(|m| hearth::glaze(m.id)));
                     crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
                         tab.ui(ui, &mut cx)
                     }))
                     .is_err();
-                    theme::set_accent(None);
                 }
             }
         });
@@ -1126,7 +1124,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                 } else {
                     format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
                 };
-                egui::Window::new(title)
+                window::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(true)
@@ -1163,7 +1161,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         });
                         if let Some(why) = update::install_error() {
                             ui.add_space(6.0);
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Rust, &format!("The last try failed: {why}."));
+                            crate::theme::note(ui, crate::theme::Tone::Rust, &format!("The last try failed: {why}."));
                             ui.add_space(theme::SPACE_S);
                             if crate::theme::btn(ui, "Open releases page").clicked()
                                 && crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err()

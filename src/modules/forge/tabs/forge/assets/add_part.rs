@@ -1,5 +1,6 @@
 use super::kinds::{self, Group, Kind};
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Stroke, pos2, vec2};
 use std::collections::HashMap;
 
@@ -23,7 +24,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         crate::theme::kit::menu_button(ui, title, |ui| {
             ui.label(RichText::new(tip).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
+                if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));
                     ui.close();
                 }
@@ -117,7 +118,7 @@ fn class_row(
         &painter,
         pos2(x + 28.0, rect.center().y),
         kinds::glyph_of(class),
-        if instantiable { kinds::family_color(kinds::family(class)) } else { theme::TEXT_MUTED },
+        if instantiable { kinds::thing_of(class).colour() } else { theme::TEXT_MUTED },
     );
     let colour: Color32 = if selected {
         crate::theme::TEXT
@@ -173,7 +174,7 @@ pub(super) fn window(
         list.sort_by(|a, b| a.0.cmp(&b.0));
     }
     let info = |class: &str| tree.iter().find(|e| e.0 == class).map(|e| e.2).unwrap_or(true);
-    egui::Window::new("Create new node").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+    window::Window::new("Create new node").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         theme::dialog_look(ui);
         let screen = ctx.content_rect().size();
         ui.set_width((screen.x - 60.0).min(760.0));
@@ -288,7 +289,7 @@ pub(super) fn window(
                                 tree.iter().filter(|e| e.2 && e.0.to_lowercase().contains(&needle)).collect();
                             found.sort_by_key(|e| (!e.0.to_lowercase().starts_with(&needle), e.0.len(), e.0.clone()));
                             if found.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No matching nodes", "Try another word.");
+                                crate::theme::empty_note(ui, "star", "No matching nodes", "Try another word.");
                             }
                             for entry in found.into_iter().take(80) {
                                 let (resp, _) = class_row(ui, &entry.0, true, 0, false, false, *selected == entry.0);

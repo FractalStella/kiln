@@ -578,6 +578,23 @@ pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String
         }
     }
 }
+static HINT: Mutex<Option<Notice>> = Mutex::new(None);
+/// A passing hint from a tool ("Snap on"): shown like any notice but, unless it is a warning or an error, not kept
+/// on the Messages page.
+pub fn notify_brief(msg: impl Into<String>) {
+    let msg = msg.into();
+    match Level::guess(&msg) {
+        level @ (Level::Warn | Level::Error) => notify(level, msg),
+        level => {
+            if let Ok(mut hint) = HINT.lock() {
+                *hint = Some(Notice { level, msg, detail: None });
+            }
+        }
+    }
+}
+pub fn take_hint() -> Option<Notice> {
+    HINT.lock().ok().and_then(|mut h| h.take())
+}
 pub fn take_notes() -> Vec<Notice> {
     NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
 }
@@ -680,7 +697,7 @@ pub trait Tab {
     /// Runs one of `actions` (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
     /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
-    /// and so on. Draw each with `theme::menu_text`; inside the shell's menu it opens as a submenu. A tab without
+    /// and so on. Draw each with `ui::menu::named`; inside the shell's menu it opens as a submenu. A tab without
     /// menus leaves this empty and the shell's menu shows just File.
     fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// True when `file_items` draws something: the shell then puts them in File under the module's name.

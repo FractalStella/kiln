@@ -444,14 +444,14 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
 impl Engine {
     pub(super) fn import_card(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(path) = self.file_sel.clone() else {
-            crate::forge_ui::empty(ui, "select", "Nothing selected", "Select a picture, model or sound.");
+            crate::theme::empty_note(ui, "select", "Nothing selected", "Select a picture, model or sound.");
             return;
         };
         let params: &'static [Param] = params_for(&path);
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         ui.label(RichText::new(&name).strong().color(theme::TEXT));
         if params.is_empty() {
-            crate::forge_ui::empty(ui, "setup", "No import settings", "");
+            crate::theme::empty_note(ui, "setup", "No import settings", "");
             return;
         }
         let side: PathBuf = sidecar(&path);
@@ -507,21 +507,18 @@ impl Engine {
             }
         }
         if matches!(path.extension().and_then(|e| e.to_str()), Some("csv" | "po")) {
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Translations: add the imported file under Project settings, Localization, to use it.",
             );
         }
         ui.add_space(4.0);
         let wide: f32 = ui.available_width();
-        if crate::theme::btn_icon_wide(ui, "loop", crate::theme::TEXT_SECONDARY, "Reimport", wide)
-            .on_hover_text("Import it again now")
-            .clicked()
-        {
+        if crate::theme::btn_icon_wide(ui, "loop", "Reimport", wide).on_hover_text("Import it again now").clicked() {
             reimport = true;
         }
-        if crate::theme::btn_icon_wide(ui, "check", crate::theme::SUCCESS, "Set as default for this type", wide)
+        if crate::theme::btn_icon_wide(ui, "check", "Set as default for this type", wide)
             .on_hover_text("New files of this kind will start with these settings")
             .clicked()
         {
@@ -562,7 +559,7 @@ impl Engine {
         });
         let defaults = importer_defaults(&text);
         if defaults.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
                 "setup",
                 "No defaults yet",

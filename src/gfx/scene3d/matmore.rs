@@ -701,7 +701,7 @@ impl BuildTab {
                         scene.touch();
                         self.commit(scene, "world picture");
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             let now = if scene.env.sky_panorama {

@@ -4,6 +4,7 @@ use crate::csharp::debugger;
 use crate::lang::dap_client::DapClient;
 use crate::lang::debug::{Breakpoint, Session, State, Var};
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde_json::json;
 use std::collections::HashMap;
@@ -515,7 +516,7 @@ impl Code {
         let at = self.dbg.edit_at.unwrap_or_else(|| ctx.content_rect().center()) + CARD_OFFSET;
         let title = format!("Breakpoint, line {}", b.line + 1);
         dialogs::take_keyboard(ctx, &title);
-        let shown = egui::Window::new(title)
+        let shown = window::Window::new(title)
             .id(egui::Id::unique(("code_breakpoint", &path, b.line, at.x as i32, at.y as i32)))
             .collapsible(false)
             .resizable(false)

@@ -110,7 +110,7 @@ pub fn switcher(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &La
     let shown = store(ui.ctx(), module).current.unwrap_or_else(|| "Workspace".to_string());
     let r = theme::icon_text_button(ui, "docks", &shown, false, "Workspaces: switch, save or reset the layout of the panels");
     let mut out = None;
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    crate::ui::menu::of(&r).stays_open().show(|ui| {
         out = menu(ui, module, presets, now);
     });
     out
@@ -128,8 +128,7 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     theme::section(ui, "Workspaces");
     for name in st.names(presets) {
         let on = st.current.as_deref() == Some(name.as_str());
-        let icon = if Store::is_preset(presets, &name) { "docks" } else { "star" };
-        if theme::icon_text_button(ui, icon, &name, on, "Switch to this layout of the panels").clicked() {
+        if crate::ui::menu::choice(ui, on, &name).on_hover_text("Switch to this layout of the panels").clicked() {
             out = st.pick(presets, &name);
             changed = true;
             ui.close();
@@ -152,13 +151,13 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     }
     ctx.data_mut(|d| d.insert_temp(draft_id, draft));
     if let Some(name) = st.current.clone() {
-        if theme::icon_text_button(ui, "undo", &format!("Reset {name}"), false, "Put this workspace back as it was saved").clicked() {
+        if crate::ui::menu::item(ui, "undo", &format!("Reset {name}")).on_hover_text("Put this workspace back as it was saved").clicked() {
             out = st.reset(presets);
             changed = true;
             ui.close();
         }
         if !Store::is_preset(presets, &name)
-            && theme::icon_text_button(ui, "delete", &format!("Delete {name}"), false, "Your own workspaces only").clicked()
+            && crate::ui::menu::item(ui, "delete", &format!("Delete {name}")).on_hover_text("Your own workspaces only").clicked()
         {
             changed |= st.delete(presets, &name);
             ui.close();
@@ -168,7 +167,7 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     theme::section(ui, "Layout");
     let now_fit = adaptive::fit(&ctx);
     for fit in Fit::ALL {
-        if theme::icon_text_button(ui, fit.glyph(), fit.name(), now_fit == fit, fit.hint()).clicked() {
+        if crate::ui::menu::choice(ui, now_fit == fit, fit.name()).on_hover_text(fit.hint()).clicked() {
             adaptive::set_fit(&ctx, fit);
         }
     }

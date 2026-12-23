@@ -3,6 +3,7 @@ use super::graph::*;
 use super::matmore::MapKind;
 use super::vpaint::Blend;
 use super::*;
+use crate::ui::window;
 use rayon::prelude::*;
 
 const MIXES: &[&str] = &["Mix", "Add", "Subtract", "Multiply", "Lighten", "Darken", "Screen", "Overlay"];
@@ -606,7 +607,7 @@ impl BuildTab {
         let mut changed = false;
         let mut full = false;
         let mut replaced = None;
-        egui::Window::new(format!("Material nodes: {name}"))
+        window::Window::new(format!("Material nodes: {name}"))
             .id(egui::Id::unique("material_nodes"))
             .open(&mut open)
             .default_size(vec2(900.0, 520.0))
@@ -614,7 +615,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     crate::theme::kit::menu_button(ui, "Start from…", |ui| {
                         for (key, label) in PRESETS {
-                            if crate::theme::btn_any(ui, label).clicked() {
+                            if crate::ui::menu::item(ui, "", &label).clicked() {
                                 replaced = Some(preset(key));
                                 ui.close();
                             }

@@ -491,7 +491,7 @@ impl Overview {
             crate::theme::kit::menu_button(ui, (RichText::new("Show").small(), crate::theme::kit::arrow()), |ui| {
                 for (id, title) in WIDGETS.into_iter().filter(|w| widget_shown(w.0)) {
                     let mut on = !hidden.iter().any(|h| h == id);
-                    if crate::theme::kit::checkbox(ui, &mut on, title).changed() {
+                    if crate::ui::menu::check(ui, &mut on, &title).changed() {
                         let mut next = hidden.to_vec();
                         next.retain(|h| h != id);
                         if !on {
@@ -517,7 +517,7 @@ impl Overview {
                 "git",
                 Box::new(move |ui, acts| {
                     // read_git only knows the folder is a repository; without git its details are empty.
-                    if !crate::forge_ui::git_missing(ui) {
+                    if !crate::theme::git_missing(ui) {
                         return;
                     }
                     quiet(
