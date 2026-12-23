@@ -420,6 +420,10 @@ pub struct Tree {
     /// Panels in windows of their own. Layouts saved before these existed have none.
     #[serde(default)]
     pub windows: Vec<Torn>,
+    /// The size each edge gets back when a mode that resized it ends (`lend`). Saved with the layout, so closing Kiln
+    /// in that mode loses nothing.
+    #[serde(default)]
+    pub lent: [Option<f32>; 4],
 }
 
 impl Tree {
@@ -430,6 +434,21 @@ impl Tree {
     pub fn set_edge(&mut self, side: Side, node: Node, size: f32) {
         self.edges[side.index()] = Some(node);
         self.sizes[side.index()] = size;
+    }
+
+    /// Gives an edge another `size` for as long as a mode lasts; None gives it its own size back. True when that
+    /// changed the layout.
+    pub fn lend(&mut self, side: Side, size: Option<f32>) -> bool {
+        let (own, lent) = (&mut self.sizes[side.index()], &mut self.lent[side.index()]);
+        match (size, *lent) {
+            (Some(size), None) => *lent = Some(std::mem::replace(own, size)),
+            (None, Some(was)) => {
+                *own = was;
+                *lent = None;
+            }
+            _ => return false,
+        }
+        true
     }
 
     pub fn size(&self, side: Side) -> f32 {
@@ -512,6 +531,8 @@ impl Tree {
             _ => true,
         });
         match to {
+            // An edge it left empty still has the width the user gave it.
+            Some(Drop::Edge(side)) if self.edge(side).is_none() => self.put(panel, Drop::Edge(side), self.sizes[side.index()]),
             Some(Drop::Edge(side)) => self.bring_back(panel, &[], side, edge_size(side)),
             // `put`, not `move_panel`: the edge kept its width when the panel left, so it must not grow now.
             Some(to) => self.put(panel, to, 0.0),

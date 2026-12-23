@@ -66,8 +66,6 @@ pub struct Extras {
     pub recent_nodes: Vec<String>,
     pub home_lint_at: Option<Instant>,
     pub anim_view: bool,
-    /// The bottom row's height before the Animation workspace made it taller.
-    pub anim_row_was: Option<f32>,
     pub move_mode_sent: Option<u8>,
     pub zen: bool,
     pub play_heat: super::playheat::PlayHeat,
@@ -203,7 +201,6 @@ impl Default for Extras {
             recent_nodes: vec![],
             home_lint_at: None,
             anim_view: false,
-            anim_row_was: None,
             move_mode_sent: None,
             zen: false,
             play_heat: Default::default(),

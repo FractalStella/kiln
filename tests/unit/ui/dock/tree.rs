@@ -408,6 +408,12 @@ fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
     let mut t = Tree::default();
     t.set_edge(Side::Bottom, Node::tabs(&["log"]), 120.0);
     t.put("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]), 260.0);
+    // A width the user chose, not the 260 a new column gets.
+    let mut alone = t.clone();
+    alone.sizes[Side::Bottom.index()] = 190.0;
+    alone.tear("log");
+    alone.untear("log", |_| 260.0);
+    assert_eq!(alone.size(Side::Bottom), 190.0);
     for (panel, back) in [("log", Drop::Edge(Side::Bottom)), ("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]))] {
         t.tear(panel);
         assert_eq!(t.windows.last().unwrap().back, [back]);
@@ -426,8 +432,23 @@ fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
 }
 
 #[test]
+fn an_edge_gets_its_own_size_back_after_a_restart_too() {
+    let mut t = mockup();
+    let own = t.sizes;
+    assert!(!t.lend(Side::Right, None));
+    assert!(t.lend(Side::Right, Some(900.0)));
+    assert!(!t.lend(Side::Right, Some(900.0)), "a second call must not take the lent size for its own");
+    assert_eq!(t.size(Side::Right), 900.0);
+    let mut t: Tree = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+    assert!(t.lend(Side::Right, None));
+    assert_eq!(t.sizes, own);
+}
+
+#[test]
 fn a_layout_saved_before_windows_existed_still_loads() {
     let mut old = serde_json::to_value(mockup()).unwrap();
-    old.as_object_mut().unwrap().remove("windows");
+    for field in ["windows", "lent"] {
+        old.as_object_mut().unwrap().remove(field);
+    }
     assert_eq!(serde_json::from_value::<Tree>(old).unwrap(), mockup());
 }

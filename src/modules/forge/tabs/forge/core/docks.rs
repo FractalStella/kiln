@@ -169,20 +169,11 @@ impl Engine {
     }
 
     /// The Animation workspace has a tall bottom row for the timeline; leaving it gives the row its height back.
-    fn tall_timeline(&mut self, ctx: &egui::Context) {
-        if self.xf.x.anim_view == self.xf.x.anim_row_was.is_some() {
-            return;
-        }
+    fn tall_timeline(&self, ctx: &egui::Context) {
         let mut tree = HOST.load(ctx, default_tree);
-        let row = &mut tree.sizes[Side::Bottom as usize];
-        self.xf.x.anim_row_was = match self.xf.x.anim_row_was.take() {
-            Some(was) => {
-                *row = was;
-                None
-            }
-            None => Some(std::mem::replace(row, HOST.row.max)),
-        };
-        host::write(ctx, MODULE, &tree);
+        if tree.lend(Side::Bottom, self.xf.x.anim_view.then_some(HOST.row.max)) {
+            host::write(ctx, MODULE, &tree);
+        }
     }
 
     /// Opens `tool` in front of its dock, wherever that is.
