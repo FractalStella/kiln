@@ -683,8 +683,8 @@ impl Engine {
         let any: bool = !targets.is_empty();
         ui.separator();
         // Cut, Copy and Paste are the system's clipboard keys; Duplicate and Delete can be rebound.
-        let duplicate_keys: String = keymap::binding(&self.xf.x.settings, "duplicate");
-        let delete_keys: String = keymap::binding(&self.xf.x.settings, "delete");
+        let duplicate_keys: String = keymap::KEYS.label("duplicate");
+        let delete_keys: String = keymap::KEYS.label("delete");
         for (edit, icon, verb, keys) in [
             (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
             (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),

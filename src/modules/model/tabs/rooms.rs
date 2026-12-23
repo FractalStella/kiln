@@ -1714,6 +1714,9 @@ impl Tab for Rooms {
     fn id(&self) -> &'static str {
         "rooms"
     }
+    fn key_lists(&self, _ctx: &egui::Context) -> &'static [&'static crate::ui::key_list::KeyList] {
+        if self.doc.mode == 0 { crate::modules::model::key_lists::ON_PLAN } else { crate::modules::model::key_lists::ON_SHOT }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");

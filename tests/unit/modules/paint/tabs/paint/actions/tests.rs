@@ -2,11 +2,11 @@ use super::*;
 
 #[test]
 fn ids_are_unique_and_keys_do_not_clash() {
-    let mut ids: Vec<_> = ACTIONS.iter().map(|a| a.id).collect();
+    let mut ids: Vec<_> = KEYS.actions().map(|a| a.id).collect();
     ids.sort();
     ids.dedup();
-    assert_eq!(ids.len(), ACTIONS.len());
-    let keyed: Vec<_> = ACTIONS.iter().filter_map(|a| a.keys.map(|k| (k, a.id))).collect();
+    assert_eq!(ids.len(), KEYS.actions().count());
+    let keyed: Vec<_> = KEYS.actions().filter_map(|a| a.keys.map(|k| (k, a.id))).collect();
     for (n, (k, id)) in keyed.iter().enumerate() {
         assert!(keyed[n + 1..].iter().all(|(o, _)| o != k), "{id} shares its keys");
         assert!(crate::ui::keymap::reserved_for(k).is_none(), "{id} uses a key Kiln keeps");
@@ -29,19 +29,19 @@ fn the_one_key_set_is_the_classic_one() {
         ("tile", None),
     ];
     for (id, keys) in want {
-        let a = ACTIONS.iter().find(|a| a.id == id).expect("action");
+        let a = KEYS.find(id).expect("action");
         assert_eq!(a.keys, keys, "{id}");
     }
 }
 
 #[test]
 fn view_actions_are_real_actions_and_picture_actions_are_not_view_actions() {
-    for a in ACTIONS.iter().filter(|a| view_only(a.id)) {
+    for a in KEYS.actions().filter(|a| view_only(a.id)) {
         assert!(!a.id.starts_with("tool_"), "{}: picking a tool still ends a transform", a.id);
     }
     for id in ["zoom_in", "zoom_out", "fit", "actual_size", "rotate_left", "rotate_right", "rotate_reset", "brush_bigger", "brush_smaller"]
     {
-        assert!(ACTIONS.iter().any(|a| a.id == id), "{id} is an action");
+        assert!(KEYS.find(id).is_some(), "{id} is an action");
         assert!(view_only(id), "{id} leaves a transform or adjustment open");
     }
     for id in ["select_all", "deselect", "erase_selection", "transform", "copy_canvas", "levels", "next_canvas", "tool_brush"] {

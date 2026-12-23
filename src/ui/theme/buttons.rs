@@ -46,6 +46,8 @@ pub(super) fn split_arrow(text: &str) -> (&str, bool) {
 fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Response {
     let (text, arrow) = split_arrow(face.text);
     let (text, keys) = crate::theme::split_keys(text);
+    let own = crate::ui::key_list::shown(keys);
+    let keys = own.as_deref().unwrap_or(keys);
     let shown = if face.icon == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let font = egui::TextStyle::Button.resolve(ui.style());
     let gal = ui.painter().layout_no_wrap(shown.to_string(), font, Color32::PLACEHOLDER);
@@ -104,7 +106,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
 
 /// The tip of a button, when it has one.
 fn with_tip(resp: egui::Response, tip: &str) -> egui::Response {
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+    if tip.is_empty() { resp } else { resp.on_hover_text(crate::ui::key_list::shown_tip(tip)) }
 }
 
 /// The icon a label asks for: a red bin when it removes something.
@@ -122,6 +124,8 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let (label, keys) = crate::theme::split_keys(text);
     let id = icon_of(text);
     if id.is_empty() || label.chars().count() > ONE_LINE {
+        let own = crate::ui::key_list::shown(keys);
+        let keys = own.as_deref().unwrap_or(keys);
         let b = kit::Button::new(label);
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         return ui.add(if keys.is_empty() { b } else { b.shortcut_text(keys) });
@@ -249,6 +253,8 @@ pub fn tool_button_drawn(
     desc: &str,
     draw: impl FnOnce(&Painter, Pos2, Color32),
 ) -> egui::Response {
+    let own = crate::ui::key_list::shown(shortcut);
+    let shortcut = own.as_deref().unwrap_or(shortcut);
     let resp = symbol_in(ui, vec2(size::TOOL_BUTTON, size::TOOL_BUTTON_H), selected, title, draw);
     steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
@@ -269,6 +275,7 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     // the icon's own name stands in.
     let tip = icon_tip(id, tip);
     let resp = symbol_button(ui, false, &tip, |p, c, ink| glyph(p, id, c, icon_ink(id, ink)));
+    let tip = crate::ui::key_list::shown_tip(&tip);
     let resp = if resp.enabled() { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
     steady_tip(resp, |ui| {
         ui.label(tip);

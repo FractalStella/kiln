@@ -544,8 +544,8 @@ impl Engine {
                 }
             }
         }
-        let pause_key: i64 = super::view::godot_key(self.xf.x.settings.key("pause")).unwrap_or(-1);
-        let step_key: i64 = super::view::godot_key(self.xf.x.settings.key("step")).unwrap_or(-1);
+        let pause_key: i64 = keymap::KEYS.key("pause").and_then(super::view::godot_key).unwrap_or(-1);
+        let step_key: i64 = keymap::KEYS.key("step").and_then(super::view::godot_key).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
         if game.deferred != 0 {

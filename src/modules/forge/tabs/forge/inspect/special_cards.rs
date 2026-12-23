@@ -391,7 +391,7 @@ impl Engine {
                     self.xf.x.poly.on,
                     if self.xf.x.poly.on { "Editing points" } else { "Edit the points" },
                 )
-                .on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P")
+                .on_hover_text(keymap::KEYS.tip("Drag points, click an edge to add one, Alt+click a point to remove it", "poly"))
                 .clicked()
                 {
                     acts.push(Act::TogglePolyEdit);

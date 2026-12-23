@@ -107,10 +107,6 @@ impl Engine {
             self.menu_editor_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Help", |ui| {
-            if crate::ui::menu::item(ui, "help", "Help and shortcuts...").clicked() {
-                cmds.layout = Some("help".into());
-                ui.close();
-            }
             self.menu_help_more(ui, acts);
         });
     }
@@ -124,18 +120,38 @@ impl Engine {
                     cmds.stop = true;
                 }
                 let paused = self.xf.paused_game;
-                let (glyph, label, tip) =
-                    if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
-                if play_chip(ui, glyph, label, tip, theme::CONTROL, if paused { theme::SUCCESS } else { theme::WARNING }, compact).clicked()
+                let (glyph, label, tip) = if paused { ("play", "Resume", "Carry on") } else { ("pause", "Pause", "Freeze the game") };
+                if play_chip(
+                    ui,
+                    glyph,
+                    label,
+                    &keymap::KEYS.tip(tip, "pause"),
+                    theme::CONTROL,
+                    if paused { theme::SUCCESS } else { theme::WARNING },
+                    compact,
+                )
+                .clicked()
                 {
                     cmds.pause = true;
                 }
-                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::CONTROL, theme::TEXT, compact).clicked() {
+                if play_chip(ui, "step_frame", "Step", &keymap::KEYS.tip("Run one frame", "step"), theme::CONTROL, theme::TEXT, compact)
+                    .clicked()
+                {
                     cmds.step = true;
                 }
                 // The running game is on the bar's Game tab (user, 2026-12-21).
             } else {
-                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY, white, compact).clicked() {
+                if play_chip(
+                    ui,
+                    "play",
+                    "Play",
+                    &keymap::KEYS.tip("Play the game: the project's main scene", "play"),
+                    theme::PLAY,
+                    white,
+                    compact,
+                )
+                .clicked()
+                {
                     cmds.play = true;
                 }
                 if play_chip(
@@ -166,8 +182,7 @@ impl Engine {
                 1
             };
             for (count, name, keys) in [(1u8, "One view", ""), (2, "Two views", "two_views"), (4, "Four views", "four_views")] {
-                let shortcut: String = if keys.is_empty() { String::new() } else { keymap::binding(&self.xf.x.settings, keys) };
-                if crate::ui::menu::choice(ui, now == count, &format!("{}  {}", &name, shortcut)).clicked() && now != count {
+                if crate::ui::menu::choice(ui, now == count, &keymap::KEYS.row(name, keys)).clicked() && now != count {
                     self.set_split(count);
                     ui.close();
                 }

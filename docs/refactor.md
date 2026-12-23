@@ -39,7 +39,7 @@ How to work on it:
 | 2.16 Words | new `tests/unit/ui/words.rs`, `util/text.rs`, `util/time.rs` | `size_text`, `ago` | `storage::human`, `debug_more::bytes_text`, number text written by hand |
 | 2.17 Stillness | the scroll settings in `theme::apply`, `scroll_list` | `scroll_list`, `enabled_group` | bold as a selected look, bare `ScrollArea` where a list jumps |
 | 2.18 Tooltip | new `ui/tip.rs` | `steady_tip`, `flyout::tip` | `forge_ui::tip`, `rich_tip`, own `on_hover_ui` cards. `on_hover_text` stays and takes the shared look |
-| 2.19 Actions, help window | `ui/actions.rs`, `ui/keymap.rs`, `ui/shortcuts_window.rs`, new `ui/help.rs` | the same files | Forge's `core/keymap.rs`, `core/help.rs` and Keys tab, the shell's F1 text, `Tab::commands`, `run_command`, keys read by hand |
+| 2.19 Actions, help window (done) | `ui/actions.rs`, `ui/keymap.rs`, `ui/key_list.rs`, `ui/shortcuts_window.rs`, `ui/help.rs`, `modules/key_lists.rs` | the same files | Left for each tab's rework: `Tab::commands`, `run_command`, keys read by hand (`Runs::InTab`) |
 | 2.20 Search | the palette in `app/shell/menus.rs` | the same | Forge's own command list and F3 |
 | 2.21 Export | new `ui/export_card.rs` | `theme::export_window`, Paint's `export_dialog` | the export windows of Story, Studio, Music, Library and Rig |
 | 2.22 Lists, pictures | new `ui/tree_list.rs`, `ui/thumbs.rs` | Paint's `layer_panel.rs` rows and `fresh_thumb` | `eye_toggle`, `lock_toggle`, `radio_eye`, Rig's `lists.rs`, 3D's `outliner` and `outliner_dock`, Forge's two `tree_row`s, the other picture caches |
@@ -56,7 +56,7 @@ Where two tasks meet:
 - **2.10 and 2.11:** 2.10 owns the shape, 2.11 the colour.
 - **2.19 and 2.25:** 2.19 builds the window with the key list, 2.25 adds the topics.
 - **`forge_ui.rs`:** 2.2, 2.3, 2.9, 2.10 and 2.18 each empty their part. The last one deletes the file.
-- **No new `Tab` method is needed:** menus use `Tab::menus`, Export uses `Tab::bar_end`, keys and search use `Tab::actions`.
+- **No new `Tab` method is needed:** menus use `Tab::menus`, Export uses `Tab::bar_end`, keys and search use `Tab::key_lists`.
 
 ## Shared library: everyone reads, changes go through its functions
 Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there, and the shell saves them (`file_entries`, `load_file_entries`, only where the Library is saved). Do it with the shared assets library task (docs/status/tasks.md).
@@ -91,7 +91,7 @@ Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with 
 Applied: `id`, `ui`, `save_entries` and `load_entries` (kept, documented; tabs move to `project::entries` at their rework), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
 
 Decided, still to apply:
-- Actions (built: `ui::actions::Action`, `Tab::actions` and `Tab::run`): each tab lists what it can do once (id, label, keys, mouse gesture); the shell fills the command palette and F1 from it and runs an action when its keys are pressed; buttons take their tooltip from it. At each tab's rework, move `help`, `commands`, `run_command` and the tab's own key handling into actions, and explanations into button tooltips or the module's docs note; then delete the three OLD methods.
+- Actions (built: `ui::actions::Action`, `ui::key_list`, `Tab::key_lists` and `Tab::run`): each tab lists what it can do once (id, label, keys, mouse gesture); the shell fills the command palette and F1 from it and, for `Runs::ByShell` lists, runs an action when its keys are pressed; buttons take their tooltip from it. At each tab's rework, move `help`, `commands`, `run_command` and the tab's own key handling into actions, and explanations into button tooltips or the module's docs note; then delete the three OLD methods.
 - `placeholder` leaves the trait: the shell stores each slot as built or not built (an enum that derefs to the tab), and the `Unbuilt` stand-in with its fake `revision`/`reset` goes away. About 70 places index `tabs`, tests included.
 - At their rework: Dialogue, Shader and Brushes fill `suggested_name` with their name, and Rig 2D, Model, Paint and Pixel with the file they were imported from; slow GPU tabs fill `loaded` if their screenshots come out half-drawn; the Library uses `on_show` to refresh.
 

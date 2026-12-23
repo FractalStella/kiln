@@ -45,11 +45,9 @@ fn every_setting_row_belongs_to_a_category() {
     for (cat, _, _, _) in ITEMS {
         assert!(cat < CATS.len());
     }
-    for cat in 0..SHORTCUTS_CATEGORY {
+    for cat in 0..CATS.len() {
         assert!(ITEMS.iter().any(|item| item.0 == cat), "category {} has no settings", CATS[cat]);
     }
-    assert_eq!(CATS[SHORTCUTS_CATEGORY], "Shortcuts");
-    assert_eq!(CATS.len(), SHORTCUTS_CATEGORY + 1);
 }
 
 #[test]

@@ -72,8 +72,8 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 ## Shortcuts
 Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
-Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
-The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
+Every module lists its actions and keys as `ui::actions::Action`s, grouped in a `ui::key_list::KeyList` that stands in the registry `modules::key_lists`. F1 (`ui/help.rs`) is the one place that shows them, for every module, and changes any of them; no module has a help window or a page of keys of its own. Choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap` or the list (`tip`, `row`), never hard-code them; hints still written by hand in a module whose code looks for its default keys (`Runs::InTab`) are turned into the user's keys where they are drawn (`key_list::shown`).
+The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K, Ctrl+P or F3 command palette, Ctrl+Tab and Ctrl+Shift+Tab next and previous module, Ctrl+W close, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
 | Keys | Does |
 |---|---|
@@ -81,7 +81,7 @@ The defaults differ per module, like the standard apps of its field (Habits, abo
 | Ctrl+S / Ctrl+Shift+S | Save / save as |
 | Ctrl+O | Open |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
-| F1 | Help for this module |
+| F1 | Help and shortcuts, starting at this module |
 
 Defaults for a module whose field has no stronger habit (a module follows its field instead when it differs, and says so in its note):
 

@@ -73,7 +73,7 @@ impl Shell {
                             theme::icon_btn(ui, "help", help_tip)
                         };
                         if help.clicked() {
-                            self.help = !self.help;
+                            self.help.open = !self.help.open;
                         }
                         let mut panel: Option<&'static str> = None;
                         let settings_tip = "Settings: preferences, looks, team and Git";
@@ -881,7 +881,7 @@ impl Shell {
             ui.close();
         }
         if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
-            self.help = true;
+            self.help.open = true;
             ui.close();
         }
         if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {

@@ -773,9 +773,6 @@ impl Engine {
         if command == "panel-hide" {
             self.show_bottom = false;
         }
-        if command == "help" {
-            self.xf.x.help_open = true;
-        }
     }
 }
 

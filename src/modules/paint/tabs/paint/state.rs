@@ -165,7 +165,6 @@ impl Paint {
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
-            shortcuts: Default::default(),
             shift_held: false,
             fine: None,
             pace: 0.0,

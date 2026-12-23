@@ -45,6 +45,8 @@ enum Mark<'a> {
 /// One row. `text` may end in a shortcut ("Duplicate  Ctrl+D"), drawn as key caps at the right.
 fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
     let (name, keys) = crate::theme::split_keys(text);
+    let own = crate::ui::key_list::shown(keys);
+    let keys = own.as_deref().unwrap_or(keys);
     let mut job = egui::text::LayoutJob::simple_singleline(
         name.to_string(),
         FontId::proportional(crate::theme::text::BODY),

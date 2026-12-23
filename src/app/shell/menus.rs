@@ -80,11 +80,8 @@ impl Shell {
                     open = false;
                 }
                 tabs::set_current_tab(tab.id());
-                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                    tab.ui(ui, &mut cx)
-                }))
-                .is_err();
+                crashed =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::modules::show_tab(tab.as_mut(), ui, &mut cx))).is_err();
             });
         if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {
             tabs::set_current_tab(cur.id());
@@ -142,10 +139,17 @@ impl Shell {
             cmds.push((l, "Here", Cmd::Here(n)));
         }
         if self.module.is_some() {
-            let tab_id = self.tabs[self.cur].id();
-            for (n, a) in self.tabs[self.cur].actions().iter().enumerate().filter(|(_, a)| a.in_palette) {
-                let keys = crate::ui::keymap::keys_label(tab_id, a).map_or_else(String::new, |k| format!("  ·  {k}"));
-                cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(n)));
+            use crate::ui::key_list::Runs;
+            // A list whose tab asks the keymap itself (Forge) has its commands among `commands` already.
+            let lists = self.tabs[self.cur].key_lists(ctx).iter().filter(|l| l.runs != Runs::ByKeymap);
+            for (list, a) in lists.flat_map(|l| l.actions().map(move |a| (*l, a))).filter(|(_, a)| a.in_palette) {
+                let named =
+                    |c: &(String, &str, Cmd)| c.1 == "Here" && c.0.split("  ·  ").next().is_some_and(|n| n.eq_ignore_ascii_case(a.label));
+                if cmds.iter().any(named) {
+                    continue;
+                }
+                let keys = crate::ui::keymap::keys_label(list.id, a).map_or_else(String::new, |k| format!("  ·  {k}"));
+                cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(list, a)));
             }
         }
         let mut recent_files: Vec<PathBuf> = vec![];
@@ -254,19 +258,19 @@ impl Shell {
             Some(Cmd::SaveAs) => {
                 self.save_project(ctx, true);
             }
-            Some(Cmd::Help) => self.help = true,
+            Some(Cmd::Help) => self.help.open = true,
             Some(Cmd::Prefs) => self.show_prefs = true,
             Some(Cmd::About) => self.open_about(),
             Some(Cmd::Messages) => self.messages_open = true,
             Some(Cmd::Usage) => self.usage.open = true,
             Some(Cmd::ControlNames) => toggle_control_names(),
-            Some(Cmd::Action(n)) => {
-                let action = self.tabs[self.cur].actions().get(n).copied();
-                if let Some(a) = action {
+            Some(Cmd::Action(list, action)) => match list.runs {
+                crate::ui::key_list::Runs::ByShell => {
                     let mut cx = cx!(self, 0.0);
-                    self.tabs[self.cur].run(&a, &mut cx);
+                    self.tabs[self.cur].run(action, &mut cx);
                 }
-            }
+                _ => crate::ui::key_list::ask(ctx, list, action),
+            },
             Some(Cmd::Here(n)) => {
                 if let Some(id) = names.get(n) {
                     self.tabs[self.cur].run_command(id);

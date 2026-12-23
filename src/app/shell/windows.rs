@@ -1,7 +1,6 @@
 use super::*;
+use crate::ui::help::Page;
 use crate::ui::window;
-
-pub(super) const HELP_TITLE: &str = "Help and shortcuts";
 
 enum SaveStep {
     Saved,
@@ -13,52 +12,27 @@ enum SaveStep {
 const TOAST_BOTTOM: f32 = 40.0;
 
 impl Shell {
+    /// The F1 window over everything: the keys of every visible module, starting at the one on screen.
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.help;
-        window::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.strong("Project (everywhere)");
-                ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size\nCtrl+, - Preferences (Settings is at the top right, next to your account and Help)");
-                ui.monospace("Ctrl+N - new file in this module    Ctrl+O - open a file\nCtrl+S - save                      Ctrl+Shift+S - save as\nAlt+Left - the Kiln tab             F1 - this help\nCtrl+Shift+P - pop the module out into its own window (again: dock it back)\nEsc - release keyboard focus from a button / field\nDrop files onto the window - a Kiln file opens in its module, anything else in the module that can use it");
-                ui.label("Undo / redo belong to each workspace: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, in the tab you are looking at. Opening or creating a project clears undo history.");
-                ui.label("Pop out: right-click a module's tab (or its small window button) to move it into its own window, e.g. onto a second screen. Shortcuts typed there act on that module; Dock back or closing that window puts it back. Its file, Save and unsaved changes stay its own.");
-                ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
-                let order: Vec<usize> = if self.module.is_some() { std::iter::once(self.cur).chain(self.scope().into_iter().filter(|i| *i != self.cur)).collect() } else { vec![] };
-                if self.module.is_none() { ui.separator(); ui.label("On the Kiln tab: click a module's brick to open it as a tab, right-click it for its recent files; the empty cell adds a module; recent files are on the left. Alt+Left comes back to the Kiln tab and leaves the module's work open."); }
-                for i in order {
-                    ui.separator();
-                    let id = self.tabs[i].id();
-                    ui.strong(format!("{}{}", tab_title(id), if i == self.cur { "  (current)" } else { "" }));
-                    let blurb = tab_blurb(id);
-                    if !blurb.is_empty() {
-                        ui.label(blurb);
-                    }
-                    // Built from the tab's actions; tabs not reworked yet still show their help text.
-                    let rows: Vec<(String, &str)> = self.tabs[i]
-                        .actions()
-                        .iter()
-                        .filter_map(|a| {
-                            let how: Vec<String> =
-                                crate::ui::keymap::keys_label(id, a).into_iter().chain(a.mouse.map(str::to_string)).collect();
-                            (!how.is_empty()).then(|| (how.join(" or "), a.label))
-                        })
-                        .collect();
-                    if !rows.is_empty() {
-                        theme::grid(("help_keys", i)).num_columns(2).show(ui, |ui| {
-                            for (k, what) in rows {
-                                ui.monospace(k);
-                                ui.label(what);
-                                ui.end_row();
-                            }
-                        });
-                    } else {
-                        let h = self.tabs[i].help();
-                        if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); }
-                    }
-                }
-            });
-        });
-        self.help = open && !(self.help && theme::pressed_outside_windows(ctx));
+        if !self.help.open {
+            return self.help.closed();
+        }
+        let pages: Vec<Page> = suite::MODULES
+            .iter()
+            .filter(|m| suite::built(m.id))
+            .map(|m| Page { id: m.id, title: m.title, lists: m.tabs.iter().flat_map(|t| tabs::key_lists::of(t)).copied().collect() })
+            .filter(|p| !p.lists.is_empty())
+            .collect();
+        let about: Vec<(&str, String)> = self
+            .scope()
+            .into_iter()
+            .map(|i| {
+                let id = self.tabs[i].id();
+                let texts = [tab_blurb(id), self.tabs[i].help()];
+                (tab_title(id), texts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n"))
+            })
+            .collect();
+        self.help.show(ctx, &pages, self.module.map(|m| suite::base_id(m.id)), &about);
     }
 
     pub(super) fn session_windows(&mut self, ctx: &egui::Context) {
