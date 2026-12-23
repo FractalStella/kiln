@@ -1,6 +1,6 @@
 //! What the menus and keys do to a script: find its uses, rewrite it, stop in it, mark lines.
 
-use super::super::{Bottom, Code, Row};
+use super::super::{Code, Row};
 use crate::ember::project::{self, Found};
 use crate::ember::{self, Style};
 use crate::lang::debug::Breakpoint;
@@ -24,17 +24,13 @@ pub(super) fn name_of(path: &Path) -> String {
 
 impl Code {
     /// The name at the caret of the open file.
-    pub(super) fn name_here(&self) -> Option<String> {
+    pub(in super::super) fn name_here(&self) -> Option<String> {
         self.current().map(|d| ide_word(&d.text, d.cursor)).filter(|w| !w.is_empty())
     }
 
     fn show_places(&mut self, title: String, found: Vec<Found>) {
-        self.found_title = title;
-        self.found = found
-            .into_iter()
-            .map(|(file, line, col, text)| Row { file, line: line as usize, col: col as usize, text, warn: false })
-            .collect();
-        self.bottom = Bottom::Found;
+        let row = |(file, line, col, text): Found| Row { file, line: line as usize, col: col as usize, text, warn: false };
+        self.show_found(title, found.into_iter().map(row).collect());
     }
 
     pub(in super::super) fn script_references(&mut self) {
@@ -146,7 +142,7 @@ impl Code {
     }
 
     /// Puts a breakpoint on the first line of the function named at the caret.
-    pub(super) fn stop_when_it_starts(&mut self) {
+    pub(in super::super) fn stop_when_it_starts(&mut self) {
         let (Some(name), Some(root), Some(d)) = (self.name_here(), self.root.clone(), self.current()) else { return };
         let Some((file, line)) = project::function_start(&root, &d.path, &d.text, &name) else {
             self.say(format!("No function called {name} was found in the game's scripts"));

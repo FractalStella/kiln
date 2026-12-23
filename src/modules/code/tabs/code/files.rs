@@ -1,6 +1,6 @@
 use super::{Code, tree};
 use crate::ui::theme;
-use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -228,7 +228,7 @@ impl Code {
                     let mid = rect.center().y;
                     let state = if e.dir { dir_has(c.git, &e.path) } else { c.git.get(&e.path).copied() };
                     let bad = if e.dir { c.errors.iter().any(|f| f.starts_with(&e.path)) } else { c.errors.contains(&e.path) };
-                    let mut ink = if here { theme::TEXT } else { theme::TEXT_SECONDARY };
+                    let mut ink = theme::TEXT_SECONDARY;
                     match state {
                         Some('M') => ink = theme::DECORATION,
                         Some('A') => ink = theme::SUCCESS,
@@ -237,6 +237,10 @@ impl Code {
                     }
                     if bad {
                         ink = theme::DANGER;
+                    }
+                    // The open file's name is always readable: its letter, the status bar and Problems say the rest.
+                    if here {
+                        ink = theme::TEXT;
                     }
                     let text_x;
                     if e.dir {
@@ -301,8 +305,7 @@ impl Code {
                             if id == "delete" {
                                 ui.separator();
                             }
-                            let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
-                            if crate::theme::btn_any(ui, text).clicked() {
+                            if theme::menu_item(ui, label).clicked() {
                                 *pick = Some((path.clone(), dir, id));
                                 ui.close();
                             }
@@ -325,7 +328,7 @@ impl Code {
             let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, 40.0)), Sense::click());
             rest.context_menu(|ui| {
                 for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                    if crate::theme::btn_any(ui, label).clicked() {
+                    if theme::menu_item(ui, label).clicked() {
                         pick = Some((root.clone(), true, id));
                         ui.close();
                     }

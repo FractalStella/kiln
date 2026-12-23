@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-23 (Code clean-up, UI plan 8.2): headless tests only (opening, editing and running a shell script, the panels, the strip, the dialogs); never seen on screen. Debugging a C#, Rust or Python program, installing C# from the strip, the terminal in a floating panel and Windows are not tried: the C# run and debug tests need the .NET SDK and are skipped on GitHub.
 - 2026-12-23 (Paint animations in the Library, UI plan 8.3): headless test only, never seen in the Library or put in a game. An animated canvas that is not open in Paint is not offered.
 - 2026-12-22 (one set of buttons, UI plan 2.2): compiled and unit-tested on GitHub only. No screen has been looked at with the smaller text (12), rows and controls (22): the pictures and the design review come once for the whole phase. Look first at Forge's dense tables, the Rig and Paint bars, icon buttons that lost their own colour (Paint layer footer, Code debug bar), and the Compact and Large densities.
 - Forge write-back order for .png (PR 284): headless unit test only, not tried in Forge with the engine.

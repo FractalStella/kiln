@@ -1,12 +1,10 @@
-use super::{Bottom, Code, Row};
+use super::{Code, Row};
 use crate::csharp::server::Suggestion;
 use crate::lang::ide::{Change, Cur, Host, Ide, Level, Place};
 use crate::ui::code::text::{completed, splice};
 use crate::ui::code::widget::Lang;
-use crate::ui::theme;
-use eframe::egui::{self, Color32, Key, Modifiers, RichText};
+use eframe::egui::{self, Color32, Key, Modifiers};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub struct Comp {
@@ -70,9 +68,10 @@ impl Host for Code {
     }
 
     fn places(&mut self, title: String, rows: Vec<Place>) {
-        self.found_title = title;
-        self.found = rows.into_iter().map(|p| Row { file: p.file, line: p.line, col: p.col, text: p.text, warn: false }).collect();
-        self.bottom = Bottom::Found;
+        self.show_found(
+            title,
+            rows.into_iter().map(|p| Row { file: p.file, line: p.line, col: p.col, text: p.text, warn: false }).collect(),
+        );
     }
 
     fn say(&mut self, level: Level, msg: String) {
@@ -257,68 +256,6 @@ impl Code {
     pub(super) fn csharp_missing(&self) -> bool {
         let cs = self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs);
         cs && !crate::csharp::setup().is_some_and(|s| s.dotnet_binary().is_file() && s.language_server().is_file())
-    }
-
-    pub(super) fn banners(&mut self, ui: &mut egui::Ui) {
-        use crate::csharp::install;
-        if self.csharp_missing() {
-            let job = install::job();
-            ui.horizontal(|ui| match &job {
-                install::Job::Working(step) => {
-                    ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::TEXT_SECONDARY));
-                    ui.add(crate::theme::look::progress(install::fraction()).desired_width(160.0));
-                    ui.ctx().request_repaint_after(Duration::from_millis(300));
-                }
-                other => {
-                    ui.label(
-                        RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::TEXT_SECONDARY),
-                    );
-                    if let install::Job::Failed(e) = other {
-                        ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
-                    }
-                    if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
-                        if let Some(setup) = crate::csharp::setup() {
-                            let wake = ui.ctx().clone();
-                            install::start(setup, None, move || wake.request_repaint());
-                        }
-                    }
-                }
-            });
-        } else if self.hints_off
-            && !self.hints_dismissed
-            && self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs)
-            && self.root.as_deref().and_then(super::run::find_project).is_some()
-        {
-            let mut add = false;
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?")
-                        .color(theme::TEXT_SECONDARY),
-                );
-                if crate::theme::primary_button(ui, "", "Turn on", "").clicked() {
-                    add = true;
-                }
-                if crate::theme::btn(ui, "Not now").clicked() {
-                    self.hints_dismissed = true;
-                }
-            });
-            if add {
-                self.add_editorconfig();
-                self.hints_off = false;
-            }
-        } else if let Some((msg, at)) = self.notice.clone() {
-            if at.elapsed() > Duration::from_secs(8) {
-                self.notice = None;
-            } else {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(msg).color(theme::DECORATION));
-                    if theme::quiet_button(ui, "x", "Dismiss").clicked() {
-                        self.notice = None;
-                    }
-                });
-                ui.ctx().request_repaint_after(Duration::from_millis(500));
-            }
-        }
     }
 
     pub(super) fn cs_popups(&mut self, ctx: &egui::Context, caret: Option<egui::Pos2>) {

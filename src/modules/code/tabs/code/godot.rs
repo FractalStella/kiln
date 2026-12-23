@@ -6,7 +6,7 @@ mod edit;
 mod rename;
 mod show;
 
-use super::{Bottom, Code};
+use super::Code;
 use crate::ember::ide::Db;
 use crate::ember::{Diag, project, script_checks};
 use crate::modules::scripting::{self, EngineState, Paused, ToCode, ToForge};
@@ -50,7 +50,6 @@ pub struct Godot {
     preview: ShaderPreview,
     pub preview_open: bool,
     preview_errors: Vec<String>,
-    pub outline_open: bool,
 }
 
 impl Code {
@@ -84,13 +83,18 @@ impl Code {
         self.engine().playing
     }
 
+    /// Whether running the open file means playing the game: it is a script or a shader of one.
+    pub(super) fn is_games(&self) -> bool {
+        self.game().is_some_and(|root| match self.current() {
+            Some(d) => project::is_script(&d.path) || d.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc"),
+            None => super::run::find_csproj_for(&root, None).is_none(),
+        })
+    }
+
     /// Run and Debug in a Godot game start it in Forge, except from a C# file: those have their own debugger here.
     /// False when this is not such a file.
     pub(super) fn play_game(&mut self) -> bool {
-        let ours = self.game().is_some_and(|root| match self.current() {
-            Some(d) => project::is_script(&d.path) || d.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc"),
-            None => super::run::find_csproj_for(&root, None).is_none(),
-        });
+        let ours = self.is_games();
         if ours && self.forge_has_this() {
             self.save_all();
             self.tell_forge(ToForge::Play);
@@ -142,8 +146,7 @@ impl Code {
             ToCode::DropNode(node) => self.drop_node(&node),
             ToCode::Moved { from, to } => self.file_moved(&from, to.as_deref()),
             ToCode::FindInFiles => {
-                self.folder.open = true;
-                self.bottom = Bottom::Search;
+                self.find_everywhere();
             }
             ToCode::Reference(Some(page)) => self.godot.reference.open_at(page),
             ToCode::Reference(None) => self.godot.reference.open = true,

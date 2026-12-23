@@ -1,0 +1,60 @@
+//! The frame of Code's questions: a centred window with Cancel, then the main button at the right.
+use crate::theme;
+use eframe::egui;
+
+/// How a question was answered.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Answer {
+    Main,
+    /// The button at the left, away from the other two: the choice that loses something.
+    Other,
+    Cancel,
+}
+
+/// The main button of a question.
+#[derive(Clone, Copy)]
+pub(super) enum Main<'a> {
+    Do(&'a str),
+    /// It destroys something: red instead of the filled button.
+    Destroy(&'a str),
+}
+
+/// The last row of a question. Enter is the main button while it is `on`, Esc is Cancel.
+pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Option<Answer> {
+    let mut answer = None;
+    ui.add_space(theme::size::GAP_M);
+    ui.horizontal(|ui| {
+        if !other.is_empty() && theme::btn_any(ui, theme::danger(other)).clicked() {
+            answer = Some(Answer::Other);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let go = match main {
+                Main::Do(label) => theme::primary_button_if(ui, on, "", label),
+                Main::Destroy(label) => theme::btn_if(ui, on, theme::danger(label)),
+            };
+            if go.clicked() {
+                answer = Some(Answer::Main);
+            }
+            if theme::quiet_button(ui, "Cancel", "Esc").clicked() {
+                answer = Some(Answer::Cancel);
+            }
+        });
+    });
+    if answer.is_none() && theme::esc_pressed(ui.ctx()) {
+        answer = Some(Answer::Cancel);
+    }
+    if answer.is_none() && on && theme::enter_pressed(ui) {
+        answer = Some(Answer::Main);
+    }
+    answer
+}
+
+/// A question in the middle of the window. `body` draws it and says whether the main button can be pressed.
+pub(super) fn ask(ctx: &egui::Context, title: &str, main: Main, other: &str, body: impl FnOnce(&mut egui::Ui) -> bool) -> Option<Answer> {
+    let shown = theme::dialog_window(title, theme::MODAL_W).show(ctx, |ui| {
+        theme::dialog_look(ui);
+        let on = body(ui);
+        foot(ui, main, on, other)
+    });
+    shown.and_then(|s| s.inner).flatten()
+}
