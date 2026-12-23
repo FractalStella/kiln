@@ -241,16 +241,6 @@ impl Paint {
             );
             self.assist_menu(ui, d);
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"))
-                    .on_hover_text("Layout grid spacing");
-                let swatch = crate::ui::colour::button(ui, &mut self.opts.grid_colour);
-                // Beside the swatch: below, it would cover the menu's next row.
-                crate::ui::tip::steady_at(swatch, egui::RectAlign::RIGHT_START, |ui| {
-                    ui.label("Layout grid colour");
-                });
-            });
-            ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
                 crate::ui::menu::item(ui, "delete", "Clear guides").on_hover_text("Take every guide off this canvas")

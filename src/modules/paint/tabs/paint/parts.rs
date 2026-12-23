@@ -215,6 +215,8 @@ pub(super) struct LayerList {
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
 pub(super) struct Canvases {
+    /// Image > Duplicate canvas was picked: the menu cannot reach the project's canvases, so the next frame copies it.
+    pub(super) copy_wanted: bool,
     pub(super) docs: HashMap<u32, Doc>,
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     pub(super) linked: Option<u32>,

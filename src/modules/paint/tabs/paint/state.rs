@@ -20,6 +20,7 @@ impl Paint {
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
             canvases: parts::Canvases {
+                copy_wanted: false,
                 docs: HashMap::new(),
                 linked: None,
                 cur: None,

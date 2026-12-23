@@ -170,23 +170,14 @@ pub fn value<V: PartialEq>(ui: &mut Ui, current: &mut V, this: V, text: &str) ->
 
 /// A row that opens a submenu beside it. A click in the submenu closes the menu when it does in the menu around it.
 pub fn sub<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
-    sub_with(ui, icon, text, SubMenu::new(), add)
-}
-
-/// A `sub` that a click inside does not close: switches to set, or a list where a click may become a double-click.
-pub fn sub_stays<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
-    sub_with(ui, icon, text, staying(), add)
+    let resp = row(ui, Mark::Icon(icon, None), text, true);
+    let inner = beside(ui, &resp, SubMenu::new(), add);
+    egui::InnerResponse::new(inner, resp)
 }
 
 /// A submenu that a click inside does not close.
 fn staying() -> SubMenu {
     SubMenu::new().config(MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside).style(style))
-}
-
-fn sub_with<R>(ui: &mut Ui, icon: &str, text: &str, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
-    let resp = row(ui, Mark::Icon(icon, None), text, true);
-    let inner = beside(ui, &resp, menu, add);
-    egui::InnerResponse::new(inner, resp)
 }
 
 fn beside<R>(ui: &Ui, resp: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {

@@ -167,3 +167,11 @@ fn curve_presets_keep_their_ends_in_range_and_straight_is_no_change() {
         assert!(lut.windows(2).all(|w| w[0] <= w[1]), "{name} keeps tones in order");
     }
 }
+
+#[test]
+fn every_filter_is_in_one_submenu_and_none_is_empty() {
+    for (i, (_, name)) in GROUPS.iter().enumerate() {
+        assert!(FILTERS.iter().any(|k| k.group() == i), "{name} is empty");
+    }
+    assert!(FILTERS.iter().all(|k| k.group() < GROUPS.len()));
+}

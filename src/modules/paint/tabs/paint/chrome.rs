@@ -254,6 +254,13 @@ impl Paint {
                 self.show_panel("navigator");
                 ui.close();
             }
+            if crate::ui::menu::item(ui, "record", "Timelapse")
+                .on_hover_text("Record this canvas as you paint, play it back and export it")
+                .clicked()
+            {
+                self.show_panel("timelapse");
+                ui.close();
+            }
             if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
                 for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
@@ -393,9 +400,9 @@ impl Paint {
 
     /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
-    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
-            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx));
+            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx, doc));
         });
     }
 
@@ -454,8 +461,8 @@ impl Paint {
         self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour, times });
     }
 
-    /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
-    /// actions and Export.
+    /// Paint's File entries: new, import, then this canvas's own file actions and Export. The list of canvases is behind
+    /// the + of the canvas tabs.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
             if crate::ui::menu::item(ui, "plus", "New canvas…  Ctrl+N").on_hover_text("A new blank canvas").clicked() {
@@ -467,33 +474,13 @@ impl Paint {
                 self.park(doc);
                 ui.close();
             }
-            crate::ui::menu::sub_stays(ui, "folder", "Open canvas", |ui| self.gallery(ui, cx, doc));
             self.import_menu(ui);
             let Some(d) = doc.as_mut() else { return };
-            self.references_menu(ui);
-            self.timelapse_menu(ui, d, cx);
             ui.separator();
             let id = d.id;
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
             if crate::ui::menu::item(ui, "pen", "Rename canvas…").clicked() {
                 self.dialog = Some(Dialog::Rename { id, name: name.clone() });
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
-                ui.close();
-            }
-            let mut linear = d.stack.blend == layers::BlendSpace::Linear;
-            if crate::ui::menu::check(ui, &mut linear, "Linear blending")
-                .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
-                .changed()
-            {
-                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
-                d.stale = Some(d.buf.full());
-                d.buf.dirty = Some(d.buf.full());
-            }
-            if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
-                self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                 ui.close();
             }
             if crate::suite::reachable("generate")
@@ -559,6 +546,7 @@ impl Paint {
             ui.close();
         }
         ui.separator();
+        self.references_menu(ui);
         self.docks_menu(ui);
         // Workspace and Paint settings had buttons in Paint's own menu bar; that bar is gone (one top bar, owner
         // 2026-12-16), so they live here.
@@ -574,22 +562,28 @@ impl Paint {
         if let Some(l) = picked {
             self.apply_layout(ui.ctx(), &l);
         }
-        self.settings_menu(ui);
+        if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
+            self.dialog = Some(Dialog::Settings);
+            ui.close();
+        }
     }
-    /// Paint's settings (View menu): settings of Paint itself rather than of a canvas, Pen pressure first.
-    pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::sub(ui, "gear", "Paint settings", |ui| {
-            crate::ui::menu::sub(ui, "curve", "Pen pressure", |ui| {
-                ui.set_min_width(crate::theme::size::CARD_W);
-                let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
-                crate::ui::menu::check(ui, &mut self.pen.pen_pressure, "Pressure").on_hover_text(tip);
-                ui.separator();
-                self.pen_curve_page(ui);
-            });
-            let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
-                       Uses the processor when the card cannot";
-            crate::ui::menu::check(ui, &mut self.opts.gpu_drawing, "GPU drawing").on_hover_text(tip);
+    /// The Paint settings window: settings of Paint itself rather than of a canvas. Every change is kept at once.
+    pub(super) fn settings_page(&mut self, ui: &mut egui::Ui) {
+        crate::theme::section(ui, "Layout grid");
+        crate::theme::kit::form_row(ui, "Spacing", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"));
         });
+        crate::theme::kit::form_row(ui, "Colour", "", |ui| {
+            crate::ui::colour::button(ui, &mut self.opts.grid_colour);
+        });
+        crate::theme::section(ui, "Pen pressure");
+        crate::theme::kit::switch(ui, &mut self.pen.pen_pressure, "Pressure", "")
+            .on_hover_text("Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)");
+        self.pen_curve_page(ui);
+        crate::theme::section(ui, "Drawing");
+        let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
+                   Uses the processor when the card cannot";
+        crate::theme::kit::switch(ui, &mut self.opts.gpu_drawing, "GPU drawing", "").on_hover_text(tip);
     }
 }
 

@@ -17,6 +17,7 @@ impl Paint {
         }
         let note = self.status == self.status_note;
         let status = &self.status;
+        let lays = self.lays_colour();
         crate::theme::status_bar(
             ui,
             "paint",
@@ -28,6 +29,9 @@ impl Paint {
                     if let Some(l) = d.stack.list.get(d.stack.active) {
                         fact(ui, "layer", format!("Layer: {}", l.name));
                     }
+                }
+                if status.is_empty() && doc.is_some() && lays {
+                    crate::theme::hint(ui, "Right button paints with the second colour");
                 }
                 if !status.is_empty() {
                     let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
@@ -258,23 +262,15 @@ impl Paint {
                 self.lock_menu(ui, d);
             }
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64).prefix("Colours "));
-                if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| crate::theme::btn(ui, "Extract from canvas"))
-                    .inner
-                    .clicked()
-                {
-                    if let Some(d) = doc {
-                        // The picture as it shows, every layer, not only the current one.
-                        let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                        let p = ops::extract_palette(&seen, self.col.extract_n as usize);
-                        if !p.is_empty() {
-                            self.replace_palette(Some(d), p);
-                        }
-                    }
-                    ui.close();
-                }
-            });
+            if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| {
+                crate::ui::menu::item(ui, "paint", "Extract palette…").on_hover_text("A palette of the colours the canvas uses most")
+            })
+            .inner
+            .clicked()
+            {
+                self.dialog = Some(Dialog::Extract);
+                ui.close();
+            }
         });
     }
 }

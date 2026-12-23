@@ -36,24 +36,27 @@ const CURVE_SIDE: f32 = 220.0;
 const AUTO_CLIP: f32 = 0.001;
 
 impl Paint {
-    /// The Image menu: the adjustments, then turning and flipping the picture.
+    /// The Image menu: the adjustments, then what changes the whole canvas.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::ui::menu::named(ui, "portrait", "Image", |ui| {
-            crate::ui::menu::sub(ui, "curve", "Adjustments", |ui| {
-                for kind in ADJUSTMENTS {
-                    let label = match kind {
-                        Kind::Levels => actions::menu_label(&actions::LEVELS),
-                        Kind::Curves => actions::menu_label(&actions::CURVES),
-                        Kind::HueSat => actions::menu_label(&actions::HUE_SAT),
-                        Kind::Balance => actions::menu_label(&actions::BALANCE),
-                        k => format!("{}…", k.name()),
-                    };
-                    if crate::ui::menu::item(ui, kind.icon(), &label).on_hover_text(kind.tip()).clicked() {
-                        self.adjust_open(d, kind);
-                        ui.close();
-                    }
+            for kind in ADJUSTMENTS {
+                let label = match kind {
+                    Kind::Levels => actions::menu_label(&actions::LEVELS),
+                    Kind::Curves => actions::menu_label(&actions::CURVES),
+                    Kind::HueSat => actions::menu_label(&actions::HUE_SAT),
+                    Kind::Balance => actions::menu_label(&actions::BALANCE),
+                    k => format!("{}…", k.name()),
+                };
+                if crate::ui::menu::item(ui, kind.icon(), &label).on_hover_text(kind.tip()).clicked() {
+                    self.adjust_open(d, kind);
+                    ui.close();
                 }
-            });
+            }
+            ui.separator();
+            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
+                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
+                ui.close();
+            }
             if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
                 self.trim(d);
                 ui.close();
@@ -101,56 +104,70 @@ impl Paint {
                     ui.close();
                 }
             });
+            ui.separator();
+            let mut linear = d.stack.blend == layers::BlendSpace::Linear;
+            if crate::ui::menu::check(ui, &mut linear, "Linear blending")
+                .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
+                .changed()
+            {
+                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
+                d.stale = Some(d.buf.full());
+                d.buf.dirty = Some(d.buf.full());
+            }
+            if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
+                self.canvases.copy_wanted = true;
+                ui.close();
+            }
         });
     }
 
-    /// The Filter menu: the filters with settings open a window, the others run at once.
+    /// The Filter menu, in groups: the filters with settings open the Filter panel, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::ui::menu::named(ui, "filter", "Filter", |ui| {
-            for (i, kind) in FILTERS.into_iter().enumerate() {
-                if i > 0 && kind.section() != FILTERS[i - 1].section() {
-                    ui.separator();
-                }
-                if crate::ui::menu::item(ui, kind.icon(), &format!("{}…", kind.name())).on_hover_text(kind.tip()).clicked() {
-                    self.adjust_open(d, kind);
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if crate::ui::menu::item(ui, "invert", "Invert colours").on_hover_text("Swap every colour for its opposite").clicked()
-                && !self.refuse(d, layers::Edit::Filter)
-            {
-                self.filter(d, false, |mut i| {
-                    ops::invert(&mut i);
-                    i
+            for (group, (icon, name)) in adjust::GROUPS.into_iter().enumerate() {
+                crate::ui::menu::sub(ui, icon, name, |ui| {
+                    for kind in FILTERS.into_iter().filter(|k| k.group() == group) {
+                        if crate::ui::menu::item(ui, kind.icon(), &format!("{}…", kind.name())).on_hover_text(kind.tip()).clicked() {
+                            self.adjust_open(d, kind);
+                            ui.close();
+                        }
+                    }
+                    if group == adjust::COLOURS {
+                        ui.separator();
+                        self.colour_filters(ui, d);
+                    }
                 });
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "rows", "PSX 15-bit")
-                .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
-                .clicked()
-                && !self.refuse(d, layers::Edit::Filter)
-            {
-                self.filter(d, false, |mut i| {
-                    ops::psx15(&mut i);
-                    i
-                });
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "assets", "Snap to palette")
-                .on_hover_text("Move every colour to the nearest palette colour")
-                .clicked()
-            {
-                self.snap_to_palette(d);
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "wrap", "Offset by half").on_hover_text("Slide by half and wrap round, to see seams").clicked()
-                && !self.refuse(d, layers::Edit::Filter)
-            {
-                self.filter(d, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
-                ui.close();
             }
         });
+    }
+
+    /// The colour filters that have no settings.
+    fn colour_filters(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        if crate::ui::menu::item(ui, "invert", "Invert colours").on_hover_text("Swap every colour for its opposite").clicked()
+            && !self.refuse(d, layers::Edit::Filter)
+        {
+            self.filter(d, false, |mut i| {
+                ops::invert(&mut i);
+                i
+            });
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "rows", "15-bit colour")
+            .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
+            .clicked()
+            && !self.refuse(d, layers::Edit::Filter)
+        {
+            self.filter(d, false, |mut i| {
+                ops::psx15(&mut i);
+                i
+            });
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "assets", "Snap to palette").on_hover_text("Move every colour to the nearest palette colour").clicked()
+        {
+            self.snap_to_palette(d);
+            ui.close();
+        }
     }
 
     /// Filter > Snap to palette: every colour of the current layer (or the selection) moves to the nearest palette
@@ -577,6 +594,9 @@ impl Paint {
                 ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px").in_row());
                 ui.add(BarSlider::new(&mut xy[1], -h..=h, "Y").icon("move", tint).suffix(" px").in_row());
                 p.off_xy = xy.map(|v| v.round() as i32);
+                if crate::theme::btn(ui, "Half").on_hover_text("Slide by half the picture, so its edges meet in the middle").clicked() {
+                    p.off_xy = [w as i32 / 2, h as i32 / 2];
+                }
             }
             Kind::Seamless => {
                 ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2).in_row());

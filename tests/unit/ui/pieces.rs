@@ -21,7 +21,6 @@ const MENUS: &[&str] = &[
     "menu::right_click(",
     "menu::at_point(",
     "menu::sub(",
-    "menu::sub_stays(",
     "menu::more(",
     "menu::icon(",
     "menu::named(",

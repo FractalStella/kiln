@@ -57,6 +57,12 @@ pub const FILTERS: [Kind; 19] = [
     Kind::Seamless,
 ];
 
+/// The Filter menu's submenus: icon and name.
+pub const GROUPS: [(&str, &str); 5] =
+    [("fog", "Blur"), ("nib", "Sharpen and noise"), ("sparkle", "Stylise"), ("paint", "Colours"), ("patterns", "Tile")];
+/// The group the filters without settings are in too: invert, 15-bit colour, snap to palette.
+pub const COLOURS: usize = 3;
+
 impl Kind {
     pub fn name(self) -> &'static str {
         match self {
@@ -145,13 +151,13 @@ impl Kind {
             Kind::Seamless => "Blend the edges so the picture tiles",
         }
     }
-    /// The Filter menu's group: a separator is drawn where it changes.
-    pub fn section(self) -> u8 {
+    /// Its submenu in the Filter menu, a place in `GROUPS`.
+    pub fn group(self) -> usize {
         match self {
             Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial => 0,
             Kind::Sharpen | Kind::HighPass | Kind::Noise => 1,
             Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => 2,
-            Kind::Quantize | Kind::Dither | Kind::Posterize => 3,
+            Kind::Quantize | Kind::Dither | Kind::Posterize => COLOURS,
             _ => 4,
         }
     }
@@ -179,7 +185,7 @@ impl Kind {
     }
 }
 
-/// Every adjustment's and filter's settings. Kept between uses, so a window opens with the last values.
+/// Every adjustment's and filter's settings. Kept between uses, so the panel opens with the last values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
     /// Levels and Curves: which channel is edited, 0 all (RGB), 1 red, 2 green, 3 blue.

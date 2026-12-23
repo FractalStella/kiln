@@ -265,6 +265,10 @@ enum ResizeMode {
     Crop,
 }
 enum Dialog {
+    /// Paint's own settings (`settings_page`).
+    Settings,
+    /// Make a palette from the canvas's colours.
+    Extract,
     New(Box<new_texture::Form>),
     /// `anchor` is the 3x3 cell the picture keeps when cropping: (0, 0) top-left, (1, 1) centre.
     Resize {
@@ -603,6 +607,12 @@ impl Tab for Paint {
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
+        if std::mem::take(&mut self.canvases.copy_wanted)
+            && let Some(d) = &doc
+        {
+            let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
+            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
+        }
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
@@ -626,7 +636,7 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                self.canvas_tabs_row(ui, cx);
+                self.canvas_tabs_row(ui, cx, &mut doc);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -742,7 +752,7 @@ impl Tab for Paint {
         Some(h.finish().max(1))
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        // An open adjustment's preview is not saved: its canvas is saved as it was before the window opened.
+        // An open adjustment's preview is not saved: its canvas is saved as it was before it opened.
         let held: HashMap<u32, PixBuf> = self.canvases.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
         for d in self.canvases.docs.values() {
             if d.push_at.get().is_some() {
