@@ -66,6 +66,8 @@ struct Part {
     keys: &'static [Key],
     /// The table sections its lock keeps, if it has one.
     lock: &'static [&'static str],
+    /// What the lock keeps, where that is not simply the part's own rows.
+    keeps: &'static str,
 }
 
 struct Group {
@@ -77,8 +79,11 @@ struct Group {
 }
 
 const fn part(name: &'static str, keys: &'static [Key], lock: &'static [&'static str]) -> Part {
-    Part { name, keys, lock }
+    Part { name, keys, lock, keeps: "" }
 }
+
+/// The everyday lock keeps table sections that reach past the everyday rows, and the stabilizer is not in them.
+const EVERYDAY_KEEPS: &str = "stroke, size and opacity settings (not the stabilizer)";
 
 /// The group of what the pen changes: one dynamic at a time, picked from a list.
 pub const PEN: &str = "Pen and motion";
@@ -93,11 +98,12 @@ static GROUPS: [Group; 10] = [
         icon: "brush",
         help: "What changes from drawing to drawing",
         open: true,
-        parts: &[part(
-            "",
-            &[key::SIZE, key::OPACITY, key::FLOW, key::HARDNESS, key::SPACING, key::STABILIZE, key::BLEND],
-            &["Brush", "Size & opacity"],
-        )],
+        parts: &[Part {
+            name: "",
+            keys: &[key::SIZE, key::OPACITY, key::FLOW, key::HARDNESS, key::SPACING, key::STABILIZE, key::BLEND],
+            lock: &["Brush", "Size & opacity"],
+            keeps: EVERYDAY_KEEPS,
+        }],
     },
     Group {
         name: PEN,
@@ -481,8 +487,12 @@ fn part_rows(ui: &mut egui::Ui, g: &Group, p: &Part, rows: &[&'static S], brush:
         return;
     }
     let Some(mut on) = host.locked(p.lock) else { return };
-    let what = if p.name.is_empty() { g.name } else { p.name };
-    let tip = format!("Keep the {} settings when another brush is picked", what.to_lowercase());
+    let what = match (p.keeps, p.name) {
+        ("", "") => format!("{} settings", g.name.to_lowercase()),
+        ("", name) => format!("{} settings", name.to_lowercase()),
+        (keeps, _) => keeps.to_string(),
+    };
+    let tip = format!("Keep the {what} when another brush is picked");
     if theme::icon_toggle(ui, &mut on, "anchor", &tip).changed() {
         host.lock(p.lock, on);
     }

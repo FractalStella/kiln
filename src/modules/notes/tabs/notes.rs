@@ -257,7 +257,7 @@ impl Notes {
             return false;
         }
         if self.doc.notes.is_empty() {
-            self.run("new");
+            self.apply("new");
         }
         let id = self.imgs.keys().max().map_or(1, |k| k + 1);
         self.imgs.insert(id, std::sync::Arc::new(bytes));
@@ -428,6 +428,10 @@ impl Notes {
             }
             "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
                 let sel = if self.sel.0 == self.cur { (self.sel.1, self.sel.2) } else { (0, 0) };
+                // Read shows no source: a change to it comes with the source in sight, as an added picture does.
+                if self.view == 2 {
+                    self.view = 1;
+                }
                 let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
                 let (text, to) = if matches!(what, "heading" | "bold" | "italic" | "link") {
                     format_at(&n.text, sel, what)
@@ -732,6 +736,17 @@ impl Tab for Notes {
         true
     }
     fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let rows = [("plus", &actions::NEW, true), ("pencil", &actions::RENAME, !self.doc.notes.is_empty())];
+        for (icon, action, on) in rows {
+            if crate::ui::menu::item_if(ui, on, icon, &crate::ui::keymap::menu_label(actions::TAB, action))
+                .on_disabled_hover_text("Write a note first")
+                .clicked()
+            {
+                self.todo.push(action.id);
+                ui.close();
+            }
+        }
+        ui.separator();
         if crate::ui::menu::item(ui, "import", "Import a folder…")
             .on_hover_text("Adds every .md / .txt file below a folder; sub-folders become folders here")
             .clicked()
@@ -770,7 +785,8 @@ impl Tab for Notes {
         }
         for t in std::mem::take(&mut self.todo) {
             self.apply(t);
-            if t == actions::RENAME.id {
+            // Both ask for a name, so its field has to be in sight.
+            if t == actions::RENAME.id || t == actions::NEW.id {
                 docks::bring(ui.ctx(), docks::PROPERTIES);
             } else if t == actions::NEW_FOLDER.id {
                 docks::bring(ui.ctx(), docks::NOTES);
