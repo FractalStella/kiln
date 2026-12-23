@@ -161,7 +161,7 @@ impl BuildTab {
                         this.toggle_quad();
                     }
                     if ui
-                        .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
+                        .add(crate::theme::kit::Button::new("Generate…").selected(this.lgen.open))
                         .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, reroll, build")
                         .clicked()
                     {
@@ -1511,7 +1511,7 @@ impl BuildTab {
                 for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
                     (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
                     (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "linked", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
+                    (Tool::Linked, "select", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
             });
             gap(ui);
             grid(ui, &mut |ui| {
@@ -2031,7 +2031,7 @@ impl BuildTab {
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            if crate::theme::eye_toggle(ui, o.visible).clicked() {
+                            if crate::theme::eye_toggle(ui, o.visible, "Show / hide").clicked() {
                                 toggles.push((o.id, 0));
                             }
                         }

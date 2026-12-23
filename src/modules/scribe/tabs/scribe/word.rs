@@ -578,12 +578,12 @@ impl Scribe {
                 }
             },
             |ui| {
-                if crate::theme::icon_btn(ui, "plus", "Zoom in").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_in", "Zoom in").clicked() {
                     zoom = (zoom + 0.1).min(3.0);
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                if crate::theme::icon_btn(ui, "minus", "Zoom out").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_out", "Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }
                 theme::fact(ui, "zoom", format!("{:.0}%", zoom * 100.0));

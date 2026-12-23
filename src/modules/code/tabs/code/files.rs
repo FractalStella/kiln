@@ -271,9 +271,9 @@ impl Code {
                             ("new_file", "plus", "New file"),
                             ("new_folder", "folder", "New folder"),
                             ("rename", "rename", "Rename"),
-                            ("copy_path", "duplicate", "Copy path"),
+                            ("copy_path", "copy", "Copy path"),
                             ("reveal", "open", "Open in the file explorer"),
-                            ("terminal_here", "", "Open a terminal here"),
+                            ("terminal_here", "terminal", "Open a terminal here"),
                             ("delete", "delete", "Delete"),
                         ] {
                             if id == "delete" {

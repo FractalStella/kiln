@@ -118,7 +118,7 @@ impl Engine {
     }
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Search text, asset library, sorting and more")).show(|ui| {
+        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: search text, asset library, sorting and more")).show(|ui| {
             if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()

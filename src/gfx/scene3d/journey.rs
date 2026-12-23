@@ -302,26 +302,19 @@ impl BuildTab {
             ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
             ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
             for (k, s) in stages.iter().enumerate() {
-                let icon = match s.mark {
-                    Mark::Done => "check",
-                    Mark::Fix => "warning",
-                    Mark::Later => "dashed",
+                let (icon, ink) = match s.mark {
+                    Mark::Done => ("check", crate::theme::SUCCESS),
+                    Mark::Fix => ("warning", crate::theme::WARNING),
+                    Mark::Later => ("dashed", crate::theme::TEXT_MUTED),
                 };
                 let open = self.journey.open == Some(k);
-                if crate::theme::icon_text_button(
-                    ui,
-                    icon,
-                    s.name,
-                    open,
-                    &s.notes.join(
-                        "
-",
-                    ),
-                )
-                .clicked()
-                {
-                    picked = Some(k);
-                }
+                ui.horizontal(|ui| {
+                    crate::theme::icon_mark(ui, icon, ink);
+                    let stage = crate::theme::kit::selectable_label(ui, open, s.name).on_hover_text(s.notes.join("\n"));
+                    if stage.clicked() {
+                        picked = Some(k);
+                    }
+                });
             }
         });
         if let Some(k) = picked {

@@ -294,7 +294,7 @@ impl BuildTab {
                 let line = Row::new(egui::Id::unique(("collection_row", c.id)), &label).eye_right().lock(c.locked);
                 let hr = line.show(ui, |ui, part| match part {
                     Part::Eye => {
-                        if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
+                        if crate::theme::eye_toggle(ui, c.visible, "Show or hide everything in it").clicked() {
                             change = Some((c.id, !c.visible, c.locked));
                         }
                     }

@@ -488,7 +488,7 @@ impl Overview {
                 add(0, "git", format!("{} in conflict", files(git.conflicts)), git.branch.clone(), true, go);
             }
             if self.needs_sign_in.is_some() {
-                add(1, "git", "Sign in to check for changes".into(), "The server asked who you are".into(), true, Do::SignIn);
+                add(1, "user", "Sign in to check for changes".into(), "The server asked who you are".into(), true, Do::SignIn);
             }
             if git.ahead > 0
                 && let Some(go) = module("projects")

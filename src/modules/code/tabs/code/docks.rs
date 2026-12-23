@@ -31,7 +31,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>, Side, &str); 11] = [
     (OUTPUT, tab("terminal", "Output", GROUP_6), Side::Bottom, "What a build or a program prints"),
     (TERMINAL, tab("terminal", "Terminal", GROUP_4), Side::Bottom, "A command line in the open folder"),
     (TESTS, tab("check", "Tests", SUCCESS), Side::Bottom, "Run the project's tests and see which fail"),
-    (DEBUG, tab("step_over", "Debug", GROUP_6), Side::Bottom, "The breakpoints, and the values while a program is paused"),
+    (DEBUG, tab("bug", "Debug", GROUP_6), Side::Bottom, "The breakpoints, and the values while a program is paused"),
     (SEARCH, tab("search", "Search", GROUP_4), Side::Bottom, "Find and replace in every file of the folder"),
     (TASKS, tab("play", "Tasks", GROUP_6), Side::Bottom, "Commands you run often"),
     (SNIPPETS, tab("duplicate", "Snippets", GROUP_6), Side::Bottom, "Pieces of code a short word turns into"),

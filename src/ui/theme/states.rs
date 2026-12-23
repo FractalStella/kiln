@@ -28,7 +28,7 @@ pub enum StateKind {
 impl StateKind {
     pub fn glyph(self) -> &'static str {
         match self {
-            StateKind::Empty | StateKind::EmptyPart => "star",
+            StateKind::Empty | StateKind::EmptyPart => "empty",
             StateKind::Loading => "sync",
             StateKind::Error => "warning",
             StateKind::Offline => "wire",

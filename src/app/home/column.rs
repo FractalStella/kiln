@@ -41,7 +41,7 @@ impl Home {
                 let side = if on {
                     "Open now"
                 } else if p.pinned {
-                    "📌"
+                    "Pinned"
                 } else {
                     ""
                 };
@@ -76,7 +76,7 @@ impl Home {
         ui.add_space(6.0);
         for (icon, label, tip, ask) in [
             ("plus", "New project", "Starts an empty project in the default folder", Ask::New),
-            ("folder", "Open a folder", "Makes a folder of work you already have a project", Ask::AddFolder),
+            ("open", "Open a folder", "Makes a folder of work you already have a project", Ask::AddFolder),
             ("git", "Get from GitHub", "Copy a GitHub repository into a new project", Ask::FromGit),
         ] {
             if theme::btn_icon_wide(ui, icon, label, w).on_hover_text(tip).clicked() {

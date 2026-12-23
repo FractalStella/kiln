@@ -1260,8 +1260,7 @@ impl Tiles {
             for i in (0..self.map.layers.len()).rev() {
                 ui.horizontal(|ui| {
                     let on = self.map.layers[i].visible;
-                    if theme::eye_toggle(ui, on).on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked()
-                    {
+                    if theme::eye_toggle(ui, on, if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() {
                         self.map.layers[i].visible = !on;
                     }
                     if i == self.layer && self.renaming {

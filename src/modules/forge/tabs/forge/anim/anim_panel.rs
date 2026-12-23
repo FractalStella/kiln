@@ -590,7 +590,7 @@ impl Engine {
                     }
                 });
             crate::theme::kit::menu_button(ui, "+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "Looping, plays on start, snapping, libraries")).show(|ui| {
+            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: looping, plays on start, snapping, libraries")).show(|ui| {
                 ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 for (index, label) in LOOPS.iter().enumerate() {
                     if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {

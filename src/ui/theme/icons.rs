@@ -38,7 +38,7 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("export", &["export", "publish", "share", "push", "send", "upload"]),
     ("commit", &["commit"]),
     ("play", &["play", "run", "preview", "listen", "test", "simulate", "start debugging", "continue"]),
-    ("play_scene", &["run this scene", "play this scene"]),
+    ("play_scene", &["run this scene", "play this scene", "play scene"]),
     ("stop", &["stop"]),
     ("pause", &["pause"]),
     ("record", &["record", "listen: press"]),
@@ -57,11 +57,16 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("link", &["link"]),
     ("unlink", &["unlink", "unplug", "detach", "make local"]),
     ("instance", &["instantiate", "place a scene"]),
+    ("zoom_in", &["zoom in"]),
+    ("zoom_out", &["zoom out"]),
     ("up", &["move up", "previous match"]),
-    ("down", &["move down", "next match"]),
+    ("down", &["move down", "next match", "fill down"]),
     ("left", &["back", "previous", "move left"]),
-    ("right", &["next", "move right"]),
+    ("right", &["next", "move right", "fill right"]),
     ("skip_start", &["back to the start", "go to the start"]),
+    ("empty", &["none yet"]),
+    ("key_before", &["go to the key before"]),
+    ("key_after", &["go to the key after"]),
     ("skip_end", &["go to the end"]),
     ("to_front", &["bring forward", "bring to front"]),
     ("to_back", &["send backward", "send to back"]),
@@ -73,9 +78,12 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("distribute_across", &["distribute across"]),
     ("distribute_down", &["distribute down"]),
     ("mirror", &["mirror", "flip view", "flip horizontal", "flip horizontally", "flip left-right"]),
-    ("mirror_h", &["flip vertical", "flip vertically", "flip top-bottom"]),
+    ("mirror_h", &["flip vertical", "flip vertically", "flip top-bottom", "mirror y"]),
     ("swap", &["swap"]),
+    ("switch", &["swap set"]),
+    ("poly", &["edit points of a shape"]),
     ("rotate", &["rotate"]),
+    ("rotate_left", &["rotate left", "rotate view left"]),
     ("scale", &["scale", "resize"]),
     ("fit", &["fit", "zoom to fit", "frame it", "frame the", "frame all", "frame selected", "focus in view"]),
     ("crop", &["crop", "trim"]),
@@ -89,7 +97,7 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("sparkle", &["generate", "suggest", "fix"]),
     ("measure", &["measure"]),
     ("history", &["history", "open recent"]),
-    ("gear", &["settings", "preferences", "options", "import settings", "import options"]),
+    ("gear", &["settings", "preferences", "options", "import settings", "import options", "fill settings"]),
     ("help", &["help", "open documentation", "new to"]),
     ("info", &["about"]),
     ("keyboard", &["keyboard shortcuts", "shortcuts"]),
@@ -369,6 +377,14 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             let way = if id == "key_after" { 1.0 } else { -1.0 };
             shape(&[(way * 0.0, -4.8), (way * 0.0, 4.8), (way * 8.0, 0.0)], col, Stroke::NONE);
             shape(&[(way * -4.0, -4.0), (0.0, 0.0), (way * -4.0, 4.0), (way * -8.0, 0.0)], col, Stroke::NONE);
+        }
+        "zoom_in" | "zoom_out" => {
+            p.circle_stroke(pt(-1.5, -1.5), 5.2, st);
+            line(&[(2.4, 2.4), (7.0, 7.0)], Stroke::new(1.8, col));
+            line(&[(-4.0, -1.5), (1.0, -1.5)], thin);
+            if id == "zoom_in" {
+                line(&[(-1.5, -4.0), (-1.5, 1.0)], thin);
+            }
         }
         "swap" => {
             line(&[(-6.0, -3.2), (6.0, -3.2)], st);

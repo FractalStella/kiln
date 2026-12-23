@@ -1061,8 +1061,8 @@ impl Tab for WaveEdit {
             button(ui, "record", "Record", "R", recording);
             button(ui, "loop", "Loop", "Shift+Space", playing && self.looping);
             ui.separator();
-            button(ui, "zoom_in", "Zoom +", "Ctrl+1", false);
-            button(ui, "zoom_out", "Zoom −", "Ctrl+3", false);
+            button(ui, "zoom_in", "Zoom in", "Ctrl+1", false);
+            button(ui, "zoom_out", "Zoom out", "Ctrl+3", false);
             button(ui, "fit", "Fit", "Ctrl+Shift+F", false);
             if let Some(s) = secs {
                 ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));

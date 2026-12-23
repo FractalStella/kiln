@@ -496,7 +496,7 @@ impl Scenes {
 
     fn left(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Game");
-        if crate::theme::kit::selectable_label(ui, self.sel == Sel::Menu, "◧  Main menu")
+        if crate::theme::kit::selectable_label(ui, self.sel == Sel::Menu, "Main menu")
             .on_hover_text("The title screen: one button per scene")
             .clicked()
         {
