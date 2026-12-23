@@ -77,7 +77,7 @@ pub(super) fn in_this_project(
     row
 }
 pub(super) fn file_count(n: usize) -> String {
-    if n == 1 { "1 file".into() } else { format!("{n} files") }
+    if n == 1 { "1 file".into() } else { crate::util::text::pl(format!("{n} file(s)")) }
 }
 
 // The first file whose name contains the search text (lower case): what Enter opens when no module matches.

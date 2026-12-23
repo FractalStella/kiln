@@ -182,7 +182,7 @@ impl Rig2d {
                 2,
             ));
         }
-        let title = if one { format!("Open {}", name(&files[0])) } else { format!("Open {} files", files.len()) };
+        let title = if one { format!("Open {}", name(&files[0])) } else { crate::util::text::pl(format!("Open {} file(s)", files.len())) };
         let mut form = Dialog::new(title).wide();
         for (i, (label, tip, what)) in choices.iter().enumerate() {
             form = if i == 0 { form.main(*label).tip(*tip) } else { form.other(*label, *tip) };

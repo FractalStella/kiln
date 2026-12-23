@@ -216,7 +216,7 @@ pub(super) fn window(
                     }
                     ui.add_space(8.0);
                 }
-                theme::section(ui, "Favorites");
+                theme::section(ui, "Favourites");
                 for class in FAVOURITES {
                     if !tree.iter().any(|e| e.0 == class) {
                         continue;

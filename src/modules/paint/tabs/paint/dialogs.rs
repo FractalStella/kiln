@@ -274,7 +274,7 @@ impl Paint {
                         }
                     };
                     ui.label(
-                        egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
+                        egui::RichText::new(format!("{} × {} px, placed at {tw} × {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
                     );
                     if (tw, th) != (img.w, img.h) {
                         crate::theme::segmented_icons(

@@ -177,7 +177,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         t
     };
     ui.horizontal_wrapped(|ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("find a moment").desired_width(160.0));
+        ui.add(crate::theme::kit::TextEdit::search(&mut q, "Find a moment").desired_width(160.0));
         if crate::theme::kit::selectable_label(ui, tag.is_empty(), "all").clicked() {
             tag.clear();
         }
@@ -677,7 +677,7 @@ impl Engine {
     // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
     pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
-        let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
+        let title: &str = super::workspaces::WORKSPACES[self.workspace_now().min(6)].0;
         let back_to: &str = match self.xf.x.under {
             Station::Anvil => "Back to Play",
             Station::Forge => "Back to the project overview",

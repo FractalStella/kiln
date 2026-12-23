@@ -99,8 +99,8 @@ impl Images {
     }
 }
 
-use crate::util::text::b64;
 pub(crate) use crate::util::text::unb64_lossy as unb64;
+use crate::util::text::{b64, pl};
 /// The picture of a speaker for a mood, or any picture it has.
 fn portrait_tex(speaker: Option<&Character>, expr: &str) -> Option<u32> {
     let c = speaker?;
@@ -840,9 +840,9 @@ impl DialogueTab {
         let mut what = StoryFile::Folder;
         let pressed = card.show(ui, |ui, end| {
             let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
-            let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-            let counts = [plural(self.d.graphs.len(), "conversation"), plural(nodes, "node"), plural(self.d.characters.len(), "character")];
-            export_card::name_row(ui, &mut self.export.name, "story").on_hover_text(counts.join(", "));
+            let (graphs, people) = (self.d.graphs.len(), self.d.characters.len());
+            let counts = pl(format!("{graphs} conversation(s), {nodes} node(s), {people} character(s)"));
+            export_card::name_row(ui, &mut self.export.name, "story").on_hover_text(counts);
             let list = [
                 Format::new(
                     StoryFile::Folder,
@@ -886,7 +886,7 @@ impl DialogueTab {
                         }
                     },
                     move |dir| {
-                        let wrote = format!("Wrote {} files into {}. {PLUGIN}", written.len(), dir.display());
+                        let wrote = pl(format!("Wrote {} file(s) into {}. {PLUGIN}", written.len(), dir.display()));
                         addon::write_dir(dir, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Export failed: {e}"))
                     },
                 );
@@ -896,7 +896,7 @@ impl DialogueTab {
                 files::save(
                     move || Dialog::new().add_filter("zip", &["zip"]).set_file_name(file),
                     move |p| {
-                        let wrote = format!("Wrote {} files to {}. {PLUGIN}", written.len(), p.display());
+                        let wrote = pl(format!("Wrote {} file(s) to {}. {PLUGIN}", written.len(), p.display()));
                         addon::write_zip(p, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Zip failed: {e}"))
                     },
                 );
@@ -969,18 +969,26 @@ impl DialogueTab {
             "story",
             |ui| {
                 if let Some(g) = open {
-                    crate::theme::fact(ui, "nodes", format!("{} nodes, {} selected", g.nodes.len(), self.picked_ids().len()));
+                    crate::theme::fact(
+                        ui,
+                        "nodes",
+                        crate::util::text::pl(format!("{} node(s), {} selected", g.nodes.len(), self.picked_ids().len())),
+                    );
                 }
                 if !self.test_result.is_empty() {
                     crate::theme::hint(ui, &self.test_result);
                 }
             },
             |ui| {
-                crate::theme::fact(ui, "characters", format!("{} characters", self.d.characters.len()));
+                crate::theme::fact(ui, "characters", crate::util::text::pl(format!("{} character(s)", self.d.characters.len())));
                 crate::theme::fact(ui, "conversations", format!("{} conversations", self.d.graphs.len()));
                 if crate::theme::dev() {
                     let (nodes, wires) = self.cv.view.drawn;
-                    crate::theme::fact(ui, "drawn", format!("{nodes} nodes, {wires} wires in {:.2} ms", self.canvas_ms));
+                    crate::theme::fact(
+                        ui,
+                        "drawn",
+                        crate::util::text::pl(format!("{nodes} node(s), {wires} wires in {:.2} ms", self.canvas_ms)),
+                    );
                 }
             },
         );
@@ -1293,10 +1301,13 @@ impl DialogueTab {
         let lines = r.events.iter().filter(|e| matches!(e, Event::Line { .. })).count();
         r.advance(&self.d);
         assert_eq!(r.vars.get("gold"), Some(&expr::V::Int(5)), "bribe should cost 5 gold");
-        report.push(format!("playtest ok ({lines} lines, gold={})", r.vars.get("gold").map(|v| v.display()).unwrap_or_default()));
+        report.push(crate::util::text::pl(format!(
+            "playtest ok ({lines} line(s), gold={})",
+            r.vars.get("gold").map(|v| v.display()).unwrap_or_default()
+        )));
         let files = self.files("story");
         let kdlg = files.iter().find(|f| f.0.ends_with(".kdlg")).map(|f| f.1.len()).unwrap_or(0);
-        report.push(format!("export {} files ({} byte kdlg)", files.len(), kdlg));
+        report.push(crate::util::text::pl(format!("export {} file(s) ({} byte kdlg)", files.len(), kdlg)));
         if let Ok(dir) = crate::dev_env("KILN_DLG_EXPORT") {
             match addon::write_dir(Path::new(&dir), &files) {
                 Ok(_) => report.push(format!("wrote addon to {dir}")),
@@ -1319,7 +1330,7 @@ impl DialogueTab {
                     40.0 + (i / 30) as f32 * 190.0,
                 );
                 nd.speaker = spk.clone();
-                nd.text = format!("Stress line number {i} with some words to wrap onto several rows of text.");
+                nd.text = crate::util::text::pl(format!("Stress line number {i} with some word(s) to wrap onto several rows of text."));
                 let id = nd.id.clone();
                 if let Some(p) = g.node_mut(&prev) {
                     let pid = p.port_id(0);
@@ -1337,7 +1348,7 @@ impl DialogueTab {
                 self.cv.view.full_size(pos2(4350.0, 950.0));
             }
             self.mark_struct();
-            report.push(format!("stress graph {n} nodes"));
+            report.push(crate::util::text::pl(format!("stress graph {n} node(s)")));
         } else {
             if let Some(gi) = self.gi() {
                 if let Some(n) = self.d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Choice) {

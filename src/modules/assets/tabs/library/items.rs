@@ -183,8 +183,8 @@ pub fn build_items(
         it.order = t.id;
         it.bytes = t.rgba.len();
         it.animated = anims.contains_key(&t.id);
-        it.sub = format!("{}x{}{}", t.w, t.h, if it.animated { " anim" } else { "" });
-        it.info.push(("size".into(), format!("{} x {} px, {}", t.w, t.h, crate::util::text::size_text(t.rgba.len() as u64))));
+        it.sub = format!("{} × {}{}", t.w, t.h, if it.animated { " anim" } else { "" });
+        it.info.push(("size".into(), format!("{} × {} px, {}", t.w, t.h, crate::util::text::size_text(t.rgba.len() as u64))));
         it.info.push((
             "used by".into(),
             match mats_of.get(&t.id) {
@@ -209,7 +209,7 @@ pub fn build_items(
         it.tex = m.tex.filter(|t| shared.texture(*t).is_some());
         it.animated = it.tex.is_some_and(|t| anims.contains_key(&t));
         it.rev = it.tex.and_then(|t| shared.texture(t)).map_or(0, |t| t.rev);
-        it.sub = if it.tex.is_some() { "textured".into() } else { "flat color".into() };
+        it.sub = if it.tex.is_some() { "textured".into() } else { "flat colour".into() };
         it.info.push(("texture".into(), m.tex.and_then(|t| shared.texture(t)).map_or("none".into(), |t| t.name.clone())));
         it.info.push((
             "surface".into(),

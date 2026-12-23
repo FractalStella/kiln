@@ -805,7 +805,7 @@ impl Rig2d {
             }
         });
         if self.ext_ui.liq_preview {
-            let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s"));
+            let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("Time s"));
             if r.changed() {
                 self.ext_ui.liq_play = false;
                 self.dirty = true;
@@ -823,7 +823,7 @@ impl Rig2d {
                 moved = true;
                 done = true;
             }
-            ui.label("colour");
+            ui.label("Colour");
         });
         sl!(lq.thickness, 2.0..=160.0, "thickness px");
         sl!(lq.amount, 0.0..=2.0, "amount of liquid");
@@ -843,7 +843,7 @@ impl Rig2d {
             sl!(lq.viscosity, 0.0..=1.0, "viscosity");
             {
                 let mut d = lq.drips as i32;
-                let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("drip count"));
+                let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("Drip count"));
                 lq.drips = d as u32;
                 moved |= r.changed();
                 done |= r.drag_stopped() || r.lost_focus();
@@ -906,7 +906,7 @@ impl Rig2d {
             if crate::ui::colour::button(ui, &mut f.tint).changed() {
                 done = true;
             }
-            ui.label("tint");
+            ui.label("Tint");
         });
         if f != before {
             if let Some(d) = self.doc.as_mut() {
@@ -1037,7 +1037,7 @@ impl Rig2d {
                             }
                         }
                     });
-                    if crate::forge_ui::toggle(ui, &mut m.invert, "invert", "") {
+                    if crate::forge_ui::toggle(ui, &mut m.invert, "Invert", "") {
                         commit = true;
                     }
                     let r = ui.add(crate::theme::drag_value(&mut m.feather).range(0.0..=400.0).prefix("feather "));
@@ -1057,7 +1057,7 @@ impl Rig2d {
                     Follow::Bone(b) => format!("bone: {}", bones.iter().find(|x| x.0 == b).map_or("?", |x| x.1.as_str())),
                 };
                 ui.horizontal(|ui| {
-                    ui.label("moves with");
+                    ui.label("Moves with");
                     crate::theme::kit::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
                         if crate::theme::kit::selectable_label(ui, m.follow == Follow::None, "scene (fixed)").clicked() {
                             new_follow = Some((m.id, Follow::None));

@@ -400,7 +400,7 @@ impl ShadersTab {
             ui.add_space(8.0);
             for (v, l, tip) in [
                 (&mut self.fog, "Fog", "Distance fog in the preview"),
-                (&mut self.vcdemo, "Vertex colors", "Demo vertex colors on the shape"),
+                (&mut self.vcdemo, "Vertex colours", "Demo vertex colours on the shape"),
                 (&mut self.spin, "Spin", "Turn the shape"),
             ] {
                 if ui.add(crate::theme::kit::Button::selectable(*v, l)).on_hover_text(tip).clicked() {

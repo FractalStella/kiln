@@ -303,7 +303,7 @@ impl Engine {
     }
 
     fn anim_mode(&self) -> Mode {
-        match self.bottom {
+        match self.anim_page() {
             Bottom::States => Mode::States,
             Bottom::Frames => Mode::Frames,
             _ => {
@@ -330,15 +330,15 @@ impl Engine {
         ) {
             match mode {
                 Mode::Keys => {
-                    self.bottom = Bottom::Anim;
+                    self.set_page(Bottom::Anim);
                     self.xf.x.dope.curves = false;
                 }
                 Mode::Curves => {
-                    self.bottom = Bottom::Anim;
+                    self.set_page(Bottom::Anim);
                     self.xf.x.dope.curves = true;
                 }
-                Mode::States => self.bottom = Bottom::States,
-                Mode::Frames => self.bottom = Bottom::Frames,
+                Mode::States => self.set_page(Bottom::States),
+                Mode::Frames => self.set_page(Bottom::Frames),
             }
         }
     }
@@ -357,10 +357,14 @@ impl Engine {
                 ("States", Bottom::States, false),
                 ("Sprite frames", Bottom::Frames, false),
             ] {
-                if crate::ui::menu::choice(ui, self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves), &label)
-                    .clicked()
+                if crate::ui::menu::choice(
+                    ui,
+                    self.anim_page() == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
+                    label,
+                )
+                .clicked()
                 {
-                    self.bottom = bottom;
+                    self.set_page(bottom);
                     if bottom == Bottom::Anim {
                         self.xf.x.dope.curves = curves;
                     }
@@ -383,7 +387,11 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("anim_start").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(14.0);
             ui.vertical_centered(|ui| {
-                let heading = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
+                let heading = if player.is_some() {
+                    "No animations here yet".to_string()
+                } else {
+                    crate::util::text::pl(format!("{name} has no animation(s) yet"))
+                };
                 ui.add(
                     egui::Label::new(
                         RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
@@ -446,7 +454,7 @@ impl Engine {
         let Some(kind) = pick else { return };
         if kind == 2 {
             if class == "AnimatedSprite2D" {
-                self.bottom = Bottom::Frames;
+                self.set_page(Bottom::Frames);
             } else {
                 acts.push(Act::Call("add", json!([target, "AnimatedSprite2D", "Frames"]), Rk::AnimStart(2)));
             }
@@ -465,7 +473,7 @@ impl Engine {
         self.anim_time = 0.0;
         self.xf.x.dope.record = kind == 1;
         self.xf.x.dope.curves = false;
-        self.bottom = Bottom::Anim;
+        self.open_tool(Bottom::Anim);
         acts.push(Act::Call("anim_new", json!([player, name, 1.0]), Rk::Quiet));
         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
     }
@@ -474,7 +482,7 @@ impl Engine {
         self.need_refresh = true;
         if kind == 2 {
             self.select(created);
-            self.bottom = Bottom::Frames;
+            self.open_tool(Bottom::Frames);
             return;
         }
         self.xf.x.anim_wait = Some((created, kind));
@@ -605,7 +613,7 @@ impl Engine {
 
     fn anim_create(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str) {
         ui.set_min_width(200.0);
-        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("name, like walk"));
+        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("Name, like walk"));
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (crate::theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
             let name = std::mem::take(&mut self.xf.x.dope.new_name).trim().to_string();

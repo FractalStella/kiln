@@ -61,7 +61,7 @@ impl Board {
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));
         let count = self.doc.boards.get(self.active).map_or(0, |b| b.columns.iter().flat_map(|c| &c.cards).filter(|c| !c.archived).count());
         ui.add(
-            theme::kit::TextEdit::search(&mut self.filter, format!("Search {count} cards"))
+            theme::kit::TextEdit::search(&mut self.filter, crate::util::text::pl(format!("Search {count} card(s)")))
                 .id(egui::Id::unique(SEARCH))
                 .desired_width(SEARCH_W),
         )
@@ -143,7 +143,9 @@ impl Board {
                 if out.closed {
                     close = Some(slot);
                 }
-                let r = out.tab.on_hover_text(format!("{}: {cards} open cards. Double-click for its settings", bd.name));
+                let r = out
+                    .tab
+                    .on_hover_text(crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name)));
                 if !out.closed && r.clicked() {
                     if side {
                         self.split = Some(self.active);
@@ -283,14 +285,18 @@ impl Board {
             ui,
             "board",
             |ui| {
-                theme::fact(ui, "cards", format!("{} cards", cards(None).count()));
+                theme::fact(ui, "cards", crate::util::text::pl(format!("{} card(s)", cards(None).count())));
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
             },
             |ui| {
-                theme::fact(ui, "points", format!("In progress: {} points", cards(Some(DOING)).map(|c| c.points).sum::<u32>()))
-                    .on_hover_text("The estimates of the cards in progress, added up");
+                theme::fact(
+                    ui,
+                    "points",
+                    crate::util::text::pl(format!("In progress: {} point(s)", cards(Some(DOING)).map(|c| c.points).sum::<u32>())),
+                )
+                .on_hover_text("The estimates of the cards in progress, added up");
             },
         );
     }

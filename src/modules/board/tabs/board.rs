@@ -828,7 +828,7 @@ impl Board {
         let what = match gone.as_slice() {
             [] => return,
             [c] => format!("Deleted “{}”", c.title),
-            many => format!("Deleted {} cards", many.len()),
+            many => crate::util::text::pl(format!("Deleted {} card(s)", many.len())),
         };
         self.delete_cards(b, ids);
         self.deleted = Some(Deleted { after: self.doc.clone(), what });
@@ -1546,7 +1546,9 @@ impl Board {
                     ui.add(
                         crate::theme::kit::DragValue::new(&mut col.wip)
                             .range(0..=99)
-                            .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { format!("{v} cards") })
+                            .custom_formatter(
+                                |v, _| if v == 0.0 { "no limit".into() } else { crate::util::text::pl(format!("{v} card(s)")) },
+                            )
                             .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
                     )
                     .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
@@ -2017,7 +2019,7 @@ impl Tab for Board {
         if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
             if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) {
-                let t = if ids.len() > 1 { format!("{} cards", ids.len()) } else { c.title.clone() };
+                let t = if ids.len() > 1 { crate::util::text::pl(format!("{} card(s)", ids.len())) } else { c.title.clone() };
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));

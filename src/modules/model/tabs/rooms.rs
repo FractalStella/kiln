@@ -1135,7 +1135,7 @@ impl Rooms {
                         } else {
                             String::new()
                         };
-                        Ok(format!("Rendered {}x{} to {}{extra}", w, h, path.display()))
+                        Ok(format!("Rendered {} × {} to {}{extra}", w, h, path.display()))
                     },
                 );
             }
@@ -1631,7 +1631,7 @@ impl Rooms {
         p.text(
             rect.left_top() + vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
-            format!("Floor plan  ·  {:.1} x {:.1} m", w, d),
+            format!("Floor plan  ·  {:.1} × {:.1} m", w, d),
             egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
             theme::TEXT_SECONDARY,
         );
@@ -1651,7 +1651,15 @@ impl Rooms {
     fn status_bar(&self, ui: &mut egui::Ui) {
         let d = &self.doc;
         let (count, size) = if d.mode == 0 {
-            (format!("{} rooms, {} openings, {} blocks", d.plan.areas.len(), d.plan.openings.len(), d.plan.blocks.len()), None)
+            (
+                crate::util::text::pl(format!(
+                    "{} room(s), {} openings, {} blocks",
+                    d.plan.areas.len(),
+                    d.plan.openings.len(),
+                    d.plan.blocks.len()
+                )),
+                None,
+            )
         } else {
             (format!("{} things", d.items.len()), Some(format!("{:.1} × {:.1} m, {:.1} m high", d.w, d.d, d.h)))
         };
@@ -1746,7 +1754,7 @@ impl Rooms {
             let about = format!("{}, {light} light, as in the view", ["Shaded", "Line art"][self.doc.style as usize % 2]);
             export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", &about)]);
             theme::kit::prop_row(ui, "Size", "", |ui| {
-                let label = |i: usize| format!("{} x {}", SIZES[i].0, SIZES[i].1);
+                let label = |i: usize| format!("{} × {}", SIZES[i].0, SIZES[i].1);
                 let now = label(self.doc.size as usize % SIZES.len());
                 theme::kit::ComboBox::from_id_salt("rooms_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
                     for i in 0..SIZES.len() {
@@ -2182,7 +2190,7 @@ impl Tab for Rooms {
         self.finish(&ctx);
     }
     fn help(&self) -> &'static str {
-        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself"
+        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing selected (Esc, or click empty floor) the right panel edits the room itself"
     }
     fn load_example(&mut self, _cx: &mut TabCtx) {
         let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];

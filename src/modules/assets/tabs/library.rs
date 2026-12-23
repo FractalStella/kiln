@@ -203,7 +203,7 @@ impl Library {
     fn anim_desc(g: &Graph) -> String {
         match &g.quick {
             Some(q) => q.kind.clone(),
-            None => format!("node graph ({} nodes)", g.nodes.len()),
+            None => crate::util::text::pl(format!("node graph ({} node(s))", g.nodes.len())),
         }
     }
     fn refresh(&mut self, cx: &TabCtx) {
@@ -657,14 +657,14 @@ impl Library {
             self.organiser(ui);
             ui.add_space(6.0);
             let line = if crate::theme::dev() {
-                format!(
-                    "{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms",
+                crate::util::text::pl(format!(
+                    "{} item(s), {} shown | {} thumbs cached, {} pending | refresh {:.2} ms",
                     total,
                     self.view.len(),
                     self.atlas.cached(),
                     self.atlas.pending(),
                     self.last_ms
-                )
+                ))
             } else {
                 String::new()
             };
@@ -1053,19 +1053,19 @@ impl Library {
         let kind = q.kind.clone();
         if kind != "none" && kind != "flipbook" {
             ui.horizontal_wrapped(|ui| {
-                ui.label("speed");
+                ui.label("Speed");
                 changed |= ui.add(crate::theme::slider(&mut q.speed, 0.1..=4.0)).changed();
             });
         }
         if matches!(kind.as_str(), "water" | "pulse" | "flicker" | "blink" | "breathe") {
             ui.horizontal_wrapped(|ui| {
-                ui.label("strength");
+                ui.label("Strength");
                 changed |= ui.add(crate::theme::slider(&mut q.strength, 0.05..=1.0)).changed();
             });
         }
         if kind == "scroll" {
             ui.horizontal_wrapped(|ui| {
-                ui.label("direction x");
+                ui.label("Direction x");
                 changed |= ui.add(crate::theme::drag_value(&mut q.dir_x).range(-1..=1)).changed();
                 ui.label("y");
                 changed |= ui.add(crate::theme::drag_value(&mut q.dir_y).range(-1..=1)).changed();
@@ -1073,16 +1073,16 @@ impl Library {
         }
         if kind == "spin" {
             let mut rev = q.spin < 0.0;
-            if crate::forge_ui::toggle(ui, &mut rev, "counter-clockwise", "") {
+            if crate::forge_ui::toggle(ui, &mut rev, "Counter-clockwise", "") {
                 q.spin = if rev { -1.0 } else { 1.0 };
                 changed = true;
             }
         }
         if kind == "flipbook" {
             ui.horizontal_wrapped(|ui| {
-                ui.label("columns");
+                ui.label("Columns");
                 changed |= ui.add(crate::theme::drag_value(&mut q.cols).range(1..=16)).changed();
-                ui.label("rows");
+                ui.label("Rows");
                 changed |= ui.add(crate::theme::drag_value(&mut q.rows).range(1..=16)).changed();
             });
             ui.horizontal_wrapped(|ui| {
@@ -1173,7 +1173,7 @@ impl Library {
         match one {
             Some((Key::Tex(_), anim)) => {
                 pre.push(("PNG".into(), ExportOpts::png_only(), "Just the picture"));
-                pre.push((format!("{eng} files"), engine_files.clone(), "PNG plus a material"));
+                pre.push((crate::util::text::pl(format!("{eng} file(s)")), engine_files.clone(), "PNG plus a material"));
                 if anim {
                     pre.push(("Sprite sheet".into(), ExportOpts::sheet_only(), "Every frame on one picture"));
                     pre.push(("PNG frames".into(), ExportOpts::frames_only(), "One PNG per frame"));
@@ -1231,12 +1231,12 @@ impl Library {
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm {
                 ui.horizontal(|ui| {
                     if o.sheet || o.frames {
-                        ui.label("frames");
+                        ui.label("Frames");
                         crate::theme::kit::ComboBox::from_id_salt("lib_grid")
-                            .selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid))
+                            .selected_text(format!("{0} × {0} = {1}", o.grid, o.grid * o.grid))
                             .show_ui(ui, |ui| {
                                 for g in [2u32, 3, 4, 6, 8] {
-                                    crate::theme::kit::selectable_value(ui, &mut o.grid, g, format!("{g} x {g} = {}", g * g));
+                                    crate::theme::kit::selectable_value(ui, &mut o.grid, g, format!("{g} × {g} = {}", g * g));
                                 }
                             });
                     }
@@ -1246,14 +1246,14 @@ impl Library {
                             crate::theme::kit::selectable_value(ui, &mut o.frame_px, s, s.to_string());
                         }
                     });
-                    ui.label("loop (s)");
+                    ui.label("Loop (s)");
                     ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05));
                 });
             }
             {
                 ui.horizontal(|ui| {
                     ui.label("Godot res:// root");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder"));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut o.res).hint_text("Auto: from the folder"));
                 });
             }
         }
@@ -1509,7 +1509,7 @@ impl Library {
         crate::theme::section(ui, &if n > 1 { format!("Organise ({n} selected)") } else { "Organise".to_string() });
         let folders = self.all_folders();
         ui.horizontal_wrapped(|ui| {
-            ui.label("folder");
+            ui.label("Folder");
             let mut pick = None;
             crate::theme::kit::ComboBox::from_id_salt("lib_fold")
                 .width(ui.available_width() - 8.0)
@@ -1531,7 +1531,7 @@ impl Library {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("category");
+            ui.label("Category");
             if self.cat_buf.is_empty() || ui.memory(|m| !m.has_focus(egui::Id::unique("lib_cat"))) {
                 self.cat_buf = it.category.clone();
             }
@@ -1569,7 +1569,7 @@ impl Library {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("tags");
+            ui.label("Tags");
             let mut rm = None;
             for t in &it.tags {
                 if crate::theme::small(ui, format!("#{t} ✕")).on_hover_text("remove tag").clicked() {
@@ -1582,7 +1582,7 @@ impl Library {
         });
         ui.horizontal_wrapped(|ui| {
             let r = ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0),
+                crate::theme::kit::TextEdit::singleline(&mut self.tag_buf).hint_text("Add tag").desired_width(ui.available_width() - 40.0),
             );
             if (crate::theme::btn(ui, "Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                 && !self.tag_buf.trim().is_empty()
@@ -1597,7 +1597,7 @@ impl Library {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("made in");
+            ui.label("Made in");
             ui.label(
                 RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::modules::origin_label(&it.origin) })
                     .color(crate::theme::INFO),

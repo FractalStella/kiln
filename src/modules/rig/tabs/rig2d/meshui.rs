@@ -437,7 +437,7 @@ impl Rig2d {
             l.h,
             !l.mesh.off.is_empty(),
         );
-        if !crate::theme::kit::fold(ui, "mesh", &format!("Mesh  ·  {nv} points"), false) {
+        if !crate::theme::kit::fold(ui, "mesh", &crate::util::text::pl(format!("Mesh  ·  {nv} point(s)")), false) {
             return;
         }
         ui.horizontal(|ui| {
@@ -476,10 +476,10 @@ impl Rig2d {
             }
             crate::theme::kit::Fold::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
                 let b = ui
-                    .add(crate::theme::slider(&mut density, 0.0..=400.0).text("inner spacing px"))
+                    .add(crate::theme::slider(&mut density, 0.0..=400.0).text("Inner spacing px"))
                     .on_hover_text("Distance between the points inside the outline; 0 = automatic (smaller = more points)");
                 let c = ui
-                    .add(crate::theme::slider(&mut margin, -30.0..=80.0).text("outline margin px"))
+                    .add(crate::theme::slider(&mut margin, -30.0..=80.0).text("Outline margin px"))
                     .on_hover_text("Grow (+) or shrink (-) the outline");
                 if b.changed() || c.changed() {
                     set(self, &|m| {

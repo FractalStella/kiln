@@ -150,7 +150,7 @@ impl Rig2d {
     pub(super) fn select_all_keys(&mut self, all: bool) {
         let t = if all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.tl_targets() };
         let s = self.cur_anim().map(|a| select_all(a, &t)).unwrap_or_default();
-        self.status = format!("{} keys selected", s.len());
+        self.status = crate::util::text::pl(format!("{} key(s) selected", s.len()));
         self.x.frames = if all {
             self.cur_anim().map(|a| key_groups(s.clone(), &extra_times(a)).into_iter().map(|(t, _)| t).collect()).unwrap_or_default()
         } else {
@@ -179,7 +179,7 @@ impl Rig2d {
         } else {
             vec![]
         };
-        self.status = format!("pasted {} keys at {:.2}s", ns.len() + xclip.len(), at);
+        self.status = crate::util::text::pl(format!("pasted {} key(s) at {:.2}s", ns.len() + xclip.len(), at));
     }
     fn copy_keys_cmd(&mut self) {
         if let Some(a) = self.cur_anim() {
@@ -196,7 +196,7 @@ impl Rig2d {
                 }
                 xc = copy_extras(a, fr, t0);
             }
-            self.status = format!("copied {} keys", c.len() + xc.len());
+            self.status = crate::util::text::pl(format!("copied {} key(s)", c.len() + xc.len()));
             if !c.is_empty() || !xc.is_empty() {
                 self.x.clip_frames = !fr.is_empty();
                 self.x.clip = c;
@@ -228,7 +228,7 @@ impl Rig2d {
             n > 0
         });
         self.status = if n > 0 {
-            format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" })
+            crate::util::text::pl(format!("{} key(s) added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }))
         } else {
             "nothing to loop: select a target with keys (or show every bone and layer)".into()
         };
@@ -416,7 +416,7 @@ impl Rig2d {
             self.status = "No keys at the playhead".into();
             return;
         };
-        self.status = format!("{} keys selected at {:.2} s", g.len(), self.t);
+        self.status = crate::util::text::pl(format!("{} key(s) selected at {:.2} s", g.len(), self.t));
         self.x.ksel = g;
         self.x.frames = vec![ft];
     }
@@ -575,9 +575,9 @@ impl Rig2d {
             .on_hover_text("Show, select and loop the keys of every animated bone and layer, not just the selection");
         if !self.qa.simple {
             theme::kit::prop_row(ui, "Play speed", "How fast the preview plays. Exports keep the real timing", |ui| {
-                theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| {
+                theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}×", self.qa.speed)).show_ui(ui, |ui| {
                     for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] {
-                        theme::kit::selectable_value(ui, &mut self.qa.speed, s, format!("{s}x"));
+                        theme::kit::selectable_value(ui, &mut self.qa.speed, s, format!("{s}×"));
                     }
                 });
             });

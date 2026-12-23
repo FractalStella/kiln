@@ -887,7 +887,7 @@ impl Tab for Particles {
                 ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.fx.name)
                         .desired_width(170.0)
-                        .hint_text("effect name")
+                        .hint_text("Effect name")
                         .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                 )
                 .on_hover_text("Name of the effect: used for the exported files");
@@ -908,7 +908,7 @@ impl Tab for Particles {
         if let Some(r) = exp {
             crate::ui::export_card::buttons_under(&r, |ui| {
                 theme::section(ui, "Game engine");
-                if crate::theme::btn_any(ui, "Godot scene (CPUParticles2D)…")
+                if crate::theme::btn_any(ui, "Godot scene…")
                     .on_hover_text("A .tscn with one emitter node per layer, plus their textures")
                     .clicked()
                 {
@@ -1238,7 +1238,7 @@ impl Tab for Particles {
                         theme::kit::prop_row(ui, "Direction", "", |ui| {
                             ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°"))
                                 .on_hover_text("90 is straight up, 0 is right");
-                            ui.label("spread");
+                            ui.label("Spread");
                             ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°"));
                         });
                         theme::kit::prop_row(ui, "Gravity", "", |ui| {

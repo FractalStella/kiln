@@ -271,11 +271,15 @@ impl Rig2d {
             "rig2d",
             |ui| {
                 if let Some(d) = &self.doc {
-                    theme::fact(ui, "layers", format!("{} layers", d.nodes.len()));
-                    theme::fact(ui, "bones", format!("{} bones", d.bones.len()));
+                    theme::fact(ui, "layers", crate::util::text::pl(format!("{} layer(s)", d.nodes.len())));
+                    theme::fact(ui, "bones", crate::util::text::pl(format!("{} bone(s)", d.bones.len())));
                     theme::fact(ui, "selected", format!("{} selected", self.sel_count()));
                     if let (Tool::Mesh, Some(l)) = (self.tool, self.sel_node().and_then(|i| d.layer(i))) {
-                        theme::fact(ui, "points", format!("{} points, {} triangles", l.uvs().len() / 2, l.tris().len() / 3));
+                        theme::fact(
+                            ui,
+                            "points",
+                            crate::util::text::pl(format!("{} point(s), {} triangles", l.uvs().len() / 2, l.tris().len() / 3)),
+                        );
                     }
                 }
                 if fresh {

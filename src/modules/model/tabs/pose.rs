@@ -166,7 +166,7 @@ impl Tab for Pose {
         let pressed = card.show(ui, |ui, end| {
             export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", "The scene as the frame in the view shows it")]);
             theme::kit::prop_row(ui, "Size", "The frame in the view follows it", |ui| {
-                let label = |i: usize| format!("{} x {}, {}", SIZES[i].0, SIZES[i].1, SHAPES[i]);
+                let label = |i: usize| format!("{} × {}, {}", SIZES[i].0, SIZES[i].1, SHAPES[i]);
                 let now = label(size as usize % SIZES.len());
                 theme::kit::ComboBox::from_id_salt("pose_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
                     for i in 0..SIZES.len() {

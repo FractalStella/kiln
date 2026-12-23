@@ -1460,9 +1460,9 @@ impl Tiles {
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
             if n.template == 0 { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.cols).range(1..=64)); ui.label("×"); ui.add(theme::drag_value(&mut n.rows).range(1..=64)); ui.label(egui::RichText::new("tiles").color(theme::TEXT_MUTED)); }); }
-            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::TEXT_SECONDARY));
+            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(crate::util::text::pl(format!("{c} × {r} tile(s) with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there."))).small().color(theme::TEXT_SECONDARY));
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
-            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
+            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(crate::util::text::pl(format!("The map uses {t} px tile(s); other sizes are scaled on it"))).small().color(theme::WARNING)); }
         });
         if answer == Answer::Main {
             self.create_set(&n);
@@ -1651,7 +1651,10 @@ impl Tiles {
                         for (n, t) in &files {
                             std::fs::write(dir.join(n), t).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         }
-                        Ok(format!("Saved {} layers as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)", files.len()))
+                        Ok(crate::util::text::pl(format!(
+                            "Saved {} layer(s) as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)",
+                            files.len()
+                        )))
                     },
                 );
             }
@@ -1728,7 +1731,7 @@ impl Tab for Tiles {
                     source: "tiles".into(),
                     kind: crate::project::assets::Kind::Tex,
                     name: format!("Tileset {}", set.name),
-                    detail: format!("{}x{} tiles of {} px", set.cols(), set.rows(), set.tile),
+                    detail: crate::util::text::pl(format!("{} × {} tile(s) of {} px", set.cols(), set.rows(), set.tile)),
                     files: std::sync::Arc::new(move || vec![(file.clone(), png.to_vec())]),
                 })
             })
@@ -2019,14 +2022,14 @@ impl Tab for Tiles {
                 p.galley(r.min + vec2(6.0, 3.0), g, theme::TEXT_SECONDARY);
             };
             let info = |cell: Option<(i32, i32)>| {
-                format!(
-                    "{}{} × {} tiles · {:.0}%{}",
+                crate::util::text::pl(format!(
+                    "{}{} × {} tile(s) · {:.0}%{}",
                     cell.map_or(String::new(), |c| format!("x {}  y {}   ", c.0, c.1)),
                     self.map.w,
                     self.map.h,
                     z * 100.0,
                     if draw { "   ·   drawing on the tiles: every use of a tile changes" } else { "" }
-                )
+                ))
             };
             if panning {
                 return;

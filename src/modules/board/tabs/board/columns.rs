@@ -315,7 +315,7 @@ pub(super) fn tally(col: &Column) -> (u32, u32) {
 pub(super) fn count_tip(col: &Column, count: u32, points: u32) -> String {
     let mut out = format!("{count} card{}", if count == 1 { "" } else { "s" });
     if points > 0 {
-        out += &format!(", {points} points in all");
+        out += &crate::util::text::pl(format!(", {points} point(s) in all"));
     }
     if col.wip > 0 {
         out += &format!(". The limit is {}", col.wip);

@@ -2,6 +2,7 @@ use super::*;
 use crate::texgen::animenc::{Edge, GifOpts, VideoOpts};
 use crate::theme::kit::{ComboBox, prop_row, selectable_label, selectable_value};
 use crate::ui::export_card::{self, ExportCard};
+use crate::util::text::pl;
 use egui::RichText;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -243,7 +244,7 @@ impl Rig2d {
             );
             if let Some((x0, y0, x1, y1)) = self.doc.as_ref().and_then(|d| export::anim_bounds(d, &cur)) {
                 let (w, h) = (((x1 - x0) * self.sheet_scale).round(), ((y1 - y0) * self.sheet_scale).round());
-                ui.label(RichText::new(format!("{w} x {h} px")).color(theme::TEXT_SECONDARY));
+                ui.label(RichText::new(format!("{w} × {h} px")).color(theme::TEXT_SECONDARY));
             }
         });
         let Some(f) = fmt else { return };
@@ -259,7 +260,8 @@ impl Rig2d {
         });
         let (fps, frames) = export::anim_rate(&cur, f, &self.anim_opts());
         let most = f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0;
-        tip(ui, &format!("{frames} frames at {fps:.0} fps{}", if most { ", the most a GIF can show" } else { "" }));
+        let most = if most { ", the most a GIF can show" } else { "" };
+        tip(ui, &pl(format!("{frames} frame(s) at {fps:.0} fps{most}")));
     }
 
     fn model_rows(&mut self, ui: &mut egui::Ui, k: u8) {
@@ -440,14 +442,14 @@ impl Rig2d {
                     if let Ok(mut r) = rec.lock() {
                         *r = Some((10, std::path::PathBuf::new()));
                     }
-                    format!(
-                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite){}",
+                    crate::util::text::pl(format!(
+                        "Saved the Kiln asset '{}' ({} clip(s), {} × {} px frame(s)): add it in Level (Add > Rig sprite){}",
                         a.name,
                         a.clips.len(),
                         a.fw,
                         a.fh,
                         if crate::suite::reachable("scenes") { " or Scenes" } else { "" }
-                    )
+                    ))
                 });
                 let _ = tx.send(r);
                 if let Some(c) = &ctx {

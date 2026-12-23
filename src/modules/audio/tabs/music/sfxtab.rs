@@ -299,7 +299,7 @@ impl Music {
                     for (file, p) in &list {
                         std::fs::write(dir.join(file), sfx_wav(p)).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                     }
-                    Ok(format!("Exported {} sounds", list.len()))
+                    Ok(crate::util::text::pl(format!("Exported {} sound(s)", list.len())))
                 },
             );
         }

@@ -752,7 +752,7 @@ pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
     if vs.len() < 2 {
         return Err(anyhow::anyhow!("Select two or more vertices"));
     }
-    with_mesh(scene, sel, if islands { "collapse" } else { "merge at center" }, |o, s| {
+    with_mesh(scene, sel, if islands { "collapse" } else { "merge at centre" }, |o, s| {
         let m = o.mesh_mut();
         let groups: Vec<Vec<u32>> = if !islands {
             vec![vs.iter().copied().collect()]
@@ -1129,9 +1129,9 @@ pub fn apply_vertex_color(scene: &mut BuildScene, sel: &mut Sel, rgb: [f32; 3]) 
             }
         }
         scene.touch();
-        return Ok("vertex color");
+        return Ok("vertex colour");
     }
-    with_mesh(scene, sel, "vertex color", |o, s| {
+    with_mesh(scene, sel, "vertex colour", |o, s| {
         if s.mode == Mode::Face {
             let f = s.faces.clone();
             set_face_colors(o.mesh_mut(), &f, rgb);

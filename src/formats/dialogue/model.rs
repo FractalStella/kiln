@@ -74,7 +74,7 @@ impl Ty {
             Ty::Choice => "Player picks one option.",
             Ty::Condition => "Branch on an expression.",
             Ty::Set => "Change a variable.",
-            Ty::Call => "Call a custom function in Godot.",
+            Ty::Call => "Call a custom function in your game.",
             Ty::Jump => "Go to another conversation.",
             Ty::Random => "Pick a branch by weight.",
             Ty::Wait => "Pause for some seconds.",

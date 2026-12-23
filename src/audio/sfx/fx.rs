@@ -54,8 +54,8 @@ impl FxKind {
             Self::DeEss => "De-esser",
             Self::Eq => "EQ (3 band)",
             Self::Comp => "Compressor",
-            Self::NormPeak => "Normalize (peak)",
-            Self::NormLoud => "Normalize (loudness)",
+            Self::NormPeak => "Normalise (peak)",
+            Self::NormLoud => "Normalise (loudness)",
             Self::Limiter => "Limiter",
             Self::Reverb => "Room reverb",
             Self::Trim => "Trim silence",
@@ -239,7 +239,7 @@ pub fn presets() -> Vec<(&'static str, &'static str, Vec<Fx>)> {
                 Fx::with(NormLoud, &[-16.0, -1.0]),
             ],
         ),
-        ("Peak only (-1 dB)", "no coloring, just level", vec![Fx::new(NormPeak)]),
+        ("Peak only (-1 dB)", "no colouring, just level", vec![Fx::new(NormPeak)]),
     ]
 }
 

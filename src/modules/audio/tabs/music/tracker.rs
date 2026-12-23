@@ -686,16 +686,16 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     let mut oct = st.octave;
     let mut step = st.step as u32;
     egui::Grid::new("trk_set").num_columns(2).show(ui, |ui| {
-        ui.label("rows");
+        ui.label("Rows");
         let a = ui.add(crate::theme::drag_value(&mut r).range(8..=256).speed(0.5));
         ui.end_row();
         ui.label("rows/beat");
         let b = ui.add(crate::theme::drag_value(&mut rpb).range(1..=16));
         ui.end_row();
-        ui.label("octave");
+        ui.label("Octave");
         ui.add(crate::theme::drag_value(&mut oct).range(0..=8));
         ui.end_row();
-        ui.label("step");
+        ui.label("Step");
         ui.add(crate::theme::drag_value(&mut step).range(0..=16));
         ui.end_row();
         if a.changed() {
