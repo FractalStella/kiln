@@ -706,6 +706,9 @@ pub trait Tab {
     /// The tab's own entries at the top of the shell's File menu (New canvas…, Delete canvas…). The shell's New, Open
     /// and Rename, which are about the file that holds them, then move into a submenu named after the module.
     fn file_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// The tab's controls in the middle of the shell's top bar (Forge's Play and Stop), shown while its module has no
+    /// tab picker there. Keep it to what runs or stops the whole module, at one width: it is centred.
+    fn bar_middle(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
     /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.
     fn bar_end(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}

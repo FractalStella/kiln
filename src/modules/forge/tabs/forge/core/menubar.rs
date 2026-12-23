@@ -1,75 +1,61 @@
+//! What Forge puts in Kiln's own top bar: its menus in the ☰ (`Tab::menus`), Play in the middle (`Tab::bar_middle`) and
+//! Export at the end (`Tab::bar_end`). Forge has no bar of its own.
 use super::*;
-use eframe::egui::{Rect, pos2, vec2};
+use crate::ui::menu;
+use eframe::egui::vec2;
 
-#[derive(Default)]
-pub(super) struct BarCmds {
-    pub save: bool,
-    pub restart: bool,
-    pub workspace: Option<usize>,
-}
+/// Play and Stop are the same width, so nothing beside them moves when the game starts.
+const PLAY_W: f32 = 72.0;
 
 impl Engine {
-    pub(super) fn menubar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, cmds: &mut BarCmds, compact: bool) {
-        if compact {
-            crate::theme::kit::menu_button(ui, "Menu", |ui| self.menus(ui, acts, cmds));
-        } else {
-            self.menus(ui, acts, cmds);
+    /// Whether a game is open in a running engine: only then do Forge's menus and Export have something to act on.
+    fn in_game(&self) -> bool {
+        self.host.as_ref().is_some_and(|h| h.is_ready()) && !self.xf.x.start_open && self.proj.is_some()
+    }
+
+    pub(super) fn menus_ui(&mut self, ui: &mut egui::Ui) {
+        if !self.in_game() {
+            return;
+        }
+        let mut acts: Vec<Act> = vec![];
+        self.menu_rows(ui, &mut acts);
+        for act in acts {
+            self.run(act);
         }
     }
 
-    fn menus(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, cmds: &mut BarCmds) {
+    fn menu_rows(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
-        let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |scene| (scene.dirty, true));
-
-        crate::theme::kit::menu_button(ui, "File", |ui| {
-            crate::ui::menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
-            if crate::ui::menu::item_if(ui, has_scene && dirty, "save", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked()
-            {
-                cmds.save = true;
+        let unsaved = self.scene.as_ref().is_some_and(|scene| scene.dirty);
+        menu::named(ui, "play_scene", "Scene", |ui| {
+            menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
+            if menu::item_if(ui, unsaved, "save", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
+                self.call("save", json!([]), Rk::Saved(false));
                 ui.close();
             }
             self.menu_scene_more(ui, acts);
         });
-        crate::theme::kit::menu_button(ui, "Edit", |ui| {
-            let undo_ok: bool = self.can_undo_any();
-            let redo_ok: bool = self.can_redo_any();
-            let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
-            if crate::ui::menu::item_if(ui, undo_ok, "undo", &format!("{}  Ctrl+Z", format!("Undo {undo_name}").trim_end()))
+        menu::named(ui, "edit", "Edit", |ui| {
+            let (undo, redo) = (format!("Undo {}", self.undo_label()), format!("Redo {}", self.redo_label()));
+            if menu::item_if(ui, self.can_undo_any(), "undo", &format!("{}  Ctrl+Z", undo.trim_end()))
                 .on_disabled_hover_text("Nothing to undo yet")
-                .on_hover_text("Undo, including file moves and deletes")
+                .on_hover_text("Undo, including file moves and deletes. The History panel lists every step")
                 .clicked()
             {
                 acts.push(Act::UndoAny);
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, redo_ok, "redo", &format!("{}  Ctrl+Shift+Z", format!("Redo {redo_name}").trim_end()))
+            if menu::item_if(ui, self.can_redo_any(), "redo", &format!("{}  Ctrl+Shift+Z", redo.trim_end()))
                 .on_disabled_hover_text("Nothing to redo")
                 .clicked()
             {
                 acts.push(Act::RedoAny);
                 ui.close();
             }
-            crate::ui::menu::sub(ui, "history", "History", |ui| {
-                let rows = self.history_rows();
-                if rows.is_empty() {
-                    ui.label("Nothing to undo yet");
-                }
-                for (index, (_, name)) in rows.iter().enumerate().take(30) {
-                    if crate::ui::menu::item(ui, "", &format!("{} · {}", index + 1, name))
-                        .on_hover_text("Undo this and everything after it")
-                        .clicked()
-                    {
-                        for _ in 0..=index {
-                            acts.push(Act::UndoAny);
-                        }
-                        ui.close();
-                    }
-                }
-            });
             self.menu_edit_more(ui, acts);
             ui.separator();
             // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
-            if crate::ui::menu::item(ui, "search", "Find and replace in the project…")
+            if menu::item(ui, "search", "Find and replace in the project…")
                 .on_hover_text("Search every script, scene and text file; replace across all of them")
                 .clicked()
             {
@@ -77,112 +63,75 @@ impl Engine {
                 ui.close();
             }
         });
-        // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
-        crate::theme::kit::menu_button(ui, "Project", |ui| {
-            self.menu_project_more(ui, acts);
-        });
-        crate::theme::kit::menu_button(ui, "Debug", |ui| {
-            if crate::ui::menu::item(ui, "refresh", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
-                cmds.restart = true;
+        menu::named(ui, "box", "Project", |ui| self.menu_project_more(ui, acts));
+        menu::named(ui, "bug", "Debug", |ui| {
+            if menu::item(ui, "refresh", "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
+                self.crash = Crash::default();
+                self.stop();
                 ui.close();
             }
             self.menu_debug_more(ui, acts);
         });
-        crate::theme::kit::menu_button(ui, "Editor", |ui| {
-            if crate::ui::menu::item(ui, "gear", "Editor settings...").clicked() {
-                self.xf.x.ep.open = true;
-                ui.close();
-            }
+        menu::named(ui, "docks", "View", |ui| {
             self.windows_menu(ui);
-            self.split_menu(ui);
-            // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
-            if crate::ui::menu::tick(ui, self.xf.nav.tool, "Run @tool scripts").on_hover_text(TOOL_SCRIPTS_TIP).clicked() {
+            // One switch for the 2D and 3D views (user, 2026-12-21).
+            if menu::tick(ui, self.xf.nav.tool, "Run @tool scripts").on_hover_text(TOOL_SCRIPTS_TIP).clicked() {
                 self.xf.nav.tool = !self.xf.nav.tool;
             }
             self.menu_editor_more(ui, acts);
+            ui.separator();
+            if menu::item(ui, "gear", "Editor settings...").clicked() {
+                self.xf.x.ep.open = true;
+                ui.close();
+            }
         });
-        crate::theme::kit::menu_button(ui, "Help", |ui| {
-            self.menu_help_more(ui, acts);
-        });
+        menu::named(ui, "help", "Help", |ui| self.menu_help_more(ui, acts));
     }
 
-    pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport, compact: bool) {
-        crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let white: Color32 = crate::theme::TEXT;
+    /// Play, and the buttons of a running game beside it: always there, so none of them moves when the game starts.
+    pub(super) fn play_buttons(&mut self, ui: &mut egui::Ui) {
+        if self.host.is_none() || self.xf.x.start_open || self.proj.is_none() {
+            return;
+        }
+        let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
+        theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
+            ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
             if self.playing {
-                if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP, white, compact).clicked() {
-                    cmds.stop = true;
+                if theme::btn_icon_wide(ui, "stop", "Stop", PLAY_W).on_hover_text("Stop the game (Esc)").clicked() {
+                    self.stop_playing();
                 }
-                let paused = self.xf.paused_game;
-                let (glyph, label, tip) = if paused { ("play", "Resume", "Carry on") } else { ("pause", "Pause", "Freeze the game") };
-                if play_chip(
-                    ui,
-                    glyph,
-                    label,
-                    &keymap::KEYS.tip(tip, "pause"),
-                    theme::CONTROL,
-                    if paused { theme::SUCCESS } else { theme::WARNING },
-                    compact,
-                )
+            } else if theme::btn_icon_wide(ui, "play", "Play", PLAY_W)
+                .on_hover_text(keymap::KEYS.tip("Play the game: the project's main scene", "play"))
                 .clicked()
-                {
-                    cmds.pause = true;
-                }
-                if play_chip(ui, "step_frame", "Step", &keymap::KEYS.tip("Run one frame", "step"), theme::CONTROL, theme::TEXT, compact)
-                    .clicked()
-                {
-                    cmds.step = true;
-                }
-                // The running game is on the bar's Game tab (user, 2026-12-21).
-            } else {
-                if play_chip(
-                    ui,
-                    "play",
-                    "Play",
-                    &keymap::KEYS.tip("Play the game: the project's main scene", "play"),
-                    theme::PLAY,
-                    white,
-                    compact,
-                )
-                .clicked()
-                {
-                    cmds.play = true;
-                }
-                if play_chip(
-                    ui,
-                    "play_scene",
-                    "Play scene",
-                    "Play only the scene that is open (F6)",
-                    theme::PLAY.gamma_multiply(0.45),
-                    crate::theme::TEXT_SECONDARY,
-                    compact,
-                )
-                .clicked()
-                {
-                    cmds.play_scene = true;
-                }
+            {
+                self.play(None);
             }
+            let key = |id: &str| keymap::KEYS.label(id);
+            let scene = self.scene.as_ref().map(|s| s.path.clone()).filter(|_| !self.playing);
+            theme::enabled_group(ui, scene.is_some(), "Open a scene, with no game running", |ui| {
+                let tip = "Play only the scene that is open";
+                if theme::tool_button(ui, "play_scene", false, "Play scene", &key("play_scene"), tip).clicked() {
+                    self.play(scene.clone());
+                }
+            });
+            theme::enabled_group(ui, self.playing, "No game is running", |ui| {
+                let (glyph, name, tip) =
+                    if self.xf.paused_game { ("play", "Resume", "Carry on") } else { ("pause", "Pause", "Freeze the game") };
+                if theme::tool_button(ui, glyph, self.xf.paused_game, name, &key("pause"), tip).clicked() {
+                    self.toggle_pause();
+                }
+                if theme::tool_button(ui, "step_frame", false, "Step", &key("step"), "Run one frame").clicked() {
+                    self.step_game();
+                }
+            });
         });
     }
 
-    /// Editor › Split the 3D view: one, two or four views (was in the Stage's View menu, user 2026-12-21).
-    fn split_menu(&mut self, ui: &mut egui::Ui) {
-        crate::ui::menu::sub(ui, "split", "Split the 3D view", |ui| {
-            let now: u8 = if self.xf.nav.quad {
-                4
-            } else if self.xf.nav.two {
-                2
-            } else {
-                1
-            };
-            for (count, name, keys) in [(1u8, "One view", ""), (2, "Two views", "two_views"), (4, "Four views", "four_views")] {
-                if crate::ui::menu::choice(ui, now == count, &keymap::KEYS.row(name, keys)).clicked() && now != count {
-                    self.set_split(count);
-                    ui.close();
-                }
-            }
-        });
+    /// The end of the top bar: Export opens the page with the budget, the profiles and the builds.
+    pub(super) fn export_button(&mut self, ui: &mut egui::Ui) {
+        if self.in_game() && theme::primary_button(ui, "export", "Export", "Budget, profiles and builds").clicked() {
+            self.apply_workspace(workspaces::WORKSPACE_SHIP);
+        }
     }
 
     /// Shows one, two or four 3D views.
@@ -194,19 +143,6 @@ impl Engine {
         }
         self.sent_size = (0, 0);
     }
-
-    pub(super) fn centred(&self, row: Rect, width: f32) -> Rect {
-        Rect::from_center_size(row.center(), vec2(width, row.height()))
-    }
-}
-
-#[derive(Default)]
-pub(super) struct Transport {
-    pub stop: bool,
-    pub step: bool,
-    pub pause: bool,
-    pub play: bool,
-    pub play_scene: bool,
 }
 
 pub(super) const TRANSPORT_BUTTON: f32 = 40.0;
@@ -251,39 +187,5 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
             }
         },
     );
-    resp.on_hover_text(tip)
-}
-
-pub(super) fn play_chip(
-    ui: &mut egui::Ui,
-    glyph_id: &str,
-    label: &str,
-    tip: &str,
-    fill: Color32,
-    fg: Color32,
-    compact: bool,
-) -> egui::Response {
-    let on: bool = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(crate::theme::text::BODY), fg);
-    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
-    let shade: Color32 = if !on {
-        theme::DOCK
-    } else if resp.hovered() {
-        fill.gamma_multiply(1.25)
-    } else {
-        fill
-    };
-    ui.painter().rect_filled(rect, 6.0, shade);
-    if compact {
-        theme::glyph(ui.painter(), glyph_id, rect.center(), if on { fg } else { theme::TEXT_MUTED });
-    } else {
-        theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + 15.0, rect.center().y), if on { fg } else { theme::TEXT_MUTED });
-        ui.painter().galley(
-            pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0),
-            galley,
-            if on { fg } else { theme::TEXT_MUTED },
-        );
-    }
     resp.on_hover_text(tip)
 }

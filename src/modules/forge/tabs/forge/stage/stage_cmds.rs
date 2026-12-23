@@ -32,7 +32,7 @@ pub(super) fn list() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
     out.extend(super::keymap::commands().map(|(a, keys)| (format!("{}   {keys}", a.label), format!("key:{}", a.id))));
     let more: [(&str, &str); 15] = [
-        ("Panel: Library", "panel:library"),
+        ("Panel: Assets", "panel:library"),
         ("Asset library", "assets"),
         ("Panel: Output", "panel:output"),
         ("Panel: Problems", "panel:problems"),
@@ -157,9 +157,9 @@ impl Engine {
     }
 }
 
-/// The bottom panels by command name, for the command list and Editor › Windows.
+/// The bottom panels by command name, for the command list and View › Windows.
 pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
-    ("library", "Library", Bottom::Library),
+    ("library", "Assets", Bottom::Library),
     ("output", "Output", Bottom::Output),
     ("problems", "Problems", Bottom::Problems),
     ("debug", "Debugger", Bottom::Debug),

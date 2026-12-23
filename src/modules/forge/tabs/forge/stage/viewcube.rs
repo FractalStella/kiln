@@ -3,11 +3,6 @@ use crate::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke, pos2, vec2};
 use glam::Vec3;
 
-pub enum Click {
-    Axis(Vec3),
-    ToggleOrtho,
-}
-
 struct Ball {
     depth: f32,
     at: Pos2,
@@ -47,7 +42,8 @@ fn balls(cam: &Cam3, center: Pos2, radius: f32) -> Vec<Ball> {
     out
 }
 
-pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Click> {
+/// The cube of view directions; returns the one clicked.
+pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3) -> Option<Vec3> {
     let painter: egui::Painter = ui.painter().clone();
     let center: Pos2 = pos2(area.center().x, area.top() + 50.0);
     painter.circle_filled(center, 46.0, theme::SHADOW.gamma_multiply(0.72));
@@ -56,7 +52,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     for ball in list.iter().filter(|b| b.positive) {
         painter.line_segment([center, ball.at], Stroke::new(1.6, ball.color.gamma_multiply(0.7)));
     }
-    let mut clicked: Option<Click> = None;
+    let mut clicked: Option<Vec3> = None;
     for (index, ball) in list.iter().enumerate() {
         let radius: f32 = if ball.positive { 9.0 } else { 6.5 };
         let hit: Rect = Rect::from_center_size(ball.at, vec2(radius * 2.0 + 4.0, radius * 2.0 + 4.0));
@@ -75,27 +71,8 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
             );
         }
         if response.on_hover_text(format!("{} view", axis_name(ball.axis))).clicked() {
-            clicked = Some(Click::Axis(ball.axis));
+            clicked = Some(ball.axis);
         }
-    }
-    let pill: Rect = Rect::from_center_size(pos2(center.x, center.y + 62.0), vec2(64.0, 20.0));
-    let pill_response: egui::Response = crate::theme::kit::name(
-        ui,
-        ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click()),
-        "Switch between perspective and orthographic",
-    );
-    let fill: Color32 = if pill_response.hovered() { theme::DOCK } else { theme::SHADOW.gamma_multiply(0.72) };
-    painter.rect_filled(pill, 10.0, fill);
-    painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
-    painter.text(
-        pill.center(),
-        egui::Align2::CENTER_CENTER,
-        if ortho { "Ortho" } else { "Persp" },
-        FontId::proportional(crate::theme::text::SMALL),
-        theme::TEXT_SECONDARY,
-    );
-    if pill_response.on_hover_text("Switch between perspective and orthographic  5").clicked() {
-        clicked = Some(Click::ToggleOrtho);
     }
     clicked
 }

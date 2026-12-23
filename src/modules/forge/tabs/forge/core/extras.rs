@@ -48,7 +48,7 @@ pub struct Extras {
     /// The panels in front of their docks when the docks were last drawn.
     pub dock_fronts: Vec<String>,
     /// The page of the Animate and of the Output dock.
-    pub dock_pages: [super::Bottom; 2],
+    pub dock_pages: [super::Bottom; 3],
     pub out_find: String,
     pub problem_pick: usize,
     pub excerpt: Option<(std::path::PathBuf, u32, std::time::Instant, Vec<(u32, String)>)>,
@@ -181,7 +181,7 @@ impl Default for Extras {
             main_prompt: false,
             dock_asks: Vec::new(),
             dock_fronts: docks::FIRST_FRONTS.map(String::from).to_vec(),
-            dock_pages: [super::Bottom::Anim, super::Bottom::Output],
+            dock_pages: [super::Bottom::Anim, super::Bottom::Output, super::Bottom::Debug],
             out_find: String::new(),
             problem_pick: 0,
             excerpt: None,

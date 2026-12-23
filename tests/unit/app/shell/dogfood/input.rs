@@ -443,9 +443,11 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     p.play();
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
     let q0 = p.starts("K 81 dn");
+    p.click_label("Game  ▾");
+    p.settle(200);
     p.click_label("Maximise");
     p.settle(900);
-    assert!(p.has_label("Restore"), "Maximise did not take effect");
+    assert!(!p.has_label("Assets"), "Maximise did not take effect");
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
     assert!(p.starts("K 81 dn") > q0, "the keyboard did not follow the game into the maximised view: {:?}", p.lines());
     p.tap(Key::Space, Modifiers::SHIFT, Some(" "));
@@ -453,9 +455,11 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
         p.lines().iter().any(|x| x.starts_with("K 32 dn new") && x.contains("shift=1")),
         "Shift+Space (sprint and jump) never reached the game"
     );
-    assert!(p.has_label("Restore"), "Shift+Space changed the layout while the game had the keyboard");
+    assert!(!p.has_label("Assets"), "Shift+Space changed the layout while the game had the keyboard");
     let e0 = p.starts("K 69 dn");
-    p.click_label("Restore");
+    p.click_label("Game  ▾");
+    p.settle(200);
+    p.click_label("Maximise");
     p.settle(900);
     p.tap(Key::E, Modifiers::NONE, Some("e"));
     assert!(p.starts("K 69 dn") > e0, "the keyboard did not follow the game back out of the maximised view");

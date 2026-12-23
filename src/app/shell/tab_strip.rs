@@ -269,7 +269,12 @@ impl Shell {
                     let cx = full.center().x.clamp(lo, hi.max(lo)).min(hi);
                     egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, theme::size::HEADER))
                 });
-                let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
+                let middle = if seg.is_none() && module.is_some() && self.tabs[self.cur].loaded() {
+                    self.tab_middle(ui, full, full.left() + least, full.right() - right_w - 12.0)
+                } else {
+                    None
+                };
+                let tabs_end = seg.or(middle).map_or(full.right() - right_w, |r| r.left() - 14.0);
                 let mut x = full.left() + 8.0;
                 let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot));
                 x = wall.right() + 4.0;
@@ -940,4 +945,27 @@ fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
         p.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl K", font, theme::TEXT_MUTED);
     }
     resp.on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
+}
+
+impl Shell {
+    /// Draws the open tab's `Tab::bar_middle` in the centre of the top bar, between `lo` and `hi`. Returns where it is,
+    /// or None when the tab has nothing there. As with the tab picker, the right side wins when room is short.
+    fn tab_middle(&mut self, ui: &mut egui::Ui, full: egui::Rect, lo: f32, hi: f32) -> Option<egui::Rect> {
+        let key = egui::Id::unique("top_bar_middle_width");
+        let last: f32 = ui.data(|d| d.get_temp(key)).unwrap_or(0.0);
+        let left = (full.center().x - last * 0.5).max(lo).min(hi - last);
+        let room = egui::Rect::from_min_max(egui::pos2(left, full.top()), egui::pos2(hi.max(left), full.bottom()));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        child.spacing_mut().item_spacing.x = theme::size::GAP_S;
+        let cur = self.cur;
+        let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+        self.tabs[cur].bar_middle(&mut child, &mut cx);
+        let drawn = child.min_rect();
+        let width = drawn.width();
+        if (width - last).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(key, width));
+            crate::ui::pointer::discard_pass(ui.ctx(), "the middle of the top bar was measured");
+        }
+        (width > 0.0).then_some(drawn)
+    }
 }

@@ -126,7 +126,7 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("screen_3d", "Main screen: 3D", CTRL, Key::F2),
                 cmd("screen_script", "Open Code", CTRL, Key::F3),
                 cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
-                Action::new("library", "Show the Library"),
+                Action::new("library", "Show Assets"),
                 cmd("drawer", "Library drawer", CTRL, Key::Space),
                 cmd("maximize", "Maximise the view", SHIFT, Key::Space),
                 cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),

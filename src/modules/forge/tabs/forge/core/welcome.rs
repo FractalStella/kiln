@@ -110,8 +110,8 @@ impl Engine {
             ui.label(RichText::new("Shortcuts").strong().color(theme::ACCENT));
             for tip in [
                 "Hold the right mouse button in a 3D scene to look around and fly with W A S D.",
-                "Drag a picture, a model or a scene from the Library into the view to place it.",
-                "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
+                "Drag a picture, a model or a scene from Assets into the view to place it.",
+                "Ctrl+Space opens Assets, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
             ] {
                 ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             }
