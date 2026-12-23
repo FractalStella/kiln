@@ -171,3 +171,43 @@ fn paint_layout_rules() {
     fails.dedup();
     assert!(fails.is_empty(), "{} layout rule(s) broken:\n{}", fails.len(), fails.join("\n"));
 }
+
+/// Paint in a small window (plan 2.6): the canvas keeps its share of the width, no dock is open under its header alone
+/// or runs off the window, and the open Colour dock shows its palette.
+#[test]
+fn paint_fits_a_small_window() {
+    use crate::theme::size;
+    use eframe::egui;
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let i = (0..crate::shell::n_tabs()).find(|i| crate::shell::make_tab(*i, &gpu, &rs).id() == "paint").expect("Paint tab");
+    let mut tab = crate::shell::make_tab(i, &gpu, &rs);
+    let mut shared = super::Shared::default();
+    tab.example(&mut super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024.0, 700.0));
+    let mut shapes = Vec::new();
+    for f in 0..8 {
+        let input = egui::RawInput { screen_rect: Some(screen), time: Some(f as f64 * 0.016), ..Default::default() };
+        shapes = crate::theme::run_headless(&ctx, input, |ui| {
+            let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            tab.ui(ui, &mut cx);
+        })
+        .shapes;
+    }
+    let probes = crate::theme::bars::PROBES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour").expect("the Colour dock");
+    let dock = colour.outer.left() - size::SPLIT;
+    let canvas = dock - crate::theme::rail_width(&ctx, "paint_tools");
+    assert!(canvas >= screen.width() * size::WORK_SHARE - 0.5, "the canvas is {canvas} px wide");
+    let find = |name: &str| {
+        shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == name && t.pos.x >= dock => Some((t.visual_bounding_rect(), c.clip_rect)),
+            _ => None,
+        })
+    };
+    for name in ["Colour", "Brushes", "Layers", "Palette"] {
+        let (text, clip) = find(name).unwrap_or_else(|| panic!("{name} is not shown"));
+        assert!(clip.expand(0.5).contains_rect(text) && screen.contains_rect(text), "{name} is cut: {text:?} by {clip:?}");
+    }
+}

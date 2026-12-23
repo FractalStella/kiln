@@ -1,14 +1,20 @@
 use super::*;
 
 #[test]
-fn the_wheel_fills_the_dock_width() {
-    assert_eq!(wheel_size(244.0), 244.0);
-    assert_eq!(wheel_size(500.0), 500.0);
+fn the_wheel_fills_the_dock_width_in_a_tall_dock() {
+    assert_eq!(wheel_size(244.0, 900.0), 244.0);
+    assert_eq!(wheel_size(500.0, 900.0), 500.0);
+}
+
+#[test]
+fn a_short_dock_shrinks_the_wheel_so_what_is_under_it_still_shows() {
+    assert_eq!(wheel_size(328.0, 200.0 + UNDER_WHEEL), 200.0);
 }
 
 #[test]
 fn the_wheel_never_goes_under_its_least_size() {
-    assert_eq!(wheel_size(60.0), WHEEL_MIN);
+    assert_eq!(wheel_size(60.0, 900.0), WHEEL_MIN);
+    assert_eq!(wheel_size(328.0, 60.0), WHEEL_MIN);
 }
 
 #[test]
