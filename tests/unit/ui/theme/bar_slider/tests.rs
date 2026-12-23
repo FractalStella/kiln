@@ -106,3 +106,15 @@ fn a_range_through_zero_fills_from_zero() {
     let filled = out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == SLIDER_FILL && r.rect.width() > 0.5));
     assert!(!filled, "nothing is filled at zero");
 }
+
+#[test]
+fn the_handle_stays_inside_the_bar() {
+    let bar = Rect::from_min_size(pos2(10.0, 10.0), vec2(80.0, 18.0));
+    let tall = Rect::from_min_size(pos2(10.0, 10.0), vec2(22.0, 80.0));
+    for t in [0.0, 0.5, 1.0] {
+        assert!(bar.contains_rect(thumb(bar, t, false)), "{t}");
+        assert!(tall.contains_rect(thumb(tall, t, true)), "{t}");
+    }
+    assert!(thumb(bar, 0.0, false).left() < thumb(bar, 1.0, false).left());
+    assert!(thumb(tall, 0.0, true).top() > thumb(tall, 1.0, true).top(), "an upright bar fills from the bottom");
+}

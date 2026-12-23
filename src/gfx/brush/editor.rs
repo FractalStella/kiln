@@ -77,13 +77,7 @@ fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, host: &dyn Host
         K::C(opts, _) => {
             let was = v.pick(s.id).min(opts.len() - 1);
             let mut x = was;
-            let r = line
-                .show(ui, |ui| {
-                    let r = pick_one(ui, (host.owner(), s.id), &mut x, opts);
-                    pen_room(ui);
-                    r
-                })
-                .inner;
+            let r = line.show(ui, |ui| with_pen_room(ui, |ui| pick_one(ui, (host.owner(), s.id), &mut x, opts))).inner;
             if x != was {
                 v.set(s.id, x as f32);
             }
@@ -113,12 +107,24 @@ fn pick_one(ui: &mut egui::Ui, id: impl egui::AsIdSalt, now: &mut usize, names: 
 
 /// A slider in a property row whose name is marked once the value is `changed`.
 fn slide(ui: &mut egui::Ui, label: &str, help: &str, changed: bool, bar: theme::kit::Slider<'_>) -> egui::Response {
-    PropRow::new(label).help(help).changed(changed).show(ui, |ui| ui.add(bar.named(label))).inner.on_hover_text(help)
+    PropRow::new(label)
+        .help(help)
+        .changed(changed)
+        .show(ui, |ui| with_pen_room(ui, |ui| ui.add(bar.named(label))))
+        .inner
+        .on_hover_text(help)
 }
 
 /// The room of a pen button, in rows without one: the values all end at one line.
 fn pen_room(ui: &mut egui::Ui) {
     ui.allocate_exact_size(vec2(size::ICON_BUTTON, theme::BORDER_WIDTH), egui::Sense::hover());
+}
+
+/// `add` and the room of a pen button after it.
+fn with_pen_room<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let out = add(ui);
+    pen_room(ui);
+    out
 }
 
 /// The button after an amount that lets pen pressure change it (`dynamic`). True when it was pressed.
@@ -185,13 +191,15 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, title: &str, host: &d
         .help(s.help)
         .changed(v.changed(s))
         .show(ui, |ui| {
-            menu::drop_down(ui, now, |ui| {
-                for (bit, label, tip) in SOURCES {
-                    let mut on = v.dynm(s.id).src & bit != 0;
-                    if menu::check(ui, &mut on, label).on_hover_text(tip).changed() {
-                        set_source(v, s.id, bit, on, first_min(s.id, bit));
+            with_pen_room(ui, |ui| {
+                menu::drop_down(ui, now, |ui| {
+                    for (bit, label, tip) in SOURCES {
+                        let mut on = v.dynm(s.id).src & bit != 0;
+                        if menu::check(ui, &mut on, label).on_hover_text(tip).changed() {
+                            set_source(v, s.id, bit, on, first_min(s.id, bit));
+                        }
                     }
-                }
+                })
             })
         })
         .inner;
@@ -223,7 +231,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, title: &str, host: &d
         PropRow::new("Combine")
             .help("How the pen inputs together set the value")
             .changed(d.mix != 0)
-            .show(ui, |ui| pick_one(ui, (host.owner(), s.id, "combine"), &mut mix, &MIXES));
+            .show(ui, |ui| with_pen_room(ui, |ui| pick_one(ui, (host.owner(), s.id, "combine"), &mut mix, &MIXES)));
         d.mix = mix as u8;
         for (bit, label, _) in SOURCES {
             if d.src & bit == 0 || bit & GRADED == 0 || bit == FADE {
@@ -263,11 +271,7 @@ fn angle_jitter(ui: &mut egui::Ui, v: &mut Vals) {
     let r = PropRow::new("Angle jitter")
         .help(help)
         .changed(on)
-        .show(ui, |ui| {
-            let r = ui.add(bar.named("Angle jitter")).on_hover_text(help);
-            pen_room(ui);
-            r
-        })
+        .show(ui, |ui| with_pen_room(ui, |ui| ui.add(bar.named("Angle jitter")).on_hover_text(help)))
         .inner;
     if r.changed() {
         d.jitter = jitter / 100.0;
@@ -287,7 +291,8 @@ fn angle_jitter(ui: &mut egui::Ui, v: &mut Vals) {
 /// The pen inputs that run from a low to a high value, which Reverse can turn round (Random and Direction cannot).
 const GRADED: u32 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
 
-/// The dynamic's response from a light touch (left) to a hard press (right).
+/// The dynamic's response from a light touch (left) to a hard press (right). The words stand under it, where the curve
+/// never crosses them, and it ends where the fields above it do.
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
     let line: Vec<[f32; 2]> = (0..=32)
         .map(|i| {
@@ -295,12 +300,15 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
             [x, d.min + (1.0 - d.min) * (if d.reverse { 1.0 - x } else { x }).powf(d.curve)]
         })
         .collect();
-    let r = CurveView::new(0.0..=1.0, 0.0..=1.0, &line, CURVE_H).show(ui).0.rect;
-    let p = ui.painter();
-    let font = egui::FontId::proportional(theme::text::SMALL);
-    let inset = vec2(size::GAP_S, -size::GAP_S);
-    p.text(r.left_bottom() + inset, egui::Align2::LEFT_BOTTOM, "light", font.clone(), theme::TEXT_MUTED);
-    p.text(r.right_bottom() + vec2(-inset.x, inset.y), egui::Align2::RIGHT_BOTTOM, "hard press", font, theme::TEXT_MUTED);
+    ui.scope(|ui| {
+        ui.set_max_width((ui.available_width() - size::ICON_BUTTON - size::GAP_S).max(0.0));
+        CurveView::new(0.0..=1.0, 0.0..=1.0, &line, CURVE_H).show(ui);
+        ui.horizontal(|ui| {
+            let word = |text: &str| egui::RichText::new(text).size(theme::text::SMALL).color(theme::TEXT_MUTED);
+            ui.label(word("Light press"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(word("Hard press")));
+        });
+    });
 }
 
 /// Switches the pen input `src` (pressure, tilt) on or off for the dynamic `id`, keeping its other inputs (speed,

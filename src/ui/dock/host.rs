@@ -29,6 +29,12 @@ pub trait Content {
     fn least_body(&self, _panel: &str) -> f32 {
         LEAST_BODY
     }
+    /// `least_body` in a column too short for every dock at its least: a panel that can give way a little more (a
+    /// picture that shrinks, a list with fewer rows) says how far, and the column folds a dock only when that is not
+    /// enough.
+    fn tight_body(&self, panel: &str) -> f32 {
+        self.least_body(panel)
+    }
 }
 
 /// The least body height of a panel that does not say (a header's worth of room, twice).
@@ -508,16 +514,15 @@ impl Host<'_> {
                         let shut = *axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
                         tree::Slot {
                             share: *share,
-                            // A split in a column folds docks of its own when it is short.
-                            least: match k {
-                                Node::Split { .. } if *axis == Axis::Column => k.tightest(&|p| frame.content.least_body(p)),
-                                _ => k.least(*axis, across, &|p| frame.content.least_body(p)),
-                            },
+                            least: k.least_in_split(*axis, across, &|p| frame.content.least_body(p)),
                             fixed: shut.then(super::folded_height),
                         }
                     })
                     .collect();
                 if *axis == Axis::Column {
+                    let body = |p: &str| frame.content.tight_body(p);
+                    let tight: Vec<f32> = kids.iter().map(|(_, k)| k.least_in_split(*axis, across, &body)).collect();
+                    tree::squeeze(r.height(), &mut slots, &tight);
                     tree::fold_to_fit(r.height(), &mut slots, super::folded_height(), &open_order(kids, &frame.used));
                 }
                 let rects = split_rects(r, *axis, &slots);

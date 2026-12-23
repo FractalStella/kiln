@@ -2,7 +2,7 @@
 //! column of icons that lead to the groups, and the groups, which fold. Everyday settings and what the pen changes are
 //! open, the rest is folded. The place that shows it says what is its own through `Host`.
 
-use super::{angle_jitter, dynamic, gated, input_names, needs, other_engine, row};
+use super::{angle_jitter, dynamic, gated, input_names, needs, other_engine, row, with_pen_room};
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{K, Key, S, TABLE, Vals, find, key};
 use crate::theme::kit::{ComboBox, Fold, PropRow, TextEdit, selectable_value, switch};
@@ -519,12 +519,14 @@ fn pen_rows(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &dyn 
     let v = &mut brush.vals;
     let mut pick = now.id;
     PropRow::new("Setting").help("What the pen changes: pick a setting, then what it follows").show(ui, |ui| {
-        ComboBox::from_id_salt((host.owner(), "pen_setting")).truncate().selected_text(short(now)).show_ui(ui, |ui| {
-            for s in &all {
-                let src = v.dynm(s.id).src;
-                let name = if src == 0 { short(s).to_string() } else { format!("{}: {}", short(s), input_names(src)) };
-                selectable_value(ui, &mut pick, s.id, name);
-            }
+        with_pen_room(ui, |ui| {
+            ComboBox::from_id_salt((host.owner(), "pen_setting")).truncate().selected_text(short(now)).show_ui(ui, |ui| {
+                for s in &all {
+                    let src = v.dynm(s.id).src;
+                    let name = if src == 0 { short(s).to_string() } else { format!("{}: {}", short(s), input_names(src)) };
+                    selectable_value(ui, &mut pick, s.id, name);
+                }
+            });
         });
     });
     state.follows = pick;

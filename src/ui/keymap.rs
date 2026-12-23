@@ -90,6 +90,8 @@ pub fn from_text(text: &str) -> Option<KeyboardShortcut> {
 pub fn label(keys: &KeyboardShortcut) -> String {
     let key = match keys.logical_key {
         Key::Minus => "-",
+        // egui has a symbol for every other punctuation key.
+        Key::Quote => "'",
         Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp => keys.logical_key.name(),
         other => other.symbol_or_name(),
     };

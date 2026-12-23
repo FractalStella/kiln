@@ -3,6 +3,11 @@ use crate::theme;
 use crate::ui::dialog::{Answer, Dialog};
 
 const CLIP_W: f32 = 120.0;
+const CLIP_NARROW_W: f32 = 76.0;
+/// Under this width the bar above the keys does not fit on one line with everything in it.
+const NARROW_BAR: f32 = 960.0;
+const CURVES_TIP: &str = "Values over time, with curve handles";
+const EDIT_KEYS_TIP: &str = "Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)";
 
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
     let key = egui::Id::unique("rig2d_clip_drag");
@@ -479,28 +484,31 @@ impl Rig2d {
         }
     }
 
-    /// The clip at the left, playing in the middle, keys and options at the right.
-    fn timeline_bar(&mut self, ui: &mut egui::Ui) {
-        let short = ui.available_width() < theme::size::LAPTOP;
+    /// The clip at the left, playing in the middle, keys and options at the right. Always one line, or the rows of keys
+    /// have no room: a narrow bar keeps the clip, playing and Set key, and the rest is in the options menu.
+    pub(super) fn timeline_bar(&mut self, ui: &mut egui::Ui) {
+        let room = ui.available_width();
+        let (short, narrow) = (room < theme::size::LAPTOP, room < NARROW_BAR);
         let this = std::cell::RefCell::new(self);
         theme::bar(
             ui,
             "rig_timeline_bar",
             theme::size::BAR,
             theme::Slots {
-                left: Some(Box::new(|ui| this.borrow_mut().bar_clip(ui))),
+                left: Some(Box::new(|ui| this.borrow_mut().bar_clip(ui, narrow))),
                 centre: Some(Box::new(|ui| this.borrow_mut().bar_play(ui, short))),
-                right: Some(Box::new(|ui| this.borrow_mut().bar_keys(ui))),
+                right: Some(Box::new(|ui| this.borrow_mut().bar_keys(ui, narrow))),
             },
         );
     }
-    fn bar_clip(&mut self, ui: &mut egui::Ui) {
+    fn bar_clip(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let anims: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
         let name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
         let (mut pick, mut drop) = (None, None);
         theme::kit::ComboBox::from_id_salt("anim")
-            .width(CLIP_W)
+            .width(if narrow { CLIP_NARROW_W } else { CLIP_W })
+            .truncate()
             .selected_text(name)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show_ui(ui, |ui| (pick, drop) = clip_list(ui, &anims, self.anim))
@@ -518,11 +526,10 @@ impl Rig2d {
             self.drop_clip(aid, slot);
         }
         crate::ui::menu::more(ui, "New, duplicate, rename or delete clips", |ui| self.clip_menu(ui));
-        if !self.qa.simple {
-            let views =
-                [(false, "Keys", "Keys on a lane for each bone and layer"), (true, "Curves", "Values over time, with curve handles")];
-            if theme::segmented(ui, &mut self.x.curves, &views) && self.x.curves {
-                self.x.cv.fit_pending = true;
+        if !self.qa.simple && !narrow {
+            let views = [(false, "Keys", "Keys on a lane for each bone and layer"), (true, "Curves", CURVES_TIP)];
+            if theme::segmented(ui, &mut self.x.curves, &views) {
+                self.x.cv.fit_pending |= self.x.curves;
             }
         }
     }
@@ -557,18 +564,46 @@ impl Rig2d {
         });
     }
     /// Laid out from the right end.
-    fn bar_keys(&mut self, ui: &mut egui::Ui) {
-        let curves = self.x.curves;
-        theme::enabled_group(ui, !curves, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
-        crate::ui::menu::more(ui, "Timeline options", |ui| self.timeline_options(ui));
-        let n = self.x.ksel.len();
-        theme::kit::menu_button(ui, if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui))
-            .response
-            .on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
-        let tip = "Record position, rotation and scale of the selection at the playhead (I)";
-        if theme::icon_text_button(ui, "key", "Set key", false, tip).clicked() {
+    fn bar_keys(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        if narrow {
+            crate::ui::menu::more(ui, "Edit keys, zoom and timeline options", |ui| {
+                self.narrow_options(ui);
+                ui.separator();
+                self.timeline_options(ui);
+            });
+        } else {
+            self.zoom(ui);
+            crate::ui::menu::more(ui, "Timeline options", |ui| self.timeline_options(ui));
+            theme::kit::menu_button(ui, self.edit_keys_name(), |ui| self.keys_menu(ui)).response.on_hover_text(EDIT_KEYS_TIP);
+        }
+        let tip = "Record position, rotation and scale of the selection at the playhead";
+        let set = if narrow {
+            theme::tool_button(ui, "key", false, "Set key", "I", tip)
+        } else {
+            theme::icon_text_button(ui, "key", "Set key", false, &format!("{tip} (I)"))
+        };
+        if set.clicked() {
             self.key_selected();
         }
+    }
+    fn zoom(&mut self, ui: &mut egui::Ui) {
+        let keys = !self.x.curves;
+        theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
+    }
+    /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
+    fn edit_keys_name(&self) -> String {
+        match self.x.ksel.len() {
+            0 => "Edit keys".to_string(),
+            n => format!("Edit keys ({n})"),
+        }
+    }
+    /// What a narrow bar has no room for.
+    fn narrow_options(&mut self, ui: &mut egui::Ui) {
+        crate::ui::menu::sub(ui, "key", &self.edit_keys_name(), |ui| self.keys_menu(ui)).response.on_hover_text(EDIT_KEYS_TIP);
+        if !self.qa.simple && crate::ui::menu::check(ui, &mut self.x.curves, "Curves").on_hover_text(CURVES_TIP).changed() {
+            self.x.cv.fit_pending |= self.x.curves;
+        }
+        theme::kit::prop_row(ui, "Zoom", "", |ui| self.zoom(ui));
     }
     fn timeline_options(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::check(ui, &mut self.x.tl_all, "Every bone and layer")

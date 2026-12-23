@@ -13,8 +13,12 @@ const CORNER: f32 = size::ICON_BUTTON;
 /// The second colour looks out from under the brush colour: this much down and to the right, a little smaller.
 const SECOND_OFFSET: f32 = 14.0;
 const SECOND_SIDE: f32 = 20.0;
-/// The wheel is never smaller than this; the dock is never shorter than what shows it whole (`least_body`).
+/// The wheel keeps this size while the column has room for every dock; the dock is then never shorter than what shows it
+/// whole (`least_body`).
 const WHEEL_MIN: f32 = 140.0;
+/// In a column too short for its docks the wheel gives way down to this, so the brush list beside it stays open
+/// (`tight_body`). The buttons in its corners still fit beside it.
+const WHEEL_TIGHT: f32 = 88.0;
 /// The palette's swatches are about this size; their size is worked out so a row fills the dock width.
 const PALETTE_SWATCH: f32 = 24.0;
 pub(super) const PALETTE_GAP: f32 = SPACE_XS;
@@ -36,15 +40,20 @@ const PALETTE_TOOLS_H: f32 = size::ICON_BUTTON + size::TOOL_BUTTON_H;
 pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
-/// (PA-25); never under WHEEL_MIN.
+/// (PA-25); never under WHEEL_TIGHT.
 pub(super) fn wheel_size(width: f32, height: f32) -> f32 {
     let room = UNDER_WHEEL.iter().map(|under| height - under).find(|room| *room >= WHEEL_MIN);
-    width.min(room.unwrap_or(WHEEL_MIN)).max(WHEEL_MIN)
+    width.min(room.unwrap_or(height - UNDER_WHEEL_LEAST)).max(WHEEL_TIGHT)
 }
 
 /// The least height of the Colour dock's body: the smallest wheel, whole, with the row of values and the palette.
 pub(super) const fn least_body() -> f32 {
     WHEEL_MIN + UNDER_WHEEL_LEAST + size::INSET * 2.0
+}
+
+/// `least_body` in a column too short for every dock: the wheel at its tightest.
+pub(super) const fn tight_body() -> f32 {
+    WHEEL_TIGHT + UNDER_WHEEL_LEAST + size::INSET * 2.0
 }
 
 /// The palette swatches' size so whole swatches fill `width` in each row, near PALETTE_SWATCH.
@@ -60,8 +69,13 @@ impl Paint {
     /// corners beside the wheel hold buttons; a dock near its least, opened sliders or a long palette scroll.
     pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
-        egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
+        // The view ends where the wheel left room for whole rows: with the inset under it inside the view, the top of
+        // the next row of swatches looked out there.
+        let view = height + size::INSET;
+        let scroll = egui::ScrollArea::vertical().id_salt("paint_colour_dock").max_height(view).auto_shrink([false, false]);
+        scroll.show(ui, |ui| {
+            let around = egui::Margin { bottom: 0, ..egui::Margin::same(size::INSET as i8) };
+            egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 // Clear of the scroll bar, which floats over the content: it covered the Sliders header's end.
                 ui.set_max_width(crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0));
