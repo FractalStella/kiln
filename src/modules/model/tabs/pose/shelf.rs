@@ -249,7 +249,8 @@ impl Pose {
         if !self.from_model {
             return;
         }
-        let Ok(sc) = crate::gfx::scene3d::scene_handle().read() else { return };
+        let handle = crate::gfx::scene3d::scene_handle();
+        let Ok(sc) = handle.read() else { return };
         let roots: Vec<(u32, String)> = sc
             .objects
             .iter()
