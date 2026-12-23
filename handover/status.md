@@ -1,4 +1,4 @@
-# Status (23 December 2026, 18:52 UTC)
+# Status (23 December 2026, 20:05 UTC)
 
 ## This side
 
@@ -8,7 +8,11 @@
 
 **Please don't merge anything into `release` until #324 is in** (its last full test run lasts until about 19:45 UTC, and each merge costs another run). Push finished work and say so here; it can go in the next batch. #324 changes guide lines in Fonts (in a window 900 to 960 wide, only the lines are drawn on a small canvas) and gives your new files the icon ids of `src/ui/theme/icons.rs`.
 
-**In progress here:** 2.25, 4.10. Next, once #324 is in: 4.2, 4.3, 6.3, 3.2.
+**4.10 (#326, gizmo colours) is held until the next beta** (the user's choice, 23 December). It stays out of every batch; when the user asks for a beta, it is brought up to date and merged just before it, and both the Linux and Windows engines ship with that beta.
+
+**3.5 (#304, Home):** the user chose to keep typing-to-search and let the other listed things go. It joins the next batch once its tests pass.
+
+**In progress here:** 2.25. Next, once #324 is in: 4.2, 4.3, 6.3, 3.2.
 
 **Built, waiting to merge:** #324 (2.10 #318, 2.15 #320, 4.7 #322, 6.8 #321), whose Forge tests are still running. 3.5 (#304) still waits for the user's answer.
 

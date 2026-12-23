@@ -40,6 +40,8 @@ These are yours to make. I will ask them one at a time as cards, with pictures f
 17. **Lock in Forge's scene tree:** chosen by default, not by you: the lock shows only when a node is locked or hovered. Say so if you want it always visible. (4.7)
 18. **Forge's Profiler:** chosen by default, not by you: it becomes a page of the Debugger. Say so if you want it to stay a tab. (4.2)
 19. **Merging (23 December, updated):** you chose that finished redesign pieces (this plan, and the fix for the five engine tests) may merge into release together as a batch, with one test run for all of them, without asking. The same checks apply: it compiles, the Linux and Windows tests pass, and each piece is code reviewed. Every test must pass: the exception for the five known engine test failures ended when PR 281 merged. No build is published.
+20. **Gizmo colours (4.10):** on 23 December you chose to hold pull request 326 until the next beta. It is merged just before that beta, and both engines ship with it.
+21. **Home (3.5):** on 23 December you chose to keep typing-to-search and let the other listed things go.
 
 ### Repeated controls to remove
 
@@ -517,7 +519,7 @@ Open them as tabs like every other module, not as windows over the one below.
 
 ### 3.5 Home
 
-*Sonnet · medium · after 2.14 · pinned modules show only in the pinned row*
+*Sonnet · medium · after 2.14 · pinned modules show only in the pinned row* · **Waiting for the next batch (#304)**
 
 One search field, project actions in one place, steady headings, useful project cards. The space is used, without scrolling, at both sizes. The name, Git and the pattern stay. Its look matches the new style and the accepted Home picture.
 
@@ -631,7 +633,7 @@ Background, grid, rulers, selection and thumbnails take Kiln's palette through t
 
 ### 4.10 Engine build: gizmo colours and hiding by kind
 
-*Opus · medium · after 4.9 · one engine build approved* · **In progress**
+*Opus · medium · after 4.9 · one engine build approved* · **On hold until the next beta (#326)**
 
 Line colours for lights, cameras and shapes, and hiding them by kind, are drawn inside the engine. Do both in one engine change.
 
