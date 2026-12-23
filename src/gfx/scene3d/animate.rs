@@ -1139,7 +1139,7 @@ impl Animator {
     /// Laid out from the right end.
     fn bar_keys(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, roomy: bool) {
         let curves = self.ex.curves;
-        ui.add_enabled_ui(!curves, |ui| timeline::zoom_slider(ui, &mut self.tl.view));
+        crate::theme::enabled_group(ui, !curves, "The curves have their own zoom", |ui| timeline::zoom_slider(ui, &mut self.tl.view));
         let nk = self.selkeys.len();
         crate::theme::kit::menu_button(ui, "Keys", |ui| self.keys_menu(ui, real, nk, roomy));
         let tip = "Key the current pose of every selected object at the playhead (I)";

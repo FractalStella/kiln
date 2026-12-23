@@ -571,7 +571,7 @@ impl Rig2d {
     /// Laid out from the right end.
     fn bar_keys(&mut self, ui: &mut egui::Ui) {
         let curves = self.x.curves;
-        ui.add_enabled_ui(!curves, |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
+        theme::enabled_group(ui, !curves, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
         theme::more_menu(ui, "Timeline options", |ui| self.timeline_options(ui));
         let n = self.x.ksel.len();
         theme::kit::menu_button(ui, if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui))

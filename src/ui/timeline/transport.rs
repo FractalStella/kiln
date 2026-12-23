@@ -153,10 +153,10 @@ pub fn clip_fields(ui: &mut egui::Ui, time: &mut f32, clip: Clip, locked: Option
     if !short {
         muted(ui, "Frame");
     }
-    ui.add_enabled_ui(locked.is_none(), |ui| {
+    theme::enabled_group(ui, locked.is_none(), locked.unwrap_or_default(), |ui| {
         let tip = format!("The playhead's frame, {:.2} s", *time);
         let field = ui.add(theme::drag_value(&mut frame).range(0..=last.max(0)).speed(0.2)).on_hover_text(tip);
-        if field.on_disabled_hover_text(locked.unwrap_or_default()).changed() {
+        if field.changed() {
             *time = (frame as f32 / fps).min(*clip.length);
             moved.time = true;
         }

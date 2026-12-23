@@ -21,7 +21,7 @@ fn pixels_and_times_go_both_ways() {
 fn the_ruler_counts_in_parts_of_a_second() {
     assert_eq!(axis().steps(), (3, 1), "24 fps, 20 pixels a frame");
     let far = Axis { scale: 30.0, ..axis() };
-    assert_eq!(far.steps(), (48, 12), "two seconds apart, a dot each half second");
+    assert_eq!(far.steps(), (48, 8), "two seconds apart, a dot each third of a second: 10 pixels is room enough");
     let (label, dot) = Axis { scale: 0.01, ..axis() }.steps();
     assert!(label > 0 && dot > 0 && label % dot == 0);
 }
