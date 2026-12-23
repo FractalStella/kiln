@@ -12,7 +12,7 @@ This plan fixes all 885 findings, from the reviews of every window, the second l
 
 ## Split with the other Claude
 
-Tasks marked **other Claude** are done by the user's second Claude: 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3. Nobody else starts them.
+Tasks marked **other Claude** are done by the user's second Claude: 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3. Nobody else starts them.
 
 - Its brief and its status file are in `handover/` on the temporary branch `claude/project-thread-9p2t9z` of the kiln repository. After one of our tasks merges, update "This side" in `handover/status.md` there.
 - That branch is public, never merges into release, and **must be deleted in the final clean-up (9.3)**.
@@ -295,7 +295,7 @@ One frame: title, content, Cancel then the main button at the right. It takes th
 
 ### 2.6 Docks that work at every size
 
-*Opus · large · after 1.1, 2.1*
+*Opus · large · after 1.1, 2.1* · **other Claude** (user's choice, 23 December)
 
 Paint's dock host becomes the only one. It looks at height as well as width, folds docks to icon tabs on small screens, keeps a least size per panel, and remembers layouts per module. Panels sit flush with a thin line between them, as in the accepted pictures. The right side is 344 px wide in every module.
 
