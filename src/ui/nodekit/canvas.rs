@@ -54,7 +54,6 @@ pub trait Nodes {
     fn layout_mut(&mut self) -> &mut Layout;
 }
 
-#[derive(Default)]
 pub struct View {
     /// The part of the graph on screen; empty until the graph is first shown.
     scene: Rect,
@@ -65,6 +64,20 @@ pub struct View {
     add_asked: Option<Pos2>,
     search: String,
     pub picks: Picks,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            scene: Rect::ZERO,
+            fit_all: false,
+            pulling: None,
+            adding: None,
+            add_asked: None,
+            search: String::new(),
+            picks: Picks::default(),
+        }
+    }
 }
 
 impl View {
