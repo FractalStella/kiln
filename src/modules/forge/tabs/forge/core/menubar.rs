@@ -5,7 +5,6 @@ use eframe::egui::{Rect, pos2, vec2};
 pub(super) struct BarCmds {
     pub save: bool,
     pub restart: bool,
-    pub layout: Option<String>,
     pub workspace: Option<usize>,
 }
 
@@ -22,8 +21,6 @@ impl Engine {
         let project: PathBuf = self.project().unwrap_or_default();
         let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |scene| (scene.dirty, true));
 
-        let layout_now: docking::Layout = self.xf.x.layout.clone();
-        let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
         crate::theme::kit::menu_button(ui, "File", |ui| {
             crate::theme::kit::menu_button(ui, "New scene", |ui| library::new_scene_menu(ui, &project, acts));
             if ui
@@ -109,10 +106,7 @@ impl Engine {
                 self.xf.x.ep.open = true;
                 ui.close();
             }
-            let bottom_now: Option<Bottom> = self.show_bottom.then_some(self.bottom);
-            if let Some(chosen) = docking::windows_menu(ui, &layout_now, &layouts_now, bottom_now) {
-                cmds.layout = Some(chosen);
-            }
+            self.windows_menu(ui);
             self.split_menu(ui);
             // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
             if ui
@@ -126,7 +120,7 @@ impl Engine {
         });
         crate::theme::kit::menu_button(ui, "Help", |ui| {
             if theme::menu_item(ui, "Help and shortcuts...").clicked() {
-                cmds.layout = Some("help".into());
+                self.xf.x.help_open = true;
                 ui.close();
             }
             self.menu_help_more(ui, acts);

@@ -35,7 +35,7 @@ fn the_default_is_the_mockup() {
 #[test]
 fn a_saved_layout_loses_the_panels_paint_no_longer_has() {
     let mut t = default_tree();
-    t.put("props", Drop::Into("brushes".into()), crate::theme::size::DOCK_TOOLS.default);
+    t.put("props", crate::ui::dock::tree::Drop::Into("brushes".into()), crate::theme::size::DOCK_TOOLS.default);
     t.hidden.push("library".into());
     // What Host::load does with a saved tree.
     let known = PANELS.map(|p| p.0);

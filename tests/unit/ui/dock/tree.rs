@@ -389,3 +389,35 @@ fn the_tightest_column_is_its_tallest_dock_and_the_headers_of_the_rest() {
     let row = Node::split(Axis::Row, vec![Node::tabs(&["colour"]), col]);
     assert_eq!(row.tightest(&body), least);
 }
+
+#[test]
+fn a_panel_from_a_window_of_its_own_goes_back_where_it_was() {
+    // A tab of a group, a dock below another, a first dock and a whole edge.
+    for panel in ["library", "preview", "colour", "props"] {
+        let mut t = mockup();
+        let before: Vec<Vec<String>> = Side::ALL.iter().map(|s| t.edge(*s).map(|n| n.names()).unwrap_or_default()).collect();
+        t.tear(panel);
+        assert!(t.shown(panel) && t.fronts().contains(&panel.to_string()));
+        assert!(!t.edges.iter().flatten().any(|n| n.has(panel)));
+        let back = t.windows[0].back.clone();
+        t.move_panel(panel, back, 260.0);
+        assert!(t.windows.is_empty());
+        let after: Vec<Vec<String>> = Side::ALL.iter().map(|s| t.edge(*s).map(|n| n.names()).unwrap_or_default()).collect();
+        assert_eq!(after, before, "{panel}");
+    }
+    // The only dock of an edge, and a float.
+    let mut t = Tree::default();
+    t.set_edge(Side::Bottom, Node::tabs(&["log"]), 120.0);
+    t.put("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]), 260.0);
+    for (panel, back) in [("log", Drop::Edge(Side::Bottom)), ("notes", Drop::Float([50.0, 60.0, 260.0, 380.0]))] {
+        t.tear(panel);
+        assert_eq!(t.windows.last().unwrap().back, back);
+    }
+}
+
+#[test]
+fn a_layout_saved_before_windows_existed_still_loads() {
+    let mut old = serde_json::to_value(mockup()).unwrap();
+    old.as_object_mut().unwrap().remove("windows");
+    assert_eq!(serde_json::from_value::<Tree>(old).unwrap(), mockup());
+}

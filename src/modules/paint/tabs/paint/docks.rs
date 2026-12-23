@@ -4,7 +4,7 @@ use super::*;
 use crate::theme::{GROUP_1, GROUP_2, GROUP_4, GROUP_5, GROUP_6};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
-use crate::ui::dock::tree::{Axis, Drop, Float, Node, Side, Tree};
+use crate::ui::dock::tree::{Axis, Float, Node, Side, Tree};
 use crate::ui::dock::workspace::{Layout, Workspace};
 
 pub(super) const MODULE: &str = "paint";
@@ -146,23 +146,14 @@ fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
 
 /// Puts `panel` back where its family is (as a tab of the family's first shown panel), or on the right when none is.
 fn bring_back(t: &mut Tree, panel: &str) {
-    if t.shown(panel) {
-        return;
-    }
+    let family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
     // The frames are a strip: they go along the bottom.
-    if panel == super::frames_ui::PANEL {
-        t.move_panel(panel, Drop::Edge(Side::Bottom), crate::theme::size::DOCK_BOTTOM.default);
-        return;
-    }
-    let fam = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
-    let to = match fam.iter().find(|p| **p != panel && t.shown(p)) {
-        Some(p) => Drop::Into(p.to_string()),
-        None => match t.edge(Side::Right).map(|n| n.names()) {
-            Some(right) => Drop::Beside(right, Side::Bottom),
-            None => Drop::Edge(Side::Right),
-        },
+    let (home, size) = if panel == super::frames_ui::PANEL {
+        (Side::Bottom, crate::theme::size::DOCK_BOTTOM.default)
+    } else {
+        (Side::Right, crate::theme::size::DOCK_SIDE.default)
     };
-    t.move_panel(panel, to, crate::theme::size::DOCK_SIDE.default);
+    t.bring_back(panel, family, home, size);
 }
 
 /// Whether any panel of family `k` shows.

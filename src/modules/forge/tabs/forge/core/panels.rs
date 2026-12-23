@@ -796,10 +796,6 @@ pub(super) fn prop_edit(
 }
 
 impl Engine {
-    pub(super) fn draw_left(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Parts, acts);
-    }
-
     pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         let h = ui.available_height();
@@ -1446,11 +1442,8 @@ impl Engine {
         }
     }
 
-    pub(super) fn draw_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Traits, acts);
-    }
-
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
+    /// The selected node's traits, or its groups and signals (`links`).
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, links: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         {
             let current: String = this.sel.clone();
@@ -1473,15 +1466,6 @@ impl Engine {
             let _ = (can_back, can_forward);
         }
         this.inspector_bar(ui, acts);
-        if inner_tabs {
-            let mut tab = this.insp_tab;
-            theme::segmented(
-                ui,
-                &mut tab,
-                &[(InspTab::Props, "Traits", "Traits of the selected part"), (InspTab::Node, "Links", "Groups and signals")],
-            );
-            this.insp_tab = tab;
-        }
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
             ui.scope(|ui| {
@@ -1489,7 +1473,7 @@ impl Engine {
             });
             return;
         }
-        if this.insp_tab == InspTab::Node {
+        if links {
             ui.scope(|ui| {
                 this.node_tab(ui, acts);
             });
@@ -1754,24 +1738,10 @@ impl Engine {
         }
     }
 
-    pub(super) fn draw_bottom(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
-            self.bottom = Bottom::States;
-            self.show_bottom = true;
-        }
-        if self.bottom == Bottom::Anim {
-            self.anim_sync(acts);
-        }
-        self.dock_panel(ui, super::docking::Dock::Shelf, acts);
-    }
-
-    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
+    pub(super) fn tool_body(&mut self, ui: &mut egui::Ui, tool: Bottom, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-        if inner_tabs {
-            this.dock_tabs(ui);
-        } else {
-            this.remember_family();
-            if super::dock_tabs::family_of(this.bottom) == super::dock_tabs::Family::Animate {
+        match tool {
+            Bottom::Anim | Bottom::States | Bottom::Frames => {
                 ui.horizontal(|ui| {
                     if ui.available_width() > 372.0 {
                         this.anim_modes(ui);
@@ -1781,15 +1751,13 @@ impl Engine {
                 });
                 ui.add_space(crate::theme::size::GAP_S);
             }
-        }
-        match this.bottom {
             Bottom::Debug | Bottom::Profiler => {
-                this.sub_tabs(ui);
+                this.output_pages(ui);
                 ui.add_space(4.0);
             }
             _ => {}
         }
-        match this.bottom {
+        match tool {
             Bottom::Library => this.library_tab(ui, acts),
             Bottom::States => this.states_panel(ui, acts),
             Bottom::Profiler => {

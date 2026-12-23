@@ -302,7 +302,7 @@ impl Engine {
     }
 
     fn anim_mode(&self) -> Mode {
-        match self.bottom {
+        match self.anim_page() {
             Bottom::States => Mode::States,
             Bottom::Frames => Mode::Frames,
             _ => {
@@ -329,15 +329,15 @@ impl Engine {
         ) {
             match mode {
                 Mode::Keys => {
-                    self.bottom = Bottom::Anim;
+                    self.set_page(Bottom::Anim);
                     self.xf.x.dope.curves = false;
                 }
                 Mode::Curves => {
-                    self.bottom = Bottom::Anim;
+                    self.set_page(Bottom::Anim);
                     self.xf.x.dope.curves = true;
                 }
-                Mode::States => self.bottom = Bottom::States,
-                Mode::Frames => self.bottom = Bottom::Frames,
+                Mode::States => self.set_page(Bottom::States),
+                Mode::Frames => self.set_page(Bottom::Frames),
             }
         }
     }
@@ -358,12 +358,12 @@ impl Engine {
             ] {
                 if crate::theme::kit::selectable_label(
                     ui,
-                    self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
+                    self.anim_page() == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
                     label,
                 )
                 .clicked()
                 {
-                    self.bottom = bottom;
+                    self.set_page(bottom);
                     if bottom == Bottom::Anim {
                         self.xf.x.dope.curves = curves;
                     }
@@ -449,7 +449,7 @@ impl Engine {
         let Some(kind) = pick else { return };
         if kind == 2 {
             if class == "AnimatedSprite2D" {
-                self.bottom = Bottom::Frames;
+                self.set_page(Bottom::Frames);
             } else {
                 acts.push(Act::Call("add", json!([target, "AnimatedSprite2D", "Frames"]), Rk::AnimStart(2)));
             }
@@ -468,7 +468,7 @@ impl Engine {
         self.anim_time = 0.0;
         self.xf.x.dope.record = kind == 1;
         self.xf.x.dope.curves = false;
-        self.bottom = Bottom::Anim;
+        self.open_tool(Bottom::Anim);
         acts.push(Act::Call("anim_new", json!([player, name, 1.0]), Rk::Quiet));
         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
     }
@@ -477,7 +477,7 @@ impl Engine {
         self.need_refresh = true;
         if kind == 2 {
             self.select(created);
-            self.bottom = Bottom::Frames;
+            self.open_tool(Bottom::Frames);
             return;
         }
         self.xf.x.anim_wait = Some((created, kind));

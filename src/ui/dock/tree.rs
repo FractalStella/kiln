@@ -1,6 +1,6 @@
 //! The dock tree: where every panel of a module sits, in one value that templates and saved workspaces store too.
 //! Each window edge holds a node; a node is either a group of tabs or a split of nodes side by side or stacked.
-//! Panels float as tab groups of their own. Moving a panel is `take` then `put`, aimed by panel names (a node is the
+//! Panels float as tab groups of their own, or open in a window of their own for another screen. Moving a panel is `take` then `put`, aimed by panel names (a node is the
 //! smallest one holding a set of panels), so a drop lands exactly where the preview showed, wherever the panel came
 //! from, at any depth: a tab of a group, beside a group, a column or a whole edge, or in the seam between two docks.
 use crate::theme::size;
@@ -128,6 +128,32 @@ impl Node {
         match self {
             Node::Tabs { tabs, .. } => out.extend(tabs.iter().cloned()),
             Node::Split { kids, .. } => kids.iter().for_each(|(_, k)| k.panels(out)),
+        }
+    }
+
+    /// The open tab of every group here.
+    fn fronts(&self, out: &mut Vec<String>) {
+        match self {
+            Node::Tabs { tabs, active, .. } => out.extend(tabs.get(*active).or(tabs.last()).cloned()),
+            Node::Split { kids, .. } => kids.iter().for_each(|(_, k)| k.fronts(out)),
+        }
+    }
+
+    /// The drop that would put `panel` back here: into its group, or beside the dock before or after its own. None when
+    /// it is the only panel here.
+    fn place_of(&self, panel: &str) -> Option<Drop> {
+        match self {
+            Node::Tabs { tabs, .. } => tabs.iter().find(|t| *t != panel).map(|t| Drop::Into(t.clone())),
+            Node::Split { axis, kids } => {
+                let i = kids.iter().position(|(_, k)| k.has(panel))?;
+                kids[i].1.place_of(panel).or_else(|| {
+                    let (before, after) = if *axis == Axis::Row { (Side::Left, Side::Right) } else { (Side::Top, Side::Bottom) };
+                    match i.checked_sub(1) {
+                        Some(n) => Some(Drop::Beside(kids[n].1.names(), after)),
+                        None => kids.get(1).map(|(_, next)| Drop::Beside(next.names(), before)),
+                    }
+                })
+            }
         }
     }
 
@@ -349,8 +375,15 @@ impl Float {
     }
 }
 
+/// A panel in a window of its own, for another screen, and where it goes back to when that window closes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Torn {
+    pub panel: String,
+    pub back: Drop,
+}
+
 /// Where a dragged panel goes when it is let go.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Drop {
     /// A new column (left, right) or row (top, bottom) at that window edge, outside any docks already there.
     Edge(Side),
@@ -381,6 +414,9 @@ pub struct Tree {
     pub sizes: [f32; 4],
     pub floats: Vec<Float>,
     pub hidden: Vec<String>,
+    /// Panels in windows of their own. Layouts saved before these existed have none.
+    #[serde(default)]
+    pub windows: Vec<Torn>,
 }
 
 impl Tree {
@@ -409,19 +445,65 @@ impl Tree {
         hit
     }
 
-    /// Every panel that is docked or floating, edges first (left, right, top, bottom), then floats.
+    /// Every panel that shows: edges first (left, right, top, bottom), then floats, then windows.
     pub fn panels(&self) -> Vec<String> {
         let mut out = Vec::new();
         self.edges.iter().flatten().for_each(|n| n.panels(&mut out));
         self.floats.iter().for_each(|f| f.node.panels(&mut out));
+        out.extend(self.windows.iter().map(|w| w.panel.clone()));
         out
     }
 
     pub fn shown(&self, panel: &str) -> bool {
-        self.edges.iter().flatten().any(|n| n.has(panel)) || self.floats.iter().any(|f| f.node.has(panel))
+        self.nodes().any(|n| n.has(panel)) || self.windows.iter().any(|w| w.panel == panel)
     }
 
-    /// Takes `panel` out of wherever it is (an edge, a float or the hidden list). False when it was nowhere.
+    /// The panels in front: each group's open tab, folded or not, and every panel in a window of its own.
+    pub fn fronts(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        self.nodes().for_each(|n| n.fronts(&mut out));
+        out.extend(self.windows.iter().map(|w| w.panel.clone()));
+        out
+    }
+
+    /// Shows a hidden `panel` where it belongs: a tab beside the first shown panel of its `family`, or at the `home`
+    /// edge (below or after the docks already there). A panel that shows already stays where it is.
+    pub fn bring_back(&mut self, panel: &str, family: &[&str], home: Side, edge_size: f32) {
+        if self.shown(panel) {
+            return;
+        }
+        let to = match family.iter().find(|p| **p != panel && self.nodes().any(|n| n.has(p))) {
+            Some(p) => Drop::Into(p.to_string()),
+            None => match self.edge(home) {
+                Some(n) => Drop::Beside(n.names(), if home.upright() { Side::Bottom } else { Side::Right }),
+                None => Drop::Edge(home),
+            },
+        };
+        self.move_panel(panel, to, edge_size);
+    }
+
+    /// Moves `panel` to a window of its own, which knows the place it came from.
+    pub fn tear(&mut self, panel: &str) {
+        let Some(back) = self.place_of(panel) else { return };
+        self.take(panel);
+        self.windows.push(Torn { panel: panel.to_string(), back });
+    }
+
+    /// The drop that would put a docked or floating `panel` back where it is now.
+    fn place_of(&self, panel: &str) -> Option<Drop> {
+        for side in Side::ALL {
+            if let Some(n) = self.edge(side)
+                && n.has(panel)
+            {
+                return Some(n.place_of(panel).unwrap_or(Drop::Edge(side)));
+            }
+        }
+        let float = self.floats.iter().find(|f| f.node.has(panel))?;
+        Some(float.node.place_of(panel).unwrap_or(Drop::Float(float.rect)))
+    }
+
+    /// Takes `panel` out of wherever it is (an edge, a float, its own window or the hidden list). False when it was
+    /// nowhere.
     pub fn take(&mut self, panel: &str) -> bool {
         let mut hit = false;
         for e in self.edges.iter_mut() {
@@ -438,9 +520,10 @@ impl Tree {
             hit |= f.node.take(panel);
         }
         self.floats.retain(|f| !f.node.is_empty());
-        let before = self.hidden.len();
+        let before = self.hidden.len() + self.windows.len();
         self.hidden.retain(|h| h != panel);
-        hit || before != self.hidden.len()
+        self.windows.retain(|w| w.panel != panel);
+        hit || before != self.hidden.len() + self.windows.len()
     }
 
     /// Puts `panel` (already taken out) at `to`; a drop aimed at a panel that is gone floats it instead.
@@ -489,6 +572,10 @@ impl Tree {
     }
 
     /// Every edge's and float's root node.
+    fn nodes(&self) -> impl Iterator<Item = &Node> {
+        self.edges.iter().flatten().chain(self.floats.iter().map(|f| &f.node))
+    }
+
     fn nodes_mut(&mut self) -> impl Iterator<Item = &mut Node> {
         self.edges.iter_mut().flatten().chain(self.floats.iter_mut().map(|f| &mut f.node))
     }

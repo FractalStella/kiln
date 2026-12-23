@@ -111,7 +111,7 @@ impl Engine {
     pub(super) fn problems_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let rows = self.problem_list();
         ui.horizontal(|ui| {
-            self.sub_tabs(ui);
+            self.output_pages(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::quiet_button(ui, "Check the whole game", "Check every script in the project").clicked() {
                     acts.push(Act::CheckProject);
@@ -233,9 +233,7 @@ impl Engine {
                     && theme::quiet_button(ui, "Show the node list", "Open the Nodes panel to check names").clicked()
                 {
                     self.xf.x.zen = false;
-                    if self.xf.x.layout.mode(docking::Dock::Parts) == docking::Mode::Hidden {
-                        self.xf.x.layout.set(docking::Dock::Parts, docking::Mode::Docked);
-                    }
+                    self.xf.x.dock_asks.push(docks::Ask::Show(docks::PARTS));
                     self.xf.station = forge::Station::Stage;
                 }
                 if problem.warn && problem.path.extension().is_some_and(|e| e == "gd") {

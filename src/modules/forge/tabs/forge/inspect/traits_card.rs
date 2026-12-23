@@ -216,8 +216,7 @@ impl Engine {
                 }
             });
         };
-        let keyable: bool = self.show_bottom
-            && self.bottom == Bottom::Anim
+        let keyable: bool = self.tool_open(Bottom::Anim)
             && !self.anim_for.is_empty()
             && !self.anim_cur.is_empty()
             && self.sub.is_empty()
