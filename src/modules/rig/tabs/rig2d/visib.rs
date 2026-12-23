@@ -147,7 +147,7 @@ impl Rig2d {
         }
         let on = self.own_visible(id);
         let keyed = self.has_vis_keys(id) && self.mode == Mode::Animate;
-        let r = theme::eye_toggle(ui, on);
+        let r = theme::eye_toggle(ui, on, "Show / hide");
         if keyed {
             let c = r.rect.right_bottom() - vec2(3.0, 3.0);
             ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::ACCENT);

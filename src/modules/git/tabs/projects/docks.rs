@@ -19,8 +19,8 @@ pub(super) const OUTPUT: &str = "output";
 const PANELS: [(&str, PanelTab<'static>, Side, &str); 7] = [
     (PROJECTS, tab("layers", "Projects", theme::GROUP_2), Side::Left, "Every project on this computer, and yours on GitHub"),
     (BRANCHES, tab("git", "Branches", theme::GROUP_4), Side::Left, "Branches, tags and the changes stored for later"),
-    (CHANGES, tab("pencil", "Changes", theme::GROUP_3), Side::Left, "The files you changed, and the commit"),
-    (HISTORY, tab("rows", "History", theme::GROUP_6), Side::Bottom, "The commits of every branch"),
+    (CHANGES, tab("edit", "Changes", theme::GROUP_3), Side::Left, "The files you changed, and the commit"),
+    (HISTORY, tab("history", "History", theme::GROUP_6), Side::Bottom, "The commits of every branch"),
     (ISSUES, tab("note", "Issues", theme::GROUP_7), Side::Bottom, "Open issues and pull requests on GitHub"),
     (RELEASE, tab("export", "Release", theme::GROUP_1), Side::Bottom, "Build, itch.io, stores, changelog"),
     (OUTPUT, tab("text", "Output", theme::GROUP_5), Side::Bottom, "What the last task printed"),

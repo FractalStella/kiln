@@ -224,7 +224,7 @@ fn branch_menu(ui: &mut egui::Ui, p: &Project, name: &str, current: bool, ask: &
         }
         ui.separator();
     }
-    if menu::item(ui, "pencil", "Rename…").clicked() {
+    if menu::item(ui, "rename", "Rename…").clicked() {
         *ask = Some(Ask::Rename { from: name.to_string(), to: name.to_string() });
         ui.close();
     }

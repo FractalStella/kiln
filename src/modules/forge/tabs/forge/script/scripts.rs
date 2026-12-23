@@ -445,11 +445,11 @@ impl Engine {
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
         let button =
-            theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
+            theme::icon_text_button(ui, "link", "Attach existing", false, "Give this node a script that is already in the project");
         crate::ui::menu::of(&button).show(|ui| {
             ui.set_min_width(300.0);
             if entries.is_empty() {
-                crate::theme::empty_note(ui, "text", "No scripts in the project yet", "");
+                crate::theme::empty_note(ui, "script", "No scripts in the project yet", "");
             }
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for entry in &entries {

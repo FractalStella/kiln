@@ -212,7 +212,7 @@ impl Board {
                 ui.separator();
                 card::keep_or_drop(ui, acts);
             });
-            if theme::icon_btn(ui, "duplicate", "Copy key and title").clicked() {
+            if theme::icon_btn(ui, "copy", "Copy key and title").clicked() {
                 acts.push(Act::Cmd(actions::COPY_KEY.id));
             }
         };
@@ -512,7 +512,7 @@ impl Board {
             if let Some(n) = gone {
                 c.files.remove(n);
             }
-            menu::named(ui, "plus", "Link a file or module", |ui| {
+            menu::named(ui, "link", "Link a file or module", |ui| {
                 if let Some(link) = find_file(ui) {
                     add = Some(link);
                     ui.close();
@@ -620,8 +620,9 @@ impl Board {
 
 /// A step of the checklist: its grip, its tick and its words.
 fn step(ui: &mut Ui, at: At, n: usize, done: &mut bool, words: &mut String) {
-    let grip = Label::new(RichText::new("≡").size(text::ICON).color(theme::TEXT_MUTED)).selectable(false).sense(Sense::drag());
-    let grip = ui.add(grip).on_hover_text("Drag to reorder");
+    let (place, grip) = ui.allocate_exact_size(egui::Vec2::splat(theme::size::ICON), Sense::drag());
+    theme::glyph(ui.painter(), "grip", place.center(), theme::TEXT_MUTED);
+    let grip = grip.on_hover_text("Drag to reorder");
     if grip.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     } else if grip.hovered() {

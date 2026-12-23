@@ -7,7 +7,7 @@ impl Projects {
             if self.reading.is_some() {
                 ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
             } else {
-                theme::empty_note(ui, "star", "No commits yet", "Tick files in Changes and commit them.");
+                theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
             }
             return;
         }
@@ -42,14 +42,14 @@ impl Projects {
                         undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "undo", "Reset hard to here…")
+                    if crate::ui::menu::item(ui, "reset", "Reset hard to here…")
                         .on_hover_text("Move the branch back to this commit (git reset --hard)")
                         .clicked()
                     {
                         undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "duplicate", "Copy this commit to the branch you are on")
+                    if crate::ui::menu::item(ui, "copy", "Copy this commit to the branch you are on")
                         .on_hover_text("For a commit of another branch (git cherry-pick)")
                         .clicked()
                     {
@@ -57,7 +57,7 @@ impl Projects {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::ui::menu::item(ui, "text", "Copy hash").clicked() {
+                    if crate::ui::menu::item(ui, "copy", "Copy hash").clicked() {
                         ui.ctx().copy_text(r.hash.clone());
                         ui.close();
                     }

@@ -190,7 +190,7 @@ impl Rig2d {
         if states.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No options yet",
                 "drag layers onto this set in the layer list (or right-click > Move to group).",
             );

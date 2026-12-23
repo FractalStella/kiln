@@ -164,6 +164,7 @@ impl Scribe {
                 .on_hover_text(tip)
                 .clicked()
         };
+        let icon = |ui: &mut egui::Ui, id: &str, on: bool, tip: &str| crate::theme::icon_text_button(ui, id, "", on, tip).clicked();
         let sep = |ui: &mut egui::Ui| {
             ui.add_space(4.0);
             ui.separator();
@@ -213,7 +214,7 @@ impl Scribe {
             .response
             .on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
         word::font_menu(ui, ed, &st, &mut self.font_search);
-        if ib(ui, RichText::new("−").size(crate::theme::text::ICON), false, "Smaller text (Ctrl+[)") {
+        if icon(ui, "minus", false, "Smaller text (Ctrl+[)") {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
@@ -227,14 +228,14 @@ impl Scribe {
         })
         .response
         .on_hover_text("Text size (points)");
-        if ib(ui, RichText::new("+").size(crate::theme::text::ICON), false, "Bigger text (Ctrl+])") {
+        if icon(ui, "plus", false, "Bigger text (Ctrl+])") {
             ed.size_step(1);
         }
         sep(ui);
-        if ib(ui, RichText::new("B").font(f(14.0)), ed.is_on(|s| s.bold), "Bold (Ctrl+B)") {
+        if icon(ui, "bold", ed.is_on(|s| s.bold), "Bold (Ctrl+B)") {
             ed.toggle(|s| s.bold, |s, v| s.bold = v);
         }
-        if ib(ui, RichText::new("I").italics().size(crate::theme::text::BODY), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
+        if icon(ui, "italic", ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
             ed.toggle(|s| s.italic, |s, v| s.italic = v);
         }
         if ib(ui, RichText::new("U").underline().size(crate::theme::text::BODY), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
@@ -297,28 +298,21 @@ impl Scribe {
                 }
             });
         });
-        if ib(ui, RichText::new("🔗").size(crate::theme::text::BODY), st.link.is_some(), "Link (Ctrl+K)") {
+        if icon(ui, "link", st.link.is_some(), "Link (Ctrl+K)") {
             ed.want_link = true;
         }
         sep(ui);
         for (a, g, tip) in [
-            (Align::Left, "⬅", "Align left (Ctrl+Shift+L)"),
-            (Align::Center, "↔", "Centre (Ctrl+Shift+E)"),
-            (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
-            (Align::Justify, "≡", "Justify (Ctrl+Shift+J)"),
+            (Align::Left, "align_left", "Align left (Ctrl+Shift+L)"),
+            (Align::Center, "align_center", "Centre (Ctrl+Shift+E)"),
+            (Align::Right, "align_right", "Align right (Ctrl+Shift+R)"),
+            (Align::Justify, "align_justify", "Justify (Ctrl+Shift+J)"),
         ] {
-            if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
+            if icon(ui, g, pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
             }
         }
-        let r = ui
-            .add(
-                crate::theme::kit::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .frame_when_inactive(false)
-                    .wide(28.0),
-            )
-            .on_hover_text("Line and paragraph spacing");
+        let r = crate::theme::icon_btn(ui, "line_spacing", "Line and paragraph spacing");
         crate::ui::menu::of(&r).show(|ui| {
             for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] {
                 if crate::ui::menu::choice(ui, (pa.spacing - v).abs() < 0.01, &l).clicked() {
@@ -327,10 +321,10 @@ impl Scribe {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "up", "Add space before").clicked() {
+            if crate::ui::menu::item(ui, "plus", "Add space before").clicked() {
                 ed.para(|p| p.before = Some(p.before.unwrap_or(0.0) + 12.0));
             }
-            if crate::ui::menu::item(ui, "down", "Add space after").clicked() {
+            if crate::ui::menu::item(ui, "plus", "Add space after").clicked() {
                 ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0));
             }
             if crate::ui::menu::item(ui, "delete", "Remove custom spacing").clicked() {
@@ -343,30 +337,29 @@ impl Scribe {
             }
         });
         sep(ui);
-        if ib(ui, RichText::new("•≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)")
-        {
+        if icon(ui, "bullets", pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)") {
             ed.toggle_list(ListKind::Bullet);
         }
-        if ib(ui, RichText::new("1≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
+        if icon(ui, "numbered", pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
             ed.toggle_list(ListKind::Number);
         }
-        if ib(ui, RichText::new("☑").size(crate::theme::text::BODY), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
+        if icon(ui, "checkbox", pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
             ed.toggle_list(ListKind::Check);
         }
-        if ib(ui, RichText::new("⇤").size(crate::theme::text::BODY), false, "Decrease indent (Shift+Tab)") {
+        if icon(ui, "outdent", false, "Decrease indent (Shift+Tab)") {
             ed.indent(-1);
         }
-        if ib(ui, RichText::new("⇥").size(crate::theme::text::BODY), false, "Increase indent (Tab)") {
+        if icon(ui, "indent", false, "Increase indent (Tab)") {
             ed.indent(1);
         }
         sep(ui);
         crate::theme::kit::menu_button(ui, "Insert ▾", |ui| {
             ui.set_min_width(200.0);
-            if crate::ui::menu::item(ui, "portrait", "Picture…").clicked() {
+            if crate::ui::menu::item(ui, "image", "Picture…").clicked() {
                 self.todo.push("image");
                 ui.close();
             }
-            crate::ui::menu::sub(ui, "grid", "Table", |ui| {
+            crate::ui::menu::sub(ui, "table", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
                     if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         ed.insert_table(r, c);
@@ -374,7 +367,7 @@ impl Scribe {
                     }
                 }
             });
-            if crate::ui::menu::item(ui, "linked", "Link…   Ctrl+K").clicked() {
+            if crate::ui::menu::item(ui, "link", "Link…   Ctrl+K").clicked() {
                 ed.want_link = true;
                 ui.close();
             }
@@ -702,9 +695,6 @@ impl Tab for Scribe {
     }
     fn suggested_name(&self) -> Option<String> {
         Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty())
-    }
-    fn help(&self) -> &'static str {
-        "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nThe menus in ☰ (Document, Edit, View...) hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ☰: open .docx / .md / .txt"
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension()

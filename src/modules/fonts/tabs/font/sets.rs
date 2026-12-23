@@ -127,7 +127,7 @@ impl FontTab {
                     self.sel = l.cp;
                     self.view = View::Draw;
                 }
-                if theme::icon_btn(ui, "close", "Remove this ligature and its drawing").clicked() {
+                if theme::icon_btn(ui, "delete", "Remove this ligature and its drawing").clicked() {
                     drop = Some(i);
                 }
                 ui.add_space(size::GAP_S);

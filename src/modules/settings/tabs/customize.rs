@@ -61,10 +61,6 @@ fn modules_in(group: &str) -> Vec<(&'static str, &'static str)> {
 #[path = "../../../../tests/unit/modules/settings/tabs/customize/tests.rs"]
 mod tests;
 
-fn pattern_name(id: &str) -> &'static str {
-    crate::backdrop::PATTERNS.iter().find(|p| p.0 == id).map_or("Heat lines", |p| p.1)
-}
-
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
     crate::theme::kit::section_card(ui, "Pattern", "", "flame", |ui| {
@@ -75,21 +71,10 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
             "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.",
         );
         f::toggle(ui, &mut cfg.sparks, "Rising sparks", "A few sparks drifting up from the bottom of the home screen.");
-        f::toggle(
-            ui,
-            &mut cfg.heat,
-            "Show the pattern",
-            "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.",
-        );
+        f::toggle(ui, &mut cfg.heat, "Show the pattern", "The pattern shows only in the empty parts of the home screen.");
         if !cfg.heat {
             return;
         }
-        f::toggle(
-            ui,
-            &mut cfg.pattern_inside,
-            "Also inside modules",
-            "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.",
-        );
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
@@ -106,8 +91,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                         1.6,
                     );
                 }
-                let label = if on { format!("{name}  ✓") } else { name.to_string() };
-                let text = ui.painter().layout_no_wrap(label, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
+                let text = ui.painter().layout_no_wrap(name.to_string(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let at = rect.left_bottom() + vec2(8.0, -8.0 - text.size().y);
                 ui.painter().rect_filled(
                     egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)),
@@ -132,34 +116,6 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
         });
         crate::theme::kit::form_row(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
             ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
-        });
-        crate::theme::kit::Fold::new(
-            RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
-        )
-        .id_salt("pattern_by_module")
-        .show(ui, |ui| {
-            for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
-                ui.horizontal(|ui| {
-                    ui.label(m.title);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mine = cfg.pattern_by.get(m.id).cloned();
-                        let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
-                        crate::theme::kit::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(
-                            ui,
-                            |ui| {
-                                if crate::theme::kit::selectable_label(ui, mine.is_none(), "Same as above").clicked() {
-                                    cfg.pattern_by.remove(m.id);
-                                }
-                                for (id, name, _) in crate::backdrop::PATTERNS {
-                                    if crate::theme::kit::selectable_label(ui, mine.as_deref() == Some(id), name).clicked() {
-                                        cfg.pattern_by.insert(m.id.to_string(), id.to_string());
-                                    }
-                                }
-                            },
-                        );
-                    });
-                });
-            }
         });
     });
 }
@@ -200,9 +156,6 @@ const WHERE: [(&str, &str, &str); 9] = [
 impl Tab for Customize {
     fn id(&self) -> &'static str {
         "customize"
-    }
-    fn help(&self) -> &'static str {
-        "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it.\nThis computer: your name and GitHub account."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         use crate::forge_ui as f;
@@ -384,7 +337,7 @@ impl Tab for Customize {
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }), egui::StrokeKind::Inside);
-                            ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
+                            ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, name, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { crate::ui::menu::right_click(&response, |ui| { if crate::ui::menu::item(ui, "delete", "Remove this picture").clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {

@@ -1,11 +1,7 @@
 use super::*;
 use crate::theme;
-use egui::{RichText, Sense};
+use egui::RichText;
 
-pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
-    let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
-    theme::glyph(ui.painter(), id, r.center(), col);
-}
 pub fn chan_name(c: Chan) -> &'static str {
     match c {
         Chan::X => "Position X",
@@ -93,7 +89,7 @@ impl Rig2d {
             for (mode, glyph, name, tip) in [
                 (
                     Mode::Setup,
-                    "setup",
+                    "sliders",
                     "Setup",
                     "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.",
                 ),
@@ -201,7 +197,7 @@ impl Rig2d {
 
     /// Rig's rows of the shell's menu.
     pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
-        if crate::ui::menu::item(ui, "import", "Import options…")
+        if crate::ui::menu::item(ui, "gear", "Import options…")
             .on_hover_text("What to bring in from a layered file, and the file the rig follows")
             .clicked()
         {

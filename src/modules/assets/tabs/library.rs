@@ -1368,14 +1368,14 @@ impl Library {
                 }
                 continue;
             }
-            let r = crate::ui::usage::as_one("Folder row", || {
-                crate::theme::kit::selectable_label(
-                    ui,
-                    self.filter.folder.as_deref() == Some(f.as_str()),
-                    format!("{}📁 {leaf}  ({})", "    ".repeat(depth), count(f, &self.items)),
-                )
-            })
-            .on_hover_text(f.as_str());
+            let r = ui
+                .horizontal(|ui| {
+                    ui.add_space(depth as f32 * crate::theme::SPACE_L);
+                    let label = format!("{leaf}  ({})", count(f, &self.items));
+                    let on = self.filter.folder.as_deref() == Some(f.as_str());
+                    crate::ui::usage::as_one("Folder row", || crate::theme::icon_text_button(ui, "folder", &label, on, f))
+                })
+                .inner;
             if r.clicked() {
                 set = Some(Some(f.clone()));
             }
@@ -1386,7 +1386,7 @@ impl Library {
                 drop_to = Some((f.clone(), (*k).clone()));
             }
             crate::ui::menu::right_click(&r, |ui| {
-                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+                if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                     self.ren_folder = Some((f.clone(), f.clone()));
                     ui.close();
                 }
@@ -1555,7 +1555,7 @@ impl Library {
                         ui.close();
                     }
                 }
-                if crate::ui::menu::item(ui, "close", "(none)").clicked() {
+                if crate::ui::menu::item(ui, "none", "(none)").clicked() {
                     pick = Some(String::new());
                     ui.close();
                 }
@@ -1572,7 +1572,7 @@ impl Library {
             ui.label("Tags");
             let mut rm = None;
             for t in &it.tags {
-                if crate::theme::small(ui, format!("#{t} ✕")).on_hover_text("remove tag").clicked() {
+                if crate::theme::icon_text_button(ui, "delete", &format!("#{t}"), false, "Remove tag").clicked() {
                     rm = Some(t.clone());
                 }
             }
@@ -1663,9 +1663,6 @@ impl Tab for Library {
     fn id(&self) -> &'static str {
         "library"
     }
-    fn help(&self) -> &'static str {
-        "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDelete - remove the selected textures / files (asks first)\nDrop PNG / WAV / GLB / .gdshader files or folders - import"
-    }
     fn loaded(&self) -> bool {
         self.refreshed
     }
@@ -1673,14 +1670,15 @@ impl Tab for Library {
         self.export_card(ui, cx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if crate::ui::menu::item_if(ui, !self.view.is_empty(), "select", "Select all shown")
+        if crate::ui::menu::item_if(ui, !self.view.is_empty(), "select_all", "Select all shown")
             .on_disabled_hover_text("Nothing is shown")
             .clicked()
         {
             self.act("all");
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.sel.is_empty(), "close", "Deselect").on_disabled_hover_text("Nothing is picked").clicked() {
+        if crate::ui::menu::item_if(ui, !self.sel.is_empty(), "deselect", "Deselect").on_disabled_hover_text("Nothing is picked").clicked()
+        {
             self.act("none");
             ui.close();
         }

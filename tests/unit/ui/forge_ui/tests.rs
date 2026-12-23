@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{TEXT, Tone};
+use crate::theme::Tone;
 use eframe::egui::pos2;
 #[test]
 fn the_widgets_lay_out_without_overlapping_text() {
@@ -24,17 +24,4 @@ fn the_widgets_lay_out_without_overlapping_text() {
         },
     );
     assert!(theme::text_overlaps(&out).is_empty(), "{:?}", theme::text_overlaps(&out));
-}
-#[test]
-fn the_custom_icons_do_not_panic() {
-    let ctx = egui::Context::default();
-    let _ = crate::theme::run_headless(&ctx, Default::default(), |ui| {
-        let p = ui.painter().clone();
-        for n in [
-            "chip", "bolt", "flame", "crown", "phone", "globe", "pixels", "frame", "gauge", "book", "plug", "link", "layers2", "check",
-            "grid",
-        ] {
-            icon(&p, n, pos2(10.0, 10.0), TEXT);
-        }
-    });
 }

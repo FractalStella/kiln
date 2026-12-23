@@ -11,7 +11,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
 - With No project the same right column stays (owner, 2026-12-16): it says what No project means, lists the projects to switch into (colour bar, pinned first with a pin, all of them: the column scrolls) and offers New project and Open folder (`Overview::no_project`). A search hides it, as it hides the overview.
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
-- Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
+- Decoration (heat lines, sparks) is drawn after the page, keeps to its empty areas (`Home::filled`) and never slows it (docs/design.md).
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
 - Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does. The "New to making games?" button is a kit button: TEXT label with an orange help icon, so the label stays readable on the button (QA-0052).
 

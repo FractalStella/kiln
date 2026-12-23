@@ -89,7 +89,7 @@ impl Paint {
                     pick = Some(id);
                 }
                 crate::ui::menu::right_click(&resp, |ui| {
-                    if crate::ui::menu::item(ui, "pen", "Rename…").clicked() {
+                    if crate::ui::menu::item(ui, "rename", "Rename…").clicked() {
                         rename = Some(id);
                         ui.close();
                     }
@@ -98,7 +98,7 @@ impl Paint {
                             close = Some(id);
                             ui.close();
                         }
-                        if crate::ui::menu::item(ui, "duplicate", "Close other tabs").clicked() {
+                        if crate::ui::menu::item(ui, "close", "Close other tabs").clicked() {
                             others = Some(id);
                             ui.close();
                         }

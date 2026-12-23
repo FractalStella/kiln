@@ -33,7 +33,7 @@ impl Engine {
             }
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, project.is_some(), "loop", "Reload project")
+        if crate::ui::menu::item_if(ui, project.is_some(), "refresh", "Reload project")
             .on_disabled_hover_text("Open a game first")
             .on_hover_text("Restart the engine so it re-reads game.kgame and every script")
             .clicked()

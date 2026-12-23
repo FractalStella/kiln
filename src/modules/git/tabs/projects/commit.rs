@@ -394,7 +394,7 @@ impl Commit {
                                 }
                                 if !merging {
                                     menu::right_click(&row, |ui| {
-                                        if menu::item(ui, "undo", "Discard changes to this file…").clicked() {
+                                        if menu::item(ui, "delete", "Discard changes to this file…").clicked() {
                                             self.ask = Some(Danger::Discard(f.path.clone()));
                                             ui.close();
                                         }
@@ -524,7 +524,7 @@ impl Commit {
             ui.close();
         }
         ui.separator();
-        if menu::item_if(ui, some, "undo", "Discard all changes…")
+        if menu::item_if(ui, some, "delete", "Discard all changes…")
             .on_hover_text("Put every file back to the last commit. You are asked first")
             .on_disabled_hover_text("Nothing has changed")
             .clicked()

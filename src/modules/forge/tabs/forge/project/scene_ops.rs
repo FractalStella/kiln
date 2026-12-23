@@ -628,7 +628,7 @@ impl Engine {
         );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
-        crate::ui::menu::sub(ui, "folder", "Open recent", |ui| {
+        crate::ui::menu::sub(ui, "history", "Open recent", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
                 ui.label("Nothing opened yet");
@@ -682,7 +682,7 @@ impl Engine {
     }
 
     /// Cut/Copy/Paste/Duplicate/Delete naming what they act on, greyed when nothing is picked (user, 2026-12-21).
-    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and "+ Node" keep it.
+    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and Add a node keep it.
     pub(super) fn menu_edit_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(scene) = &self.scene else { return };
         let targets: Vec<String> = self.edit_targets();
@@ -700,9 +700,9 @@ impl Engine {
         let duplicate_keys: String = keymap::KEYS.label("duplicate");
         let delete_keys: String = keymap::KEYS.label("delete");
         for (edit, icon, verb, keys) in [
-            (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
-            (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),
-            (NodeEdit::Paste, "import", "Paste into", "Ctrl+V"),
+            (NodeEdit::Cut, "cut", "Cut", "Ctrl+X"),
+            (NodeEdit::Copy, "copy", "Copy", "Ctrl+C"),
+            (NodeEdit::Paste, "paste", "Paste into", "Ctrl+V"),
             (NodeEdit::Duplicate, "duplicate", "Duplicate", duplicate_keys.as_str()),
             (NodeEdit::Delete, "delete", "Delete", delete_keys.as_str()),
         ] {
@@ -731,19 +731,19 @@ impl Engine {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "pen", &format!("Rename  {}", keys("rename"))).clicked() {
+        if crate::ui::menu::item(ui, "rename", &format!("Rename  {}", keys("rename"))).clicked() {
             acts.push(Act::StartRename(path.to_string()));
             ui.close();
         }
-        if !root && crate::ui::menu::item(ui, "knife", "Cut  Ctrl+X").clicked() {
+        if !root && crate::ui::menu::item(ui, "cut", "Cut  Ctrl+X").clicked() {
             acts.push(Act::Ops(Cmd::Cut(path.into())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "duplicate", "Copy  Ctrl+C").clicked() {
+        if crate::ui::menu::item(ui, "copy", "Copy  Ctrl+C").clicked() {
             acts.push(Act::Ops(Cmd::Copy(path.into())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "import", "Paste  Ctrl+V").clicked() {
+        if crate::ui::menu::item(ui, "paste", "Paste  Ctrl+V").clicked() {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
@@ -761,23 +761,23 @@ impl Engine {
             ui.close();
         }
         ui.separator();
-        crate::ui::menu::sub(ui, "menu", "More", |ui| self.node_more_menu(ui, acts, row));
+        crate::ui::menu::sub(ui, "dots", "More", |ui| self.node_more_menu(ui, acts, row));
     }
 
     fn node_more_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
         let NodeRow { node, path, shown_path, name, class, idx, count } = *row;
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
-        if crate::ui::menu::item(ui, "import", "Place a scene inside…").clicked() {
+        if crate::ui::menu::item(ui, "instance", "Place a scene inside…").clicked() {
             let list = self.placeable(self.project().map(|p| super::panels::scenes_in(&p)).unwrap_or_default());
             acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list }));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "pen", "Add a script…").clicked() {
+        if crate::ui::menu::item(ui, "plus", "Add a script…").clicked() {
             acts.push(Act::NewScript(Some((path.to_string(), class.to_string()))));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "text", "Use in the open script")
+        if crate::ui::menu::item(ui, "script", "Use in the open script")
             .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
             .clicked()
         {
@@ -790,7 +790,7 @@ impl Engine {
             acts.push(Act::UseInScript(drop));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "duplicate", "Copy node path").clicked() {
+        if crate::ui::menu::item(ui, "copy", "Copy node path").clicked() {
             ui.ctx().copy_text(path.to_string());
             ui.close();
         }
@@ -805,7 +805,7 @@ impl Engine {
                 ui.close();
             }
             if node["k"].as_array().is_some_and(|k| !k.is_empty())
-                && crate::ui::menu::item(ui, "group", "Ungroup (move children up)").clicked()
+                && crate::ui::menu::item(ui, "ungroup", "Ungroup (move children up)").clicked()
             {
                 acts.push(Act::Call("ungroup", json!([path]), Rk::Mut));
                 acts.push(Act::Select(".".into()));
@@ -823,7 +823,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "", "Save branch as scene…").clicked() {
+        if crate::ui::menu::item(ui, "save", "Save branch as scene…").clicked() {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save branch as scene".into(),
@@ -832,7 +832,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "library", "Save branch as a reusable asset…")
+        if crate::ui::menu::item(ui, "save", "Save branch as a reusable asset…")
             .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
             .clicked()
         {
@@ -897,7 +897,7 @@ impl Engine {
                 acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "linked", "Make local")
+            if crate::ui::menu::item(ui, "unlink", "Make local")
                 .on_hover_text("Turn this instance into ordinary nodes of this scene")
                 .clicked()
             {
@@ -1041,15 +1041,15 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "pen", "Edit").on_hover_text("Open this resource in the inspector").clicked() {
+        if has && crate::ui::menu::item(ui, "edit", "Edit").on_hover_text("Open this resource in the inspector").clicked() {
             acts.push(Act::PushSub(item.n.clone()));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
+        if has && crate::ui::menu::item(ui, "copy", "Copy").clicked() {
             acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "import", "Paste").clicked() {
+        if crate::ui::menu::item(ui, "paste", "Paste").clicked() {
             acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
@@ -1059,7 +1059,7 @@ impl Engine {
             acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "", "Save as…").clicked() {
+        if has && crate::ui::menu::item(ui, "save", "Save as…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save resource as".into(),
                 text: format!("res://{}.tres", item.n),
@@ -1079,12 +1079,12 @@ impl Engine {
         if has
             && item.rp.starts_with("res://")
             && !item.rp.contains("::")
-            && crate::ui::menu::item(ui, "pen", "Edit resource file").clicked()
+            && crate::ui::menu::item(ui, "edit", "Edit resource file").clicked()
         {
             acts.push(Act::Ops(Cmd::EditRes(item.rp.clone())));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "close", "Clear").clicked() {
+        if has && crate::ui::menu::item(ui, "clear", "Clear").clicked() {
             acts.push(Act::SetProp(item.n.clone(), String::new()));
             ui.close();
         }

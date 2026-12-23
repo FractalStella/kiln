@@ -9,7 +9,7 @@
 Model's viewport, timeline across the bottom with transport centred, keyframe tracks; Export clip from Model's Export menu.
 
 ## Code map
-- `src/modules/animate.rs`: `Animator` (`new`, owned by `BuildTab`), `bar_left` (clip controls in Model's top bar), `viewport`, `outliner`, `inspector` (pose + keys), `transport` (timeline header), `timeline` (tracks, keys, sounds lane), `handle_keys`, `eval_pose`, `HELP`.
+- `src/modules/animate.rs`: `Animator` (`new`, owned by `BuildTab`), `bar_left` (clip controls in Model's top bar), `viewport`, `outliner`, `inspector` (pose + keys), `transport` (timeline header), `timeline` (tracks, keys, sounds lane), `handle_keys`, `eval_pose`.
 - `animate/clip.rs` clips and keys; `animate/graph.rs` graph editor; `animate/layers.rs` clip layers; `animate/ik.rs`; `animate/extras.rs`.
 - Export sampling: `animate/export.rs` (`clips_out`, used by `scene3d/glb.rs`). Export itself is Model's Export menu (glTF with every clip, or the engine bundle).
 

@@ -159,13 +159,6 @@ impl BuildTab {
                     {
                         this.toggle_quad();
                     }
-                    if ui
-                        .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
-                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, shuffle, build")
-                        .clicked()
-                    {
-                        this.lgen.open = !this.lgen.open;
-                    }
                     let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
                         if crate::ui::menu::item(ui, "play", "Play from here  F5")
                             .on_hover_text("Walk the level in first person from the camera, with collision")
@@ -190,17 +183,6 @@ impl BuildTab {
                         }
                     });
                     let _ = pl;
-                    let n = this.lv.check.items.iter().filter(|p| p.level > 0).count();
-                    let lab = if this.lv.check.ran && n > 0 { format!("Check ({n})") } else { "Check".to_string() };
-                    if ui
-                        .add(crate::theme::kit::Button::new(lab).selected(this.checker_shown(ui.ctx())))
-                        .on_hover_text(
-                            "Find problems: no spawn, spawn in a wall, no colliders, leaks, flickering faces, missing textures (F7)",
-                        )
-                        .clicked()
-                    {
-                        this.toggle_checker(ui.ctx(), scene, cx.shared);
-                    }
                     ui.separator();
                 }
                 let mut edit = this.sel.mode != Mode::Object;
@@ -502,7 +484,7 @@ impl BuildTab {
                 ui.close();
             }
         }
-        if crate::ui::menu::item(ui, "portrait", &format!("Render image…  {}", if model { "F12" } else { "" }))
+        if crate::ui::menu::item(ui, "image", &format!("Render image…  {}", if model { "F12" } else { "" }))
             .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
             .clicked()
         {
@@ -515,7 +497,7 @@ impl BuildTab {
             ui.close();
         }
         ui.separator();
-        if crate::ui::menu::item(ui, "select", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
+        if crate::ui::menu::item(ui, "fit", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
             self.focus(scene);
             ui.close();
         }
@@ -559,7 +541,7 @@ impl BuildTab {
             ops::select_all(scene, &mut self.sel);
             ui.close();
         }
-        if crate::ui::menu::item(ui, "close", "None  Alt+A").clicked() {
+        if crate::ui::menu::item(ui, "none", "None  Alt+A").clicked() {
             ops::select_none(scene, &mut self.sel);
             ui.close();
         }
@@ -612,7 +594,7 @@ impl BuildTab {
             if crate::ui::menu::item(ui, "room", "Room  N").on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
             if crate::ui::menu::item(ui, "fog", "Fog wall  Shift+F").clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
-        } else if crate::ui::menu::item(ui, "user", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
+        } else if crate::ui::menu::item(ui, "plus", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         if !level
             && crate::ui::menu::item(ui, "vertex", "Single vertex")
                 .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
@@ -713,7 +695,7 @@ impl BuildTab {
             ui.close();
         }
         ui.separator();
-        crate::ui::menu::sub(ui, "portrait", "Reference image", |ui| {
+        crate::ui::menu::sub(ui, "image", "Reference image", |ui| {
             crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
                 if crate::ui::menu::item(ui, "", &l).clicked() {
@@ -778,7 +760,7 @@ impl BuildTab {
             ui.separator();
         }
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
+            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1022,7 +1004,7 @@ impl BuildTab {
         let mut out = None;
         let some = "Select something first";
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
+            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1347,7 +1329,7 @@ impl BuildTab {
                 for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
                     (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
                     (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "linked", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
+                    (Tool::Linked, "select", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
             });
             gap(ui);
             grid(ui, &mut |ui| {
@@ -1563,7 +1545,7 @@ impl BuildTab {
                     }
                     if let Some(a) = self.active_mat.filter(|a| *a != id) {
                         let an = scene.mat(a).map(|m| m.name.clone()).unwrap_or_default();
-                        if crate::ui::menu::item(ui, "switch", &format!("Replace everywhere with {an}"))
+                        if crate::ui::menu::item(ui, "replace", &format!("Replace everywhere with {an}"))
                             .on_hover_text("Every face in the level that uses this texture gets the active one")
                             .clicked()
                         {
@@ -1583,7 +1565,7 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "shaders", "Edit material…").clicked() {
+                if crate::ui::menu::item(ui, "edit", "Edit material…").clicked() {
                     self.active_mat = Some(id);
                     self.want_panel = Some(super::docks::LOOK);
                     self.hide_side = false;
@@ -1842,10 +1824,10 @@ impl BuildTab {
                     let Some(o) = scene.objects.get(i) else { continue };
                     use crate::ui::tree_list::{Part, Row};
                     let kind = match o.kind {
-                        ObjKind::Mesh => "mesh",
+                        ObjKind::Mesh => "cube",
                         ObjKind::Light => "light",
                         ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "empty",
+                        ObjKind::Empty => "axes",
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
@@ -1858,12 +1840,12 @@ impl BuildTab {
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            if crate::theme::eye_toggle(ui, o.visible).clicked() {
+                            if crate::theme::eye_toggle(ui, o.visible, "Show / hide").clicked() {
                                 toggles.push((o.id, 0));
                             }
                         }
                         Part::Picture => {
-                            crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                            crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
                         }
                         Part::Marks => {
                             if o.fog.is_some() {
@@ -1919,7 +1901,7 @@ impl BuildTab {
             },
         );
         if scene.objects.is_empty() {
-            crate::theme::empty_note(ui, "star", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
@@ -2237,7 +2219,7 @@ impl BuildTab {
                         done = true;
                         structural = true;
                     }
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(k.clone());
                     }
                 });
@@ -2451,7 +2433,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     changed |= ui.add(crate::theme::kit::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed();
                     changed |= ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0)).changed();
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(i);
                     }
                 });
@@ -2787,17 +2769,6 @@ impl Tab for BuildTab {
     fn loaded(&self) -> bool {
         self.rendered
     }
-    fn help(&self) -> &'static str {
-        match self.kind {
-            Kind::Model if self.animating => crate::gfx::scene3d::animate::HELP,
-            Kind::Model => {
-                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / shows the selection alone, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nTab switches between object and edit mode. A skinned mesh shows in its rest pose while you edit it, and its weights follow the edit\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nW move, E rotate, R scale: drag the gizmo, as in every 3D view. G moves freely with the pointer, then E or R turns or scales instead: X Y Z lock an axis (Y is up; press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+W E R clear (in edit mode Alt+E is the extrude menu)\nEdit: Shift+E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, Ctrl+Shift+E crease, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool\nGeometry and material nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
-            }
-            Kind::Level => {
-                "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste\nMaterial nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
-            }
-        }
-    }
     fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone();
         let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
@@ -2864,7 +2835,6 @@ impl Tab for BuildTab {
         }
         self.render_window(&ui.ctx().clone(), scene, cx.shared);
         self.history_window(&ui.ctx().clone(), scene);
-        self.generator_window(&ui.ctx().clone(), scene);
         self.rename_popup_pub(&ui.ctx().clone(), scene);
         if let Some(c) = self.pending.take() {
             self.run_named(&c, scene);
@@ -3077,7 +3047,7 @@ impl Tab for BuildTab {
             self.lgen.rooms = 7;
             self.lgen.ceiling = false;
             if step == "gen" {
-                self.lgen.open = true;
+                self.want_panel = Some(super::docks::GENERATE);
                 return;
             }
             self.build_generated(scene);

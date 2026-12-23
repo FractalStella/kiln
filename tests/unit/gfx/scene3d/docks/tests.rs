@@ -88,12 +88,28 @@ fn hiding_the_columns_keeps_the_shelf_and_the_layout() {
 #[test]
 fn a_hidden_panel_has_somewhere_to_come_back_to() {
     let mut t = default_tree(Kind::Level);
-    assert_eq!(home(&t, CHECK), Drop::beside(OBJECT, Side::Bottom));
+    assert_eq!(home(&t, CHECK), Drop::Into(SHAPES.to_string()));
     t.hide(OBJECT);
     assert_eq!(home(&t, OBJECT), Drop::Into(MODIFIERS.to_string()));
-    for p in [MODIFIERS, LOOK, SCENE, SHAPES, TEXTURES] {
+    for p in [MODIFIERS, LOOK, SCENE, SHAPES, TEXTURES, GENERATE, CHECK] {
         t.hide(p);
     }
     assert_eq!(home(&t, OBJECT), Drop::Edge(Side::Right));
     assert_eq!(home(&t, SHAPES), Drop::Edge(Side::Bottom));
+}
+
+#[test]
+fn an_older_level_layout_gets_generate_and_the_checker_once() {
+    let mut t = default_tree(Kind::Level);
+    t.hide(GENERATE);
+    t.hidden.retain(|h| h != GENERATE);
+    t.hide(CHECK);
+    assert!(add_shelf_tabs(&mut t));
+    assert!(t.shown(GENERATE) && t.shown(CHECK), "{t:?}");
+    assert!(t.fronts().iter().any(|p| p == TEXTURES), "{t:?}");
+    // Put away by the user, they stay away.
+    t.hide(GENERATE);
+    t.hide(CHECK);
+    assert!(!add_shelf_tabs(&mut t));
+    assert!(!t.shown(GENERATE) && !t.shown(CHECK));
 }

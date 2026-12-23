@@ -36,9 +36,9 @@ pub fn set_see_through(ctx: &egui::Context, on: bool) {
     }
 }
 
-// Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
-/// Heat lines drawn after the page (docs/design.md: decoration never slows the work): keep their place behind the
-/// page with `heat_lines_later(ui)`, draw the page, then `fill`. Skipped on a late frame like `heat_lines`.
+/// The user's backdrop pattern (app/backdrop.rs) in Home's empty areas, never behind text or work (docs/design.md).
+/// Drawn after the page, which only then knows where it is empty: keep its place behind the page with
+/// `heat_lines_later(ui)`, draw the page, then `fill`.
 pub struct HeatSlot {
     painter: egui::Painter,
     slot: egui::layers::ShapeIdx,
@@ -51,24 +51,17 @@ pub fn heat_lines_later(ui: &egui::Ui) -> HeatSlot {
 }
 
 impl HeatSlot {
-    pub fn fill(self, rect: Rect, strength: f32) {
+    /// `solids` are the parts of `rect` that hold content.
+    pub fn fill(self, rect: Rect, strength: f32, solids: &[Rect]) {
         if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
             return;
         }
         let (pattern, scale) = crate::backdrop::chosen();
-        if let Some(shape) = crate::backdrop::shape(self.painter.ctx(), rect, &pattern, strength * scale) {
+        if let Some(egui::Shape::Mesh(whole)) = crate::backdrop::shape(self.painter.ctx(), rect, &pattern, strength * scale) {
             let clip = rect.intersect(self.painter.clip_rect());
-            self.painter.with_clip_rect(clip).set(self.slot, shape);
+            self.painter.with_clip_rect(clip).set(self.slot, egui::Shape::Mesh(crate::wallpaper::cut_cached(&whole, solids)));
         }
     }
-}
-
-pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
-    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
-        return;
-    }
-    let (pattern, scale) = crate::backdrop::chosen();
-    crate::backdrop::paint(&ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())), ui.ctx(), rect, &pattern, strength * scale);
 }
 
 pub fn list_keys(ctx: &egui::Context) -> (bool, bool) {
@@ -104,7 +97,6 @@ pub fn focus_field(ctx: &egui::Context, id: &str) {
 }
 
 pub fn dialog_look(ui: &mut egui::Ui) {
-    window_heat(ui);
     spacing_rules(ui.style_mut());
     ui.add_space(2.0);
 }
@@ -113,11 +105,6 @@ pub fn dialog_look(ui: &mut egui::Ui) {
 pub fn hairline(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), BORDER_WIDTH), egui::Sense::hover());
     ui.painter().rect_filled(r, 0.0, SEPARATOR);
-}
-
-pub fn window_heat(ui: &egui::Ui) {
-    let r = ui.max_rect().expand(ui.spacing().window_margin.leftf());
-    heat_lines(ui, r, 0.35);
 }
 
 pub fn brick_motif(p: &Painter, rect: Rect, col: Color32) {
@@ -246,25 +233,20 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
         let mut want = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| {
-                ui.add_enabled(
-                    en,
-                    crate::theme::kit::Button::new(egui::RichText::new(t).size(crate::theme::text::SMALL)).min_size(vec2(26.0, 18.0)),
-                )
-                .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
-                .on_hover_text(tip)
-                .clicked()
+            let b = |ui: &mut egui::Ui, id: &str, tip: &str, en: bool| {
+                let end = if matches!(id, "top" | "up") { "Already at the top" } else { "Already at the end" };
+                icon_btn_if(ui, en, id, tip).on_disabled_hover_text(end).clicked()
             };
-            if b(ui, "⇑", "To the top", off > 0.5) {
+            if b(ui, "top", "To the top", off > 0.5) {
                 want = Some(0.0);
             }
-            if b(ui, "▲", "Scroll up", off > 0.5) {
+            if b(ui, "up", "Scroll up", off > 0.5) {
                 want = Some((off - page).max(0.0));
             }
-            if b(ui, "▼", "Scroll down", off < maxo - 0.5) {
+            if b(ui, "down", "Scroll down", off < maxo - 0.5) {
                 want = Some((off + page).min(maxo));
             }
-            if b(ui, "⤓", "To the end", off < maxo - 0.5) {
+            if b(ui, "bottom", "To the end", off < maxo - 0.5) {
                 want = Some(maxo);
             }
             ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(TEXT_MUTED));

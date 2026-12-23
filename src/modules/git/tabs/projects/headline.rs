@@ -48,7 +48,7 @@ pub(super) fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &
     }
     row(ui, "text", "Open in terminal", "A shell in the project folder, for any other git command", Act::Terminal);
     let path = p.path.to_string_lossy().into_owned();
-    row(ui, "duplicate", "Copy the folder's path", &path, Act::Copy(path.clone()));
+    row(ui, "copy", "Copy the folder's path", &path, Act::Copy(path.clone()));
     if net::github_slug(&p.remote).is_some() {
         ui.separator();
         row(ui, "team", "Add collaborator…", "Invite someone on GitHub to this repository", Act::Invite);
@@ -69,7 +69,7 @@ impl Projects {
             "projects",
             |ui| {
                 if in_project && everything {
-                    if theme::quiet_button(ui, "◀ This project only", "Back to the project you are working in").clicked() {
+                    if theme::icon_text_button(ui, "left", "This project only", false, "Back to the project you are working in").clicked() {
                         left.push(Act::Scope(false));
                     }
                 } else if in_project && theme::quiet_button(ui, "All projects", "See every project on this computer").clicked() {

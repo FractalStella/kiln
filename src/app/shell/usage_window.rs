@@ -72,7 +72,6 @@ impl Shell {
             .default_width(w)
             .anchor(egui::Align2::RIGHT_BOTTOM, [-theme::SPACE_L, -theme::SPACE_L])
             .show(ctx, |ui| {
-                theme::window_heat(ui);
                 ui.set_max_width(w);
                 ui.label("Count the buttons and shortcuts you use, on this computer only?").on_hover_text(ASK_MORE);
                 ui.add_space(theme::SPACE_M);
@@ -135,13 +134,12 @@ impl Shell {
         let mut to_prefs = false;
         let size = [theme::fit_width(ctx, DEFAULT_SIZE[0]), DEFAULT_SIZE[1]];
         window::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
-            theme::window_heat(ui);
             ui.horizontal(|ui| {
                 // Status only: Preferences holds the one switch.
                 if counting {
                     status(ui, "check", USED_INK, "Counting");
                 } else {
-                    status(ui, "close", theme::TEXT_MUTED, "Not counting");
+                    status(ui, "none", theme::TEXT_MUTED, "Not counting");
                     if theme::btn_icon(ui, "gear", "Turn on in Preferences").clicked() {
                         to_prefs = true;
                     }
@@ -193,14 +191,14 @@ impl Shell {
                 usage::reset();
                 self.usage.confirm_reset = false;
             }
-            if theme::btn_icon(ui, "close", "Keep").clicked() {
+            if theme::btn_icon(ui, "check", "Keep").clicked() {
                 self.usage.confirm_reset = false;
             }
         } else if theme::btn(ui, "Reset counts").on_hover_text("Forget everything counted on this computer").clicked() {
             self.usage.confirm_reset = true;
         }
         let busy = crate::ui::files::busy(IMPORT_KEY);
-        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "import", "Add tester files"))
+        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "plus", "Add tester files"))
             .inner
             .on_hover_text("Open feature usage files that testers exported, to see them together")
             .clicked()
@@ -290,7 +288,7 @@ fn summary_tiles(ui: &mut egui::Ui, rows: &[Row]) {
     let used: usize = rows.iter().map(|r| r.used).sum();
     let never: usize = rows.iter().map(|r| r.never).sum();
     ui.columns(3, |cols| {
-        tile(&mut cols[0], "eye", OPENED_INK, &format!("{opened} of {}", modules.len()), "modules opened");
+        tile(&mut cols[0], "chart", OPENED_INK, &format!("{opened} of {}", modules.len()), "modules opened");
         tile(&mut cols[1], "check", USED_INK, &used.to_string(), "features used");
         tile(&mut cols[2], "dashed", NEVER_INK, &never.to_string(), "shown but never used");
     });

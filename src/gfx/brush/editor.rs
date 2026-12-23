@@ -279,7 +279,7 @@ fn angle_jitter(ui: &mut egui::Ui, v: &mut Vals) {
         v.d.insert(id.0.into(), d);
     }
     menu::right_click(&r, |ui| {
-        if menu::item(ui, "undo", "Back to default").clicked() {
+        if menu::item(ui, "reset", "Back to default").clicked() {
             let mut d = v.dynm(id);
             (d.src, d.jitter) = (d.src & !RAND, Dyn::default().jitter);
             v.d.insert(id.0.into(), d);
@@ -329,7 +329,7 @@ fn set_source(v: &mut Vals, id: Key, src: u32, on: bool, first_min: f32) {
 /// Right-click on a row: back to the setting's default.
 fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
     menu::right_click(r, |ui| {
-        if menu::item(ui, "undo", "Back to default").clicked() {
+        if menu::item(ui, "reset", "Back to default").clicked() {
             v.reset(id);
             ui.close();
         }

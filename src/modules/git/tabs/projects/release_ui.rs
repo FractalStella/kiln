@@ -206,7 +206,7 @@ impl Projects {
             ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
         }
         if changes.is_empty() {
-            theme::empty_note(ui, "star", "No commits yet", "Tick files in Changes and commit them.");
+            theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
         }
         let text = changes.join("\n");
         ui.horizontal_wrapped(|ui| {

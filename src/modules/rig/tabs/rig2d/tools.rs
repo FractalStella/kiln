@@ -1002,7 +1002,7 @@ impl Rig2d {
         if list.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No masks",
                 "Masks are vector shapes that never change the pixels; a group's masks cut everything inside it.",
             );

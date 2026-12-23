@@ -164,7 +164,7 @@ pub fn git_chip(g: &Git) -> GitChip {
     } else if g.conflicts > 0 {
         ("warning", theme::DANGER, g.conflicts, format!("{} need your choice before you can go on", files(g.conflicts)))
     } else if g.dirty > 0 {
-        ("pencil", theme::WARNING, g.dirty, format!("{} changed since the last save", files(g.dirty)))
+        ("edit", theme::WARNING, g.dirty, format!("{} changed since the last save", files(g.dirty)))
     } else if g.ahead > 0 || g.behind > 0 {
         let word = |n: usize| if n == 1 { "change" } else { "changes" };
         let mut parts = Vec::new();
@@ -453,7 +453,7 @@ impl Overview {
             if ui
                 .add(
                     crate::theme::kit::Button::new(
-                        RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
+                        RichText::new(format!("Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
                     )
                     .fill(theme::WARNING),
                 )
@@ -730,7 +730,7 @@ impl Overview {
             // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
             let list = ws.listed();
             for p in &list {
-                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "📌" } else { "" })
+                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "Pinned" } else { "" })
                     .on_hover_text(format!("Open {}", p.folder.display()))
                     .clicked()
                 {
@@ -762,7 +762,7 @@ impl Overview {
             .show(ui, |ui| {
                 ui.set_width(width - 30.0);
                 ui.label(
-                    RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
+                    RichText::new(format!("{name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
                     Some((_, scenes, scripts)) => crate::util::text::pl(format!(
@@ -776,7 +776,7 @@ impl Overview {
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if data.game.is_some()
-                        && theme::primary_button(ui, "play", "Open the game in Forge", "See scenes, scripts and press Play").clicked()
+                        && theme::primary_button(ui, "open", "Open the game in Forge", "See scenes, scripts and press Play").clicked()
                         && let Some(m) = suite::module("engine")
                     {
                         acts.push(Do::Open(m));

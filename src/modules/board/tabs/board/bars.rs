@@ -160,7 +160,7 @@ impl Board {
                         self.settings = Some(b);
                         ui.close();
                     }
-                    if !on && menu::item(ui, "docks", "Show on the right").clicked() {
+                    if !on && menu::item(ui, "eye", "Show on the right").clicked() {
                         self.split = Some(b);
                         ui.close();
                     }

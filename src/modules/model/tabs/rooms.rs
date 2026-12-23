@@ -1371,11 +1371,11 @@ impl Rooms {
                 });
                 if !wall {
                     theme::kit::prop_row(ui, "Turn", "", |ui| {
-                        if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+E)").clicked() {
+                        if crate::theme::icon_btn(ui, "rotate_left", "90° left (Shift+E)").clicked() {
                             it.rot = (it.rot - 90.0).rem_euclid(360.0);
                         }
                         ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°"));
-                        if crate::theme::btn(ui, "⟳").on_hover_text("90° right (E)").clicked() {
+                        if crate::theme::icon_btn(ui, "rotate", "90° right (E)").clicked() {
                             it.rot = (it.rot + 90.0).rem_euclid(360.0);
                         }
                     });
@@ -1421,7 +1421,14 @@ impl Rooms {
                     crate::forge_ui::toggle(ui, &mut it.on, "Light on", "");
                 }
                 ui.add_space(12.0);
-                if theme::quiet_button(ui, "‹  Room settings", "Size, floor and walls of the room (Esc, or click empty floor)").clicked()
+                if theme::icon_text_button(
+                    ui,
+                    "left",
+                    "Room settings",
+                    false,
+                    "Size, floor and walls of the room (Esc, or click empty floor)",
+                )
+                .clicked()
                 {
                     self.sel = None;
                 }
@@ -2191,9 +2198,6 @@ impl Tab for Rooms {
             self.hist.last_mut().mode = mode;
         }
         self.finish(&ctx);
-    }
-    fn help(&self) -> &'static str {
-        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing selected (Esc, or click empty floor) the right panel edits the room itself"
     }
     fn load_example(&mut self, _cx: &mut TabCtx) {
         let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];

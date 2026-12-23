@@ -1,0 +1,8 @@
+# Selecting
+Click to select; the search box and category list filter, and the selection follows the filter.
+[Ctrl+click or the corner box] Toggle
+[Shift+click] Select a range
+
+# Importing and removing
+Drop PNG, WAV, GLB or .gdshader files or folders to import them. Removing selected textures or files asks first.
+[Delete] Remove the selected ones

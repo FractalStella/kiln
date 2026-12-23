@@ -36,8 +36,6 @@ mod keys_view;
 pub mod layers;
 use clip::*;
 
-pub const HELP: &str = "ANIMATE (the Shape | Animate switch in the top bar, or the Animation workspace)\n+ (top bar) - new clip      F2 - rename the clip      Space - play / stop      Left / Right - step a frame\nShift+Left / Shift+Right - jump to start / end      , and . - previous / next key      Ctrl+Left / Ctrl+Right - previous / next marker\nW / E / R - move / rotate / scale gizmo      I - insert key menu (A everything, L location, R rotation, S scale, B location and rotation, K shape keys)\nAlt+I - remove the keys under the playhead      M - add a marker      Escape - drop the key selection      Ctrl+A - select all\nAuto IK - drag a hand or foot bone and the limb follows\nClick keys to select, Shift-click to add, drag to move them; Ctrl+C / Ctrl+V copy and paste keys; Del deletes them\nCtrl+Z / Ctrl+Shift+Z or Ctrl+Y - undo / redo, the same history as modelling\nWheel on the timeline zooms, over the names it scrolls the rows; Shift+wheel scrolls along; double-click the ruler to fit the clip\nPress the ruler to move the playhead; drag beside the keys to select them with a box\nSounds lane (bottom of the timeline): right-click to add a sound, drag to move; drop an audio file to place it at the playhead\nClips export with the GLB / engine bundle (looping clips get -loop)";
-
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> Animator {
     let mut view = render::ViewOpts::default();
     view.shading = 0;
@@ -773,10 +771,10 @@ impl Animator {
                     let o = &real.objects[i];
                     let on = self.sel.objs.contains(&o.id);
                     let kind = match o.kind {
-                        ObjKind::Mesh => "mesh",
+                        ObjKind::Mesh => "cube",
                         ObjKind::Light => "light",
                         ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "empty",
+                        ObjKind::Empty => "axes",
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
@@ -791,7 +789,7 @@ impl Animator {
                     let r = line
                         .show(ui, |ui, part| {
                             if matches!(part, Part::Picture) {
-                                crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                                crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
                             }
                         })
                         .row;
@@ -970,7 +968,7 @@ impl Animator {
         }
         let has = self.cur.is_some();
         crate::ui::menu::more(ui, "Clip", |ui| {
-            if crate::ui::menu::item_if(ui, has, "pen", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
+            if crate::ui::menu::item_if(ui, has, "rename", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
                 self.rename = self.anim(real).map(|a| a.name.clone());
                 ui.close();
             }
@@ -1159,14 +1157,14 @@ impl Animator {
             .small()
             .color(crate::theme::TEXT_MUTED),
         );
-        if crate::ui::menu::item_if(ui, nk > 0, "duplicate", "Copy  Ctrl+C")
+        if crate::ui::menu::item_if(ui, nk > 0, "copy", "Copy  Ctrl+C")
             .on_disabled_hover_text("Select keys on the timeline first")
             .clicked()
         {
             self.do_copy(real);
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.clipboard.is_empty(), "import", "Paste at playhead  Ctrl+V")
+        if crate::ui::menu::item_if(ui, !self.clipboard.is_empty(), "paste", "Paste at playhead  Ctrl+V")
             .on_disabled_hover_text("Copy something first")
             .clicked()
         {

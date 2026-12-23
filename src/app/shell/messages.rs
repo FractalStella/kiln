@@ -111,7 +111,7 @@ fn message_row(ui: &mut egui::Ui, i: usize, m: &Message, now: i64) {
                 ui.label(egui::RichText::new(level_word(m.level)).strong().color(accent));
                 ui.add(egui::Label::new(egui::RichText::new(&m.msg).color(theme::TEXT)).wrap().selectable(true));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if theme::icon_btn(ui, "duplicate", "Copy this message").clicked() {
+                    if theme::icon_btn(ui, "copy", "Copy this message").clicked() {
                         ui.ctx().copy_text(copy_text(m));
                     }
                     ui.label(egui::RichText::new(crate::util::time::ago(m.at, now)).size(theme::text::SMALL).color(theme::TEXT_MUTED));

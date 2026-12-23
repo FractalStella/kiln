@@ -2401,13 +2401,13 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
     new_game(&mut h, "2D project", "FloatGame");
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    assert!(has(&h, "+ Node"), "the Stage panels are missing before opening anything");
+    assert!(has_tree(&h), "the Stage panels are missing before opening anything");
     for (tip, want) in [("Forge", forge::Station::Forge), ("Ship", forge::Station::Fire)] {
         if want == forge::Station::Forge {
             station(&mut h, tip);
             wait_frames(&mut h, 1);
             assert_eq!(h.state().eng.xf.station, want);
-            assert!(!has(&h, "+ Node"), "Home must fill the whole window, not float over the Stage");
+            assert!(!has_tree(&h), "Home must fill the whole window, not float over the Stage");
             station(&mut h, STAGE);
             wait_frames(&mut h, 1);
             continue;
@@ -2416,7 +2416,7 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
         wait_frames(&mut h, 1);
         assert_eq!(h.state().eng.xf.station, want, "{tip} did not open its page");
         assert_eq!(h.state().eng.xf.x.under, forge::Station::Stage, "{tip} should keep the Stage underneath");
-        assert!(!has(&h, "+ Node") && has(&h, "Back to the Stage"), "{tip} should be a full page with a way back");
+        assert!(!has_tree(&h) && has(&h, "Back to the Stage"), "{tip} should be a full page with a way back");
         if want == forge::Station::Fire {
             click(&mut h, "Back to the Stage");
             assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Back did not return to the Stage");
@@ -4227,7 +4227,7 @@ fn e2e_ship_page_fills_the_window_with_its_header() {
     let back =
         h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
     assert!(back.left() < 400.0 && back.top() < 300.0, "the Ship page header is not at the top left: {back:?}");
-    assert!(!has(&h, "+ Node"), "the Ship page should replace the Stage panels");
+    assert!(!has_tree(&h), "the Ship page should replace the Stage panels");
 }
 
 #[test]
@@ -4245,7 +4245,7 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
         h.state().eng.xf.station == forge::Station::Stage && h.state().eng.tool_open(Bottom::Anim),
         "Animation did not set up the scene view with the timeline"
     );
-    assert!(has(&h, "+ Node"), "the node tree is missing in the Animation workspace");
+    assert!(has_tree(&h), "the node tree is missing in the Animation workspace");
     station(&mut h, "Scene");
     wait_frames(&mut h, 1);
     assert!(h.state().eng.tool_open(Bottom::Library) && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
@@ -4284,17 +4284,32 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     );
 }
 
-fn add_node_via_dialog(h: &mut H, class: &str) {
-    click(h, "+ Node");
-    wait_frames(h, 1);
+/// Whether the panel with the scene's tree is on screen.
+fn has_tree(h: &H) -> bool {
+    h.query_all_by_label_contains(ADD_NODE).next().is_some()
+}
+
+const ADD_NODE: &str = "Add a node under the selected one";
+
+/// Searches the open Add a node dialog for `class`, chooses its row and adds it.
+fn pick_node(h: &mut H, class: &str) {
     if let Some(Dlg::AddNode { q, .. }) = &mut h.state_mut().eng.dlg {
         *q = class.to_string();
     }
     h.run_steps(3);
-    click(h, class);
+    let label = format!(", {class}");
+    let row = h.query_all_by_label_contains(&label).next();
+    row.unwrap_or_else(|| panic!("{class} is not in the list: {:?}", labels(h))).click();
     h.run_steps(2);
-    click(h, "Create");
+    click(h, "Add node");
     wait_frames(h, 2);
+}
+
+fn add_node_via_dialog(h: &mut H, class: &str) {
+    h.query_all_by_label_contains(ADD_NODE).next().expect("the scene tree's Add button").click();
+    h.run_steps(3);
+    wait_frames(h, 1);
+    pick_node(h, class);
 }
 
 #[test]
@@ -4314,24 +4329,13 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
     h.run_steps(4);
     h.set_size(egui::vec2(1280.0, 720.0));
     h.run_steps(4);
+    click(&mut h, "All nodes");
     assert!(has(&h, "Node2D") && has(&h, "Control"), "the class tree is missing: {:?}", labels(&h));
-    // The dialog is drawn over the Stage, so its own row is the last "Node2D" on screen.
-    h.query_all_by_label("Node2D").last().unwrap().click();
-    h.run_steps(2);
-    for _ in 0..3 {
-        if h.query_all_by_label("Sprite2D").count() > 0 {
-            break;
-        }
-        h.run_steps(2);
-    }
     let before = h.state().eng.scene.as_ref().map(|s| s.tree.to_string().matches("\"c\"").count()).unwrap_or(0);
-    h.query_all_by_label("Sprite2D").last().unwrap().click();
-    h.run_steps(2);
-    click(&mut h, "Create");
-    wait_frames(&mut h, 2);
+    pick_node(&mut h, "Sprite2D");
     let after = h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default();
     assert!(after.matches("\"c\"").count() > before && after.contains("Sprite2D"), "the node was not created: {after}");
-    assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite2D"));
+    assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite"));
 }
 
 #[test]
@@ -4366,7 +4370,7 @@ fn e2e_godot_editor_shortcuts_work() {
     });
     h.run_steps(2);
     key(&mut h, egui::Key::A, ctrl);
-    assert!(matches!(h.state().eng.dlg, Some(Dlg::AddNode { .. })), "Ctrl+A did not open the Create new node dialog");
+    assert!(matches!(h.state().eng.dlg, Some(Dlg::AddNode { .. })), "Ctrl+A did not open Add a node");
     key(&mut h, egui::Key::Escape, Default::default());
     h.state_mut().eng.dlg = None;
     h.run_steps(2);
@@ -5192,6 +5196,8 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
             add_node_via_dialog(&mut h, "Sprite2D");
             wait_frames(&mut h, 2);
         }
+        // The pointer rests where the dialog's button was: a tooltip there covers text on purpose.
+        h.event(egui::Event::PointerGone);
         for size in [egui::vec2(1600.0, 900.0), egui::vec2(1280.0, 760.0)] {
             h.set_size(size);
             h.run_steps(6);

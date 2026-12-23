@@ -127,7 +127,7 @@ impl Change {
             return ("layers", "Change layer".to_string());
         };
         if a.name != b.name {
-            ("text", format!("Rename to {}", a.name))
+            ("rename", format!("Rename to {}", a.name))
         } else if a.shown != b.shown {
             ("eye", format!("{} {}", if a.shown { "Show" } else { "Hide" }, a.name))
         } else if a.opacity != b.opacity {
@@ -145,7 +145,7 @@ impl Change {
         } else if a.mask_on != b.mask_on {
             ("mask", format!("Turn {} mask {}", a.name, if a.mask_on { "on" } else { "off" }))
         } else if a.fill != b.fill {
-            ("layers", format!("Fill of {}", a.name))
+            ("bucket", format!("Fill of {}", a.name))
         } else if a.text != b.text {
             ("text", format!("Text of {}", a.name))
         } else if a.rulers != b.rulers {
@@ -255,12 +255,12 @@ impl Step {
                 None => ("mask", "Paint on a mask".to_string()),
             },
             Step::Text(uid, _) => match list.iter().find(|l| l.uid == *uid) {
-                Some(l) => ("text", format!("Edit {}", l.name)),
-                None => ("text", "Edit text".to_string()),
+                Some(l) => ("edit", format!("Edit {}", l.name)),
+                None => ("edit", "Edit text".to_string()),
             },
             Step::Fill(uid, _) => match list.iter().find(|l| l.uid == *uid) {
-                Some(l) => ("layers", format!("Fill of {}", l.name)),
-                None => ("layers", "Fill".to_string()),
+                Some(l) => ("bucket", format!("Fill of {}", l.name)),
+                None => ("bucket", "Fill".to_string()),
             },
             Step::Layers(c) => c.label(),
             Step::Canvas(c) => (c.glyph, c.text.to_string()),

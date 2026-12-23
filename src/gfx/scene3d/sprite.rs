@@ -57,19 +57,19 @@ fn reshape(o: &mut Object) {
 
 impl BuildTab {
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if crate::ui::menu::item(ui, "portrait", "Sprite from image…")
+        if crate::ui::menu::item(ui, "image", "Sprite from image…")
             .on_hover_text("A flat picture standing in the level: signs, grass cards, posters")
             .clicked()
         {
             crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
             ui.close();
         }
-        crate::ui::menu::sub(ui, "bones", "Rig sprite", |ui| {
+        crate::ui::menu::sub(ui, "bone", "Rig sprite", |ui| {
             let list = crate::rigasset::list();
             if list.is_empty() {
                 crate::theme::empty_note(
                     ui,
-                    "star",
+                    "empty",
                     "No Rig assets yet",
                     "In Rig: Export > Kiln asset saves one (every clip, ready to place here)",
                 );

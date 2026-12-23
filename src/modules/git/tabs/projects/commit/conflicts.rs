@@ -87,7 +87,7 @@ impl Commit {
         ui.horizontal_wrapped(|ui| {
             let why = "Delete the marker lines first (<<<<<<<, =======, >>>>>>>)";
             let tip = "Write the file and settle this conflict";
-            let button = |ui: &mut egui::Ui| theme::primary_button(ui, "check", "Save and mark as fixed", tip);
+            let button = |ui: &mut egui::Ui| theme::primary_button(ui, "save", "Save and mark as fixed", tip);
             save = theme::enabled_group(ui, !marked, why, button).inner.clicked();
             let (label, tip) = if in_code {
                 ("Open in Code", "Fix it in the Code module, then press Mark as fixed")

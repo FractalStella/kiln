@@ -6,8 +6,8 @@ use eframe::egui::{self, Align, Color32, Layout, Rect, Sense, UiBuilder, pos2, v
 
 /// One step of nesting.
 pub const INDENT: f32 = theme::SPACE_L;
-/// The fold arrow's column.
-const FOLD_W: f32 = size::ICON;
+/// The fold arrow's column, a little wider than its icon: under 18 it is hard to click.
+const FOLD_W: f32 = size::ICON + 2.0;
 /// The width of `theme::lock_toggle`, kept free while the lock is not shown.
 const LOCK_W: f32 = 20.0;
 const LOCK_H: f32 = 18.0;
@@ -27,6 +27,7 @@ pub enum Part {
 pub struct Row<'a> {
     id: egui::Id,
     name: &'a str,
+    said: Option<&'a str>,
     depth: usize,
     height: f32,
     state: look::State,
@@ -34,6 +35,7 @@ pub struct Row<'a> {
     eye_right: bool,
     fold: Option<(Option<bool>, &'a str)>,
     lock: Option<bool>,
+    column: Option<(&'a str, f32, &'a str)>,
     renaming: bool,
 }
 
@@ -49,6 +51,7 @@ impl<'a> Row<'a> {
         Row {
             id,
             name,
+            said: None,
             depth: 0,
             height: size::CONTROL,
             state: look::State::Rest,
@@ -56,12 +59,19 @@ impl<'a> Row<'a> {
             eye_right: false,
             fold: None,
             lock: None,
+            column: None,
             renaming: false,
         }
     }
 
     pub fn depth(mut self, depth: usize) -> Self {
         self.depth = depth;
+        self
+    }
+
+    /// What a screen reader says for the row, when the drawn name alone is not enough.
+    pub fn said(mut self, said: &'a str) -> Self {
+        self.said = Some(said);
         self
     }
 
@@ -108,6 +118,12 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// A quiet word in a column of `width` before the right eye, like the kind of a thing. `tip` says it in full.
+    pub fn column(mut self, text: &'a str, width: f32, tip: &'a str) -> Self {
+        self.column = Some((text, width, tip));
+        self
+    }
+
     pub fn renaming(mut self, on: bool) -> Self {
         self.renaming = on;
         self
@@ -118,7 +134,7 @@ impl<'a> Row<'a> {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
         // Registered before the row's own widgets, so buttons keep their clicks (QA-0137).
         let row = ui.interact(rect, self.id, Sense::click_and_drag());
-        let row = theme::kit::name_selected(ui, row, self.name, self.state == look::State::Selected);
+        let row = theme::kit::name_selected(ui, row, self.said.unwrap_or(self.name), self.state == look::State::Selected);
         let hovered = ui.rect_contains_pointer(rect);
         let state = if self.state == look::State::Rest { look::State::row(false, hovered) } else { self.state };
         look::row_in_slot(ui, slot, rect, state);
@@ -151,6 +167,14 @@ impl<'a> Row<'a> {
         tail.add_space(size::GAP_S);
         if self.eye_right {
             part(tail, Part::Eye);
+        }
+        if let Some((text, width, tip)) = self.column {
+            let (r, resp) = tail.allocate_exact_size(vec2(width, self.height), Sense::hover());
+            let font = egui::FontId::proportional(theme::text::BODY);
+            theme::text_fit(tail.painter(), r.left_center(), egui::Align2::LEFT_CENTER, text, font, theme::TEXT_MUTED, width, false);
+            if !tip.is_empty() {
+                resp.on_hover_text(tip);
+            }
         }
         if let Some(locked) = self.lock {
             if locked || hovered {

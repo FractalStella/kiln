@@ -33,7 +33,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | **Look** | | |
 | Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
 | How rest, hover, pressed, selected, off, error and key focus look | `theme::look` (`row`, `tile`, `choice`, `control`, `main` in a `State`), `theme::focus_ring` | same |
-| An icon | `theme::Icon`, being built (2.10) | `theme::glyph` (every id is drawn in theme/glyphs.rs; a test finds ids in the source that nothing draws) |
+| An icon | `theme::glyph` (by id), `icon_mark` in a row, `fold_mark` for a row that folds, `action_icon` for the icon of a label; which action has which icon: `ACTIONS` in theme/icons.rs | same (tests find ids that nothing draws, two icons that look the same, a label with another action's icon, and font symbols) |
 | Colour of a kind of file, node, status or track | `theme::Thing`, `theme::Change`, `theme::Track` (docs/design.md, Kinds); a tool or action icon is `theme::TOOL` or `theme::icon_ink` | same; `suite::colour_of` for modules |
 | **Controls** | | |
 | Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
@@ -68,7 +68,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Scrolling list | `theme::scroll_list` (2.17) | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |
-| The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks) | same |
+| The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23) | same; Forge, Music and Studio still have their own until their tasks |
 | Node graph | `ui::nodekit` (2.24) | same |
@@ -81,7 +81,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
 | Note inside a panel | `theme::note`, `theme::git_missing` | same |
 | What a module can do, its keys, rebinding | `ui::actions` in a `ui::key_list::KeyList`, listed in `modules::key_lists`; keys from `ui::keymap`; rows that change them in `ui::shortcuts_window` | same |
-| Help window (F1) | `ui::help` (topics follow in 2.25) | same |
+| Help window (F1) and help topics | `ui::help`, `ui::help::topics` (text in `assets/help/topics`) | same |
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |

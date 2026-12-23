@@ -1,6 +1,5 @@
 //! Picking one of a few: a row of choices (`segmented`) and choice tiles (`tiles`).
 use crate::theme::*;
-use crate::ui::forge_ui;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, pos2, vec2};
 
 /// Where `segmented` puts each choice in `room`: (index, x, row).
@@ -170,7 +169,7 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
     focus_ring(ui, &resp);
     let y = rect.center().y;
     // Some tile icons are still drawn there; task 2.10 (docs/refactor.md) moves them into the one icon set.
-    forge_ui::icon(p, t.icon, pos2(rect.left() + size::GAP_L + size::ICON / 2.0, y), if resp.enabled() { t.ink } else { TEXT_MUTED });
+    glyph(p, t.icon, pos2(rect.left() + size::GAP_L + size::ICON / 2.0, y), if resp.enabled() { t.ink } else { TEXT_MUTED });
     let x = rect.left() + 2.0 * size::GAP_L + size::ICON;
     let room = rect.right() - x - size::GAP_M;
     let line = |dy: f32, text: &str, font: FontId, ink: Color32| {

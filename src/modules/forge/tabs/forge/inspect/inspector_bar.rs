@@ -24,8 +24,6 @@ impl Engine {
         } else {
             "resource".to_string()
         };
-        let attach_to = self.selected_part_attach();
-        let scene3: bool = self.scene.as_ref().is_some_and(|sc| sc.is3d);
         let group_ids: Vec<egui::Id> = self
             .property_sections(&self.props, "")
             .iter()
@@ -45,20 +43,16 @@ impl Engine {
         ui.horizontal(|ui| {
             let x = &mut self.xf.x;
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-            if ui
-                .add_enabled(can_back, crate::theme::kit::Button::new("‹").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
+            if crate::theme::icon_btn_if(ui, can_back, "left", "Back to the node you had selected before")
                 .on_disabled_hover_text("Nothing to go back to")
-                .on_hover_text("Back to the node you had selected before")
                 .clicked()
             {
                 x.sel_pos -= 1;
                 x.sel_nav = true;
                 acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
             }
-            if ui
-                .add_enabled(can_forward, crate::theme::kit::Button::new("›").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
+            if crate::theme::icon_btn_if(ui, can_forward, "right", "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
-                .on_hover_text("Forward again")
                 .clicked()
             {
                 x.sel_pos += 1;
@@ -66,14 +60,7 @@ impl Engine {
                 acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut want_all = false;
-                crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                    crate::ui::menu::sub(ui, "plus", "Add", |ui| {
-                        crate::ui::menu::sub(ui, "entity", "Child node", |ui| {
-                            want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
-                        });
-                    });
-                    ui.separator();
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources, save and history")).show(|ui| {
                     if crate::ui::menu::item(ui, "plus", "New resource…").on_hover_text("Make a new resource file").clicked() {
                         match &classes {
                             Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
@@ -100,7 +87,7 @@ impl Engine {
                         ui.close();
                     }
                     let editing_resource: bool = selected.starts_with("@res:");
-                    if crate::ui::menu::item(ui, "", "Save")
+                    if crate::ui::menu::item(ui, "save", "Save")
                         .on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" })
                         .clicked()
                     {
@@ -112,7 +99,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::ui::menu::item(ui, "down", "Expand All").clicked() {
+                    if crate::ui::menu::item(ui, "expand", "Expand All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, true);
@@ -120,7 +107,7 @@ impl Engine {
                         });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "up", "Collapse All").clicked() {
+                    if crate::ui::menu::item(ui, "collapse", "Collapse All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, false);
@@ -129,12 +116,12 @@ impl Engine {
                         ui.close();
                     }
                     let clip_id = egui::Id::unique("insp_props_clip");
-                    if crate::ui::menu::item(ui, "duplicate", "Copy Properties").clicked() {
+                    if crate::ui::menu::item(ui, "copy", "Copy Properties").clicked() {
                         ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
                         ui.close();
                     }
                     let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
-                    if crate::ui::menu::item_if(ui, clip.is_some(), "import", "Paste Properties")
+                    if crate::ui::menu::item_if(ui, clip.is_some(), "paste", "Paste Properties")
                         .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
                         .clicked()
                     {
@@ -148,7 +135,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    crate::ui::menu::sub(ui, "rows", "History", |ui| {
+                    crate::ui::menu::sub(ui, "history", "History", |ui| {
                         if history.is_empty() {
                             ui.label("Nothing selected yet");
                         }
@@ -162,12 +149,7 @@ impl Engine {
                             }
                         }
                     });
-                })
-                .response
-                .on_hover_text("Add, resources, save and history");
-                if want_all {
-                    acts.push(Act::Dlg(Dlg::AddNode { parent: attach_to.0.clone(), q: String::new(), name: String::new() }));
-                }
+                });
                 let title = if kind.is_empty() { name.clone() } else { format!("{name}  ·  {kind}") };
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_max_width(ui.available_width());

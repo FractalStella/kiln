@@ -179,7 +179,7 @@ impl Paint {
                         &[
                             (ResizeMode::Smooth, "blend", "Scale smooth", "Scale the picture with smooth resampling"),
                             (ResizeMode::Scale, "paint", "Scale pixels", "Scale the picture keeping hard pixels (nearest)"),
-                            (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
+                            (ResizeMode::Crop, "crop", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
                         ],
                     );
                     // Always there, so choosing "Crop or pad" moves nothing.
@@ -198,7 +198,7 @@ impl Paint {
                             ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
                             _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
                         };
-                        self.reshape_canvas(d, ("fit", "Resize canvas"), Some(frame), resize);
+                        self.reshape_canvas(d, ("scale", "Resize canvas"), Some(frame), resize);
                     }
                 }
                 if answer.waiting() {
@@ -264,7 +264,7 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn_icon(ui, "fit", "Source size")
+                            if crate::theme::btn_icon(ui, "reset", "Source size")
                                 .on_hover_text("The picture's own size, shrunk to fit if it is too big")
                                 .clicked()
                             {

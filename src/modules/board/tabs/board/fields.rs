@@ -75,7 +75,7 @@ pub(super) fn owner(ui: &mut Ui, owners: &[String], now: Option<&str>, none: &st
             Found::Row(i) => owners[i].clone(),
             Found::Typed(name) => name,
         });
-        if menu::item(ui, "close", none).clicked() {
+        if menu::item(ui, "none", none).clicked() {
             picked = Some(String::new());
         }
         if picked.is_some() {
@@ -132,7 +132,7 @@ pub(super) fn parent(ui: &mut Ui, cards: &[Other], now: Option<u32>) -> Option<u
     let mut picked = None;
     menu::drop_down(ui, value, |ui| {
         picked = find_card(ui, cards);
-        if menu::item(ui, "close", "Nothing").clicked() {
+        if menu::item(ui, "none", "Nothing").clicked() {
             picked = Some(0);
             ui.close();
         }

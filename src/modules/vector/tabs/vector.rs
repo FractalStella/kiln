@@ -880,7 +880,7 @@ impl Vector {
             }
             theme::section(ui, if self.sel.len() > 1 { "Align to each other" } else { "Align on the page" });
             let each = ((ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0).floor();
-            for (row, labels) in [["Left", "Middle ↔", "Right"], ["Top", "Middle ↕", "Bottom"]].iter().enumerate() {
+            for (row, labels) in [["Left", "Centre", "Right"], ["Top", "Middle", "Bottom"]].iter().enumerate() {
                 ui.horizontal(|ui| {
                     for (k, label) in labels.iter().enumerate() {
                         if ui.add(crate::theme::kit::Button::new(*label).wide(each)).clicked() {
@@ -941,10 +941,7 @@ impl Vector {
             ui.push_id(s.id, |ui| {
                 ui.horizontal(|ui| {
                     crate::theme::kit::checkbox(ui, &mut s.shown, "").on_hover_text("Shown");
-                    if crate::theme::kit::selectable_label(ui, s.locked, "🔒")
-                        .on_hover_text("Locked: cannot be picked on the page")
-                        .clicked()
-                    {
+                    if crate::theme::lock_toggle(ui, s.locked).clicked() {
                         s.locked = !s.locked;
                     }
                     if ui
@@ -1230,9 +1227,6 @@ impl Tab for Vector {
             self.rev += 1;
             self.seen = self.art.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "V select, A points, P pen, M box, L oval, Y polygon or star, - line, T text\nPen: click for corners, drag for curves; click the first point to close\nPoints: drag anchors and handles, click a line to add one, double-click to switch corner and curve\nCtrl+D duplicate, Ctrl+G group, Ctrl+C and Ctrl+V, arrows nudge, wheel zooms, Space or middle-drag pans\nOpens and saves SVG; exports PNG"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         crate::modules::json_entry("vector.json", &self.art, &Art::default())

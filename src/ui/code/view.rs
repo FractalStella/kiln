@@ -71,13 +71,12 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             if g.foldable
                 && (g.folds.contains(&at) || (ui.rect_contains_pointer(gutter) && super::fold::block_end(g.source_lines, at).is_some()))
             {
-                let mark = if g.folds.contains(&at) { "▸" } else { "▾" };
-                painter.text(
+                let folded = g.folds.contains(&at);
+                theme::fold_mark(
+                    painter,
                     pos2(gx + 57.0, y + row.height() * 0.5),
-                    egui::Align2::CENTER_CENTER,
-                    mark,
-                    FontId::monospace(crate::theme::text::SMALL),
-                    if g.folds.contains(&at) { theme::ACCENT } else { theme::TEXT_MUTED },
+                    !folded,
+                    if folded { theme::ACCENT } else { theme::TEXT_MUTED },
                 );
             }
         }

@@ -128,7 +128,7 @@ fn card(ui: &mut Ui, date: &str, today: &str) -> (Option<String>, String) {
                     picked = Some(shift(today, n));
                 }
             }
-            if menu::item(ui, "close", "No date").clicked() {
+            if menu::item(ui, "none", "No date").clicked() {
                 picked = Some(String::new());
             }
             let real = open.typed.is_empty() || is_real(&open.typed);

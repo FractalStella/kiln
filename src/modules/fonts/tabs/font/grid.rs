@@ -105,21 +105,19 @@ impl FontTab {
                 out = Some("open");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, has, "duplicate", "Copy drawing")
-                .on_disabled_hover_text("This character is not drawn yet")
-                .clicked()
+            if crate::ui::menu::item_if(ui, has, "copy", "Copy drawing").on_disabled_hover_text("This character is not drawn yet").clicked()
             {
                 out = Some("copy");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, self.clip.is_some(), "import", "Paste drawing")
+            if crate::ui::menu::item_if(ui, self.clip.is_some(), "paste", "Paste drawing")
                 .on_disabled_hover_text("Copy a drawing first")
                 .clicked()
             {
                 out = Some("paste");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, has, "close", "Clear").on_disabled_hover_text("This character is not drawn yet").clicked() {
+            if crate::ui::menu::item_if(ui, has, "clear", "Clear").on_disabled_hover_text("This character is not drawn yet").clicked() {
                 out = Some("clear");
                 ui.close();
             }

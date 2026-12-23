@@ -333,9 +333,6 @@ impl Tab for TeamTab {
             self.save();
         }
     }
-    fn help(&self) -> &'static str {
-        "The people on this project, saved inside it so teammates get the same list. Board offers them as card owners in their colour, and the Git Tracker marks who made each commit. Your own name and GitHub account are in Settings, This computer"
-    }
     fn revision(&self) -> Option<u64> {
         Some(0)
     }

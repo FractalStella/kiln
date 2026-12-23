@@ -7,8 +7,11 @@ pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
 pub use glyphs::{
-    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    collider_toggle, corner_badge, eye_toggle, fixed_panel, fold_mark, glyph, glyph_sized, icon_mark, lock_toggle, radio_eye, scaled,
+    switch_icon,
 };
+mod icons;
+pub use icons::action_icon;
 mod colours;
 pub use colours::*;
 mod kinds;
@@ -52,7 +55,7 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    danger, destroys, drag_value, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, slider, status_item,
+    danger, destroys, drag_value, icon_count_button, icon_tip, named, not_reworked_corner, parse_number, slider, status_item,
     stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
@@ -67,8 +70,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines, heat_lines_later, heat_on, list_keys,
-    rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines_later, heat_on, list_keys, rename_key,
+    scroll_list, scrollbar, see_through, set_heat, set_see_through,
 };
 mod textcheck;
 #[cfg(test)]
@@ -122,8 +125,7 @@ pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, button
     empty_card(ui, rect, StateKind::EmptyPart, title, body, buttons)
 }
 fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
-    heat_lines(ui, rect, 1.0);
-    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    let badge = buttons.first().map(|b| action_icon(b)).filter(|g| !g.is_empty()).unwrap_or("");
     state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {

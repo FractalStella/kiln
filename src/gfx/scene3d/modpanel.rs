@@ -104,7 +104,7 @@ impl BuildTab {
                             crate::ui::menu::check(ui, &mut m.render, "Use in export")
                                 .on_hover_text("Off: the export leaves this modifier out");
                             ui.separator();
-                            if crate::ui::menu::item(ui, "merge", "Apply")
+                            if crate::ui::menu::item(ui, "check", "Apply")
                                 .on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)")
                                 .clicked()
                             {
@@ -130,7 +130,7 @@ impl BuildTab {
                                 ui.close();
                             }
                         });
-                        if crate::theme::eye_toggle(ui, m.viewport).on_hover_text("Show in the view").clicked() {
+                        if crate::theme::eye_toggle(ui, m.viewport, "Show in the view").clicked() {
                             m.viewport = !m.viewport;
                         }
                     });

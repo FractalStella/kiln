@@ -355,7 +355,7 @@ impl Host<'_> {
 
     /// The last row of a Show menu.
     pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
-        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+        if crate::ui::menu::item(ui, "reset", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
             write(ui.ctx(), self.module, &default());
             ui.close();
         }
@@ -954,9 +954,9 @@ fn place_menu(ui: &mut egui::Ui, name: &str, own_window: bool) -> Option<Go> {
         ("open", format!("Float {name}"), "Over the work area, where you drag it", Go::Float),
     ];
     if !own_window {
-        rows.push(("export", format!("Open {name} in its own window"), "For another screen. Closing it puts the panel back", Go::Window));
+        rows.push(("pop_out", format!("Open {name} in its own window"), "For another screen. Closing it puts the panel back", Go::Window));
     }
-    rows.push(("eye", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
+    rows.push(("eye_off", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
     let mut out = None;
     for (icon, label, tip, go) in rows {
         if crate::ui::menu::item(ui, icon, &label).on_hover_text(tip).clicked() {

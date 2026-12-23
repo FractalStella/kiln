@@ -15,10 +15,10 @@ const LIST_H: f32 = 240.0;
 
 /// Each page with its icon, its name and what it holds: the rows of the module's menu too.
 pub const PAGES: [(Page, &str, &str, &str); 4] = [
-    (Page::History, "pencil", "Rewrite history", "Reorder, rename, join or drop recent commits"),
-    (Page::ByHash, "duplicate", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
+    (Page::History, "edit", "Rewrite history", "Reorder, rename, join or drop recent commits"),
+    (Page::ByHash, "commit", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
     (Page::GitHub, "note", "Issues and pull requests", "Write, answer, review and close them on GitHub"),
-    (Page::Setup, "setup", "Project setup", "Editor, .gitignore, licence, steamcmd"),
+    (Page::Setup, "gear", "Project setup", "Editor, .gitignore, licence, steamcmd"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -222,7 +222,7 @@ impl GitTools {
             let ready = !self.hash.trim().is_empty();
             theme::enabled_group(ui, ready, "Type a commit hash first", |ui| {
                 let tip = "Adds that commit from another branch to this one (git cherry-pick)";
-                if theme::btn_icon(ui, "duplicate", "Copy it here").on_hover_text(tip).clicked() {
+                if theme::btn_icon(ui, "copy", "Copy it here").on_hover_text(tip).clicked() {
                     self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
                 }
                 let tip = "Makes a new commit that undoes it. History is kept (git revert)";

@@ -80,6 +80,8 @@ pub struct Home {
     // When each module's newest file in the project was saved: "In this project" lists the latest first.
     pub last_used: std::collections::BTreeMap<&'static str, SystemTime>,
     sparks: Vec<Spark>,
+    // Where this frame's page holds content: the pattern and sparks stay out of it.
+    filled: Vec<Rect>,
     seed: u32,
     previews: Previews,
     pub(crate) find: String,
@@ -106,6 +108,7 @@ impl Default for Home {
             used: Default::default(),
             last_used: Default::default(),
             sparks: vec![],
+            filled: vec![],
             seed: 0x2545_F491,
             previews: Default::default(),
             find: String::new(),
@@ -118,6 +121,16 @@ impl Default for Home {
     }
 }
 
+// The part of a Home column that holds content: `width` wide, as tall as what was laid out less the empty `tail`,
+// with a margin so no line touches the text.
+fn filled<R>(out: &egui::scroll_area::ScrollAreaOutput<R>, width: f32, tail: f32) -> Rect {
+    let from = out.inner_rect.min - out.state.clamped_offset();
+    let size = vec2(width, (out.content_size.y - tail).max(0.0));
+    Rect::from_min_size(from, size).intersect(out.inner_rect).expand(CLEAR)
+}
+// More than a cut triangle can reach past its middle (two thirds of a backdrop piece).
+const CLEAR: f32 = 24.0;
+
 impl Home {
     pub fn ui(
         &mut self,
@@ -126,15 +139,16 @@ impl Home {
         recent: &[(SystemTime, PathBuf, &'static suite::Module)],
     ) -> Vec<Act> {
         // Decoration is drawn after the real content (docs/design.md): its places in the paint order are kept
-        // first, so it still shows behind the page, and are filled once the page is done.
+        // first, so it still shows behind the page, and are filled once the page is done. Both keep to the empty areas.
         let rect = ui.max_rect();
         let p = ui.painter().clone();
         let lines = theme::heat_lines_later(ui);
         crate::wallpaper::draw(ui, rect, "home");
         let sparks = p.add(egui::Shape::Noop);
+        self.filled.clear();
         let acts = self.page(ui, wall, recent);
         let ctx = ui.ctx().clone();
-        lines.fill(rect, 0.9);
+        lines.fill(rect, 0.9, &self.filled);
         if self.embers {
             p.set(sparks, self.sparks(&ctx, rect));
         }
@@ -166,10 +180,12 @@ impl Home {
         let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
         // Adding modules and the guide are full pages in place of the wall, not windows over it.
         if self.adding {
+            self.filled.push(area);
             self.add_page(ui, area, &missing, &mut acts);
             return acts;
         }
         if self.guide.open {
+            self.filled.push(area);
             let examples = std::mem::take(&mut self.examples);
             match self.guide.page(ui, area, &examples) {
                 Some(crate::home::guide::Go::Open(m)) => acts.push(Act::Open(m)),
@@ -220,7 +236,7 @@ impl Home {
                 .map(|x| x.1)
         };
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            egui::ScrollArea::vertical().id_salt("home_launcher").auto_shrink([false, false]).show(ui, |ui| {
+            let out = egui::ScrollArea::vertical().id_salt("home_launcher").auto_shrink([false, false]).show(ui, |ui| {
                 let q = ui.painter().clone();
                 ui.set_width(aw);
                 ui.add_space(10.0);
@@ -663,10 +679,11 @@ impl Home {
                 }
                 ui.add_space(40.0);
             });
+            self.filled.push(filled(&out, aw, 40.0));
         });
         if let Some(s) = side {
             ui.scope_builder(egui::UiBuilder::new().max_rect(s), |ui| {
-                egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
+                let out = egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add_space(10.0);
                     let mut dos = vec![];
                     let w = theme::beside_scrollbar(ui, s.width(), SIDE_INSET);
@@ -676,6 +693,7 @@ impl Home {
                     }
                     acts.extend(dos.into_iter().map(from_overview));
                 });
+                self.filled.push(filled(&out, s.width(), 0.0));
             });
         }
         if let Some(m) = self.drag.and_then(|id| wall.iter().copied().find(|m| m.id == id)) {
@@ -716,6 +734,9 @@ impl Home {
             let t = (now - k.born) as f32;
             let a = 1.0 - t / k.life;
             let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
+            if self.filled.iter().any(|f| f.contains(at)) {
+                continue;
+            }
             out.push(egui::Shape::circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8)));
             out.push(egui::Shape::circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8)));
         }

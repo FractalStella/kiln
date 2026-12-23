@@ -1,0 +1,3 @@
+# Generators
+Click a generator to pick it, and drag a slider to re-render live; releasing updates the linked texture. Drag inside the 3D cube to rotate it.
+[Double-click a value] Type a number

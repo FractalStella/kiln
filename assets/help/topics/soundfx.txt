@@ -1,0 +1,9 @@
+# Making a sound
+Pick a kind on the left (Coin, Laser, Explosion and more): every click rolls a new one. Mutate makes a close variation and Back returns to the one before.
+
+# Shaping it
+Use the sliders, and tick a lock to keep a slider while rolling. A sound an instrument uses is copied first, not rolled over.
+[Space or click the wave] Play it
+
+# Using it
+Keep a copy builds a set, and Export writes WAV files. Send to sound bank makes it usable in Rig, Model and Audio, and Use as instrument plays it as notes.

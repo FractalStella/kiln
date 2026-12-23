@@ -323,9 +323,14 @@ impl BuildTab {
         let names: Vec<Option<String>> =
             self.lv.check.items.iter().map(|p| p.obj.and_then(|id| scene.obj(id)).map(|o| o.name.clone())).collect();
         let mut outdoor = self.lv.check.outdoor;
+        let no_spawn = !scene.objects.iter().any(|o| o.kind == ObjKind::Spawn);
+        let mut add_spawn = false;
         ui.horizontal_wrapped(|ui| {
-            if theme::btn_icon(ui, "redo", "Check again").clicked() {
+            if theme::btn_icon(ui, "refresh", "Check again").clicked() {
                 rerun = true;
+            }
+            if no_spawn && theme::btn_icon(ui, "plus", "Add a spawn").on_hover_text("A player spawn at the view centre").clicked() {
+                add_spawn = true;
             }
             if crate::forge_ui::toggle(ui, &mut outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") {
                 rerun = true;
@@ -351,26 +356,32 @@ impl BuildTab {
                     1 => theme::WARNING,
                     _ => theme::TEXT_MUTED,
                 };
-                ui.horizontal(|ui| {
+                // The message wraps, with the object's name under it, so neither is cut.
+                ui.horizontal_top(|ui| {
                     ui.set_min_height(size::ROW);
                     let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
                     theme::glyph(ui.painter(), "warning", r.center(), colour);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.vertical(|ui| {
+                        let l = ui.add(egui::Label::new(&pr.msg).wrap().sense(egui::Sense::click()));
+                        if (pr.obj.is_some() || pr.at.is_some()) && l.on_hover_text("Click to select it and look at it").clicked() {
+                            go = Some(pr.clone());
+                        }
                         if let Some(n) = name {
                             ui.label(egui::RichText::new(n).size(text::SMALL).color(theme::TEXT_MUTED));
                         }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            let l = ui.add(egui::Label::new(&pr.msg).truncate().sense(egui::Sense::click()));
-                            if (pr.obj.is_some() || pr.at.is_some()) && l.on_hover_text("Click to select it and look at it").clicked() {
-                                go = Some(pr.clone());
-                            }
-                        });
                     });
                 });
             }
         });
         self.lv.check.outdoor = outdoor;
-        if rerun {
+        if add_spawn {
+            let c = self.cam.target;
+            let at = ops::Place { x: c.x, y: self.work_y, z: c.z, rot_y: 0.0, snap: false };
+            let id = ops::add_entity(scene, &mut self.sel, "spawn", &at);
+            self.sel.set_objs(vec![id], scene);
+            self.commit(scene, "add player spawn");
+        }
+        if rerun || add_spawn {
             self.run_checks(scene, cx.shared);
         }
         if let Some(pr) = go {

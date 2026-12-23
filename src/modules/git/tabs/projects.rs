@@ -490,9 +490,6 @@ impl Tab for Projects {
     fn id(&self) -> &'static str {
         "projects"
     }
-    fn help(&self) -> &'static str {
-        "The history of the project you are working in: changes, commits, pull and push, branches, issues and releases. 'All projects' lists the rest"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let account = if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) };
         if crate::ui::menu::item(ui, "user", &account).clicked() {
@@ -514,7 +511,7 @@ impl Tab for Projects {
         }
         ui.separator();
         Self::panel_rows(ui);
-        if crate::ui::menu::item(ui, "loop", "Refresh").clicked() {
+        if crate::ui::menu::item(ui, "refresh", "Refresh").clicked() {
             self.forget_issues();
             self.refresh();
             self.load_repos();

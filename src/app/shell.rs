@@ -662,9 +662,8 @@ impl Shell {
             let behind = ctx.layer_painter(egui::LayerId::background());
             let picture = crate::wallpaper::draw_builtin_behind(&behind, ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
-            crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
-            let pattern = self.content_rect.is_some_and(|area| crate::wallpaper::draw_pattern_behind(&behind, ctx, module, area, &holes));
-            theme::set_see_through(ctx, picture || pattern);
+            crate::backdrop::choose(&cfg.pattern, cfg.pattern_strength);
+            theme::set_see_through(ctx, picture);
         }
         self.manage_focus(ctx);
         if (ctx.zoom_factor() - theme::clamp_scale(ctx.zoom_factor())).abs() > 0.001 {
@@ -1235,7 +1234,6 @@ pub fn audit_hook() {
 }
 fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     let mut out = 0;
-    theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.25);
         ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::TEXT));
@@ -1442,7 +1440,7 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.set_width(width - 24.0);
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
-                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        theme::glyph(ui.painter(), "import", r.center(), theme::SUCCESS);
                         ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
                     });
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());

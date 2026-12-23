@@ -22,7 +22,7 @@ impl Projects {
             self.new = Some(NewForm { name: String::new(), template: 0 });
             return true;
         }
-        if menu::item(ui, "git", "Clone from GitHub…").on_hover_text("Download a repository into your projects folder").clicked() {
+        if menu::item(ui, "import", "Clone from GitHub…").on_hover_text("Download a repository into your projects folder").clicked() {
             self.clone = Some(CloneForm { url: String::new(), name: String::new() });
             self.load_repos();
             return true;
@@ -138,9 +138,9 @@ impl Projects {
                     headline::project_menu(ui, p, &self.pcfg(&p.path).editor, &mut acts);
                     ui.separator();
                     let (icon, label, tip) = if self.hidden(p) {
-                        ("undo", "Put back in the list", "Show it with the others again")
+                        ("reset", "Put back in the list", "Show it with the others again")
                     } else {
-                        ("close", "Remove from the list", "Its files stay where they are")
+                        ("delete", "Remove from the list", "Its files stay where they are")
                     };
                     if menu::item(ui, icon, label).on_hover_text(tip).clicked() {
                         acts.push(Act::Hide(!self.hidden(p)));

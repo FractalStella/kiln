@@ -630,7 +630,7 @@ impl Present {
                 out = Some(Col::C(rgba));
             }
         });
-        if none && crate::ui::menu::item(ui, "close", "None").clicked() {
+        if none && crate::ui::menu::item(ui, "none", "None").clicked() {
             out = Some(NONE);
         }
         out
@@ -659,7 +659,7 @@ impl Present {
                 if let Some(c) = Self::col_menu(ui, th, bg, false) {
                     self.slide().bg = Some(c);
                 }
-                if crate::ui::menu::item(ui, "portrait", "Use the deck's background").clicked() {
+                if crate::ui::menu::item(ui, "image", "Use the deck's background").clicked() {
                     self.slide().bg = None;
                 }
             });
@@ -696,7 +696,7 @@ impl Present {
                     self.deck.bg = Some(c);
                 }
                 ui.separator();
-                if crate::ui::menu::item(ui, "portrait", "Picture behind every slide…").clicked() {
+                if crate::ui::menu::item(ui, "image", "Picture behind every slide…").clicked() {
                     self.todo.push("bgimage");
                     ui.close();
                 }
@@ -786,20 +786,18 @@ impl Present {
                     self.each_sel(|q| q.color = c);
                 }
             });
-            for (a, g, tip) in [(0u8, "⬅", "Align left"), (1, "↔", "Centre"), (2, "➡", "Align right")] {
-                if ui.add(crate::theme::kit::Button::new(g).selected(o.align == a)).on_hover_text(tip).clicked() {
+            for (a, g, tip) in [(0u8, "align_left", "Align left"), (1, "align_center", "Centre"), (2, "align_right", "Align right")] {
+                if crate::theme::icon_text_button(ui, g, "", o.align == a, tip).clicked() {
                     self.each_sel(|q| q.align = a);
                 }
             }
-            for (a, g, tip) in [(0u8, "⇑", "Top"), (1, "↕", "Middle"), (2, "⤓", "Bottom")] {
-                if ui.add(crate::theme::kit::Button::new(g).selected(o.valign == a)).on_hover_text(tip).clicked() {
+            for (a, g, tip) in [(0u8, "align_top", "Top"), (1, "align_middle", "Middle"), (2, "align_bottom", "Bottom")] {
+                if crate::theme::icon_text_button(ui, g, "", o.valign == a, tip).clicked() {
                     self.each_sel(|q| q.valign = a);
                 }
             }
-            for (a, g, tip) in [(1u8, "•≡", "Bullets"), (2, "1≡", "Numbers")] {
-                if ui
-                    .add(crate::theme::kit::Button::new(g).selected(o.list == a))
-                    .on_hover_text(format!("{tip} (Tab / Shift+Tab indents while typing)"))
+            for (a, g, tip) in [(1u8, "bullets", "Bullets"), (2, "numbered", "Numbers")] {
+                if crate::theme::icon_text_button(ui, g, "", o.list == a, &format!("{tip} (Tab / Shift+Tab indents while typing)"))
                     .clicked()
                 {
                     let v = if o.list == a { 0 } else { a };
@@ -824,13 +822,13 @@ impl Present {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item_if(ui, sel.len() > 2, "grid", "Distribute across")
+            if crate::ui::menu::item_if(ui, sel.len() > 2, "distribute_across", "Distribute across")
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
                 distribute(&mut self.slide().objs, &sel, false);
             }
-            if crate::ui::menu::item_if(ui, sel.len() > 2, "grid", "Distribute down")
+            if crate::ui::menu::item_if(ui, sel.len() > 2, "distribute_down", "Distribute down")
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
@@ -843,7 +841,7 @@ impl Present {
             {
                 self.group(true);
             }
-            if crate::ui::menu::item(ui, "group", "Ungroup   Ctrl+Shift+G").clicked() {
+            if crate::ui::menu::item(ui, "ungroup", "Ungroup   Ctrl+Shift+G").clicked() {
                 self.group(false);
             }
         });
@@ -1510,10 +1508,10 @@ impl Present {
                                 .color(theme::TEXT_SECONDARY),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::btn(ui, "Next ▶").clicked() {
+                            if crate::theme::btn(ui, "Next").clicked() {
                                 keys.0 = true;
                             }
-                            if crate::theme::btn(ui, "◀ Back").clicked() {
+                            if crate::theme::btn(ui, "Back").clicked() {
                                 keys.1 = true;
                             }
                             if crate::theme::btn(ui, "End show").clicked() {
@@ -1671,16 +1669,13 @@ impl Tab for Present {
                 .response
                 .on_hover_text("New slide after this one");
                 ui.separator();
-                let tb = |ui: &mut egui::Ui, on: bool, t: &str, tip: &str| {
-                    ui.add(crate::theme::kit::Button::new(t).selected(on).min_size(vec2(0.0, crate::theme::size::CONTROL)))
-                        .on_hover_text(tip)
-                        .clicked()
-                };
-                if tb(ui, self.tool == Some(Kind::Text), "T  Text", "T - drag on the slide for a text box") {
+                if crate::theme::icon_text_button(ui, "text", "Text", self.tool == Some(Kind::Text), "T - drag on the slide for a text box")
+                    .clicked()
+                {
                     self.tool = Some(Kind::Text);
                 }
                 let shape_on = self.tool.is_some_and(|k| k != Kind::Text);
-                crate::theme::kit::menu_button(ui, if shape_on { "◆ Shape (placing) ▾" } else { "◆ Shape ▾" }, |ui| {
+                crate::theme::kit::menu_button(ui, if shape_on { "Shape (placing) ▾" } else { "Shape ▾" }, |ui| {
                     for (k, n) in SHAPES {
                         if crate::ui::menu::item(ui, "", &n).clicked() {
                             self.tool = Some(k);
@@ -1690,7 +1685,7 @@ impl Tab for Present {
                 })
                 .response
                 .on_hover_text("R rectangle, O ellipse, L line");
-                if tb(ui, false, "▣  Picture…", "Or drop a picture file on the slide") {
+                if crate::theme::icon_text_button(ui, "image", "Picture…", false, "Or drop a picture file on the slide").clicked() {
                     self.todo.push("image");
                 }
                 ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::TEXT_MUTED));
@@ -1783,9 +1778,6 @@ impl Tab for Present {
         self.hist.sync(&self.deck);
         self.cur = 1;
         self.sel = vec![id];
-    }
-    fn help(&self) -> &'static str {
-        "Top bar: + Slide (pick a layout), Text (T), Shape (R rectangle, O ellipse, L line), Picture… (or drop a file on the slide)\nClick to select, Shift+click adds, drag empty space to box-select; drag to move (snaps to edges and centres, Alt = no snapping); white squares resize (Shift keeps shape), the dot turns\nDouble-click or Enter edits text; Esc stops\nCtrl+C / X / V / D copy, cut, paste, duplicate; Ctrl+G group, Ctrl+Shift+G ungroup; arrows nudge (Shift = 10); Delete removes\nThe bar under the top bar formats the selection (fill, border, font, size, colour, align, bullets, Arrange, Build), or the slide when nothing is picked (layout, background, transition, theme)\nSlides on the left: drag to reorder, right-click for more. Play (F5): click or → next, ← back, Esc ends. Export: PDF, PowerPoint, PNG pictures, web page"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.deck == Deck::default() {

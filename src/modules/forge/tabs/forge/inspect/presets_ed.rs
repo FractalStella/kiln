@@ -631,7 +631,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(340.0));
             });
         });
-        crate::theme::kit::section_card(ui, "Platform options", "Icon, version and the settings this platform needs", "setup", |ui| {
+        crate::theme::kit::section_card(ui, "Platform options", "Icon, version and the settings this platform needs", "sliders", |ui| {
             for (key, label, kind) in schema(&p.platform) {
                 let cur = opt(&p, key).map(|v| v.to_string());
                 crate::theme::kit::form_row(ui, label, "", |ui| match kind {

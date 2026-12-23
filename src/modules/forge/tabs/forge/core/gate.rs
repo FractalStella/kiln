@@ -109,13 +109,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
         theme::TEXT_SECONDARY,
     );
     if here {
-        p.text(
-            egui::pos2(rect.right() - 12.0, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            "✓",
-            egui::FontId::proportional(theme::text::BODY),
-            theme::ACCENT,
-        );
+        theme::glyph(p, "check", egui::pos2(rect.right() - 18.0, rect.center().y), theme::ACCENT);
     }
     resp.on_hover_text(game.display().to_string())
 }
@@ -281,7 +275,6 @@ impl Engine {
         let mut open: Option<PathBuf> = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             let page = ui.max_rect();
-            let lines = theme::heat_lines_later(ui);
             crate::wallpaper::draw(ui, page, "engine_start");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.vertical_centered(|ui| {
@@ -341,7 +334,6 @@ impl Engine {
                     }
                 });
             });
-            lines.fill(page, 0.5);
         });
         if let Some(folder) = project.as_deref()
             && let Some(game) = self.take_brought_in(folder)
