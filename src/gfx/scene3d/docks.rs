@@ -1,34 +1,122 @@
 use super::*;
 use crate::theme::{self, size, text};
-use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
-use crate::ui::window::StillPanel as _;
+use crate::ui::dock::host::{self, Content, Host};
+use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
+use crate::ui::dock::{self, PanelTab};
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
-const SIDE_W: f32 = 300.0;
-const SIDE_MIN_W: f32 = 256.0;
-const SIDE_MAX_W: f32 = 420.0;
+
+const OUTLINER: &str = "outliner";
+pub(super) const OBJECT: &str = "object";
+pub(super) const MODIFIERS: &str = "modifiers";
+/// Material in Model, Texture in Level.
+pub(super) const LOOK: &str = "look";
+const SCENE: &str = "scene";
+const ENV: &str = "env";
+const GAME_USE: &str = "game_use";
+pub(super) const CHECK: &str = "check";
+const SHAPES: &str = "shapes";
+const TEXTURES: &str = "textures";
+/// The tabs of the properties dock.
+const PROPERTIES: [&str; 4] = [OBJECT, MODIFIERS, LOOK, SCENE];
+
+type Panel = (&'static str, PanelTab<'static>);
+const fn panel(id: &'static str, glyph: &'static str, name: &'static str, colour: Color32) -> Panel {
+    (id, PanelTab { glyph, name, colour })
+}
+const fn panels(look: &'static str, last: Panel) -> [Panel; 9] {
+    [
+        panel(OUTLINER, "layers", "Outliner", theme::GROUP_6),
+        panel(OBJECT, "obj", "Object", theme::GROUP_6),
+        panel(MODIFIERS, "effect", "Modifiers", theme::GROUP_7),
+        panel(LOOK, "paint", look, theme::GROUP_8),
+        panel(SCENE, "world", "Scene", theme::GROUP_4),
+        panel(ENV, "light", "Env", theme::GROUP_2),
+        last,
+        panel(SHAPES, "box", "Shapes", theme::GROUP_2),
+        panel(TEXTURES, "paint", "Textures", theme::GROUP_8),
+    ]
+}
+const MODEL_PANELS: [Panel; 9] = panels("Material", panel(GAME_USE, "check", "Game use", theme::GROUP_4));
+const LEVEL_PANELS: [Panel; 9] = panels("Texture", panel(CHECK, "check", "Checker F7", theme::GROUP_4));
+
+/// The shelf's body: its search row and one row of tiles.
+const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
+/// The shelf opens with the top of a second row in view, which says that it scrolls.
+const ROW: size::DockSize =
+    size::DockSize { default: size::HEADER + SHELF_BODY + TILE.y / 3.0, min: size::HEADER + SHELF_BODY, max: 420.0 };
+/// The search row, three things and the footer.
+const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 3.0 + size::FOOTER;
+/// The heading, the name, position, rotation and scale: what a selected object shows without scrolling. The "nothing
+/// selected" cards fit in it too.
+const LEAST_PROPERTIES: f32 = 2.0 * size::INSET + theme::kit::SECTION_ROW + 4.0 * (size::CONTROL + size::GAP_M);
+/// How the open docks of the right column share it.
 const OUTLINER_SHARE: f32 = 0.3;
-const ENV_SHARE: f32 = 0.34;
-const GAME_USE_ROWS: f32 = 4.0;
-const CHECK_ROWS: f32 = 3.0;
+const PROPERTIES_SHARE: f32 = 0.7;
+const ENV_SHARE: f32 = 0.4;
+const GAME_USE_SHARE: f32 = 0.25;
 const COLLECTIONS_SHARE: f32 = 0.6;
 
-const OUTLINER: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Outliner", colour: theme::GROUP_6 }];
-const ENV: &[PanelTab<'static>] = &[PanelTab { glyph: "light", name: "Env", colour: theme::GROUP_2 }];
-const GAME_USE: &[PanelTab<'static>] = &[PanelTab { glyph: "check", name: "Game use", colour: theme::GROUP_4 }];
-const SHELF: &[PanelTab<'static>] = &[
-    PanelTab { glyph: "box", name: "Shapes", colour: theme::GROUP_2 },
-    PanelTab { glyph: "paint", name: "Textures", colour: theme::GROUP_8 },
-];
-pub(super) const SIDE_TABS: [SideTab; 4] = [SideTab::Edit, SideTab::Mods, SideTab::Look, SideTab::Scene];
+/// Model and Level each keep their own layout.
+fn host(kind: Kind) -> Host<'static> {
+    let (module, panels): (_, &'static [Panel]) = if kind == Kind::Level { ("level", &LEVEL_PANELS) } else { ("model", &MODEL_PANELS) };
+    Host { module, panels, column: size::DOCK_MEDIUM, row: ROW, fixed: 0.0 }
+}
 
-pub(super) fn side_tabs(kind: Kind) -> [PanelTab<'static>; 4] {
-    [
-        PanelTab { glyph: "obj", name: "Object", colour: theme::GROUP_6 },
-        PanelTab { glyph: "effect", name: "Modifiers", colour: theme::GROUP_7 },
-        PanelTab { glyph: "paint", name: if kind == Kind::Level { "Texture" } else { "Material" }, colour: theme::GROUP_8 },
-        PanelTab { glyph: "world", name: "Scene", colour: theme::GROUP_4 },
-    ]
+/// The outliner and the properties at the right with the rarer panels folded under them, the shelf below the view.
+fn default_tree(kind: Kind) -> Tree {
+    let shut = |name: &str| Node::Tabs { tabs: vec![name.to_string()], active: 0, folded: true };
+    let mut kids = vec![(OUTLINER_SHARE, Node::tabs(&[OUTLINER])), (PROPERTIES_SHARE, Node::tabs(&PROPERTIES)), (ENV_SHARE, shut(ENV))];
+    let mut t = Tree::default();
+    if kind == Kind::Model {
+        kids.push((GAME_USE_SHARE, shut(GAME_USE)));
+    } else {
+        t.hidden = vec![CHECK.to_string()];
+    }
+    t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
+    // A level starts from its textures.
+    let active = usize::from(kind == Kind::Level);
+    let tabs = [SHAPES, TEXTURES].map(String::from).to_vec();
+    t.set_edge(Side::Bottom, Node::Tabs { tabs, active, folded: false }, ROW.default);
+    t
+}
+
+/// Where a hidden panel comes back when the place it had is gone.
+fn home(t: &Tree, panel: &str) -> Drop {
+    let beside = |family: &[&str]| family.iter().find(|p| **p != panel && t.shown(p)).map(|p| p.to_string());
+    if [SHAPES, TEXTURES].contains(&panel) {
+        return beside(&[SHAPES, TEXTURES]).map_or(Drop::Edge(Side::Bottom), Drop::Into);
+    }
+    match beside(&PROPERTIES) {
+        Some(p) if PROPERTIES.contains(&panel) => Drop::Into(p),
+        Some(p) => Drop::beside(&p, if panel == OUTLINER { Side::Top } else { Side::Bottom }),
+        None => Drop::Edge(Side::Right),
+    }
+}
+
+fn least_body(panel: &str) -> f32 {
+    match panel {
+        OUTLINER => LEAST_OUTLINER,
+        SHAPES | TEXTURES => SHELF_BODY,
+        p if PROPERTIES.contains(&p) => LEAST_PROPERTIES,
+        _ => host::LEAST_BODY,
+    }
+}
+
+fn tip(panel: &str) -> &'static str {
+    match panel {
+        OUTLINER => "Everything in the scene",
+        OBJECT => "The settings of what is selected",
+        MODIFIERS => "Changes that keep the original shape",
+        LOOK => "The settings of the picked material",
+        SCENE => "What belongs to the whole scene",
+        ENV => "The sky, sun and fog",
+        GAME_USE => "Whether the model is ready for a game",
+        CHECK => "Finds problems in the level (F7)",
+        SHAPES => "Shapes and lights to add",
+        TEXTURES => "Materials and textures to put on a model",
+        _ => "",
+    }
 }
 
 pub(super) fn tool_glyph(t: Tool) -> &'static str {
@@ -74,12 +162,40 @@ fn trim_number(v: f32) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-fn bottom_dock(ctx: &egui::Context, id: &'static str, open_h: f32) -> egui::Panel {
-    let panel = egui::Panel::bottom(id).frame(theme::flush_dock());
-    if dock::folded(ctx, id) {
-        panel.exact_size(dock::folded_height())
-    } else {
-        panel.resizable(true).default_size(open_h).size_range(dock::folded_height()..=f32::INFINITY)
+/// The panels' bodies, with what they work on.
+struct Panels<'a, 'c> {
+    tab: &'a mut BuildTab,
+    scene: &'a mut BuildScene,
+    cx: &'a mut TabCtx<'c>,
+}
+
+impl Content for Panels<'_, '_> {
+    fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
+        let Panels { tab, scene, cx } = self;
+        match panel {
+            OUTLINER => tab.outliner_panel(ui, scene, cx),
+            SHAPES | TEXTURES => inset(ui, |ui| tab.shelf_panel(ui, scene, cx, panel)),
+            CHECK => inset(ui, |ui| tab.checker_panel(ui, scene, cx)),
+            _ => {
+                egui::ScrollArea::vertical().id_salt(("build_panel", panel)).auto_shrink([false, false]).show(ui, |ui| {
+                    inset(ui, |ui| match panel {
+                        MODIFIERS => tab.modifiers_panel(ui, scene),
+                        LOOK => tab.look_body(ui, scene, cx),
+                        SCENE => tab.scene_body(ui, scene, cx),
+                        ENV => tab.env_panel(ui, scene, cx),
+                        GAME_USE => tab.game_use_panel(ui, scene),
+                        _ => tab.object_body(ui, scene, cx),
+                    });
+                });
+            }
+        }
+    }
+    fn least_body(&self, panel: &str) -> f32 {
+        least_body(panel)
+    }
+    fn hides(&self, side: Side) -> bool {
+        // N hides the columns; the shelf stays.
+        self.tab.hide_side && side.upright()
     }
 }
 
@@ -92,166 +208,104 @@ impl BuildTab {
             .show(ui, |ui| theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene)));
     }
 
-    pub(super) fn side_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        egui::Panel::right("build_side").default_size(SIDE_W).size_range(SIDE_MIN_W..=SIDE_MAX_W).frame(egui::Frame::NONE).show_still(
-            ui,
-            |ui| {
-                let h = ui.available_height();
-                let ctx = ui.ctx().clone();
-                egui::Panel::top("build_outliner")
-                    .frame(theme::flush_dock())
-                    .resizable(true)
-                    .default_size(h * OUTLINER_SHARE)
-                    .size_range(dock::folded_height()..=h)
-                    .show_still(ui, |ui| self.outliner_dock(ui, scene, cx));
-                if self.kind == Kind::Model {
-                    let open = size::HEADER + size::ROW * GAME_USE_ROWS;
-                    bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
-                }
-                if self.kind == Kind::Level && self.lv.check.open {
-                    let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
-                    bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
-                }
-                bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
-                egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));
-            },
-        );
-    }
-
-    fn outliner_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let spec = PanelSpec { id: "build_outliner", tabs: OUTLINER, active: 0, menu: false, fold: false, control_rows: 1, footer: true };
-        let mut q = std::mem::take(&mut self.list_q);
-        let needle = q.clone();
-        let mut search = |ui: &mut egui::Ui| {
-            ui.add_sized(vec2(ui.available_width(), size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Find an object"));
-        };
-        let mut want: Option<&'static str> = None;
-        let picked = !self.sel.objs.is_empty();
-        let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut *cx));
-        let mut footer = |ui: &mut egui::Ui| {
-            ui.spacing_mut().item_spacing.x = size::GAP_S;
-            crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
-                let mut g = me.borrow_mut();
-                let (this, scene, cx) = &mut *g;
-                this.add_menu_bar(ui, scene, cx);
-            });
-            if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
-                want = Some("collection");
-            }
-            if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
-                want = Some("duplicate");
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
-                    want = Some("delete");
-                }
-            });
-        };
-        let parts = Parts { controls: Some(&mut search), footer: Some(&mut footer), ..Parts::default() };
-        dock::show(ui, &spec, parts, |ui| {
-            let mut g = me.borrow_mut();
-            let (this, scene, cx) = &mut *g;
-            this.list_q = needle;
-            let share = if this.kind == Kind::Model && !scene.collections.is_empty() { COLLECTIONS_SHARE } else { 1.0 };
-            let h = ui.available_height() * share;
-            this.scene_list(ui, scene, h);
-            this.collections_list(ui, scene, cx);
-        });
-        drop(me);
-        self.list_q = q;
-        match want {
-            Some("collection") => self.ask_collection(&ui.ctx().clone()),
-            Some("duplicate") => self.obj_op(scene, super::panels::ObjOp::Duplicate),
-            Some("delete") => self.obj_op(scene, super::panels::ObjOp::Delete),
-            _ => {}
-        }
-    }
-
-    fn props_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let tabs = side_tabs(self.kind);
-        let active = SIDE_TABS.iter().position(|t| *t == self.side).unwrap_or(0);
-        let spec = PanelSpec { id: "build_props", tabs: &tabs, active, menu: false, fold: false, control_rows: 0, footer: false };
-        let out = dock::show(ui, &spec, Parts::default(), |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                inset(ui, |ui| self.side_body(ui, scene, cx));
-            });
-        });
-        if let Some(i) = out.picked {
-            self.side = SIDE_TABS[i];
-        }
-    }
-
-    fn env_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let spec = PanelSpec { id: "build_env", tabs: ENV, active: 0, menu: false, fold: true, control_rows: 0, footer: false };
-        dock::show(ui, &spec, Parts::default(), |ui| {
-            egui::ScrollArea::vertical().id_salt("build_env_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                inset(ui, |ui| self.env_panel(ui, scene, cx));
-            });
-        });
-    }
-
-    fn game_use_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let spec = PanelSpec { id: "build_game_use", tabs: GAME_USE, active: 0, menu: false, fold: true, control_rows: 0, footer: false };
-        let tris = self.r.stats.tris;
-        let textures: std::collections::HashSet<u32> = scene.materials.iter().filter_map(|m| m.tex).collect();
-        dock::show(ui, &spec, Parts::default(), |ui| {
-            egui::ScrollArea::vertical().id_salt("build_game_use_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                inset(ui, |ui| {
-                    fact_row(ui, "Triangles", &tris.to_string());
-                    fact_row(ui, "Textures", &textures.len().to_string());
-                    ui.add_space(size::GAP_S);
-                    self.journey_strip(ui, scene);
-                });
-            });
-        });
-    }
-
-    pub(super) fn shelf_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let open = size::HEADER + size::CONTROL + TILE.y + 2.0 * size::INSET + size::GAP_M;
-        bottom_dock(&ui.ctx().clone(), "build_strip", open).show(ui, |ui| {
+    /// The panels around the view, which goes in what is left. Playing hides them all.
+    pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        let (ctx, kind) = (ui.ctx().clone(), self.kind);
+        let playing = self.lv.play.is_some();
+        if !playing {
             self.mat_drag = None;
-            let spec = PanelSpec {
-                id: "build_strip",
-                tabs: SHELF,
-                active: self.shelf as usize,
-                menu: false,
-                fold: true,
-                control_rows: 1,
-                footer: false,
-            };
-            let mut q = std::mem::take(&mut self.shelf_q);
-            let needle = q.clone();
-            let hint = if self.shelf == 0 {
-                "Click adds it at the view centre. Drag it into the view to place it"
-            } else {
-                "Click gives the selection this texture. Drag it onto a model (Shift: one face)"
-            };
-            let mut controls = |ui: &mut egui::Ui| {
-                let w = size::CARD_W.min(ui.available_width() / 2.0);
-                ui.add_sized(vec2(w, size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Search"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(hint).size(text::SMALL).color(theme::TEXT_MUTED)).truncate());
-                });
-            };
-            let parts = Parts { controls: Some(&mut controls), ..Parts::default() };
-            let out = dock::show(ui, &spec, parts, |ui| {
-                self.shelf_q = needle;
-                egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.add_space(size::GAP_S);
-                    ui.horizontal(|ui| {
-                        ui.add_space(size::INSET);
-                        if self.shelf == 0 {
-                            self.shapes_shelf(ui, scene, cx);
-                        } else {
-                            self.texture_shelf(ui, scene, cx);
+        }
+        if let Some(p) = self.want_panel.take() {
+            host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
+        }
+        host(kind).show(ui, || default_tree(kind), playing, &mut Panels { tab: self, scene, cx });
+        // The leak's line stays in the view only while the Checker does.
+        if !self.lv.check.leak.is_empty() && !self.checker_shown(&ctx) {
+            self.lv.check.leak.clear();
+        }
+    }
+
+    pub(super) fn checker_shown(&self, ctx: &egui::Context) -> bool {
+        host(self.kind).load(ctx, || default_tree(self.kind)).shown(CHECK)
+    }
+
+    pub(super) fn toggle_checker(&mut self, ctx: &egui::Context, scene: &BuildScene, shared: &Shared) {
+        if self.checker_shown(ctx) {
+            host(self.kind).put_away(ctx, || default_tree(self.kind), CHECK);
+        } else {
+            self.want_panel = Some(CHECK);
+            self.run_checks(scene, shared);
+        }
+    }
+
+    /// The ☰ menu's list of panels.
+    pub(super) fn panel_rows(&self, ui: &mut egui::Ui) {
+        let kind = self.kind;
+        crate::ui::menu::sub(ui, "docks", "Panels", |ui| {
+            host(kind).show_rows(ui, || default_tree(kind), home, tip);
+            ui.separator();
+            host(kind).reset_row(ui, || default_tree(kind));
+        });
+    }
+
+    fn outliner_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        let picked = !self.sel.objs.is_empty();
+        theme::edge_bar(ui, "build_outliner_foot", false, |ui| {
+            theme::inset_row().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = size::GAP_S;
+                    crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
+                        self.add_menu_bar(ui, scene, cx)
+                    });
+                    if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
+                        self.ask_collection(&ui.ctx().clone());
+                    }
+                    if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
+                        self.obj_op(scene, super::panels::ObjOp::Duplicate);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
+                            self.obj_op(scene, super::panels::ObjOp::Delete);
                         }
                     });
                 });
             });
-            self.shelf_q = q;
-            if let Some(i) = out.picked {
-                self.shelf = i as u8;
+        });
+        theme::inset_row().show(ui, |ui| {
+            ui.add_sized(vec2(ui.available_width(), size::CONTROL), theme::kit::TextEdit::search(&mut self.list_q, "Find an object"));
+        });
+        let share = if self.kind == Kind::Model && !scene.collections.is_empty() { COLLECTIONS_SHARE } else { 1.0 };
+        let h = ui.available_height() * share;
+        self.scene_list(ui, scene, h);
+        self.collections_list(ui, scene, cx);
+    }
+
+    fn game_use_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        let textures: std::collections::HashSet<u32> = scene.materials.iter().filter_map(|m| m.tex).collect();
+        fact_row(ui, "Triangles", &self.r.stats.tris.to_string());
+        fact_row(ui, "Textures", &textures.len().to_string());
+        ui.add_space(size::GAP_S);
+        self.journey_strip(ui, scene);
+    }
+
+    /// The tiles of `panel` in rows that wrap, so none is cut at the side and the wheel scrolls them.
+    fn shelf_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, panel: &str) {
+        ui.horizontal(|ui| {
+            let w = size::CARD_W.min(ui.available_width() / 2.0);
+            ui.add_sized(vec2(w, size::CONTROL), theme::kit::TextEdit::search(&mut self.shelf_q, "Search"));
+            if panel == TEXTURES && self.kind == Kind::Level {
+                self.shelf_filter_ui(ui, scene);
             }
+        });
+        egui::ScrollArea::vertical().id_salt(("build_shelf", panel)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::splat(size::GAP_S);
+                if panel == SHAPES {
+                    self.shapes_shelf(ui, scene, cx);
+                } else {
+                    self.texture_shelf(ui, scene, cx);
+                }
+            });
         });
     }
 

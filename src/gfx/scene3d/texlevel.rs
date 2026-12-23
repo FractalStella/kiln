@@ -4,7 +4,6 @@ use emesh::{Face, Tx};
 
 #[derive(Default)]
 pub struct LevelExt {
-    pub tex_q: String,
     pub tex_filter: u8,
     pub recent: Vec<MatId>,
     pub used: (u64, HashMap<MatId, usize>),
@@ -281,6 +280,7 @@ impl BuildTab {
         Ok(n)
     }
 
+    /// Which textures the shelf shows, in the row of its search field.
     pub(super) fn shelf_filter_ui(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
         if let Some(a) = self.active_mat {
             if self.lv.recent.first() != Some(&a) {
@@ -300,29 +300,18 @@ impl BuildTab {
             }
             self.lv.used = (scene.sgen, c);
         }
-        ui.vertical(|ui| {
-            ui.set_width(150.0);
-            ui.add(crate::theme::kit::TextEdit::search(&mut self.lv.tex_q, "Search textures").desired_width(146.0));
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for (k, l, t) in [
-                    (0u8, "All", "Every material"),
-                    (1, "Used", "Only textures used in this level"),
-                    (2, "Recent", "The ones you used last, newest first"),
-                    (3, "Starred", "Your starred textures (right-click one: Star)"),
-                ] {
-                    if crate::theme::kit::selectable_label(ui, self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
-                        self.lv.tex_filter = k;
-                    }
-                }
-            });
-        });
-    }
-    pub(super) fn shelf_keep(&self, scene: &BuildScene, id: MatId, name: &str) -> bool {
-        let q = self.lv.tex_q.trim().to_lowercase();
-        if !q.is_empty() && !name.to_lowercase().contains(&q) {
-            return false;
+        for (k, l, t) in [
+            (0u8, "All", "Every material"),
+            (1, "Used", "Only textures used in this level"),
+            (2, "Recent", "The ones you used last, newest first"),
+            (3, "Starred", "Your starred textures (right-click one: Star)"),
+        ] {
+            if crate::theme::kit::selectable_label(ui, self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
+                self.lv.tex_filter = k;
+            }
         }
+    }
+    pub(super) fn shelf_keep(&self, scene: &BuildScene, id: MatId) -> bool {
         match self.lv.tex_filter {
             1 => self.lv.used.1.get(&id).copied().unwrap_or(0) > 0,
             2 => self.lv.recent.contains(&id),

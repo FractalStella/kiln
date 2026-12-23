@@ -157,7 +157,7 @@ pub fn env_rows(ui: &mut egui::Ui, e: &mut Env) -> bool {
         |ui| {
             ch |= crate::ui::colour::button(ui, &mut e.sky.top).changed();
             ui.label(RichText::new("to").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
-            ch |= swatch_hex(ui, &mut e.sky.horizon);
+            ch |= crate::ui::colour::button(ui, &mut e.sky.horizon).changed();
         },
     );
     env_row(ui, "Ground", "The colour under the horizon", |ui| ch |= swatch_hex(ui, &mut e.sky.ground));

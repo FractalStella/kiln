@@ -2598,7 +2598,7 @@ impl BuildTab {
                 continue;
             }
             if k == Key::F7 && self.kind == Kind::Level {
-                self.lv.check.open = true;
+                self.want_panel = Some(super::docks::CHECK);
                 self.run_checks(scene, cx.shared);
                 continue;
             }

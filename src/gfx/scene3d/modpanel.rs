@@ -38,7 +38,6 @@ fn pick_axis(ui: &mut egui::Ui, label: &str, axis: &mut u8) {
 impl BuildTab {
     pub(super) fn modifiers_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
-            ui.add_space(12.0);
             crate::theme::empty_note(
                 ui,
                 "select",

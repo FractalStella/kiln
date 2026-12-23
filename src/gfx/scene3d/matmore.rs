@@ -62,10 +62,10 @@ impl MapKind {
     pub const ALL: [MapKind; 4] = [MapKind::Roughness, MapKind::Metal, MapKind::Occlusion, MapKind::Height];
     pub fn label(self) -> &'static str {
         match self {
-            MapKind::Roughness => "roughness map",
-            MapKind::Metal => "metal map",
-            MapKind::Occlusion => "occlusion map",
-            MapKind::Height => "height map",
+            MapKind::Roughness => "Roughness map",
+            MapKind::Metal => "Metal map",
+            MapKind::Occlusion => "Occlusion map",
+            MapKind::Height => "Height map",
         }
     }
     pub fn links(self) -> [&'static str; 2] {
@@ -514,13 +514,13 @@ impl BuildTab {
         }
     }
 
-    pub(super) fn material_extras(&mut self, ui: &mut egui::Ui, shared: &Shared, m: &mut Material) {
+    /// The rows of the maps beside the normal map (Model only).
+    pub(super) fn material_maps(&mut self, ui: &mut egui::Ui, shared: &Shared, m: &mut Material) {
         if self.kind != Kind::Model {
             return;
         }
         for kind in MapKind::ALL {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(kind.label());
+            crate::theme::kit::prop_row(ui, kind.label(), "", |ui| {
                 let now = m.map(kind);
                 let shown = now.and_then(|t| shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
                 let mut pick = now;
@@ -544,6 +544,12 @@ impl BuildTab {
                     }
                 }
             });
+        }
+    }
+
+    pub(super) fn material_coat(&mut self, ui: &mut egui::Ui, m: &mut Material) {
+        if self.kind != Kind::Model {
+            return;
         }
         crate::theme::kit::Fold::new("Coat, glass and specular").id_salt("material_coat").show(ui, |ui| {
             let mut c = m.coat;

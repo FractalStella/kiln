@@ -10,7 +10,6 @@ pub struct Problem {
 }
 #[derive(Default)]
 pub struct Checker {
-    pub open: bool,
     pub items: Vec<Problem>,
     pub leak: Vec<Vec3>,
     pub ran: bool,
@@ -307,11 +306,13 @@ impl BuildTab {
         self.lv.check.leak = leak;
         self.lv.check.ran = true;
     }
-    pub(super) fn checker_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+    /// The Checker panel's body: the row of buttons over the problems it found.
+    pub(super) fn checker_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         use crate::theme::{self, size, text};
-        use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
-        const TABS: &[PanelTab<'static>] = &[PanelTab { glyph: "check", name: "Checker F7", colour: theme::GROUP_4 }];
-        let spec = PanelSpec { id: "build_check", tabs: TABS, active: 0, menu: false, fold: true, control_rows: 1, footer: false };
+        // The panel may already be there when Kiln starts: never "No problems found" before a check has run.
+        if !self.lv.check.ran {
+            self.run_checks(scene, cx.shared);
+        }
         let mut go: Option<Problem> = None;
         let mut rerun = false;
         let (e, wn) =
@@ -319,7 +320,7 @@ impl BuildTab {
         let names: Vec<Option<String>> =
             self.lv.check.items.iter().map(|p| p.obj.and_then(|id| scene.obj(id)).map(|o| o.name.clone())).collect();
         let mut outdoor = self.lv.check.outdoor;
-        let mut controls = |ui: &mut egui::Ui| {
+        ui.horizontal_wrapped(|ui| {
             if theme::btn_icon(ui, "redo", "Check again").clicked() {
                 rerun = true;
             }
@@ -327,46 +328,39 @@ impl BuildTab {
                 rerun = true;
             }
             ui.label(egui::RichText::new(format!("{e} errors, {wn} warnings")).size(text::SMALL).color(theme::TEXT_MUTED));
-        };
+        });
         let items = &self.lv.check.items;
-        let parts = Parts { controls: Some(&mut controls), ..Parts::default() };
-        dock::show(ui, &spec, parts, |ui| {
-            egui::ScrollArea::vertical().id_salt("build_check_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                super::docks::inset(ui, |ui| {
-                    if items.is_empty() {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                            theme::glyph(ui.painter(), "check", r.center(), theme::SUCCESS);
-                            ui.label(egui::RichText::new("No problems found").color(theme::TEXT_SECONDARY));
-                        });
-                    }
-                    for (pr, name) in items.iter().zip(&names) {
-                        let colour = match pr.level {
-                            2 => theme::DANGER,
-                            1 => theme::WARNING,
-                            _ => theme::TEXT_MUTED,
-                        };
-                        ui.horizontal(|ui| {
-                            ui.set_min_height(size::ROW);
-                            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                            theme::glyph(ui.painter(), "warning", r.center(), colour);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if let Some(n) = name {
-                                    ui.label(egui::RichText::new(n).size(text::SMALL).color(theme::TEXT_MUTED));
-                                }
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    let l = ui.add(egui::Label::new(&pr.msg).truncate().sense(egui::Sense::click()));
-                                    if (pr.obj.is_some() || pr.at.is_some())
-                                        && l.on_hover_text("Click to select it and look at it").clicked()
-                                    {
-                                        go = Some(pr.clone());
-                                    }
-                                });
-                            });
-                        });
-                    }
+        egui::ScrollArea::vertical().id_salt("build_check_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            if items.is_empty() {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "check", r.center(), theme::SUCCESS);
+                    ui.label(egui::RichText::new("No problems found").color(theme::TEXT_SECONDARY));
                 });
-            });
+            }
+            for (pr, name) in items.iter().zip(&names) {
+                let colour = match pr.level {
+                    2 => theme::DANGER,
+                    1 => theme::WARNING,
+                    _ => theme::TEXT_MUTED,
+                };
+                ui.horizontal(|ui| {
+                    ui.set_min_height(size::ROW);
+                    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "warning", r.center(), colour);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(n) = name {
+                            ui.label(egui::RichText::new(n).size(text::SMALL).color(theme::TEXT_MUTED));
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            let l = ui.add(egui::Label::new(&pr.msg).truncate().sense(egui::Sense::click()));
+                            if (pr.obj.is_some() || pr.at.is_some()) && l.on_hover_text("Click to select it and look at it").clicked() {
+                                go = Some(pr.clone());
+                            }
+                        });
+                    });
+                });
+            }
         });
         self.lv.check.outdoor = outdoor;
         if rerun {
