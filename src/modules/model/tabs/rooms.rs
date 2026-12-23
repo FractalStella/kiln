@@ -972,6 +972,8 @@ pub struct Rooms {
     hist: crate::ui::history::History<Doc>,
     view: u8,
     todo: Vec<&'static str>,
+    /// The format picked in the floor plan's Export card.
+    plan_format: &'static str,
     thumbs: Vec<egui::TextureHandle>,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -1037,6 +1039,7 @@ impl Rooms {
             hist: crate::ui::history::History::new(Doc::default(), 100),
             view: 1,
             todo: vec![],
+            plan_format: "",
             thumbs: vec![],
         }
     }
@@ -1713,6 +1716,53 @@ impl Rooms {
         self.finish(&ctx);
     }
 }
+impl Rooms {
+    /// Export: the background picture, or the floor plan as a drawing or as plain 3D boxes.
+    fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        if self.doc.mode == 0 {
+            let card = ExportCard::new("rooms", "The floor plan as a drawing, or as 3D boxes")
+                .nothing_when(self.doc.plan.areas.is_empty(), "Draw a room first");
+            let mut what = "";
+            let pressed = card.show(ui, |ui, end| {
+                let list = [
+                    Format::new("svg", "Drawing (SVG)", "The floor plan with names and sizes, for sharing"),
+                    Format::new("obj", "3D boxes (OBJ)", "Floors, walls and boxes in metres, to build on in a 3D program"),
+                ];
+                what = export_card::formats(ui, &mut self.plan_format, &list);
+                end.main(format!("Export {}…", what.to_uppercase()));
+            });
+            match what {
+                "svg" if pressed => self.save_text("floorplan.svg", "svg", self.doc.plan.svg()),
+                "obj" if pressed => self.save_text("blockout.obj", "obj", self.doc.plan.obj()),
+                _ => {}
+            }
+            return;
+        }
+        let card = ExportCard::new("rooms", "The background as a picture")
+            .nothing_when(self.doc.items.is_empty(), "Put a piece in the room first");
+        let pressed = card.show(ui, |ui, end| {
+            let light = LIGHTS[self.doc.light as usize % LIGHTS.len()].to_lowercase();
+            let about = format!("{}, {light} light, as in the view", ["Shaded", "Line art"][self.doc.style as usize % 2]);
+            export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", &about)]);
+            theme::kit::prop_row(ui, "Size", "", |ui| {
+                let label = |i: usize| format!("{} x {}", SIZES[i].0, SIZES[i].1);
+                let now = label(self.doc.size as usize % SIZES.len());
+                theme::kit::ComboBox::from_id_salt("rooms_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
+                    for i in 0..SIZES.len() {
+                        theme::kit::selectable_value(ui, &mut self.doc.size, i as u8, label(i));
+                    }
+                });
+            });
+            let tip = "Writes NAME_guides.png beside it, a see-through layer for your drawing program";
+            theme::kit::switch(ui, &mut self.doc.guides_file, "Perspective guides too", tip);
+            end.main("Export PNG…");
+        });
+        if pressed {
+            self.todo.push("render");
+        }
+    }
+}
 impl Tab for Rooms {
     fn undo_step(&mut self, redo: bool) -> bool {
         self.todo.push(if redo { "redo" } else { "undo" });
@@ -1746,6 +1796,9 @@ impl Tab for Rooms {
             ui.close();
         }
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");
@@ -1766,9 +1819,7 @@ impl Tab for Rooms {
         self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) =
             (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
-        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file);
         let mut todo: Vec<&'static str> = vec![];
-        let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         let mut mode = self.doc.mode;
         theme::module_bar(
             ui,
@@ -1821,31 +1872,10 @@ impl Tab for Rooms {
                 crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
                     .on_hover_text("Perspective lines through the vanishing points, to line up drawings");
             },
-            |ui| {
-                let r = theme::primary_button(ui, "export", "Export", "Save the background as a PNG: pick the size here");
-                crate::theme::export_window(&r, |ui| {
-                    theme::section(ui, "Render the background");
-                    ui.label(egui::RichText::new("Size").color(theme::TEXT_SECONDARY));
-                    theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
-                    ui.add_space(6.0);
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut guides_file,
-                        "Also save the perspective guides",
-                        "Writes NAME_guides.png next to it, a see-through layer for your painting program",
-                    );
-                    ui.label(egui::RichText::new(&look).small().color(theme::TEXT_MUTED));
-                    ui.add_space(8.0);
-                    if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
-                        todo.push("render");
-                        ui.close();
-                    }
-                });
-            },
+            |_| {},
         );
         self.status_bar(ui);
-        (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) =
-            (view, cam, fov, light, style, guides, size, guides_file);
+        (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides) = (view, cam, fov, light, style, guides);
         self.todo.extend(todo);
         let spec = crate::ui::dock::PanelSpec {
             id: "rooms_lib_dock",

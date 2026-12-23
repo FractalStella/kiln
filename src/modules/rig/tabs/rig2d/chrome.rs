@@ -83,7 +83,7 @@ const REC_DOT: f32 = 3.0;
 const OPTION_SLIDER: f32 = 110.0;
 
 impl Rig2d {
-    /// The mode at the left; what shows, the zoom and Export at the right. Tools are in the column, their options in the
+    /// The mode at the left; what shows and the zoom at the right. Tools are in the column, their options in the
     /// row below.
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let has = self.doc.is_some();
@@ -118,13 +118,6 @@ impl Rig2d {
         };
         let right = |ui: &mut egui::Ui| {
             let this = &mut **me.borrow_mut();
-            crate::theme::enabled_group(ui, has, NO_FILE, |ui| {
-                let tip = "Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings";
-                if theme::primary_button(ui, "export", "Export", tip).clicked() {
-                    this.open_export();
-                }
-            });
-            ui.separator();
             let tips = ["Zoom in (scroll)", "Zoom out (scroll)", "Actual size (100%)", "Fit the whole rig in the view (F)"];
             if let Some(z) = crate::ui::canvas2d::zoom_buttons(ui, this.view.zoom, has, tips) {
                 this.view.press(z);

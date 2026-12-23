@@ -36,9 +36,9 @@ forge-ui src/gfx/scene3d/uv_editor.rs 6
 forge-ui src/gfx/scene3d/world.rs 3
 forge-ui src/modules/assets/tabs/library.rs 10
 forge-ui src/modules/audio/tabs/foley.rs 1
-forge-ui src/modules/audio/tabs/music.rs 7
+forge-ui src/modules/audio/tabs/music.rs 4
 forge-ui src/modules/audio/tabs/music/arrange.rs 2
-forge-ui src/modules/audio/tabs/studio.rs 3
+forge-ui src/modules/audio/tabs/studio.rs 2
 forge-ui src/modules/cut/tabs/cut/panels.rs 4
 forge-ui src/modules/fonts/tabs/font.rs 3
 forge-ui src/modules/forge/tabs/forge/anim/anim_panel.rs 1
@@ -66,14 +66,13 @@ forge-ui src/modules/mind/tabs/mind.rs 1
 forge-ui src/modules/model/tabs/pose/look.rs 1
 forge-ui src/modules/model/tabs/pose/look/detail.rs 2
 forge-ui src/modules/model/tabs/pose/panels.rs 7
-forge-ui src/modules/model/tabs/rooms.rs 4
+forge-ui src/modules/model/tabs/rooms.rs 3
 forge-ui src/modules/paint/tabs/paint/drops.rs 1
 forge-ui src/modules/particles/tabs/particles.rs 1
 forge-ui src/modules/rig/tabs/rig2d/attach.rs 2
 forge-ui src/modules/rig/tabs/rig2d/bonesui.rs 1
 forge-ui src/modules/rig/tabs/rig2d/camera.rs 3
 forge-ui src/modules/rig/tabs/rig2d/drive_ui.rs 2
-forge-ui src/modules/rig/tabs/rig2d/exportui.rs 3
 forge-ui src/modules/rig/tabs/rig2d/fx_layers.rs 2
 forge-ui src/modules/rig/tabs/rig2d/fx_tracks.rs 1
 forge-ui src/modules/rig/tabs/rig2d/inspector.rs 1
@@ -330,7 +329,6 @@ window src/modules/forge/tabs/forge/script/scripts.rs 1
 window src/modules/forge/tabs/forge/stage/arrange.rs 1
 window src/modules/git/tabs/projects/tools.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
-window src/modules/rig/tabs/rig2d/exportui.rs 1
 window src/ui/shortcuts_window.rs 1
 second-menu - 0
 menu-row - 0

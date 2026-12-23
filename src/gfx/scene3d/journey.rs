@@ -462,8 +462,7 @@ impl BuildTab {
             }
             Act::Animate => self.pending = Some("animate".into()),
             Act::Export => {
-                self.export_asked = true;
-                ctx.request_repaint();
+                crate::ui::export_card::open(ctx, self.id());
             }
         }
     }

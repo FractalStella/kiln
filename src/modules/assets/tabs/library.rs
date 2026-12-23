@@ -51,6 +51,13 @@ enum Scope {
 struct ExportReq {
     scope: Scope,
     opts: ExportOpts,
+    /// The format picked: its place in the list for this scope.
+    format: usize,
+}
+impl ExportReq {
+    fn new(scope: Scope) -> Self {
+        ExportReq { scope, opts: ExportOpts::default(), format: 0 }
+    }
 }
 struct ImportJob {
     rx: mpsc::Receiver<ImportResult>,
@@ -117,6 +124,8 @@ pub struct Library {
     rename_buf: (Option<Key>, String),
     acts: Vec<Act>,
     exp: Option<ExportReq>,
+    /// Opens the Export card for `exp`, from elsewhere than its button.
+    export_asked: bool,
     want_send: bool,
     pending_exp: Option<(Scope, ExportOpts)>,
     job: Option<Running>,
@@ -171,6 +180,7 @@ impl Library {
             rename_buf: (None, String::new()),
             acts: vec![],
             exp: None,
+            export_asked: false,
             want_send: false,
             pending_exp: None,
             job: None,
@@ -695,20 +705,6 @@ impl Library {
                 ui.add(crate::theme::slider(tile, 64.0..=192.0).show_value(false)).on_hover_text("Thumbnail size");
             },
             |ui| {
-                let (label, tip) = if n > 0 {
-                    (
-                        format!("Export {n} selected"),
-                        "Export the selected assets into a folder, ready for your engine. Formats and options next",
-                    )
-                } else {
-                    (
-                        "Export all".to_string(),
-                        "Export the whole project into a folder, ready for your engine. Select assets first to export only those",
-                    )
-                };
-                if crate::theme::primary_button(ui, "export", &label, tip).clicked() {
-                    acts.push(if n > 0 { "exp_sel" } else { "exp_all" });
-                }
                 if crate::ui::files::game_project().is_some()
                     && crate::theme::quiet_button(
                         ui,
@@ -745,8 +741,6 @@ impl Library {
 
     fn act(&mut self, a: &str) {
         match a {
-            "exp_sel" => self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }),
-            "exp_all" => self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }),
             "send_game" => self.want_send = true,
             "all" => {
                 for &i in &self.view {
@@ -1007,7 +1001,7 @@ impl Library {
                     .on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...")
                     .clicked()
                 {
-                    self.exp = Some(ExportReq { scope: Scope::One(it.key), opts: ExportOpts::default() });
+                    self.ask_export(Scope::One(it.key));
                 }
             });
             self.organise_panel(ui, &it);
@@ -1110,17 +1104,68 @@ impl Library {
         }
     }
 
-    fn export_dialog(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+    fn ask_export(&mut self, scope: Scope) {
+        self.exp = Some(ExportReq::new(scope));
+        self.export_asked = true;
+    }
+
+    /// Export at the right end of the top bar (`Tab::bar_end`): the picked assets, or all of them.
+    fn export_card(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
+        use crate::ui::export_card::{self, ExportCard};
+        const CARD: &str = "library";
+        if std::mem::take(&mut self.export_asked) {
+            export_card::open(ui.ctx(), CARD);
+        } else if !export_card::is_open(ui.ctx(), CARD) {
+            let scope = if self.sel.is_empty() { Scope::All } else { Scope::Selected };
+            self.exp = Some(ExportReq::new(scope));
+        }
+        let card = ExportCard::new(CARD, "The selected assets, or the whole project, into a folder for your game");
+        let pressed =
+            card.nothing_when(self.items.is_empty(), "Make or import something first").show(ui, |ui, end| self.export_rows(ui, end));
+        if pressed && let Some(r) = self.exp.take() {
+            self.start_export(r.scope, r.opts, cx);
+        }
+        // Only an open card keeps its choices; the keys of the list look at `exp` too.
+        if !export_card::is_open(ui.ctx(), CARD) {
+            self.exp = None;
+        }
+    }
+
+    fn export_rows(&mut self, ui: &mut egui::Ui, end: &mut crate::ui::export_card::End) {
+        use crate::ui::export_card::{Format, formats};
         let one = match self.exp.as_ref().map(|r| r.scope.clone()) {
             Some(Scope::One(k)) => self.item(k).map(|i| (i.key, i.animated)),
             _ => None,
         };
         let Some(req) = &mut self.exp else { return };
-        let title = match &req.scope {
-            Scope::All => format!("Export for {}: whole project", "Godot"),
-            Scope::Selected => format!("Export {} selected", self.sel.len()),
-            Scope::One(_) => "Export asset".to_string(),
-        };
+        let picked = self.sel.len();
+        let was = req.scope.clone();
+        crate::theme::kit::prop_row(ui, "What", "", |ui| {
+            let label = |scope: &Scope| match scope {
+                Scope::All => "The whole project".to_string(),
+                Scope::Selected => format!("The selected assets ({picked})"),
+                Scope::One(_) => "This asset".to_string(),
+            };
+            let mut choices = vec![Scope::All, Scope::Selected];
+            if matches!(was, Scope::One(_)) {
+                choices.push(was.clone());
+            }
+            crate::theme::kit::ComboBox::from_id_salt("lib_scope").width(ui.available_width()).selected_text(label(&was)).show_ui(
+                ui,
+                |ui| {
+                    for scope in choices.into_iter().filter(|s| *s != Scope::Selected || picked > 0) {
+                        let name = label(&scope);
+                        crate::theme::kit::selectable_value(ui, &mut req.scope, scope, name);
+                    }
+                },
+            );
+        });
+        if req.scope != was {
+            // Another list of formats: drawn from the next frame on.
+            *req = ExportReq::new(req.scope.clone());
+            ui.ctx().request_repaint();
+            return;
+        }
         let eng = "Godot";
         let engine_files = ExportOpts { sheet: false, frames: false, ..Default::default() };
         let mut pre: Vec<(String, ExportOpts, &str)> = vec![];
@@ -1152,32 +1197,67 @@ impl Library {
                 pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs"));
             }
         }
-        let answer = Dialog::new(title).main("Choose folder and export…").icon("export").wide().show(ctx, |ui, _| {
+        let list: Vec<Format<usize>> = pre.iter().enumerate().map(|(i, (name, _, about))| Format::new(i, name, about)).collect();
+        let before = req.format;
+        let format = formats(ui, &mut req.format, &list);
+        if req.format != before {
+            let kept = std::mem::replace(&mut req.opts, pre[format].1.clone());
             let o = &mut req.opts;
-            crate::theme::section(ui, "Format");
-            ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
-                if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
-            crate::theme::kit::Fold::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
-                crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
-                crate::theme::kit::checkbox(ui, &mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
-                crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
-                if matches!(req.scope, Scope::All) { crate::forge_ui::toggle(ui, &mut o.level, "Build scene as a level folder (glb + environment + tscn)", ""); }
-            });
-            if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }
-            if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); crate::theme::kit::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { crate::theme::kit::selectable_value(ui, &mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
-                ui.label("px"); crate::theme::kit::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { crate::theme::kit::selectable_value(ui, &mut o.frame_px, s, s.to_string()); } });
-                ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
-            { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(crate::theme::kit::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
-            crate::theme::section(ui, "Where");
-            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
-            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
-        });
-        if answer == Answer::Main {
-            let r = self.exp.take().unwrap();
-            self.start_export(r.scope, r.opts, cx);
-        } else if answer == Answer::Cancel {
-            self.exp = None;
+            (o.fps, o.grid, o.frame_px, o.seconds, o.res) = (kept.fps, kept.grid, kept.frame_px, kept.seconds, kept.res);
         }
+        {
+            let o = &mut req.opts;
+            crate::theme::kit::Fold::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
+                crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", "");
+                crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
+                crate::theme::kit::checkbox(ui, &mut o.anim_shader, "Animated textures: .gdshader");
+                crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", "");
+                crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
+                crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", "");
+                crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", "");
+                crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", "");
+                crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
+                if matches!(req.scope, Scope::All) {
+                    crate::forge_ui::toggle(ui, &mut o.level, "Build scene as a level folder (glb + environment + tscn)", "");
+                }
+            });
+            if o.gif || o.apng || o.mp4 || o.webm {
+                ui.horizontal(|ui| {
+                    ui.label("GIF / APNG / video fps");
+                    ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0));
+                });
+            }
+            if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm {
+                ui.horizontal(|ui| {
+                    if o.sheet || o.frames {
+                        ui.label("frames");
+                        crate::theme::kit::ComboBox::from_id_salt("lib_grid")
+                            .selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid))
+                            .show_ui(ui, |ui| {
+                                for g in [2u32, 3, 4, 6, 8] {
+                                    crate::theme::kit::selectable_value(ui, &mut o.grid, g, format!("{g} x {g} = {}", g * g));
+                                }
+                            });
+                    }
+                    ui.label("px");
+                    crate::theme::kit::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| {
+                        for s in [32u32, 64, 128, 256, 512] {
+                            crate::theme::kit::selectable_value(ui, &mut o.frame_px, s, s.to_string());
+                        }
+                    });
+                    ui.label("loop (s)");
+                    ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05));
+                });
+            }
+            {
+                ui.horizontal(|ui| {
+                    ui.label("Godot res:// root");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder"));
+                });
+            }
+        }
+        end.place("Into a folder you choose next, sorted by kind with an INDEX.md");
+        end.main("Export…");
     }
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
@@ -1588,6 +1668,9 @@ impl Tab for Library {
     fn loaded(&self) -> bool {
         self.refreshed
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.export_card(ui, cx);
+    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::ui::menu::item_if(ui, !self.view.is_empty(), "select", "Select all shown")
             .on_disabled_hover_text("Nothing is shown")
@@ -1614,10 +1697,6 @@ impl Tab for Library {
             .clicked()
         {
             self.act("import_dir");
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "export", "Export the whole project…").clicked() {
-            self.act("exp_all");
             ui.close();
         }
         ui.separator();
@@ -1729,7 +1808,6 @@ impl Tab for Library {
                 );
             }
         });
-        self.export_dialog(&ctx, cx);
         self.confirm_dialog(&ctx);
         self.apply_acts(cx);
         flush_status(&mut self.status);

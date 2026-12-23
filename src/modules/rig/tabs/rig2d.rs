@@ -1056,7 +1056,7 @@ impl Rig2d {
         self.confirm_dialog(ctx);
         self.open_ask_dialog(ctx);
         self.import_dialog(ctx);
-        self.export_window(ctx);
+        self.poll_export();
         if self.dirty {
             ctx.request_repaint();
         }
@@ -2075,6 +2075,9 @@ impl Tab for Rig2d {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menus(ui);
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rig_name");
@@ -2360,8 +2363,10 @@ impl Rig2d {
             self.t = t;
             self.refresh_pose();
         }
-        if step == "export" {
-            self.ex.open = true;
+        if step == "export"
+            && let Some(ctx) = &self.ectx
+        {
+            crate::ui::export_card::open(ctx, "rig2d");
         }
     }
 }

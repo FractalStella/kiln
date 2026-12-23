@@ -51,8 +51,8 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner,
-    parse_number, slider, status_item, stretch_button, stretch_symbol,
+    danger, destroys, drag_value, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, slider, status_item,
+    stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;

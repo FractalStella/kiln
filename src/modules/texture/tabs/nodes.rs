@@ -542,7 +542,7 @@ impl Tab for NodesTab {
         }
         if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) {
             if graph.is_some() {
-                theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     self.export_menu(ui, cx, &g, id);
                 });
             }

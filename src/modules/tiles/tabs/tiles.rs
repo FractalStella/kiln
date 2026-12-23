@@ -1936,7 +1936,7 @@ impl Tab for Tiles {
             },
         );
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| {
+            crate::ui::export_card::buttons_under(&r, |ui| {
                 theme::section(ui, "Game engine");
                 if ui.add_enabled(has, crate::theme::kit::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions and terrain templates as terrain sets, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
                 theme::section(ui, "Files");

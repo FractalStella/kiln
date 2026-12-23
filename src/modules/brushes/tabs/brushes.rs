@@ -405,6 +405,18 @@ impl Tab for Brushes {
             ui.close();
         }
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let Some(brush) = self.set.get_mut(self.info.cur) else { return };
+        let pressed = ExportCard::new("brushes", "This brush as a file, for another computer or person").show(ui, |ui, end| {
+            export_card::name_row(ui, &mut brush.name, "My brush");
+            export_card::formats(ui, &mut (), &[Format::new((), "Kiln brush (.kbrush)", "The brush with its tip, paper and settings")]);
+            end.main("Export .kbrush…");
+        });
+        if pressed {
+            self.todo.push("export_kbrush".into());
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.delete_question(ui.ctx());
         // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
@@ -461,9 +473,6 @@ impl Tab for Brushes {
                     .on_hover_text("Written into the saved brush file");
             },
             |ui| {
-                if theme::primary_button(ui, "export", "Export", "Save this brush as a Kiln brush file (.kbrush)").clicked() {
-                    want = Some("export_kbrush");
-                }
                 let (label, tip) = if unsaved {
                     (
                         "Save to My brushes •",

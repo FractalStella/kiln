@@ -243,7 +243,7 @@ impl Music {
             },
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "This sound, or the whole list");
-                theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     if crate::theme::btn(ui, "This sound (.wav)…").on_hover_text("The selected sound as one file").clicked() {
                         export = true;
                         ui.close();

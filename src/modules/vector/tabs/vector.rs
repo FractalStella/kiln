@@ -1140,7 +1140,7 @@ impl Tab for Vector {
             },
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "SVG for other programs, or a picture");
-                crate::theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     for (k, label) in ["SVG…", "PNG, same size…", "PNG, 2× size…", "PNG, 4× size…", "Send to Assets"].iter().enumerate()
                     {
                         if crate::theme::btn_any(ui, *label).clicked() {

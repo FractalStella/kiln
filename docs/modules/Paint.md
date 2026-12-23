@@ -183,7 +183,7 @@ Edit menu: Invert selection, Select layer pixels, Grow, Shrink, Feather, Border,
 - Pen pressure curve (`pen_curve.rs`): one global curve (floor, full point, gamma) applied in `Paint::shaped_pressure`; the test-stroke pad calibrates it; saved in egui persisted data. It is in View › Paint settings (`chrome.rs::settings_menu` runs `pen_curve_page`).
 
 ## Files, colour, timelapse (QA-0178, 0209, 0205)
-- File types (`file_formats.rs`): the Export window has PNG, JPEG (quality), WebP (lossless), TIFF and layered PSD, with a colour profile and 16-bit for PNG/TIFF; opening .psd/.psb reads the layers. Layered file dialogs say "Layered images".
+- File types (`file_formats.rs`): the Export card (`exporting.rs`, on `ui::export_card`) has PNG, JPEG (quality), WebP (lossless), TIFF and layered PSD, with a colour profile and 16-bit for PNG/TIFF; opening .psd/.psb reads the layers. Layered file dialogs say "Layered images".
 - Colour management (`util/colour_space.rs`: sRGB, Display P3, Adobe RGB, Rec. 2020 as matrix ICC profiles; the sRGB curve is `util::color::srgb_to_linear`, shared with `gfx::pigment`): imports convert to sRGB, exports convert out.
 - Timelapse (`timelapse.rs`): one dock (`timelapse_page`, View › Docks › Timelapse) records the canvas, replays it and exports it, Full/Short to MP4/GIF/APNG through `texgen::animenc`; frames up to 512 px, thinned past 600; saved as `timelapse/<canvas>.json` + PNGs.
 

@@ -1,4 +1,3 @@
-use super::formatui::OTHER_FORMATS;
 use super::*;
 use anyhow::Context as _;
 use std::cell::RefCell;
@@ -368,23 +367,6 @@ impl BuildTab {
             |ui| {
                 let mut g = me.borrow_mut();
                 let (this, scene, cx) = &mut *g;
-                let label = "Export".to_string();
-                let r = crate::theme::primary_button(
-                    ui,
-                    "export",
-                    &label,
-                    if level {
-                        "Export the level: a ready-to-drag engine bundle or a plain glTF"
-                    } else {
-                        "Export the model: glTF for any 3D app, or a ready-to-drag engine bundle"
-                    },
-                );
-                if std::mem::take(&mut this.export_asked) {
-                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&r));
-                }
-                crate::theme::export_window(&r, |ui| {
-                    this.export_menu(ui, scene, cx);
-                });
                 if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
                 ui.add_space(6.0);
                 let mut gs = scene.grid;
@@ -503,147 +485,6 @@ impl BuildTab {
             crate::modules::notify_brief(self.export_msg.clone());
         }
         self.poll_refs(scene, cx);
-    }
-    pub(super) fn export_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let engine = "Godot";
-        let level = self.kind == Kind::Level;
-        let animating = self.animating;
-        let owner = if animating { Some("animate") } else { None };
-        if self.kind == Kind::Model && (animating || !scene.anims.is_empty()) {
-            crate::theme::section(ui, "Clips in this export");
-            if scene.anims.is_empty() {
-                ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::TEXT_MUTED));
-            }
-            for a in &scene.anims {
-                ui.label(
-                    egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" }))
-                        .color(crate::theme::TEXT_SECONDARY),
-                );
-            }
-        }
-        crate::theme::section(ui, "File name");
-        let name = ui
-            .add(crate::theme::kit::TextEdit::singleline(&mut scene.name).desired_width(f32::INFINITY).hint_text("scene name"))
-            .on_hover_text("Scene name. Also the name of the exported files");
-        if name.lost_focus() && self.undo.get(self.undo_idx).is_some_and(|p| p.scene.name != scene.name) {
-            scene.touch();
-            self.commit(scene, "rename scene");
-        }
-        crate::theme::section(ui, "Export as");
-        if self.kind == Kind::Model
-            && scene.objects.iter().any(|o| o.skin.is_some())
-            && crate::theme::btn_any(ui, "VRM character (.vrm)…")
-                .on_hover_text("VRM 1.0: needs a humanoid skeleton. Shape keys become expressions")
-                .clicked()
-        {
-            let made = glb::export_glb_plain(scene, cx.shared)
-                .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::gfx::gfx3d::humanoid::bone_role));
-            match made {
-                Ok(bytes) => {
-                    let n = format!("{}.vrm", glb::slug(&scene.name));
-                    crate::ui::files::save_bytes(
-                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("VRM", &["vrm"]).set_file_name(&n),
-                        bytes,
-                    );
-                    ui.close();
-                }
-                Err(why) => crate::modules::notify_brief(format!("{why:#}")),
-            }
-        }
-        let bundle = |ui: &mut egui::Ui| {
-            let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)");
-            ui.label(
-                egui::RichText::new(format!("Ready to drag into {engine}: colliders, materials, lights, clips"))
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
-            r.clicked()
-        };
-        let gltf = |ui: &mut egui::Ui| {
-            let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
-            crate::theme::note(ui, crate::theme::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
-            r.clicked()
-        };
-        let (b, g) = if level {
-            let b = bundle(ui);
-            ui.add_space(4.0);
-            (b, gltf(ui))
-        } else {
-            let g = gltf(ui);
-            ui.add_space(4.0);
-            (bundle(ui), g)
-        };
-        if !level {
-            crate::theme::kit::menu_button(ui, "Other formats…", |ui| {
-                for (key, label, tip) in OTHER_FORMATS {
-                    let clicked = if matches!(key, "obj" | "stl" | "ply") {
-                        crate::ui::menu::item(ui, "", &label).on_hover_text(tip).clicked()
-                    } else {
-                        crate::platform::blender::ui::button(ui, label, tip, "Exporting this format")
-                    };
-                    if clicked {
-                        self.ask_format_export(key);
-                        ui.close();
-                    }
-                }
-            });
-        }
-        if g {
-            match glb::export_glb_plain(scene, cx.shared) {
-                Ok(bytes) => {
-                    let note = glb::export_note(scene);
-                    if !note.is_empty() {
-                        notify(Level::Warn, note.trim_start_matches(" - ").to_string());
-                    }
-                    let n = format!("{}.glb", glb::slug(&scene.name));
-                    crate::ui::files::save_bytes(
-                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("glTF binary", &["glb"]).set_file_name(&n),
-                        bytes,
-                    );
-                }
-                Err(e) => crate::modules::notify_brief(format!("Export failed: {e}")),
-            }
-            ui.close();
-        }
-        if b {
-            crate::ui::files::export_folder("build_bundle", move || {
-                crate::ui::files::Dialog::new()
-                    .for_module(owner)
-                    .set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))
-            });
-            ui.close();
-        }
-        crate::theme::section(ui, "Bundle options");
-        crate::theme::kit::checkbox(ui, &mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
-        if level {
-            if crate::theme::btn_any(ui, "Environment only (_env.tres)…")
-                .on_hover_text("Just a WorldEnvironment resource, for your own scene")
-                .clicked()
-            {
-                crate::gfx::scene3d::world::save_env_only(scene, cx.shared);
-                ui.close();
-            }
-            {
-                crate::theme::kit::Fold::new("The .tres text").id_salt("env_tres_text").show(ui, |ui| {
-                    let mut t = glb::env_tres(&scene.env);
-                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                        ui.add(crate::theme::kit::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).interactive(false))
-                    });
-                });
-            }
-        }
-        let sync_tip =
-            scene.godot_dir.as_ref().map_or(String::new(), |d| format!("Saving the project re-exports the bundle to {}", d.display()));
-        ui.add_enabled(
-            scene.godot_dir.is_some(),
-            crate::theme::kit::Checkbox::new(&mut scene.godot_sync, format!("Sync with {engine} on save")),
-        )
-        .on_hover_text(sync_tip)
-        .on_disabled_hover_text(format!("Export a {engine} bundle first: saving then re-exports to that folder"));
-        if !self.export_msg.is_empty() {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::TEXT_SECONDARY));
-        }
     }
     fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.set_min_width(290.0);
@@ -3031,6 +2872,11 @@ impl Tab for BuildTab {
                 "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste\nMaterial nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
             }
         }
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let handle = self.handle.clone();
+        let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
+        self.export_card(ui, &mut scene, cx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {

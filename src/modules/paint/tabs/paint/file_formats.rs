@@ -53,27 +53,15 @@ impl ExportFmt {
             ExportFmt::Sheet => "Sprite sheet",
         }
     }
-    pub fn glyph(self) -> &'static str {
-        match self {
-            ExportFmt::Png => "paint",
-            // QA-0266: "camera" drew a video camera, which made no sense on a still picture. "paint" is the picture icon PNG uses.
-            ExportFmt::Jpeg => "paint",
-            ExportFmt::Webp => "world",
-            ExportFmt::Tiff => "grid",
-            ExportFmt::Psd => "layers",
-            ExportFmt::Gif => "animate",
-            ExportFmt::Sheet => "grid",
-        }
-    }
     pub fn tip(self) -> &'static str {
         match self {
-            ExportFmt::Png => "PNG: lossless, keeps transparency, one flat picture",
-            ExportFmt::Jpeg => "JPEG: small photo-like file, no transparency (shown over white), quality set below",
-            ExportFmt::Webp => "WebP: lossless, keeps transparency, small web file",
-            ExportFmt::Tiff => "TIFF: lossless print file, keeps transparency",
-            ExportFmt::Psd => "Layered PSD: every layer and folder with its opacity, visibility and blend mode",
-            ExportFmt::Gif => "GIF: the animation, looping, at most 256 colours",
-            ExportFmt::Sheet => "Sprite sheet: every frame side by side as a PNG, and a .frames.json file with their places and times",
+            ExportFmt::Png => "Lossless, keeps transparency, one flat picture",
+            ExportFmt::Jpeg => "Small photo-like file, no transparency (shown over white)",
+            ExportFmt::Webp => "Lossless, keeps transparency, small web file",
+            ExportFmt::Tiff => "Lossless print file, keeps transparency",
+            ExportFmt::Psd => "Every layer and folder with its opacity, visibility and blend mode",
+            ExportFmt::Gif => "The animation, looping, at most 256 colours",
+            ExportFmt::Sheet => "Every frame side by side as a PNG, and a .frames.json file with their places and times",
         }
     }
     /// GIF and the sprite sheet hold the frames of an animated canvas; the others hold the frame that shows.

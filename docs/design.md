@@ -49,7 +49,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
   Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - Everything about the main action sits behind its button.
-- Module bar (`theme::module_bar`): flush, without a frame, 28 high in every module. Mode, tools and the current tool's values on the left, view controls and then Export on the right. Tool strips are solid and fixed above the work, never floating over it. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
+- Module bar (`theme::module_bar`): flush, without a frame, 28 high in every module. Mode, tools and the current tool's values on the left, view controls on the right (Export is in Kiln's top bar, in every module). Tool strips are solid and fixed above the work, never floating over it. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
 - Rarely used actions go under More in their menu.
 - A menu row is 22 high: a 14 icon (or a tick box, or a ring for one of several), the name, key caps or › at the right. A menu opens under its button, never covers the top bar and scrolls when it is taller than its room (`ui::menu`).
 - Show tools for the current mode and properties for the current selection.

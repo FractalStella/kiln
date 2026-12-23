@@ -28,16 +28,6 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
 
 /// The Resize window's quick sizes, in percent of the canvas.
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
-/// The Export window's sizes, for pixel art that must stay crisp where it is shown bigger.
-const EXPORT_TIMES: [(u32, &str, &str); 4] = [
-    (1, "1x", "The canvas's own size"),
-    (2, "2x", "Twice as big, every pixel a hard square"),
-    (4, "4x", "Four times as big, every pixel a hard square"),
-    (8, "8x", "Eight times as big, every pixel a hard square"),
-];
-/// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
-const MAX_EXPORT_SIDE: i32 = 16384;
-
 /// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads.
 fn same_shape(was: (i32, i32), before: (i32, i32), now: (i32, i32)) -> (i32, i32) {
     let other = |side: i32, from: i32, to: i32| ((side as f64 * to as f64 / from.max(1) as f64).round() as i32).max(1);
@@ -243,82 +233,6 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Export { mut name, mut fmt, mut quality, mut colour, mut times } => {
-                // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
-                let linear = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).is_some_and(|t| t.tags.linear);
-                let frames = doc.as_ref().map_or(0, |d| d.stack.frames().len());
-                // The last export was an animation and this canvas has none.
-                if frames < 2 && fmt.has_frames() {
-                    fmt = file_formats::ExportFmt::Png;
-                }
-                let form = dialog::Dialog::new("Export").main("Export").tip("Choose where to save the file").room(crate::theme::ROW_H);
-                let answer = form.show(ctx, |ui, _| {
-                    ui.horizontal(|ui| {
-                        row_icon(ui, "pen");
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
-                    });
-                    ui.horizontal(|ui| {
-                        for f in file_formats::ExportFmt::ALL.into_iter().filter(|f| frames > 1 || !f.has_frames()) {
-                            if crate::theme::icon_text_button(ui, f.glyph(), f.label(), fmt == f, f.tip()).clicked() {
-                                fmt = f;
-                            }
-                        }
-                    });
-                    if fmt.has_quality() {
-                        let mut q = f32::from(quality);
-                        ui.add(
-                            crate::theme::BarSlider::new(&mut q, 1.0..=100.0, "Quality")
-                                .icon("sparkle", crate::theme::GROUP_5)
-                                .suffix(" %"),
-                        );
-                        quality = q.round() as u8;
-                    }
-                    let longest = doc.as_ref().map_or(1, |d| {
-                        let across = if fmt == file_formats::ExportFmt::Sheet { frames as i32 } else { 1 };
-                        (d.buf.w * across).max(d.buf.h)
-                    });
-                    // A canvas grown since the last export may no longer fit the size kept from it.
-                    if longest * times as i32 > MAX_EXPORT_SIDE {
-                        times = 1;
-                    }
-                    if fmt.has_times() {
-                        let fits = EXPORT_TIMES.into_iter().filter(|(n, ..)| longest * *n as i32 <= MAX_EXPORT_SIDE);
-                        let sizes: Vec<_> = fits.collect();
-                        if sizes.len() > 1 {
-                            crate::theme::segmented(ui, &mut times, &sizes);
-                        }
-                    }
-                    // Colour profile and depth (QA-0209).
-                    if fmt.has_profile() && (!linear || fmt.has_deep()) {
-                        ui.horizontal(|ui| {
-                            if !linear {
-                                row_icon(ui, "filter");
-                                crate::theme::kit::ComboBox::from_id_salt("paint_export_space")
-                                    .selected_text(colour.space.label())
-                                    .show_ui(ui, |ui| {
-                                        for s in crate::util::colour_space::Space::ALL {
-                                            crate::theme::kit::selectable_value(ui, &mut colour.space, s, s.label());
-                                        }
-                                    });
-                            }
-                            if fmt.has_deep() {
-                                crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
-                            }
-                        });
-                    }
-                });
-                if answer == Answer::Main {
-                    self.canvases.export_pick = (fmt, quality, colour, times);
-                    if let Some(d) = doc.as_mut() {
-                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
-                        let n = name.trim();
-                        self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour, times);
-                    }
-                }
-                if answer.waiting() {
-                    next = Some(Dialog::Export { name, fmt, quality, colour, times });
-                }
-            }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {
                 // Into a canvas the picture always becomes a new layer at the canvas's size, scaled to fit with its
                 // shape kept; the canvas is never resized (QA F1, F2).
@@ -327,7 +241,7 @@ impl Paint {
                 let form = dialog::Dialog::new("Import").main("Import").tip("Bring the picture in").room(crate::theme::ROW_H);
                 let answer = form.show(ctx, |ui, _| {
                     ui.horizontal(|ui| {
-                        row_icon(ui, "pen");
+                        name_icon(ui);
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
                     });
                     // With no canvas open there is only one choice, so no control is shown.
@@ -410,14 +324,11 @@ impl Paint {
     }
 }
 
-/// A small icon in front of a dialog row, in place of its word.
-fn row_icon(ui: &mut egui::Ui, id: &str) {
+/// A small icon in front of a dialog row, in place of the word Name.
+fn name_icon(ui: &mut egui::Ui) {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-    crate::theme::glyph(ui.painter(), id, rect.center(), crate::theme::GROUP_5);
-    resp.on_hover_text(match id {
-        "pen" => "Name",
-        _ => "Colour profile",
-    });
+    crate::theme::glyph(ui.painter(), "pen", rect.center(), crate::theme::GROUP_5);
+    resp.on_hover_text("Name");
 }
 
 #[cfg(test)]

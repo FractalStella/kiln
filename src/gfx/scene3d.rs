@@ -56,6 +56,7 @@ mod cliptool;
 pub mod constraints;
 pub mod emesh;
 pub mod entities;
+mod exportui;
 pub mod foliage;
 mod geonodewin;
 pub use crate::gfx::gfx3d::gizmo;
@@ -282,7 +283,8 @@ pub struct BuildTab {
     journey: journey::JourneyState,
     still: render_image::StillState,
     env_dirty: bool,
-    export_asked: bool,
+    /// The format picked in the Export card.
+    export_format: &'static str,
     bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)>>,
     mp: mpaint::MPaint,
     bevel_w: f32,
@@ -429,7 +431,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         journey: Default::default(),
         still: Default::default(),
         env_dirty: false,
-        export_asked: false,
+        export_format: "",
         bundling: None,
         order: (0, vec![]),
         transient: Default::default(),

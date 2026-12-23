@@ -859,16 +859,6 @@ impl Rooms {
                 )
                 .wrap(),
             );
-            theme::section(ui, "Save");
-            if crate::theme::btn(ui, "Floor plan as SVG…").on_hover_text("A drawing with names and sizes, for sharing").clicked() {
-                self.save_text("floorplan.svg", "svg", self.doc.plan.svg());
-            }
-            if crate::theme::btn(ui, "Blockout as OBJ…")
-                .on_hover_text("Walls, floors and boxes as a 3D model; open it in Model or Level")
-                .clicked()
-            {
-                self.save_text("blockout.obj", "obj", self.doc.plan.obj());
-            }
             return;
         };
         let mut remove = false;

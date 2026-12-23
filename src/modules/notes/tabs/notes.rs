@@ -754,13 +754,19 @@ impl Tab for Notes {
             self.todo.push(actions::IMPORT.id);
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.doc.notes.is_empty(), "export", "Export as files…")
-            .on_disabled_hover_text("Write a note first")
-            .on_hover_text("Writes every note as its own .md file")
-            .clicked()
-        {
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let count = self.doc.notes.len();
+        let card = ExportCard::new("notes", "Every note as a file").nothing_when(count == 0, "Write a note first");
+        let pressed = card.show(ui, |ui, end| {
+            let about = format!("{count} {}, a file each. Folders stay folders", if count == 1 { "note" } else { "notes" });
+            export_card::formats(ui, &mut (), &[Format::new((), "Markdown files (.md)", &about)]);
+            end.place("Into a folder you choose next");
+            end.main("Export notes…");
+        });
+        if pressed {
             self.todo.push(actions::EXPORT.id);
-            ui.close();
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

@@ -2347,7 +2347,7 @@ impl Tab for PatternsTab {
             }
         }
         if let Some(r) = exp {
-            crate::theme::export_window(&r, |ui| match self.mode {
+            crate::ui::export_card::buttons_under(&r, |ui| match self.mode {
                 Mode::Design => self.design_export(ui, cx),
                 Mode::Generate => self.gen_export(ui, cx),
             });
