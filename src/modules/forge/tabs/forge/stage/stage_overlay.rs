@@ -4,7 +4,9 @@ use super::*;
 use eframe::egui::{Color32, Pos2, Rect, RichText, Stroke, pos2, vec2};
 
 const TOOL_ICONS: [&str; 5] = ["select", "move", "rotate", "scale", "rect"];
-const TOOL_NAMES: [&str; 5] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R", "Rect  T"];
+/// Their actions in `keymap::KEYS`.
+pub(super) const TOOL_KEYS: [&str; 5] = ["tool_select", "tool_move", "tool_rotate", "tool_scale", "tool_rect"];
+const TOOL_NAMES: [&str; 5] = ["Select", "Move", "Rotate", "Scale", "Rect"];
 
 impl Engine {
     pub(super) fn fly(&mut self, ctx: &egui::Context, is3d: bool) {
