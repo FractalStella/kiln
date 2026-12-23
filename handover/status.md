@@ -8,6 +8,8 @@
 
 **#319 is in with every test green, Forge included:** 2.16, 2.19, 2.21, 3.4, 4.1, 6.2 and #311 (dialogs keep the first key) are in `release`. **You can go on with #323.**
 
+**In progress here:** 2.25, 4.10. Next, once #324 is in: 4.2, 4.3, 6.3, 3.2.
+
 **Built, waiting to merge:** #324 (2.10 #318, 2.15 #320, 4.7 #322, 6.8 #321), whose Forge tests are still running. 3.5 (#304) still waits for the user's answer.
 
 **3.5 Home (#304) waits for the user's answer about what it removes. Don't build on it.**

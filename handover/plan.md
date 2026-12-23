@@ -466,7 +466,7 @@ One ruler, playhead, key and transport for Rig, Model, Forge, Cut and Audio.
 
 ### 2.25 Help people can read
 
-*Sonnet · medium · after 2.19*
+*Sonnet · medium · after 2.19* · **In progress**
 
 The help text of every module becomes short topics in one Help window: a list of topics at the left, then a title, one or two sentences and a picture or key caps where they help. It uses the same panels, lists and search as the rest of Kiln. Shortcuts stay in the list from 2.19 and are not repeated here. No useful fact is lost.
 
@@ -631,7 +631,7 @@ Background, grid, rulers, selection and thumbnails take Kiln's palette through t
 
 ### 4.10 Engine build: gizmo colours and hiding by kind
 
-*Opus · medium · after 4.9 · one engine build approved*
+*Opus · medium · after 4.9 · one engine build approved* · **In progress**
 
 Line colours for lights, cameras and shapes, and hiding them by kind, are drawn inside the engine. Do both in one engine change.
 
