@@ -3401,8 +3401,7 @@ impl Board {
                 let Some(bd) = self.doc.boards.get(b) else { continue };
                 let on = self.active == b;
                 let side = self.split == Some(b);
-                let cards: usize =
-                    bd.columns.iter().filter(|c| c.state < 3).map(|c| c.cards.iter().filter(|x| !x.archived).count()).sum();
+                let cards: usize = bd.columns.iter().filter(|c| c.state < 3).map(|c| c.cards.iter().filter(|x| !x.archived).count()).sum();
                 let name = format!("{}  {cards}", bd.name);
                 let tab = crate::ui::tabs::Document {
                     name: &name,
