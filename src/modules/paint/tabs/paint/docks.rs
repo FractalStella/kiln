@@ -4,6 +4,7 @@ use super::*;
 use crate::theme::{GROUP_1, GROUP_2, GROUP_4, GROUP_5, GROUP_6};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
+use crate::ui::dock::popout;
 use crate::ui::dock::tree::{Axis, Drop, Float, Node, Side, Tree};
 use crate::ui::dock::workspace::{Layout, Workspace};
 
@@ -17,8 +18,9 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 /// windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
-/// (`Host::load`, through `Tree::forget_unknown`).
-pub(super) const PANELS: [(&str, PanelTab<'static>); 11] = [
+/// (`Host::load`, through `Tree::forget_unknown`). The last two are pop-outs (`ui::dock::popout`): their tool bar button
+/// opens them, so they are in no family and no template.
+pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
@@ -30,6 +32,8 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 11] = [
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
     (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
+    (super::drops::GRADIENT, tab("blend", "Gradient", GROUP_2)),
+    (super::drops::SYMMETRY, tab("mirror", "Symmetry", GROUP_5)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
@@ -120,7 +124,7 @@ pub(super) fn presets() -> Vec<Workspace> {
     ]
 }
 
-fn host(ctx: &egui::Context) -> Host<'static> {
+pub(super) fn host(ctx: &egui::Context) -> Host<'static> {
     Host {
         module: MODULE,
         panels: &PANELS,
@@ -238,6 +242,8 @@ impl Content for Bodies<'_, '_, '_> {
             "brushes" => return paint.brush_panel(ui),
             super::quick_panel::PANEL => return paint.quick_panel(ui),
             "timelapse" => return paint.timelapse_page(ui),
+            super::drops::GRADIENT => return popout::scrolled(ui, |ui| paint.gradient_drop(ui)),
+            super::drops::SYMMETRY => return popout::scrolled(ui, |ui| paint.symmetry_rows(ui)),
             _ => {}
         }
         let Some(d) = self.doc.as_mut() else {

@@ -5,17 +5,27 @@
 //! setting is listed once.
 
 use super::tools::Opts;
-use super::{Paint, Tool};
+use super::{Paint, Tool, docks};
 use crate::gfx::brush::editor::{self, flag, num};
 use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, RAND, ROUND_TIP, Vals, find};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
+use crate::ui::dock::host::Host;
+use crate::ui::dock::popout::Popout;
 use crate::ui::gradient;
 use eframe::egui::{self, Rect, Sense, vec2};
 
-/// Which drop-down is open.
+/// The drop-downs that can be pinned into a panel, by their names in the dock tree (`docks::PANELS`).
+pub(super) const GRADIENT: &str = "gradient";
+pub(super) const SYMMETRY: &str = "symmetry";
+
+fn popout<'a>(host: &'a Host<'a>, panel: &'a str) -> Popout<'a> {
+    Popout { host, panel, width: size::DROP_NARROW }
+}
+
+/// The tool bar's drop-downs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Drop {
     Brush,
@@ -50,46 +60,52 @@ const SECTIONS: [(&str, &str, &str, bool); 13] = [
     ("Stabilizer", "curve", "Smooths out a shaky hand", true),
 ];
 
+impl Drop {
+    /// The panel this drop-down turns into when it is pinned; the brush settings cannot be pinned yet (UI plan 5.1).
+    fn panel(self) -> Option<&'static str> {
+        match self {
+            Drop::Brush => None,
+            Drop::Gradient => Some(GRADIENT),
+            Drop::Symmetry => Some(SYMMETRY),
+        }
+    }
+}
+
 impl Paint {
     /// Wires a tool bar button to drop-down `kind`: a click opens it under the button, a second click closes it.
     pub(super) fn drop_button(&mut self, r: &egui::Response, kind: Drop) {
-        let open = self.drop_open(kind);
-        if r.clicked() {
-            self.docks.drop = (!open).then_some((kind, r.rect));
-        } else if open {
-            self.docks.drop = Some((kind, r.rect));
+        if let Some(panel) = kind.panel() {
+            popout(&docks::host(&r.ctx), panel).button(r, docks::default_tree);
+            return;
         }
-        if self.drop_open(kind) {
+        let open = self.docks.drop.is_some();
+        if r.clicked() {
+            self.docks.drop = (!open).then_some(r.rect);
+        } else if open {
+            self.docks.drop = Some(r.rect);
+        }
+        if self.docks.drop.is_some() {
             self.docks.drop_seen = true;
         }
     }
 
-    pub(super) fn drop_open(&self, kind: Drop) -> bool {
-        self.docks.drop.is_some_and(|(k, _)| k == kind)
+    pub(super) fn drop_open(&self, ctx: &egui::Context, kind: Drop) -> bool {
+        match kind.panel() {
+            Some(panel) => popout(&docks::host(ctx), panel).is_open(ctx, docks::default_tree),
+            None => self.docks.drop.is_some(),
+        }
     }
 
     /// The open drop-down, drawn after the tool bar. It closes when its button was not drawn this frame (another
     /// tool, the transform box), on Esc and on a press outside it.
     pub(super) fn drops_ui(&mut self, ctx: &egui::Context) {
+        let host = docks::host(ctx);
+        popout(&host, GRADIENT).show(ctx, docks::default_tree, |ui| self.gradient_drop(ui));
+        popout(&host, SYMMETRY).show(ctx, docks::default_tree, |ui| self.symmetry_rows(ui));
         let seen = std::mem::take(&mut self.docks.drop_seen);
-        let Some((kind, at)) = self.docks.drop else { return };
-        if !seen {
-            self.docks.drop = None;
-            return;
-        }
-        let (id, width) = match kind {
-            Drop::Brush => ("paint_brush_drop", size::DROP_WIDE),
-            Drop::Gradient => ("paint_gradient_drop", size::DROP_NARROW),
-            Drop::Symmetry => ("paint_symmetry_drop", size::DROP_NARROW),
-        };
-        let width = crate::theme::fit_width(ctx, width);
-        let open = crate::ui::dock::drop_panel(ctx, id, at, width, |ui| match kind {
-            Drop::Brush => self.brush_drop(ui),
-            Drop::Gradient => inset(ui, |ui| self.gradient_drop(ui)),
-            // No heading: the drop-down hangs under the Symmetry button, which already names it.
-            Drop::Symmetry => inset(ui, |ui| self.symmetry_rows(ui)),
-        });
-        if !open {
+        let Some(at) = self.docks.drop else { return };
+        let width = theme::fit_width(ctx, size::DROP_WIDE);
+        if !seen || !crate::ui::dock::drop_panel(ctx, "paint_brush_drop", at, width, |ui| self.brush_drop(ui)) {
             self.docks.drop = None;
         }
     }
@@ -290,7 +306,7 @@ impl Paint {
 
     /// The gradient's stops: the two colours' strip with Add stops, or the multi-stop editor with Two colours, then
     /// the preset gradients.
-    fn gradient_drop(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn gradient_drop(&mut self, ui: &mut egui::Ui) {
         let ends = (self.paint_colour(1), self.paint_colour(2));
         let o = &mut self.opts;
         theme::section(ui, "Gradient");

@@ -334,7 +334,7 @@ impl Paint {
                 (Drop::Brush, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
             }
         };
-        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(kind), &tip);
+        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(ui.ctx(), kind), &tip);
         self.drop_button(&r, kind);
     }
 
@@ -399,7 +399,8 @@ impl Paint {
         }
         if self.takes_symmetry() {
             self.symmetry_bar(ui);
-            let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
+            let mut open = self.drop_open(ui.ctx(), Drop::Symmetry);
+            let r = crate::theme::icon_toggle(ui, &mut open, "down", "Symmetry settings: kind, turns, axis angle and centre");
             self.drop_button(&r, Drop::Symmetry);
             switch(ui, &mut self.opts.wrap, "wrap", "Wrap: strokes that leave one edge come back on the other");
         }
