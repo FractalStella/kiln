@@ -40,7 +40,6 @@ forge-ui src/modules/audio/tabs/music.rs 4
 forge-ui src/modules/audio/tabs/music/arrange.rs 2
 forge-ui src/modules/audio/tabs/studio.rs 2
 forge-ui src/modules/cut/tabs/cut/panels.rs 4
-forge-ui src/modules/fonts/tabs/font.rs 3
 forge-ui src/modules/forge/tabs/forge/anim/anim_panel.rs 1
 forge-ui src/modules/forge/tabs/forge/anim/frame_strip.rs 1
 forge-ui src/modules/forge/tabs/forge/assets/assets.rs 1
@@ -119,7 +118,7 @@ key src/modules/code/tabs/code/search.rs 2
 key src/modules/cut/tabs/cut.rs 15
 key src/modules/cut/tabs/cut/panels.rs 1
 key src/modules/database/tabs/database.rs 8
-key src/modules/fonts/tabs/font.rs 2
+key src/modules/fonts/tabs/font.rs 1
 key src/modules/forge/tabs/forge.rs 1
 key src/modules/forge/tabs/forge/anim/anim_panel.rs 2
 key src/modules/forge/tabs/forge/assets/asset_lib.rs 1
@@ -180,7 +179,6 @@ key src/ui/theme/chrome.rs 5
 key src/ui/theme/spacing.rs 3
 menu src/modules/mind/tabs/mind.rs 1
 movable-dock src/modules/brushes/tabs/brushes.rs 1
-movable-dock src/modules/fonts/tabs/font.rs 5
 movable-dock src/modules/git/tabs/projects.rs 2
 movable-dock src/modules/model/tabs/pose.rs 2
 movable-dock src/modules/model/tabs/rooms.rs 2
@@ -233,7 +231,6 @@ side-panel src/modules/audio/tabs/studio.rs 3
 side-panel src/modules/brushes/tabs/brushes.rs 1
 side-panel src/modules/cut/tabs/cut/panels.rs 3
 side-panel src/modules/database/tabs/database.rs 1
-side-panel src/modules/fonts/tabs/font.rs 1
 side-panel src/modules/forge/tabs/forge/assets/library.rs 2
 side-panel src/modules/forge/tabs/forge/core/forge.rs 1
 side-panel src/modules/jams/tabs/jams.rs 1

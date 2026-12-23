@@ -1,4 +1,4 @@
-//! What the keys do in Fonts, for F1 and changing them (`ui::key_list`). Answered by `Fonts::keys` in `tabs/font.rs`, by their default keys; a test keeps the tools equal to its `TOOLS`.
+//! What the keys do in Fonts, for F1 and changing them (`ui::key_list`). Read by `keys` in `tabs/font.rs`, with the user's own keys; a test keeps the tools equal to its `TOOLS`.
 use crate::ui::actions::Action;
 use crate::ui::key_list::{KeyList, Runs};
 use egui::{Key, KeyboardShortcut, Modifiers as M};
