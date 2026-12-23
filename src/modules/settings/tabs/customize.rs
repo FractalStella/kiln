@@ -20,6 +20,8 @@ mod updates;
 const PAGE_W: f32 = 760.0;
 /// The least room at both sides of a page.
 const PAGE_SIDE: f32 = 16.0;
+/// The width of the list of pages.
+const LIST_W: f32 = 240.0;
 /// Narrower than this the list of pages is a drop-down above the page.
 const LIST_FROM: f32 = 640.0;
 
@@ -167,12 +169,17 @@ impl Tab for Customize {
         }
         self.look.take_pictures();
         let wide = ui.available_width() >= LIST_FROM;
-        if wide {
-            crate::ui::dock::side_panel("settings_pages", crate::ui::dock::Edge::Left, theme::size::DOCK_MEDIUM)
-                .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(theme::SPACE_M))
-                .show(ui, |ui| theme::fixed_panel(ui, |ui| self.list(ui)));
-        }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| {
+            let mut room = ui.available_rect_before_wrap();
+            if wide {
+                let (list, page) = room.split_left_right_at_x(room.left() + LIST_W);
+                ui.painter().vline(list.right(), list.y_range(), egui::Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(list.shrink(theme::SPACE_M)), |ui| self.list(ui));
+                room = page;
+            }
+            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(room));
+            page.set_clip_rect(room.intersect(ui.clip_rect()));
+            let ui = &mut page;
             ui.add_space(theme::SPACE_L);
             column(ui, |ui| {
                 ui.horizontal(|ui| {

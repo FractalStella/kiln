@@ -94,6 +94,22 @@ impl Shell {
         }
     }
 
+    /// Opens the tab something asked for with `modules::request_tab`, from Home as well.
+    pub(super) fn go_to_asked_tab(&mut self) {
+        let Some(t) = tabs::take_tab_request() else { return };
+        let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) {
+            self.module
+        } else {
+            suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str()))
+        };
+        if let Some(m) = owner {
+            self.switch_to(Some(m));
+            if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
+                self.cur = i;
+            }
+        }
+    }
+
     /// Settings on the page it was left on. `modules::settings::open` goes to a certain page.
     pub(super) fn open_settings(&mut self) {
         self.switch_to(suite::module("customize"));

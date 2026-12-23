@@ -1309,6 +1309,21 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
 }
 
 #[test]
+fn a_page_of_settings_opens_from_home() {
+    let (ctx, _rs, mut app, mut frame) = setup();
+    app.switch_to(None);
+    crate::modules::settings::open(crate::modules::settings::Page::Sound);
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
+            ..Default::default()
+        };
+        crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
+    }
+    assert!(app.module.is_some_and(|m| m.id == "customize"), "Home leaves the request waiting");
+}
+
+#[test]
 fn team_git_tracker_and_settings_open_as_tabs() {
     let (_ctx, _rs, mut app, _frame) = setup();
     for id in ["team", "projects", "customize"] {

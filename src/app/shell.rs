@@ -914,19 +914,7 @@ impl Shell {
                 }
             }
         }
-        if let Some(t) = tabs::take_tab_request() {
-            let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) {
-                self.module
-            } else {
-                suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str()))
-            };
-            if let Some(m) = owner {
-                self.switch_to(Some(m));
-                if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
-                    self.cur = i;
-                }
-            }
-        }
+        self.go_to_asked_tab();
         if let Some(id) = crate::modules::take_beside_request() {
             match suite::module(&id).filter(|m| suite::built(m.id)) {
                 Some(m) => {

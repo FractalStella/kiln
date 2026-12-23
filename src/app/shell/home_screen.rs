@@ -116,6 +116,7 @@ impl Shell {
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.help_window(ctx);
+        self.go_to_asked_tab();
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);

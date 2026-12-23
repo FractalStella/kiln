@@ -1,7 +1,7 @@
 use super::*;
 
-/// Menus from the top bar: the main menu, and the wider File submenu and Settings menu (every row is this wide, so
-/// the whole row is the click target).
+/// Menus from the top bar: the main menu, and the wider File submenu (every row is this wide, so the whole row is
+/// the click target).
 const MENU_W: f32 = 170.0;
 
 /// From this window width up Help, Settings and your name show their words; under it only their icons
