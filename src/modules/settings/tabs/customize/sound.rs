@@ -10,7 +10,6 @@ const TEST_TONE_GAIN: f32 = 0.4;
 const MUTED: &str = "Kiln is muted. Press the speaker first";
 
 pub(super) fn ui(ui: &mut egui::Ui) {
-    theme::section(ui, "Volume");
     let muted = play::muted();
     kit::form_row(ui, "Volume", "Every sound Kiln plays. A running game keeps its own volume", |ui| {
         let (icon, tip) = if muted { ("mute", "Turn the sound back on") } else { ("volume", "Mute: no sound from Kiln") };

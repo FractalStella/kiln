@@ -53,8 +53,7 @@ impl Privacy {
             }
             menu::more(ui, "Export, add or reset counts", |ui| self.file_rows(ui));
         });
-        let about =
-            "Shows which features of Kiln you use and which you never touch. The counts stay on this computer unless you export them.";
+        let about = "The counts stay on this computer unless you export them.";
         ui.add(egui::Label::new(egui::RichText::new(about).color(theme::TEXT_MUTED)).wrap());
         self.ask_reset(ui.ctx());
         if !self.added.is_empty() {

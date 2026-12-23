@@ -60,12 +60,16 @@ fn edit_look(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, &mut wallpaper::
     }
 }
 
-/// `add` in a column of at most `PAGE_W` in the middle of what is left.
-fn column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let room = ui.available_rect_before_wrap();
+/// The left and right of a column of at most `PAGE_W` in the middle of `room`.
+fn column_in(room: egui::Rect) -> egui::Rangef {
     let width = (room.width() - 2.0 * PAGE_SIDE).clamp(0.0, PAGE_W);
     let left = room.center().x - width / 2.0;
-    let rect = egui::Rect::from_min_size(egui::pos2(left, room.top()), vec2(width, room.height()));
+    egui::Rangef::new(left, left + width)
+}
+
+/// `add` between the left and right of `span`: the title and the page share one span, so a scroll bar moves neither.
+fn column<R>(ui: &mut egui::Ui, span: egui::Rangef, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let rect = egui::Rect::from_x_y_ranges(span, ui.available_rect_before_wrap().y_range());
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add).inner
 }
 
@@ -177,11 +181,12 @@ impl Tab for Customize {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(list.shrink(theme::SPACE_M)), |ui| self.list(ui));
                 room = page;
             }
+            let span = column_in(room);
             let mut page = ui.new_child(egui::UiBuilder::new().max_rect(room));
             page.set_clip_rect(room.intersect(ui.clip_rect()));
             let ui = &mut page;
             ui.add_space(theme::SPACE_L);
-            column(ui, |ui| {
+            column(ui, span, |ui| {
                 ui.horizontal(|ui| {
                     if wide {
                         ui.label(RichText::new(self.page.name()).size(theme::text::HEADING).color(theme::TEXT));
@@ -193,11 +198,11 @@ impl Tab for Customize {
             ui.add_space(theme::SPACE_S);
             if self.page == Page::About {
                 // Its two lists scroll by themselves.
-                column(ui, |ui| self.page(ui));
+                column(ui, span, |ui| self.page(ui));
                 return;
             }
             egui::ScrollArea::vertical().id_salt(("settings_page", self.page.name())).auto_shrink(false).show(ui, |ui| {
-                column(ui, |ui| self.page(ui));
+                column(ui, span, |ui| self.page(ui));
                 ui.add_space(theme::SPACE_L);
             });
         });

@@ -111,6 +111,7 @@ impl KeyEditor {
                 let before = ticks;
                 for (on, name) in ticks.iter_mut().zip(["Ctrl", "Alt", "Shift"]) {
                     crate::theme::kit::checkbox(ui, on, name).on_hover_text(format!("Hold {name} with the key"));
+                    ui.add_space(theme::SPACE_M);
                 }
                 if ticks != before {
                     m = egui::Modifiers::NONE;

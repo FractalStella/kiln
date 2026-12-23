@@ -96,7 +96,7 @@ pub static CODE: KeyList = KeyList::new(
             ],
         ),
         (
-            "JetBrains keys (Preferences > Keys)",
+            "JetBrains keys (Editor settings)",
             &[
                 aimed("jb_rename", "Rename everywhere", SHIFT, Key::F6),
                 aimed("jb_format", "Format", CTRL_ALT, Key::L),

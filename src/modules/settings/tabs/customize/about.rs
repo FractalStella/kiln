@@ -69,12 +69,14 @@ impl About {
             ui.separator();
             egui::ScrollArea::vertical().id_salt(("component", self.picked)).auto_shrink(false).max_height(height).show(ui, |ui| {
                 let c = &self.all[self.picked];
-                ui.add(egui::Label::new(RichText::new(&c.name).size(theme::text::HEADING)).wrap());
-                if !c.licence.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&c.licence).color(theme::TEXT_SECONDARY)).wrap());
-                }
-                ui.add_space(theme::SPACE_M);
-                ui.add(egui::Label::new(RichText::new(&c.text).color(theme::TEXT_SECONDARY)).wrap());
+                ui.vertical(|ui| {
+                    ui.add(egui::Label::new(RichText::new(&c.name).size(theme::text::HEADING)).wrap());
+                    if !c.licence.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&c.licence).color(theme::TEXT_SECONDARY)).wrap());
+                    }
+                    ui.add_space(theme::SPACE_M);
+                    ui.add(egui::Label::new(RichText::new(&c.text).color(theme::TEXT_SECONDARY)).wrap());
+                });
             });
         });
     }
