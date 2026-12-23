@@ -45,7 +45,6 @@ floating-area src/app/shell/projects_ui.rs 1
 floating-area src/app/shell/windows.rs 1
 floating-area src/gfx/scene3d/model_keys.rs 3
 floating-area src/gfx/scene3d/model_ops.rs 1
-floating-area src/gfx/scene3d/nodeui.rs 1
 floating-area src/gfx/scene3d/viewport.rs 1
 floating-area src/gfx/screenfx/ui.rs 1
 floating-area src/lang/ide/popups.rs 4
@@ -146,7 +145,6 @@ key src/audio/sfx/ui.rs 2
 key src/gfx/scene3d/animate/extras.rs 5
 key src/gfx/scene3d/collections.rs 2
 key src/gfx/scene3d/model_keys.rs 4
-key src/gfx/scene3d/nodeui.rs 5
 key src/gfx/scene3d/paintmore.rs 1
 key src/gfx/scene3d/play.rs 4
 key src/gfx/scene3d/viewport.rs 8
@@ -226,7 +224,6 @@ key src/modules/scenes/tabs/scenes.rs 1
 key src/modules/scribe/tabs/scribe.rs 6
 key src/modules/story/tabs/dialogue.rs 7
 key src/modules/story/tabs/dialogue/canvas.rs 9
-key src/modules/texture/tabs/nodes.rs 3
 key src/modules/texture/tabs/patterns.rs 3
 key src/modules/texture/tabs/shaders.rs 2
 key src/modules/texture/tabs/texmix.rs 3
@@ -242,6 +239,7 @@ key src/ui/dock/adaptive.rs 1
 key src/ui/dock/host.rs 1
 key src/ui/dock/workspace.rs 1
 key src/ui/nodekit.rs 3
+key src/ui/nodekit/canvas.rs 3
 key src/ui/theme/bar_slider.rs 3
 key src/ui/theme/chrome.rs 5
 key src/ui/theme/spacing.rs 3

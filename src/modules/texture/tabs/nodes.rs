@@ -7,7 +7,7 @@ use crate::texgen::{
     animenc::{self, Format},
     ui::{self, FlipSettings, PrevOpts, Preview, SharedGpu},
 };
-use crate::ui::nodekit::{self, Picks, Wire};
+use crate::ui::nodekit::{self, Card, Choice, HEAD, Nodes, ROW, Socket, View, WIDTH};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -19,9 +19,6 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(NodesTab::new(gpu, rs))
 }
 
-const NODE_W: f32 = 190.0;
-const ROW: f32 = 24.0;
-const HEAD: f32 = 24.0;
 const PRESETS: &[(&str, &str)] = &[
     ("scroll", "Scroll"),
     ("diagonal", "Diagonal scroll"),
@@ -41,17 +38,12 @@ struct Saved {
     flip: Option<FlipSettings>,
 }
 
-struct Link {
-    from: u32,
-}
 struct NodesTab {
     gpu: Gpu,
     rs: egui_wgpu::RenderState,
     lab: Arc<Lab>,
     sel_tex: Option<u32>,
-    sel_node: Option<u32>,
-    scene: Rect,
-    link: Option<Link>,
+    view: View,
     playing: bool,
     speed: f32,
     t: f32,
@@ -61,7 +53,6 @@ struct NodesTab {
     flip: FlipSettings,
     fit_for: Option<u32>,
     out_fps: f32,
-    picks: Picks,
 }
 fn parse_graph_msg(payload: &str) -> Option<(u32, Graph)> {
     let v: serde_json::Value = serde_json::from_str(payload).ok()?;
@@ -82,24 +73,6 @@ fn node_h(g: &Graph, id: u32) -> f32 {
     let (_, _, plot, total) = node_rows(g, id);
     HEAD + total as f32 * ROW + if plot { 48.0 } else { 0.0 } + 6.0
 }
-fn in_pos(g: &Graph, id: u32, port: usize) -> Pos2 {
-    let n = g.node(id).unwrap();
-    pos2(n.x, n.y + HEAD + port as f32 * ROW + ROW / 2.0)
-}
-fn out_pos(g: &Graph, id: u32) -> Pos2 {
-    let n = g.node(id).unwrap();
-    pos2(n.x + NODE_W, n.y + HEAD / 2.0)
-}
-fn wire(painter: &egui::Painter, a: Pos2, b: Pos2, st: Stroke) {
-    let dx = ((b.x - a.x).abs() * 0.5).max(50.0);
-    painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-        [a, a + vec2(dx, 0.0), b - vec2(dx, 0.0), b],
-        false,
-        Color32::TRANSPARENT,
-        st,
-    ));
-}
-
 impl NodesTab {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         Self {
@@ -107,9 +80,7 @@ impl NodesTab {
             rs: rs.clone(),
             lab: Lab::global(gpu),
             sel_tex: None,
-            sel_node: None,
-            scene: Rect::ZERO,
-            link: None,
+            view: View::default(),
             playing: true,
             speed: 1.0,
             t: 0.0,
@@ -119,7 +90,6 @@ impl NodesTab {
             flip: FlipSettings::default(),
             fit_for: None,
             out_fps: 12.0,
-            picks: Picks::default(),
         }
     }
     fn graph(&self) -> Option<Graph> {
@@ -184,356 +154,270 @@ impl NodesTab {
         }
     }
     fn editor(&mut self, ui: &mut egui::Ui, g: &mut Graph) -> bool {
-        let mut changed = false;
-        let t = self.t;
-        let rect = if self.scene.is_positive() && self.fit_for == self.sel_tex {
-            self.scene
-        } else {
-            let mut r = Rect::NOTHING;
-            for n in &g.nodes {
-                r = r.union(Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id))));
-            }
+        if self.fit_for != self.sel_tex {
             self.fit_for = self.sel_tex;
-            r.expand(30.0)
-        };
-        self.scene = rect;
-        let sc = egui::containers::Scene::new().zoom_range(0.25..=1.5).max_inner_size(vec2(6000.0, 6000.0)).scroll_zooms(false);
-        let mut scene = self.scene;
-        let mut link = self.link.take();
-        let mut sel = self.sel_node;
-        sc.show(ui, &mut scene, |ui| {
-            let ptr =
-                ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
-            let same = |p: Pos2| p;
-            let rects: Vec<(u32, Rect)> =
-                g.nodes.iter().map(|n| (n.id, Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id))))).collect();
-            let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
-            let mut wires: Vec<Wire> = vec![];
-            for n in &g.nodes {
-                for port in 0..anim::ndef(n.ty).inputs.len() {
-                    if let Some(s) = n.inp[port].filter(|s| g.node(*s).is_some()) {
-                        wires.push(Wire {
-                            key: nodekit::link_key(s, 0, n.id, port),
-                            a: out_pos(g, s),
-                            b: in_pos(g, n.id, port),
-                            stroke: Stroke::new(3.0, crate::theme::TEXT_SECONDARY),
-                        });
-                    }
-                }
-            }
-            nodekit::draw_frames(ui, &g.layout, &rect_of, &same);
-            nodekit::draw_wires(ui, &g.layout, &wires, &same);
-            if let (Some(l), Some(p)) = (&link, ptr) {
-                wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, crate::theme::ACCENT));
-            }
-            let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect();
-            let mut remove = None;
-            let mut connect: Option<(u32, usize, u32)> = None;
-            let mut cut: Option<(u32, usize)> = None;
-            let mut start: Option<u32> = None;
-            for id in ids {
-                let (n_in, _, plot, _) = node_rows(g, id);
-                let h = node_h(g, id);
-                let (x, y, ty) = {
-                    let n = g.node(id).unwrap();
-                    (n.x, n.y, n.ty)
-                };
-                let d = anim::ndef(ty);
-                let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
-                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, crate::theme::a(crate::theme::SHADOW, 90));
-                ui.painter().rect_filled(r, 3.0, crate::theme::DOCK);
-                let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
-                ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
-                let lit = sel == Some(id) || self.picks.set.contains(&id);
-                ui.painter().rect_stroke(
-                    r,
-                    3.0,
-                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { crate::theme::SUCCESS } else { crate::theme::BAR }),
-                    egui::StrokeKind::Outside,
-                );
-                ui.painter().text(
-                    head.min + vec2(10.0, HEAD / 2.0),
-                    egui::Align2::LEFT_CENTER,
-                    d.label,
-                    egui::FontId::proportional(crate::theme::text::SMALL),
-                    crate::theme::TEXT,
-                );
-                let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
-                if hr.clicked() || hr.drag_started() {
-                    sel = Some(id);
-                    self.picks.click(id, ui.input(|i| i.modifiers.command));
-                }
-                if hr.dragged() {
-                    let dl = hr.drag_delta();
-                    for m in self.picks.moving(id) {
-                        if let Some(n) = g.node_mut(m) {
-                            n.x += dl.x;
-                            n.y += dl.y;
+            self.view = Default::default();
+        }
+        let mut graph = Animation { g, t: self.t };
+        nodekit::show(ui, ("tex_nodes", self.sel_tex), &mut graph, &mut self.view)
+    }
+}
+
+struct Animation<'a> {
+    g: &'a mut Graph,
+    t: f32,
+}
+
+impl Nodes for Animation<'_> {
+    fn ids(&self) -> Vec<u32> {
+        self.g.nodes.iter().map(|n| n.id).collect()
+    }
+    fn at(&self, id: u32) -> Pos2 {
+        self.g.node(id).map_or(Pos2::ZERO, |n| pos2(n.x, n.y))
+    }
+    fn move_by(&mut self, id: u32, by: egui::Vec2) {
+        if let Some(n) = self.g.node_mut(id) {
+            n.x += by.x;
+            n.y += by.y;
+        }
+    }
+    fn card(&self, id: u32) -> Option<Card> {
+        let n = self.g.node(id)?;
+        let d = anim::ndef(n.ty);
+        Some(Card {
+            title: d.label.into(),
+            tip: "",
+            tint: Color32::from_rgb(d.color[0], d.color[1], d.color[2]),
+            height: node_h(self.g, id),
+            removable: id != OUT_ID,
+        })
+    }
+    fn inputs(&self, id: u32) -> Vec<Socket> {
+        let Some(n) = self.g.node(id) else { return vec![] };
+        (0..anim::ndef(n.ty).inputs.len())
+            .map(|port| Socket {
+                port,
+                at: vec2(0.0, HEAD + port as f32 * ROW + ROW / 2.0),
+                colour: crate::theme::Port::Number.colour(),
+                source: n.inp[port].filter(|s| self.g.node(*s).is_some()).map(|s| (s, 0)),
+            })
+            .collect()
+    }
+    fn outputs(&self, id: u32) -> Vec<Socket> {
+        if self.g.node(id).is_none_or(|n| n.ty == Ty::Out) {
+            return vec![];
+        }
+        vec![Socket { port: 0, at: vec2(WIDTH, HEAD / 2.0), colour: crate::theme::Port::Number.colour(), source: None }]
+    }
+    fn connect(&mut self, from: u32, _out: usize, to: u32, input: usize) -> Result<(), String> {
+        if self.g.would_cycle(from, to) {
+            return Err("That would make a loop".into());
+        }
+        if let Some(n) = self.g.node_mut(to) {
+            n.inp[input] = Some(from);
+        }
+        Ok(())
+    }
+    fn disconnect(&mut self, to: u32, input: usize) {
+        if let Some(n) = self.g.node_mut(to) {
+            n.inp[input] = None;
+        }
+    }
+    fn remove(&mut self, id: u32) {
+        self.g.remove(id);
+    }
+    fn body(&mut self, ui: &mut egui::Ui, id: u32, card: Rect) -> bool {
+        let (g, t) = (&mut *self.g, self.t);
+        let mut changed = false;
+        let (x, y) = (card.left(), card.top());
+        let (n_in, _, plot, _) = node_rows(g, id);
+        let ty = g.node(id).unwrap().ty;
+        let d = anim::ndef(ty);
+        let mut row_y = y + HEAD;
+        for port in 0..n_in {
+            let idef = &d.inputs[port];
+            let linked = g.node(id).unwrap().inp[port].is_some_and(|s| g.node(s).is_some());
+            let label = if ty == Ty::Out { OUT_PORTS[port] } else { idef.label };
+            let row = Rect::from_min_size(pos2(x + 12.0, row_y), vec2(WIDTH - 20.0, ROW));
+            ui.painter().text(
+                row.min + vec2(0.0, ROW / 2.0),
+                egui::Align2::LEFT_CENTER,
+                label,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
+            );
+            if !linked {
+                match idef.d {
+                    anim::Dflt::Param(j) => {
+                        let pd = &d.params[j];
+                        let mut v = g.node(id).unwrap().p[j];
+                        let rr = Rect::from_min_size(pos2(row.right() - 76.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
+                        if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() {
+                            g.node_mut(id).unwrap().p[j] = v;
+                            changed = true;
                         }
                     }
-                    changed = true;
-                }
-                if ty != Ty::Out {
-                    let xr = Rect::from_center_size(pos2(r.right() - 34.0, y + HEAD / 2.0), vec2(16.0, 16.0));
-                    if ui.put(xr, crate::theme::kit::Button::new("x").small().frame(false)).on_hover_text("delete node").clicked() {
-                        remove = Some(id);
+                    anim::Dflt::Time => {
+                        ui.painter().text(
+                            pos2(row.right(), row_y + ROW / 2.0),
+                            egui::Align2::RIGHT_CENTER,
+                            "TIME",
+                            egui::FontId::proportional(crate::theme::text::SMALL),
+                            crate::theme::TEXT_MUTED,
+                        );
                     }
-                    let o = out_pos(g, id);
-                    ui.painter().circle(o, 6.5, crate::theme::ACCENT, Stroke::new(2.0, crate::theme::BACKGROUND));
-                    let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag());
-                    if or.drag_started() {
-                        start = Some(id);
+                    anim::Dflt::Const(c) => {
+                        ui.painter().text(
+                            pos2(row.right(), row_y + ROW / 2.0),
+                            egui::Align2::RIGHT_CENTER,
+                            format!("{c}"),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
+                            crate::theme::TEXT_MUTED,
+                        );
                     }
-                }
-                let mut row_y = y + HEAD;
-                for port in 0..n_in {
-                    let idef = &d.inputs[port];
-                    let ip = in_pos(g, id, port);
-                    let linked = g.node(id).unwrap().inp[port].is_some_and(|s| g.node(s).is_some());
-                    ui.painter().circle(
-                        ip,
-                        6.0,
-                        if linked { crate::theme::SUCCESS } else { crate::theme::PLAY },
-                        Stroke::new(2.0, crate::theme::BACKGROUND),
-                    );
-                    let pr = ui.interact(
-                        Rect::from_center_size(ip, vec2(18.0, 18.0)),
-                        egui::Id::unique(("nin", id, port)),
-                        egui::Sense::click_and_drag(),
-                    );
-                    if pr.drag_started() || pr.clicked() {
-                        if linked {
-                            cut = Some((id, port));
-                            if let Some(s) = g.node(id).unwrap().inp[port] {
-                                if pr.drag_started() {
-                                    start = Some(s);
-                                }
-                            }
-                        }
-                    }
-                    let label = if ty == Ty::Out { OUT_PORTS[port] } else { idef.label };
-                    let row = Rect::from_min_size(pos2(x + 12.0, row_y), vec2(NODE_W - 20.0, ROW));
-                    ui.painter().text(
-                        row.min + vec2(0.0, ROW / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        label,
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_SECONDARY,
-                    );
-                    if !linked {
-                        match idef.d {
-                            anim::Dflt::Param(j) => {
-                                let pd = &d.params[j];
-                                let mut v = g.node(id).unwrap().p[j];
-                                let rr = Rect::from_min_size(pos2(row.right() - 76.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
-                                if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() {
-                                    g.node_mut(id).unwrap().p[j] = v;
-                                    changed = true;
-                                }
-                            }
-                            anim::Dflt::Time => {
-                                ui.painter().text(
-                                    pos2(row.right(), row_y + ROW / 2.0),
-                                    egui::Align2::RIGHT_CENTER,
-                                    "TIME",
-                                    egui::FontId::proportional(crate::theme::text::SMALL),
-                                    crate::theme::TEXT_MUTED,
-                                );
-                            }
-                            anim::Dflt::Const(c) => {
-                                ui.painter().text(
-                                    pos2(row.right(), row_y + ROW / 2.0),
-                                    egui::Align2::RIGHT_CENTER,
-                                    format!("{c}"),
-                                    egui::FontId::proportional(crate::theme::text::SMALL),
-                                    crate::theme::TEXT_MUTED,
-                                );
-                            }
-                        }
-                    }
-                    row_y += ROW;
-                }
-                if !d.sels.is_empty() {
-                    let mut s = g.node(id).unwrap().sel as usize;
-                    let rr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, ROW - 4.0));
-                    ui.put(rr, |ui: &mut egui::Ui| {
-                        crate::theme::kit::ComboBox::from_id_salt(("nsel", id))
-                            .selected_text(format!("{}: {}", d.sel_label, d.sels[s]))
-                            .width(NODE_W - 28.0)
-                            .show_ui(ui, |ui| {
-                                for (k, o) in d.sels.iter().enumerate() {
-                                    if crate::theme::kit::selectable_value(ui, &mut s, k, *o).clicked() {
-                                        changed = true;
-                                    }
-                                }
-                            })
-                            .response
-                    });
-                    g.node_mut(id).unwrap().sel = s as u8;
-                    row_y += ROW;
-                }
-                let bound: Vec<usize> =
-                    d.inputs.iter().filter_map(|i| if let anim::Dflt::Param(j) = i.d { Some(j) } else { None }).collect();
-                for (j, pd) in d.params.iter().enumerate() {
-                    if bound.contains(&j) {
-                        continue;
-                    }
-                    ui.painter().text(
-                        pos2(x + 12.0, row_y + ROW / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        pd.label,
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_SECONDARY,
-                    );
-                    let mut v = g.node(id).unwrap().p[j];
-                    let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
-                    if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() {
-                        g.node_mut(id).unwrap().p[j] = v;
-                        changed = true;
-                    }
-                    row_y += ROW;
-                }
-                if plot {
-                    let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0));
-                    ui.painter().rect_filled(pr, 2.0, crate::theme::BAR);
-                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
-                    let (mut mn, mut mx) =
-                        pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-                    if mn > mx {
-                        mn = 0.0;
-                        mx = 1.0;
-                    }
-                    if mx - mn < 1e-6 {
-                        mn -= 1.0;
-                        mx += 1.0;
-                    }
-                    let mut line: Vec<Pos2> = vec![];
-                    let st = Stroke::new(1.5, crate::theme::ACCENT);
-                    for (i, v) in pts.iter().enumerate() {
-                        if v.is_finite() {
-                            line.push(pos2(
-                                pr.left() + i as f32 / 80.0 * pr.width(),
-                                pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0),
-                            ));
-                        } else if !line.is_empty() {
-                            ui.painter().add(egui::Shape::line(std::mem::take(&mut line), st));
-                        }
-                    }
-                    if line.len() > 1 {
-                        ui.painter().add(egui::Shape::line(line, st));
-                    }
-                    let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width();
-                    ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
-                    row_y += 48.0;
-                }
-                if ty == Ty::Out {
-                    ui.painter().text(
-                        pos2(x + 12.0, row_y + ROW / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        "flipbook",
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_SECONDARY,
-                    );
-                    let (mut c, mut rw) = (g.cols, g.rows);
-                    ui.put(
-                        Rect::from_min_size(pos2(x + 78.0, row_y + 2.0), vec2(48.0, ROW - 4.0)),
-                        crate::theme::drag_value(&mut c).range(1..=16).prefix("c "),
-                    );
-                    ui.put(
-                        Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(48.0, ROW - 4.0)),
-                        crate::theme::drag_value(&mut rw).range(1..=16).prefix("r "),
-                    );
-                    if c != g.cols || rw != g.rows {
-                        g.cols = c;
-                        g.rows = rw;
-                        changed = true;
-                    }
-                    row_y += ROW;
-                    ui.painter().text(
-                        pos2(x + 12.0, row_y + ROW / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        "glow color",
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_SECONDARY,
-                    );
-                    let mut gc = g.glow;
-                    if ui
-                        .put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(40.0, ROW - 4.0)), |ui: &mut egui::Ui| {
-                            crate::theme::kit::color_edit_button_srgb(ui, &mut gc)
-                        })
-                        .changed()
-                    {
-                        g.glow = gc;
-                        changed = true;
-                    }
-                    row_y += ROW;
-                    ui.painter().text(
-                        pos2(x + 12.0, row_y + ROW / 2.0),
-                        egui::Align2::LEFT_CENTER,
-                        "cols x rows > 1 = flipbook",
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_MUTED,
-                    );
                 }
             }
-            let area = ui.clip_rect();
-            let kit =
-                nodekit::interact(ui, ("tex_nodes", self.sel_tex), area, &mut g.layout, &mut self.picks, &wires, &rects, &same, &same);
-            for (id, d) in kit.moves {
-                if let Some(n) = g.node_mut(id) {
-                    n.x += d.x;
-                    n.y += d.y;
-                }
+            row_y += ROW;
+        }
+        if !d.sels.is_empty() {
+            let mut s = g.node(id).unwrap().sel as usize;
+            let rr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(WIDTH - 16.0, ROW - 4.0));
+            ui.put(rr, |ui: &mut egui::Ui| {
+                crate::theme::kit::ComboBox::from_id_salt(("nsel", id))
+                    .selected_text(format!("{}: {}", d.sel_label, d.sels[s]))
+                    .width(WIDTH - 28.0)
+                    .show_ui(ui, |ui| {
+                        for (k, o) in d.sels.iter().enumerate() {
+                            if crate::theme::kit::selectable_value(ui, &mut s, k, *o).clicked() {
+                                changed = true;
+                            }
+                        }
+                    })
+                    .response
+            });
+            g.node_mut(id).unwrap().sel = s as u8;
+            row_y += ROW;
+        }
+        let bound: Vec<usize> = d.inputs.iter().filter_map(|i| if let anim::Dflt::Param(j) = i.d { Some(j) } else { None }).collect();
+        for (j, pd) in d.params.iter().enumerate() {
+            if bound.contains(&j) {
+                continue;
             }
-            changed |= kit.changed;
-            let mut gone: Vec<u32> = remove.into_iter().collect();
-            if ui.rect_contains_pointer(area) && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
-                gone.extend(self.picks.set.iter().copied().filter(|id| *id != OUT_ID));
-            }
-            for i in gone {
-                g.remove(i);
-                self.picks.set.remove(&i);
-                if sel == Some(i) {
-                    sel = None;
-                }
+            ui.painter().text(
+                pos2(x + 12.0, row_y + ROW / 2.0),
+                egui::Align2::LEFT_CENTER,
+                pd.label,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
+            );
+            let mut v = g.node(id).unwrap().p[j];
+            let rr = Rect::from_min_size(pos2(x + WIDTH - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
+            if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() {
+                g.node_mut(id).unwrap().p[j] = v;
                 changed = true;
             }
-            if let Some((n, p)) = cut {
-                if let Some(nn) = g.node_mut(n) {
-                    nn.inp[p] = None;
-                    changed = true;
+            row_y += ROW;
+        }
+        if plot {
+            let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(WIDTH - 16.0, 42.0));
+            ui.painter().rect_filled(pr, 2.0, crate::theme::BAR);
+            let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
+            let (mut mn, mut mx) = pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+            if mn > mx {
+                mn = 0.0;
+                mx = 1.0;
+            }
+            if mx - mn < 1e-6 {
+                mn -= 1.0;
+                mx += 1.0;
+            }
+            let mut line: Vec<Pos2> = vec![];
+            let st = Stroke::new(1.5, crate::theme::ACCENT);
+            for (i, v) in pts.iter().enumerate() {
+                if v.is_finite() {
+                    line.push(pos2(
+                        pr.left() + i as f32 / 80.0 * pr.width(),
+                        pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0),
+                    ));
+                } else if !line.is_empty() {
+                    ui.painter().add(egui::Shape::line(std::mem::take(&mut line), st));
                 }
             }
-            if let Some(f) = start {
-                link = Some(Link { from: f });
+            if line.len() > 1 {
+                ui.painter().add(egui::Shape::line(line, st));
             }
-            if let Some(l) = &link {
-                if ui.input(|i| i.pointer.any_released()) {
-                    if let Some(p) = ptr {
-                        for n in g.nodes.clone() {
-                            for port in 0..anim::ndef(n.ty).inputs.len() {
-                                if in_pos(g, n.id, port).distance(p) < 12.0 {
-                                    connect = Some((n.id, port, l.from));
-                                }
-                            }
-                        }
-                    }
-                    link = None;
-                }
+            let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width();
+            ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
+            row_y += 48.0;
+        }
+        if ty == Ty::Out {
+            ui.painter().text(
+                pos2(x + 12.0, row_y + ROW / 2.0),
+                egui::Align2::LEFT_CENTER,
+                "flipbook",
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
+            );
+            let (mut c, mut rw) = (g.cols, g.rows);
+            ui.put(
+                Rect::from_min_size(pos2(x + 78.0, row_y + 2.0), vec2(48.0, ROW - 4.0)),
+                crate::theme::drag_value(&mut c).range(1..=16).prefix("c "),
+            );
+            ui.put(
+                Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(48.0, ROW - 4.0)),
+                crate::theme::drag_value(&mut rw).range(1..=16).prefix("r "),
+            );
+            if c != g.cols || rw != g.rows {
+                g.cols = c;
+                g.rows = rw;
+                changed = true;
             }
-            if let Some((to, port, from)) = connect {
-                if !g.would_cycle(from, to) {
-                    g.node_mut(to).unwrap().inp[port] = Some(from);
-                    changed = true;
-                } else {
-                    self.status = "That would make a loop".into();
-                }
+            row_y += ROW;
+            ui.painter().text(
+                pos2(x + 12.0, row_y + ROW / 2.0),
+                egui::Align2::LEFT_CENTER,
+                "glow color",
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
+            );
+            let mut gc = g.glow;
+            if ui
+                .put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(40.0, ROW - 4.0)), |ui: &mut egui::Ui| {
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut gc)
+                })
+                .changed()
+            {
+                g.glow = gc;
+                changed = true;
             }
-        });
-        self.scene = scene;
-        self.link = link;
-        self.sel_node = sel;
+            row_y += ROW;
+            ui.painter().text(
+                pos2(x + 12.0, row_y + ROW / 2.0),
+                egui::Align2::LEFT_CENTER,
+                "cols x rows > 1 = flipbook",
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_MUTED,
+            );
+        }
         changed
+    }
+    fn choices(&self) -> Vec<Choice> {
+        ADDABLE
+            .iter()
+            .map(|ty| {
+                let d = anim::ndef(*ty);
+                Choice { group: d.group, title: d.label, tip: "", colour: Color32::from_rgb(d.color[0], d.color[1], d.color[2]) }
+            })
+            .collect()
+    }
+    fn add(&mut self, choice: usize, at: Pos2) -> Option<u32> {
+        Some(self.g.add(*ADDABLE.get(choice)?, at.x, at.y))
+    }
+    fn layout(&self) -> &nodekit::Layout {
+        &self.g.layout
+    }
+    fn layout_mut(&mut self) -> &mut nodekit::Layout {
+        &mut self.g.layout
     }
 }
 
@@ -548,7 +432,7 @@ impl Tab for NodesTab {
         true
     }
     fn help(&self) -> &'static str {
-        "Drag a node header - move it      Del / Backspace - delete the selected node\nDrag orange dot to green dot - connect      Click a green dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom"
+        "Right click or Shift+A - add a node      Drag a node - move it      Del / Backspace - delete\nDrag from a right dot to a left dot - connect      Drag a wired left dot away - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom\nShift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("nodes") {
@@ -559,8 +443,7 @@ impl Tab for NodesTab {
                 Some((id, g)) if cx.shared.texture(id).is_some() => {
                     anim::store_set(id, Some(g));
                     self.sel_tex = Some(id);
-                    self.sel_node = None;
-                    self.scene = Rect::ZERO;
+                    self.view = Default::default();
                     self.status = "Loaded animation from Paint".into();
                 }
                 _ => self.status = "Could not load the animation sent from Paint".into(),
@@ -581,7 +464,7 @@ impl Tab for NodesTab {
         let mut exp = None;
         let mut preset: Option<&str> = None;
         let mut remove = false;
-        let mut add: Option<Ty> = None;
+        let mut add: Option<Pos2> = None;
         let mut pick_tex: Option<u32> = None;
         let texs: Vec<(u32, String)> = cx
             .shared
@@ -623,17 +506,10 @@ impl Tab for NodesTab {
                     .on_hover_text("Replace the graph with a ready-made animation");
                 });
                 crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
-                    crate::theme::kit::menu_button(ui, "+ Add node", |ui| {
-                        for ty in ADDABLE {
-                            let d = anim::ndef(*ty);
-                            if nodekit::add_item(ui, d.label, d.group, Color32::from_rgb(d.color[0], d.color[1], d.color[2])).clicked() {
-                                add = Some(*ty);
-                                ui.close();
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_text("Add a node to the graph");
+                    let button = ui.add(crate::theme::kit::Button::new("+ Add node")).on_hover_text("Add a node to the graph");
+                    if button.clicked() {
+                        add = Some(button.rect.left_bottom());
+                    }
                 });
             },
             |ui| {
@@ -654,25 +530,20 @@ impl Tab for NodesTab {
         );
         if let Some(id) = pick_tex {
             self.sel_tex = Some(id);
-            self.sel_node = None;
-            self.scene = Rect::ZERO;
+            self.view = Default::default();
             graph = self.graph();
         }
         if let Some(k) = preset {
             graph = Some(Graph::preset(k));
             self.set_graph(graph.clone());
-            self.scene = Rect::ZERO;
-            self.sel_node = None;
+            self.view = Default::default();
         }
         if remove {
             graph = None;
             self.set_graph(None);
         }
-        if let (Some(ty), Some(g)) = (add, graph.as_mut()) {
-            let c = self.scene.center();
-            let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0);
-            self.sel_node = Some(id);
-            self.set_graph(Some(g.clone()));
+        if let Some(at) = add {
+            self.view.open_add(at);
         }
         if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) {
             if graph.is_some() {
@@ -731,78 +602,50 @@ impl Tab for NodesTab {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| {
-            if let Some(g) = &mut graph {
-                if !ui.ctx().egui_wants_keyboard_input()
-                    && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
-                {
-                    if let Some(s) = self.sel_node {
-                        if s != OUT_ID {
-                            g.remove(s);
-                            self.sel_node = None;
-                            self.set_graph(Some(g.clone()));
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| match graph.as_mut() {
+            Some(g) => {
+                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.add(crate::theme::kit::Button::new("Fit view")).on_hover_text("Show the whole graph").clicked() {
+                            self.view.fit();
                         }
-                    }
+                    })
+                });
+                let mut g2 = g.clone();
+                if self.editor(ui, &mut g2) {
+                    self.set_graph(Some(g2));
                 }
             }
-            match graph.as_mut() {
-                Some(g) => {
-                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if ui.add(crate::theme::kit::Button::new("Fit view")).on_hover_text("Show the whole graph").clicked() {
-                                self.scene = Rect::ZERO;
-                            }
-                            crate::theme::note(
-                                ui,
-                                crate::theme::Tone::Teal,
-                                "drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms",
-                            );
-                        })
-                    });
-                    let mut g2 = g.clone();
-                    let hint = ui.max_rect();
-                    if self.editor(ui, &mut g2) {
-                        self.set_graph(Some(g2));
+            None => {
+                let r = ui.max_rect();
+                if self.sel_tex.is_some() {
+                    match theme::empty_state(
+                        ui,
+                        r,
+                        "Animate this texture",
+                        "Start from a preset or an empty graph.",
+                        &["Scroll", "Water", "Empty graph"],
+                    ) {
+                        Some(i) => {
+                            let k = ["scroll", "water", "empty"][i];
+                            let g = Graph::preset(k);
+                            self.set_graph(Some(g));
+                            self.view = Default::default();
+                        }
+                        None => {}
                     }
-                    ui.painter().text(
-                        hint.left_bottom() + vec2(8.0, -6.0),
-                        egui::Align2::LEFT_BOTTOM,
-                        nodekit::HINT,
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::TEXT_MUTED,
-                    );
-                }
-                None => {
-                    let r = ui.max_rect();
-                    if self.sel_tex.is_some() {
-                        match theme::empty_state(
-                            ui,
-                            r,
-                            "Animate this texture",
-                            "Start from a preset or an empty graph.",
-                            &["Scroll", "Water", "Empty graph"],
-                        ) {
-                            Some(i) => {
-                                let k = ["scroll", "water", "empty"][i];
-                                let g = Graph::preset(k);
-                                self.set_graph(Some(g));
-                                self.scene = Rect::ZERO;
-                            }
-                            None => {}
-                        }
-                    } else {
-                        match theme::empty_state(
-                            ui,
-                            r,
-                            "No texture to animate",
-                            "Make a texture first, then animate it here.",
-                            &["Generate one", "Draw a pattern", "Paint one"],
-                        ) {
-                            Some(0) => crate::modules::request_tab("generate"),
-                            Some(1) => crate::modules::request_tab("patterns"),
-                            Some(2) => crate::modules::request_tab("paint"),
-                            _ => {}
-                        }
+                } else {
+                    match theme::empty_state(
+                        ui,
+                        r,
+                        "No texture to animate",
+                        "Make a texture first, then animate it here.",
+                        &["Generate one", "Draw a pattern", "Paint one"],
+                    ) {
+                        Some(0) => crate::modules::request_tab("generate"),
+                        Some(1) => crate::modules::request_tab("patterns"),
+                        Some(2) => crate::modules::request_tab("paint"),
+                        _ => {}
                     }
                 }
             }
@@ -821,7 +664,7 @@ impl Tab for NodesTab {
             if let Some(f) = s.flip {
                 self.flip = f;
             }
-            self.scene = Rect::ZERO;
+            self.view = Default::default();
         }
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
@@ -865,7 +708,7 @@ impl Tab for NodesTab {
         cx.shared.add_texture("checker_demo_flipbook", sh.w, sh.h, px);
         self.t = 0.9;
         self.playing = false;
-        self.scene = Rect::ZERO;
+        self.view = Default::default();
     }
 }
 #[cfg(test)]
