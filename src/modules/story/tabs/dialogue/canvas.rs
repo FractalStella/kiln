@@ -127,10 +127,8 @@ fn anchor_at(g: &Graph, wp: Pos2, reach: f32) -> Option<(String, String, usize)>
     })
 }
 pub fn hex_color(s: &str) -> Option<Color32> {
-    let t = s.trim().trim_start_matches('#');
-    if t.is_ascii() && (t.len() == 6 || t.len() == 8) {
-        let p = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).ok();
-        return Some(Color32::from_rgb(p(0)?, p(2)?, p(4)?));
+    if let Some([r, g, b]) = crate::util::color::parse_rgb(s) {
+        return Some(Color32::from_rgb(r, g, b));
     }
     Some(match s.trim().to_lowercase().as_str() {
         "red" => crate::theme::GROUP_1,

@@ -181,7 +181,7 @@ impl Nodes for Model<'_> {
                 }
                 Edit::Paint => {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(field), |ui| {
-                        let _ = crate::theme::kit::color_edit_button_rgb(ui, &mut value);
+                        let _ = crate::ui::colour::button(ui, &mut value);
                     });
                 }
                 Edit::Picture => {

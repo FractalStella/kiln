@@ -5,12 +5,12 @@ use super::*;
 pub(super) struct Lapse {
     /// Timelapse recordings by canvas (QA-0205).
     pub(super) timelapse: HashMap<u32, timelapse::Rec>,
-    /// The timelapse Replay window, when open.
+    /// The recording being played back in the Timelapse dock.
     pub(super) replay: Option<timelapse::Replay>,
     /// Timelapse export length: Short (spread frames) or Full.
     pub(super) timelapse_short: bool,
-    /// Clear recording was pressed once; the second press clears.
-    pub(super) timelapse_clear_armed: bool,
+    /// The canvas whose Clear recording was pressed once; the second press clears.
+    pub(super) timelapse_clear_armed: Option<u32>,
 }
 
 /// Artboards: every open canvas side by side on one surface (board.rs).
@@ -123,15 +123,22 @@ pub(super) struct Colours {
     pub(super) clear: [bool; 2],
     pub(super) recent: Vec<[u8; 3]>,
     pub(super) palette: Vec<[u8; 3]>,
-    pub(super) hex1: String,
     /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
     pub(super) harmony: usize,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     pub(super) palette_before: Option<Vec<[u8; 3]>>,
     pub(super) extract_n: i32,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    pub(super) wheel: crate::theme::colour_wheel::Shape,
-    pub(super) wheel_hsv: crate::theme::colour_wheel::Hsv,
+    pub(super) wheel: crate::ui::colour::wheel::Shape,
+    pub(super) wheel_hsv: crate::ui::colour::wheel::Hsv,
+}
+
+impl Colours {
+    /// The brush colour (0) or the second colour (1) as a swatch shows it: see-through when it is set to transparent.
+    pub(super) fn shown(&self, n: usize) -> Option<[u8; 4]> {
+        let [r, g, b] = if n == 0 { self.c1 } else { self.c2 };
+        Some([r, g, b, if self.clear[n] { 0 } else { 255 }])
+    }
 }
 
 /// The canvas view: zoom, pan, turn and flip, and the area it is drawn in (view.rs).
@@ -172,7 +179,7 @@ pub(super) struct BrushPanel {
     pub(super) pin_recording: Option<String>,
 }
 
-/// The docks and tool bar: the tool column, Quick access, the open drop-down and the panel to show (docks.rs, quick.rs, drops.rs).
+/// The docks and tool bar: the tool column, Quick access and the panel to show (docks.rs, quick.rs).
 pub(super) struct Docks {
     /// The tool column's order (card 226, `tool_column.rs`), and the user's order before "Reset the tool order", which
     /// its menu can bring back (the reset would otherwise lose many drags in one click).
@@ -183,10 +190,6 @@ pub(super) struct Docks {
     pub(super) quick: quick::Quick,
     pub(super) quick_renaming: Option<String>,
     pub(super) quick_deleted: Option<(usize, quick::Set)>,
-    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
-    /// frame (the drop-down closes once it is not).
-    pub(super) drop: Option<(drops::Drop, egui::Rect)>,
-    pub(super) drop_seen: bool,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).
     pub(super) want_panel: Option<&'static str>,
     /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is
@@ -212,6 +215,8 @@ pub(super) struct LayerList {
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
 pub(super) struct Canvases {
+    /// Image > Duplicate canvas was picked: the menu cannot reach the project's canvases, so the next frame copies it.
+    pub(super) copy_wanted: bool,
     pub(super) docs: HashMap<u32, Doc>,
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     pub(super) linked: Option<u32>,

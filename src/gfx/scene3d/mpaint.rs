@@ -260,7 +260,7 @@ impl BuildTab {
                 if crate::theme::kit::selectable_label(ui, self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() {
                     self.set_tool(Tool::ModelPaint);
                 }
-                crate::theme::color_rgb(ui, &mut self.paint_color);
+                crate::ui::colour::button(ui, &mut self.paint_color);
             });
             ui.horizontal(|ui| {
                 ui.label("brush px");

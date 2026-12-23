@@ -239,6 +239,24 @@ impl Node {
         }
     }
 
+    /// Where `panel` is among the others of this node: a tab with them, or beside a neighbour. None when it is alone.
+    fn place_of(&self, panel: &str) -> Option<Drop> {
+        match self {
+            Node::Tabs { tabs, .. } => tabs.iter().find(|t| *t != panel).map(|t| Drop::Into(t.clone())),
+            Node::Split { axis, kids } => {
+                let i = kids.iter().position(|(_, k)| k.has(panel))?;
+                kids[i].1.place_of(panel).or_else(|| {
+                    let (before, after) = match axis {
+                        Axis::Row => (Side::Left, Side::Right),
+                        Axis::Column => (Side::Top, Side::Bottom),
+                    };
+                    let (next, side) = if i > 0 { (i - 1, after) } else { (i + 1, before) };
+                    kids.get(next).map(|(_, k)| Drop::Beside(k.names(), side))
+                })
+            }
+        }
+    }
+
     /// Whether this node holds every panel of `set` (and `set` names one).
     pub fn has_all(&self, set: &[String]) -> bool {
         !set.is_empty() && set.iter().all(|p| self.has(p))
@@ -349,8 +367,8 @@ impl Float {
     }
 }
 
-/// Where a dragged panel goes when it is let go.
-#[derive(Clone, Debug, PartialEq)]
+/// Where a dragged panel goes when it is let go, or a closed one when it comes back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Drop {
     /// A new column (left, right) or row (top, bottom) at that window edge, outside any docks already there.
     Edge(Side),
@@ -551,6 +569,26 @@ impl Tree {
     pub fn hide(&mut self, panel: &str) {
         self.take(panel);
         self.hidden.push(panel.to_string());
+    }
+
+    /// The drop that puts `panel` back where it is now once it was taken out; None when it is not shown.
+    pub fn place_of(&self, panel: &str) -> Option<Drop> {
+        if let Some(f) = self.floats.iter().find(|f| f.node.has(panel)) {
+            return Some(f.node.place_of(panel).unwrap_or(Drop::Float(f.rect)));
+        }
+        let side = Side::ALL.into_iter().find(|s| self.edge(*s).is_some_and(|n| n.has(panel)))?;
+        Some(self.edge(side).and_then(|n| n.place_of(panel)).unwrap_or(Drop::Edge(side)))
+    }
+
+    /// Whether `to` still names docks that are here: the ones a kept place aimed at may have gone.
+    pub fn takes(&self, to: &Drop) -> bool {
+        let here = |set: &[String]| self.edges.iter().flatten().chain(self.floats.iter().map(|f| &f.node)).any(|n| n.has_all(set));
+        match to {
+            Drop::Edge(_) | Drop::Float(_) => true,
+            Drop::Into(p) => self.shown(p),
+            Drop::Beside(set, _) => here(set),
+            Drop::Between(a, b) => here(&[a.clone(), b.clone()].concat()),
+        }
     }
 
     /// The tab group holding `panel`, docked or floating.

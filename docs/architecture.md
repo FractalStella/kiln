@@ -48,14 +48,16 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
 | Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
-| Colour button and picker, swatches, hex | `ui::colour`, being built (2.12) | `kit::color_edit_button_*`; the wheel is `theme::colour_wheel` |
+| Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches`, `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours are swatches without the wheel; Mind's named colours and the tab groups' colours still draw their own |
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
 | **Containers** | | |
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text` | same; about 40 of Forge's windows still draw their own (4.5) |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
-| Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
+| Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code and Ref; Paint's Docks menu lists its families |
+| Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
+| Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
@@ -66,7 +68,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23) | same; Forge, Music and Studio still have their own until their tasks |
 | Node graph | `ui::nodekit` (2.24) | same |
-| 2D canvas: pan, zoom, grid, rulers, checkerboard | `ui::canvas2d` | same |
+| 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; Paint, Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide` | same |
 | **Messages and help** | | |
@@ -265,7 +267,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
-`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`gfx/brush/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`gfx/brush/engine.rs`, `patterns.rs`), `scene3d/xform.rs typed_value` (generic maths parser).
 
 ## Order
 1. `util` helpers (small, proves the pattern).

@@ -1,32 +1,39 @@
 //! Paint's drop-down panels under the tool bar (owner 2026-12-16, mockup paint-redesign/docks/brush_dropdown.png):
-//! the brush settings under the brush button, like Procreate's, and the gradient's stops and the symmetry's settings
-//! under their buttons. They replace the Tool properties dock. The brush settings are one list of sections (the
+//! the brush settings under the brush button, and the gradient's stops and the symmetry's settings under their buttons.
+//! Each is a pop-out: pinned, it is a panel that floats beside the canvas or docks. They replace the Tool properties dock. The brush settings are one list of sections (the
 //! dock's Tip/Stroke/Paint/Pressure/Tilt tabs and the category icons of the compact settings merged), so every
 //! setting is listed once.
 
 use super::tools::Opts;
-use super::{Paint, Tool};
+use super::{Paint, Tool, docks};
 use crate::gfx::brush::editor::{self, flag, num};
 use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, RAND, ROUND_TIP, Vals, find};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
+use crate::ui::dock::host::Host;
+use crate::ui::dock::popout::Popout;
 use crate::ui::gradient;
 use eframe::egui::{self, Rect, Sense, vec2};
 
-/// Which drop-down is open.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Drop {
-    Brush,
-    Gradient,
-    Symmetry,
+/// The drop-downs by their names in the dock tree (`docks::PANELS`), where they are once pinned.
+pub(super) const BRUSH: &str = "brush";
+pub(super) const GRADIENT: &str = "gradient";
+pub(super) const SYMMETRY: &str = "symmetry";
+
+fn popout<'a>(host: &'a Host<'a>, panel: &'a str) -> Popout<'a> {
+    Popout { host, panel, width: if panel == BRUSH { size::DROP_WIDE } else { size::DROP_NARROW } }
 }
 
 /// The brush panel's section list's width.
 const LIST_W: f32 = 170.0;
+/// Narrower than this (a docked panel), the section list shows only its icons.
+const LIST_NAMES_W: f32 = 400.0;
 /// The header's stroke sample, drawn this tall.
 const SAMPLE_H: f32 = 44.0;
+/// How many rows of a section stay in view in the lowest window.
+const LEAST_ROWS: f32 = 4.0;
 /// A brush's size range in pixels.
 const SIZE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=500.0;
 /// The gradient's two-colour strip.
@@ -51,62 +58,37 @@ const SECTIONS: [(&str, &str, &str, bool); 13] = [
 ];
 
 impl Paint {
-    /// Wires a tool bar button to drop-down `kind`: a click opens it under the button, a second click closes it.
-    pub(super) fn drop_button(&mut self, r: &egui::Response, kind: Drop) {
-        let open = self.drop_open(kind);
-        if r.clicked() {
-            self.docks.drop = (!open).then_some((kind, r.rect));
-        } else if open {
-            self.docks.drop = Some((kind, r.rect));
-        }
-        if self.drop_open(kind) {
-            self.docks.drop_seen = true;
-        }
+    /// Wires a tool bar button to the drop-down `panel`: a click opens it under the button, a second click closes it.
+    pub(super) fn drop_button(&mut self, r: &egui::Response, panel: &str) {
+        popout(&docks::host(&r.ctx), panel).button(r, docks::default_tree);
     }
 
-    pub(super) fn drop_open(&self, kind: Drop) -> bool {
-        self.docks.drop.is_some_and(|(k, _)| k == kind)
+    pub(super) fn drop_open(&self, ctx: &egui::Context, panel: &str) -> bool {
+        popout(&docks::host(ctx), panel).is_open(ctx, docks::default_tree)
     }
 
-    /// The open drop-down, drawn after the tool bar. It closes when its button was not drawn this frame (another
-    /// tool, the transform box), on Esc and on a press outside it.
+    /// The open drop-down, drawn after the tool bar.
     pub(super) fn drops_ui(&mut self, ctx: &egui::Context) {
-        let seen = std::mem::take(&mut self.docks.drop_seen);
-        let Some((kind, at)) = self.docks.drop else { return };
-        if !seen {
-            self.docks.drop = None;
-            return;
-        }
-        let (id, width) = match kind {
-            Drop::Brush => ("paint_brush_drop", size::DROP_WIDE),
-            Drop::Gradient => ("paint_gradient_drop", size::DROP_NARROW),
-            Drop::Symmetry => ("paint_symmetry_drop", size::DROP_NARROW),
-        };
-        let width = crate::theme::fit_width(ctx, width);
-        let open = crate::ui::dock::drop_panel(ctx, id, at, width, |ui| match kind {
-            Drop::Brush => self.brush_drop(ui),
-            Drop::Gradient => inset(ui, |ui| self.gradient_drop(ui)),
-            // No heading: the drop-down hangs under the Symmetry button, which already names it.
-            Drop::Symmetry => inset(ui, |ui| self.symmetry_rows(ui)),
+        let host = docks::host(ctx);
+        popout(&host, BRUSH).show(ctx, docks::default_tree, |ui| {
+            // As tall as the section list, and within the window: a longer section scrolls beside the list.
+            let eraser = self.tool == Tool::Eraser;
+            let head = SAMPLE_H + size::HEADER + 2.0 * size::GAP_M;
+            let rows = SECTIONS.iter().filter(|s| s.3 || !eraser).count() as f32 * size::ROW + size::GAP_S;
+            let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - size::GAP_L;
+            let tall = (head + rows).min(room.max(head + LEAST_ROWS * size::ROW));
+            ui.allocate_ui(vec2(ui.available_width(), tall), |ui| self.brush_drop(ui));
         });
-        if !open {
-            self.docks.drop = None;
-        }
+        popout(&host, GRADIENT).show(ctx, docks::default_tree, |ui| self.gradient_drop(ui));
+        popout(&host, SYMMETRY).show(ctx, docks::default_tree, |ui| self.symmetry_rows(ui));
     }
 
-    /// The settings of the brush the current tool draws with (the smooth eraser has its own, `ToolKit`).
-    fn brush_drop(&mut self, ui: &mut egui::Ui) {
+    /// The settings of the brush the current tool draws with (the smooth eraser has its own, `ToolKit`), filling `ui`:
+    /// a header, then the section list on the left and the picked section's rows on the right. `brush_pop` keeps the
+    /// section shown.
+    pub(super) fn brush_drop(&mut self, ui: &mut egui::Ui) {
         let eraser = self.tool == Tool::Eraser;
-        let reset = self.brush_drop_body(ui, eraser);
-        if reset {
-            self.reset_brush();
-        }
-    }
-
-    /// Header, then the section list on the left and the picked section's rows on the right. True when Reset was
-    /// pressed. `brush_pop` keeps the section shown.
-    fn brush_drop_body(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
-        let reset = inset(ui, |ui| self.brush_drop_header(ui, eraser));
+        let reset = self.brush_drop_header(ui, eraser);
         let line = |ui: &mut egui::Ui, size: egui::Vec2| {
             let (r, _) = ui.allocate_exact_size(size, Sense::hover());
             ui.painter().rect_filled(r, 0.0, theme::SEPARATOR);
@@ -115,20 +97,18 @@ impl Paint {
         line(ui, vec2(w, theme::BORDER_WIDTH));
         let shows = |s: &(&str, &str, &str, bool)| s.3 || !eraser;
         let mut sec = self.brushes.brush_pop.filter(|p| SECTIONS.iter().any(|s| s.0 == *p && shows(s))).unwrap_or(SECTIONS[0].0);
-        // As tall as the section list, no taller (a fixed height left half the panel empty), and within the window:
-        // a longer section scrolls beside the list.
-        let rows = SECTIONS.iter().filter(|s| shows(*s)).count() as f32 * size::ROW + size::GAP_S;
-        let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - size::GAP_L;
-        let body_h = rows.min(room.max(4.0 * size::ROW));
+        let body_h = ui.available_height();
+        let named = w >= LIST_NAMES_W;
+        let list_w = if named { LIST_W } else { size::INSET * 2.0 + size::ICON };
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            ui.allocate_ui_with_layout(vec2(LIST_W, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_size(vec2(LIST_W, body_h));
-                // Scrolls when the window is too short for every section (a big UI scale on a low screen).
+            ui.allocate_ui_with_layout(vec2(list_w, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(vec2(list_w, body_h));
+                // Scrolls when there is no room for every section (a big UI scale on a low screen, a short dock).
                 egui::ScrollArea::vertical().id_salt("paint_brush_drop_sections").auto_shrink([false, false]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for s in SECTIONS.iter().filter(|s| shows(*s)) {
-                        if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
+                        if section_row(ui, s, sec == s.0, named).clicked() {
                             sec = s.0;
                         }
                     }
@@ -138,18 +118,25 @@ impl Paint {
             ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_height(body_h);
                 // A section header inside the rows (Paper) runs its line to the clip rect's edges: keep it to this
-                // column, off the list. The picked section has no header of its own: its list row names it.
+                // column, off the list.
                 ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
-                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, 0)).show(ui, |ui| {
+                let margin = egui::Margin { left: size::INSET as i8, ..egui::Margin::ZERO };
+                egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
                     egui::ScrollArea::vertical().id_salt("paint_brush_drop_rows").auto_shrink([false, false]).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = size::GAP_S;
+                        // With its name in the list the section needs no header of its own.
+                        if !named {
+                            theme::section(ui, sec);
+                        }
                         self.brush_section(ui, sec, eraser);
                     });
                 });
             });
         });
         self.brushes.brush_pop = Some(sec);
-        reset
+        if reset {
+            self.reset_brush();
+        }
     }
 
     /// The stroke sample, the brush's name (and "edited" once changed), Reset and Open in Brushes.
@@ -290,7 +277,7 @@ impl Paint {
 
     /// The gradient's stops: the two colours' strip with Add stops, or the multi-stop editor with Two colours, then
     /// the preset gradients.
-    fn gradient_drop(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn gradient_drop(&mut self, ui: &mut egui::Ui) {
         let ends = (self.paint_colour(1), self.paint_colour(2));
         let o = &mut self.opts;
         theme::section(ui, "Gradient");
@@ -316,24 +303,22 @@ impl Paint {
     }
 }
 
-/// `add` inset like a dock's body.
-fn inset<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, add).inner
-}
-
-/// One entry of the section list: icon and name across the list's width, lit while it is the one shown.
-fn section_row(ui: &mut egui::Ui, name: &str, icon: &str, tip: &str, on: bool) -> egui::Response {
+/// One entry of the section list across its width, lit while it is the one shown: its icon, and its name when `named`.
+fn section_row(ui: &mut egui::Ui, (name, icon, tip, _): &(&str, &str, &str, bool), on: bool, named: bool) -> egui::Response {
     let slot = theme::look::row_slot(ui);
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *name));
     theme::look::row_in_slot(ui, slot, rect, theme::look::State::row(on, r.hovered()));
     let p = ui.painter();
     let icon_at = egui::pos2(rect.left() + size::INSET + size::ICON / 2.0, rect.center().y);
     theme::glyph(p, icon, icon_at, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
+    if !named {
+        return r.on_hover_text(format!("{name}: {tip}"));
+    }
     let text_at = egui::pos2(rect.left() + size::INSET + size::ICON + size::GAP_M, rect.center().y);
     let col = if on { theme::TEXT } else { theme::TEXT_SECONDARY };
-    p.text(text_at, egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(theme::text::BODY), col);
-    r.on_hover_text(tip)
+    p.text(text_at, egui::Align2::LEFT_CENTER, *name, egui::FontId::proportional(theme::text::BODY), col);
+    r.on_hover_text(*tip)
 }
 
 /// The settings of table section `sec` that Paint's sections do not list by hand (`skip`, the pressure targets of
@@ -533,4 +518,9 @@ fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
         false,
         theme::slider(&mut o.paper_depth, 0.0..=100.0).suffix(" %"),
     );
+}
+
+/// The least height of the brush settings docked: the header and a few rows.
+pub(super) fn least_brush_body() -> f32 {
+    SAMPLE_H + size::HEADER + LEAST_ROWS * size::ROW
 }

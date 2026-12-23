@@ -74,9 +74,15 @@ fn shots_rig_windows() {
             move |ui, _, _| show(&mut rig, ui.ctx())
         });
     };
-    rig("rig_drive", |r| r.dr.open = true, |r, ctx| r.drive_window(ctx));
     rig("rig_delete_picked", |r| r.multi.confirm = true, |r, ctx| r.confirm_dialog(ctx));
     rig("rig_open_ask", |r| r.qa.open_ask = vec!["hero.png".into()], |r, ctx| r.open_ask_dialog(ctx));
+    crate::test_support::shots::window("rig_drive", |gpu, rs| {
+        let mut rig = Rig2d::new(gpu, rs);
+        let mut shared = Shared::default();
+        rig.test_scenario(&mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+        rig.panels.want = Some(docks::DRIVE);
+        move |ui, gpu, rs| rig.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+    });
     // Asked from the timeline, so the whole tab is drawn behind it.
     crate::test_support::shots::window("rig_delete_clip", |gpu, rs| {
         let mut rig = Rig2d::new(gpu, rs);

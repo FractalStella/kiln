@@ -63,27 +63,6 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
     crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
 }
 
-pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
-    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut b = [to(c[0]), to(c[1]), to(c[2])];
-    let r = crate::theme::kit::color_edit_button_srgb(ui, &mut b);
-    if r.changed() {
-        *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0];
-    }
-    r
-}
-
-pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response {
-    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3]));
-    let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend);
-    if r.changed() {
-        let u = b.to_srgba_unmultiplied();
-        *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0];
-    }
-    r
-}
-
 pub const EXPORT_WIDTH: f32 = 300.0;
 
 pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {

@@ -470,7 +470,7 @@ impl Rig2d {
                     ph.wind_mul,
                     0.0..=3.0,
                     "global wind x",
-                    "How strongly the global wind (toolbar > Wind) pushes this bone: 1 = fully, 0 = not at all"
+                    "How strongly the global wind (Show, Panels, Wind and gravity) pushes this bone: 1 = fully, 0 = not at all"
                 );
                 sl!(ph.wind, 0.0..=300.0, "own wind", "This bone's own wind force, added on top of the global wind; 0 = off");
                 sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right");

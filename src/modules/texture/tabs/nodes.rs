@@ -383,7 +383,7 @@ impl Nodes for Animation<'_> {
             let mut gc = g.glow;
             if ui
                 .put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(40.0, ROW - 4.0)), |ui: &mut egui::Ui| {
-                    crate::theme::kit::color_edit_button_srgb(ui, &mut gc)
+                    crate::ui::colour::button(ui, &mut gc)
                 })
                 .changed()
             {

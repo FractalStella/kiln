@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::window;
 use anyhow::Context as _;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 
 pub(super) struct KitFile {
     pub kit: &'static str,
@@ -1527,13 +1527,10 @@ impl Engine {
                                 }
                                 theme::row(ui, |ui| {
                                     crate::theme::kit::row_label(ui, "Name colour", 150.0);
-                                    let hex = show_val(&c["color"]);
-                                    let col = Color32::from_hex(&hex).unwrap_or(theme::ACCENT);
-                                    let mut rgba = col.to_array();
-                                    let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0];
-                                    if crate::theme::kit::color_edit_button_rgb(ui, &mut f).changed() {
-                                        rgba = [(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8, 255];
-                                        c["color"] = json!(format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2]));
+                                    let mut name = crate::util::color::parse_rgb(&show_val(&c["color"]))
+                                        .unwrap_or_else(|| [theme::ACCENT.r(), theme::ACCENT.g(), theme::ACCENT.b()]);
+                                    if crate::ui::colour::button(ui, &mut name).changed() {
+                                        c["color"] = json!(crate::util::color::rgb_hex(name));
                                         ch = true;
                                     }
                                 });

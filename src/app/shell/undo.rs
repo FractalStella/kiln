@@ -353,7 +353,6 @@ impl Shell {
             }
             s.shared.sync_events();
             tabs::set_current_tab("");
-            new_file |= tabs::take_new_file();
             if s.baseline.is_none() && s.frame >= s.baseline_frame {
                 s.baseline = Some(s.current_fp(true));
             }

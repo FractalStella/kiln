@@ -765,6 +765,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside);
             p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
         }
+        "pin" => {
+            l((-4.0, -7.5), (4.0, -7.5), st);
+            p.add(Shape::convex_polygon(vec![pt(-2.4, -7.5), pt(2.4, -7.5), pt(3.4, -1.0), pt(-3.4, -1.0)], soft, st));
+            l((-5.5, 0.5), (5.5, 0.5), st);
+            l((0.0, 0.5), (0.0, 7.5), st);
+        }
         "eye" => {
             let top: Vec<Pos2> = (0..=12)
                 .map(|i| {

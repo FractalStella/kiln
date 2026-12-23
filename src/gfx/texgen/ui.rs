@@ -94,7 +94,7 @@ pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v:
     let mut ch = Change::default();
     for (i, c) in colors.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            let r = crate::theme::kit::color_edit_button_srgb(ui, &mut v.c[i]);
+            let r = crate::ui::colour::button(ui, &mut v.c[i]);
             ch = ch.or(Change { changed: r.changed(), released: r.changed() });
             ui.label(c.label);
         });

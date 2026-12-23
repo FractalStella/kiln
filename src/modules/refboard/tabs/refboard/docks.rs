@@ -1,174 +1,192 @@
-use super::{Item, RefBoard};
+//! Ref's panels on the shared dock host (crate::ui::dock::host): what is on the board, and the colours picked from it.
+use super::{Item, RefBoard, actions};
 use crate::theme::{self, size, text};
-use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
-use crate::ui::window::StillPanel as _;
-use eframe::egui::{self, Align2, Color32, FontId, Sense, vec2};
+use crate::ui::dock::PanelTab;
+use crate::ui::dock::host::{self, Content, Host};
+use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
+use crate::ui::{menu, tree_list};
+use eframe::egui::{self, Align2, FontId, Sense, vec2};
 
-const ITEMS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Items", colour: theme::GROUP_6 }];
-const PALETTE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "grid", name: "Palette", colour: theme::GROUP_2 }];
+const ITEMS: &str = "items";
+const PALETTE: &str = "palette";
+const PANELS: [(&str, PanelTab<'static>); 2] = [
+    (ITEMS, PanelTab { glyph: "layers", name: "On this board", colour: theme::GROUP_6 }),
+    (PALETTE, PanelTab { glyph: "grid", name: "Palette", colour: theme::GROUP_2 }),
+];
+const HOST: Host<'static> = Host { module: actions::TAB, panels: &PANELS, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
+/// What the list needs to be usable: the search field and three rows.
+const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW * 3.0;
+/// The list gets most of the column, the colours the rest.
+const LIST_SHARE: f32 = 0.7;
 const SWATCH_COLUMNS: usize = 4;
 
+/// One column at the right: the list above, the palette below.
+fn default_tree() -> Tree {
+    let mut t = Tree::default();
+    let kids = vec![(LIST_SHARE, Node::tabs(&[ITEMS])), (1.0 - LIST_SHARE, Node::tabs(&[PALETTE]))];
+    t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
+    t
+}
+
+/// Where a hidden panel comes back when the place it had is gone.
+fn home(_: &Tree, _: &str) -> Drop {
+    Drop::Edge(Side::Right)
+}
+
+/// The bar's Show menu: every panel, on when it shows.
+pub(super) fn show_menu(ui: &mut egui::Ui) {
+    menu::named(ui, "docks", "Show", |ui| {
+        HOST.show_rows(ui, default_tree, home, |_| "");
+        ui.separator();
+        HOST.reset_row(ui, default_tree);
+    });
+}
+
 pub(super) fn hex(c: [u8; 3]) -> String {
-    format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+    crate::util::color::rgb_hex(c).to_uppercase()
 }
 
-/// The row name of an item: a picture's note or its number, a note's first line.
+/// The row name of an item: a picture's file, its comment or its number; a note's first line.
 pub(super) fn item_name(it: &Item) -> String {
-    let first = |s: &str| s.lines().next().unwrap_or("").trim().to_string();
-    if it.w == 0 {
-        let line = first(&it.text);
-        return if line.is_empty() { "Note".into() } else { format!("Note: {line}") };
+    let texts = if it.is_note() { [it.text.as_str(), ""] } else { [it.name.as_str(), it.comment.as_str()] };
+    let line = texts.iter().filter_map(|s| s.lines().map(str::trim).find(|l| !l.is_empty())).next();
+    match line {
+        Some(l) => l.to_string(),
+        None if it.is_note() => "Empty note".into(),
+        None => format!("Picture {}", it.id),
     }
-    let line = first(&it.comment);
-    if line.is_empty() { format!("Picture {}", it.id) } else { line }
 }
 
-/// The pixel size shown at the right of a row: a picture's visible size, "note" for a note.
+/// What stands at the right of a row: a picture's visible size in pixels, "Note" for a note.
 pub(super) fn item_size(it: &Item) -> String {
-    if it.w == 0 {
-        return "note".into();
+    if it.is_note() {
+        return "Note".into();
     }
     let (cw, ch) = ((it.crop[2] - it.crop[0]).max(0.0), (it.crop[3] - it.crop[1]).max(0.0));
     format!("{} \u{d7} {}", (it.w as f32 * cw).round(), (it.h as f32 * ch).round())
 }
 
+/// "3 pictures, 1 note": what the board holds.
+pub(super) fn counts(items: &[Item]) -> String {
+    let notes = items.iter().filter(|i| i.is_note()).count();
+    let some = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    match (items.len() - notes, notes) {
+        (p, 0) => some(p, "picture"),
+        (0, n) => some(n, "note"),
+        (p, n) => format!("{}, {}", some(p, "picture"), some(n, "note")),
+    }
+}
+
+impl Content for RefBoard {
+    fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
+        egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| match panel {
+            ITEMS => self.items_dock(ui),
+            _ => self.palette_dock(ui),
+        });
+    }
+    fn least_body(&self, panel: &str) -> f32 {
+        if panel == ITEMS { LEAST_LIST } else { host::LEAST_BODY }
+    }
+}
+
 impl RefBoard {
-    /// The right column: Items above, Palette below, both on the shared panel frame.
-    pub(super) fn side_docks(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::bottom("ref_palette")
-            .default_size(theme::size::CARD_H / 2.0)
-            .size_range(size::HEADER * 3.0..=size::CARD_H)
-            .resizable(true)
-            .frame(theme::flush_dock())
-            .show_still(ui, |ui| self.palette_dock(ui));
-        self.items_dock(ui);
+    /// The panels around the board, which goes in what is left.
+    pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui) {
+        let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        HOST.show(ui, default_tree, hidden, self);
     }
 
     fn items_dock(&mut self, ui: &mut egui::Ui) {
-        let spec = PanelSpec { id: "ref_items", tabs: ITEMS_TAB, active: 0, menu: false, fold: true, control_rows: 1, footer: true };
-        let mut filter = std::mem::take(&mut self.filter);
-        let mut picked: Option<u32> = None;
-        let mut want: Option<&'static str> = None;
-        let sel = self.sel;
-        let needle = filter.trim().to_lowercase();
-        let items = &self.doc.items;
-        let mut search = |ui: &mut egui::Ui| {
-            ui.add_sized(
-                vec2(ui.available_width(), size::CONTROL),
-                crate::theme::kit::TextEdit::search(&mut filter, "Search pictures and notes"),
-            );
-        };
-        let mut footer = |ui: &mut egui::Ui| {
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = size::GAP_S;
-                if theme::icon_btn(ui, "plus", "Add pictures").clicked() {
-                    want = Some("import");
-                }
-                if theme::icon_btn(ui, "text", "Add a note").clicked() {
-                    want = Some("note");
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::icon_btn_if(ui, sel.is_some(), "delete", "Remove the selected item (Del)").clicked() {
-                        want = Some("delete");
-                    }
-                });
-            });
-        };
-        let parts = Parts { controls: Some(&mut search), footer: Some(&mut footer), ..Parts::default() };
-        dock::show(ui, &spec, parts, |ui| {
-            theme::fixed_panel(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for it in items.iter().filter(|i| needle.is_empty() || item_name(i).to_lowercase().contains(&needle)) {
-                        if item_row(ui, it, sel == Some(it.id)) {
-                            picked = Some(it.id);
-                        }
-                    }
-                });
-            });
+        let top = vec2(ui.available_width(), size::CONTROL);
+        ui.allocate_ui_with_layout(top, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if theme::icon_btn(ui, "text", &actions::tip(&actions::NOTE)).clicked() {
+                self.todo.push(actions::NOTE.id);
+            }
+            let room = vec2(ui.available_width(), size::CONTROL);
+            ui.add_sized(room, theme::kit::TextEdit::search(&mut self.filter, "Search the board"));
         });
-        self.filter = filter;
-        if picked.is_some() {
-            self.sel = picked;
-        }
-        if let Some(w) = want {
-            self.todo.push(w);
+        ui.add_space(size::GAP_S);
+        let needle = self.filter.trim().to_lowercase();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for k in 0..self.doc.items.len() {
+                let it = &self.doc.items[k];
+                let name = item_name(it);
+                if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+                    continue;
+                }
+                let id = it.id;
+                let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).selected(self.sel == Some(id));
+                let row = row.show(ui, |ui, part| self.row_part(ui, k, part)).row;
+                if row.clicked() || row.secondary_clicked() {
+                    self.sel = Some(id);
+                }
+                menu::right_click(&row, |ui| self.item_menu(ui, k));
+            }
+        });
+    }
+
+    /// A row's own parts: a small picture of the item at the left, what it is at the right.
+    fn row_part(&self, ui: &mut egui::Ui, k: usize, part: tree_list::Part) {
+        let it = &self.doc.items[k];
+        match part {
+            tree_list::Part::Picture => {
+                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
+                // The board uploads a picture when it first shows it; until then the row has the icon of its kind.
+                match self.pics.get(&it.id).and_then(|p| p.tex.as_ref()) {
+                    Some(tex) => {
+                        let full = vec2(it.w as f32, it.h as f32);
+                        let fitted = full * (size::ICON / full.max_elem().max(1.0));
+                        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+                        ui.painter().image(tex.id(), egui::Rect::from_center_size(r.center(), fitted), whole, theme::NO_TINT);
+                    }
+                    None if it.is_note() => theme::glyph(ui.painter(), "text", r.center(), theme::NOTE),
+                    None => theme::glyph(ui.painter(), "paint", r.center(), theme::GROUP_6),
+                }
+            }
+            tree_list::Part::Marks => {
+                ui.label(egui::RichText::new(item_size(it)).size(text::SMALL).color(theme::TEXT_MUTED));
+            }
+            tree_list::Part::Eye | tree_list::Part::Name => {}
         }
     }
 
     fn palette_dock(&mut self, ui: &mut egui::Ui) {
-        let spec =
-            PanelSpec { id: "ref_palette_dock", tabs: PALETTE_TAB, active: 0, menu: false, fold: true, control_rows: 0, footer: false };
-        let picks: Vec<[u8; 3]> = self.doc.picks.iter().rev().copied().collect();
-        dock::show(ui, &spec, Parts::default(), |ui| {
-            theme::fixed_panel(ui, |ui| {
+        if self.doc.picks.is_empty() {
+            theme::empty_note(ui, "paint", "No colours yet", "Hold I over a picture and click to keep a colour here");
+            return;
+        }
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let gap = size::GAP_M;
+            let w = ((ui.available_width() - gap * (SWATCH_COLUMNS - 1) as f32) / SWATCH_COLUMNS as f32).max(size::ROW);
+            let newest_first: Vec<[u8; 3]> = self.doc.picks.iter().rev().copied().collect();
+            for row in newest_first.chunks(SWATCH_COLUMNS) {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Picked colours \u{b7} hold I on the board").size(text::SMALL).color(theme::TEXT_MUTED));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(picks.len().to_string()).size(text::SMALL).color(theme::TEXT_MUTED));
-                    });
-                });
-                ui.add_space(size::GAP_S);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let gap = size::GAP_M;
-                    let w = ((ui.available_width() - gap * (SWATCH_COLUMNS - 1) as f32) / SWATCH_COLUMNS as f32).max(size::ROW);
-                    for row in picks.chunks(SWATCH_COLUMNS) {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = gap;
-                            for c in row {
-                                swatch(ui, *c, w);
-                            }
-                        });
-                        ui.add_space(size::GAP_S);
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for c in row {
+                        swatch(ui, *c, w);
                     }
                 });
-            });
+                ui.add_space(size::GAP_S);
+            }
         });
     }
 
-    /// The line under the board: what there is, what is selected, and the keys.
+    /// The line under the board: what there is and what is selected.
     pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
         let picked = self.sel.and_then(|id| self.doc.items.iter().find(|i| i.id == id));
         theme::status_bar(
             ui,
             "ref",
             |ui| {
-                theme::fact(ui, "items", format!("{} items", self.doc.items.len()));
+                theme::fact(ui, "items", counts(&self.doc.items));
                 if let Some(s) = picked.map(Item::size) {
                     theme::fact(ui, "selected", format!("1 selected, {} \u{d7} {} px", s.x.round(), s.y.round()));
                 }
             },
-            |ui| {
-                theme::fact(ui, "zoom", format!("{:.0}%", self.zoom * 100.0));
-            },
+            |_| {},
         );
     }
-}
-
-fn item_row(ui: &mut egui::Ui, it: &Item, selected: bool) -> bool {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), size::ROW), Sense::click(), "Reference");
-    let slot = theme::look::row_slot(ui);
-    theme::look::row_in_slot(ui, slot, rect, theme::look::State::row(selected, resp.hovered()));
-    let p = ui.painter();
-    let icon = if it.w == 0 { "text" } else { "paint" };
-    let tone = if it.w == 0 { theme::GROUP_2 } else { theme::GROUP_6 };
-    theme::glyph(p, icon, egui::pos2(rect.left() + size::GAP_M + size::ICON / 2.0, rect.center().y), tone);
-    let right = p.layout_no_wrap(item_size(it), FontId::proportional(text::SMALL), theme::TEXT_MUTED);
-    let right_x = rect.right() - size::GAP_M - right.size().x;
-    p.galley(egui::pos2(right_x, rect.center().y - right.size().y / 2.0), right, theme::TEXT_MUTED);
-    let name_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + size::GAP_M * 2.0 + size::ICON, rect.top()),
-        egui::pos2(right_x - size::GAP_M, rect.bottom()),
-    );
-    let col = if selected { theme::TEXT } else { theme::TEXT_SECONDARY };
-    p.with_clip_rect(name_rect).text(
-        egui::pos2(name_rect.left(), rect.center().y),
-        Align2::LEFT_CENTER,
-        item_name(it),
-        FontId::proportional(text::BODY),
-        col,
-    );
-    resp.clicked()
 }
 
 fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
@@ -176,13 +194,12 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = size::GAP_S;
         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, size::ROW_TALL), Sense::click(), "Colour");
-        crate::wallpaper::solid(ui, r, crate::wallpaper::Solid::Swatches);
-        ui.painter().rect_filled(r, size::SPLIT, Color32::from_rgb(c[0], c[1], c[2]));
+        crate::ui::colour::swatch(ui.painter(), r, Some(crate::ui::colour::opaque(c)));
         ui.painter().text(
             egui::pos2(r.center().x, r.bottom() + size::GAP_S + size::ICON / 2.0),
             Align2::CENTER_CENTER,
             h.trim_start_matches('#'),
-            FontId::monospace(text::SMALL),
+            FontId::proportional(text::SMALL),
             theme::TEXT_MUTED,
         );
         ui.allocate_space(vec2(w, text::SMALL + size::GAP_S));

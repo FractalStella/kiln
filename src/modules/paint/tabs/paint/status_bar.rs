@@ -1,6 +1,7 @@
 //! Paint's status bar, zoom pill and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png):
 //! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
 use super::*;
+use crate::ui::colour::{Press, Swatches};
 
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
@@ -16,6 +17,7 @@ impl Paint {
         }
         let note = self.status == self.status_note;
         let status = &self.status;
+        let lays = self.lays_colour();
         crate::theme::status_bar(
             ui,
             "paint",
@@ -27,6 +29,9 @@ impl Paint {
                     if let Some(l) = d.stack.list.get(d.stack.active) {
                         fact(ui, "layer", format!("Layer: {}", l.name));
                     }
+                }
+                if status.is_empty() && doc.is_some() && lays {
+                    crate::theme::hint(ui, "Right button paints with the second colour");
                 }
                 if !status.is_empty() {
                     let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
@@ -142,7 +147,7 @@ impl Paint {
             });
     }
 
-    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's colour row.
+    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's row of values.
     pub(super) fn palette_tools(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
             crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
@@ -163,7 +168,7 @@ impl Paint {
         self.palette_more(ui, doc);
     }
 
-    /// The palette under the colour row: a locked canvas's own row, then the swatches, sized so whole swatches fill
+    /// The palette under the row of values: a locked canvas's own row, then the swatches, sized so whole swatches fill
     /// each row.
     pub(super) fn palette_rows(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         ui.add_space(colour_panel::PALETTE_GAP);
@@ -180,25 +185,25 @@ impl Paint {
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
-            ui.horizontal_wrapped(|ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, true, size);
-                if let Some((n, c)) = p {
-                    let change = locked && n == 1 && ui.input(|i| i.modifiers.command);
+            match Swatches::new(&pal, size).second().removable().show(ui) {
+                Some(Press::Pick(c)) => {
+                    let change = locked && ui.input(|i| i.modifiers.command);
                     match (doc.as_deref_mut().filter(|_| change), pal.iter().position(|x| *x == c)) {
                         (Some(d), Some(k)) => self.recolour(d, k),
-                        _ => self.set_color(n, c),
+                        _ => self.set_color(1, c),
                     }
                 }
-                if let Some(i) = rem {
-                    if locked {
-                        let mut new = pal.clone();
-                        new.remove(i);
-                        self.replace_palette(doc.as_deref_mut(), new);
-                    } else {
-                        self.col.palette.remove(i);
-                    }
+                Some(Press::Second(c)) => self.set_color(2, c),
+                Some(Press::Remove(i)) if locked => {
+                    let mut new = pal.clone();
+                    new.remove(i);
+                    self.replace_palette(doc.as_deref_mut(), new);
                 }
-            });
+                Some(Press::Remove(i)) => {
+                    self.col.palette.remove(i);
+                }
+                None => {}
+            }
         }
         if let Some(p) = crate::ui::files::take("paint_pal") {
             match std::fs::read_to_string(&p) {
@@ -257,23 +262,15 @@ impl Paint {
                 self.lock_menu(ui, d);
             }
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64).prefix("Colours "));
-                if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| crate::theme::btn(ui, "Extract from canvas"))
-                    .inner
-                    .clicked()
-                {
-                    if let Some(d) = doc {
-                        // The picture as it shows, every layer, not only the current one.
-                        let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                        let p = ops::extract_palette(&seen, self.col.extract_n as usize);
-                        if !p.is_empty() {
-                            self.replace_palette(Some(d), p);
-                        }
-                    }
-                    ui.close();
-                }
-            });
+            if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| {
+                crate::ui::menu::item(ui, "paint", "Extract palette…").on_hover_text("A palette of the colours the canvas uses most")
+            })
+            .inner
+            .clicked()
+            {
+                self.dialog = Some(Dialog::Extract);
+                ui.close();
+            }
         });
     }
 }

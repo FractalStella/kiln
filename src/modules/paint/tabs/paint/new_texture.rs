@@ -543,7 +543,7 @@ impl Form {
                 }
                 ui.add_space(8.0);
                 ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
-                if crate::theme::kit::color_edit_button_srgb(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
+                if crate::ui::colour::button(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
                     self.fill = Fill::Colour(self.custom);
                 }
             });
@@ -596,9 +596,9 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     let p = ui.painter();
     let inner = rect.shrink(3.0);
     match fill {
-        Fill::Clear => crate::ui::canvas2d::checker_with(p, inner, inner.width() / 4.0, theme::TEXT_MUTED, theme::CONTROL),
+        Fill::Clear => crate::ui::colour::swatch(p, inner, Some([0; 4])),
         Fill::Colour(c) => {
-            p.rect_filled(inner, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
+            crate::ui::colour::swatch(p, inner, Some(crate::ui::colour::opaque(c)));
         }
         Fill::Noise => noise_swatch(p, inner),
     }

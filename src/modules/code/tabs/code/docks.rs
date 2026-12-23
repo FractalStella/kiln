@@ -74,15 +74,11 @@ pub(super) fn default_tree() -> Tree {
     t
 }
 
-/// Shows a hidden `panel`: as a tab beside a shown panel of the same side, or on that side when none is.
-pub(super) fn bring_back(t: &mut Tree, panel: &str) {
-    if t.shown(panel) {
-        return;
-    }
+/// Where a hidden `panel` comes back: as a tab beside a shown panel of the same side, or on that side when none is.
+pub(super) fn home_drop(t: &Tree, panel: &str) -> Drop {
     let side = home(panel);
     let beside = PANELS.iter().find(|p| p.2 == side && p.0 != panel && t.shown(p.0));
-    let to = beside.map_or(Drop::Edge(side), |p| Drop::Into(p.0.to_string()));
-    t.move_panel(panel, to, edge_size(side));
+    beside.map_or(Drop::Edge(side), |p| Drop::Into(p.0.to_string()))
 }
 
 fn host<'a>(panels: &'a [(&'a str, PanelTab<'a>)]) -> Host<'a> {
@@ -97,10 +93,6 @@ pub(super) fn tree(ctx: &egui::Context) -> Tree {
     host(&tabs()).load(ctx, default_tree)
 }
 
-pub(super) fn is_shown(ctx: &egui::Context, panel: &str) -> bool {
-    tree(ctx).shown(panel)
-}
-
 /// Whether `panel` is the front tab of its group.
 pub(super) fn is_front(ctx: &egui::Context, panel: &str) -> bool {
     matches!(tree(ctx).group_mut(panel), Some(Node::Tabs { tabs, active, folded: false }) if tabs.get(*active).is_some_and(|t| t == panel))
@@ -108,21 +100,7 @@ pub(super) fn is_front(ctx: &egui::Context, panel: &str) -> bool {
 
 /// Brings `panel` to the front, back in its place first when it was hidden.
 fn front(ctx: &egui::Context, panel: &str) {
-    let mut t = tree(ctx);
-    bring_back(&mut t, panel);
-    host::write(ctx, MODULE, &t);
-    host(&tabs()).front(ctx, default_tree, panel);
-}
-
-/// Shows or hides `panel`.
-pub(super) fn toggle(ctx: &egui::Context, panel: &str) {
-    if is_shown(ctx, panel) {
-        let mut t = tree(ctx);
-        t.hide(panel);
-        host::write(ctx, MODULE, &t);
-    } else {
-        front(ctx, panel);
-    }
+    host(&tabs()).bring(ctx, default_tree, panel, |t| home_drop(t, panel));
 }
 
 /// What the docks draw: each panel's body.
@@ -183,12 +161,8 @@ impl Code {
     /// The bar's Show menu: every panel, on when it shows, then what else can stand beside the code.
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
         menu::named(ui, "docks", "Show", |ui| {
-            let ctx = ui.ctx().clone();
-            for (id, t, _, tip) in PANELS {
-                if menu::tick(ui, is_shown(&ctx, id), t.name).on_hover_text(tip).clicked() {
-                    toggle(&ctx, id);
-                }
-            }
+            let tip = |panel: &str| PANELS.iter().find(|p| p.0 == panel).map_or("", |p| p.3);
+            host(&tabs()).show_rows(ui, default_tree, home_drop, tip);
             ui.separator();
             if self.shader_here() {
                 let tip = "The shader drawn beside the code as you type. The game has to be open in Forge";
@@ -206,10 +180,7 @@ impl Code {
                 }
             }
             ui.separator();
-            if menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
-                host::write(&ctx, MODULE, &default_tree());
-                ui.close();
-            }
+            host(&tabs()).reset_row(ui, default_tree);
         });
     }
 

@@ -78,7 +78,7 @@ impl Paint {
         }
     }
 
-    /// The Pen pressure page (gear menu): the curve, its two settings and the calibration pad.
+    /// The Pen pressure page (Paint settings): the curve, its two settings and the calibration pad.
     pub(super) fn pen_curve_page(&mut self, ui: &mut egui::Ui) {
         let before = self.pen.pen_curve;
         super::docks::dock_form(ui, |ui| {

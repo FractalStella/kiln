@@ -86,5 +86,8 @@ pub const AXIS_Z: Color32 = hex(0x508cf5);
 pub const PAPER: Color32 = hex(0xfdfbf7);
 pub const PAPER_TEXT: Color32 = hex(0x1c1816);
 
+/// A sticky note's paper: soft, so it stands beside pictures and not over them. Its text is PAPER_TEXT.
+pub const NOTE: Color32 = hex(0xd8c08c);
+
 /// Draws an image with its own colours (an image tint, not a colour).
 pub const NO_TINT: Color32 = Color32::WHITE;

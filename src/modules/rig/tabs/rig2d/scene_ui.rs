@@ -146,7 +146,6 @@ impl Rig2d {
             ui.weak("Open a file first.");
             return;
         }
-        ui.set_min_width(330.0);
         ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         crate::theme::note(ui, crate::theme::Tone::Gold, "Pushes every bone with Simulate on. Bone wind adds to it.");
         self.env_flag(

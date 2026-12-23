@@ -177,12 +177,7 @@ impl BuildTab {
                 .on_hover_text("Hard edges sort correctly and cast shadows; soft edges blend");
             ui.end_row();
             ui.label("Tint");
-            {
-                let mut c = egui::Rgba::from_rgba_unmultiplied(s.tint[0], s.tint[1], s.tint[2], s.tint[3]);
-                if egui::color_picker::color_edit_button_rgba(ui, &mut c, egui::color_picker::Alpha::OnlyBlend).changed() {
-                    s.tint = [c.r(), c.g(), c.b(), c.a()];
-                }
-            }
+            crate::ui::colour::button(ui, &mut s.tint);
             ui.end_row();
         });
         ui.horizontal_wrapped(|ui| {

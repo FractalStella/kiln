@@ -741,10 +741,7 @@ impl Vector {
                     *value = on.then_some(otherwise);
                 }
                 if let Some(c) = value {
-                    let mut colour = rgba(*c);
-                    if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
-                        *c = colour.to_srgba_unmultiplied();
-                    }
+                    crate::ui::colour::button(ui, c);
                 }
             });
         };
@@ -829,10 +826,7 @@ impl Vector {
             if let Some(f) = &mut fade {
                 ui.horizontal(|ui| {
                     ui.label("Fades to");
-                    let mut colour = rgba(f.to);
-                    if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
-                        f.to = colour.to_srgba_unmultiplied();
-                    }
+                    crate::ui::colour::button(ui, &mut f.to);
                     crate::theme::kit::checkbox(ui, &mut f.radial, "Round");
                 });
                 if !f.radial {
@@ -938,7 +932,7 @@ impl Vector {
                 self.art.background = on.then_some([255, 255, 255]);
             }
             if let Some(b) = &mut self.art.background {
-                crate::theme::kit::color_edit_button_srgb(ui, b);
+                crate::ui::colour::button(ui, b);
             }
         });
         theme::section(ui, "Layers (top first)");

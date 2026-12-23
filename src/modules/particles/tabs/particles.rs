@@ -1253,7 +1253,7 @@ impl Tab for Particles {
                         theme::kit::prop_row(ui, "Size", "", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
                         theme::kit::prop_row(ui, "Colour", "", |ui| {
                             for c in e.colors.iter_mut() {
-                                crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, c);
+                                crate::ui::colour::button(ui, c);
                             }
                         });
                         ui.label(

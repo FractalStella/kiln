@@ -111,6 +111,33 @@ impl Paint {
             });
         };
         match dlg {
+            Dialog::Settings => {
+                let form = dialog::Dialog::new("Paint settings").main("Done").cancel("");
+                if form.show(ctx, |ui, _| self.settings_page(ui)).waiting() {
+                    next = Some(Dialog::Settings);
+                }
+            }
+            Dialog::Extract => {
+                let form = dialog::Dialog::new("Extract palette").main("Extract").tip("Replace the palette with these colours");
+                let answer = form.show(ctx, |ui, _| {
+                    crate::theme::kit::form_row(ui, "Colours", "", |ui| {
+                        ui.add(crate::theme::drag_value(&mut self.col.extract_n).range(2..=64))
+                            .on_hover_text("How many of the picture's most used colours to take");
+                    });
+                });
+                if answer.waiting() {
+                    next = Some(Dialog::Extract);
+                } else if answer == Answer::Main
+                    && let Some(d) = doc.as_mut()
+                {
+                    // The picture as it shows, every layer, not only the current one.
+                    let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
+                    let p = ops::extract_palette(&seen, self.col.extract_n as usize);
+                    if !p.is_empty() {
+                        self.replace_palette(Some(d), p);
+                    }
+                }
+            }
             Dialog::New(mut form) => match form.window(ctx, self.col.c1, self.col.c2, cx.rs.device.limits().max_texture_dimension_2d) {
                 new_texture::Outcome::Open => next = Some(Dialog::New(form)),
                 // Cancel and Create close the window: `next` stays empty.
