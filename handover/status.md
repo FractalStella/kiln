@@ -14,6 +14,7 @@
 
 - #268 (1.1, resizing, about 20 panels; waiting for the user's yes to merge): also changes `src/ui/dock.rs` and `src/ui/theme.rs`, plus `src/ui/dock/movable.rs`. When it merges, bring `release` into #288 and keep its sizing rule.
 - #286 (2.9, tabs, in progress here): also changes `src/ui/dock.rs` and `src/ui/theme.rs`.
+- In `dock.rs`, #286 makes `show()` draw each header tab with `tabs::plate(.., Joins::Panel)`, `tabs::font` and `tabs::ink` (`src/ui/tabs.rs`), removes `tab_font`, sets a named tab's width to `GAP_L + name + GAP_L` with no icon, and draws the glyph only in the narrow icon-only form. Whichever of #286 and #288 merges second keeps these.
 - #280 (2.3): also changes `paint/tabs/paint/colour_panel.rs`.
 
 **Everything else not marked "other Claude" in the plan** is this side's.
