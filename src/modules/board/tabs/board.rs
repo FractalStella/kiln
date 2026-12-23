@@ -643,12 +643,11 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
         }
         for i in ICONS {
             if ui
-                .add_sized(
-                    [26.0, 26.0],
+                .add(
                     crate::theme::kit::Button::new(egui::RichText::new(*i).size(crate::theme::text::ICON))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selected(cur == i)
-                        .min_size(vec2(26.0, crate::theme::size::CONTROL)),
+                        .wide(26.0),
                 )
                 .clicked()
             {
@@ -1906,10 +1905,7 @@ impl Board {
                     );
                 }
                 let add = ui
-                    .add_sized(
-                        [32.0, 32.0],
-                        crate::theme::kit::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 32.0)),
-                    )
+                    .add(crate::theme::kit::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).wide(32.0))
                     .on_hover_text("Add a column");
                 add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "+ Column"));
                 if add.clicked() {
@@ -3053,13 +3049,7 @@ impl Board {
                         for k in (0..5u8).rev() {
                             let on = cards.iter().all(|c| c.priority == k);
                             let r = ui
-                                .add_sized(
-                                    [26.0, 22.0],
-                                    crate::theme::kit::Button::new("    ")
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .selected(on)
-                                        .min_size(vec2(26.0, 22.0)),
-                                )
+                                .add(crate::theme::kit::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(26.0))
                                 .on_hover_text(pn[k as usize].as_str());
                             paint_prio(ui.painter(), r.rect, k);
                             if r.clicked() {
@@ -3072,13 +3062,7 @@ impl Board {
                         for (k, t) in kn.iter().enumerate() {
                             let on = cards.iter().all(|c| c.kind == k as u8);
                             let r = ui
-                                .add_sized(
-                                    [26.0, 22.0],
-                                    crate::theme::kit::Button::new("    ")
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .selected(on)
-                                        .min_size(vec2(26.0, 22.0)),
-                                )
+                                .add(crate::theme::kit::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(26.0))
                                 .on_hover_text(t.as_str());
                             paint_kind(ui.painter(), Rect::from_center_size(r.rect.center(), vec2(15.0, 15.0)), k as u8);
                             if r.clicked() {
@@ -4009,10 +3993,7 @@ impl Tab for Board {
                 });
                 let on = self.split.is_some();
                 if ui
-                    .add_enabled(
-                        can_split,
-                        crate::theme::kit::Button::new("Split").selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0)),
-                    )
+                    .add_enabled(can_split, crate::theme::kit::Button::new("Split").selected(on).frame_when_inactive(false))
                     .on_disabled_hover_text("Open a second board to split the view")
                     .on_hover_text("Show two open boards side by side; drag cards between them")
                     .on_disabled_hover_text("Open a second board first")

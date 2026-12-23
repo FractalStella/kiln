@@ -170,7 +170,7 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             });
         });
         ui.vertical(|ui| {
-            ui.label(egui::RichText::new(name).size(theme::text::PANEL).color(theme::TEXT));
+            ui.label(egui::RichText::new(name).size(theme::text::BODY).color(theme::TEXT));
             if theme::icon_text_button(
                 ui,
                 "import",

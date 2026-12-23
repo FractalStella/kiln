@@ -771,12 +771,11 @@ impl Engine {
             ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.add_space(10.0);
             if ui
-                .add_sized(
-                    [170.0, 34.0],
+                .add(
                     crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::PLAY)
-                        .min_size(vec2(170.0, 34.0)),
+                        .wide(170.0),
                 )
                 .on_hover_text("Run the game (F5)")
                 .clicked()

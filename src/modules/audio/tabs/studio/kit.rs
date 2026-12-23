@@ -91,44 +91,12 @@ pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui:
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
-pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), Sense::click(), tip);
-    let on = ui.is_enabled();
-    let hot = resp.hovered() && on;
-    if hot {
-        ui.painter().rect_filled(rect, 6.0, CONTROL);
-    }
-    draw(
-        ui.painter(),
-        rect.shrink(8.0),
-        if !on {
-            TEXT_MUTED.gamma_multiply(0.6)
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        },
-    );
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
-}
-pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), Sense::click(), tip);
-    let hot = resp.hovered() && ui.is_enabled();
-    theme::look::choice(ui.painter(), rect, theme::look::State::row(on, hot));
-    draw(
-        ui.painter(),
-        rect.shrink(8.0),
-        if on {
-            theme::ACCENT
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        },
-    );
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
-}
-pub fn draw_metronome(p: &egui::Painter, r: Rect, c: egui::Color32) {
+/// The room of a symbol drawn here, on an icon button.
+const SYMBOL: egui::Vec2 = vec2(14.0, 12.0);
+
+/// The symbols of the play row that have no glyph, for `theme::symbol_button`.
+pub fn draw_metronome(p: &egui::Painter, at: egui::Pos2, c: egui::Color32) {
+    let r = Rect::from_center_size(at, SYMBOL);
     let (b, t) = (r.bottom(), r.top());
     p.line(
         vec![
@@ -142,7 +110,8 @@ pub fn draw_metronome(p: &egui::Painter, r: Rect, c: egui::Color32) {
     );
     p.line_segment([pos2(r.center().x, b - 3.0), pos2(r.right() + 1.0, t + 2.0)], Stroke::new(1.5, c));
 }
-pub fn draw_rewind(p: &egui::Painter, r: Rect, c: egui::Color32) {
+pub fn draw_rewind(p: &egui::Painter, at: egui::Pos2, c: egui::Color32) {
+    let r = Rect::from_center_size(at, SYMBOL);
     p.rect_filled(Rect::from_min_size(r.left_top(), vec2(2.0, r.height())), 0.0, c);
     p.add(egui::Shape::convex_polygon(
         vec![pos2(r.left() + 3.0, r.center().y), pos2(r.right(), r.top()), pos2(r.right(), r.bottom())],
@@ -183,14 +152,6 @@ pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
     ui.painter().rect_filled(rc, 1.0, crate::theme::BAR);
     let fw = peak.clamp(0.0, 1.0).sqrt() * rc.width();
     ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(fw, rc.height())), 1.0, if peak > 0.98 { DANGER } else { SUCCESS });
-}
-
-pub fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(crate::theme::kit::Button::selectable(*on, text).min_size(vec2(0.0, 28.0)));
-    if r.clicked() {
-        *on = !*on;
-    }
-    if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 
 pub fn label_w(ui: &mut egui::Ui, w: f32, text: impl Into<egui::WidgetText>) -> egui::Response {
