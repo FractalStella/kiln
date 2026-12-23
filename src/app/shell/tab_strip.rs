@@ -101,37 +101,29 @@ impl Shell {
                             self.switch_to(Some(m));
                         }
                         {
-                            // The badge, with your name beside it on a wide window (only in its tooltip under that);
-                            // no name yet shows it in the warning colour.
+                            // The badge alone, so naming or unnaming yourself moves nothing; your name is in its tooltip.
+                            // No name yet shows it in the warning colour.
                             let team = crate::team::load();
-                            let (tip, ink, name) = match team.mine() {
+                            let (tip, ink) = match team.mine() {
                                 Some(me) => (
                                     format!("You are {}. Your commits, cards and work carry this name. Click to see the team", me.name),
                                     egui::Color32::from_rgb(me.colour[0], me.colour[1], me.colour[2]),
-                                    wide.then(|| me.name.clone()),
                                 ),
                                 None => (
                                     "Who are you? Pick who you are so your commits, cards and work show your name".to_string(),
                                     theme::WARNING,
-                                    None,
                                 ),
                             };
-                            let words = name.map(|n| ui.painter().layout_no_wrap(n, font.clone(), theme::TEXT_SECONDARY));
-                            let words_w = words.as_ref().map_or(0.0, |g| g.size().x + theme::size::GAP_M);
                             let (rect, chip) = crate::theme::kit::hand_drawn(
                                 ui,
-                                vec2(theme::size::HEADER + words_w, theme::size::HEADER),
+                                vec2(theme::size::HEADER, theme::size::HEADER),
                                 egui::Sense::click(),
                                 &tip,
                             );
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
-                            let badge = egui::pos2(rect.left() + theme::size::HEADER / 2.0, rect.center().y);
-                            if let Some(g) = words {
-                                let at = egui::pos2(rect.left() + theme::size::HEADER, rect.center().y - g.size().y / 2.0);
-                                ui.painter().galley(at, g, theme::TEXT_SECONDARY);
-                            }
+                            let badge = rect.center();
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
                             ui.painter().circle_stroke(badge, 10.0, egui::Stroke::new(1.2, ink));
                             theme::glyph(ui.painter(), "user", badge, ink);

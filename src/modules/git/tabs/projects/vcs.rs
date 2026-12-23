@@ -34,6 +34,8 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
         .collect()
 }
 
+/// One file only, to set up tests: the commit form stages everything and takes out what is not ticked.
+#[cfg(test)]
 pub fn stage(p: &Path, file: &str) -> Result<()> {
     // -A stages a deleted file as a deletion too.
     git::run(p, &["add", "-A", "--", file])?;

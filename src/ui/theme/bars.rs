@@ -136,7 +136,9 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
         None => {
             // Wrapped: each slot on its own line (left and centre share one when they fit), right aligned last.
             let mut y = inner.top();
-            let mut row = |ui: &mut egui::Ui, s: Slot| -> f32 {
+            // A slot that takes several lines is wider than what it drew: remembering that width would put it back on
+            // one line, where it does not fit, on every second frame.
+            let mut row = |ui: &mut egui::Ui, s: Slot, whole: f32| -> f32 {
                 let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
@@ -146,14 +148,15 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                     s(ui)
                 });
                 let w = inner_ui.response.rect.right() - x0;
-                y += inner_ui.response.rect.height().max(height);
-                w.max(0.0)
+                let lines = inner_ui.response.rect.height().max(height);
+                y += lines;
+                if lines > height { w.max(whole) } else { w.max(0.0) }
             };
             if let Some(s) = slots.left {
-                now.left = row(ui, s);
+                now.left = row(ui, s, last.left);
             }
             if let Some(s) = slots.centre {
-                now.centre = row(ui, s);
+                now.centre = row(ui, s, last.centre);
             }
             if let Some(s) = slots.right {
                 let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
@@ -163,7 +166,10 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 s(&mut child);
                 let got = child.min_rect();
                 now.right = (inner.right() - got.left()).max(0.0);
-                y += got.height().max(height);
+                // A right slot that drew nothing takes no line of its own.
+                if now.right > 0.0 {
+                    y += got.height().max(height);
+                }
             }
             y - inner.top()
         }
@@ -190,6 +196,13 @@ fn strip<R>(ui: &mut egui::Ui, panel: egui::Panel, fill: egui::Color32, add: imp
 /// A flush footer or header in the colour of the panel it belongs to (canvas tabs, a commit button).
 pub fn edge_bar<R>(ui: &mut egui::Ui, id: &str, top: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     strip(ui, if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) }, super::DOCK, add)
+}
+
+/// A footer of a panel's inset content (a form's fields and button), with nothing drawn around it: `edge_bar`'s dark
+/// edge would make it a box.
+pub fn inset_foot<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, size::GAP_M as i8));
+    egui::Panel::bottom(id).frame(frame).resizable(false).show_separator_line(false).show(ui, add).inner
 }
 
 /// The strip for tools and their options: solid and fixed above the work, never floating over it.

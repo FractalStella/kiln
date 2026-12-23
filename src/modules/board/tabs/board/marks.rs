@@ -183,17 +183,15 @@ pub(super) fn prio_icon(ui: &mut egui::Ui, prio: u8) -> egui::Response {
     resp.on_hover_text(format!("Priority: {}", PRIORITY[(prio as usize).min(4)]))
 }
 pub(super) fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(AVATAR, AVATAR), egui::Sense::hover());
-    paint_avatar(ui.painter(), r.center(), name);
-    resp.on_hover_text(name)
+    crate::ui::avatar::show(ui, AVATAR, name, colour_of(name)).on_hover_text(name)
 }
 pub(super) fn paint_avatar(p: &egui::Painter, at: egui::Pos2, name: &str) {
+    crate::ui::avatar::paint(p, at, AVATAR, name, colour_of(name));
+}
+/// The colour the team gave them; somebody outside the team always gets the same one.
+fn colour_of(name: &str) -> [u8; 3] {
     let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
-    let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
-    let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour);
-    p.circle_filled(at, AVATAR / 2.0, rgb(colour).gamma_multiply(0.85));
-    let font = egui::FontId::new(theme::text::SMALL, theme::semibold());
-    p.text(at, egui::Align2::CENTER_CENTER, ini, font, theme::TEXT);
+    crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour)
 }
 
 #[cfg(test)]
