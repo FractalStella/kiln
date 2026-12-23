@@ -1,0 +1,16 @@
+# Tilesets and painting
+Add a tileset (draw one, or import a PNG sheet), click a tile or drag over several, then paint on the map. The right mouse button erases with any tool.
+
+# Drawing tiles
+Draw on the tile view (with Same tile or Neighbours around it) or On the map.
+[B E G L R I] Pencil, eraser, fill, line, box, picker
+
+# Painting the map
+The tilesets are on the left and layers on the right; the top of the list draws on top.
+[B E G R I] Brush, eraser, fill, box, picker
+[Scroll] Zoom
+[Middle drag] Move the map
+[Ctrl+Z / Ctrl+Shift+Z] Undo and redo
+
+# Collision and export
+Mark solid tiles and they collide in Godot. Export a Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer.

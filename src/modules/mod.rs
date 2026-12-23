@@ -709,10 +709,6 @@ pub trait Tab {
     /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
     /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.
     fn bar_end(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
-    /// OLD, replaced by `key_lists` and the help topics: free text at the end of the F1 window.
-    fn help(&self) -> &'static str {
-        ""
-    }
     /// Opens a file; `how` says why it came. Return true if the tab took it, false
     /// if it is not for this tab (the shell then tries the next tab or module).
     /// The default calls the OLD methods below; tabs override `open` at their rework.

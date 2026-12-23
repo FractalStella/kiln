@@ -631,9 +631,6 @@ impl Tab for ShadersTab {
     fn shell_undo(&self) -> bool {
         true
     }
-    fn help(&self) -> &'static str {
-        "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         // Screen effects have no shader of their own.
         if self.fx_mode {

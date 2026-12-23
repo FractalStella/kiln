@@ -1150,9 +1150,6 @@ impl Tab for WaveEdit {
         p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].iter().any(|x| e.eq_ignore_ascii_case(x)))
             && self.open_file(p)
     }
-    fn help(&self) -> &'static str {
-        "A waveform editor with the same keys as Audacity\nSpace play or stop, Shift+Space loop, R record, P pause, Home and End skip\nDrag to select, Shift+click to extend, double-click selects all\nCtrl+X C V D cut copy paste duplicate, Del delete, Ctrl+T trim, Ctrl+L silence, Ctrl+Z undo\nCtrl+1 2 3 zoom, Ctrl+E zoom to selection, Ctrl+Shift+F fit, Ctrl+wheel zooms at the pointer\nEffects work on the selection, or on everything"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.audio.is_empty() && self.others.is_empty() {
             return vec![];

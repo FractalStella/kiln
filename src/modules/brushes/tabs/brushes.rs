@@ -727,9 +727,6 @@ impl Tab for Brushes {
             crate::project::assets::provide("brushes", list);
         }
     }
-    fn help(&self) -> &'static str {
-        "Change the brush in the settings on the right: the everyday ones are open, an icon at their left unfolds the rest\nThe preview in the middle shows a pressure stroke and a tilt stroke, redrawn after every change, and a pad to try the brush yourself\nExport (top right) saves a Kiln brush file (.kbrush)\nSave to My brushes keeps a brush for every set; brushes also appear in Assets"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut v = vec![("set.json".to_string(), serde_json::to_vec(&self.info).unwrap_or_default())];
         for (i, b) in self.set.iter().enumerate() {

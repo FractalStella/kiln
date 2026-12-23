@@ -960,9 +960,6 @@ impl Tab for Playtest {
             self.seen = self.doc.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "Report a bug… (top of the list, N or Ctrl+Shift+B): type and press Enter; !high #ui @tester v0.4.2 set severity, tags/kind, tester, build; paste a picture to attach it\nNew report (top right) opens the full form; Open / Closed / All switch the list like GitHub issues; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV"
-    }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             return false;

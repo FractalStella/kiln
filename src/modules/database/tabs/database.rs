@@ -1331,9 +1331,6 @@ impl Tab for Database {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.view(ui);
     }
-    fn help(&self) -> &'static str {
-        "Click a cell and type: Enter moves down, Tab moves right, Esc cancels, F2 edits what is there. Shift+arrows or dragging selects a range; Ctrl+C / X / V copy and paste tables, also to and from other spreadsheets\nWhile typing a formula (=...), click or drag over cells to write them in. The cells a formula uses are outlined in colour\nDrag the small square at the corner of the selection to carry numbers, dates, names, \"Level 1\" or formulas on. Ctrl+D fills down, Ctrl+R right, $A$1 keeps a reference still\nMoney ($ € £ ¥), percentages and dates are recognised and keep their unit; adding two currencies shows #UNIT\nFunctions: SUM AVERAGE MIN MAX COUNT COUNTA MEDIAN IF AND OR NOT ROUND ABS INT SQRT MOD POWER SUMIF COUNTIF AVERAGEIF VLOOKUP CONCAT LEN UPPER LOWER TRIM LEFT RIGHT TODAY\nChart: select the cells (names in the first column, headings in the first row) and press Chart\nCtrl+Z / Y undo and redo; Ctrl+; types today's date; Ctrl+arrows jump to the end of a block"
-    }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "csv" | "tsv")) {
             self.add_csv(p)

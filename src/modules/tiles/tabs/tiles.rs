@@ -2146,9 +2146,6 @@ impl Tab for Tiles {
             self.seen = self.map.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "Add a tileset (draw a new one, or import a PNG sheet), click a tile or drag over several, then paint on the map\nDraw tiles: B pencil, E eraser, G fill, L line, R box, I picker; Tile view (with Same tile / Neighbours around it) or On the map\nB brush, E eraser, G fill, R box, I picker; the right mouse button erases with any tool\nScroll zooms, middle mouse drag moves the map; Ctrl+Z / Ctrl+Shift+Z undo / redo\nTilesets on the left, layers on the right: the top of the list is drawn on top\nMark solid tiles: those tiles collide in Godot\nExport: Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer"
-    }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             self.add_sheet(p);

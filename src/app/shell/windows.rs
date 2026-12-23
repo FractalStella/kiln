@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::dialog::{Answer, Dialog};
-use crate::ui::help::{HelpWindow, Page};
+use crate::ui::help::{HelpWindow, Page, Tab};
 
 enum SaveStep {
     Saved,
@@ -40,21 +40,16 @@ impl Shell {
         let pages: Vec<Page> = suite::MODULES
             .iter()
             .filter(|m| suite::built(m.id))
-            .map(|m| Page { id: m.id, title: m.title, lists: m.tabs.iter().flat_map(|t| tabs::key_lists::of(t)).copied().collect() })
-            .filter(|p| !p.lists.is_empty())
-            .collect();
-        let about: Vec<(&str, String)> = self
-            .scope()
-            .into_iter()
-            .map(|i| {
-                let id = self.tabs[i].id();
-                let texts = [tab_blurb(id), self.tabs[i].help()];
-                (tab_title(id), texts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n"))
+            .map(|m| Page {
+                id: m.id,
+                title: m.title,
+                lists: m.tabs.iter().flat_map(|t| tabs::key_lists::of(t)).copied().collect(),
+                tabs: m.tabs.iter().map(|&id| Tab { id, title: tab_title(id), blurb: tab_blurb(id) }).collect(),
             })
             .collect();
         let here = self.module.map(|m| suite::base_id(m.id));
         if let Some(Info::Help(help)) = &mut self.info
-            && !help.show(ctx, &pages, here, &about)
+            && !help.show(ctx, &pages, here)
         {
             self.info = None;
         }

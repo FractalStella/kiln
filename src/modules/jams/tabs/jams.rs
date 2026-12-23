@@ -1528,9 +1528,6 @@ impl Tab for Jams {
         }
         self.autosave(&ctx);
     }
-    fn help(&self) -> &'static str {
-        "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Board sends a card to Board\nRefresh reads the jam page again (hosts often extend deadlines)"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }

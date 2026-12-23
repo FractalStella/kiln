@@ -1,0 +1,2 @@
+# The project's history
+See the changes, commits, pull and push, branches, issues and releases of the project you are working in. 'All projects' lists the rest.

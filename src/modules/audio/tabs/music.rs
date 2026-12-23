@@ -75,15 +75,6 @@ impl Tab for MusicTab {
             Flavor::Sfx => "soundfx",
         }
     }
-    fn help(&self) -> &'static str {
-        if self.flavor == Flavor::Sfx {
-            "Pick a kind on the left (Coin, Laser, Explosion…): every click rolls a new one. Mutate makes a close variation, Back returns to the one before. A sound an instrument uses is copied first, not rolled over\nShape it with the sliders; tick a lock to keep a slider while rolling\nSpace or a click on the wave plays it\nKeep a copy builds a set; Export writes WAV files. Send to sound bank makes it usable in Rig, Model and Audio. Use as instrument plays it as notes"
-        } else if self.flavor == Flavor::Tracker {
-            self.core.borrow().help()
-        } else {
-            "Space - play / stop from the cursor      click the ruler - move the cursor, drag the ruler - loop region\nARRANGE: drag sounds from the left list onto audio tracks; drag clips to move (also to another audio track), drag their edges to trim\nS - split the selected clip at the cursor      Ctrl+D - duplicate the clip / the selected bars of an instrument track      Delete - delete\nDouble-click an instrument track - open it in the piano roll      wheel - scroll tracks, Shift+wheel - scroll time, Ctrl+wheel - zoom\n● rec on an audio track - record from the Studio's microphone while the song plays\nCtrl+Z / Ctrl+Shift+Z - undo / redo (shared with the Tracker)"
-        }
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if self.flavor != Flavor::Sfx {
             let mut m = self.core.borrow_mut();
@@ -2104,9 +2095,6 @@ impl Tab for Music {
                 })
             })
             .collect()
-    }
-    fn help(&self) -> &'static str {
-        "Space - play / stop      Z S X D C V G B H N J M , - piano keys (lower row), Q 2 W 3 E R 5 T 6 Y 7 U I - upper row\n+/- octave via the octave box      Ctrl+Z / Ctrl+Y - undo / redo\nTracker: arrows move, Enter / Delete edit cells, hex digits type instrument / volume / effect\nPiano roll: drag to draw / move notes, right-drag to erase, scroll to zoom, Shift+scroll to pan\nSample instruments: drag the green loop markers on the waveform\nDrop .sf2 / .wav / .ogg / .mp3 / .flac to add instruments, .kmus.json to import songs (web files work)"
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         let bank_sounds: Vec<(u32, String, f32, String)> = {

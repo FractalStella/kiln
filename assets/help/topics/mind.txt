@@ -1,0 +1,41 @@
+# Tools
+The tools are on the left, with Highlighter, Picture, Stamp and Templates. Right-click Shapes for its forms.
+[V] Select
+[H, Space or middle drag] Hand
+[N] Sticky
+[T] Text
+[S] Shapes
+[M] Mind-map node
+[C] Connector
+[P] Pen
+[E] Eraser
+[F] Frame
+
+# Moving around
+The minimap and frame list are at the bottom right.
+[Wheel] Zoom at the cursor
+[Shift+Wheel] Pan
+[Shift+1] Fit everything
+[Shift+2] Fit the selection
+
+# Selecting and shaping
+White squares resize, the dot turns, and dragging a blue dot connects or grows a new sticky.
+[Shift+click] Add to the selection
+[Drag empty space] Box select
+[Shift while resizing] Keep the shape
+
+# Typing and growing
+Double-click edits text, or makes a new sticky on empty space.
+[Tab] Add a child
+[Enter] Add a sibling
+[Esc] Stop
+
+# The selection bar
+It sets colour, shape, border, text size, bold, align and + Child, and ⋯ has order, align, group, lock and duplicate. Connectors have straight, elbow or curved lines, ends, colour, width, dash and label.
+
+# Editing and export
+Drop or paste pictures. Export a board or frame as PNG, or SVG or a Markdown outline.
+[Ctrl+C / X / V / D] Copy, cut, paste, duplicate
+[Ctrl+G] Group
+[Ctrl+Z / Y] Undo and redo
+[Arrows] Nudge

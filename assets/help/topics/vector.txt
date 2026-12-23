@@ -1,0 +1,16 @@
+# Tools
+Opens and saves SVG, and exports PNG.
+[V A P] Select, points, pen
+[M L Y - T] Box, oval, polygon or star, line, text
+
+# Pen and points
+With the Pen, click for corners, drag for curves and click the first point to close. With Points, drag anchors and handles.
+[Click a line] Add a point
+[Double-click] Switch corner and curve
+
+# Editing and moving
+Arrows nudge and the wheel zooms.
+[Ctrl+D] Duplicate
+[Ctrl+G] Group
+[Ctrl+C / Ctrl+V] Copy and paste
+[Space or middle drag] Pan

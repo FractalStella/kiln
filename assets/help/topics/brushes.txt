@@ -1,0 +1,8 @@
+# Changing a brush
+The settings are on the right: the everyday ones are open, and an icon at their left unfolds the rest.
+
+# Trying a brush
+The preview in the middle shows a pressure stroke and a tilt stroke, redrawn after every change. Below it is a pad to try the brush yourself.
+
+# Keeping a brush
+Export (top right) saves a Kiln brush file (.kbrush). Save to My brushes keeps the brush for every set, and brushes also appear in Assets.

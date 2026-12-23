@@ -1095,9 +1095,6 @@ impl Tab for FontTab {
             self.doc_seen = self.doc.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "Characters: every character of the font; click one to draw it. Tick what the font covers in Sets\nDraw: B pen, C calligraphy nib, N brush, E eraser, G fill, V move\nRight mouse button - erase (with Fill: remove a blob)\n[ ] - stroke size\nLeft / Right - previous / next character      Shift+arrows - nudge the drawing\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Ctrl+C / Ctrl+V - copy / paste a drawing      Del - clear\nPrint and scan: save the template pages, print at 100% or draw over the PNGs, then import the scans, photos or edited files (or drop them on the window)\nAccents: draw letters and accent marks once, then Build accented letters (Sets panel or the menu)\nLigatures: add letters that join (fi, ->) in Sets and draw them; they switch in automatically where the font is used\nThe Font panel: designer, smoothing, spacing, guide lines and filling undrawn characters from a fallback font"
-    }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let img = p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e));
         if !img {

@@ -1,0 +1,2 @@
+# Making a game
+Start or open a project, build scenes on the Stage, play it and export it. Scripts open in Code.

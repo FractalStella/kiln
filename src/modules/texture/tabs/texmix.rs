@@ -606,9 +606,6 @@ impl Tab for TexMix {
             self.seen = self.mix.clone();
         }
     }
-    fn help(&self) -> &'static str {
-        "Stack layers of noise, cells, bricks, lines and colour; each mixes with what is under it\nEverything tiles seamlessly. Pick a layer to change its size, warp, colours and mixing\nStart from Rock, Brick wall and others, or Blank\nSave PNG, save a normal map for 3D lighting, or send it to Assets"
-    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         crate::modules::json_entry("texmix.json", &self.mix, &start(1))
     }

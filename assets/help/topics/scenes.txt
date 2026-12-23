@@ -1,0 +1,11 @@
+# 1. Bring a character
+In Rig, save your character with Export > Kiln asset; every clip is baked.
+
+# 2. Add a scene
+Pick the character, a background and music. Each step under the stage plays a clip, can show a dialogue line (speaker and text) and plays sounds a number of seconds in.
+
+# 3. Try it
+In Play mode the stage's Next, Back and Menu buttons work and steps with 'Go on when it ends' move on by themselves. In Edit mode, drag the character to place it.
+
+# 4. Export
+An empty folder becomes a runnable game with menu.tscn as the main scene. A game's folder gets a kiln_scenes subfolder.

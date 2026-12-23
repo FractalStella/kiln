@@ -81,7 +81,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
 | Note inside a panel | `theme::note`, `theme::git_missing` | same |
 | What a module can do, its keys, rebinding | `ui::actions` in a `ui::key_list::KeyList`, listed in `modules::key_lists`; keys from `ui::keymap`; rows that change them in `ui::shortcuts_window` | same |
-| Help window (F1) | `ui::help` (topics follow in 2.25) | same |
+| Help window (F1) and help topics | `ui::help`, `ui::help::topics` (text in `assets/help/topics`) | same |
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |

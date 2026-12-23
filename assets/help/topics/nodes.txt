@@ -1,0 +1,12 @@
+# Nodes and wires
+Drag from a right dot to a left dot to connect, and click or drag a wired left dot to disconnect. Drag a node to move it.
+[Right-click or Shift+A] Add a node
+[Del or Backspace] Delete
+
+# Moving around and grouping
+Scroll or drag the background to pan.
+[Ctrl+Scroll] Zoom
+[Shift+drag] Select several
+[Ctrl+click] Add one
+[Ctrl+G] Group
+[Double-click a line] Bend it

@@ -1,0 +1,13 @@
+# Collecting sounds
+Add sounds, drop WAV, OGG, MP3 or FLAC files on the window, or record from the microphone.
+
+# Listening
+Click a sound to hear it, and Ctrl or Shift click picks several.
+[Space] Play
+[Del] Remove
+
+# Trimming and tagging
+Drag the white handles on the waveform to trim, and set gain or normalise, fades, kind, rating and tags. Search finds names, tags and notes.
+
+# Export and share
+Export WAV writes the chosen sounds as they sound here. Send to sound bank shares them with the other modules.

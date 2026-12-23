@@ -1112,9 +1112,6 @@ impl Tab for DialogueTab {
         self.flush_undo(&ctx);
         flush_status(&mut self.status);
     }
-    fn help(&self) -> &'static str {
-        "Right: conversations, characters and the settings of the selected node (Properties). Click a node to edit it there; double-click it to type at once. Below: the play test, the ink text, variables and functions; ☰ > Panels shows, hides and resets the panels. + Choices under a line hangs them off that line. Ink text writes the story as you type and the graph follows. Export (top right): game files, JSON or an ink script\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nRight-click a node - what can be done with it      Ctrl+Enter - add after the selected node\nDrag a node - move it      Drag a wire - bend it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab"
-    }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) {
