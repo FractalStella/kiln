@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{
         Level, Tab, TabCtx,
@@ -376,8 +377,7 @@ impl Foley {
             "foley_top",
             |ui| {
                 ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.find)
-                        .hint_text("Search names, tags and notes")
+                    crate::theme::kit::TextEdit::search(&mut self.find, "Search names, tags and notes")
                         .desired_width((ui.available_width() * 0.32).clamp(200.0, 380.0))
                         .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                 );
@@ -698,7 +698,7 @@ impl Foley {
         let shown = self.shown().len();
         let mut close = false;
         let mut act = None;
-        let m = egui::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
             ui.set_width(400.0);
             ui.label(egui::RichText::new("Export sounds").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);

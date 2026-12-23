@@ -7,6 +7,7 @@ use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, RichText};
 use std::path::{Path, PathBuf};
 
@@ -49,7 +50,9 @@ impl Code {
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.godot.rename.take() else { return };
         let (mut go, mut close) = (false, false);
-        egui::Window::new(format!("Rename {}", ask.old))
+        window::Window::new(format!("Rename {}", ask.old))
+            // For the scripts that "In every script" lists; a longer list scrolls.
+            .room(if ask.local.is_none() { 4.0 * theme::ROW_H } else { 0.0 })
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 80.0])
@@ -68,7 +71,7 @@ impl Code {
                     self.affected(ui, &ask.others);
                 }
                 let valid = is_name(&ask.new) && ask.new != ask.old;
-                ui.horizontal(|ui| {
+                window::footer(ui, |ui| {
                     go = theme::btn_if(ui, valid, "Rename").on_disabled_hover_text("Type a new name: letters, digits and _").clicked()
                         || (valid && ui.input(|i| i.key_pressed(Key::Enter)));
                     close = theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape));

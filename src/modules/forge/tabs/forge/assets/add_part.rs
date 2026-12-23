@@ -1,5 +1,6 @@
 use super::kinds::{self, Group, Kind};
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Stroke, pos2, vec2};
 use std::collections::HashMap;
 
@@ -173,7 +174,7 @@ pub(super) fn window(
         list.sort_by(|a, b| a.0.cmp(&b.0));
     }
     let info = |class: &str| tree.iter().find(|e| e.0 == class).map(|e| e.2).unwrap_or(true);
-    egui::Window::new("Create new node").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+    window::Window::new("Create new node").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         theme::dialog_look(ui);
         let screen = ctx.content_rect().size();
         ui.set_width((screen.x - 60.0).min(760.0));
@@ -232,8 +233,7 @@ pub(super) fn window(
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 let qr = ui.add(
-                    crate::theme::kit::TextEdit::singleline(query)
-                        .hint_text("Search nodes: sprite, light, button, timer...")
+                    crate::theme::kit::TextEdit::search(query, "Search nodes: sprite, light, button, timer...")
                         .desired_width(f32::INFINITY),
                 );
                 theme::autofocus(&qr);

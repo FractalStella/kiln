@@ -1,4 +1,5 @@
 use crate::formats::csv::write_csv;
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -753,7 +754,7 @@ impl Tab for Playtest {
                     );
                 }
                 ui.add_space(4.0);
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Search reports").desired_width(170.0));
                 crate::theme::kit::ComboBox::from_id_salt("pt_kind")
                     .width(96.0)
                     .selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize]))
@@ -938,7 +939,7 @@ impl Tab for Playtest {
         if let Some(s) = self.view {
             let mut open = true;
             if let Some(t) = self.tex(&ctx, s) {
-                egui::Window::new("Screenshot")
+                window::Window::new("Screenshot")
                     .open(&mut open)
                     .resizable(true)
                     .default_size([900.0, 560.0])

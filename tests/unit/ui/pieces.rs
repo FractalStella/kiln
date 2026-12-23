@@ -18,7 +18,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "window",
         marks: &["Window::new(", "Modal::new("],
-        home: &["src/ui/dialog.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
+        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
         instead: "ui::dialog (today theme::dialog_window), or a dock panel",
     },
     Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },
@@ -45,7 +45,13 @@ const RULES: &[Rule] = &[
         job: "folding-group",
         marks: &["CollapsingHeader::", "collapsing("],
         home: &["src/ui/theme/"],
-        instead: "theme::section and theme::disclosure",
+        instead: "kit::Fold, or theme::section",
+    },
+    Rule {
+        job: "search-field",
+        marks: &["hint_text(\"Search", "hint_text(\"Find", "hint_text(\"Filter"],
+        home: &["src/ui/theme/"],
+        instead: "kit::TextEdit::search",
     },
     Rule { job: "tooltip-card", marks: &["on_hover_ui("], home: &["src/ui/tip.rs", "src/ui/theme/"], instead: "ui::tip" },
     Rule {

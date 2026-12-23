@@ -4,6 +4,7 @@ use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
+use crate::ui::window::StillPanel as _;
 use crate::util::color::luma;
 use eframe::egui::{self, Rect, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
@@ -599,7 +600,7 @@ impl Tab for Brushes {
             &spec("br_cats", CATS_TAB),
             Default::default(),
             |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Find a setting").desired_width(f32::INFINITY));
                 ui.add_space(crate::theme::size::GAP_S);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (i, sec) in SECTIONS.iter().enumerate() {
@@ -636,7 +637,7 @@ impl Tab for Brushes {
             },
         );
 
-        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
+        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
             ui,
             |ui| {
                 dock::show(ui, &spec("br_props", PROPS_TAB), Default::default(), |ui| {

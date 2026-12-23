@@ -1,6 +1,7 @@
 use super::*;
 use crate::theme::{self, size, text};
 use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
+use crate::ui::window::StillPanel as _;
 use egui::Align2;
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
@@ -120,26 +121,29 @@ impl BuildTab {
     }
 
     pub(super) fn side_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        egui::Panel::right("build_side").default_size(SIDE_W).size_range(SIDE_MIN_W..=SIDE_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
-            let h = ui.available_height();
-            let ctx = ui.ctx().clone();
-            egui::Panel::top("build_outliner")
-                .frame(theme::flush_dock())
-                .resizable(true)
-                .default_size(h * OUTLINER_SHARE)
-                .size_range(dock::folded_height()..=h)
-                .show(ui, |ui| self.outliner_dock(ui, scene, cx));
-            if self.kind == Kind::Model {
-                let open = size::HEADER + size::ROW * GAME_USE_ROWS;
-                bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
-            }
-            if self.kind == Kind::Level && self.lv.check.open {
-                let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
-                bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
-            }
-            bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
-            egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));
-        });
+        egui::Panel::right("build_side").default_size(SIDE_W).size_range(SIDE_MIN_W..=SIDE_MAX_W).frame(egui::Frame::NONE).show_still(
+            ui,
+            |ui| {
+                let h = ui.available_height();
+                let ctx = ui.ctx().clone();
+                egui::Panel::top("build_outliner")
+                    .frame(theme::flush_dock())
+                    .resizable(true)
+                    .default_size(h * OUTLINER_SHARE)
+                    .size_range(dock::folded_height()..=h)
+                    .show_still(ui, |ui| self.outliner_dock(ui, scene, cx));
+                if self.kind == Kind::Model {
+                    let open = size::HEADER + size::ROW * GAME_USE_ROWS;
+                    bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
+                }
+                if self.kind == Kind::Level && self.lv.check.open {
+                    let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
+                    bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
+                }
+                bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
+                egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));
+            },
+        );
     }
 
     fn outliner_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -147,10 +151,7 @@ impl BuildTab {
         let mut q = std::mem::take(&mut self.list_q);
         let needle = q.clone();
         let mut search = |ui: &mut egui::Ui| {
-            ui.add_sized(
-                vec2(ui.available_width(), size::CONTROL),
-                crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Find an object"),
-            );
+            ui.add_sized(vec2(ui.available_width(), size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Find an object"));
         };
         let mut want: Option<&'static str> = None;
         let picked = !self.sel.objs.is_empty();
@@ -255,7 +256,7 @@ impl BuildTab {
             };
             let mut controls = |ui: &mut egui::Ui| {
                 let w = size::CARD_W.min(ui.available_width() / 2.0);
-                ui.add_sized(vec2(w, size::CONTROL), crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Search"));
+                ui.add_sized(vec2(w, size::CONTROL), crate::theme::kit::TextEdit::search(&mut q, "Search"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(hint).size(text::SMALL).color(theme::TEXT_MUTED)).truncate());
                 });

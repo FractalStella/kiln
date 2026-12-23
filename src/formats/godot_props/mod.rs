@@ -67,7 +67,7 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
     for (g, ps) in groups {
         let n = ps.iter().filter(|p| o.contains_key(&key(p))).count();
         let title = if n > 0 { format!("{g} ({n})") } else { g.clone() };
-        egui::CollapsingHeader::new(title).id_salt((salt, g)).show(ui, |ui| {
+        crate::theme::kit::Fold::new(title).id_salt((salt, g)).show(ui, |ui| {
             for p in ps {
                 let k = key(p);
                 let mut v = o.get(&k).copied().unwrap_or(p.def);

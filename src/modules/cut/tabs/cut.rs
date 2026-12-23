@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -362,7 +363,7 @@ impl Cut {
         let mut close = false;
         let mut go = false;
         let ready = self.doc.clips.iter().any(|c| c.track == 0);
-        let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
             ui.set_width(400.0);
             ui.label(egui::RichText::new("Export video").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);
@@ -370,8 +371,7 @@ impl Cut {
                 egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::TEXT_SECONDARY),
             );
             theme::section(ui, "Format");
-            ui.horizontal(|ui| {
-                ui.add_sized([80.0, 20.0], egui::Label::new("Size"));
+            crate::theme::kit::prop_row(ui, "Size", "", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt("cut_size")
                     .width(170.0)
                     .selected_text(
@@ -391,8 +391,7 @@ impl Cut {
                         }
                     });
             });
-            ui.horizontal(|ui| {
-                ui.add_sized([80.0, 20.0], egui::Label::new("Frame rate"));
+            crate::theme::kit::prop_row(ui, "Frame rate", "", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt("cut_fps").width(170.0).selected_text(format!("{} fps", self.doc.fps)).show_ui(
                     ui,
                     |ui| {

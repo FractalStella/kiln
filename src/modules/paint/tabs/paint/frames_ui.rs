@@ -2,7 +2,8 @@
 //! onion skin. What a frame is lives in `layers/frames.rs`; the buttons run Paint's actions, so they follow the same
 //! rules as its keys (an open transform is kept first, an open adjustment blocks them).
 use super::*;
-use crate::gfx::sprite_sheet::{MS, MS_RANGE};
+use crate::gfx::sprite_sheet::{Frames, MS, MS_RANGE};
+use crate::project::assets::{Kind, Provided};
 use crate::theme::{look, size};
 
 /// The dock's name in the dock tree (`docks::PANELS`).
@@ -17,6 +18,10 @@ const ONION: u8 = 80;
 const CARD_ROWS_MAX: f32 = 4.0;
 /// How many squares of the checkerboard fit across a card.
 const CARD_CHECKS: f32 = 6.0;
+/// The Library is offered an animation of up to this many pixels in all its frames: their pictures are kept, and made
+/// again as they change, while Paint is open.
+const LIBRARY_PIXELS: usize = 1 << 23;
+
 /// The least height of the dock's body: the controls, one row of frames and its scroll bar.
 pub(super) fn least_body() -> f32 {
     size::CONTROL + size::ROW_TALL + size::GAP_L + size::GAP_M * 2.0
@@ -32,6 +37,25 @@ struct Shot {
     tex: egui::TextureHandle,
 }
 
+/// An animated canvas as the Library gets it.
+struct Animation {
+    w: u32,
+    h: u32,
+    ms: Vec<u32>,
+    pictures: Vec<Arc<Vec<u8>>>,
+}
+impl Animation {
+    fn frames(&self) -> Frames {
+        Frames { w: self.w, h: self.h, pictures: self.pictures.iter().map(|p| p.to_vec()).collect(), ms: self.ms.clone() }
+    }
+}
+
+/// Whether the Library gets `d`: it moves and is not too big to keep drawn.
+fn for_library(d: &Doc) -> bool {
+    let n = d.stack.frames().len();
+    n > 1 && d.buf.w as usize * d.buf.h as usize * n <= LIBRARY_PIXELS
+}
+
 pub(super) struct FramesView {
     onion: bool,
     /// When playing started, in the interface's seconds; None while stopped.
@@ -41,10 +65,25 @@ pub(super) struct FramesView {
     made: u64,
     /// The canvas and frame that showed last (`frames_upkeep`).
     shown: (u32, u32),
+    /// The animations by canvas, shared with what the Library holds so it always reads the latest.
+    made_for_library: Arc<Mutex<HashMap<u32, Animation>>>,
+    /// Each open canvas's frames drawn for it, by `frame_key`.
+    drawn: HashMap<u32, HashMap<u64, Arc<Vec<u8>>>>,
+    /// The state of each canvas's layers that `made_for_library` shows.
+    given: HashMap<u32, u64>,
 }
 impl Default for FramesView {
     fn default() -> Self {
-        FramesView { onion: true, since: None, shots: vec![], made: 0, shown: (0, 0) }
+        FramesView {
+            onion: true,
+            since: None,
+            shots: vec![],
+            made: 0,
+            shown: (0, 0),
+            made_for_library: Arc::default(),
+            drawn: HashMap::new(),
+            given: HashMap::new(),
+        }
     }
 }
 
@@ -64,6 +103,73 @@ pub(super) fn run(id: &str, s: &mut layers::Stack, b: &mut PixBuf) -> bool {
 }
 
 impl Paint {
+    /// Every open animated canvas for the Library: its frames, their strip and its SpriteFrames. Only what they are
+    /// called is made here; the pictures are the ones `animation_upkeep` made last, so a canvas joins once it has them.
+    pub(super) fn animations_given(&self) -> Vec<Provided> {
+        let Ok(made) = self.frames.made_for_library.lock() else { return vec![] };
+        let mut ready: Vec<(u32, String)> =
+            made.iter().map(|(id, a)| (*id, format!("{} x {}, {} frames", a.w, a.h, a.pictures.len()))).collect();
+        ready.sort_by_key(|(id, _)| *id);
+        let item = |(id, detail): (u32, String)| {
+            let made = self.frames.made_for_library.clone();
+            Provided {
+                source: actions::TAB.into(),
+                kind: Kind::Tex,
+                // The Library tells its items apart by their names.
+                name: format!("Animation {id}"),
+                detail,
+                files: Arc::new(move || {
+                    made.lock().ok().and_then(|m| m.get(&id).map(Animation::frames)).map_or(vec![], |f| f.files(&format!("sprite_{id}")))
+                }),
+            }
+        };
+        ready.into_iter().map(item).collect()
+    }
+
+    /// Draws the changed frames of the open canvases for the Library, one a pass, `current` first, and only between
+    /// strokes, so painting never waits for it. An open adjustment or a lifted selection is not in the picture yet:
+    /// they wait too. `current` is out of `canvases.docs` while Paint draws.
+    pub(super) fn animation_upkeep(&mut self, ctx: &egui::Context, current: &Doc) {
+        if ctx.input(|i| i.pointer.any_down()) || self.live.is_some() || self.pick.float.is_some() {
+            return;
+        }
+        let docs = &self.canvases.docs;
+        let open = |id: &u32| *id == current.id || docs.contains_key(id);
+        let frames = &mut self.frames;
+        let Ok(mut made) = frames.made_for_library.lock() else { return };
+        made.retain(|id, _| open(id));
+        frames.drawn.retain(|id, _| open(id));
+        frames.given.retain(|id, _| open(id));
+        let state = |d: &Doc| {
+            use std::hash::Hasher;
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            d.stack.revision(&d.buf, &mut h);
+            h.finish()
+        };
+        let others = docs.values().filter(|d| d.id != current.id);
+        let stale = std::iter::once(current).chain(others).map(|d| (d, state(d))).find(|(d, now)| frames.given.get(&d.id) != Some(now));
+        let Some((d, now)) = stale else { return };
+        if !for_library(d) {
+            made.remove(&d.id);
+            frames.drawn.remove(&d.id);
+            frames.given.insert(d.id, now);
+            return;
+        }
+        // Another canvas may be waiting behind this one.
+        ctx.request_repaint();
+        let keys: Vec<_> = d.stack.frames().into_iter().map(|k| (k, d.stack.frame_key(&d.buf, k, false))).collect();
+        let drawn = frames.drawn.entry(d.id).or_default();
+        drawn.retain(|key, _| keys.iter().any(|k| k.1 == *key));
+        if let Some((k, key)) = keys.iter().find(|k| !drawn.contains_key(&k.1)) {
+            drawn.insert(*key, Arc::new(d.stack.frame_flat(&d.buf, *k, false)));
+        }
+        let pictures: Vec<_> = keys.iter().filter_map(|k| drawn.get(&k.1).cloned()).collect();
+        if pictures.len() == keys.len() {
+            made.insert(d.id, Animation { w: d.buf.w as u32, h: d.buf.h as u32, ms: d.stack.frame_times(), pictures });
+            frames.given.insert(d.id, now);
+        }
+    }
+
     pub(super) fn play_frames(&mut self, d: &Doc) {
         // Set to the time of the next drawing, which knows the clock.
         self.frames.since = if self.frames.since.is_none() && d.stack.frames().len() > 1 { Some(f64::NAN) } else { None };

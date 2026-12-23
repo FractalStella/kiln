@@ -1,5 +1,6 @@
 use super::hub;
 use super::*;
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -556,7 +557,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
     }
     for c in story_coverage(project, &seen) {
         let share = if c.total == 0 { 100 } else { c.seen * 100 / c.total };
-        egui::CollapsingHeader::new(format!("{} · {}   {}% ({} of {})", c.file, c.graph, share, c.seen, c.total))
+        crate::theme::kit::Fold::new(format!("{} · {}   {}% ({} of {})", c.file, c.graph, share, c.seen, c.total))
             .id_salt(("cov", &c.file, &c.graph))
             .show(ui, |ui| {
                 for m in c.missed.iter().take(40) {
@@ -734,7 +735,7 @@ impl Engine {
                 .default_size(170.0)
                 .size_range(60.0..=520.0)
                 .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::symmetric(8, 4)))
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                     });

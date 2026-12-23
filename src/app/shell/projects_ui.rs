@@ -1,7 +1,10 @@
 use super::*;
+use crate::ui::window;
 use crate::workspace::{self, Ask, Session, rgb};
 
 pub const SOURCE_FOLDER: &str = "kiln";
+/// What Git says while it downloads.
+const GIT_LOG_H: f32 = 170.0;
 
 #[derive(Default)]
 pub(super) struct FromGit {
@@ -337,7 +340,7 @@ impl Shell {
     pub(super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((mut name, mut error)) = self.renaming.take() else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("kiln_rename_file")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_rename_file")).room(theme::ROW_H).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(380.0);
             ui.heading("Rename the file");
@@ -348,7 +351,7 @@ impl Shell {
             if !error.is_empty() {
                 ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
             }
-            ui.horizontal(|ui| {
+            window::footer(ui, |ui| {
                 if crate::theme::primary_button(ui, "", "Rename", "").clicked() || theme::enter_ctx(ui.ctx()) {
                     go = true;
                 }
@@ -427,7 +430,7 @@ impl Shell {
         let Some(sample) = self.projects_ui.story_ready.clone() else { return };
         let name = sample.trim_start_matches("kiln_samples/story/").trim_end_matches(".tscn").to_string();
         let (mut open, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("kiln_story_ready")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_story_ready")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
             ui.heading("Your Story is in the game");
@@ -470,7 +473,7 @@ impl Shell {
         let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
         let name = crate::project::godot::plugin_name(&game, dir);
         let (mut on, mut later) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(theme::MODAL_W.min(ui.ctx().content_rect().width() - theme::GAP * 4.0));
             ui.heading(format!("Switch on the {name} plugin?"));
@@ -509,7 +512,7 @@ impl Shell {
             .and_then(|game| crate::workspace::godot_name(&game).or_else(|| game.file_name().map(|n| n.to_string_lossy().into_owned())))
             .unwrap_or_default();
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("kiln_import_godot")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_import_godot")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(420.0);
             ui.heading(format!("Make {name} a Kiln game?"));
@@ -752,7 +755,7 @@ impl Shell {
             None
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("kiln_from_git")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("kiln_from_git")).room(2.0 * theme::ROW_H).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
             ui.heading("Clone from Git");
@@ -785,12 +788,11 @@ impl Shell {
                     ui.label("Downloading… a large project can take a few minutes");
                 });
             }
+            // Its place is there from the start, so the first line of the download moves nothing.
             let lines = form.log.lock().map(|l| l.clone()).unwrap_or_default();
-            if !lines.is_empty() {
-                theme::terminal(ui, "from_git_terminal", &lines, 170.0);
-            }
+            theme::terminal(ui, "from_git_terminal", &lines, "What Git says shows here", GIT_LOG_H);
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            window::footer(ui, |ui| {
                 if crate::theme::primary_button_if(ui, !busy && !url.is_empty() && problem.is_none(), "", "Download and open")
                     .on_disabled_hover_text("Paste a Git address first, or wait for the download")
                     .clicked()
@@ -938,7 +940,7 @@ impl Shell {
         }
         if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
             let (mut make, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::unique("kiln_new_project")).show(ctx, |ui| {
+            let window = window::Modal::new(egui::Id::unique("kiln_new_project")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_width(440.0);
                 ui.heading("New project");
@@ -1005,7 +1007,7 @@ impl Shell {
             let mut about = p.about.clone();
             let (mut pinned, mut colour, mut notes) = (p.pinned, p.colour, p.notes.clone());
             let (mut close, mut forget) = (false, false);
-            let window = egui::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
+            let window = window::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
@@ -1022,7 +1024,7 @@ impl Shell {
                         });
                     }); ui.end_row();
                 });
-                egui::CollapsingHeader::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
+                crate::theme::kit::Fold::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
                     ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::TEXT_MUTED)).wrap());
                     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
                         egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {
@@ -1057,6 +1059,7 @@ impl Shell {
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
                 ui.add_space(8.0);
+                window::footer_block(ui, |ui| {
                 ui.horizontal(|ui| { if crate::theme::primary_button(ui, "", "Done", "").clicked() { close = true; }
                     if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
                 if self.projects_ui.confirm_off {
@@ -1067,6 +1070,7 @@ impl Shell {
                         if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }
                     });
                 }
+                });
             });
             if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
                 if about != p.about

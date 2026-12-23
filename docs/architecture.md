@@ -41,18 +41,20 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
 | Pick one of many | `kit::ComboBox` (its open list 2.4); `kit::arrow` on anything else that opens a list | same |
 | Chip or tag | `kit::chip` | same |
-| Property row: label, value, unit | `kit::prop_row`, being built (2.3) | `theme::slider_row`, `forge_ui::field` |
-| Position, rotation, scale row | `kit::vec_row`, being built (2.3) | `kit::DragValue` in a row |
-| Slider with its name in it | `theme::BarSlider` (2.3) | same |
-| Text or number field | `kit::TextEdit`, `kit::DragValue` (2.3) | same |
-| Search field inside a panel | `kit::search_field`, being built (2.3) | `kit::TextEdit` with a hint |
-| Section heading, folding group | `theme::section`, `theme::disclosure` (2.3) | same |
+| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit or a marked name; `kit::shown_value` for a value that is only shown | same |
+| Position, rotation, scale row | `kit::VecRow` | same |
+| Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
+| Text or number field | `kit::TextEdit`, `kit::DragValue` | same |
+| Search or filter field inside a panel | `kit::TextEdit::search` | same |
+| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
+| Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
 | Colour button and picker, swatches, hex | `ui::colour`, being built (2.12) | `kit::color_edit_button_*`; the wheel is `theme::colour_wheel` |
 | Gradient editor, curve editor | `ui::gradient`, `ui::curve`, being built (2.13) | Paint's `gradient.rs`, `adjust_ui.rs` (do not copy: wait for the move) |
 | **Containers** | | |
 | Menu, submenu, right-click menu | `ui::menu`, being built (2.4) | `theme::menu_item_icon`, `sub_menu`, `more_menu`, `icon_menu` |
+| Any window or modal, and its size | `ui::window`: `Window`, `Modal`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
-| Docked or floating panel | `ui::dock::host` with a `PanelSpec` (2.6) | same; `dock::movable` only where a module already has it |
+| Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
 | Panel tab, document tab | `ui::tabs`, being built (2.9) | panel tabs come with the dock host |

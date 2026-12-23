@@ -635,5 +635,6 @@ mod tests;
 fn column_clip(ui: &mut egui::Ui, width: f32) {
     let left = ui.cursor().left();
     let c = ui.clip_rect();
-    ui.set_clip_rect(egui::Rect::from_min_max(egui::pos2(left, c.top()), egui::pos2(left + width, c.bottom())));
+    let column = egui::Rect::from_min_max(egui::pos2(left, c.top()), egui::pos2(left + width, c.bottom()));
+    ui.set_clip_rect(column.intersect(c));
 }

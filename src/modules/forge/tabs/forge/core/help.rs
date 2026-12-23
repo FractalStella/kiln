@@ -1,6 +1,7 @@
 use super::kinds;
 use super::settings::{ACTIONS, NavStyle};
 use super::*;
+use crate::ui::window;
 use eframe::egui::RichText;
 
 fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 7] {
@@ -41,7 +42,7 @@ impl Engine {
             return;
         }
         let mut open: bool = !theme::pressed_outside_windows(ctx);
-        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
+        window::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             theme::segmented(
                 ui,
@@ -64,7 +65,7 @@ impl Engine {
                     egui::Grid::new("help_keys").num_columns(2).spacing([16.0, 5.0]).show(ui, |ui| {
                         for (action, label, _) in ACTIONS {
                             ui.label(label);
-                            crate::forge_ui::value(ui, &self.xf.x.settings.key_name(action), false);
+                            crate::theme::kit::shown_value(ui, &self.xf.x.settings.key_name(action), false);
                             ui.end_row();
                         }
                         for (label, keys) in [
@@ -91,7 +92,7 @@ impl Engine {
                             ("Step over, step into, step out", "F10, F11, Shift+F11"),
                         ] {
                             ui.label(label);
-                            crate::forge_ui::value(ui, keys, false);
+                            crate::theme::kit::shown_value(ui, keys, false);
                             ui.end_row();
                         }
                     });
@@ -101,11 +102,7 @@ impl Engine {
                     }
                 }
                 _ => {
-                    ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut self.xf.x.help_query)
-                            .hint_text("Search the nodes")
-                            .desired_width(f32::INFINITY),
-                    );
+                    ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.help_query, "Search the nodes").desired_width(f32::INFINITY));
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {

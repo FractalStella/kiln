@@ -903,11 +903,7 @@ impl Engine {
                 });
                 ui.separator();
                 for (axis, (prop, current)) in [("Across", flags[0]), ("Down", flags[1])] {
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [46.0, 24.0],
-                            egui::Label::new(RichText::new(axis).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)),
-                        );
+                    crate::theme::kit::prop_row(ui, axis, "", |ui| {
                         for (bit, label, tip, col) in [
                             (1, "Fill", "Stretch to the room it is given", crate::theme::GROUP_4),
                             (2, "Expand", "Take the spare room inside a container", blue),

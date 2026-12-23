@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =
@@ -171,7 +172,7 @@ impl Engine {
         let title: String = format!("Visual shader: {}", graph["path"].as_str().unwrap_or("").trim_start_matches("res://"));
         let mut open: bool = true;
         let mut edits: Vec<(&'static str, Vec<Value>)> = vec![];
-        egui::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
+        window::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
             ctx,
             |ui| {
                 theme::dialog_look(ui);
@@ -521,8 +522,7 @@ impl Engine {
         response.context_menu(|ui| {
             ui.set_min_width(240.0);
             let search = ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.vs.search)
-                    .hint_text("Search nodes: add, texture, input…")
+                crate::theme::kit::TextEdit::search(&mut self.xf.x.vs.search, "Search nodes: add, texture, input…")
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);

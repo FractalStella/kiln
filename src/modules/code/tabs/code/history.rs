@@ -1,6 +1,7 @@
 use super::Code;
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
 use std::path::{Path, PathBuf};
 
@@ -106,7 +107,7 @@ impl Code {
     pub(super) fn views_windows(&mut self, ctx: &egui::Context) {
         if let Some((title, old, new)) = self.views.diff.clone() {
             let mut open = true;
-            egui::Window::new(title).open(&mut open).default_size(vec2(760.0, 520.0)).show(ctx, |ui| {
+            window::Window::new(title).open(&mut open).default_size(vec2(760.0, 520.0)).show(ctx, |ui| {
                 diff_body(ui, &old, &new);
             });
             if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -118,7 +119,7 @@ impl Code {
         let now_text = self.docs.iter().find(|d| d.path == path).map(|d| d.text.clone()).unwrap_or_default();
         let mut open = true;
         let mut restore: Option<String> = None;
-        egui::Window::new("Earlier versions").open(&mut open).default_size(vec2(820.0, 520.0)).show(ctx, |ui| {
+        window::Window::new("Earlier versions").open(&mut open).default_size(vec2(820.0, 520.0)).show(ctx, |ui| {
             if versions.is_empty() {
                 ui.label(RichText::new("No earlier versions yet. Each save keeps one.").color(theme::TEXT_MUTED));
                 return;

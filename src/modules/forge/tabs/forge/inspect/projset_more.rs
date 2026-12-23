@@ -193,7 +193,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
     let list: Vec<(String, String)> = read_overrides(&text);
     let mut out: Option<Edit> = None;
     let title: String = format!("Per-platform overrides ({})", list.len());
-    egui::CollapsingHeader::new(title).id_salt("ps_overrides").show(ui, |ui| {
+    crate::theme::kit::Fold::new(title).id_salt("ps_overrides").show(ui, |ui| {
         ui.label(
             RichText::new("A different value for one platform or build type, such as a lighter renderer on mobile.")
                 .size(crate::theme::text::BODY)

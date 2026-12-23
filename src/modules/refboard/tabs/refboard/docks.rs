@@ -1,6 +1,7 @@
 use super::{Item, RefBoard};
 use crate::theme::{self, size, text};
 use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
+use crate::ui::window::StillPanel as _;
 use eframe::egui::{self, Align2, Color32, FontId, Sense, vec2};
 
 const ITEMS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Items", colour: theme::GROUP_6 }];
@@ -39,7 +40,7 @@ impl RefBoard {
             .size_range(size::HEADER * 3.0..=size::CARD_H)
             .resizable(true)
             .frame(theme::flush_dock())
-            .show(ui, |ui| self.palette_dock(ui));
+            .show_still(ui, |ui| self.palette_dock(ui));
         self.items_dock(ui);
     }
 
@@ -54,7 +55,7 @@ impl RefBoard {
         let mut search = |ui: &mut egui::Ui| {
             ui.add_sized(
                 vec2(ui.available_width(), size::CONTROL),
-                crate::theme::kit::TextEdit::singleline(&mut filter).hint_text("Search pictures and notes"),
+                crate::theme::kit::TextEdit::search(&mut filter, "Search pictures and notes"),
             );
         };
         let mut footer = |ui: &mut egui::Ui| {

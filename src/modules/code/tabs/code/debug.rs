@@ -3,6 +3,7 @@ use crate::csharp::debugger;
 use crate::lang::dap_client::DapClient;
 use crate::lang::debug::{Breakpoint, Session, State, Var};
 use crate::ui::theme;
+use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde_json::json;
 use std::collections::HashMap;
@@ -506,43 +507,46 @@ impl Code {
         let mut save = false;
         let mut remove = false;
         let mut close = false;
-        egui::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            ui.label(
-                RichText::new(format!(
-                    "{}  line {}",
-                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                    b.line + 1
-                ))
-                .color(theme::TEXT_SECONDARY),
-            );
-            egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
-                ui.end_row();
-                // Godot's own debugger, which stops in scripts, knows conditions only.
-                if crate::ember::project::is_script(&path) {
-                    return;
-                }
-                ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
-                ui.end_row();
-                ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                if crate::theme::primary_button(ui, "", "Save", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                    save = true;
-                }
-                if crate::theme::btn(ui, "Remove").clicked() {
-                    remove = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
-        });
+        window::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
+            ctx,
+            |ui| {
+                theme::dialog_look(ui);
+                ui.label(
+                    RichText::new(format!(
+                        "{}  line {}",
+                        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        b.line + 1
+                    ))
+                    .color(theme::TEXT_SECONDARY),
+                );
+                egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                    ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
+                    ui.end_row();
+                    // Godot's own debugger, which stops in scripts, knows conditions only.
+                    if crate::ember::project::is_script(&path) {
+                        return;
+                    }
+                    ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
+                    ui.end_row();
+                    ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
+                    ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    if crate::theme::primary_button(ui, "", "Save", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                        save = true;
+                    }
+                    if crate::theme::btn(ui, "Remove").clicked() {
+                        remove = true;
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        close = true;
+                    }
+                });
+            },
+        );
         if save || remove {
             let list = self.dbg.bps.entry(path.clone()).or_default();
             list.retain(|x| x.line != b.line);
@@ -686,7 +690,7 @@ impl Code {
             cols[1].label(RichText::new("Variables").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("dbg_vars").show(&mut cols[1], |ui| {
                 for (name, r) in &s.scopes {
-                    egui::CollapsingHeader::new(RichText::new(name).color(theme::TEXT_SECONDARY))
+                    crate::theme::kit::Fold::new(RichText::new(name).color(theme::TEXT_SECONDARY))
                         .id_salt(("dbg_scope", r))
                         .default_open(true)
                         .show(ui, |ui| {
@@ -723,7 +727,7 @@ impl Code {
                     });
                     let head = RichText::new(format!("{w} = {value}")).monospace().size(crate::theme::text::BODY).color(theme::TEXT);
                     if reference > 0 {
-                        egui::CollapsingHeader::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
+                        crate::theme::kit::Fold::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
                             var_tree(ui, &s.vars, reference, &mut expand, 0);
                         });
                     } else {
@@ -833,7 +837,7 @@ fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, ex
     for v in list {
         let text = format!("{} = {}", v.name, v.value);
         if v.children > 0 && depth < 12 {
-            let head = egui::CollapsingHeader::new(RichText::new(text).monospace().size(crate::theme::text::BODY))
+            let head = crate::theme::kit::Fold::new(RichText::new(text).monospace().size(crate::theme::text::BODY))
                 .id_salt(("dbg_var", reference, &v.name))
                 .show(ui, |ui| {
                     var_tree(ui, vars, v.children, expand, depth + 1);

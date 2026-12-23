@@ -1,5 +1,7 @@
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window;
+use crate::ui::window::StillPanel as _;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Color32, RichText, pos2, vec2};
@@ -980,7 +982,7 @@ impl DialogueTab {
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             if tab == 1 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                for (i, v) in self.d.variables.iter_mut().enumerate() { crate::theme::kit::group(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this variable").clicked() { del = Some(i); }
@@ -998,7 +1000,7 @@ impl DialogueTab {
             }); }
             if tab == 2 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                for (i, f) in self.d.functions.iter_mut().enumerate() { crate::theme::kit::group(ui, |ui| {
                     ui.horizontal(|ui| {
                         let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this function").clicked() { del = Some(i); }
@@ -1122,7 +1124,7 @@ impl DialogueTab {
             let mut open = true;
             let mut add = false;
             let mut close = false;
-            egui::Window::new("Add expression")
+            window::Window::new("Add expression")
                 .open(&mut open)
                 .collapsible(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
@@ -1346,7 +1348,7 @@ impl DialogueTab {
             Ty::Choice => {
                 let mut del = None;
                 for (i, o) in n.options.iter_mut().enumerate() {
-                    crate::forge_ui::group(ui, |ui| {
+                    crate::theme::kit::group(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(format!("#{}", i + 1));
                             ch |= ui
@@ -1698,7 +1700,7 @@ impl DialogueTab {
         let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
         let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        egui::Window::new("Export the dialogue")
+        window::Window::new("Export the dialogue")
             .open(&mut open)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
@@ -1902,23 +1904,26 @@ impl DialogueTab {
         let mut open = true;
         let mut ok = false;
         let mut cancel = false;
-        egui::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
-            if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                ok = true;
-            }
-            ui.horizontal(|ui| {
-                if crate::theme::btn(ui, "OK").clicked() {
+        window::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(
+            ctx,
+            |ui| {
+                let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
+                if !r.has_focus() && !r.lost_focus() {
+                    r.request_focus();
+                }
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     ok = true;
                 }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    cancel = true;
-                }
-            });
-        });
+                ui.horizontal(|ui| {
+                    if crate::theme::btn(ui, "OK").clicked() {
+                        ok = true;
+                    }
+                    if crate::theme::btn(ui, "Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            },
+        );
         if !open || cancel {
             self.prompt = None;
             return;
@@ -2078,7 +2083,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.2).clamp(230.0, 290.0))
                 .size_range(170.0..=420.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     let out = crate::ui::dock::show(ui, &spec("dlg_left", LEFT_TABS, self.left_tab), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))
                     });
@@ -2093,7 +2098,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.25).clamp(260.0, 340.0))
                 .size_range(220.0..=480.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     let active = if self.side == 2 { 0 } else { 1 };
                     let out = crate::ui::dock::show(ui, &spec("dlg_right", RIGHT_TABS, active), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| {
@@ -2133,7 +2138,7 @@ impl Tab for DialogueTab {
                 .default_size((aw * 0.34).clamp(300.0, 520.0))
                 .size_range(260.0..=760.0)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
+                .show_still(ui, |ui| {
                     crate::ui::dock::show(ui, &spec("dlg_ink", INK_TAB, 0), Default::default(), |ui| {
                         crate::theme::fixed_panel(ui, |ui| self.ink_editor(ui))
                     });

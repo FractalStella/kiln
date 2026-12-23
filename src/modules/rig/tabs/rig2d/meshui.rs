@@ -489,7 +489,7 @@ impl Rig2d {
             l.h,
             !l.mesh.off.is_empty(),
         );
-        if !chrome::sec(ui, "mesh", &format!("Mesh  ·  {nv} points"), false) {
+        if !crate::theme::kit::fold(ui, "mesh", &format!("Mesh  ·  {nv} points"), false) {
             return;
         }
         ui.horizontal(|ui| {
@@ -526,7 +526,7 @@ impl Rig2d {
             if r.drag_stopped() || r.lost_focus() {
                 self.mesh_apply(id, true);
             }
-            egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
                 let b = ui
                     .add(crate::theme::slider(&mut density, 0.0..=400.0).text("inner spacing px"))
                     .on_hover_text("Distance between the points inside the outline; 0 = automatic (smaller = more points)");
@@ -557,7 +557,7 @@ impl Rig2d {
             if r.drag_stopped() || r.lost_focus() {
                 self.mesh_apply(id, false);
             }
-            egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let a = ui.add(crate::theme::drag_value(&mut cols).range(1..=120).prefix("columns "));
                     let b = ui.add(crate::theme::drag_value(&mut rows_n).range(1..=120).prefix("rows "));

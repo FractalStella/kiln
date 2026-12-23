@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -429,7 +430,7 @@ impl Projects {
         let Some(mut name) = self.invite.take() else { return };
         let Some(slug) = slug else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
+        let window = window::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
             ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::TEXT_SECONDARY));
@@ -599,7 +600,7 @@ impl Tab for Projects {
                         (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
                     ],
                 );
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.search, "Search").desired_width(160.0));
             },
             |ui| {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
@@ -1365,9 +1366,12 @@ impl Projects {
                 .err()
                 .map(|e| e.to_string())
                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
-            egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-                &ctx,
-                |ui| {
+            window::Window::new("New project")
+                .room(theme::ROW_H)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
                     let name_box =
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
                     theme::autofocus(&name_box);
@@ -1390,7 +1394,7 @@ impl Projects {
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
                         ui.label(egui::RichText::new(format!("{e:#}")).color(crate::theme::DANGER));
                     }
-                    ui.horizontal(|ui| {
+                    window::footer(ui, |ui| {
                         crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
                             if theme::primary_button(ui, "", "Create", "Make the folder, starter files and a git repository").clicked() {
                                 create = true;
@@ -1400,8 +1404,7 @@ impl Projects {
                             cancel = true;
                         }
                     });
-                },
-            );
+                });
             if create {
                 let dest = self.root.join(&f.name);
                 let t = core::TEMPLATES[f.template].0;
@@ -1422,7 +1425,10 @@ impl Projects {
             let (mut go, mut cancel) = (false, false);
             let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
-            egui::Window::new("Clone a repository")
+            window::Window::new("Clone a repository")
+                .room(theme::ROW_H)
+                // Room for the list of repositories, which only comes when signed in.
+                .min_height(if self.cfg.token.is_empty() { 0.0 } else { crate::theme::size::CARD_H })
                 .collapsible(false)
                 .resizable(true)
                 .default_width(480.0)
@@ -1490,29 +1496,30 @@ impl Projects {
                                 .map(|e| e.to_string())
                                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()))
                         };
-                        if let Some(e) = &err {
-                            if !f.url.is_empty() {
-                                ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
-                            }
-                        }
                         if err.is_none() && !busy && (theme::submitted(ui, &url_box) || theme::submitted(ui, &name_box)) {
                             go = true;
                         }
-                        ui.horizontal(|ui| {
-                            crate::theme::enabled_group(
-                                ui,
-                                err.is_none() && !busy,
-                                "Fix the problem shown above, or wait for the running task",
-                                |ui| {
-                                    if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder").clicked()
-                                    {
-                                        go = true;
-                                    }
-                                },
-                            );
-                            if crate::theme::btn(ui, "Cancel").clicked() {
-                                cancel = true;
+                        window::footer_block(ui, |ui| {
+                            if let Some(e) = err.as_ref().filter(|_| !f.url.is_empty()) {
+                                ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
                             }
+                            ui.horizontal(|ui| {
+                                crate::theme::enabled_group(
+                                    ui,
+                                    err.is_none() && !busy,
+                                    "Fix the problem shown above, or wait for the running task",
+                                    |ui| {
+                                        if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder")
+                                            .clicked()
+                                        {
+                                            go = true;
+                                        }
+                                    },
+                                );
+                                if crate::theme::btn(ui, "Cancel").clicked() {
+                                    cancel = true;
+                                }
+                            });
                         });
                     }
                 });
@@ -1528,7 +1535,7 @@ impl Projects {
         }
         if self.account.is_some() {
             let mut cancel = false;
-            egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            window::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
                     ui.label(format!("Signed in as {}", self.cfg.login));
@@ -1556,9 +1563,11 @@ impl Projects {
         }
         if let Some(k) = &mut self.key_edit {
             let (mut save, mut cancel) = (false, false);
-            egui::Window::new("itch.io API key").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-                &ctx,
-                |ui| {
+            window::Window::new("itch.io API key")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
                     crate::forge_ui::callout(
                         ui,
                         crate::forge_ui::Tone::Teal,
@@ -1576,8 +1585,7 @@ impl Projects {
                             open_url("https://itch.io/user/settings/api-keys");
                         }
                     });
-                },
-            );
+                });
             if save {
                 self.cfg.itch_key = k.trim().to_string();
                 net::save(&self.cfg);

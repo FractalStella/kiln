@@ -1,6 +1,7 @@
 use super::*;
 use super::{composite::Effects, pathtrace as pt};
 use crate::texgen::animenc::{self, Format};
+use crate::ui::window;
 use glam::Vec2;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -495,7 +496,8 @@ impl BuildTab {
         let mut save = false;
         let mut stop = false;
         let mut animate = false;
-        egui::Window::new("Render image")
+        window::Window::new("Render image")
+            .min_height(crate::theme::size::CARD_H)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -503,268 +505,261 @@ impl BuildTab {
             .show(ctx, |ui| {
                 crate::theme::dialog_look(ui);
                 ui.set_width(360.0);
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 140.0).max(240.0)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        crate::theme::segmented(
-                            ui,
-                            &mut self.rendering.set.engine,
-                            &[
-                                (Engine::Quick, "Game view", "Instant, with the lighting your game uses"),
-                                (Engine::Traced, "Path traced", "Slower: soft shadows, glass, bounced light, depth of field"),
-                            ],
-                        );
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Size");
-                        for s in [256u32, 512, 1024, 2048] {
-                            if crate::theme::kit::selectable_label(ui, self.still.width == s && self.still.height == s, s.to_string())
-                                .clicked()
-                            {
-                                self.still.width = s;
-                                self.still.height = s;
-                            }
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.add(crate::theme::drag_value(&mut self.still.width).range(16..=4096).suffix(" wide"));
-                        ui.add(crate::theme::drag_value(&mut self.still.height).range(16..=4096).suffix(" tall"));
-                    });
-                    crate::theme::kit::checkbox(ui, &mut self.still.transparent, "Transparent background");
-                    crate::theme::kit::checkbox(ui, &mut self.still.fit, "Fit the selection")
-                        .on_hover_text("Off: render exactly what the view camera sees");
-                    let set = &mut self.rendering.set;
-                    let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str| {
-                        ui.horizontal(|ui| {
-                            ui.add_sized([130.0, 18.0], egui::Label::new(label));
-                            ui.add(widget).on_hover_text(tip);
-                        });
-                    };
-                    if set.engine == Engine::Traced {
-                        row(
-                            ui,
-                            "Samples",
-                            crate::theme::kit::DragValue::new(&mut set.samples).range(1..=4096).speed(2.0),
-                            "More samples, less grain",
-                        );
-                        row(
-                            ui,
-                            "Bounces",
-                            crate::theme::kit::DragValue::new(&mut set.bounces).range(0..=16).speed(0.1),
-                            "How often light bounces",
-                        );
-                        row(
-                            ui,
-                            "Depth of field",
-                            crate::theme::kit::DragValue::new(&mut set.blur).range(0.0..=20.0).speed(0.02),
-                            "0 keeps everything sharp",
-                        );
-                        if set.blur > 0.0 {
-                            crate::theme::kit::checkbox(ui, &mut set.auto_focus, "Focus on the selection");
-                            if !set.auto_focus {
-                                row(
-                                    ui,
-                                    "Focus distance",
-                                    crate::theme::kit::DragValue::new(&mut set.focus).range(0.05..=10000.0).speed(0.05).suffix(" m"),
-                                    "What is this far away stays sharp",
-                                );
-                            }
-                        }
-                    } else {
-                        ui.horizontal(|ui| {
-                            ui.label("Directions");
-                            for d in render_image::DIRECTIONS {
-                                crate::theme::kit::selectable_value(ui, &mut self.still.directions, d, d.to_string());
-                            }
-                        })
-                        .response
-                        .on_hover_text("More than one turns the camera round the model and puts every angle on one sheet, for 2D games");
-                        if self.still.directions > 1 {
-                            let (c, r) = render_image::sheet_cells(self.still.directions);
-                            ui.small(format!("A sheet of {} x {} px", self.still.width * c, self.still.height * r));
+                // First, so the picture shows as soon as it renders: the window keeps its height.
+                if let Some(t) = &mut self.rendering.tracing {
+                    if t.picture.is_none() {
+                        if let Some(px) = &t.latest {
+                            t.picture = Some(crate::ui::texture::upload(
+                                &ui.ctx(),
+                                "traced_preview",
+                                [t.size.0 as usize, t.size.1 as usize],
+                                px,
+                                egui::TextureOptions::LINEAR,
+                            ));
                         }
                     }
-                    egui::CollapsingHeader::new("Effects").id_salt("render_effects").show(ui, |ui| {
-                        let e = &mut set.effects;
-                        row(
-                            ui,
-                            "Exposure",
-                            crate::theme::kit::DragValue::new(&mut e.exposure).range(-6.0..=6.0).speed(0.02).suffix(" stops"),
-                            "Brighter or darker",
-                        );
-                        row(
-                            ui,
-                            "Contrast",
-                            crate::theme::kit::DragValue::new(&mut e.contrast).range(0.2..=3.0).speed(0.005),
-                            "1 leaves it alone",
-                        );
-                        row(
-                            ui,
-                            "Saturation",
-                            crate::theme::kit::DragValue::new(&mut e.saturation).range(0.0..=3.0).speed(0.005),
-                            "0 is black and white",
-                        );
-                        ui.horizontal(|ui| {
-                            ui.add_sized([130.0, 18.0], egui::Label::new("Tint"));
-                            crate::theme::color_rgb(ui, &mut e.tint);
-                        });
-                        row(
-                            ui,
-                            "Bloom",
-                            crate::theme::kit::DragValue::new(&mut e.bloom).range(0.0..=5.0).speed(0.01),
-                            "A glow round bright things",
-                        );
-                        if e.bloom > 0.0 {
-                            row(
-                                ui,
-                                "Bloom starts at",
-                                crate::theme::kit::DragValue::new(&mut e.bloom_from).range(0.0..=20.0).speed(0.02),
-                                "How bright something must be to glow",
-                            );
-                            row(
-                                ui,
-                                "Bloom width",
-                                crate::theme::kit::DragValue::new(&mut e.bloom_size).range(0.002..=0.2).speed(0.001),
-                                "As a share of the picture",
-                            );
-                        }
-                        row(
-                            ui,
-                            "Vignette",
-                            crate::theme::kit::DragValue::new(&mut e.vignette).range(0.0..=1.0).speed(0.005),
-                            "Darker corners",
-                        );
-                        row(
-                            ui,
-                            "Outline",
-                            crate::theme::kit::DragValue::new(&mut e.outline).range(0.0..=8.0).speed(0.02).suffix(" px"),
-                            "A drawn line round shapes",
-                        );
-                        if e.outline > 0.0 {
-                            ui.horizontal(|ui| {
-                                ui.add_sized([130.0, 18.0], egui::Label::new("Line colour"));
-                                crate::theme::color_rgb(ui, &mut e.outline_colour);
-                            });
-                        }
+                    let done = ui.add(
+                        crate::theme::look::progress(t.passes as f32 / t.total.max(1) as f32)
+                            .text(format!("{} of {} samples", t.passes, t.total)),
+                    );
+                    if t.passes == 0 {
+                        done.scroll_to_me(Some(egui::Align::TOP));
+                    }
+                    if let Some(picture) = &t.picture {
+                        let side = 340.0;
+                        let k = (side / t.size.0 as f32).min(side / t.size.1 as f32);
+                        ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(t.size.0 as f32 * k, t.size.1 as f32 * k)));
+                    }
+                    ui.horizontal(|ui| {
                         if ui
-                            .add_enabled(!e.plain(), crate::theme::kit::Button::new("Reset effects"))
-                            .on_disabled_hover_text("The effects are unchanged")
+                            .add_enabled(t.latest.is_some(), crate::theme::kit::Button::new("Save this picture…"))
+                            .on_disabled_hover_text("Render a picture first")
                             .clicked()
                         {
-                            *e = Effects::default();
+                            save = true;
+                        }
+                        if crate::theme::btn_any(ui, if t.done { "Close preview" } else { "Stop" }).clicked() {
+                            stop = true;
                         }
                     });
-                    if !scene.anims.is_empty() {
-                        egui::CollapsingHeader::new("Animation").id_salt("render_anim").show(ui, |ui| {
-                            let now = set
-                                .clip
-                                .and_then(|id| scene.anims.iter().find(|a| a.id == id))
-                                .map_or("Choose a clip", |a| a.name.as_str());
-                            ui.horizontal(|ui| {
-                                ui.add_sized([130.0, 18.0], egui::Label::new("Clip"));
-                                crate::theme::kit::ComboBox::from_id_salt("render_clip").selected_text(now).show_ui(ui, |ui| {
-                                    for a in &scene.anims {
-                                        if crate::theme::kit::selectable_label(ui, set.clip == Some(a.id), &a.name).clicked() {
-                                            set.clip = Some(a.id);
-                                            set.fps = a.fps;
-                                        }
-                                    }
-                                });
-                            });
-                            row(ui, "Frames per second", crate::theme::kit::DragValue::new(&mut set.fps).range(1.0..=60.0).speed(0.2), "");
-                            if set.engine == Engine::Traced {
-                                row(
-                                    ui,
-                                    "Motion blur",
-                                    crate::theme::kit::DragValue::new(&mut set.motion).range(0.0..=1.0).speed(0.01),
-                                    "How long the shutter stays open, in frames",
-                                );
-                            }
-                            ui.horizontal_wrapped(|ui| {
-                                for (o, l) in Output::ALL {
-                                    let ok = match o {
-                                        Output::Mp4 => animenc::video_available(Format::Mp4),
-                                        Output::Webm => animenc::video_available(Format::Webm),
-                                        _ => true,
-                                    };
-                                    if ui
-                                        .add_enabled(ok, crate::theme::kit::Button::selectable(set.output == o, l))
-                                        .on_disabled_hover_text("Video needs ffmpeg installed")
-                                        .clicked()
-                                    {
-                                        set.output = o;
+                }
+                ui.horizontal(|ui| {
+                    crate::theme::segmented(
+                        ui,
+                        &mut self.rendering.set.engine,
+                        &[
+                            (Engine::Quick, "Game view", "Instant, with the lighting your game uses"),
+                            (Engine::Traced, "Path traced", "Slower: soft shadows, glass, bounced light, depth of field"),
+                        ],
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Size");
+                    for s in [256u32, 512, 1024, 2048] {
+                        if crate::theme::kit::selectable_label(ui, self.still.width == s && self.still.height == s, s.to_string()).clicked()
+                        {
+                            self.still.width = s;
+                            self.still.height = s;
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.add(crate::theme::drag_value(&mut self.still.width).range(16..=4096).suffix(" wide"));
+                    ui.add(crate::theme::drag_value(&mut self.still.height).range(16..=4096).suffix(" tall"));
+                });
+                crate::theme::kit::checkbox(ui, &mut self.still.transparent, "Transparent background");
+                crate::theme::kit::checkbox(ui, &mut self.still.fit, "Fit the selection")
+                    .on_hover_text("Off: render exactly what the view camera sees");
+                let set = &mut self.rendering.set;
+                let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str| {
+                    crate::theme::kit::prop_row(ui, label, "", |ui| {
+                        ui.add(widget).on_hover_text(tip);
+                    });
+                };
+                if set.engine == Engine::Traced {
+                    row(
+                        ui,
+                        "Samples",
+                        crate::theme::kit::DragValue::new(&mut set.samples).range(1..=4096).speed(2.0),
+                        "More samples, less grain",
+                    );
+                    row(
+                        ui,
+                        "Bounces",
+                        crate::theme::kit::DragValue::new(&mut set.bounces).range(0..=16).speed(0.1),
+                        "How often light bounces",
+                    );
+                    row(
+                        ui,
+                        "Depth of field",
+                        crate::theme::kit::DragValue::new(&mut set.blur).range(0.0..=20.0).speed(0.02),
+                        "0 keeps everything sharp",
+                    );
+                    if set.blur > 0.0 {
+                        crate::theme::kit::checkbox(ui, &mut set.auto_focus, "Focus on the selection");
+                        if !set.auto_focus {
+                            row(
+                                ui,
+                                "Focus distance",
+                                crate::theme::kit::DragValue::new(&mut set.focus).range(0.05..=10000.0).speed(0.05).suffix(" m"),
+                                "What is this far away stays sharp",
+                            );
+                        }
+                    }
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label("Directions");
+                        for d in render_image::DIRECTIONS {
+                            crate::theme::kit::selectable_value(ui, &mut self.still.directions, d, d.to_string());
+                        }
+                    })
+                    .response
+                    .on_hover_text("More than one turns the camera round the model and puts every angle on one sheet, for 2D games");
+                    if self.still.directions > 1 {
+                        let (c, r) = render_image::sheet_cells(self.still.directions);
+                        ui.small(format!("A sheet of {} x {} px", self.still.width * c, self.still.height * r));
+                    }
+                }
+                crate::theme::kit::Fold::new("Effects").id_salt("render_effects").show(ui, |ui| {
+                    let e = &mut set.effects;
+                    row(
+                        ui,
+                        "Exposure",
+                        crate::theme::kit::DragValue::new(&mut e.exposure).range(-6.0..=6.0).speed(0.02).suffix(" stops"),
+                        "Brighter or darker",
+                    );
+                    row(
+                        ui,
+                        "Contrast",
+                        crate::theme::kit::DragValue::new(&mut e.contrast).range(0.2..=3.0).speed(0.005),
+                        "1 leaves it alone",
+                    );
+                    row(
+                        ui,
+                        "Saturation",
+                        crate::theme::kit::DragValue::new(&mut e.saturation).range(0.0..=3.0).speed(0.005),
+                        "0 is black and white",
+                    );
+                    crate::theme::kit::prop_row(ui, "Tint", "", |ui| {
+                        crate::theme::color_rgb(ui, &mut e.tint);
+                    });
+                    row(
+                        ui,
+                        "Bloom",
+                        crate::theme::kit::DragValue::new(&mut e.bloom).range(0.0..=5.0).speed(0.01),
+                        "A glow round bright things",
+                    );
+                    if e.bloom > 0.0 {
+                        row(
+                            ui,
+                            "Bloom starts at",
+                            crate::theme::kit::DragValue::new(&mut e.bloom_from).range(0.0..=20.0).speed(0.02),
+                            "How bright something must be to glow",
+                        );
+                        row(
+                            ui,
+                            "Bloom width",
+                            crate::theme::kit::DragValue::new(&mut e.bloom_size).range(0.002..=0.2).speed(0.001),
+                            "As a share of the picture",
+                        );
+                    }
+                    row(ui, "Vignette", crate::theme::kit::DragValue::new(&mut e.vignette).range(0.0..=1.0).speed(0.005), "Darker corners");
+                    row(
+                        ui,
+                        "Outline",
+                        crate::theme::kit::DragValue::new(&mut e.outline).range(0.0..=8.0).speed(0.02).suffix(" px"),
+                        "A drawn line round shapes",
+                    );
+                    if e.outline > 0.0 {
+                        crate::theme::kit::prop_row(ui, "Line colour", "", |ui| {
+                            crate::theme::color_rgb(ui, &mut e.outline_colour);
+                        });
+                    }
+                    if ui
+                        .add_enabled(!e.plain(), crate::theme::kit::Button::new("Reset effects"))
+                        .on_disabled_hover_text("The effects are unchanged")
+                        .clicked()
+                    {
+                        *e = Effects::default();
+                    }
+                });
+                if !scene.anims.is_empty() {
+                    crate::theme::kit::Fold::new("Animation").id_salt("render_anim").show(ui, |ui| {
+                        let now =
+                            set.clip.and_then(|id| scene.anims.iter().find(|a| a.id == id)).map_or("Choose a clip", |a| a.name.as_str());
+                        crate::theme::kit::prop_row(ui, "Clip", "", |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt("render_clip").selected_text(now).show_ui(ui, |ui| {
+                                for a in &scene.anims {
+                                    if crate::theme::kit::selectable_label(ui, set.clip == Some(a.id), &a.name).clicked() {
+                                        set.clip = Some(a.id);
+                                        set.fps = a.fps;
                                     }
                                 }
                             });
-                            if ui
-                                .add_enabled(
-                                    set.clip.is_some() && self.rendering.film.is_none(),
-                                    crate::theme::kit::Button::new("Render the animation…"),
-                                )
-                                .on_disabled_hover_text("Choose a clip first")
-                                .clicked()
-                            {
-                                animate = true;
+                        });
+                        row(ui, "Frames per second", crate::theme::kit::DragValue::new(&mut set.fps).range(1.0..=60.0).speed(0.2), "");
+                        if set.engine == Engine::Traced {
+                            row(
+                                ui,
+                                "Motion blur",
+                                crate::theme::kit::DragValue::new(&mut set.motion).range(0.0..=1.0).speed(0.01),
+                                "How long the shutter stays open, in frames",
+                            );
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            for (o, l) in Output::ALL {
+                                let ok = match o {
+                                    Output::Mp4 => animenc::video_available(Format::Mp4),
+                                    Output::Webm => animenc::video_available(Format::Webm),
+                                    _ => true,
+                                };
+                                if ui
+                                    .add_enabled(ok, crate::theme::kit::Button::selectable(set.output == o, l))
+                                    .on_disabled_hover_text("Video needs ffmpeg installed")
+                                    .clicked()
+                                {
+                                    set.output = o;
+                                }
                             }
                         });
-                    }
-                    if let Some(t) = &mut self.rendering.tracing {
-                        if t.picture.is_none() {
-                            if let Some(px) = &t.latest {
-                                t.picture = Some(crate::ui::texture::upload(
-                                    &ui.ctx(),
-                                    "traced_preview",
-                                    [t.size.0 as usize, t.size.1 as usize],
-                                    px,
-                                    egui::TextureOptions::LINEAR,
-                                ));
-                            }
+                        if ui
+                            .add_enabled(
+                                set.clip.is_some() && self.rendering.film.is_none(),
+                                crate::theme::kit::Button::new("Render the animation…"),
+                            )
+                            .on_disabled_hover_text("Choose a clip first")
+                            .clicked()
+                        {
+                            animate = true;
                         }
-                        ui.add(
-                            crate::theme::look::progress(t.passes as f32 / t.total.max(1) as f32)
-                                .text(format!("{} of {} samples", t.passes, t.total)),
-                        );
-                        if let Some(picture) = &t.picture {
-                            let side = 340.0;
-                            let k = (side / t.size.0 as f32).min(side / t.size.1 as f32);
-                            ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(t.size.0 as f32 * k, t.size.1 as f32 * k)));
-                        }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(t.latest.is_some(), crate::theme::kit::Button::new("Save this picture…"))
-                                .on_disabled_hover_text("Render a picture first")
-                                .clicked()
-                            {
-                                save = true;
-                            }
-                            if crate::theme::btn_any(ui, if t.done { "Close preview" } else { "Stop" }).clicked() {
-                                stop = true;
-                            }
-                        });
-                    }
+                    });
+                }
+                ui.add_space(4.0);
+                window::footer_block(ui, |ui| {
                     if !self.still.status.is_empty() {
                         ui.small(&self.still.status);
                     }
-                });
-                ui.add_space(4.0);
-                if self.rendering.film.is_some() {
-                    if crate::theme::btn(ui, "Stop the animation").clicked() {
-                        self.rendering.film = None;
-                        self.rendering.tracing = None;
-                        self.still.status = "Stopped".into();
+
+                    if self.rendering.film.is_some() {
+                        if crate::theme::btn(ui, "Stop the animation").clicked() {
+                            self.rendering.film = None;
+                            self.rendering.tracing = None;
+                            self.still.status = "Stopped".into();
+                        }
+                    } else {
+                        render_now = crate::theme::primary_button(
+                            ui,
+                            "export",
+                            "Render…",
+                            if self.rendering.set.engine == Engine::Quick {
+                                "Renders with the game lighting and saves a PNG"
+                            } else {
+                                "Starts the path tracer. Save when it looks clean enough"
+                            },
+                        )
+                        .clicked();
                     }
-                } else {
-                    render_now = crate::theme::primary_button(
-                        ui,
-                        "export",
-                        "Render…",
-                        if self.rendering.set.engine == Engine::Quick {
-                            "Renders with the game lighting and saves a PNG"
-                        } else {
-                            "Starts the path tracer. Save when it looks clean enough"
-                        },
-                    )
-                    .clicked();
-                }
+                });
             });
         self.still.open = open;
         if save {

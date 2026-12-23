@@ -68,6 +68,11 @@ pub fn folded_height() -> f32 {
     size::HEADER + size::SPLIT
 }
 
+/// The height of an open panel whose body is `body` tall.
+pub fn open_height(body: f32) -> f32 {
+    folded_height() + size::GAP_S + body + size::INSET
+}
+
 fn control_height(rows: usize) -> f32 {
     if rows == 0 { 0.0 } else { rows as f32 * (size::CONTROL + size::GAP_S) }
 }
@@ -548,8 +553,10 @@ pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body:
         .show(ctx, |ui| {
             theme::chrome_scale(ui.style_mut());
             frame.show(ui, |ui| {
-                ui.set_width(width);
-                body(ui);
+                crate::ui::window::still(ui, card_id(id), egui::Margin::ZERO, 0.0, |ui| {
+                    ui.set_width(width);
+                    body(ui);
+                });
             });
         });
     !dismissed(ctx, area.response.rect, anchor)

@@ -1,5 +1,6 @@
 use super::geonodes;
 use super::*;
+use crate::ui::window;
 
 #[derive(Default)]
 pub struct GeoView {
@@ -28,7 +29,7 @@ impl BuildTab {
         }
         let mut open = true;
         let mut changed = false;
-        egui::Window::new(format!("Geometry nodes: {name}"))
+        window::Window::new(format!("Geometry nodes: {name}"))
             .id(egui::Id::unique("geometry_nodes"))
             .open(&mut open)
             .default_size(vec2(900.0, 480.0))

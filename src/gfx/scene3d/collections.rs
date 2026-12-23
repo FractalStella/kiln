@@ -298,7 +298,7 @@ impl BuildTab {
         let mut instance = None;
         let mut export = None;
         let mut rename = None;
-        egui::CollapsingHeader::new(format!("Collections ({})", list.len())).default_open(true).show(ui, |ui| {
+        crate::theme::kit::Fold::new(format!("Collections ({})", list.len())).default_open(true).show(ui, |ui| {
             for c in &list {
                 let members = scene.members(c.id);
                 ui.horizontal(|ui| {

@@ -6,6 +6,7 @@ use super::{
 };
 use crate::gpu::{Gpu, GpuTex};
 use crate::modules::TabCtx;
+use crate::ui::window::StillPanel as _;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{RichText, pos2, vec2};
 
@@ -90,7 +91,7 @@ pub fn stack_editor(
         let it = &mut stack.items[idx];
         let Some(t) = it.template() else { continue };
         let uid = it.uid;
-        crate::theme::group().show(ui, |ui| {
+        crate::theme::group_frame().show(ui, |ui| {
             ui.horizontal(|ui| {
                 if crate::theme::kit::checkbox(ui, &mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
                     changed = true;
@@ -198,7 +199,7 @@ pub fn stack_editor(
                             }
                         }
                     }
-                    egui::CollapsingHeader::new(RichText::new("Animation").small().strong())
+                    crate::theme::kit::Fold::new(RichText::new("Animation").small().strong())
                         .id_salt((salt, uid, "anim"))
                         .default_open(false)
                         .show(ui, |ui| {
@@ -508,7 +509,7 @@ impl FxLab {
             .default_size(360.0)
             .resizable(false)
             .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right(ui)));
-        egui::Panel::bottom("fx_bottom").default_size(150.0).resizable(true).show(ui, |ui| self.bottom(ui));
+        egui::Panel::bottom("fx_bottom").default_size(150.0).resizable(true).show_still(ui, |ui| self.bottom(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview(ui, cx));
         super::publish_stacks(&self.stacks);
     }

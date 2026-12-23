@@ -84,11 +84,7 @@ pub fn presets() -> Vec<(&'static str, Env)> {
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool {
-    ui.horizontal(|ui| {
-        ui.add_sized([62.0, 18.0], egui::Label::new(label));
-        crate::theme::color_rgb(ui, c).changed()
-    })
-    .inner
+    crate::theme::kit::prop_row(ui, label, "", |ui| crate::theme::color_rgb(ui, c).changed())
 }
 fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool {
     ui.label(label);
@@ -218,7 +214,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     });
     let e = &mut scene.env;
     ch |= env_rows(ui, e);
-    egui::CollapsingHeader::new(RichText::new("More fog").strong()).show(ui, |ui| {
+    crate::theme::kit::Fold::new(RichText::new("More fog").strong()).show(ui, |ui| {
         let mode_name = if !e.fog.exp { "Depth" } else { "Exponential" };
         ui.horizontal_wrapped(|ui| {
             ui.label("mode");
@@ -256,7 +252,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
             });
         }
     });
-    egui::CollapsingHeader::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
+    crate::theme::kit::Fold::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
                 ch |= crate::theme::kit::checkbox(ui, &mut e.vol.on, "enabled").on_hover_text("Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time").changed();
                 crate::theme::enabled_group(ui, e.vol.on, "Turn volumetric fog on first", |ui| {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
@@ -268,7 +264,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
                     ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in Godot.");
                 });
             });
-    egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
+    crate::theme::kit::Fold::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label("tonemap");
             crate::theme::kit::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
@@ -287,7 +283,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
         ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot.");
     });
     ui.separator();
-    egui::CollapsingHeader::new(RichText::new("All Godot settings").strong()).show(ui, |ui| {
+    crate::theme::kit::Fold::new(RichText::new("All Godot settings").strong()).show(ui, |ui| {
                 { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); }
                 {
                     ch |= crate::godot_props::links_ui(ui, &["Environment"], &mut e.links, shared, "w_envl"); ch |= crate::godot_props::links_ui(ui, &["WorldEnvironment"], &mut e.links, shared, "w_wel");

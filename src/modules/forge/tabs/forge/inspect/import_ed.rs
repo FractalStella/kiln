@@ -1,5 +1,6 @@
 use super::assets;
 use super::*;
+use crate::ui::window;
 use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
@@ -44,7 +45,7 @@ impl Engine {
         let mut apply: bool = false;
         let mut default_wanted: bool = false;
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
-        egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
+        window::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.label(RichText::new(&res).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.label(RichText::new(format!("Importer: {importer}")).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
@@ -76,7 +77,7 @@ impl Engine {
             }
             egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (group, entries) in groups {
-                    egui::CollapsingHeader::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
+                    crate::theme::kit::Fold::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
                         ui,
                         |ui| {
                             for (key, value) in entries {
@@ -86,7 +87,7 @@ impl Engine {
                                         .map(|p| p.label.to_string())
                                         .unwrap_or_else(|| nice(key.split_once('/').map(|parts| parts.1).unwrap_or(&key)));
                                     let tip: String = param.map(|p| format!("{}\n{key}", p.tip)).unwrap_or_else(|| key.clone());
-                                    crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::TEXT_SECONDARY).on_hover_text(tip);
+                                    crate::theme::kit::row_label(ui, &label, 200.0).on_hover_text(tip);
                                     let name: String = format!("params/{key}");
                                     if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
                                         if let Ok(current) = value.parse::<usize>() {

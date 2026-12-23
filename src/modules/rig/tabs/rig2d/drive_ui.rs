@@ -1,4 +1,5 @@
 use super::{visib::*, *};
+use crate::ui::window;
 use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -198,7 +199,7 @@ impl Rig2d {
             return;
         }
         let mut open = true;
-        egui::Window::new("Drive controls")
+        window::Window::new("Drive controls")
             .open(&mut open)
             .default_pos(pos2(1500.0, 60.0))
             .default_width(380.0)
@@ -254,7 +255,7 @@ impl Rig2d {
         let Some(d) = self.doc.as_ref().and_then(|d| d.ext.rigx.drive(id)).cloned() else { return };
         let selected = self.dr.sel == Some(id);
         let v = self.drive_value(id);
-        crate::theme::group()
+        crate::theme::group_frame()
             .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::SELECTED_EDGE } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -631,7 +632,7 @@ impl Rig2d {
         let (ncell, two, kxs, kys) = (nd.nearest_cell(v), nd.two_d, nd.kx.clone(), nd.ky.clone());
         for (bi, b) in nd.binds.iter_mut().enumerate() {
             let label = b.prop.label(self.doc.as_ref().unwrap());
-            egui::CollapsingHeader::new(
+            crate::theme::kit::Fold::new(
                 egui::RichText::new(format!("{label}  ({} keyform{})", b.pts.len(), if b.pts.len() == 1 { "" } else { "s" })).small(),
             )
             .id_salt((id, bi))

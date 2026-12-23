@@ -4,6 +4,7 @@ use crate::texgen::{
     AnimDraw, Lab, LabTex,
     anim::{self, EFFECTS, Graph, QuickOpts},
 };
+use crate::ui::window;
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -675,7 +676,7 @@ impl Library {
             ui,
             "library",
             |ui| {
-                if ui.add(crate::theme::kit::TextEdit::singleline(&mut filter.q).hint_text("Search…").desired_width(180.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::search(&mut filter.q, "Search…").desired_width(180.0)).changed() {
                     refilter = true;
                 }
                 ui.add_space(6.0);
@@ -1201,12 +1202,12 @@ impl Library {
                 pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs"));
             }
         }
-        egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
+        window::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
             let o = &mut req.opts;
             crate::theme::section(ui, "Format");
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
-            egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
+            crate::theme::kit::Fold::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
                 crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
                 crate::theme::kit::checkbox(ui, &mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
                 crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
@@ -1221,7 +1222,7 @@ impl Library {
             ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
             ui.add_space(8.0);
-            ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
+            window::footer(ui, |ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
         if go {
             let r = self.exp.take().unwrap();
@@ -1233,7 +1234,7 @@ impl Library {
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        let m = egui::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
             ui.heading("Delete");
             ui.label(crate::pl(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", "))));
             ui.label(
@@ -1458,7 +1459,7 @@ impl Library {
                 return false;
             }
             let mut ch = false;
-            egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| {
+            crate::theme::kit::Fold::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (k, n) in list {
                         let on = cur.as_deref() == Some(k.as_str());

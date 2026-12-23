@@ -1,5 +1,6 @@
 use super::*;
 use crate::texgen::animenc::{Edge, GifOpts, VideoOpts};
+use crate::ui::window;
 use egui::{Align2, FontId, RichText, Sense};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -154,9 +155,8 @@ impl Rig2d {
             return;
         }
         let mut open = true;
-        // Keep the whole window on screen: a long page scrolls inside it.
         let room = ctx.content_rect().shrink(crate::theme::size::GAP_L);
-        egui::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
+        window::Window::new(RichText::new("Export").font(FontId::new(crate::theme::text::HEADING, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
             .open(&mut open)
             .collapsible(false)
@@ -165,32 +165,33 @@ impl Rig2d {
             .default_pos(room.center())
             .constrain_to(room)
             .show(ctx, |ui| {
-                // Not the window's own vscroll: that opens at egui's default height instead of the content's.
-                let tallest = room.height() - 48.0; // less the title bar and frame
-                egui::ScrollArea::vertical().max_height(tallest).min_scrolled_height(tallest).auto_shrink([true, true]).show(ui, |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(190.0);
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            for (g, items) in LIST {
-                                head(ui, g);
-                                for (k, gl) in items.iter() {
-                                    let vid_missing = matches!(k, 5..=7) && !fmt_of(*k).is_some_and(Format::video_available_ui);
-                                    let label = if vid_missing { format!("{}  ·  needs ffmpeg", name(*k)) } else { name(*k) };
-                                    if row(ui, gl, &label, self.ex.s.kind == *k, true).clicked() {
-                                        self.ex.s.kind = *k;
-                                    }
+                let mut ready = false;
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(190.0);
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for (g, items) in LIST {
+                            head(ui, g);
+                            for (k, gl) in items.iter() {
+                                let vid_missing = matches!(k, 5..=7) && !fmt_of(*k).is_some_and(Format::video_available_ui);
+                                let label = if vid_missing { format!("{}  ·  needs ffmpeg", name(*k)) } else { name(*k) };
+                                if row(ui, gl, &label, self.ex.s.kind == *k, true).clicked() {
+                                    self.ex.s.kind = *k;
                                 }
                             }
-                        });
-                        // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
-                        ui.add_space(crate::theme::size::GAP_L);
-                        ui.vertical(|ui| {
-                            ui.set_width(380.0);
-                            self.export_options(ui);
-                        });
-                    })
+                        }
+                    });
+                    // Space, not `ui.separator`: that one takes all the height there is and stretches the window with it.
+                    ui.add_space(crate::theme::size::GAP_L);
+                    ui.vertical(|ui| {
+                        ui.set_width(380.0);
+                        ready = self.export_options(ui);
+                    });
                 });
+                if ready {
+                    ui.add_space(10.0);
+                    window::footer_block(ui, |ui| self.export_footer(ui));
+                }
             });
         if !open {
             self.ex.open = false;
@@ -201,7 +202,8 @@ impl Rig2d {
         }
     }
 
-    fn export_options(&mut self, ui: &mut egui::Ui) {
+    /// False while there is nothing to export yet.
+    fn export_options(&mut self, ui: &mut egui::Ui) -> bool {
         let k = self.ex.s.kind;
         let fmt = fmt_of(k);
         ui.label(RichText::new(name(k)).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
@@ -209,13 +211,13 @@ impl Rig2d {
         ui.add_space(4.0);
         let Some(doc) = &self.doc else {
             tip(ui, "Open a file first.");
-            return;
+            return false;
         };
         let anims: Vec<(u32, String)> = doc.anims.iter().map(|a| (a.id, a.name.clone())).collect();
         if !matches!(k, 0 | 8) {
             if anims.is_empty() {
                 tip(ui, "No animation yet: switch to Animate (Tab) and move something first.");
-                return;
+                return false;
             }
             let cur = self.cur_anim().cloned().or_else(|| self.doc.as_ref().and_then(|d| d.anims.first().cloned())).unwrap();
             egui::Grid::new("ex_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -341,9 +343,7 @@ impl Rig2d {
             5..=7 => self.video_options(ui, fmt.unwrap()),
             _ => {}
         }
-        ui.add_space(10.0);
-        ui.separator();
-        self.export_footer(ui);
+        true
     }
 
     fn gif_options(&mut self, ui: &mut egui::Ui) {

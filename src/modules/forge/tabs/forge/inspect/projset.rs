@@ -568,7 +568,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             psettings::ui(ui, &mut st.g, proj);
         }
         Sub::Graphics => super::graphics::ui(ui, &mut st.gfx, proj),
-        Sub::Input => crate::forge_ui::slab(
+        Sub::Input => crate::theme::kit::section_card(
             ui,
             "Input map",
             "The actions your game listens for and the keys, buttons and sticks that trigger them",
@@ -576,14 +576,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             |ui| input_ui(ui, st, proj),
         ),
         Sub::Autoloads => {
-            crate::forge_ui::slab(
+            crate::theme::kit::section_card(
                 ui,
                 "Autoloads",
                 "Scripts and scenes that load before everything else and stay for the whole game",
                 "setup",
                 |ui| autoload_ui(ui, st, proj),
             );
-            egui::CollapsingHeader::new("Shader globals: values every shader in the game can read").id_salt("ps_shader_globals").show(
+            crate::theme::kit::Fold::new("Shader globals: values every shader in the game can read").id_salt("ps_shader_globals").show(
                 ui,
                 |ui| {
                     if let Some(change) = super::projset_more::globals_ui(ui, &mut st.more, proj) {
@@ -592,19 +592,21 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 },
             );
         }
-        Sub::Layers => {
-            crate::forge_ui::slab(ui, "Layer names", "Readable names for the physics, render and navigation layers", "setup", |ui| {
-                layers_ui(ui, st, proj)
-            })
-        }
-        Sub::Groups => {
-            crate::forge_ui::slab(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| groups_ui(ui, st, proj))
-        }
-        Sub::Locale => {
-            crate::forge_ui::slab(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| locale_ui(ui, st, proj))
-        }
+        Sub::Layers => crate::theme::kit::section_card(
+            ui,
+            "Layer names",
+            "Readable names for the physics, render and navigation layers",
+            "setup",
+            |ui| layers_ui(ui, st, proj),
+        ),
+        Sub::Groups => crate::theme::kit::section_card(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| {
+            groups_ui(ui, st, proj)
+        }),
+        Sub::Locale => crate::theme::kit::section_card(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| {
+            locale_ui(ui, st, proj)
+        }),
         Sub::Plugins => {
-            crate::forge_ui::slab(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj))
+            crate::theme::kit::section_card(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj))
         }
     }
     if st.sub != Sub::General && !st.msg.is_empty() {
@@ -728,7 +730,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     }
     theme::row(ui, |ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0));
+        ui.add(crate::theme::kit::TextEdit::search(&mut st.afilter, "Filter actions").desired_width(160.0));
         crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", "");
         {
             use crate::forge_ui::Tone;
@@ -1247,7 +1249,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
         }
     });
-    egui::CollapsingHeader::new("Remaps: swap a file in another language").id_salt("ps_remaps").show(ui, |ui| {
+    crate::theme::kit::Fold::new("Remaps: swap a file in another language").id_salt("ps_remaps").show(ui, |ui| {
         if let Some(change) = super::projset_more::remaps_ui(ui, &mut st.more, proj) {
             st.edit(proj, |t| change(t));
         }
@@ -1274,7 +1276,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     let mut flip: Option<usize> = None;
     for (i, p) in st.plugins.iter().enumerate() {
-        crate::forge_ui::card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, p.enabled, |ui| {
+        crate::theme::kit::item_card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, false, false, |ui| {
             theme::row(ui, |ui| {
                 let mut on = p.enabled;
                 if crate::forge_ui::toggle(ui, &mut on, "", "") {

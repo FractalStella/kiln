@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Rect, Stroke, pos2, vec2};
 
 pub(super) fn open_path(p: &Path) {
@@ -274,7 +275,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
         let find_id = id.with("find");
         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::search(&mut find, "Filter nodes").desired_width(f32::INFINITY));
         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
         let all: Vec<(String, String, String)> = pk
             .tree
@@ -495,7 +496,7 @@ pub(super) fn prop_edit(
                     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                         let find_id = id.with("find");
                         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut find).hint_text("Filter").desired_width(f32::INFINITY));
+                        ui.add(crate::theme::kit::TextEdit::search(&mut find, "Filter").desired_width(f32::INFINITY));
                         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
                         let find = find.to_lowercase();
                         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
@@ -838,14 +839,12 @@ impl Engine {
                 .response
                 .on_hover_text("New scene, open or close every branch");
                 if !narrow {
-                    ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY),
-                    );
+                    ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
                 }
             });
         });
         if narrow {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
         }
         ui.add_space(2.0);
         egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
@@ -1518,9 +1517,7 @@ impl Engine {
                         .size(crate::theme::text::BODY),
                 );
             }
-            ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY),
-            );
+            ui.add(crate::theme::kit::TextEdit::search(&mut this.prop_filter, "Filter properties").desired_width(f32::INFINITY));
         });
         let q = this.prop_filter.to_lowercase();
         let salt = format!("{}|{:?}", this.sel, this.sub);
@@ -1719,7 +1716,7 @@ impl Engine {
     }
 
     fn scene_group_manager(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let open = egui::CollapsingHeader::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
+        let open = crate::theme::kit::Fold::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
             let groups = self.groups["scene_groups"].as_object().cloned().unwrap_or_default();
             if groups.is_empty() {
                 ui.label(
@@ -1728,7 +1725,7 @@ impl Engine {
             }
             for (name, members) in &groups {
                 let paths: Vec<String> = members.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
-                egui::CollapsingHeader::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
+                crate::theme::kit::Fold::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
                     for path in &paths {
                         let shown = if path == "." { "the scene root" } else { path.as_str() };
                         if crate::theme::kit::link(ui, egui::RichText::new(shown).size(crate::theme::text::BODY))
@@ -2068,7 +2065,7 @@ impl Engine {
                 }
             }
             Some(Dlg::FixErrors { count, first }) => {
-                egui::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.set_width(380.0);
                     ui.label(
@@ -2094,12 +2091,12 @@ impl Engine {
                 });
             }
             Some(Dlg::ClearCache) => {
-                egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
+                window::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
             }
             Some(Dlg::Instance { parent, q, list }) => {
-                egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let qr = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Search scenes").desired_width(320.0));
+                    let qr = ui.add(crate::theme::kit::TextEdit::search(q, "Search scenes").desired_width(320.0));
                     theme::autofocus(&qr);
                     let ql = q.to_lowercase();
                     egui::ScrollArea::vertical().max_height(280.0).min_scrolled_height(240.0).show(ui, |ui| {
@@ -2122,7 +2119,7 @@ impl Engine {
                 });
             }
             Some(Dlg::NewScene { dir, name, root }) => {
-                egui::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
                     theme::autofocus(&nr);
@@ -2169,7 +2166,7 @@ impl Engine {
                 }
             }
             Some(Dlg::NewFolder { dir, name }) => {
-                egui::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(240.0));
                     theme::autofocus(&nr);
@@ -2191,7 +2188,7 @@ impl Engine {
                 });
             }
             Some(Dlg::RenameFile { path, name }) => {
-                egui::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(260.0));
                     theme::autofocus(&nr);
@@ -2223,7 +2220,7 @@ impl Engine {
                 });
             }
             Some(Dlg::DeleteFile(path)) => {
-                egui::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(format!("Delete {}?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
                     let users_id = egui::Id::unique(("delete_users", path.clone()));
@@ -2262,7 +2259,7 @@ impl Engine {
                 });
             }
             Some(Dlg::Unsaved(target)) => {
-                egui::Window::new("Unsaved changes").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                window::Window::new("Unsaved changes").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label("The open scene has changes.");
                     theme::row(ui, |ui| {
@@ -2281,7 +2278,7 @@ impl Engine {
                 });
             }
             Some(Dlg::Uses { of, results }) => {
-                egui::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
+                window::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
                     ctx,
                     |ui| {
                         theme::dialog_look(ui);
@@ -2414,8 +2411,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
             let key = setting["n"].as_str().unwrap_or("");
             let label = key.replace(['_', '/'], " ");
             let send = |value: Value| Act::Call("bus_set", json!([bus, "fx_set", slot, key, value]), Rk::Quiet);
-            ui.horizontal(|ui| {
-                ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(&label).size(crate::theme::text::BODY)).truncate());
+            crate::theme::kit::prop_row(ui, &label, "", |ui| {
                 if setting["t"].as_i64() == Some(1) {
                     let mut flag = setting["v"].as_bool().unwrap_or(false);
                     if crate::theme::kit::checkbox(ui, &mut flag, "").changed() {
@@ -2471,7 +2467,7 @@ fn value_children(
         },
         _ => return,
     };
-    egui::CollapsingHeader::new(
+    crate::theme::kit::Fold::new(
         egui::RichText::new(format!("{} inside", rows.len())).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED),
     )
     .id_salt(("var_inside", salt, depth))
