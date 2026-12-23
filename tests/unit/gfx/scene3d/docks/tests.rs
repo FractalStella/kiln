@@ -106,6 +106,7 @@ fn an_older_level_layout_gets_generate_and_the_checker_once() {
     t.hide(CHECK);
     assert!(add_shelf_tabs(&mut t));
     assert!(t.shown(GENERATE) && t.shown(CHECK), "{t:?}");
+    assert!(t.fronts().iter().any(|p| p == TEXTURES), "{t:?}");
     // Put away by the user, they stay away.
     t.hide(GENERATE);
     t.hide(CHECK);

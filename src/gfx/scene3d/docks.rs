@@ -118,8 +118,19 @@ fn add_shelf_tabs(t: &mut Tree) -> bool {
         return false;
     }
     t.hidden.retain(|h| h != CHECK);
+    // The tab in front stays there, and a folded shelf stays folded.
+    let was = SHELF.iter().find_map(|p| match t.group_mut(p) {
+        Some(Node::Tabs { tabs, active, folded }) => tabs.get(*active).map(|front| (front.clone(), *folded)),
+        _ => None,
+    });
     for p in [GENERATE, CHECK] {
         t.bring_back(p, &SHELF, Side::Bottom, ROW.default);
+    }
+    if let Some((front, shut)) = was
+        && let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(&front)
+    {
+        *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        *folded = shut;
     }
     true
 }
