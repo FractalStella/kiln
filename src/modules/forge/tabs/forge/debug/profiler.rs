@@ -315,7 +315,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
             );
         }
     } else {
-        crate::forge_ui::tip(response, title, about);
+        crate::ui::tip::titled(response, title, about);
     }
 }
 
@@ -421,9 +421,9 @@ impl Engine {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            use crate::forge_ui::tip;
             use crate::theme::Tone;
             use crate::theme::kit::chip;
+            use crate::ui::tip::titled as tip;
             let paused: bool = self.xf.x.prof.paused;
             let (word, tone, why): (&str, Tone, &str) = if !self.playing {
                 ("Idle", Tone::Plain, "Play the game to record. The charts fill while it runs.")
@@ -698,7 +698,7 @@ impl Engine {
                 if crate::theme::kit::checkbox(ui, &mut stop, "pause when it changes").changed() {
                     toggled = Some((expression.clone(), stop));
                 }
-                if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
+                if crate::ui::tip::titled(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
                     remove = Some(index);
                 }
             });

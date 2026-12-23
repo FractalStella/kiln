@@ -337,7 +337,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         ui.horizontal(|ui| match detected {
             Some((i, s)) => {
                 crate::theme::kit::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss);
-                f::tip(
+                crate::ui::tip::titled(
                     ui.label(
                         RichText::new(format!("{:.0}% of its settings match", s * 100.0))
                             .size(crate::theme::text::BODY)
@@ -396,7 +396,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                         ui.horizontal(|ui| {
                             let l = crate::theme::kit::row_label(ui, label, 230.0);
                             if !tip.is_empty() {
-                                f::tip(l, label, tip);
+                                crate::ui::tip::titled(l, label, tip);
                             }
                             crate::theme::kit::shown_value(ui, now.as_deref().map(|n| n.trim_matches('"')).unwrap_or("default"), false);
                             theme::glyph(

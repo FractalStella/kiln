@@ -1,28 +1,5 @@
 use super::*;
 
-/// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
-/// egui's own tooltips now do the same for a pen (`ui::pointer::steady_hover` hides its shiver from egui), so this only
-/// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155).
-pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let key = resp.id.with("steady_tip");
-    let ctx = resp.ctx.clone();
-    // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
-    let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
-    if !resp.hovered() || menu_open || ctx.input(|i| i.pointer.any_down()) {
-        ctx.data_mut(|d| d.remove::<f64>(key));
-        return resp;
-    }
-    let now = ctx.input(|i| i.time);
-    let start = ctx.data_mut(|d| *d.get_temp_mut_or(key, now));
-    let wait = f64::from(ctx.global_style().interaction.tooltip_delay) - (now - start);
-    if wait > 0.0 {
-        ctx.request_repaint_after_secs(wait as f32);
-    } else {
-        resp.show_tooltip_ui(add);
-    }
-    resp
-}
-
 /// Padding at the chip's ends and the width of its icon cell.
 const CHIP_PAD: f32 = 12.0;
 const CHIP_ICON: f32 = 14.0;

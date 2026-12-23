@@ -1,18 +1,6 @@
-//! What is left of the widgets Forge brought along: heat meters, chips, callouts, switches and rich
-//! tooltips. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, TEXT, TEXT_SECONDARY, a};
-use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, vec2};
-
-/// A tooltip with a title, a plain sentence and an optional shortcut. Use it on everything that is not obvious.
-pub fn tip(resp: Response, title: &str, body: &str) -> Response {
-    resp.on_hover_ui(|ui| {
-        ui.set_max_width(320.0);
-        ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(TEXT));
-        if !body.is_empty() {
-            ui.label(RichText::new(body).size(crate::theme::text::BODY).color(TEXT_SECONDARY));
-        }
-    })
-}
+//! What is left of the widgets Forge brought along: heat meters, chips, callouts and switches. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, a};
+use eframe::egui::{self, Color32, Painter, Rect, Response, Sense, Stroke, StrokeKind, vec2};
 
 /// Icons for the places the old glyph set has nothing for. Falls back to `theme::glyph`.
 pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
@@ -163,7 +151,7 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
             p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)), StrokeKind::Inside);
         }
     }
-    tip(resp, title, body)
+    crate::ui::tip::titled(resp, title, body)
 }
 
 /// `kit::switch` under its old name, returning whether it changed. New code calls `kit::switch`.

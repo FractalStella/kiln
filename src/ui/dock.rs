@@ -233,8 +233,8 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             if resp.clicked() {
                 picked = Some(i);
             }
-            let resp = theme::steady_tip(resp.on_hover_cursor(egui::CursorIcon::Grab), |ui| {
-                ui.label(format!("Drag to move {}", tab.name));
+            let resp = crate::ui::tip::steady_at(resp.on_hover_cursor(egui::CursorIcon::Grab), egui::RectAlign::TOP_START, |ui| {
+                ui.label(tab.name);
             });
             if resp.dragged() || resp.drag_stopped() {
                 drag = Some(resp);
@@ -257,9 +257,6 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             picked = Some(i);
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
-        let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("Drag to move {}", tab.name));
-        });
         if resp.dragged() || resp.drag_stopped() || (on && drag.is_none()) {
             drag = Some(resp);
             drag_index = i;
@@ -429,8 +426,8 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
         if resp.has_focus() {
             p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
         }
-        let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("{}: open as a card. Drag to the other side to move it", tab.name));
+        let resp = crate::ui::tip::steady_at(resp, egui::RectAlign::TOP_START, |ui| {
+            ui.label(tab.name);
         });
         if resp.clicked() {
             clicked = Some(i);
