@@ -1190,21 +1190,16 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let mut h = build(all.clone(), 1440.0, 820.0);
     h.run_steps(4);
     assert!(h.query_all_by_label("Pinned Paint").next().is_some(), "full wall: no pinned row");
-    assert!(
-        h.query_all_by_label_contains("Rig ").next().is_some() && h.query_all_by_label_contains("Model ").next().is_some(),
-        "full wall: the drawer is missing modules"
-    );
+    for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && !suite::is_panel(m.id)) {
+        let pinned = h.query_all_by_label(&format!("Pinned {}", m.title)).count();
+        let below = h.query_all_by_label(&format!("{} {}", m.title, m.tagline)).count();
+        assert_eq!(pinned + below, 1, "full wall: {} should show once, pinned ({pinned}) or below ({below})", m.title);
+    }
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Num2);
     h.run_steps(4);
     assert_eq!(h.state().app.module.map(|m| m.id), Some("paint"), "Ctrl+2 did not open the second pin");
     h.state_mut().app.switch_to(None);
     h.run_steps(4);
-    assert!(
-        h.query_all_by_label(&format!("{} {}", suite::module("paint").unwrap().title, suite::module("paint").unwrap().tagline))
-            .next()
-            .is_none(),
-        "a pinned module still shows below the pinned row"
-    );
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES
         .iter()
         .filter(|m| suite::built(m.id))
@@ -1276,7 +1271,10 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let brick = h.query_all_by_label_contains("Paint ").next().unwrap().rect();
     let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
     assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
-    assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
+    assert!(
+        (hole.top() - brick.top()).abs() < 1.0 && hole.left() > brick.right(),
+        "Add module should be the next tile after the last module: {hole:?} vs {brick:?}"
+    );
     h.query_all_by_label("Add module").next().unwrap().click();
     h.run_steps(4);
     assert!(h.state().app.home.adding, "Add module did not open the picker");
