@@ -805,6 +805,7 @@ impl DialogueTab {
         let known = |script: &Script, id: &str| script.numbers.find(id).filter(|n| script.index.contains_key(n));
         let before: BTreeSet<u32> = self.more.iter().chain([&self.sel]).filter_map(|id| known(&script, id)).collect();
         cv.view.picks.set = before.clone();
+        crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Canvas);
         let changed = nodekit::show(ui, salt, &mut script, &mut cv.view);
         if changed {
             script.save_layout();

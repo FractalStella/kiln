@@ -459,6 +459,10 @@ fn add_card<G: Nodes>(ctx: &egui::Context, id: Id, g: &mut G, view: &mut View, n
     }
     if let Some(id) = made {
         view.picks.set = [id].into();
+        // A node added beside another can land outside the view.
+        if let Some(rect) = card_rect(g, id) {
+            view.reveal(rect);
+        }
     }
     made.is_some()
 }
