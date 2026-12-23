@@ -258,7 +258,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
-- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
+- Six timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
 - Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).

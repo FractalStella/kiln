@@ -1,5 +1,4 @@
-//! Old game hardware: what colours, sizes and palettes each machine shows, and moving pictures into them. Shared by
-//! Pixel and Paint.
+//! Old game hardware: what colours, sizes and palettes each machine shows, and moving pictures into them.
 
 pub type Rgba = [u8; 4];
 

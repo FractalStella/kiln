@@ -50,7 +50,6 @@ fn source_of(module: &str) -> &'static str {
 
 fn pictures(module: &str) -> &'static [&'static str] {
     match module {
-        "pixel" => &["sprites", "tilesets", "ui", "textures", "backgrounds"],
         "texture" => &["textures", "materials"],
         "model" => &["textures", "sprites"],
         "rooms" | "pose" => &["backgrounds", "sprites"],
@@ -84,7 +83,6 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
     }
     let list: &[&'static str] = if folder_only {
         match module {
-            "pixel" => &["sprites", "tilesets", "animations"],
             "particles" => &["effects"],
             "tiles" => &["levels", "tilesets"],
             "present" | "notes" | "mind" | "scribe" | "database" | "board" => &["docs"],
@@ -144,7 +142,6 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
             "md" | "txt" | "csv" | "docx" | "html" | "pdf" | "pptx" | "ics" => &["docs"],
             "zip" => match module {
                 "rig" | "animate" => &["animations"],
-                "pixel" => &["sprites", "animations"],
                 "story" => &["dialogue"],
                 "audio" | "sfx" => &["music", "sfx"],
                 "brushes" => &["source_art"],

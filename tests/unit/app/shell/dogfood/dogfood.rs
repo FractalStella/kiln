@@ -305,23 +305,18 @@ fn put(root: &Path, rel: &str, b: &[u8]) {
     std::fs::write(p, b).unwrap();
 }
 
-fn pixel_doc(frames: &[Img], ms: u32) -> E {
-    let pal: Vec<[u8; 4]> =
-        [BLACK, NAVY, PLUM, GREEN, BROWN, DGREY, LGREY, CREAM, RED, ORANGE, YELLOW, [0, 228, 54], BLUE, VIOLET, [255, 119, 168], PEACH]
-            .iter()
-            .map(|c| [c[0], c[1], c[2], 255])
-            .collect();
-    let mut e: E = vec![(
-        "pixel.json".into(),
-        serde_json::to_vec(
-            &serde_json::json!({"w": 32, "h": 32, "layers": [["Layer 1", true]], "ms": vec![ms; frames.len()], "palette": pal}),
-        )
-        .unwrap(),
-    )];
-    for (f, i) in frames.iter().enumerate() {
-        e.push((format!("c/{f}_0.png"), i.png()));
-    }
-    e
+/// `frames` as the animation files Paint gives a game.
+fn sprite(frames: &[Img], ms: u32) -> crate::gfx::sprite_sheet::Frames {
+    let (w, h) = (frames[0].w, frames[0].h);
+    crate::gfx::sprite_sheet::Frames { w, h, pictures: frames.iter().map(|i| i.px.clone()).collect(), ms: vec![ms; frames.len()] }
+}
+
+/// A one-tileset map for Tiles, drawn from `sheet`.
+fn tiles_doc(sheet: &Img) -> E {
+    let set = serde_json::json!({"name": "Forge", "w": sheet.w, "h": sheet.h, "tile": 32, "spacing": 0, "solid": [], "template": 0});
+    let layer = serde_json::json!({"name": "Ground", "visible": true, "opacity": 1.0, "cells": [1]});
+    let map = serde_json::json!({"w": 1, "h": 1, "sets": [set], "layers": [layer], "palette": [[255, 163, 0, 255]]});
+    vec![("map.json".into(), serde_json::to_vec(&map).unwrap()), ("set/0.png".into(), sheet.png())]
 }
 
 #[test]
@@ -339,31 +334,15 @@ fn dogfood_keeper() {
         ("slag", vec![slag(0), slag(1)], 300),
         ("smith", vec![smith()], 100),
     ] {
-        r.load("pixel", &pixel_doc(&frames, ms));
-        r.frames("pixel", 2);
-        let saved = r.save("pixel");
-        report.push(format!("pixel {name}: saved {} entries", saved.len()));
-        assert!(r.provided("pixel") > 0, "pixel does not offer its sprite to the Library");
-        doc(&root, "pixel", name, saved);
         for (f, i) in frames.iter().enumerate() {
             put(&root, &format!("assets/sprites/{name}_{f}.png"), &i.png());
         }
-        let idx = r.idx("pixel");
-        for pr in r.app.tabs[idx].assets() {
-            for (n, b) in (pr.files)() {
-                if n == "pixel.tres" || n == "pixel_sheet.png" {
-                    let text_fix = |b: Vec<u8>| {
-                        if n.ends_with(".tres") {
-                            String::from_utf8(b)
-                                .unwrap()
-                                .replace("{{RES}}pixel_sheet.png", &format!("res://assets/sprites/{name}_pixel_sheet.png"))
-                                .into_bytes()
-                        } else {
-                            b
-                        }
-                    };
-                    put(&root, &format!("assets/sprites/{name}_{n}"), &text_fix(b).iter().copied().collect::<Vec<u8>>());
-                }
+        for (n, b) in sprite(&frames, ms).files("pixel") {
+            let text = |b: Vec<u8>| String::from_utf8(b).unwrap().replace("{{RES}}", &format!("res://assets/sprites/{name}_"));
+            match n.as_str() {
+                "pixel.tres" => put(&root, &format!("assets/sprites/{name}_{n}"), text(b).as_bytes()),
+                "pixel_sheet.png" => put(&root, &format!("assets/sprites/{name}_{n}"), &b),
+                _ => {}
             }
         }
     }
@@ -521,7 +500,7 @@ fn dogfood_keeper() {
             items,
         };
         let mut provided = vec![];
-        for id in ["pixel", "tiles", "foley", "particles", "dialogue"] {
+        for id in ["tiles", "foley", "particles", "dialogue"] {
             let i = r.idx(id);
             provided.extend(r.app.tabs[i].assets());
         }
@@ -696,11 +675,6 @@ fn dogfood_ember() {
     for (n, b) in &files {
         put(&root, &format!("assets/arena/{n}"), b);
     }
-    for (name, frames, ms) in [("gem", vec![ember(0), ember(1)], 200u32)] {
-        r.load("pixel", &pixel_doc(&frames, ms));
-        r.frames("pixel", 1);
-        doc(&root, "pixel", name, r.save("pixel"));
-    }
     let snds = sounds();
     for (n, _, _, s) in &snds {
         put(&root, &format!("assets/audio/{}.wav", n.to_lowercase().replace(' ', "_")), &wav(s));
@@ -754,23 +728,18 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
     let mut r = rig();
     let sheet = || -> Vec<u8> {
         let (_, list) = crate::project::assets::provided_snapshot();
-        list.iter()
-            .filter(|p| p.source == "pixel")
-            .flat_map(|p| (p.files)())
-            .find(|f| f.0 == "pixel_sheet.png")
-            .map(|f| f.1)
-            .unwrap_or_default()
+        list.iter().filter(|p| p.source == "tiles").flat_map(|p| (p.files)()).next().map(|f| f.1).unwrap_or_default()
     };
-    r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
-    r.frames("pixel", 2);
+    r.load("tiles", &tiles_doc(&keeper(0)));
+    r.frames("tiles", 2);
     r.app.publish_assets();
     let first = sheet();
-    assert!(!first.is_empty(), "pixel offered nothing to the Library");
-    r.load("pixel", &pixel_doc(&[slag(0), slag(1)], 150));
-    r.frames("pixel", 2);
+    assert!(!first.is_empty(), "tiles offered nothing to the Library");
+    r.load("tiles", &tiles_doc(&slag(0)));
+    r.frames("tiles", 2);
     r.app.publish_assets();
     let second = sheet();
-    assert_ne!(first, second, "the Library still offers the old sprite after it was edited (same name, same frame count)");
+    assert_ne!(first, second, "the Library still offers the old tileset after it was edited (same name, same size)");
 }
 
 #[test]
@@ -889,9 +858,9 @@ fn dogfood_planning_modules() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     use egui_kittest::{Harness, kittest::Queryable};
-    // The Library, Pixel and Audio are hidden for now (suite::HIDDEN): a hidden tab draws nothing to press.
-    if ["assets", "pixel", "audio"].iter().any(|m| suite::hidden(m)) {
-        eprintln!("skipped: the Library, Pixel or Audio is hidden in suite::HIDDEN");
+    // The Library, Tiles and Audio are hidden for now (suite::HIDDEN): a hidden tab draws nothing to press.
+    if ["assets", "tiles", "audio"].iter().any(|m| suite::hidden(m)) {
+        eprintln!("skipped: the Library, Tiles or Audio is hidden in suite::HIDDEN");
         return;
     }
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
@@ -899,8 +868,8 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     std::fs::create_dir_all(&game).unwrap();
     crate::ui::files::set_game_project(Some(game.clone()));
     let mut r = rig();
-    r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
-    r.frames("pixel", 2);
+    r.load("tiles", &tiles_doc(&tiles()));
+    r.frames("tiles", 2);
     let snds = sounds();
     let list: Vec<serde_json::Value> = snds.iter().enumerate().map(|(i, (n, tags, cat, s))| serde_json::json!({"id": i + 1, "name": n, "ext": "wav", "tags": tags.split(',').collect::<Vec<_>>(), "cat": cat, "rating": 4, "notes": "", "trim": [0.0, 0.0], "gain_db": 0.0, "fade": [0.0, 0.0], "normalise": false, "len": s.len() as f32 / 44100.0})).collect();
     let mut fe: E = vec![("sounds.json".into(), serde_json::to_vec(&serde_json::json!({"sounds": list, "next": snds.len() + 1})).unwrap())];
@@ -940,9 +909,8 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
         }
     }
     println!("sent: {files:?}");
-    assert!(files.iter().any(|f| f.ends_with(".png")), "no sprite arrived in assets/kiln: {files:?}");
+    assert!(files.iter().any(|f| f.ends_with(".png")), "no tileset arrived in assets/kiln: {files:?}");
     assert!(files.iter().filter(|f| f.ends_with(".wav")).count() >= 4, "not every sound arrived in assets/kiln: {files:?}");
-    assert!(files.iter().any(|f| f.ends_with(".tres")), "no SpriteFrames resource arrived: {files:?}");
     assert!(
         !files.iter().any(|f| f.ends_with(".abr") || f.ends_with(".sut") || f.ends_with(".kbrush")),
         "painting-app brush files were copied into the game: {files:?}"

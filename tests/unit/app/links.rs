@@ -103,7 +103,7 @@ fn guide_plans_and_file_editors_stay_in_open_modules() {
         }
     }
     #[cfg(feature = "m-engine")]
-    for ext in ["png", "gif", "jpg", "wav", "ogg", "kdlg", "glb", "kpixel", "kcode"] {
+    for ext in ["png", "gif", "jpg", "wav", "ogg", "kdlg", "glb", "kpaint", "kcode"] {
         for (_, tab, _) in crate::modules::forge::tabs::forge::editors_for(Path::new(&format!("a.{ext}"))) {
             assert!(reachable(tab), "{ext} opens in {tab}");
         }

@@ -330,7 +330,7 @@ fn e2e_shell_leaving_the_engine_tab_releases_held_keys_and_coming_back_gives_the
     p.frame(vec![key(Key::W, true, Modifiers::NONE), Event::Text("w".into())]);
     p.settle(500);
     assert_eq!(p.count("W+"), 1, "{:?}", p.lines());
-    p.h.state_mut().app.switch_to(suite::module("pixel"));
+    p.h.state_mut().app.switch_to(suite::module("paint"));
     p.settle(600);
     assert_eq!(p.count("W-"), 1, "a key held while another module was shown stayed pressed in the game: {:?}", p.lines());
     p.frame(vec![key(Key::W, false, Modifiers::NONE)]);
@@ -523,7 +523,7 @@ fn e2e_shell_ctrl_s_saves_a_script_in_the_code_editor() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_ctrl_shift_p_pops_the_module_out_and_ctrl_shift_tab_goes_back() {
     let mut r = rig();
-    r.app.switch_to(suite::module("pixel"));
+    r.app.switch_to(suite::module("paint"));
     r.app.switch_to(suite::module("foley"));
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
@@ -540,7 +540,7 @@ fn e2e_shell_ctrl_shift_p_pops_the_module_out_and_ctrl_shift_tab_goes_back() {
     h.run_steps(3);
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab);
     h.run_steps(3);
-    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "Ctrl+Shift+Tab went forward instead of back");
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("paint"), "Ctrl+Shift+Tab went forward instead of back");
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
     h.run_steps(3);
     assert!(h.state().app.palette.is_none(), "Ctrl+Shift+P opened the palette instead of popping the workspace out");

@@ -1,4 +1,4 @@
-//! Pictures onto the system clipboard, shared by every module that copies one (Paint, Photo).
+//! Pictures onto the system clipboard, shared by every module that copies one.
 
 use anyhow::{Context, Result};
 use std::sync::Mutex;

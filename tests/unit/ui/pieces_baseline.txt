@@ -23,8 +23,6 @@ colour-picker src/modules/paint/tabs/paint/gradient.rs 1
 colour-picker src/modules/paint/tabs/paint/guides.rs 3
 colour-picker src/modules/paint/tabs/paint/new_texture.rs 1
 colour-picker src/modules/particles/tabs/particles.rs 1
-colour-picker src/modules/photo/tabs/photo.rs 1
-colour-picker src/modules/pixel/tabs/pixel.rs 2
 colour-picker src/modules/present/tabs/present.rs 1
 colour-picker src/modules/rig/tabs/rig2d/exportui.rs 1
 colour-picker src/modules/rig/tabs/rig2d/inspector.rs 1
@@ -152,7 +150,6 @@ forge-ui src/modules/notes/tabs/notes.rs 3
 forge-ui src/modules/paint/tabs/paint/drops.rs 1
 forge-ui src/modules/paint/tabs/paint/references.rs 1
 forge-ui src/modules/particles/tabs/particles.rs 1
-forge-ui src/modules/pixel/tabs/pixel.rs 3
 forge-ui src/modules/present/tabs/present.rs 2
 forge-ui src/modules/rig/tabs/rig2d/assets.rs 4
 forge-ui src/modules/rig/tabs/rig2d/attach.rs 8
@@ -261,8 +258,6 @@ key src/modules/paint/tabs/paint/new_texture.rs 1
 key src/modules/paint/tabs/paint/quick_panel.rs 1
 key src/modules/paint/tabs/paint/text_edit.rs 1
 key src/modules/particles/tabs/particles.rs 1
-key src/modules/photo/tabs/photo.rs 8
-key src/modules/pixel/tabs/pixel.rs 9
 key src/modules/playtest/tabs/playtest.rs 4
 key src/modules/present/tabs/present.rs 18
 key src/modules/refboard/tabs/refboard.rs 9
@@ -393,8 +388,6 @@ old-help src/modules/model/tabs/pose.rs 2
 old-help src/modules/model/tabs/rooms.rs 2
 old-help src/modules/notes/tabs/notes.rs 2
 old-help src/modules/particles/tabs/particles.rs 2
-old-help src/modules/photo/tabs/photo.rs 2
-old-help src/modules/pixel/tabs/pixel.rs 2
 old-help src/modules/playtest/tabs/playtest.rs 2
 old-help src/modules/present/tabs/present.rs 2
 old-help src/modules/refboard/tabs/refboard.rs 2
@@ -440,8 +433,6 @@ side-panel src/modules/jams/tabs/jams/browse.rs 2
 side-panel src/modules/notes/tabs/notes.rs 2
 side-panel src/modules/paint/tabs/paint.rs 1
 side-panel src/modules/particles/tabs/particles.rs 3
-side-panel src/modules/photo/tabs/photo.rs 1
-side-panel src/modules/pixel/tabs/pixel.rs 4
 side-panel src/modules/playtest/tabs/playtest.rs 1
 side-panel src/modules/present/tabs/present.rs 3
 side-panel src/modules/refboard/tabs/refboard.rs 2
