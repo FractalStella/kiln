@@ -721,45 +721,43 @@ impl Code {
         let mut order: Vec<usize> = (0..self.docs.len()).collect();
         order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
         crate::ui::tabs::strip(ui, |ui| {
-            egui::ScrollArea::horizontal().id_salt("code_file_tabs").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for i in order {
-                        let d = &self.docs[i];
-                        let pinned = self.pinned.contains(&d.path);
-                        let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        let label = if pinned { format!("▪ {name}") } else { name };
-                        let out = crate::ui::tabs::document(
-                            ui,
-                            &crate::ui::tabs::Document {
-                                name: &label,
-                                open: i == self.cur,
-                                unsaved: d.dirty(),
-                                close: (!pinned).then_some("Close  (middle click)"),
-                            },
-                            crate::ui::tabs::icon("text"),
-                        );
-                        let r = out.tab.on_hover_text(d.path.display().to_string());
-                        if out.closed {
-                            close = Some(i);
-                        } else if r.clicked() {
-                            self.cur = i;
-                        }
-                        r.context_menu(|ui| {
-                            if crate::theme::btn_any(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
-                                pin = Some(d.path.clone());
-                                ui.close();
-                            }
-                            if i != self.cur && crate::theme::btn(ui, "Show beside the open file").clicked() {
-                                beside = Some(d.path.clone());
-                                ui.close();
-                            }
-                            if crate::theme::btn(ui, "Close").clicked() {
-                                close = Some(i);
-                                ui.close();
-                            }
-                        });
+            crate::ui::tabs::scroll(ui, "code_file_tabs", |ui| {
+                for i in order {
+                    let d = &self.docs[i];
+                    let pinned = self.pinned.contains(&d.path);
+                    let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let label = if pinned { format!("▪ {name}") } else { name };
+                    let out = crate::ui::tabs::document(
+                        ui,
+                        &crate::ui::tabs::Document {
+                            name: &label,
+                            open: i == self.cur,
+                            unsaved: d.dirty(),
+                            close: (!pinned).then_some("Close  (middle click)"),
+                        },
+                        crate::ui::tabs::icon("text"),
+                    );
+                    let r = out.tab.on_hover_text(d.path.display().to_string());
+                    if out.closed {
+                        close = Some(i);
+                    } else if r.clicked() {
+                        self.cur = i;
                     }
-                });
+                    r.context_menu(|ui| {
+                        if crate::theme::btn_any(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
+                            pin = Some(d.path.clone());
+                            ui.close();
+                        }
+                        if i != self.cur && crate::theme::btn(ui, "Show beside the open file").clicked() {
+                            beside = Some(d.path.clone());
+                            ui.close();
+                        }
+                        if crate::theme::btn(ui, "Close").clicked() {
+                            close = Some(i);
+                            ui.close();
+                        }
+                    });
+                }
             });
         });
         if beside.is_some() {

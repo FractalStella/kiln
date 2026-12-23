@@ -133,20 +133,12 @@ impl Engine {
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
         ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
-        let seen_id = egui::Id::unique("scene_tabs_seen");
-        let switched: bool = ui.ctx().data_mut(|d| d.get_temp::<String>(seen_id).as_deref() != Some(cur.as_str()));
-        if switched {
-            ui.ctx().data_mut(|d| d.insert_temp(seen_id, cur.clone()));
-        }
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
             let tab = crate::ui::tabs::Document { name: n, open: *t == cur, unsaved: *t == cur && dirty, close: Some("Close this scene") };
             let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("play_scene"));
             let (closed, clicked) = (out.closed, !out.closed && out.tab.clicked());
             let tab_resp = out.tab.on_hover_text(t);
-            if *t == cur && switched {
-                tab_resp.scroll_to_me(None);
-            }
             if tab_resp.drag_started() {
                 tab_resp.dnd_set_drag_payload(SceneTab(i));
             }
@@ -249,39 +241,33 @@ impl Engine {
     fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let center = self.center;
         crate::ui::tabs::strip(ui, |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("engine_center_tabs")
-                .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                        self.main_screen_switcher(ui, dirty);
-                        if !self.emb.is_empty() {
-                            ui.separator();
-                        }
-                        self.scene_tabs(ui, acts, dirty);
-                        let mut close_emb: Option<usize> = None;
-                        for (k, e) in self.emb.iter().enumerate() {
-                            let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let tab = crate::ui::tabs::Document {
-                                name: &nm,
-                                open: center == k + 1,
-                                unsaved: false,
-                                close: Some("Close this editor (saves first)"),
-                            };
-                            let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("pencil"));
-                            if out.closed {
-                                close_emb = Some(k);
-                            } else if out.tab.clicked() {
-                                self.center = k + 1;
-                            }
-                        }
-                        if let Some(k) = close_emb {
-                            self.close_embedded(k);
-                        }
-                    });
-                });
+            crate::ui::tabs::scroll(ui, "engine_center_tabs", |ui| {
+                let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
+                self.main_screen_switcher(ui, dirty);
+                if !self.emb.is_empty() {
+                    ui.separator();
+                }
+                self.scene_tabs(ui, acts, dirty);
+                let mut close_emb: Option<usize> = None;
+                for (k, e) in self.emb.iter().enumerate() {
+                    let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let tab = crate::ui::tabs::Document {
+                        name: &nm,
+                        open: center == k + 1,
+                        unsaved: false,
+                        close: Some("Close this editor (saves first)"),
+                    };
+                    let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("pencil"));
+                    if out.closed {
+                        close_emb = Some(k);
+                    } else if out.tab.clicked() {
+                        self.center = k + 1;
+                    }
+                }
+                if let Some(k) = close_emb {
+                    self.close_embedded(k);
+                }
+            });
         });
         if self.center > self.emb.len() {
             self.center = 0;

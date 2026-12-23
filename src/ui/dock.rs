@@ -12,7 +12,7 @@ use crate::theme::{self, size};
 use crate::ui::tabs;
 use eframe::egui::{self, Color32, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
-/// One tab in a panel header: its icon, in the colour of its group, and its name.
+/// One tab in a panel header: its name; its icon, in the colour of its group, shows where only icons fit.
 #[derive(Clone, Copy, Debug)]
 pub struct PanelTab<'a> {
     pub glyph: &'a str,

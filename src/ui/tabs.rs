@@ -67,6 +67,16 @@ pub fn strip<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     out
 }
 
+/// Tabs that do not all fit scroll sideways (the wheel does it). No bar: the strip has no room for one.
+pub fn scroll<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::ScrollArea::horizontal()
+        .id_salt(id)
+        .auto_shrink([true, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(add).inner)
+        .inner
+}
+
 /// One tab of a row of panels that has no dock around it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Panel<'a> {
@@ -80,6 +90,10 @@ pub struct Panel<'a> {
 
 /// The tabs of a row of panels, `active` open. Gives the clicked one.
 pub fn panel_tabs(ui: &mut egui::Ui, tabs: &[Panel], active: usize) -> Option<usize> {
+    scroll(ui, "panel_tabs", |ui| panel_row(ui, tabs, active))
+}
+
+fn panel_row(ui: &mut egui::Ui, tabs: &[Panel], active: usize) -> Option<usize> {
     let mut picked = None;
     for (i, tab) in tabs.iter().enumerate() {
         let measure = |t: String, f: FontId| ui.painter().layout_no_wrap(t, f, theme::TEXT).size().x;
@@ -145,6 +159,14 @@ pub fn document(ui: &mut egui::Ui, doc: &Document, picture: impl FnOnce(&Painter
         let resp = theme::kit::name(ui, ui.interact(at, tab.id.with("close"), Sense::click()), tip).on_hover_text(tip);
         (at, resp)
     });
+    // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
+    if doc.open {
+        let seen = ui.id().with("open_document");
+        if ui.data(|d| d.get_temp::<String>(seen)).as_deref() != Some(doc.name) {
+            ui.data_mut(|d| d.insert_temp(seen, doc.name.to_string()));
+            tab.scroll_to_me(None);
+        }
+    }
     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
     let hovered = ui.rect_contains_pointer(r);
     plate(&p, r, doc.open, &tab, Joins::Document);

@@ -62,54 +62,52 @@ impl Paint {
         let mut rename: Option<u32> = None;
         let mut new = false;
         let single = self.canvases.open.len() <= 1;
-        egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
-                for &id in &self.canvases.open {
-                    let Some(t) = cx.shared.texture(id) else { continue };
-                    let name = t.name.clone();
-                    let tab = crate::ui::tabs::Document {
-                        name: &name,
-                        open: self.canvases.cur == Some(id),
-                        unsaved: false,
-                        close: (!single).then_some("Close canvas"),
-                    };
-                    let thumb = self.canvases.thumbs.get(&id);
-                    let out = crate::ui::tabs::document(ui, &tab, |p, tr| {
-                        p.rect_filled(tr, SPACE_XS, crate::theme::BACKGROUND);
-                        if let Some((_, th)) = thumb {
-                            let s = th.size_vec2();
-                            let ir = egui::Rect::from_center_size(tr.center(), s * (tr.width() / s.x.max(s.y)));
-                            p.image(th.id(), ir, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-                        }
-                    });
-                    let resp = out.tab.on_hover_text(format!("{name}: click to open, middle-click or × to close the tab"));
-                    if out.closed {
-                        close = Some(id);
-                    } else if resp.clicked() {
-                        pick = Some(id);
+        crate::ui::tabs::scroll(ui, "paint_tab_scroll", |ui| {
+            ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
+            for &id in &self.canvases.open {
+                let Some(t) = cx.shared.texture(id) else { continue };
+                let name = t.name.clone();
+                let tab = crate::ui::tabs::Document {
+                    name: &name,
+                    open: self.canvases.cur == Some(id),
+                    unsaved: false,
+                    close: (!single).then_some("Close canvas"),
+                };
+                let thumb = self.canvases.thumbs.get(&id);
+                let out = crate::ui::tabs::document(ui, &tab, |p, tr| {
+                    p.rect_filled(tr, SPACE_XS, crate::theme::BACKGROUND);
+                    if let Some((_, th)) = thumb {
+                        let s = th.size_vec2();
+                        let ir = egui::Rect::from_center_size(tr.center(), s * (tr.width() / s.x.max(s.y)));
+                        p.image(th.id(), ir, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
-                    resp.context_menu(|ui| {
-                        if crate::theme::menu_item_icon(ui, "text", crate::theme::GROUP_6, "Rename…").clicked() {
-                            rename = Some(id);
+                });
+                let resp = out.tab.on_hover_text(format!("{name}: click to open, middle-click or × to close the tab"));
+                if out.closed {
+                    close = Some(id);
+                } else if resp.clicked() {
+                    pick = Some(id);
+                }
+                resp.context_menu(|ui| {
+                    if crate::theme::menu_item_icon(ui, "text", crate::theme::GROUP_6, "Rename…").clicked() {
+                        rename = Some(id);
+                        ui.close();
+                    }
+                    crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
+                        if crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Close tab").clicked() {
+                            close = Some(id);
                             ui.close();
                         }
-                        crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
-                            if crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Close tab").clicked() {
-                                close = Some(id);
-                                ui.close();
-                            }
-                            if crate::theme::menu_item_icon(ui, "duplicate", crate::theme::TEXT_SECONDARY, "Close other tabs").clicked() {
-                                others = Some(id);
-                                ui.close();
-                            }
-                        });
+                        if crate::theme::menu_item_icon(ui, "duplicate", crate::theme::TEXT_SECONDARY, "Close other tabs").clicked() {
+                            others = Some(id);
+                            ui.close();
+                        }
                     });
-                }
-                if crate::theme::icon_btn(ui, "plus", "A new canvas, opened in its own tab").clicked() {
-                    new = true;
-                }
-            });
+                });
+            }
+            if crate::theme::icon_btn(ui, "plus", "A new canvas, opened in its own tab").clicked() {
+                new = true;
+            }
         });
         if let Some(id) = pick {
             self.select_tex(id);
