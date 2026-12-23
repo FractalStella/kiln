@@ -77,7 +77,7 @@ enum Act {
 pub(super) struct TileDrag(pub usize, pub String);
 
 impl Paint {
-    /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
+    /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list.
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
         let mut view = self.brushes.brush_lib.take().unwrap_or_default();
         self.refresh_mine();
@@ -94,14 +94,8 @@ impl Paint {
             .into_iter()
             .cloned()
             .collect();
-        let mode = header(ui, &mut view, &all, &shelf, &mine);
-        let body_h = (ui.available_height() - size::FOOTER - size::GAP_S).max(size::ROW);
-        let mut act = None;
-        ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
-            ui.set_min_height(body_h);
-            act = self.tiles(ui, &view, mode, &shown, searching);
-        });
-        self.brush_footer(ui);
+        let mode = self.brush_header(ui, &mut view, &all, &shelf, &mine);
+        let act = self.tiles(ui, &view, mode, &shown, searching);
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
@@ -125,6 +119,53 @@ impl Paint {
         }
     }
 
+    /// The header row: the search field, the category drop-down with each category's count, and tiles or list.
+    fn brush_header(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &mut View,
+        all: &[Brush],
+        shelf: &library::Shelf,
+        mine: &HashSet<String>,
+    ) -> ListMode {
+        let mut mode = ListMode::default();
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP_S;
+            self.brush_tools(ui);
+            mode = list_view::mode_button(ui, DOCK);
+            let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
+            let mut cat = view.category;
+            crate::theme::kit::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(
+                ui,
+                |ui| {
+                    for c in std::iter::once(Category::All).chain(categories()) {
+                        let n = count(c);
+                        crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
+                            .on_hover_text(format!("Show the {n} brushes in {}", c.name()));
+                    }
+                },
+            );
+            if cat != view.category {
+                view.category = cat;
+                view.query.clear();
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(
+                    crate::theme::kit::TextEdit::search(&mut view.query, "Search")
+                        // Short so it fits beside the category drop-down in a narrow dock; the tip says the rest.
+                        .id(egui::Id::unique("paint_library_search"))
+                        .desired_width(ui.available_width()),
+                )
+                .on_hover_text(format!(
+                    "Search the {} brushes by name, group and note. {}",
+                    all.len(),
+                    super::brush_panel::LIBRARY_HINT
+                ));
+            });
+        });
+        mode
+    }
+
     /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.
     fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool) -> Option<Act> {
         let ctx = ui.ctx().clone();
@@ -135,7 +176,7 @@ impl Paint {
             let (title, body) = match (searching, view.category) {
                 (true, _) => ("No brush matches", "Try another word, or clear the search."),
                 (false, Category::Favourites) => ("No favourites yet", "Click the star on a brush to keep it here."),
-                (false, _) => ("No brushes here yet", "Save the current brush with the plus below."),
+                (false, _) => ("No brushes here yet", "Save the current brush with the plus above."),
             };
             crate::theme::empty_state(ui, rect, title, body, &[]);
             return None;
@@ -144,7 +185,8 @@ impl Paint {
             let room = ui.available_width();
             let list_view::Cells { cols, cell } = list_view::cells(mode, room, size::GAP_M);
             let grid = mode == ListMode::Tiles;
-            ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
+            // Rows touch, as in every list; tiles stand apart.
+            ui.spacing_mut().item_spacing = if grid { vec2(size::GAP_M, size::GAP_M) } else { egui::Vec2::ZERO };
             let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
             if dragging && let Some(p) = crate::ui::pointer::Pointer::of(&ctx).pos {
                 // Held near the top or bottom of the list, a dragged tile scrolls it to reach the tiles out of view.
@@ -230,42 +272,6 @@ impl Paint {
         });
         act
     }
-}
-
-/// The header row: the search field, the category drop-down with each category's count, and tiles or list.
-fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Shelf, mine: &HashSet<String>) -> ListMode {
-    let mut mode = ListMode::default();
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = size::GAP_S;
-        mode = list_view::mode_button(ui, DOCK);
-        let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
-        let mut cat = view.category;
-        crate::theme::kit::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(ui, |ui| {
-            for c in std::iter::once(Category::All).chain(categories()) {
-                let n = count(c);
-                crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
-                    .on_hover_text(format!("Show the {n} brushes in {}", c.name()));
-            }
-        });
-        if cat != view.category {
-            view.category = cat;
-            view.query.clear();
-        }
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add(
-                crate::theme::kit::TextEdit::search(&mut view.query, "Search")
-                    // Short so it fits beside the category drop-down in a narrow dock; the tip says the rest.
-                    .id(egui::Id::unique("paint_library_search"))
-                    .desired_width(ui.available_width()),
-            )
-            .on_hover_text(format!(
-                "Search the {} brushes by name, group and note. {}",
-                all.len(),
-                super::brush_panel::LIBRARY_HINT
-            ));
-        });
-    });
-    mode
 }
 
 /// One cell in the shared list view: the sample stroke on the panel, the name, and the favourite star.

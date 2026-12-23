@@ -28,7 +28,6 @@ fn sounds_get_a_waveform_and_a_length() {
 fn every_origin_leads_to_a_module_that_exists() {
     for origin in [
         "paint",
-        "pixel",
         "generate",
         "patterns",
         "shaders",

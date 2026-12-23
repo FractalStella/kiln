@@ -1,5 +1,5 @@
 //! The frames of a drawn animation as files: one picture with the frames side by side, the JSON saying where each is
-//! and how long it shows, the engine's SpriteFrames resource over that picture, and a GIF. Paint and Pixel share it.
+//! and how long it shows, the engine's SpriteFrames resource over that picture, and a GIF.
 use super::texgen::animenc;
 
 /// How long a new frame shows, in milliseconds.

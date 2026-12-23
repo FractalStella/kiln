@@ -41,7 +41,7 @@ fn table_is_consistent() {
 #[test]
 fn opens_covers_the_old_tables() {
     let old: &[(&[&str], &[&str])] = &[
-        (&crate::imgfmt::EXTS, &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"]),
+        (&crate::imgfmt::EXTS, &["paint", "ref", "notes", "mind", "cut"]),
         (&["psd", "psb", "clip"], &["paint", "rig"]),
         (&["wav", "mp3", "ogg", "flac", "m4a"], &["audio", "cut"]),
         (&["mp4", "mov", "mkv", "webm", "avi"], &["cut"]),
@@ -70,7 +70,7 @@ fn every_group_has_its_own_colour_and_modules_take_it() {
     }
     let paint = module("paint").unwrap();
     assert_eq!(colour_of("paint"), group(paint.group).map(|g| g.colour));
-    assert_eq!(colour_of("paint"), colour_of("pixel"), "two art modules, one colour");
+    assert_eq!(colour_of("paint"), colour_of("vector"), "two art modules, one colour");
     assert_ne!(colour_of("paint"), colour_of("audio"));
     assert_eq!(colour_of("no-such-module"), None);
 }

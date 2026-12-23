@@ -1,7 +1,7 @@
-use super::{Bottom, Code, Row, tree};
+use super::dialogs::{self, Answer, Main};
+use super::{Code, Row, docks, panels, tree};
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,8 @@ const MOST_ROWS: usize = 2000;
 #[derive(Default)]
 pub struct FolderSearch {
     pub q: Query,
-    pub open: bool,
+    /// The search field takes the keyboard at the next frame.
+    pub focus: bool,
     pub rows: Vec<Row>,
     /// The search that found the rows: the fields can say something else by now.
     pub found: Query,
@@ -123,8 +124,7 @@ impl Code {
     pub(super) fn search_keys(&mut self, ctx: &egui::Context) {
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::F) {
-            self.folder.open = true;
-            self.bottom = Bottom::Search;
+            self.find_everywhere();
         }
         if kc(Modifiers::COMMAND, Key::H) || kc(Modifiers::COMMAND, Key::R) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
@@ -136,11 +136,34 @@ impl Code {
         }
     }
 
+    /// Opens the Search panel on every file, with what is typed in the file's own find bar.
+    pub(super) fn find_everywhere(&mut self) {
+        if let Some(bar) = self.find.as_ref().filter(|bar| !bar.q.text.is_empty() && !bar.line_mode) {
+            self.folder.q = bar.q.clone();
+        }
+        self.folder.focus = true;
+        self.show_panel(docks::SEARCH);
+    }
+
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
+        if self.find.is_none() {
+            return;
+        }
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
-        if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::unique("code_find_bar")) {
-            self.output.push(message);
+        let mut everywhere = false;
+        let find = &mut self.find;
+        let message = ui
+            .horizontal_top(|ui| {
+                ui.add_space(theme::size::INSET);
+                let message = ui.vertical(|ui| crate::ui::code::find::bar_ui(ui, find, &mut t, egui::Id::unique("code_find_bar"))).inner;
+                everywhere = theme::quiet_button(ui, "Find in every file", "Ctrl+Shift+F").clicked();
+                message
+            })
+            .inner;
+        self.output.extend(message);
+        if everywhere {
+            self.find_everywhere();
         }
     }
 
@@ -154,6 +177,9 @@ impl Code {
         self.folder.skipped.clear();
         self.folder.texts.clear();
         self.folder.found = self.folder.q.clone();
+        // One list of results at a time.
+        self.found_title.clear();
+        self.found.clear();
         for file in self.all_files() {
             // Kiln writes these again from their Ember file.
             if self.is_generated(&file) {
@@ -216,7 +242,10 @@ impl Code {
         let mut go = false;
         let mut replace = false;
         ui.horizontal(|ui| {
-            let r = ui.add(crate::theme::kit::TextEdit::search(&mut self.folder.q.text, "Find in folder").desired_width(260.0));
+            let r = ui.add(crate::theme::kit::TextEdit::search(&mut self.folder.q.text, "Find in every file").desired_width(260.0));
+            if std::mem::take(&mut self.folder.focus) {
+                r.request_focus();
+            }
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;
             }
@@ -253,6 +282,10 @@ impl Code {
         }
         if replace {
             self.replace_in_folder();
+        }
+        if !self.found_title.is_empty() {
+            self.found_ui(ui);
+            return;
         }
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize, usize)> = None;
@@ -303,6 +336,29 @@ impl Code {
         }
     }
 
+    /// The places a language search found, in the same panel: its title, a way back to the text search, and the rows.
+    fn found_ui(&mut self, ui: &mut egui::Ui) {
+        let mut close = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&self.found_title).size(crate::theme::text::BODY).color(theme::TEXT));
+            close = theme::icon_btn(ui, "close", "Clear these results").clicked();
+        });
+        if self.found.is_empty() {
+            panels::hint(ui, "Nothing found");
+        }
+        let root = self.root.clone().unwrap_or_default();
+        let jump = egui::ScrollArea::vertical()
+            .id_salt("code_found")
+            .auto_shrink([false, false])
+            .show(ui, |ui| panels::place_rows(ui, &root, &self.found, |_| theme::TEXT_SECONDARY))
+            .inner;
+        self.go_to(jump);
+        if close {
+            self.found_title.clear();
+            self.found.clear();
+        }
+    }
+
     pub(super) fn tree_action(&mut self, ctx: &egui::Context, path: &Path, dir: bool, id: &str) {
         let folder = if dir { path.to_path_buf() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -321,7 +377,7 @@ impl Code {
             }
             "terminal_here" => {
                 self.term_dir = Some(folder);
-                self.bottom = Bottom::Terminal;
+                self.show_panel(docks::TERMINAL);
                 None
             }
             _ => None,
@@ -330,41 +386,26 @@ impl Code {
 
     pub(super) fn file_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.file_ask.clone() else { return };
-        let mut ok = false;
-        let mut close = false;
-        let title = match &ask {
-            FileAsk::NewFile(..) => "New file",
-            FileAsk::NewFolder(..) => "New folder",
-            FileAsk::Rename(..) => "Rename",
-            FileAsk::Delete(..) => "Delete",
+        let (title, main) = match &ask {
+            FileAsk::NewFile(..) => ("New file", Main::Do("Create")),
+            FileAsk::NewFolder(..) => ("New folder", Main::Do("Create")),
+            FileAsk::Rename(..) => ("Rename", Main::Do("Rename")),
+            FileAsk::Delete(..) => ("Delete", Main::Destroy("Delete")),
         };
-        window::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            match &mut ask {
-                FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(280.0));
-                    r.request_focus();
-                    if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        ok = valid_name(name);
-                    }
-                }
-                FileAsk::Delete(p) => {
-                    ui.label(format!("Delete {} for good?", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                }
+        let answer = dialogs::ask(ctx, title, main, "", 0.0, |ui| match &mut ask {
+            FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
+                let example = if title == "New folder" { "e.g. enemies" } else { "e.g. player_jump.gd" };
+                let field = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));
+                crate::theme::autofocus(&field);
+                valid_name(name)
             }
-            ui.horizontal(|ui| {
-                let label = if matches!(ask, FileAsk::Delete(_)) { theme::danger("Delete") } else { RichText::new("OK") };
-                if crate::theme::btn_any(ui, label).clicked() {
-                    ok = match &ask {
-                        FileAsk::NewFile(_, n) | FileAsk::NewFolder(_, n) | FileAsk::Rename(_, n) => valid_name(n),
-                        FileAsk::Delete(_) => true,
-                    };
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-            });
+            FileAsk::Delete(p) => {
+                ui.label(format!("Delete {} for good?", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                true
+            }
         });
+        let ok = answer == Some(Answer::Main);
+        let mut close = answer == Some(Answer::Cancel);
         if ok {
             let result: anyhow::Result<()> = match &ask {
                 FileAsk::NewFile(dir, name) => {
@@ -404,7 +445,7 @@ impl Code {
             };
             match result {
                 Ok(()) => close = true,
-                Err(e) => self.output.push(format!("{e:#}")),
+                Err(e) => self.say(format!("{e:#}")),
             }
             self.cur = self.cur.min(self.docs.len().saturating_sub(1));
             self.refresh_tree();

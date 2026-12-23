@@ -1,5 +1,4 @@
-//! Old game hardware: what colours, sizes and palettes each machine shows, and moving pictures into them. Shared by
-//! Pixel and Paint.
+//! Old game hardware: what colours, sizes and palettes each machine shows, and moving pictures into them.
 
 pub type Rgba = [u8; 4];
 
@@ -230,26 +229,6 @@ pub fn fitted(used: &[(Rgba, usize)], m: &Machine) -> Vec<Rgba> {
     // The colour breaks ties, so the same picture always gives the same palette.
     shown.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     reduce(&shown, m.colours)
-}
-
-pub fn snap_cel(cel: &mut [u8], palette: &[Rgba]) {
-    let mut seen: std::collections::HashMap<Rgba, Rgba> = Default::default();
-    for p in cel.chunks_exact_mut(4) {
-        if p[3] == 0 {
-            continue;
-        }
-        let c = [p[0], p[1], p[2], p[3]];
-        let to = *seen.entry(c).or_insert_with(|| nearest(c, palette).map_or(c, |k| palette[k]));
-        p.copy_from_slice(&to);
-    }
-}
-
-pub fn swap_colour(cel: &mut [u8], from: Rgba, to: Rgba) {
-    for p in cel.chunks_exact_mut(4) {
-        if p == from {
-            p.copy_from_slice(&to);
-        }
-    }
 }
 
 pub fn problems(m: &Machine, size: (u32, u32), colours: &[(Rgba, usize)]) -> Vec<String> {

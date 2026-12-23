@@ -4,7 +4,7 @@ fn module_documents_are_not_counted() {
     let d = std::env::temp_dir().join(format!("kiln-budget2-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("kiln")).unwrap();
-    std::fs::write(d.join("kiln/a.kpixel"), vec![0u8; 5000]).unwrap();
+    std::fs::write(d.join("kiln/a.kpaint"), vec![0u8; 5000]).unwrap();
     std::fs::write(d.join("x.png"), vec![0u8; 100]).unwrap();
     let b = measure(&d);
     assert_eq!(b.total, 100);

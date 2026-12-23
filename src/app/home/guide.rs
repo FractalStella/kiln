@@ -95,8 +95,7 @@ pub const PATHS: [Path; 6] = [
         title: "Just draw or make sound",
         blurb: "No game needed: art or audio on its own",
         steps: &[
-            Step { module: "pixel", title: "Pixel art", text: "Sprites and small animations." },
-            Step { module: "paint", title: "Painting", text: "Brushes, layers and larger pictures." },
+            Step { module: "paint", title: "Painting", text: "Brushes, layers, pixel art and small animations." },
             Step { module: "audio", title: "Sound effects", text: "One click per sound, then adjust." },
             Step { module: "audio", title: "Music and voice", text: "Record, compose and mix." },
         ],

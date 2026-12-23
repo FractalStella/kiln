@@ -12,16 +12,18 @@ use eframe::egui;
 /// The colour row's swatches and buttons; the hex field takes the rest of the row.
 const SWATCH: f32 = 28.0;
 /// The wheel is never smaller than this; the dock is never shorter than what shows it whole (`least_body`).
-const WHEEL_MIN: f32 = 150.0;
+const WHEEL_MIN: f32 = 140.0;
 /// The palette's swatches are about this size; their size is worked out so a row fills the dock width.
 const PALETTE_SWATCH: f32 = 24.0;
-const PALETTE_GAP: f32 = SPACE_XS;
+pub(super) const PALETTE_GAP: f32 = SPACE_XS;
 /// A row of palette swatches; a swatch grows a little to fill its row.
 const PALETTE_ROW: f32 = PALETTE_SWATCH + PALETTE_GAP * 2.0;
-/// The least the dock shows under the wheel: the colour row and the Palette section with one row.
-const UNDER_WHEEL_LEAST: f32 = size::GAP_M + SWATCH + crate::theme::SECTION_ROW + PALETTE_ROW;
-/// What it shows under the wheel with room: the second usual palette row and the folded Sliders section too.
-const UNDER_WHEEL: f32 = UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW;
+/// The least the dock shows under the wheel: the colour row and one row of the palette.
+const UNDER_WHEEL_LEAST: f32 = size::GAP_M + SWATCH + PALETTE_ROW;
+/// What it can show under the wheel, the most first: the second palette row and the folded Sliders section, the second
+/// row alone, the least. The wheel gives way to the most that leaves it WHEEL_MIN, so nothing is cut in half.
+const UNDER_WHEEL: [f32; 3] =
+    [UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW, UNDER_WHEEL_LEAST + PALETTE_ROW, UNDER_WHEEL_LEAST];
 /// The colour row's swatches sit inside their ring: the selected edge and a border of room.
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
@@ -52,7 +54,8 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
 /// (PA-25); never under WHEEL_MIN.
 pub(super) fn wheel_size(width: f32, height: f32) -> f32 {
-    width.min(height - UNDER_WHEEL).max(WHEEL_MIN)
+    let room = UNDER_WHEEL.iter().map(|under| height - under).find(|room| *room >= WHEEL_MIN);
+    width.min(room.unwrap_or(WHEEL_MIN)).max(WHEEL_MIN)
 }
 
 /// The least height of the Colour dock's body: the smallest wheel, whole, with the colour row and the palette.
@@ -68,18 +71,18 @@ pub(super) fn palette_swatch_size(width: f32) -> f32 {
 }
 
 impl Paint {
-    /// The Colour dock: the wheel as big as the dock has room for, the colour row under it, then the Palette section (two rows
+    /// The Colour dock: the wheel as big as the dock has room for, the colour row under it, then the palette (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Nothing sits
     /// beside the wheel; a dock near its least, opened sliders or a long palette scroll.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
         egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 // Clear of the scroll bar, which floats over the content: it covered the Sliders header's end.
                 ui.set_max_width(crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0));
-                self.colour_panel(ui, height);
-                self.palette_section(ui, doc);
+                self.colour_panel(ui, height, doc.as_deref_mut());
+                self.palette_rows(ui, doc);
                 self.sliders_section(ui);
             });
         });
@@ -111,9 +114,9 @@ impl Paint {
         }
     }
 
-    /// The wheel and, under it, the brush and second colours, the hex, the wheel shape and
-    /// transparent.
-    pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32) {
+    /// The wheel and, under it, the brush and second colours, the hex, the wheel shape,
+    /// transparent and the palette's Add and More.
+    pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32, doc: Option<&mut Doc>) {
         let n = 1;
         let cur = self.col.c1;
         // The colour changed elsewhere (picker, palette, popover): follow it, keeping the hue when it is a grey.
@@ -148,8 +151,9 @@ impl Paint {
                     self.swap_colors();
                 }
             }
-            // The hex takes what the two buttons at the right leave.
-            let hex_w = (ui.available_width() - (SWATCH + size::GAP_S) * 2.0).max(SWATCH);
+            // The hex takes what the buttons at the right leave: two swatches, then the palette's Add and More.
+            let after = 2.0 * SWATCH + size::ICON_BUTTON + size::TOOL_BUTTON + 4.0 * size::GAP_S;
+            let hex_w = (ui.available_width() - after).max(SWATCH);
             let hex = &mut self.col.hex1;
             let r = ui
                 .add_sized(
@@ -169,6 +173,7 @@ impl Paint {
             }
             self.wheel_shape(ui);
             self.clear_button(ui);
+            self.palette_tools(ui, doc);
         });
     }
 

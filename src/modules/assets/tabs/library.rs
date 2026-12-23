@@ -1023,7 +1023,6 @@ impl Library {
                 if matches!(it.key, Key::Tex(_)) {
                     for (tab, title, tip) in [
                         ("paint", "Paint", "Paint on it"),
-                        ("pixel", "Pixel", "Edit it pixel by pixel"),
                         ("nodes", "Texture", "Animate it with nodes"),
                         ("model", "Model", "Use it on a model"),
                     ] {
@@ -1573,21 +1572,9 @@ impl Library {
                     .color(crate::theme::INFO),
             );
             crate::theme::kit::menu_button(ui, "change", |ui| {
-                for o in [
-                    "paint",
-                    "pixel",
-                    "generate",
-                    "model",
-                    "level",
-                    "rig2d",
-                    "daw",
-                    "soundfx",
-                    "foley",
-                    "particles",
-                    "fonts",
-                    "dialogue",
-                    "import",
-                ] {
+                for o in
+                    ["paint", "generate", "model", "level", "rig2d", "daw", "soundfx", "foley", "particles", "fonts", "dialogue", "import"]
+                {
                     if crate::ui::menu::item(ui, "", &crate::modules::origin_label(o)).clicked() {
                         let o = o.to_string();
                         self.edit_meta(&keys, move |m| m.origin = o.clone());

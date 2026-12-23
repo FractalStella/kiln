@@ -282,7 +282,7 @@ impl Paint {
             "Bristles" => table(ui, br, "Bristles", &[]),
             "Edges" => table(ui, br, "Edges & effects", &[]),
             _ => {
-                num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0);
+                num(ui, b, key::STABILIZE, "Stabilizer", "Smooths out a shaky hand", 0.0..=95.0);
                 stabilizer(ui, br);
             }
         }
@@ -457,7 +457,7 @@ fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
     }
 }
 
-/// How the steadied pen follows the real one: the mode, and the rows that mode uses (Steady 0 turns it all off).
+/// How the steadied pen follows the real one: the mode, and the rows that mode uses (Stabilizer 0 turns it all off).
 fn stabilizer(ui: &mut egui::Ui, br: &mut Brush) {
     let ids: &[Key] = match br.vals.pick(key::STAB_MODE) {
         2 => &[key::STAB_MODE, key::STAB_RADIUS],

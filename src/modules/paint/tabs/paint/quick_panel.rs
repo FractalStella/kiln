@@ -310,7 +310,7 @@ impl Paint {
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &b.name));
                 super::pinned::button_back(ui.painter(), rect, lit, resp.hovered());
-                let tint = if lit { crate::theme::ACCENT } else { super::pinned::PIN_TINT };
+                let tint = if lit { crate::theme::ACCENT } else { crate::theme::TOOL };
                 super::tool_icons::paint_icon(ui.painter(), super::tool_icons::Icon::of_brush(&b), rect.center(), tint);
                 crate::theme::steady_tip(resp, |ui| flyout_tip(ui, &b.name, "", &b.note))
             }

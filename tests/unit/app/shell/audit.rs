@@ -80,15 +80,7 @@ fn the_top_bar_undo_works_in_each_module() {
             let _ = crate::theme::run_headless(ctx, input, |ui| eframe::App::ui(app, ui, &mut frame));
         }
     };
-    for (id, command) in [
-        ("pixel", "frame"),
-        ("pixel", "layer"),
-        ("tiles", "layer"),
-        ("present", "new"),
-        ("database", "row"),
-        ("database", "col"),
-        ("database", "sheet"),
-    ] {
+    for (id, command) in [("tiles", "layer"), ("present", "new"), ("database", "row"), ("database", "col"), ("database", "sheet")] {
         let m = suite::module(id).unwrap();
         app.switch_to(Some(m));
         app.cur = app.tabs_of(m)[0];
@@ -989,7 +981,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     open_here.current = Some(game.clone());
     crate::workspace::announce(&open_here);
     let mut empty = vec![];
-    for id in ["particles", "tiles", "model", "level", "wavedit", "paint", "pixel", "vector", "shaders", "font"] {
+    for id in ["particles", "tiles", "model", "level", "wavedit", "paint", "vector", "shaders", "font"] {
         let Some(i) = app.tabs.iter().position(|t| t.id() == id) else { continue };
         if app.tabs[i].placeholder() {
             app.tabs[i] = make_tab(i, &app.gpu, &rs);

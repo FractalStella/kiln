@@ -189,13 +189,6 @@ pub(super) const TABS: &[TabDef] = &[
     },
     TabDef { id: "team", title: "Team", needs: None, blurb: "Your teammates", make: |_, _| crate::modules::team::tabs::team::new() },
     TabDef {
-        id: "photo",
-        title: "Photo",
-        needs: None,
-        blurb: "Edit pictures and screenshots",
-        make: |_, _| crate::modules::photo::tabs::photo::new(),
-    },
-    TabDef {
         id: "texmix",
         title: "Build",
         needs: None,
@@ -266,13 +259,6 @@ pub(super) const TABS: &[TabDef] = &[
         needs: None,
         blurb: "Mind maps and idea boards",
         make: |_, _| crate::modules::mind::tabs::mind::new(),
-    },
-    TabDef {
-        id: "pixel",
-        title: "Pixel",
-        needs: None,
-        blurb: "Pixel art and sprite animation",
-        make: |_, _| crate::modules::pixel::tabs::pixel::new(),
     },
     TabDef {
         id: "cut",
