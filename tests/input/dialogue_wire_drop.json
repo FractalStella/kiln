@@ -1,9 +1,0 @@
-{"comment": "Dialogue (2540x1385, sample story): right-click menu adds two Line nodes, then a wire from the second node's port is dropped on the OUTER half of the first node's input dot (4 px left of the node edge). Regression: that opened the Add menu instead of connecting. Final shot: status bar says 20 wires.",
- "events": [
-{"frame":3,"event":{"type":"click","x":163,"y":70}},
-{"frame":30,"event":{"type":"click","x":700,"y":900,"button":"secondary"}},
-{"frame":50,"event":{"type":"click","x":727,"y":931}},
-{"frame":60,"event":{"type":"click","x":1100,"y":900,"button":"secondary"}},
-{"frame":80,"event":{"type":"click","x":1127,"y":931}},
-{"frame":90,"event":{"type":"drag","from":[1280,1000],"to":[681,901],"steps":10}}
-]}

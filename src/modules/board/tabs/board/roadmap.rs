@@ -240,16 +240,7 @@ impl Board {
                     g.rect_stroke(
                         bar,
                         5.0,
-                        Stroke::new(
-                            if picked { 2.0 } else { 1.5 },
-                            if picked {
-                                theme::ACCENT
-                            } else if late {
-                                theme::ACCENT
-                            } else {
-                                theme::DANGER
-                            },
-                        ),
+                        Stroke::new(if picked { 2.0 } else { 1.5 }, if picked { theme::ACCENT } else { theme::DANGER }),
                         egui::StrokeKind::Outside,
                     );
                 }

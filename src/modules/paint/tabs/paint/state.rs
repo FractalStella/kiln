@@ -147,7 +147,7 @@ impl Paint {
                 brush_previews: brush_panel::Previews::default(),
                 brush_sample: None,
                 brush_name: String::new(),
-                brush_pop: None,
+                brush_editor: Default::default(),
                 pin_recording: None,
             },
             kit: s.kit.unwrap_or_default(),

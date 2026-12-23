@@ -345,7 +345,8 @@ impl Host<'_> {
             return;
         }
         let id = format!("{}_card_{panel}", self.module);
-        super::movable::float_area(ctx, &id, at.min, at.size(), |ui| {
+        // With the windows, so that one opened later is over it.
+        super::movable::float_area(ctx, &id, egui::Order::Middle, at.min, at.size(), |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, body);
         });
     }

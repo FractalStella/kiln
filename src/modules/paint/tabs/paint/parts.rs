@@ -173,8 +173,8 @@ pub(super) struct BrushPanel {
     /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
     pub(super) brush_sample: Option<egui::TextureHandle>,
     pub(super) brush_name: String,
-    /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
-    pub(super) brush_pop: Option<&'static str>,
+    /// The search and the setting shown in the brush settings (`drops.rs`).
+    pub(super) brush_editor: crate::gfx::brush::editor::panel::State,
     /// The pinned brush whose keys are being recorded (pinned.rs).
     pub(super) pin_recording: Option<String>,
 }

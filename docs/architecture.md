@@ -18,7 +18,7 @@ Two layers only.
 - UI comes from one kit, `src/ui/`: find the piece for the job in "Shared pieces" below. `src/ui/forge_ui.rs` is being emptied into it (docs/refactor.md, "One UI kit"): add nothing there.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
 - Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/git/tabs/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
-- Node editors: `ui::nodekit` is the one node canvas. A graph implements `nodekit::Nodes` and calls `nodekit::show`; cards, sockets, wires, pan and zoom, selection, groups and bend points (`Layout`, saved in each graph with serde default), the Add card and the right-click menu come from it. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story moves onto it in plan task 7.1; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
+- Node editors: `ui::nodekit` is the one node canvas. A graph implements `nodekit::Nodes` and calls `nodekit::show`; cards, sockets, wires, pan and zoom, selection, groups and bend points (`Layout`, saved in each graph with serde default), the Add card and the right-click menu come from it. A graph differs through `Nodes::habits` (`flow` for graphs that say what comes next: one way out leads to one node, wires bend by dragging and are cut by a double click; number keys, wheel, zoom range, names only when zoomed out) and methods with a default (`width`, `ground`, `head`, `links`, `shift`, `add_from`, `menu`, `opened`, `playing`, `home`). `View::reveal` brings a node into view, `View::centre` keeps it in the middle (Story's play test). Used by Model nodes (scene3d/nodeui.rs), Texture Nodes (nodes.rs) and Story (dialogue/canvas.rs, whose nodes are edited in a panel); Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
 ## Shared pieces: find yours here before building UI
 One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/` says how things look (roles, sizes, states, icons, bars) and holds the controls (`theme::kit`); the files beside it are the bigger pieces made from those. Nothing outside `src/ui/` draws its own version of a job in this table.
@@ -39,23 +39,24 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
 | On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
-| Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `kit::arrow` on anything else that opens a list | same |
+| Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `ui::menu::find` in a menu for a long list, with search and with adding a name that is not in it; `kit::arrow` on anything else that opens a list | same |
 | Chip or tag | `kit::chip` | same |
-| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit or a marked name; `kit::shown_value` for a value that is only shown | same |
+| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit, a marked name or a dot on a changed setting; `kit::shown_value` for a value that is only shown | same |
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
+| Date | `ui::date::field`: a month of days, quick picks, or typed; `short` for how a date reads | same; Jams still has its own |
 | Text or number field | `kit::TextEdit`, `kit::DragValue` | same |
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
-| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading), `theme::disclosure` for an arrow in a row of your own | same |
+| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
 | Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches`, `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours are swatches without the wheel; Mind's named colours and the tab groups' colours still draw their own |
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
 | **Containers** | | |
-| Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
+| Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `field`, `drop_down` (a property row's value with a mark before it), `right_click`, `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text` | same; about 40 of Forge's windows still draw their own (4.5) |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
-| Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code and Ref; Paint's Docks menu lists its families |
+| Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `rail` (tool column); the module's menu is `Tab::menus` | same |
@@ -71,6 +72,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; Paint, Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide` | same |
+| Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
@@ -124,7 +126,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints) and one settings editor, `gfx/brush/editor` (every setting row). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints) and one brush editor, `gfx/brush/editor`: `panel::panel` draws every setting in groups that fold, `panel::State` is what it remembers, and `panel::Host` says what is a place's own (Paint: which settings the eraser has, the locks, the paper). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|

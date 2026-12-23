@@ -14,8 +14,8 @@ fn links_tags_and_backlinks() {
     assert_eq!(links("see [[Town]] and [[ the inn ]], again [[town]] [[]] [[open"), vec!["Town", "the inn"]);
     assert_eq!(tags("# Heading\n#lore and #Quest-1, not #123 or a#b (#lore)"), vec!["lore", "quest-1"]);
     let mut n = Notes::fresh();
-    n.run("new");
-    n.run("new");
+    n.apply("new");
+    n.apply("new");
     assert_eq!(n.doc.notes[1].title, "New note 2");
     n.doc.notes[0].text = "go to [[Town]] #lore".into();
     n.cur = 0;
@@ -53,14 +53,14 @@ fn url_wraps_the_selection_or_goes_to_the_caret_with_the_address_selected() {
 #[test]
 fn a_format_button_uses_only_the_open_notes_selection() {
     let mut n = Notes::fresh();
-    n.run("new");
+    n.apply("new");
     n.doc.notes[0].text = "# Mira".into();
     n.sel = (0, 2, 6);
-    n.run("link");
+    n.apply("link");
     assert_eq!(n.doc.notes[0].text, "# [Mira](https://)");
-    n.run("new");
+    n.apply("new");
     n.doc.notes[1].text = "plain".into();
-    n.run("heading");
+    n.apply("heading");
     assert_eq!(n.doc.notes[1].text, "# plain");
 }
 #[test]
@@ -79,4 +79,52 @@ fn the_preview_is_not_justified_in_a_column() {
         })
         .collect();
     assert_eq!(justified, vec![false]);
+}
+
+#[test]
+fn a_search_result_is_cut_between_words_without_marks() {
+    let text = "# Chapter\n1. The storm closes the ferry\n2. [[Mira]] and **Theo** stuck at the [bar](https://x.y) until the morning comes round again";
+    let (line, at) = snippet(text, "mira").unwrap();
+    assert_eq!(&line[at.clone()], "Mira");
+    assert!(!line.contains("[[") && !line.contains("**") && !line.contains("https"), "{line}");
+    assert!(line.starts_with('\u{2026}') && line.ends_with('\u{2026}'), "{line}");
+    let words = plain(text);
+    for w in line.trim_matches('\u{2026}').split(' ') {
+        assert!(words.split(' ').any(|x| x == w), "{w} is cut");
+    }
+    assert_eq!(snippet("- [ ] Été done", "été").unwrap(), ("Été done".into(), 0..5));
+    // Only in a link's address: the list still shows the note, with no line under it.
+    assert_eq!(snippet("[bar](https://ferry)", "ferry"), None);
+}
+#[test]
+fn bold_and_italic_go_around_the_selection() {
+    assert_eq!(format_at("a word", (2, 6), "bold"), ("a **word**".into(), (4, 8)));
+    assert_eq!(format_at("", (0, 0), "italic"), ("*italic*".into(), (1, 7)));
+}
+#[test]
+fn the_source_keeps_every_character() {
+    let text = "see [[Town]] é [[ inn ]] [[open";
+    assert_eq!(source_job(text, theme::INFO).text, text);
+}
+#[test]
+fn a_new_note_goes_where_it_was_asked_for_and_asks_for_its_name() {
+    let mut n = Notes::fresh();
+    n.new_in = Some("World".into());
+    n.apply("new");
+    assert_eq!((n.doc.notes[0].folder.as_str(), n.naming), ("World", true));
+    n.apply("new");
+    assert_eq!(n.doc.notes[1].folder, "World", "beside the open note");
+    n.apply("delete");
+    assert!(!n.naming);
+    n.add_folder("  world ");
+    assert!(n.doc.folders.is_empty());
+    n.add_folder(" Story ");
+    assert_eq!(n.doc.folders, ["Story"]);
+}
+#[test]
+fn every_key_of_an_action_is_its_own() {
+    let keys: Vec<_> = actions::ACTIONS.iter().filter_map(|a| a.keys).collect();
+    for (i, k) in keys.iter().enumerate() {
+        assert!(!keys[i + 1..].contains(k), "{k:?}");
+    }
 }

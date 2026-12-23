@@ -254,16 +254,29 @@ pub fn choice<C: Colour>(ui: &mut Ui, list: &[[u8; 3]], colour: &mut C) -> bool 
             colour.set(Some(opaque(c)));
             changed = true;
         }
-        changed | button(ui, colour).on_hover_text("Pick any colour").changed()
+        // A colour that is one of the swatches, or none, is not shown a second time.
+        let own = now.is_some_and(|c| !list.contains(&c));
+        changed | opener(ui, colour, own).on_hover_text("Pick any colour").changed()
     })
     .inner
 }
 
 /// A button that shows `colour` and opens the picker. Its response says `changed` when the colour did.
 pub fn button<C: Colour>(ui: &mut Ui, colour: &mut C) -> Response {
+    opener(ui, colour, true)
+}
+
+/// `button`, or with `shows` off a plus in its place.
+fn opener<C: Colour>(ui: &mut Ui, colour: &mut C, shows: bool) -> Response {
     let (rect, mut resp) = kit::hand_drawn(ui, ui.spacing().interact_size, Sense::click(), "Colour");
     let now = colour.rgba();
-    swatch(ui.painter(), rect, now);
+    if shows {
+        swatch(ui.painter(), rect, now);
+    } else {
+        let state = theme::look::State::of(&resp, false);
+        theme::look::control(ui.painter(), rect, state);
+        theme::glyph(ui.painter(), "plus", rect.center(), state.ink());
+    }
     if resp.hovered() {
         ui.painter().rect_stroke(rect, SWATCH_ROUND, Stroke::new(BORDER_WIDTH, theme::TEXT), StrokeKind::Inside);
     }

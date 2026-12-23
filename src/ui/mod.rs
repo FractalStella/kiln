@@ -4,6 +4,7 @@ pub mod canvas2d;
 pub mod code;
 pub mod colour;
 pub mod curve;
+pub mod date;
 pub mod dialog;
 pub mod dock;
 pub mod egui_util;
