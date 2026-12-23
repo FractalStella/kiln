@@ -361,6 +361,19 @@ fn the_last_commit_can_be_changed_with_the_same_form() {
     let _ = std::fs::remove_dir_all(d);
 }
 #[test]
+fn changing_the_last_commit_is_off_once_that_is_another_commit() {
+    let d = repo("amend-moved");
+    commit(&d, "one", "First");
+    let mut c = Commit::default();
+    c.open(&d);
+    c.set_amend(true);
+    commit(&d, "two", "Second");
+    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    assert!(!c.amend && c.summary.is_empty(), "the message of the other commit goes too");
+    assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Second");
+    let _ = std::fs::remove_dir_all(d);
+}
+#[test]
 fn a_clash_can_be_fixed_by_hand_in_the_git_tracker() {
     let origin = repo("hand");
     commit(&origin, "base\n", "base");

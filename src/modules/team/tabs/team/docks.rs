@@ -1,6 +1,6 @@
 //! Team's panels on the shared dock host: the chosen person, and who can open the project.
 use super::TeamTab;
-use super::table::{AVATAR_SMALL, avatar};
+use super::table::AVATAR_SMALL;
 use crate::team::Member;
 use crate::theme::{self, size};
 use crate::ui::dock::PanelTab;
@@ -62,7 +62,7 @@ impl Content for Panels<'_> {
 /// One row of the access list: who, and what stands at the right.
 fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
-        avatar(ui, AVATAR_SMALL, &m.name, m.colour);
+        crate::ui::avatar::show(ui, AVATAR_SMALL, &m.name, m.colour);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             end(ui);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

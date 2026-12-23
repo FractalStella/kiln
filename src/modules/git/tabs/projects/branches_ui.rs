@@ -40,7 +40,7 @@ fn row(
     marks: impl FnOnce(&mut egui::Ui),
     mut rows: impl FnMut(&mut egui::Ui),
 ) {
-    let row = tree_list::Row::new(ui.id().with((kind, name)), name).height(size::ROW).selected(current);
+    let row = tree_list::Row::new(ui.scope_id().with((kind, name)), name).height(size::ROW).selected(current);
     let mut marks = Some(marks);
     let shown = row.show(ui, |ui, part| match part {
         tree_list::Part::Picture => {

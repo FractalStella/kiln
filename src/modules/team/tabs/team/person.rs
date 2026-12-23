@@ -1,6 +1,6 @@
 //! The chosen person: who they are, their open cards and their commits.
 use super::TeamTab;
-use super::table::{AVATAR_LARGE, avatar};
+use super::table::AVATAR_LARGE;
 use crate::modules::board::tabs::board::STATES;
 use crate::team::{self, Member, Team};
 use crate::theme::{self, size, text};
@@ -52,7 +52,7 @@ impl TeamTab {
         let you = named && self.team.me == m.name;
         let (mut claim, mut remove) = (None, false);
         ui.horizontal(|ui| {
-            avatar(ui, AVATAR_LARGE, &m.name, m.colour);
+            crate::ui::avatar::show(ui, AVATAR_LARGE, &m.name, m.colour);
             ui.vertical(|ui| {
                 let name = if named { m.name.as_str() } else { "New person" };
                 let font = FontId::new(text::HEADING, theme::semibold());
@@ -96,10 +96,7 @@ impl TeamTab {
                 field.request_focus();
             }
         }
-        // An unnamed `me` is nobody: a new person typed in must not become you.
-        if m.name != was && !was.is_empty() && self.team.me == was {
-            self.team.me = m.name.clone();
-        }
+        let renamed = (m.name != was).then(|| m.name.clone());
         theme::section(ui, "Notes");
         ui.add(
             theme::kit::TextEdit::multiline(&mut m.notes)
@@ -133,6 +130,9 @@ impl TeamTab {
                     work_row(ui, theme::TEXT_MUTED, &c.summary, &crate::util::time::ago(c.at, now), "");
                 }
             }
+        }
+        if let Some(name) = renamed.filter(|_| !drafting) {
+            self.follow_rename(&was, name);
         }
         if let Some(name) = claim {
             self.claim(name);

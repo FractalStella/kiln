@@ -180,7 +180,6 @@ movable-dock src/modules/brushes/tabs/brushes.rs 1
 movable-dock src/modules/model/tabs/pose.rs 2
 movable-dock src/modules/model/tabs/rooms.rs 2
 movable-dock src/modules/settings/tabs/customize.rs 2
-movable-dock src/modules/team/tabs/team.rs 1
 old-help src/gfx/scene3d/panels.rs 2
 old-help src/modules/assets/tabs/library.rs 1
 old-help src/modules/audio/tabs/foley.rs 2

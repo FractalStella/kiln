@@ -82,6 +82,8 @@ pub struct TeamTab {
     sel: usize,
     /// A person being added, not in the list until something is typed.
     draft: Option<Member>,
+    /// You, while your own name field is empty: the next letters typed there are still your name.
+    nameless_me: Option<usize>,
     focus_name: bool,
     error: String,
     from: Option<PathBuf>,
@@ -104,6 +106,7 @@ impl TeamTab {
             team,
             sel: 0,
             draft: None,
+            nameless_me: None,
             focus_name: false,
             error: String::new(),
             from: team::source(),
@@ -120,6 +123,8 @@ impl TeamTab {
         if self.from != team::source() {
             self.from = team::source();
             (self.sel, self.draft, self.access) = (0, None, None);
+            // An answer about the last project must not land in this one.
+            (self.nameless_me, self.fetching) = (None, None);
             self.earlier = earlier_people();
             self.error.clear();
             self.team = fresh.clone();
@@ -151,6 +156,7 @@ impl TeamTab {
 
     fn choose(&mut self, at: usize) {
         self.settle_draft();
+        self.nameless_me = None;
         self.sel = at;
     }
 
@@ -180,11 +186,23 @@ impl TeamTab {
             self.claim(String::new());
         }
         self.team.members.remove(self.sel);
+        self.nameless_me = None;
         self.sel = self.sel.saturating_sub(1);
+    }
+
+    /// Keeps you marked as you while you change your own name. An empty name changes nothing yet: it is nobody's, and a
+    /// new person typed in must not become you.
+    fn follow_rename(&mut self, was: &str, name: String) {
+        let you = self.nameless_me == Some(self.sel) || !was.trim().is_empty() && self.team.me == was;
+        self.nameless_me = (you && name.trim().is_empty()).then_some(self.sel);
+        if you && !name.trim().is_empty() {
+            self.team.me = name;
+        }
     }
 
     /// Who you are on this computer; "" for nobody.
     fn claim(&mut self, name: String) {
+        self.nameless_me = None;
         self.team.me = name;
         self.error = team::keep_me(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
     }
@@ -239,6 +257,7 @@ impl Tab for TeamTab {
         let Some(team) = e.get("team.json").and_then(|b| serde_json::from_slice::<Team>(b).ok()) else { return };
         self.team = team;
         self.draft = None;
+        self.nameless_me = None;
         self.sel = self.sel.min(self.team.members.len().saturating_sub(1));
         self.save();
     }

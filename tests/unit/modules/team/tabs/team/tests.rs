@@ -1,6 +1,7 @@
 use super::docks::{ACCESS, PERSON, default_tree};
-use super::table::{columns, initials};
+use super::table::columns;
 use super::*;
+use crate::ui::avatar::initials;
 
 fn someone(name: &str) -> Member {
     Member { name: name.into(), ..Default::default() }
@@ -74,4 +75,18 @@ fn names_and_counts_read_well() {
     assert_eq!(initials(""), "");
     assert_eq!(head_count(1), "1 person");
     assert_eq!(head_count(0), "0 people");
+}
+
+#[test]
+fn emptying_your_own_name_and_typing_a_new_one_keeps_you_marked() {
+    let mut t = tab(&["Ada", "Bo"]);
+    t.team.me = "Ada".into();
+    t.follow_rename("Ada", String::new());
+    t.follow_rename("", "A".into());
+    t.follow_rename("A", "Ada Q".into());
+    assert_eq!(t.team.me, "Ada Q");
+    t.follow_rename("Ada Q", String::new());
+    t.choose(1);
+    t.follow_rename("", "Bo R".into());
+    assert_eq!(t.team.me, "Ada Q", "somebody else's new name is not yours");
 }

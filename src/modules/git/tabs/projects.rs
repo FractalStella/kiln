@@ -501,6 +501,9 @@ impl Tab for Projects {
         }
         // What is needed rarely, once there is a project to do it to.
         if self.open_git().is_some() {
+            if self.add_rows(ui) {
+                ui.close();
+            }
             ui.separator();
             for (page, icon, name, tip) in tools::PAGES {
                 if crate::ui::menu::item(ui, icon, &format!("{name}…")).on_hover_text(tip).clicked() {

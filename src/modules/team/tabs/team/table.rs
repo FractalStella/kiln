@@ -2,6 +2,7 @@
 use super::{TeamTab, person::work_of};
 use crate::team::Member;
 use crate::theme::{self, size, text};
+use crate::ui::avatar;
 use eframe::egui::{self, Align2, FontId, Pos2, Sense, pos2, vec2};
 
 pub(super) const AVATAR_SMALL: f32 = size::ICON + size::GAP_S;
@@ -15,11 +16,6 @@ const HALF_LINE: f32 = 8.0;
 const COUNT_W: f32 = 70.0;
 /// Under this width the table has no room for a third column of words.
 const NARROW: f32 = 560.0;
-
-/// Up to two first letters of a name.
-pub(super) fn initials(name: &str) -> String {
-    name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase()
-}
 
 /// Where each column starts and how wide it is in a row `w` wide: the person, one or two columns of words, the count.
 pub(super) fn columns(w: f32) -> Vec<(f32, f32)> {
@@ -37,17 +33,6 @@ pub(super) fn columns(w: f32) -> Vec<(f32, f32)> {
         .collect();
     out.push((rest, count));
     out
-}
-
-fn paint_avatar(p: &egui::Painter, at: Pos2, d: f32, name: &str, c: [u8; 3]) {
-    p.circle_filled(at, d / 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
-    let size = if d >= AVATAR_LARGE { text::HEADING } else { text::SMALL };
-    p.text(at, Align2::CENTER_CENTER, initials(name), FontId::new(size, theme::semibold()), theme::PAPER_TEXT);
-}
-
-pub(super) fn avatar(ui: &mut egui::Ui, d: f32, name: &str, colour: [u8; 3]) {
-    let (r, _) = ui.allocate_exact_size(vec2(d, d), Sense::hover());
-    paint_avatar(ui.painter(), r.center(), d, name, colour);
 }
 
 /// One line of text from `at` (its left middle), cut to `width`.
@@ -123,7 +108,7 @@ impl TeamTab {
                 theme::look::row(p, r, theme::look::State::row(selected, resp.hovered()));
                 let (mid, up, down) = (r.center().y, r.center().y - HALF_LINE, r.center().y + HALF_LINE);
                 let (x, w) = (left + cols[0].0, cols[0].1);
-                paint_avatar(p, pos2(x + AVATAR_ROW / 2.0, mid), AVATAR_ROW, &m.name, m.colour);
+                avatar::paint(p, pos2(x + AVATAR_ROW / 2.0, mid), AVATAR_ROW, &m.name, m.colour);
                 let text_x = x + AVATAR_ROW + size::GAP_M;
                 let room = w - AVATAR_ROW - size::GAP_M;
                 let you = !m.name.trim().is_empty() && m.name == self.team.me;

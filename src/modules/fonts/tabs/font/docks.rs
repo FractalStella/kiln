@@ -25,7 +25,7 @@ const PANELS: [(&str, PanelTab<'static>); 5] = [
     (TEST, tab("text", "Type test", theme::GROUP_4)),
 ];
 /// Narrow enough that both sides still dock in a 1024 window (one left column of 150 and the right one of 256).
-const COLUMN: size::DockSize = size::DockSize { default: 220.0, min: 150.0, max: 420.0 };
+const COLUMN: size::DockSize = size::DockSize { default: 220.0, min: 150.0, max: 460.0 };
 /// The type test: its field and one line of text at least.
 const ROW: size::DockSize = size::DockSize { default: 190.0, min: 120.0, max: 400.0 };
 const HOST: Host<'static> = Host { module: "font", panels: &PANELS, column: COLUMN, row: ROW, fixed: 0.0 };

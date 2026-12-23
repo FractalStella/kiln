@@ -58,6 +58,8 @@ pub(crate) struct Commit {
     side_by_side: bool,
     /// The commit replaces the last one instead of following it.
     amend: bool,
+    /// The commit that `amend` was switched on for, and its message.
+    amend_of: (Option<String>, String),
     /// The note of "Store changes for later" while it is asked for.
     store: Option<String>,
     watch: Option<mpsc::Receiver<(Vec<FileState>, Option<String>)>>,
@@ -197,6 +199,7 @@ impl Commit {
             self.preview = None;
         }
         self.files = files;
+        self.drop_old_amend();
         self.drafts.retain(|p, _| self.files.iter().any(|f| f.conflicted && &f.path == p));
         if self.picked.as_ref().is_some_and(|p| !self.files.iter().any(|f| &f.path == p)) {
             self.picked = None;
@@ -361,7 +364,7 @@ impl Commit {
         let lines = lines(&self.files, &self.skip);
         let (mut click, mut tick, mut all) = (None, None, None);
         let list_height = if narrow { 200.0 } else { ui.available_height() };
-        let base = ui.id().with("git_file");
+        let base = ui.scope_id().with("git_file");
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             egui::ScrollArea::vertical()
@@ -538,7 +541,10 @@ impl Commit {
     /// Switching it on puts the last commit's message in the empty fields; switching it off takes it out again.
     fn set_amend(&mut self, on: bool) {
         self.amend = on;
-        let last = vcs::amend_message(&self.project);
+        if on {
+            self.amend_of = (crate::platform::git::commit_id(&self.project, "HEAD"), vcs::amend_message(&self.project));
+        }
+        let last = self.amend_of.1.clone();
         let written = full_message(&self.summary, &self.body);
         if on && written.is_empty() {
             let (summary, body) = last.split_once('\n').unwrap_or((&last, ""));
@@ -550,7 +556,20 @@ impl Commit {
         }
     }
 
+    /// Switches the change of the last commit off once that is another commit (a switch of branch, a pull, a reset), so
+    /// it never replaces one the user did not mean. True when it did.
+    fn drop_old_amend(&mut self) -> bool {
+        let old = self.amend && crate::platform::git::commit_id(&self.project, "HEAD") != self.amend_of.0;
+        if old {
+            self.set_amend(false);
+        }
+        old
+    }
+
     fn commit_now(&mut self, team: &crate::team::Team) -> anyhow::Result<()> {
+        if self.drop_old_amend() {
+            anyhow::bail!("The last commit is another one now, so nothing was changed. Look at the message, then commit again");
+        }
         let mut message = full_message(&self.summary, &self.body);
         if self.merging && message.is_empty() {
             message = "Merge".into();
