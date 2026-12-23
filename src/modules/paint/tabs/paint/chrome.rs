@@ -234,12 +234,13 @@ impl Paint {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str, &str); 5] = [
+            let rows: [(&str, &str, &str); 6] = [
                 ("paint", "Colour", "The colour wheel, the palette and the sliders"),
                 ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
                 ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+                ("animate", "Frames", "The frames of an animation: draw, play and time them"),
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
@@ -255,7 +256,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                for k in 0..docks::FAMILIES.len() {
+                for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
                 ui.close();
