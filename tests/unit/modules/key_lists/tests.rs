@@ -21,12 +21,15 @@ fn ids_are_unique() {
 /// A default key names one action, or the tab would not know which one the user's own keys stand for.
 #[test]
 fn default_keys_are_unique_and_none_is_kilns() {
+    const MAKES_ITS_OWN: [&str; 1] = ["notes"];
     for list in lists() {
         let mut seen = HashSet::new();
         for action in list.actions() {
             for keys in action.keys.iter().chain(action.also) {
                 assert!(seen.insert((action.held, keymap::to_text(keys))), "{}: {} shares its keys", list.id, action.id);
-                assert_eq!(keymap::reserved_for(keys), None, "{}: {} is on a key Kiln keeps", list.id, action.id);
+                // Ctrl+N is the tab's own where `Tab::claims_new_key` says so (docs/design.md, Shortcuts).
+                let kept = keymap::reserved_for(keys).filter(|what| !(MAKES_ITS_OWN.contains(&list.id) && *what == "new file"));
+                assert_eq!(kept, None, "{}: {} is on a key Kiln keeps", list.id, action.id);
             }
         }
     }
