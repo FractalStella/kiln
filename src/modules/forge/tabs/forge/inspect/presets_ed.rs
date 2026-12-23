@@ -348,7 +348,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
         std::fs::create_dir_all(file.parent().unwrap_or(proj))?;
         crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(anyhow::Error::from)
     };
-    crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
+    crate::theme::kit::section_card(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
             Some((path, user)) if Path::new(path).is_file() => {
                 ui.label(RichText::new(format!("Signed with {path} ({user})")).size(crate::theme::text::BODY).color(theme::SUCCESS));
@@ -536,8 +536,8 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
     if let Some(mut p) = ed.list.get(sel).cloned() {
         let ready = tdir.as_ref().is_some_and(|d| template_ready(d, &p.platform));
         let before = p.clone();
-        crate::forge_ui::slab(ui, "This preset", "Where it goes and what it is for", "export", |ui| {
-            crate::forge_ui::field(ui, "Name", "What this preset is called. Build profiles pick it by name.", |ui| {
+        crate::theme::kit::section_card(ui, "This preset", "Where it goes and what it is for", "export", |ui| {
+            crate::theme::kit::form_row(ui, "Name", "What this preset is called. Build profiles pick it by name.", |ui| {
                 let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.name_buf).desired_width(260.0));
                 if r.lost_focus() && ed.name_buf != p.name {
                     match rename(&mut ed.list, sel, &ed.name_buf) {
@@ -553,10 +553,10 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     }
                 }
             });
-            crate::forge_ui::field(ui, "Platform", "The system this preset exports for.", |ui| {
+            crate::theme::kit::form_row(ui, "Platform", "The system this preset exports for.", |ui| {
                 ui.label(RichText::new(&p.platform).color(theme::TEXT));
             });
-            crate::forge_ui::field(
+            crate::theme::kit::form_row(
                 ui,
                 "Export template",
                 "Godot's export template for this platform. Without it the export cannot run.",
@@ -568,13 +568,13 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     }));
                 },
             );
-            crate::forge_ui::field(ui, "Runnable", "Shown as a one-click run target.", |ui| {
+            crate::theme::kit::form_row(ui, "Runnable", "Shown as a one-click run target.", |ui| {
                 crate::forge_ui::toggle(ui, &mut p.runnable, "Show as a run target", "Shown as a one-click run target");
             });
-            crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| {
+            crate::theme::kit::form_row(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut p.path).desired_width(340.0));
             });
-            crate::forge_ui::field(
+            crate::theme::kit::form_row(
                 ui,
                 "Game icon",
                 "The picture used for the exported game's window and file. Change it in Project settings > Icon.",
@@ -600,8 +600,8 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 },
             );
         });
-        crate::forge_ui::slab(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
-            crate::forge_ui::field(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| {
+        crate::theme::kit::section_card(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
+            crate::theme::kit::form_row(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| {
                 crate::theme::kit::ComboBox::from_id_salt("pe_filter")
                     .selected_text(FILTERS.iter().find(|f| f.0 == p.filter).map(|f| f.1).unwrap_or("Everything in the project"))
                     .width(260.0)
@@ -611,7 +611,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                         }
                     });
             });
-            crate::forge_ui::field(
+            crate::theme::kit::form_row(
                 ui,
                 "Also include",
                 "Extra files that are not resources, such as *.json or data/*. Separate with commas.",
@@ -619,7 +619,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut p.include).hint_text("*.json, data/*").desired_width(340.0));
                 },
             );
-            crate::forge_ui::field(
+            crate::theme::kit::form_row(
                 ui,
                 "Leave out",
                 "Files to keep out of the game, such as builds/* or *.md. Separate with commas.",
@@ -627,14 +627,14 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut p.exclude).hint_text("builds/*, *.md").desired_width(340.0));
                 },
             );
-            crate::forge_ui::field(ui, "Feature tags", "Custom tags scripts and settings can test for, separated by commas.", |ui| {
+            crate::theme::kit::form_row(ui, "Feature tags", "Custom tags scripts and settings can test for, separated by commas.", |ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(340.0));
             });
         });
-        crate::forge_ui::slab(ui, "Platform options", "Icon, version and the settings this platform needs", "setup", |ui| {
+        crate::theme::kit::section_card(ui, "Platform options", "Icon, version and the settings this platform needs", "setup", |ui| {
             for (key, label, kind) in schema(&p.platform) {
                 let cur = opt(&p, key).map(|v| v.to_string());
-                crate::forge_ui::field(ui, label, "", |ui| match kind {
+                crate::theme::kit::form_row(ui, label, "", |ui| match kind {
                     Opt::Bool => {
                         let mut b = cur.as_deref() == Some("true");
                         if crate::forge_ui::toggle(ui, &mut b, "On", "") {

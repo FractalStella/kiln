@@ -867,8 +867,7 @@ pub fn lag(p: &Prop, h: &Human, before: &[[f32; 3]]) -> [f32; 3] {
 
 pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8) {
-        ui.horizontal(|ui| {
-            ui.add_sized([76.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
+        crate::theme::kit::prop_row(ui, label, "", |ui| {
             crate::theme::kit::ComboBox::from_id_salt(id).width(120.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
                     crate::theme::kit::selectable_value(ui, v, i as u8, *n);
@@ -877,7 +876,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         });
     }
     fn part(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-        egui::CollapsingHeader::new(title).id_salt(("character_part", title)).show(ui, body);
+        crate::theme::kit::Fold::new(title).id_salt(("character_part", title)).show(ui, body);
     }
     part(ui, "Presets", |ui| {
         ui.label(egui::RichText::new("Outfit").color(theme::TEXT_SECONDARY));

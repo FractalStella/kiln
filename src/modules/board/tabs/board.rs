@@ -2972,7 +2972,7 @@ impl Board {
                             .push(Comment { date: today.to_string(), text: std::mem::take(&mut self.new_comment).trim().to_string() });
                     }
                     ui.add_space(4.0);
-                    egui::CollapsingHeader::new(head(&format!("ACTIVITY  {}", c.log.len()))).id_salt("board_activity").show(ui, |ui| {
+                    crate::theme::kit::Fold::new(head(&format!("ACTIVITY  {}", c.log.len()))).id_salt("board_activity").show(ui, |ui| {
                         if !c.created.is_empty() {
                             ui.label(
                                 egui::RichText::new(format!("Created {}", short_date(&c.created, today))).small().color(theme::TEXT_MUTED),
@@ -3865,9 +3865,8 @@ impl Tab for Board {
                 );
                 ui.add_space(4.0);
                 ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.filter)
+                    crate::theme::kit::TextEdit::search(&mut self.filter, "Search  (/)")
                         .id(egui::Id::unique("board_filter"))
-                        .hint_text("Search  (/)")
                         .desired_width(170.0),
                 )
                 .on_hover_text("Text, key (KLN-12), owner or label");

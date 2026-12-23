@@ -1526,7 +1526,7 @@ impl Music {
         }
         let song = &mut self.d.songs[si];
         ui.separator();
-        egui::CollapsingHeader::new("Master + effects").default_open(true).show(ui, |ui| {
+        crate::theme::kit::Fold::new("Master + effects").default_open(true).show(ui, |ui| {
             let m = &mut song.master;
             let mut f = Flags::default();
             slider_row(ui, "volume", &mut m.vol, 0.0..=1.0, &mut f);
@@ -2046,9 +2046,8 @@ fn snap_zero(pcm: &[f32], rate: f32, t: f32) -> f32 {
     t
 }
 fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInclusive<f32>, f: &mut Flags) {
-    ui.horizontal(|ui| {
-        ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(label).small()));
-        let resp = ui.add(crate::theme::slider(v, r).show_value(true));
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
+        let resp = ui.add(crate::theme::slider(v, r));
         if resp.changed() {
             f.changed = true;
         }

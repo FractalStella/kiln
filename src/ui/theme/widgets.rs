@@ -86,24 +86,6 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
     crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
 }
 
-/// A slider over a 0 to 1 value that shows and types percentages (0.35 reads 35 %). True when it changed.
-pub fn percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool {
-    let mut pct = *value * 100.0;
-    let (lo, hi) = (*range.start() * 100.0, *range.end() * 100.0);
-    let changed = ui
-        .add(
-            slider(&mut pct, lo..=hi)
-                .text(label)
-                .custom_formatter(|n, _| format!("{n:.0}%"))
-                .custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()),
-        )
-        .changed();
-    if changed {
-        *value = pct / 100.0;
-    }
-    changed
-}
-
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
     let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut b = [to(c[0]), to(c[1]), to(c[2])];
@@ -555,22 +537,6 @@ pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(
     r
 }
 
-pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let (r, a0) = crate::theme::kit::hand_drawn(ui, vec2(16.0, 20.0), egui::Sense::click(), "Fold");
-        let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
-        let hot = a0.hovered() || b.hovered();
-        glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { TEXT } else { TEXT_SECONDARY });
-        a0.union(b)
-    })
-    .inner
-}
-
-pub fn group() -> egui::Frame {
-    egui::Frame::new().fill(DOCK).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
-}
-
 pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn set_accent(colour: Option<Color32>) {
@@ -582,109 +548,6 @@ pub fn accent() -> Color32 {
     if on == 0 { ACCENT } else { Color32::from_rgb(r, g, b) }
 }
 
-/// A section header in a dock or popover: one full-width row with the title and a thin line under it that runs to
-/// the panel's edges (owner 2026-12-16: no inset card, no accent mark, so headers never float and divide the panel).
-pub fn section(ui: &mut egui::Ui, title: &str) {
-    let font = FontId::new(body(ui), semibold());
-    if ui.layout().main_dir().is_horizontal() {
-        ui.add(egui::Label::new(egui::RichText::new(title).font(font).color(TEXT_SECONDARY)).truncate());
-        return;
-    }
-    ui.add_space(SECTION_ABOVE);
-    // A popup's available width is the whole screen: a full-width header would stretch the menu to it.
-    let w = if egui::containers::menu::is_in_menu(ui) { ui.available_width().min(MENU_SECTION_MAX_W) } else { ui.available_width() };
-    let (rect, _) = ui.allocate_exact_size(vec2(w, SECTION_H), egui::Sense::hover());
-    let p = ui.painter();
-    let shown = elide(p, title, &font, w, false);
-    p.text(rect.left_center(), egui::Align2::LEFT_CENTER, shown, font, TEXT_SECONDARY);
-    section_line(ui, rect);
-    ui.add_space(SECTION_BELOW);
-}
-
-/// A section header that also holds controls (a fold arrow, buttons at its right): the same row, room and line as
-/// `section`. `add` lays the row out from the left; `section_title` writes the title in the header's font. Returns
-/// the row's response, which `sense` decides (a click folds a section).
-pub fn section_row(ui: &mut egui::Ui, sense: egui::Sense, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    ui.add_space(SECTION_ABOVE);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SECTION_H), sense);
-    if resp.hovered() && sense.senses_click() {
-        ui.painter().rect_filled(rect, size::GAP_S, HOVER);
-    }
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    add(&mut child);
-    section_line(ui, rect);
-    ui.add_space(SECTION_BELOW);
-    resp
-}
-
-/// The height a `section_row` takes with the room around it.
-pub const SECTION_ROW: f32 = SECTION_ABOVE + SECTION_H + SECTION_BELOW;
-
-/// A section header's title inside `section_row`. Not selectable, so a click on the words reaches the row.
-pub fn section_title(ui: &mut egui::Ui, title: &str) {
-    let font = FontId::new(body(ui), semibold());
-    ui.add(egui::Label::new(egui::RichText::new(title).font(font).color(TEXT_SECONDARY)).selectable(false).truncate());
-}
-
-/// The line under a section header. The clip rect is the panel (or scroll area) the body sits in, so the line
-/// reaches past the body's inset to the panel's edges.
-fn section_line(ui: &egui::Ui, rect: egui::Rect) {
-    let clip = ui.clip_rect();
-    let y = rect.bottom() - 0.5;
-    // A menu has no panel edges to run to: the line spans its own row, or it would cross the canvas beside the popup.
-    let (x0, x1) = if egui::containers::menu::is_in_menu(ui) { (rect.left(), rect.right()) } else { (clip.left(), clip.right()) };
-    ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(BORDER_WIDTH, SEPARATOR));
-}
-
-/// The section header's row height and the room around it.
-const SECTION_H: f32 = 26.0;
-const SECTION_ABOVE: f32 = 6.0;
-const SECTION_BELOW: f32 = 4.0;
-/// The widest a section header grows inside a menu (the File menu's width, so the header fills it, never more).
-pub const MENU_SECTION_MAX_W: f32 = 320.0;
-/// The value box at the end of a slider row, wide enough for "100.0 %" and "2000.0 px" with the box padding (QA-0242).
-pub const ROW_VALUE_W: f32 = 76.0;
-/// The rail never gets narrower than this; the name column gives way first.
-pub const ROW_RAIL_MIN: f32 = 48.0;
-
-/// A dock's slider row (mockup paint-redesign/docks/brush_dropdown.png): the name left-aligned in its column, the
-/// rail, then the value box, all inside the width so nothing is cut at the right edge. `strong` draws the name
-/// brighter (a setting changed from its default); `help` is the tooltip on the name and the rail.
-pub fn slider_row(ui: &mut egui::Ui, label: &str, help: &str, strong: bool, slider: crate::theme::kit::Slider<'_>) -> egui::Response {
-    ui.horizontal(|ui| {
-        let w = ui.available_width();
-        let gap = ui.spacing().item_spacing.x;
-        let h = ui.spacing().interact_size.y;
-        let label_w = (w * 0.36).min(LABEL_W).min((w - ROW_VALUE_W - ROW_RAIL_MIN - 2.0 * gap).max(0.0));
-        let col = if strong { TEXT } else { TEXT_SECONDARY };
-        ui.allocate_ui_with_layout(vec2(label_w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(label_w);
-            ui.add(egui::Label::new(egui::RichText::new(label).color(col)).truncate()).on_hover_text(help);
-        });
-        ui.spacing_mut().interact_size.x = ROW_VALUE_W;
-        ui.spacing_mut().slider_width = (w - label_w - ROW_VALUE_W - 2.0 * gap).max(ROW_RAIL_MIN);
-        ui.add(slider).on_hover_text(help)
-    })
-    .inner
-}
-
-pub fn bar_row(
-    ui: &mut egui::Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    left: impl FnOnce(&mut egui::Ui),
-    right: impl FnOnce(&mut egui::Ui),
-) {
-    // The two-slot form of the shared bar (`theme::bar`): one placing and wrapping rule for every bar.
-    let height = ui.spacing().interact_size.y;
-    crate::theme::bar(
-        ui,
-        // Scoped to where it is drawn, so two bars with the same id on screen keep their own widths.
-        &format!("bar_row_{:?}", ui.scope_id().with(&id)),
-        height,
-        crate::theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) },
-    );
-}
-
 // `right` is laid out right to left: add the main action first so it ends up right-most.
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     // No side margin of its own: the bar keeps size::INSET at each end.
@@ -692,7 +555,13 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
         ui,
         |ui| {
             heat_lines(ui, ui.max_rect().expand2(vec2(0.0, 6.0)), 0.4);
-            bar_row(ui, id, left, right);
+            let height = ui.spacing().interact_size.y;
+            crate::theme::bar(
+                ui,
+                id,
+                height,
+                crate::theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) },
+            );
             let under = ui.min_rect().expand2(vec2(0.0, 5.0));
             ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
                 Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),

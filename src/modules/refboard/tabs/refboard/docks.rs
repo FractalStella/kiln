@@ -54,7 +54,7 @@ impl RefBoard {
         let mut search = |ui: &mut egui::Ui| {
             ui.add_sized(
                 vec2(ui.available_width(), size::CONTROL),
-                crate::theme::kit::TextEdit::singleline(&mut filter).hint_text("Search pictures and notes"),
+                crate::theme::kit::TextEdit::search(&mut filter, "Search pictures and notes"),
             );
         };
         let mut footer = |ui: &mut egui::Ui| {

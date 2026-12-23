@@ -1022,7 +1022,7 @@ impl Shell {
                         });
                     }); ui.end_row();
                 });
-                egui::CollapsingHeader::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
+                crate::theme::kit::Fold::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
                     ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::TEXT_MUTED)).wrap());
                     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
                         egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {

@@ -870,25 +870,17 @@ impl PhysState {
 }
 
 fn number(ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str) -> bool {
-    ui.horizontal(|ui| {
-        ui.add_sized([110.0, 18.0], egui::Label::new(label).truncate());
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
         let r = ui.add(widget);
         if tip.is_empty() { r.changed() } else { r.on_hover_text(tip).changed() }
     })
-    .inner
 }
 fn vector(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, tip: &str) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.add_sized([60.0, 18.0], egui::Label::new(label).truncate()).on_hover_text(tip);
-        let mut shown = [v[0], -v[2], v[1]];
-        for (k, axis) in ["x ", "y ", "z "].iter().enumerate() {
-            changed |= ui.add(crate::theme::kit::DragValue::new(&mut shown[k]).speed(speed).prefix(*axis).max_decimals(2)).changed();
-        }
-        if changed {
-            *v = [shown[0], shown[2], -shown[1]];
-        }
-    });
+    let mut shown = [v[0], -v[2], v[1]];
+    let changed = crate::theme::kit::VecRow::new(label, &mut shown).help(tip).speed(speed).max_decimals(2).show(ui).changed;
+    if changed {
+        *v = [shown[0], shown[2], -shown[1]];
+    }
     changed
 }
 
@@ -947,14 +939,14 @@ impl BuildTab {
     }
 
     pub(super) fn physics_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        egui::CollapsingHeader::new("Physics and simulation").id_salt("model_physics").show(ui, |ui| {
+        crate::theme::kit::Fold::new("Physics and simulation").id_salt("model_physics").show(ui, |ui| {
             self.physics_object(ui, scene);
-            egui::CollapsingHeader::new("World and bake")
+            crate::theme::kit::Fold::new("World and bake")
                 .id_salt("phys_world")
                 .default_open(true)
                 .show(ui, |ui| self.physics_world(ui, scene));
-            egui::CollapsingHeader::new("Hair").id_salt("phys_hair").show(ui, |ui| self.physics_hair(ui, scene));
-            egui::CollapsingHeader::new("Particles and scatter").id_salt("phys_scatter").show(ui, |ui| self.physics_scatter(ui, scene));
+            crate::theme::kit::Fold::new("Hair").id_salt("phys_hair").show(ui, |ui| self.physics_hair(ui, scene));
+            crate::theme::kit::Fold::new("Particles and scatter").id_salt("phys_scatter").show(ui, |ui| self.physics_scatter(ui, scene));
             if !self.phys.status.is_empty() {
                 ui.small(&self.phys.status);
             }
@@ -1084,8 +1076,7 @@ impl BuildTab {
                     crate::theme::kit::DragValue::new(&mut f.substeps).range(1..=64).speed(0.1).suffix(" steps"),
                     "More steps, stiffer and slower",
                 );
-                ui.horizontal(|ui| {
-                    ui.add_sized([110.0, 18.0], egui::Label::new("Pinned group"));
+                crate::theme::kit::prop_row(ui, "Pinned group", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("phys_pin")
                         .selected_text(if set.pin.is_empty() { "None" } else { &set.pin })
                         .show_ui(ui, |ui| {
@@ -1183,9 +1174,7 @@ impl BuildTab {
             .clip
             .and_then(|id| scene.anims.iter().find(|a| a.id == id))
             .map_or("simulation (new or reused)".to_string(), |a| a.name.clone());
-        ui.horizontal(|ui| {
-            ui.add_sized([110.0, 18.0], egui::Label::new("Into clip"))
-                .on_hover_text("Animation already in the clip drives solid things and pinned cloth");
+        crate::theme::kit::prop_row(ui, "Into clip", "Animation already in the clip drives solid things and pinned cloth", |ui| {
             crate::theme::kit::ComboBox::from_id_salt("phys_clip").selected_text(name).show_ui(ui, |ui| {
                 if crate::theme::kit::selectable_label(ui, self.phys.clip.is_none(), "simulation (new or reused)").clicked() {
                     self.phys.clip = None;
@@ -1343,9 +1332,7 @@ impl BuildTab {
             "Randomness in direction and length",
         );
         number(ui, "Seed", crate::theme::kit::DragValue::new(&mut h.seed).speed(0.1), "");
-        ui.horizontal(|ui| {
-            ui.add_sized([110.0, 18.0], egui::Label::new("Density group"))
-                .on_hover_text("Paint a vertex group to say where hair grows and how thickly");
+        crate::theme::kit::prop_row(ui, "Density group", "Paint a vertex group to say where hair grows and how thickly", |ui| {
             crate::theme::kit::ComboBox::from_id_salt("hair_density")
                 .selected_text(if from.density.is_empty() { "Even" } else { &from.density })
                 .show_ui(ui, |ui| {
@@ -1408,8 +1395,7 @@ impl BuildTab {
         }
         let set = &mut self.phys.scatter;
         let chosen = set.instance.and_then(|i| choices.iter().find(|c| c.0 == i)).map_or("Choose…", |c| c.1.as_str());
-        ui.horizontal(|ui| {
-            ui.add_sized([110.0, 18.0], egui::Label::new("Copy this"));
+        crate::theme::kit::prop_row(ui, "Copy this", "", |ui| {
             crate::theme::kit::ComboBox::from_id_salt("scatter_thing").selected_text(chosen).show_ui(ui, |ui| {
                 for (i, n) in &choices {
                     if crate::theme::kit::selectable_label(ui, set.instance == Some(*i), n).clicked() {

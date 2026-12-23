@@ -686,7 +686,7 @@ impl Code {
             cols[1].label(RichText::new("Variables").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("dbg_vars").show(&mut cols[1], |ui| {
                 for (name, r) in &s.scopes {
-                    egui::CollapsingHeader::new(RichText::new(name).color(theme::TEXT_SECONDARY))
+                    crate::theme::kit::Fold::new(RichText::new(name).color(theme::TEXT_SECONDARY))
                         .id_salt(("dbg_scope", r))
                         .default_open(true)
                         .show(ui, |ui| {
@@ -723,7 +723,7 @@ impl Code {
                     });
                     let head = RichText::new(format!("{w} = {value}")).monospace().size(crate::theme::text::BODY).color(theme::TEXT);
                     if reference > 0 {
-                        egui::CollapsingHeader::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
+                        crate::theme::kit::Fold::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
                             var_tree(ui, &s.vars, reference, &mut expand, 0);
                         });
                     } else {
@@ -833,7 +833,7 @@ fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, ex
     for v in list {
         let text = format!("{} = {}", v.name, v.value);
         if v.children > 0 && depth < 12 {
-            let head = egui::CollapsingHeader::new(RichText::new(text).monospace().size(crate::theme::text::BODY))
+            let head = crate::theme::kit::Fold::new(RichText::new(text).monospace().size(crate::theme::text::BODY))
                 .id_salt(("dbg_var", reference, &v.name))
                 .show(ui, |ui| {
                     var_tree(ui, vars, v.children, expand, depth + 1);

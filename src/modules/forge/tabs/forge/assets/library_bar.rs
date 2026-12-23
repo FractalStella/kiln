@@ -245,7 +245,7 @@ impl Engine {
                     self.library_chips(ui, content);
                 }
                 let room = if wide { 160.0 } else { (ui.available_width() * 0.45).clamp(70.0, 220.0) };
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut query).hint_text("Find files: name, *.png").desired_width(room));
+                ui.add(crate::theme::kit::TextEdit::search(&mut query, "Find files: name, *.png").desired_width(room));
                 if ui.available_width() > 90.0 {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         self.library_back(ui);

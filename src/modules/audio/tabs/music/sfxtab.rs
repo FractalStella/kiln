@@ -465,7 +465,7 @@ impl Music {
                                         params.set(key, SfxParams::default().get(key));
                                     }
                                     let mut v = params.get(key);
-                                    ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(40.0);
+                                    ui.spacing_mut().slider_width = ui.available_width();
                                     if ui
                                         .add(crate::theme::kit::Slider::new(&mut v, low..=high).step_by(stride as f64).max_decimals(3))
                                         .changed()

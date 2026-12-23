@@ -156,7 +156,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
     let key = egui::Id::unique("mod_template_id");
     let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
     let id = &mut text;
-    egui::CollapsingHeader::new("Mods: template and signing").show(ui, |ui| {
+    crate::theme::kit::Fold::new("Mods: template and signing").show(ui, |ui| {
         theme::row(ui, |ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(id).hint_text("e.g. more_swords").desired_width(120.0));
             if crate::theme::btn(ui, "Make a mod template")

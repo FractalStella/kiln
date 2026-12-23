@@ -482,13 +482,14 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
     })
     .body(|ui| {
         let lw = 92.0;
-        ui.spacing_mut().slider_width = (ui.available_width() - lw - 72.0).clamp(50.0, 180.0);
+        ui.spacing_mut().slider_width =
+            (ui.available_width() - lw - theme::size::GAP_M).min(theme::ROW_MAX_W - theme::LABEL_W).max(theme::ROW_RAIL_MIN);
         for q in &ef.params {
             if !o.shows(q.when) {
                 continue;
             }
             ui.horizontal_wrapped(|ui| {
-                ui.add_sized([lw, 18.0], egui::Label::new(q.label).truncate());
+                theme::kit::row_label(ui, q.label, lw);
                 let v = &o.v[q.key];
                 match q.kind {
                     Kind::Float { min, max, step } => {
