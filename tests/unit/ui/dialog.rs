@@ -174,3 +174,51 @@ fn it_opens_in_the_middle_and_can_be_moved() {
     let moved = s.draw(vec![], ask);
     assert!((moved.center() - at.center() - vec2(100.0, 50.0)).length() < 12.0, "{at:?} went to {moved:?}");
 }
+
+/// Esc in a field only leaves the field; the next one closes the window.
+#[test]
+fn esc_in_a_field_of_a_window_leaves_the_field_first() {
+    let mut s = Screen::new();
+    let (mut open, mut text, mut focus) = (true, String::new(), true);
+    let mut window = |ui: &mut Ui| {
+        Window::new("Settings").open(&mut open).show(ui.ctx(), |ui| {
+            let field = ui.add(kit::TextEdit::singleline(&mut text));
+            if std::mem::take(&mut focus) {
+                field.request_focus();
+            }
+        });
+        open
+    };
+    s.settle(&mut window);
+    assert!(s.draw(press(Key::Escape), &mut window));
+    s.draw(vec![], &mut window);
+    assert!(!s.draw(press(Key::Escape), &mut window));
+}
+
+/// A field with a button of its own keeps its Enter.
+#[test]
+fn a_field_can_take_enter_for_itself() {
+    let mut s = Screen::new();
+    let (mut name, mut saved) = (String::from("card"), 0);
+    let mut ask = |ui: &mut Ui| {
+        let answer = Dialog::new("New canvas").main("Create").show(ui.ctx(), |ui, _| {
+            let field = ui.add(kit::TextEdit::singleline(&mut name));
+            saved += usize::from(keys::takes_enter(&field));
+        });
+        (answer, saved)
+    };
+    s.settle(&mut ask);
+    assert_eq!(s.draw(press(Key::Enter), &mut ask), (Answer::Waiting, 1));
+}
+
+#[test]
+fn a_busy_dialog_cannot_be_left() {
+    let mut s = Screen::new();
+    let mut busy = true;
+    for want in [Answer::Waiting, Answer::Cancel] {
+        let ask = |ui: &mut Ui| Dialog::new("Backup").show(ui.ctx(), |_, buttons| buttons.stay_while(busy, "Wait for the backup"));
+        s.settle(ask);
+        assert_eq!(s.draw(press(Key::Escape), ask), want);
+        busy = false;
+    }
+}

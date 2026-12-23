@@ -669,7 +669,8 @@ impl Tab for Scribe {
             ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), true));
         }
         if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
-            let has_link = self.ed.link_at_caret().is_some();
+            // A selection may hold a link away from the caret.
+            let has_link = self.ed.has_sel() || self.ed.link_at_caret().is_some();
             let answer = Dialog::new("Link").main("Apply").icon("link").tip("Put the link on the text").show(ui.ctx(), |ui, buttons| {
                 if !self.ed.has_sel() {
                     ui.add(

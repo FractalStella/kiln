@@ -236,15 +236,16 @@ impl Rig2d {
             ));
         }
         let title = if one { format!("Open {}", name(&files[0])) } else { format!("Open {} files", files.len()) };
-        let answer = Dialog::new(title).wide().show(ctx, |ui, buttons| {
-            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
-            for (i, (label, tip, _)) in choices.iter().enumerate() {
-                if i == 0 {
-                    buttons.main(*label);
-                } else {
-                    buttons.other(*label, *tip);
-                }
+        let mut form = Dialog::new(title).wide();
+        for (i, (label, tip, what)) in choices.iter().enumerate() {
+            form = if i == 0 { form.main(*label).tip(*tip) } else { form.other(*label, *tip) };
+            // Alone, it is the main button: Enter must not throw the open rig away.
+            if i == 0 && *what == 2 {
+                form = form.destroys();
             }
+        }
+        let answer = form.show(ctx, |ui, _| {
+            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
         });
         match answer {
             Answer::Waiting => {}

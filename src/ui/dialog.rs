@@ -59,6 +59,7 @@ pub struct Buttons {
     main: Option<Main>,
     off: Option<String>,
     cancel: String,
+    stay: Option<String>,
     others: Vec<(String, String)>,
     error: String,
     picked: Option<Answer>,
@@ -100,6 +101,13 @@ impl Buttons {
         self.cancel = label.into();
     }
 
+    /// Cannot be left right now, by Cancel or Esc, and says `why`.
+    pub fn stay_while(&mut self, busy: bool, why: impl Into<String>) {
+        if busy {
+            self.stay = Some(why.into());
+        }
+    }
+
     pub fn other(&mut self, label: impl Into<String>, tip: impl Into<String>) {
         self.others.push((label.into(), tip.into()));
     }
@@ -122,8 +130,12 @@ impl Buttons {
                     {
                         answer = Answer::Main;
                     }
-                    if !self.cancel.is_empty() && theme::quiet_button(ui, &format!("{}  Esc", self.cancel), "").clicked() {
-                        answer = Answer::Cancel;
+                    if !self.cancel.is_empty() {
+                        let button = |ui: &mut Ui| theme::quiet_button(ui, &format!("{}  Esc", self.cancel), "");
+                        let resp = ui.add_enabled_ui(self.stay.is_none(), button).inner;
+                        if resp.on_disabled_hover_text(self.stay.as_deref().unwrap_or_default()).clicked() {
+                            answer = Answer::Cancel;
+                        }
                     }
                 });
             });
@@ -187,7 +199,8 @@ impl Dialog {
     pub fn new(title: impl Into<String>) -> Self {
         let title = title.into();
         let id = Id::unique(("kiln_dialog", &title));
-        let buttons = Buttons { main: None, off: None, cancel: "Cancel".into(), others: Vec::new(), error: String::new(), picked: None };
+        let buttons =
+            Buttons { main: None, off: None, cancel: "Cancel".into(), stay: None, others: Vec::new(), error: String::new(), picked: None };
         Self { title, id, width: theme::MODAL_W, height: None, room: 0.0, buttons }
     }
 
@@ -296,16 +309,19 @@ impl Dialog {
         ctx.data_mut(|d| {
             d.insert_temp(first_field_key(), (opened.focus == frame).then_some(layer));
         });
+        let mut stay = false;
         let answer = keys::for_dialog(ctx, on_top, || {
             let shown = window.show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = size::GAP_M;
                 add(ui, &mut buttons);
+                stay = buttons.stay.is_some();
                 buttons.show(ui)
             });
             let Some(shown) = shown else { return Answer::Waiting };
             opened.moved |= shown.response.dragged();
             let answer = shown.inner.unwrap_or(Answer::Waiting);
-            let esc = answer.waiting() && !menu_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+            let esc =
+                answer.waiting() && !stay && !menu_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
             if esc { Answer::Cancel } else { answer }
         });
         if !answer.waiting() {

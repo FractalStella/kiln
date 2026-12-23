@@ -3,7 +3,7 @@
 
 use crate::modules::PictureTags;
 use crate::theme;
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::{Answer, Dialog, keys};
 use egui::{AtomExt as _, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -465,17 +465,15 @@ impl Form {
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.add(
+            let field = ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.save_as)
                     .hint_text("Name this size, e.g. card_front")
                     .desired_width(RIGHT_W - 130.0),
             );
             let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
-            if theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size"))
-                .inner
-                .on_hover_text("Keep this size in the Saved list, for every project")
-                .clicked()
-            {
+            let entered = keys::takes_enter(&field);
+            let save = theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size")).inner;
+            if save.on_hover_text("Keep this size in the Saved list, for every project").clicked() || (entered && can) {
                 let name = self.save_as.trim().to_string();
                 self.memory.saved.retain(|s| s.name != name);
                 self.memory.saved.push(SavedSize { name, size: self.size });

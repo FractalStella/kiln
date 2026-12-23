@@ -13,6 +13,8 @@ struct Open {
     /// The windows Esc can close, as drawn in this pass and in the one before.
     windows: Vec<LayerId>,
     before: Vec<LayerId>,
+    /// A text field had the keyboard at the end of the pass before: egui takes it away when Esc is pressed.
+    typing: bool,
 }
 
 #[derive(Default)]
@@ -45,6 +47,11 @@ impl egui::Plugin for Keys {
         let blocked = open.dialog.is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr());
         open.held = blocked.then(|| swap(ctx, Vec::new()));
     }
+
+    fn on_end_pass(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx();
+        self.0.entry(ctx.viewport_id()).or_default().typing = ctx.text_edit_focused();
+    }
 }
 
 fn with<R>(ctx: &Context, change: impl FnOnce(&mut Open) -> R) -> R {
@@ -69,12 +76,18 @@ pub(super) fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R
 }
 
 /// Whether Esc was pressed for the window drawn on `layer`: it is the top one of those that can close, no menu is open
-/// and no field used the key. Call it once in every pass that draws the window, after its content.
+/// and the user was not typing in a field: there Esc only leaves the field. Call it once in every pass that draws the window, after its content.
 pub fn esc_closes(ctx: &Context, layer: LayerId, menu_was_open: bool) -> bool {
-    let shown = with(ctx, |open| {
+    let (shown, typing) = with(ctx, |open| {
         open.windows.push(layer);
-        open.before.clone()
+        (open.before.clone(), open.typing)
     });
     let top = ctx.memory(|m| m.layer_ids().filter(|l| shown.contains(l)).last());
-    top == Some(layer) && !menu_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    top == Some(layer) && !menu_was_open && !typing && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+/// Whether Enter was pressed in this field, for one with a button of its own inside a dialog: the dialog's main button
+/// does not hear it then.
+pub fn takes_enter(field: &egui::Response) -> bool {
+    field.lost_focus() && field.ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 }

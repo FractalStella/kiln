@@ -716,7 +716,7 @@ impl Foley {
                 act = Some("all");
             }
             if n > 0 {
-                buttons.other("Send to the sound bank", "The project's sound bank: Rig, Model, Story and Audio can then use them");
+                buttons.other("Send to the project's sound bank", "Rig, Model, Story and Audio can then use them");
             }
             buttons.off_when(n == 0, "Choose a sound first");
         });

@@ -222,7 +222,7 @@ impl Code {
             self.finish_leave(leave);
             return;
         }
-        let form = Dialog::new("Save changes?").main("Save").other("Don't save", "The changes are lost");
+        let form = Dialog::new("Save changes?").id("code_leave").main("Save").other("Don't save", "The changes are lost");
         let answer = form.show(ctx, |ui, _| {
             ui.label(RichText::new(format!("Not saved yet: {}", names.join(", "))).color(theme::TEXT));
         });

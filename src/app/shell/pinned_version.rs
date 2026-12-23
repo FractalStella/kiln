@@ -279,7 +279,7 @@ impl Shell {
             let blue = crate::theme::GROUP_6;
             let title = if older { "This project comes from an older Kiln" } else { "This project comes from a newer Kiln" };
             let form = Dialog::new(title).cancel("Back to projects").wide().room(theme::ROW_H);
-            let answer = form.show(ctx, |ui, _| {
+            let answer = form.show(ctx, |ui, buttons| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                     theme::glyph(ui.painter(), if older { "up" } else { "down" }, r.center(), theme::WARNING);
@@ -345,6 +345,7 @@ impl Shell {
                         });
                     });
                 }
+                buttons.stay_while(busy, "Wait for the backup to finish");
                 if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -362,8 +363,7 @@ impl Shell {
                     get_old = link(ui, "search", blue, "All Kiln versions").on_hover_text("Opens the Kiln download page").clicked();
                 });
             });
-            // A running backup is waited for.
-            leave |= answer == Answer::Cancel && !busy;
+            leave |= answer == Answer::Cancel;
             if stop && let Some(job) = self.projects_ui.old_kiln.take() {
                 job.fetch.stop.store(true, Relaxed);
             }
