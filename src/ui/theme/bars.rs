@@ -171,7 +171,9 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
                 s(&mut child);
                 let got = child.min_rect();
-                now.right = (inner.right() - got.left()).max(0.0);
+                // On several lines its width says nothing: it asks for a line of its own next time, and is measured there.
+                let one_line = got.height() <= height.max(if shares { free.height() } else { 0.0 }) + 0.5;
+                now.right = if one_line { (inner.right() - got.left()).max(0.0) } else { inner.width() };
                 // A right slot that drew nothing takes no line of its own.
                 if now.right > 0.0 && !shares {
                     y += got.height().max(height);

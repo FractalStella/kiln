@@ -213,3 +213,31 @@ fn a_wrapped_bar_puts_the_right_slot_on_the_last_line_when_it_fits() {
     assert!(narrow.0 < wide.0, "it takes no line of its own: {narrow:?}, {wide:?}");
     assert!(narrow.1.top() > 20.0 && narrow.1.bottom() <= narrow.0 + 0.5, "it is on the second line: {narrow:?}");
 }
+
+#[test]
+fn a_right_slot_that_grows_leaves_the_shared_line_and_comes_back() {
+    let ctx = context();
+    // The bar's height once it has settled with so many items at its right end.
+    let settled = |items: usize| {
+        let mut high = 0.0;
+        for _ in 0..4 {
+            draw(&ctx, |ui| {
+                let top = ui.cursor().top();
+                let count = (ui.available_width() / 100.0) as usize + 3;
+                let row = |count: usize| {
+                    move |ui: &mut egui::Ui| {
+                        for _ in 0..count {
+                            ui.allocate_exact_size(vec2(90.0, 20.0), egui::Sense::hover());
+                        }
+                    }
+                };
+                bar(ui, "grows", 30.0, Slots { left: Some(Box::new(row(count))), centre: None, right: Some(Box::new(row(items))) });
+                high = ui.cursor().top() - top;
+            });
+        }
+        high
+    };
+    let shared = settled(1);
+    assert!(settled(7) > shared, "seven items do not fit beside the last line");
+    assert_eq!(settled(1), shared);
+}
