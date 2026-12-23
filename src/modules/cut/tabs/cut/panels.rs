@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window::StillPanel as _;
 use egui::{Pos2, Stroke};
 
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) {
@@ -49,7 +50,7 @@ impl Cut {
 
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
         let th = (ui.available_height() * 0.36).clamp(200.0, 380.0);
-        egui::Panel::bottom("cut_timeline").default_size(th).size_range(170.0..=560.0).resizable(true).frame(theme::card()).show(
+        egui::Panel::bottom("cut_timeline").default_size(th).size_range(170.0..=560.0).resizable(true).frame(theme::card()).show_still(
             ui,
             |ui| {
                 ui.horizontal(|ui| {

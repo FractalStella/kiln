@@ -1,5 +1,6 @@
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::ui::files;
+use crate::ui::window::StillPanel as _;
 use crate::{gpu::Gpu, theme};
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -1228,7 +1229,7 @@ impl FontTab {
             crate::ui::dock::side_panel("font_info", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_MEDIUM)
                 .resizable(true)
                 .frame(theme::flush_dock())
-                .show(ui, |ui| self.info_dock(ui));
+                .show_still(ui, |ui| self.info_dock(ui));
         }
         const TAB: &[crate::ui::dock::PanelTab<'static>] =
             &[crate::ui::dock::PanelTab { glyph: "font", name: "Glyph", colour: theme::GROUP_3 }];

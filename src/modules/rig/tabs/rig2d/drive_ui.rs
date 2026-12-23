@@ -1,4 +1,5 @@
 use super::{visib::*, *};
+use crate::ui::window;
 use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -198,7 +199,7 @@ impl Rig2d {
             return;
         }
         let mut open = true;
-        egui::Window::new("Drive controls")
+        window::Window::new("Drive controls")
             .open(&mut open)
             .default_pos(pos2(1500.0, 60.0))
             .default_width(380.0)

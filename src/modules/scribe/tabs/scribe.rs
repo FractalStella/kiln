@@ -4,6 +4,7 @@ pub mod rich;
 mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -670,7 +671,7 @@ impl Tab for Scribe {
         if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
             let mut open = true;
             let mut done = false;
-            egui::Window::new("Link")
+            window::Window::new("Link")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0))

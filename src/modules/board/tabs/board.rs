@@ -1,4 +1,5 @@
 use crate::formats::{csv::write_csv, md};
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -3178,193 +3179,181 @@ impl Board {
             return;
         }
         let screen = ctx.content_rect();
-        let tall = (screen.height() - 120.0).max(200.0);
-        let window = egui::Window::new("Board settings")
+        let shown = window::Window::new("Board settings")
             .id(egui::Id::unique("board_settings"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(screen.center());
-        window.show(ctx, |ui| {
-            egui::ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).show(ui, |ui| {
-                ui.set_width(theme::fit_width(ui.ctx(), 470.0));
-                let bd = &mut self.doc.boards[k];
-                egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
-                    ui.label("Name");
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.name).desired_width(220.0));
-                    ui.end_row();
-                    ui.label("Key");
-                    ui.horizontal(|ui| {
-                        let mut kk = bd.key.clone();
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut kk).desired_width(70.0));
-                        bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(6).collect::<String>().to_uppercase();
-                        if bd.key.is_empty() {
-                            bd.key = "K".into();
-                        }
-                        ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::TEXT_MUTED));
-                    });
-                    ui.end_row();
-                    ui.label("Icon");
-                    crate::theme::kit::menu_button(
-                        ui,
-                        egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(crate::theme::text::ICON),
-                        |ui| {
-                            icon_grid(ui, &mut bd.icon, true);
-                        },
-                    );
-                    ui.end_row();
-                    ui.label("Colour");
-                    ui.horizontal_wrapped(|ui| {
-                        swatches(ui, &mut bd.color);
-                    });
-                    ui.end_row();
-                    if !bd.link.is_empty() {
-                        ui.label("Live file");
-                        ui.add_sized(
-                            vec2(220.0, 0.0),
-                            egui::Label::new(egui::RichText::new(bd.link.as_str()).small().color(theme::TEXT_MUTED)).wrap(),
-                        );
-                        ui.end_row();
-                    }
-                });
-                ui.separator();
-                ui.label(
-                    egui::RichText::new("Labels")
-                        .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                        .color(theme::TEXT_MUTED),
-                );
-                for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        crate::theme::kit::color_edit_button_srgb(ui, col).on_hover_text("Pick any colour");
-                        ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(200.0));
-                        if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this label from every card").clicked() {
-                            del_label = Some(n);
-                        }
-                    });
-                }
+        shown.show(ctx, |ui| {
+            ui.set_width(theme::fit_width(ui.ctx(), 470.0));
+            let bd = &mut self.doc.boards[k];
+            egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+                ui.label("Name");
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.name).desired_width(220.0));
+                ui.end_row();
+                ui.label("Key");
                 ui.horizontal(|ui| {
-                    let e = ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut self.new_label)
-                            .hint_text("New label, then Enter")
-                            .desired_width(200.0),
+                    let mut kk = bd.key.clone();
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut kk).desired_width(70.0));
+                    bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(6).collect::<String>().to_uppercase();
+                    if bd.key.is_empty() {
+                        bd.key = "K".into();
+                    }
+                    ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::TEXT_MUTED));
+                });
+                ui.end_row();
+                ui.label("Icon");
+                crate::theme::kit::menu_button(
+                    ui,
+                    egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(crate::theme::text::ICON),
+                    |ui| {
+                        icon_grid(ui, &mut bd.icon, true);
+                    },
+                );
+                ui.end_row();
+                ui.label("Colour");
+                ui.horizontal_wrapped(|ui| {
+                    swatches(ui, &mut bd.color);
+                });
+                ui.end_row();
+                if !bd.link.is_empty() {
+                    ui.label("Live file");
+                    ui.add_sized(
+                        vec2(220.0, 0.0),
+                        egui::Label::new(egui::RichText::new(bd.link.as_str()).small().color(theme::TEXT_MUTED)).wrap(),
                     );
-                    if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        let n = std::mem::take(&mut self.new_label);
-                        Board::add_label(bd, &n);
+                    ui.end_row();
+                }
+            });
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Labels")
+                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::TEXT_MUTED),
+            );
+            for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    crate::theme::kit::color_edit_button_srgb(ui, col).on_hover_text("Pick any colour");
+                    ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(200.0));
+                    if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this label from every card").clicked() {
+                        del_label = Some(n);
                     }
                 });
-                ui.separator();
-                ui.label(
-                    egui::RichText::new("Columns")
-                        .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                        .color(theme::TEXT_MUTED),
+            }
+            ui.horizontal(|ui| {
+                let e = ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut self.new_label).hint_text("New label, then Enter").desired_width(200.0),
                 );
-                let mut col_op: Option<(usize, i8)> = None;
-                egui::Grid::new("board_cols").num_columns(6).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                    let n_cols = bd.columns.len();
-                    for (ci, col) in bd.columns.iter_mut().enumerate() {
-                        // A fixed size: a grid squeezes a field that only asks for a width down to one letter.
-                        let size = vec2(130.0, ui.spacing().interact_size.y);
-                        ui.add_sized(size, crate::theme::kit::TextEdit::singleline(&mut col.name));
-                        crate::theme::kit::ComboBox::from_id_salt(("bcolstate", ci))
-                            .selected_text(STATES[(col.state as usize).min(4)])
-                            .width(100.0)
-                            .show_ui(ui, |ui| {
-                                for (s, t) in STATES.iter().enumerate() {
-                                    crate::theme::kit::selectable_value(ui, &mut col.state, s as u8, *t);
-                                }
-                            });
-                        ui.add(
-                            crate::theme::kit::DragValue::new(&mut col.wip)
-                                .range(0..=99)
-                                .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { format!("{v} cards") })
-                                .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
-                        )
-                        .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
-                        crate::theme::kit::color_edit_button_srgb(ui, &mut col.color).on_hover_text("Pick any colour");
-                        ui.horizontal(|ui| {
-                            if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
-                                col_op = Some((ci, -1));
-                            }
-                            if ci + 1 < n_cols && crate::theme::icon_btn(ui, "right", "").on_hover_text("Move right").clicked() {
-                                col_op = Some((ci, 1));
+                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    let n = std::mem::take(&mut self.new_label);
+                    Board::add_label(bd, &n);
+                }
+            });
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Columns")
+                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::TEXT_MUTED),
+            );
+            let mut col_op: Option<(usize, i8)> = None;
+            egui::Grid::new("board_cols").num_columns(6).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                let n_cols = bd.columns.len();
+                for (ci, col) in bd.columns.iter_mut().enumerate() {
+                    // A fixed size: a grid squeezes a field that only asks for a width down to one letter.
+                    let size = vec2(130.0, ui.spacing().interact_size.y);
+                    ui.add_sized(size, crate::theme::kit::TextEdit::singleline(&mut col.name));
+                    crate::theme::kit::ComboBox::from_id_salt(("bcolstate", ci))
+                        .selected_text(STATES[(col.state as usize).min(4)])
+                        .width(100.0)
+                        .show_ui(ui, |ui| {
+                            for (s, t) in STATES.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut col.state, s as u8, *t);
                             }
                         });
-                        if n_cols > 1
-                            && crate::theme::icon_btn(ui, "close", "")
-                                .on_hover_text("Delete column (cards move to its neighbour)")
-                                .clicked()
-                        {
-                            col_op = Some((ci, 0));
+                    ui.add(
+                        crate::theme::kit::DragValue::new(&mut col.wip)
+                            .range(0..=99)
+                            .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { format!("{v} cards") })
+                            .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
+                    )
+                    .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut col.color).on_hover_text("Pick any colour");
+                    ui.horizontal(|ui| {
+                        if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
+                            col_op = Some((ci, -1));
                         }
-                        ui.end_row();
-                    }
-                });
-                if crate::theme::btn(ui, "Add column").clicked() {
-                    bd.columns.push(Column::default());
-                }
-                match col_op {
-                    Some((ci, 0)) => {
-                        let cards = bd.columns.remove(ci).cards;
-                        let to = ci.min(bd.columns.len() - 1);
-                        bd.columns[to].cards.extend(cards);
-                    }
-                    Some((ci, d)) => {
-                        let to = (ci as i64 + d as i64) as usize;
-                        bd.columns.swap(ci, to);
-                    }
-                    None => {}
-                }
-                ui.separator();
-                ui.label(
-                    egui::RichText::new("Types")
-                        .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                        .color(theme::TEXT_MUTED),
-                );
-                if bd.kinds.len() < KINDS.len() {
-                    bd.kinds.resize(KINDS.len(), String::new());
-                }
-                for k in 0..KINDS.len() {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                        paint_kind(ui.painter(), r, k as u8);
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.kinds[k]).hint_text(KINDS[k].0).desired_width(200.0));
+                        if ci + 1 < n_cols && crate::theme::icon_btn(ui, "right", "").on_hover_text("Move right").clicked() {
+                            col_op = Some((ci, 1));
+                        }
                     });
+                    if n_cols > 1
+                        && crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete column (cards move to its neighbour)").clicked()
+                    {
+                        col_op = Some((ci, 0));
+                    }
+                    ui.end_row();
                 }
-                ui.separator();
-                ui.label(
-                    egui::RichText::new("Priorities")
-                        .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                        .color(theme::TEXT_MUTED),
-                );
-                if bd.prios.len() < PRIORITY.len() {
-                    bd.prios.resize(PRIORITY.len(), String::new());
+            });
+            if crate::theme::btn(ui, "Add column").clicked() {
+                bd.columns.push(Column::default());
+            }
+            match col_op {
+                Some((ci, 0)) => {
+                    let cards = bd.columns.remove(ci).cards;
+                    let to = ci.min(bd.columns.len() - 1);
+                    bd.columns[to].cards.extend(cards);
                 }
-                for p in (0..PRIORITY.len()).rev() {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                        paint_prio(ui.painter(), r, p as u8);
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
-                    });
+                Some((ci, d)) => {
+                    let to = (ci as i64 + d as i64) as usize;
+                    bd.columns.swap(ci, to);
                 }
-                ui.separator();
+                None => {}
+            }
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
+            );
+            if bd.kinds.len() < KINDS.len() {
+                bd.kinds.resize(KINDS.len(), String::new());
+            }
+            for k in 0..KINDS.len() {
                 ui.horizontal(|ui| {
-                    if n_boards > 1 {
-                        if self.confirm_del == Some(k) {
-                            if crate::theme::btn_any(
-                                ui,
-                                egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER),
-                            )
-                            .clicked()
-                            {
-                                del_board = true;
-                            }
-                        } else if crate::theme::btn_any(ui, egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() {
-                            self.confirm_del = Some(k);
-                        }
-                    }
+                    let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
+                    paint_kind(ui.painter(), r, k as u8);
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.kinds[k]).hint_text(KINDS[k].0).desired_width(200.0));
                 });
+            }
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Priorities")
+                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::TEXT_MUTED),
+            );
+            if bd.prios.len() < PRIORITY.len() {
+                bd.prios.resize(PRIORITY.len(), String::new());
+            }
+            for p in (0..PRIORITY.len()).rev() {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+                    paint_prio(ui.painter(), r, p as u8);
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
+                });
+            }
+            ui.separator();
+            window::footer(ui, |ui| {
+                if n_boards > 1 {
+                    if self.confirm_del == Some(k) {
+                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER))
+                            .clicked()
+                        {
+                            del_board = true;
+                        }
+                    } else if crate::theme::btn_any(ui, egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() {
+                        self.confirm_del = Some(k);
+                    }
+                }
             });
         });
         if let Some(l) = del_label {
@@ -3810,7 +3799,7 @@ impl Tab for Board {
         if let Some(id) = self.pic {
             let mut open = true;
             if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) {
-                egui::Window::new("Picture")
+                window::Window::new("Picture")
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(true)

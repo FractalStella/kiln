@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use anyhow::Context as _;
 use eframe::egui::{Color32, RichText};
 
@@ -2529,7 +2530,7 @@ impl Engine {
                 egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
             });
         } else {
-            egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
+            window::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
         }
         let _ = &heat;
         if let Some(h) = self.host.as_mut() {

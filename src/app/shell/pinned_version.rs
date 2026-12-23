@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 use anyhow::Context as _;
 
 const RELEASES: &str = "https://github.com/FractalStella/kiln-releases/releases/tag/v";
@@ -276,7 +277,7 @@ impl Shell {
             let older = crate::update::newer(now, &pinned);
             let green = crate::theme::GROUP_4;
             let blue = crate::theme::GROUP_6;
-            egui::Modal::new(egui::Id::unique("kiln_project_version")).show(ctx, |ui| {
+            window::Modal::new(egui::Id::unique("kiln_project_version")).room(theme::ROW_H).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
                 ui.horizontal(|ui| {
@@ -346,8 +347,14 @@ impl Shell {
                         });
                     });
                 }
+                if busy {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Making the backup…");
+                    });
+                }
                 ui.add_space(theme::SPACE_S);
-                ui.horizontal(|ui| {
+                window::footer(ui, |ui| {
                     theme::enabled_group(ui, !busy && !fetching, "Wait for the running step to finish", |ui| {
                         let without = if older { "Update without a backup" } else { "Use it here without a backup" };
                         keep |= link(ui, "warning", theme::WARNING, without)
@@ -361,12 +368,6 @@ impl Shell {
                         });
                     });
                 });
-                if busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Making the backup…");
-                    });
-                }
             });
             if stop && let Some(job) = self.projects_ui.old_kiln.take() {
                 job.fetch.stop.store(true, Relaxed);

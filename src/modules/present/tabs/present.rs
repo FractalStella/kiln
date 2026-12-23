@@ -1,3 +1,4 @@
+use crate::ui::window::StillPanel as _;
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -1749,9 +1750,12 @@ impl Tab for Present {
             .show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));
         self.strip(ui);
         if self.notes {
-            egui::Panel::bottom("present_notes").default_size(90.0).size_range(50.0..=260.0).resizable(true).frame(theme::card()).show(
-                ui,
-                |ui| {
+            egui::Panel::bottom("present_notes")
+                .default_size(90.0)
+                .size_range(50.0..=260.0)
+                .resizable(true)
+                .frame(theme::card())
+                .show_still(ui, |ui| {
                     let s = self.slide();
                     ui.add_sized(
                         ui.available_size(),
@@ -1759,8 +1763,7 @@ impl Tab for Present {
                             .hint_text("Presenter notes for this slide")
                             .frame(egui::Frame::NONE),
                     );
-                },
-            );
+                });
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         self.keys(&ctx);

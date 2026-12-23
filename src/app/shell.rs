@@ -1,3 +1,4 @@
+use crate::ui::window;
 use crate::{
     app::inject::Script,
     gpu::Gpu,
@@ -1126,7 +1127,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                 } else {
                     format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
                 };
-                egui::Window::new(title)
+                window::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(true)

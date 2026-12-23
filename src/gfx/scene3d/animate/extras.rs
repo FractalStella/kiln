@@ -1,5 +1,6 @@
 use super::layers::{self, Driver, Marker, Slot, Strip};
 use super::*;
+use crate::ui::window;
 
 #[derive(Default)]
 pub struct Extras {
@@ -285,7 +286,7 @@ impl Animator {
         if let Some((i, mut name)) = self.ex.marker_name.take() {
             let mut keep = true;
             let mut save = false;
-            egui::Window::new("Marker name").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            window::Window::new("Marker name").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
                     crate::theme::dialog_look(ui);

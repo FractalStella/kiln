@@ -13,6 +13,7 @@ use crate::gfx::scene3d::{
 };
 use crate::gpu::Gpu;
 use crate::modules::*;
+use crate::ui::window::StillPanel as _;
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, Key, Rect, Stroke, pos2, vec2};
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -1821,7 +1822,7 @@ impl Animator {
             .default_size(240.0)
             .size_range(150.0..=520.0)
             .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6)))
-            .show(ui, |ui| {
+            .show_still(ui, |ui| {
                 self.transport(ui, real);
                 ui.add_space(4.0);
                 if self.ex.curves && self.anim(real).is_some() {

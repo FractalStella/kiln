@@ -1,6 +1,7 @@
 //! The one way to make a panel movable: its tab drags it to the left, right or bottom edge, or out into a floating
 //! panel, and it keeps its place between runs. Every module's docks go through `movable`, never their own copy.
 use super::{Edge, PanelSpec, Parts, show, side_panel};
+use crate::ui::window::StillPanel as _;
 
 use crate::theme::{self, size};
 use eframe::egui::{self, Pos2, Rect, pos2, vec2};
@@ -117,7 +118,7 @@ pub fn host_many<R>(
     let at = place(&ctx, id, home);
     let area = ctx.content_rect();
     let inner = match at {
-        Place::Docked(edge) => side_panel(id, edge, dock).frame(theme::flush_dock()).show(ui, content).inner,
+        Place::Docked(edge) => side_panel(id, edge, dock).frame(theme::flush_dock()).show_still(ui, content).inner,
         Place::Floating(pos) => float_area(&ctx, id, pos2(pos[0], pos[1]), float_size(dock, home), content),
     };
     let tab = spec_ids

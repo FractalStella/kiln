@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 const ZOOM_MIN: f32 = theme::UI_SCALE_MIN;
 const ZOOM_MAX: f32 = theme::UI_SCALE_MAX;
@@ -28,7 +29,7 @@ impl Shell {
         let mut zoom = self.prefs_zoom.unwrap_or(live);
         let mut apply: Option<f32> = None;
         let mut open = true;
-        egui::Window::new(PREFS_TITLE)
+        window::Window::new(PREFS_TITLE)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

@@ -1,5 +1,6 @@
 use super::*;
 use crate::theme;
+use crate::ui::window;
 use std::time::Instant;
 
 pub struct Qa {
@@ -216,7 +217,7 @@ impl Rig2d {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             act = Some(0);
         }
-        egui::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        window::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(if files.len() == 1 { format!("Open '{}'", name(&files[0])) } else { format!("Open {} files", files.len()) });
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
             ui.add_space(4.0);

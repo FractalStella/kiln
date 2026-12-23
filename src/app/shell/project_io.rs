@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::window;
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
@@ -177,7 +178,7 @@ impl Shell {
         let Some(path) = self.drop_choice.clone() else { return };
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let (mut picked, mut close) = (None, false);
-        let m = egui::Modal::new(egui::Id::unique("drop_choice")).show(ctx, |ui| {
+        let m = window::Modal::new(egui::Id::unique("drop_choice")).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.heading("Open it where?");
             ui.add(

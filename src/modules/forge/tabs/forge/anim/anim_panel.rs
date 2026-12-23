@@ -1,6 +1,7 @@
 use super::anim_ed::{TRACK_KINDS, snapped};
 use super::dope_sheet::{EASES, ease_curve, nice_step};
 use super::*;
+use crate::ui::window;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const LOOPS: [&str; 3] = ["Once", "Loop", "Ping-pong"];
@@ -545,7 +546,7 @@ impl Engine {
             self.picked_key(&mut child, &name, &tracks, length, &mut edits);
         } else if picked && area.width() < 520.0 {
             let mut open = true;
-            egui::Window::new("Picked key")
+            window::Window::new("Picked key")
                 .id(egui::Id::unique("anim_key_float"))
                 .open(&mut open)
                 .default_width(230.0)

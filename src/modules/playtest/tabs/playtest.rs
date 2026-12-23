@@ -1,4 +1,5 @@
 use crate::formats::csv::write_csv;
+use crate::ui::window;
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -938,7 +939,7 @@ impl Tab for Playtest {
         if let Some(s) = self.view {
             let mut open = true;
             if let Some(t) = self.tex(&ctx, s) {
-                egui::Window::new("Screenshot")
+                window::Window::new("Screenshot")
                     .open(&mut open)
                     .resizable(true)
                     .default_size([900.0, 560.0])
