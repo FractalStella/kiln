@@ -29,6 +29,12 @@ pub trait Content {
     fn least_body(&self, _panel: &str) -> f32 {
         LEAST_BODY
     }
+    /// `least_body` in a column too short for every dock at its least: a panel that can give way a little more (a
+    /// picture that shrinks, a list with fewer rows) says how far, and the column folds a dock only when that is not
+    /// enough.
+    fn tight_body(&self, panel: &str) -> f32 {
+        self.least_body(panel)
+    }
 }
 
 /// The least body height of a panel that does not say (a header's worth of room, twice).
@@ -508,16 +514,15 @@ impl Host<'_> {
                         let shut = *axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
                         tree::Slot {
                             share: *share,
-                            // A split in a column folds docks of its own when it is short.
-                            least: match k {
-                                Node::Split { .. } if *axis == Axis::Column => k.tightest(&|p| frame.content.least_body(p)),
-                                _ => k.least(*axis, across, &|p| frame.content.least_body(p)),
-                            },
+                            least: k.least_in_split(*axis, across, &|p| frame.content.least_body(p)),
                             fixed: shut.then(super::folded_height),
                         }
                     })
                     .collect();
                 if *axis == Axis::Column {
+                    let body = |p: &str| frame.content.tight_body(p);
+                    let tight: Vec<f32> = kids.iter().map(|(_, k)| k.least_in_split(*axis, across, &body)).collect();
+                    tree::squeeze(r.height(), &mut slots, &tight);
                     tree::fold_to_fit(r.height(), &mut slots, super::folded_height(), &open_order(kids, &frame.used));
                 }
                 let rects = split_rects(r, *axis, &slots);
@@ -687,8 +692,10 @@ impl Host<'_> {
                 .show(ctx, |ui| {
                     theme::chrome_scale(ui.style_mut());
                     let (r, _) = ui.allocate_exact_size(want, Sense::hover());
-                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::chrome(theme::WINDOW_GAP));
+                    ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::WINDOW_GAP);
                     ui.painter().add(theme::card_shadow().as_shape(r, size::GAP_S));
+                    // Opaque under the panel's own see-through fills: it stands over other content.
+                    ui.painter().rect_filled(r, size::GAP_S, theme::DOCK);
                     // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
                     // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
                     let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));

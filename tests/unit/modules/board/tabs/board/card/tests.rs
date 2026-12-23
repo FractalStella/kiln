@@ -36,7 +36,7 @@ fn an_open_card_says_what_it_blocks() {
     let c = Card { blocks: vec![other], ..Card::default() };
     let show = Show::default();
     let open = counts(&show, bd, &c, false, (0, 0));
-    assert_eq!(open[0].number, "Blocks 1");
+    assert_eq!((open[0].icon, open[0].number.as_str()), ("lock", "1"));
     assert!(open[0].tip.contains("Crane"), "{}", open[0].tip);
     assert!(counts(&show, bd, &c, true, (0, 0)).is_empty(), "a finished card blocks nothing");
     assert!(counts(&Show { blocks: false, ..show }, bd, &c, false, (0, 0)).is_empty());

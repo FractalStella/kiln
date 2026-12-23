@@ -417,13 +417,26 @@ pub enum Typed {
     Hex(Option<u8>),
 }
 
+/// How much of `values`' row the hex gets, a number field being 1: seven letters show whole in the narrowest dock.
+const HEX_SHARE: f32 = 1.3;
+const HEX_MARGIN: egui::Vec2 = vec2(size::GAP_S, theme::SPACE_XS);
+
+/// The widths of a number field and of the hex field of `values` in a row `width` wide. Pure.
+fn value_widths(width: f32) -> (f32, f32) {
+    const NUMBERS: f32 = 3.0;
+    let room = width - size::GAP_S * NUMBERS;
+    let number = (room / (NUMBERS + HEX_SHARE)).floor().max(1.0);
+    (number, (room - number * NUMBERS).max(1.0))
+}
+
 /// One row over the whole width: hue, saturation, value and the hex. `live` takes a hex as soon as it is whole, for a
 /// card that a click outside closes; without it Enter or leaving the field takes it and Esc does not.
 pub fn values(ui: &mut Ui, hsv: &mut Hsv, live: bool) -> Option<Typed> {
-    const FIELDS: f32 = 4.0;
-    let w = ((ui.available_width() - size::GAP_S * (FIELDS - 1.0)) / FIELDS).floor().max(1.0);
+    let (w, hex_w) = value_widths(ui.available_width());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_S;
+        // "H 360°" fits a narrow dock's field.
+        ui.spacing_mut().button_padding.x = size::GAP_S;
         let mut typed = None;
         for (i, (letter, sign, top, tip)) in
             [("H ", "°", 360.0, "Hue"), ("S ", "%", 100.0, "Saturation"), ("V ", "%", 100.0, "Value: how bright it is")]
@@ -437,7 +450,7 @@ pub fn values(ui: &mut Ui, hsv: &mut Hsv, live: bool) -> Option<Typed> {
                 typed = Some(Typed::Value);
             }
         }
-        if let Some(c) = hex_field(ui, wheel::rgb_from_hsv(*hsv), w, live) {
+        if let Some(c) = hex_field(ui, wheel::rgb_from_hsv(*hsv), hex_w, live) {
             wheel::follow(hsv, c.rgb);
             typed = Some(Typed::Hex(c.alpha));
         }
@@ -485,6 +498,7 @@ fn hex_field(ui: &mut Ui, cur: [u8; 3], width: f32, live: bool) -> Option<Hex> {
         .id(id)
         .font(egui::FontId::monospace(theme::text::SMALL))
         .align(egui::Align2::LEFT_CENTER)
+        .margin(HEX_MARGIN)
         .hint_text("#ff7a2e");
     let r = ui.add_sized(vec2(width, size::CONTROL), field).on_hover_text("The colour as hex");
     let mut out = None;

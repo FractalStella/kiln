@@ -22,7 +22,7 @@ pub fn steady_at(resp: egui::Response, side: egui::RectAlign, add: impl FnOnce(&
         ctx.data_mut(|d| d.insert_temp(used, true));
     }
     // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
-    let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
+    let menu_open = crate::ui::menu::open_on(&resp);
     let pressed = ctx.input(|i| i.pointer.any_down()) || ctx.data(|d| d.get_temp::<bool>(used)).unwrap_or(false);
     if !resp.hovered() || menu_open || pressed {
         ctx.data_mut(|d| d.remove::<f64>(key));

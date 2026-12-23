@@ -21,8 +21,11 @@ fn a_shorter_dock_ends_under_a_whole_row_of_swatches() {
 
 #[test]
 fn the_wheel_never_goes_under_its_least_size() {
-    assert_eq!(wheel_size(60.0, 900.0), WHEEL_MIN);
-    assert_eq!(wheel_size(328.0, 60.0), WHEEL_MIN);
+    assert_eq!(wheel_size(60.0, 900.0), WHEEL_TIGHT);
+    assert_eq!(wheel_size(328.0, 60.0), WHEEL_TIGHT);
+    // The two least heights of the dock show exactly the wheel they promise.
+    assert_eq!(wheel_size(328.0, least_body() - size::INSET * 2.0), WHEEL_MIN);
+    assert_eq!(wheel_size(328.0, tight_body() - size::INSET * 2.0), WHEEL_TIGHT);
 }
 
 #[test]

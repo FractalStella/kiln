@@ -87,7 +87,7 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 
 | Keys | Usual meaning | Example of a module that differs |
 |---|---|---|
-| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do (`Tab::claims_new_key`) |
+| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do. Notes: a new note in the open file (`Tab::claims_new_key`) |
 | Ctrl+D | Duplicate | Paint: deselect, as in painting apps |
 | Ctrl+A | Select all | A 3D module may add things, as modelling apps do |
 | Ctrl+F | Find | |
@@ -166,7 +166,7 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
-- Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number.
+- Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number. A bar without its number shows a light handle where it stands.
 - Property row (`kit::prop_row`): the name at the left in a column of 36% of the panel (150 at most), the value in the column beside it, the row 480 at most; everything on one middle line. A row of x, y and z joins its fields 2 apart, each with a 2 px edge in its axis colour, and shows its unit once, after the name.
 - Section heading: a BAR band across the panel with the title semibold; one that folds has its arrow at the left. A fold inside another is a quiet row, its body set in by 16.
 

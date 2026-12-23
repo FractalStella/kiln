@@ -189,3 +189,41 @@ fn enter_takes_the_exact_name_and_never_a_half_one_where_names_are_added() {
     assert_eq!(entered(&names, "wor", false), Some(Found::Row(0)));
     assert_eq!(entered(&names, " ", true), None);
 }
+
+#[test]
+fn a_right_click_on_a_drop_down_opens_only_its_own_menu() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let harness = || {
+        Harness::builder().with_size(vec2(400.0, 400.0)).build_ui(|ui| {
+            crate::theme::apply(ui.ctx());
+            let list = crate::theme::kit::ComboBox::from_id_salt("blend").selected_text("Normal").show_ui(ui, |ui| {
+                let _ = menu::item(ui, "", "Darken");
+            });
+            menu::right_click(&list.response, |ui| menu::item(ui, "undo", "Back to default"));
+            // What `tip::steady` asks: either menu keeps the tip away.
+            if menu::open_on(&list.response) {
+                ui.label("A menu is open");
+            }
+        })
+    };
+    let at = pos2(30.0, 16.0);
+    let click = |h: &mut Harness<'_>, button| {
+        h.hover_at(at);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() });
+        }
+        h.run();
+    };
+    for (button, open, closed) in
+        [(egui::PointerButton::Secondary, "Back to default", "Darken"), (egui::PointerButton::Primary, "Darken", "Back to default")]
+    {
+        let mut h = harness();
+        h.run();
+        assert!(h.query_by_label("A menu is open").is_none());
+        click(&mut h, button);
+        assert!(h.query_by_label(open).is_some(), "{button:?} did not open {open}");
+        assert!(h.query_by_label(closed).is_none(), "{button:?} opened {closed} too");
+        assert!(h.query_by_label("A menu is open").is_some());
+    }
+}

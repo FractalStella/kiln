@@ -14,7 +14,7 @@ const TAGS: &str = "tags";
 const LINKS: &str = "links";
 pub(super) const PROPERTIES: &str = "properties";
 const PANELS: [(&str, PanelTab<'static>); 4] = [
-    (NOTES, PanelTab { glyph: "text", name: "Notes", colour: theme::GROUP_2 }),
+    (NOTES, PanelTab { glyph: "note", name: "Notes", colour: theme::GROUP_2 }),
     (TAGS, PanelTab { glyph: "tag", name: "Tags", colour: theme::GROUP_4 }),
     (LINKS, PanelTab { glyph: "link", name: "Links", colour: theme::GROUP_6 }),
     (PROPERTIES, PanelTab { glyph: "gear", name: "Properties", colour: theme::GROUP_5 }),
@@ -104,7 +104,11 @@ impl Notes {
         ui.allocate_ui_with_layout(top, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Where the new note goes is said before it is made.
             let folder = self.doc.notes.get(self.cur).map_or("", |n| n.folder.trim());
-            let tip = if folder.is_empty() { actions::tip(&actions::NEW) } else { format!("{} in {folder}", actions::tip(&actions::NEW)) };
+            let tip = if folder.is_empty() {
+                actions::tip(&actions::NEW)
+            } else {
+                format!("{}: it goes in {folder}", actions::tip(&actions::NEW))
+            };
             if theme::icon_btn(ui, "plus", &tip).clicked() {
                 self.todo.push(actions::NEW.id);
             }
@@ -222,7 +226,8 @@ impl Notes {
                     ui.data_mut(|d| d.insert_persisted(id, true));
                     ui.close();
                 }
-                if menu::item(ui, "delete", "Remove folder (notes are kept)").clicked() {
+                // Not red: nothing is lost.
+                if menu::thing(ui, "close", theme::TOOL, "Remove folder").on_hover_text("Its notes are kept").clicked() {
                     gone = Some(folder.clone());
                     ui.close();
                 }
@@ -435,7 +440,7 @@ fn link_row(ui: &mut egui::Ui, id: (&str, usize), name: &str, kind: &str) -> egu
         .show(ui, |ui, part| match part {
             tree_list::Part::Picture => {
                 let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
-                theme::glyph(ui.painter(), "text", r.center(), theme::TEXT_MUTED);
+                theme::glyph(ui.painter(), "note", r.center(), theme::TEXT_MUTED);
             }
             tree_list::Part::Marks => {
                 ui.label(egui::RichText::new(kind).size(text::SMALL).color(theme::TEXT_MUTED));

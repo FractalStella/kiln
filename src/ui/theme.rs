@@ -160,6 +160,11 @@ pub fn dock() -> egui::Frame {
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }
+/// `flush_dock` for a panel that floats over other content: always opaque, whatever `chrome` does to docked ones, so
+/// that nothing shows through its text.
+pub fn float_dock() -> egui::Frame {
+    egui::Frame::new().fill(DOCK).stroke(Stroke::new(size::SPLIT / 2.0, WINDOW_GAP)).shadow(card_shadow())
+}
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
     let mut out = font.to_vec();

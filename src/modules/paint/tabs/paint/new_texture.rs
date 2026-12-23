@@ -22,6 +22,8 @@ const DPI_CHOICES: [u32; 4] = [72, 150, 300, 600];
 const PRINT_DPI: u32 = 300;
 const LEFT_W: f32 = 230.0;
 const RIGHT_W: f32 = 380.0;
+/// The two columns with room for the gaps between them; without it the window scrolled sideways.
+const WINDOW_W: f32 = LEFT_W + RIGHT_W + theme::SPACE_L * 3.0;
 const LIST_H: f32 = 380.0;
 const SWATCH: f32 = 26.0;
 /// The paper colour a new canvas starts with (a white page; Transparent is one click away).
@@ -316,7 +318,7 @@ impl Form {
     /// largest texture side the graphics card takes.
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
-        let form = Dialog::new("New canvas").main("Create canvas").icon("plus").width(LEFT_W + RIGHT_W);
+        let form = Dialog::new("New canvas").main("Create canvas").icon("plus").width(WINDOW_W);
         let answer = form.show(ctx, |ui, buttons| {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
@@ -350,12 +352,14 @@ impl Form {
             .max_height(LIST_H)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                let row_w = theme::beside_scrollbar(ui, LEFT_W, 0.0);
+                let saved_w = row_w - theme::size::ICON_BUTTON - ui.spacing().item_spacing.x;
                 if !self.memory.saved.is_empty() {
                     theme::section(ui, "Saved");
                     let mut forget = None;
                     for (i, s) in self.memory.saved.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
+                            if preset_row(ui, &s.name, s.size, self.size == s.size, saved_w, self.max_side) {
                                 self.size = s.size;
                                 self.forgotten = None;
                             }
@@ -395,7 +399,7 @@ impl Form {
                             && self.size.w == size.w
                             && self.size.h == size.h
                             && clicked.is_none_or(|n| n == p.name);
-                        if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
+                        if preset_row(ui, p.name, size, picked, row_w, self.max_side) {
                             self.size = size;
                             self.preset = Some(p.name);
                             self.forgotten = None;

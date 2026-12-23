@@ -1,18 +1,20 @@
 //! The Properties panel of Story: the selected node is edited here, beside the canvas, never over it.
 
 use super::*;
+use crate::theme::kit::prop_row;
 
 impl DialogueTab {
-    fn expr_field(ui: &mut egui::Ui, text: &mut String, vars: &expr::Vars, hint: &str) -> egui::Response {
+    /// The field of an expression, on a row named `label` or, without one, over the whole width. What is wrong with it
+    /// stands under it.
+    fn expr_field(ui: &mut egui::Ui, label: &str, text: &mut String, vars: &expr::Vars, hint: &str) -> egui::Response {
         let msg = expr::check_typed(text, vars);
         let bad = !text.trim().is_empty() && !msg.is_empty();
-        let r = ui.add(
-            crate::theme::kit::TextEdit::singleline(text)
-                .font(egui::TextStyle::Monospace)
-                .desired_width(f32::INFINITY)
-                .hint_text(hint)
-                .text_color(if bad { RED } else { ui.visuals().text_color() }),
-        );
+        let field = crate::theme::kit::TextEdit::singleline(text).font(egui::TextStyle::Monospace).hint_text(hint).text_color(if bad {
+            RED
+        } else {
+            ui.visuals().text_color()
+        });
+        let r = if label.is_empty() { ui.add(field.desired_width(f32::INFINITY)) } else { prop_row(ui, label, "", |ui| ui.add(field)) };
         if bad {
             ui.label(RichText::new(format!("x {msg}")).small().color(RED));
         }
@@ -33,23 +35,19 @@ impl DialogueTab {
         let picked = self.picked_ids();
         if picked.len() > 1 {
             ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
-            if crate::theme::btn(ui, "Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() {
+            if crate::theme::btn(ui, "Group them  Ctrl+G").on_hover_text("A named frame you can drag as one").clicked() {
                 self.group_picked();
             }
-            if crate::theme::btn(ui, "Duplicate (Ctrl+D)").clicked() {
+            if crate::theme::btn(ui, "Duplicate  Ctrl+D").clicked() {
                 self.duplicate_picked();
             }
-            if crate::theme::btn_any(ui, RichText::new("Delete them (Del)").color(RED)).clicked() {
+            if crate::theme::btn(ui, "Delete them  Del").clicked() {
                 self.delete_picked();
             }
             return;
         }
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
-            crate::theme::note(
-                ui,
-                crate::theme::Tone::Teal,
-                "Click a node to edit it here. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note.",
-            );
+            crate::theme::empty_note(ui, "nodes", "Click a node to edit it.", "");
             return;
         };
         let names = self.d.var_names();
@@ -77,9 +75,9 @@ impl DialogueTab {
                                 format!(
                                     "{}: {}",
                                     x.ty.label(),
-                                    x.text
+                                    runner::plain(&x.text)
                                         .chars()
-                                        .chain(x.options.first().map(|o| o.text.as_str()).unwrap_or("").chars())
+                                        .chain(x.options.first().map(|o| runner::plain(&o.text)).unwrap_or_default().chars())
                                         .take(24)
                                         .collect::<String>()
                                 ),
@@ -109,7 +107,7 @@ impl DialogueTab {
         });
         match ty {
             Ty::Line => {
-                ui.horizontal_wrapped(|ui| {
+                ui.horizontal_top(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 0.0, crate::theme::BAR);
                     if let Some(t) = face {
@@ -117,8 +115,7 @@ impl DialogueTab {
                     }
                     ui.vertical(|ui| {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("speaker");
+                        prop_row(ui, "Speaker", "", |ui| {
                             crate::theme::kit::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
                                 if crate::theme::kit::selectable_value(ui, &mut n.speaker, String::new(), "(narrator)").changed() {
                                     ch = true;
@@ -135,8 +132,7 @@ impl DialogueTab {
                             .map(|c| c.portraits.iter().map(|p| p.name.clone()).collect())
                             .unwrap_or_else(|| vec!["neutral".into()]);
                         let missing = !exprs.contains(&n.expression);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("face");
+                        prop_row(ui, "Face", "", |ui| {
                             if missing {
                                 ui.label(RichText::new("!").color(RED)).on_hover_text(
                                     "This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it.",
@@ -150,8 +146,7 @@ impl DialogueTab {
                                 }
                             });
                         });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("side");
+                        prop_row(ui, "Side", "", |ui| {
                             crate::theme::kit::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| {
                                 for s in ["left", "right"] {
                                     if crate::theme::kit::selectable_value(ui, &mut n.side, s.to_string(), s).changed() {
@@ -172,11 +167,8 @@ impl DialogueTab {
                     .on_hover_text("{variable} puts a value in the text. [b] [i] [color=red] [shake] [wave] style it");
                 ch |= r.changed();
                 main = Some(r);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("tags");
-                    ch |= ui
-                        .add(crate::theme::kit::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag"))
-                        .changed();
+                ch |= prop_row(ui, "Tags", "", |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut n.tags).hint_text("key=value, flag")).changed()
                 });
             }
             Ty::Choice => {
@@ -192,7 +184,7 @@ impl DialogueTab {
                                 del = Some(i);
                             }
                         });
-                        ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)").changed();
+                        ch |= Self::expr_field(ui, "", &mut o.cond, &tv, "show only if... (optional)").changed();
                         ch |= crate::theme::kit::checkbox(ui, &mut o.once, "Hide once picked")
                             .on_hover_text("Like ink's * choice: gone for the rest of the play-through. Unticked is ink's + choice")
                             .changed();
@@ -202,26 +194,22 @@ impl DialogueTab {
                     n.options.remove(i);
                     structural = true;
                 }
-                if crate::theme::small(ui, "+ Option").clicked() {
+                if crate::theme::btn(ui, "Add option").clicked() {
                     n.options.push(Opt { text: "New option".into(), ..Default::default() });
                     structural = true;
                 }
             }
             Ty::Condition => {
-                ui.label("if");
-                let r = Self::expr_field(ui, &mut n.expr, &tv, "expression");
+                let r = Self::expr_field(ui, "If", &mut n.expr, &tv, "expression");
                 ch |= r.changed();
                 main = Some(r);
                 ui.label(RichText::new("== != < > <= >= and or not + - * /").small().color(DIM));
             }
             Ty::Set => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("variable");
-                    let r =
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable"));
-                    ch |= r.changed();
-                    main = Some(r);
-                });
+                let r =
+                    prop_row(ui, "Variable", "", |ui| ui.add(crate::theme::kit::TextEdit::singleline(&mut n.variable).hint_text("name")));
+                ch |= r.changed();
+                main = Some(r);
                 if !names.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         for v in &names {
@@ -232,8 +220,7 @@ impl DialogueTab {
                         }
                     });
                 }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("operator");
+                prop_row(ui, "Operator", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| {
                         for o in ["=", "+=", "-="] {
                             if crate::theme::kit::selectable_value(ui, &mut n.op, o.to_string(), o).changed() {
@@ -242,16 +229,14 @@ impl DialogueTab {
                         }
                     });
                 });
-                ui.label("value");
-                ch |= Self::expr_field(ui, &mut n.value, &tv, "expression").changed();
+                ch |= Self::expr_field(ui, "Value", &mut n.value, &tv, "expression").changed();
                 if !n.variable.is_empty() && !names.contains(&n.variable) {
                     ui.label(RichText::new("! not declared in Variables (it will still be created at runtime).").small().color(RED));
                 }
             }
             Ty::Call => {
                 let cur = if n.func.is_empty() { "- function -".to_string() } else { n.func.clone() };
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("function");
+                prop_row(ui, "Function", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
                         for f in &funcs {
                             if crate::theme::kit::selectable_label(ui, n.func == f.name, format!("{}({})", f.name, f.args.join(", ")))
@@ -275,16 +260,14 @@ impl DialogueTab {
                     n.args.resize(labels.len(), String::new());
                 }
                 for (i, l) in labels.iter().enumerate() {
-                    ui.label(l);
-                    ch |= Self::expr_field(ui, &mut n.args[i], &tv, "e.g. \"sword\" or gold").changed();
+                    ch |= Self::expr_field(ui, l, &mut n.args[i], &tv, "e.g. \"sword\" or gold").changed();
                 }
                 ui.label(RichText::new("Declare functions in the Functions panel.").small().color(DIM))
                     .on_hover_text("In your game: dlg.register_function(name, callable)");
             }
             Ty::Jump => {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("go to");
+                prop_row(ui, "Go to", "", |ui| {
                     crate::theme::kit::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| {
                         for (id, nm) in &graphs {
                             if crate::theme::kit::selectable_label(ui, &n.graph == id, nm).clicked() {
@@ -297,8 +280,7 @@ impl DialogueTab {
                 });
                 if graphs.iter().any(|g| g.0 == n.graph) {
                     let cur = jump_nodes.iter().find(|j| j.0 == n.node).map(|j| j.1.clone()).unwrap_or_else(|| "(its start)".into());
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("at node");
+                    prop_row(ui, "At node", "", |ui| {
                         crate::theme::kit::ComboBox::from_id_salt("insp_jn").selected_text(cur).show_ui(ui, |ui| {
                             if crate::theme::kit::selectable_label(ui, n.node.is_empty(), "(its start)").clicked() {
                                 n.node.clear();
@@ -317,9 +299,8 @@ impl DialogueTab {
             Ty::Random => {
                 let mut del = None;
                 for (i, o) in n.outs.iter_mut().enumerate() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(format!("branch {}", i + 1));
-                        ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed();
+                    prop_row(ui, &format!("Branch {}", i + 1), "How often it is taken, next to the others", |ui| {
+                        ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("Weight ")).changed();
                         if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
                             del = Some(i);
                         }
@@ -329,14 +310,13 @@ impl DialogueTab {
                     n.outs.remove(i);
                     structural = true;
                 }
-                if crate::theme::small(ui, "+ Branch").clicked() {
+                if crate::theme::btn(ui, "Add branch").clicked() {
                     n.outs.push(Out::default());
                     structural = true;
                 }
             }
             Ty::Wait => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("seconds");
+                prop_row(ui, "Seconds", "", |ui| {
                     ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed();
                 });
             }
@@ -353,7 +333,7 @@ impl DialogueTab {
         if type_main && let Some(r) = main {
             r.request_focus();
         }
-        if ty != Ty::Start && crate::theme::btn_any(ui, RichText::new("Delete node (Del)").color(RED)).clicked() {
+        if ty != Ty::Start && crate::theme::btn(ui, "Delete node  Del").clicked() {
             delete = true;
         }
         let id = n.id.clone();
@@ -377,7 +357,7 @@ impl DialogueTab {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("After").small().color(DIM));
             ui.label(RichText::new(name).strong().color(tint));
-            ui.add(egui::Label::new(RichText::new(format!("“{}”", trunc(&line.text, 80))).small().color(TEXT)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("“{}”", trunc(&runner::plain(&line.text), 80))).small().color(TEXT)).wrap());
         });
         ui.separator();
     }
