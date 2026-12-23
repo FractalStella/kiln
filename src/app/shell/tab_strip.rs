@@ -406,7 +406,7 @@ impl Shell {
                                     }
                                 });
                                 ui.separator();
-                                if crate::ui::menu::item(ui, "group", "Ungroup").clicked() {
+                                if crate::ui::menu::item(ui, "ungroup", "Ungroup").clicked() {
                                     ops.push(tab_groups::TabOp::Ungroup(k));
                                     ui.close();
                                 }
@@ -528,7 +528,7 @@ impl Shell {
                                 dock = Some(m.id);
                                 ui.close();
                             }
-                        } else if crate::ui::menu::item(ui, "docks", "Pop out to window  Ctrl+Shift+P").clicked() {
+                        } else if crate::ui::menu::item(ui, "pop_out", "Pop out to window  Ctrl+Shift+P").clicked() {
                             pop = Some(m);
                             ui.close();
                         }
@@ -545,13 +545,13 @@ impl Shell {
                             ui.close();
                         }
                         ui.separator();
-                        if crate::ui::menu::item(ui, "group", "Add to new group").clicked() {
+                        if crate::ui::menu::item(ui, "plus", "Add to new group").clicked() {
                             ops.push(tab_groups::TabOp::NewGroup(m.id.to_string()));
                             ui.close();
                         }
                         let mine = tab_groups::group_of(&groups, m.id);
                         if groups.iter().enumerate().any(|(k, _)| mine != Some(k)) {
-                            crate::ui::menu::sub(ui, "group", "Add to group", |ui| {
+                            crate::ui::menu::sub(ui, "plus", "Add to group", |ui| {
                                 for (k, g) in groups.iter().enumerate() {
                                     if mine == Some(k) {
                                         continue;
@@ -786,7 +786,7 @@ impl Shell {
         }
         let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
         crate::theme::enabled_group(ui, !recent.is_empty(), "Nothing opened here yet", |ui| {
-            crate::ui::menu::sub(ui, "folder", "Open recent", |ui| {
+            crate::ui::menu::sub(ui, "history", "Open recent", |ui| {
                 ui.set_min_width(180.0);
                 let mut pick = None;
                 for p in &recent {
@@ -797,7 +797,7 @@ impl Shell {
                     }
                 }
                 ui.separator();
-                if crate::ui::menu::item(ui, "close", "Clear list").clicked() {
+                if crate::ui::menu::item(ui, "clear", "Clear list").clicked() {
                     if let Some(m) = m {
                         self.prefs.recent_by.remove(m.id);
                     }
@@ -811,7 +811,7 @@ impl Shell {
     }
 
     fn save_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if file_row(ui, "", "Save", "Ctrl+S") {
+        if file_row(ui, "save", "Save", "Ctrl+S") {
             self.save_project(ctx, false);
             ui.close();
         }
@@ -819,20 +819,22 @@ impl Shell {
 
     /// Save as, single file and rename: what is done to the file itself.
     fn file_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if file_row(ui, "", "Save as…", "Ctrl+Shift+S") {
+        if file_row(ui, "save", "Save as…", "Ctrl+Shift+S") {
             self.save_project(ctx, true);
             ui.close();
         }
         let in_project = self.project_path.as_deref().and_then(crate::project::pack::project_of).is_some();
         let why = if self.project_path.is_none() { "Save it first" } else { "Only for documents inside a project" };
         crate::theme::enabled_group(ui, in_project, why, |ui| {
-            if crate::ui::menu::item(ui, "", "Save as single file…").on_hover_text("A copy with all its pictures inside").clicked() {
+            if crate::ui::menu::item(ui, "save", "Save as single file…").on_hover_text("A copy with all its pictures inside").clicked() {
                 self.save_single_copy(ctx);
                 ui.close();
             }
         });
         if crate::theme::enabled_group(ui, self.project_path.is_some(), "Save it first", |ui| {
-            crate::ui::menu::item(ui, "pen", "Rename…").on_hover_text("Renames the file itself, and the game files made from it").clicked()
+            crate::ui::menu::item(ui, "rename", "Rename…")
+                .on_hover_text("Renames the file itself, and the game files made from it")
+                .clicked()
         })
         .inner
         {
@@ -912,11 +914,11 @@ impl Shell {
             self.info = Some(Info::help());
             ui.close();
         }
-        if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {
+        if crate::ui::menu::item(ui, "chart", "Feature usage").clicked() {
             self.info = Some(Info::Usage);
             ui.close();
         }
-        if crate::ui::menu::item(ui, "help", "About Kiln").clicked() {
+        if crate::ui::menu::item(ui, "info", "About Kiln").clicked() {
             self.open_about();
             ui.close();
         }

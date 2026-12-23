@@ -115,7 +115,7 @@ impl Paint {
     /// as a new brush, and, only when the Brushes module changed the brush, its new version.
     pub(super) fn brush_tools(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::more(ui, "Current brush", |ui| self.brush_menu(ui));
-        let save = crate::theme::icon_btn(ui, "plus", "Save as a new brush in Mine, the brush library the Brushes module shares");
+        let save = crate::theme::icon_btn(ui, "save", "Save as a new brush in Mine, the brush library the Brushes module shares");
         crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
         if self.kit.changed_outside().is_some() {
             let tip = "Changed in Brushes: take the new version, dropping the changes made here";
@@ -131,7 +131,7 @@ impl Paint {
         let mine = self.brushes.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).cloned();
         let changed = mine.as_ref().is_some_and(|(_, stored)| stored != self.kit.brush());
         let tip = "In Mine, where the Brushes module sees them";
-        if menu::item_if(ui, changed, "check", "Save changes to this brush").on_hover_text(tip).clicked() {
+        if menu::item_if(ui, changed, "save", "Save changes to this brush").on_hover_text(tip).clicked() {
             let b = self.kit.brush().clone();
             if let Err(e) = library::save(&b) {
                 notify(Level::Error, format!("Could not save the brush: {e:#}"));
@@ -141,7 +141,7 @@ impl Paint {
             ui.close();
         }
         let folder = library::dir();
-        if menu::item_if(ui, folder.is_some(), "folder", "Open the brush folder").clicked()
+        if menu::item_if(ui, folder.is_some(), "open", "Open the brush folder").clicked()
             && let Some(d) = folder
         {
             let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));

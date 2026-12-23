@@ -962,10 +962,7 @@ impl Music {
                     crate::theme::segmented(ui, &mut view, views);
                 })),
                 centre: Some(Box::new(|ui| {
-                    if crate::theme::symbol_button(ui, false, "Back to the start", kit::draw_rewind)
-                        .on_hover_text("Back to the start")
-                        .clicked()
-                    {
+                    if crate::theme::icon_btn(ui, "skip_start", "Back to the start").clicked() {
                         act = Some("rewind");
                     }
                     if kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play / stop").clicked() {
@@ -1140,7 +1137,7 @@ impl Music {
             }
             ui.close();
         }
-        if crate::ui::menu::item(ui, "music", "Load the demo songs").clicked() {
+        if crate::ui::menu::item(ui, "import", "Load the demo songs").clicked() {
             self.load_demos();
             ui.close();
         }
@@ -1287,7 +1284,7 @@ impl Music {
                     dbl = true;
                 }
                 crate::ui::menu::right_click(&r, |ui| {
-                    if crate::ui::menu::item(ui, "pen", "Edit").clicked() {
+                    if crate::ui::menu::item(ui, "edit", "Edit").clicked() {
                         pick = Some((i.id.clone(), k));
                         dbl = true;
                         ui.close();
@@ -1681,7 +1678,7 @@ impl Music {
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
                 ui.horizontal(|ui| { ui.label("Name"); let r = crate::theme::kit::text_edit_singleline(ui, &mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
-                if ui.horizontal(|ui| ui.add(crate::theme::kit::Button::new("▶  Play C-4").min_size(vec2(0.0, crate::theme::size::CONTROL)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
+                if crate::theme::btn(ui, "Play C-4").clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());

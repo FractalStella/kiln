@@ -455,7 +455,7 @@ impl Tab for Cut {
             self.todo.push("pack");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
+        if crate::ui::menu::item(ui, "scale", "Video size and frame rate…").clicked() {
             self.export_open = true;
             ui.close();
         }

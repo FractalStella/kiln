@@ -133,7 +133,7 @@ impl Rig2d {
         let (w, h, nb, na) = (d.width, d.height, d.bones.len(), d.anims.len());
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
+                theme::icon_mark(ui, "layers", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Document", theme::TEXT_SECONDARY);
                 ui.add(egui::Label::new(RichText::new(format!("{w} × {h} px")).strong().color(theme::TEXT)).truncate());
             });
@@ -162,13 +162,13 @@ impl Rig2d {
         let keyed = self.has_vis_keys(id);
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, kind.glyph(), theme::TEXT_SECONDARY);
+                theme::icon_mark(ui, kind.glyph(), theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, kind.label(), theme::TEXT_SECONDARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, own_lock).clicked() {
                         self.set_locks(&[id], &[], !own_lock);
                     }
-                    let r = theme::eye_toggle(ui, visible);
+                    let r = theme::eye_toggle(ui, visible, "Show / hide");
                     if keyed && self.mode == Mode::Animate {
                         ui.painter().rect_filled(
                             Rect::from_center_size(r.rect.right_bottom() - vec2(3.0, 3.0), vec2(5.0, 5.0)),
@@ -484,7 +484,7 @@ impl Rig2d {
         let locked = self.bone_locked(b);
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "bone", theme::TEXT_SECONDARY);
+                theme::icon_mark(ui, "bone", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Bone", theme::TEXT_SECONDARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, locked).clicked() {

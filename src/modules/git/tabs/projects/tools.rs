@@ -170,7 +170,7 @@ impl GitTools {
     fn run<E: std::fmt::Display>(&mut self, p: &Path, r: Result<String, E>) {
         self.out = match r {
             Ok(m) => m,
-            Err(e) => format!("▲ {e:#}"),
+            Err(e) => format!("{e:#}"),
         };
         self.reload(p);
     }
@@ -262,7 +262,7 @@ impl GitTools {
             if let Ok(r) = rx.try_recv() {
                 self.out = match r {
                     Ok(m) => m,
-                    Err(e) => format!("▲ {e}"),
+                    Err(e) => format!("{e}"),
                 };
                 self.net_rx = None;
             } else {
@@ -486,7 +486,7 @@ impl GitTools {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
-                        if crate::theme::btn_icon(ui, "duplicate", "Copy it here")
+                        if crate::theme::btn_icon(ui, "copy", "Copy it here")
                             .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
                             .clicked()
                         {
@@ -558,7 +558,7 @@ impl GitTools {
                                     done = true;
                                     m
                                 }
-                                Err(e) => format!("▲ {e}"),
+                                Err(e) => format!("{e}"),
                             };
                         }
                     }
@@ -782,7 +782,7 @@ impl GitTools {
                         }
                         if crate::theme::btn(ui, "Open now").clicked() {
                             self.out =
-                                remote::open_with(&pc.editor, path).map(|_| "Started".to_string()).unwrap_or_else(|e| format!("▲ {e}"));
+                                remote::open_with(&pc.editor, path).map(|_| "Started".to_string()).unwrap_or_else(|e| format!("{e}"));
                         }
                     });
                     ui.horizontal(|ui| {

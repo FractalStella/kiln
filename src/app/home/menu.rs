@@ -17,12 +17,12 @@ pub(super) fn module_menu(
             ui.close();
         }
         if at.is_some() {
-            if crate::ui::menu::item(ui, "pivot", "Unpin").clicked() {
+            if crate::ui::menu::item(ui, "unpin", "Unpin").clicked() {
                 acts.push(Act::SetPins(pins.iter().filter(|x| *x != m.id).cloned().collect()));
                 ui.close();
             }
         } else if crate::theme::enabled_group(ui, pins.len() < PIN_MAX, "All six pins are taken. Drag this onto one to swap it in", |ui| {
-            crate::ui::menu::item(ui, "pivot", "Pin to the top")
+            crate::ui::menu::item(ui, "pin", "Pin to the top")
         })
         .inner
         .clicked()

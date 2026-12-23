@@ -217,7 +217,7 @@ pub fn lane(
                     close = true;
                 }
                 if crate::suite::reachable("studio")
-                    && crate::ui::menu::item(ui, "volume", "Open the sound editor (Studio > Sound bank)").clicked()
+                    && crate::ui::menu::item(ui, "open", "Open the sound editor (Studio > Sound bank)").clicked()
                 {
                     crate::modules::request_tab("studio");
                     crate::modules::mailbox::post("studio", "view", "bank".into());

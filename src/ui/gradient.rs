@@ -253,7 +253,7 @@ pub fn editor(ui: &mut egui::Ui, id: egui::Id, g: &Editor) -> Option<Edit> {
             edit = Some(Edit::Delete(chosen));
             sel = chosen.saturating_sub(1);
         }
-        if theme::icon_btn(ui, "switch", "Flip the gradient").clicked() {
+        if theme::icon_btn(ui, "swap", "Flip the gradient").clicked() {
             edit = Some(Edit::Flip);
             if g.ordered {
                 sel = last - chosen;

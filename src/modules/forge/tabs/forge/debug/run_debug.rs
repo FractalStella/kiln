@@ -132,7 +132,7 @@ impl Engine {
     }
 
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::ui::menu::item(ui, "step_over", "Debug a built game…")
+        if crate::ui::menu::item(ui, "bug", "Debug a built game…")
             .on_hover_text("Run an exported debug build and stop at breakpoints, like Play does")
             .clicked()
         {

@@ -160,7 +160,7 @@ impl Paint {
                     crate::gfx::brush::library::send_to_editor(self.kit.brush());
                     crate::modules::request_tab("brushes");
                 }
-                reset = theme::icon_btn_if(ui, changed, "undo", "Reset the brush to how it is saved").clicked();
+                reset = theme::icon_btn_if(ui, changed, "reset", "Reset the brush to how it is saved").clicked();
             });
         });
         reset
@@ -177,7 +177,7 @@ impl Paint {
             if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_stops"), &view) {
                 gradient::apply(&mut o.gstops, edit);
             }
-            if theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
+            if theme::icon_text_button(ui, "swap", "Two colours", false, "Back to the brush and second colour").clicked() {
                 o.gstops.clear();
             }
         } else {

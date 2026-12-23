@@ -484,7 +484,7 @@ impl BuildTab {
                 ui.close();
             }
         }
-        if crate::ui::menu::item(ui, "portrait", &format!("Render image…  {}", if model { "F12" } else { "" }))
+        if crate::ui::menu::item(ui, "image", &format!("Render image…  {}", if model { "F12" } else { "" }))
             .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
             .clicked()
         {
@@ -497,7 +497,7 @@ impl BuildTab {
             ui.close();
         }
         ui.separator();
-        if crate::ui::menu::item(ui, "select", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
+        if crate::ui::menu::item(ui, "fit", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
             self.focus(scene);
             ui.close();
         }
@@ -541,7 +541,7 @@ impl BuildTab {
             ops::select_all(scene, &mut self.sel);
             ui.close();
         }
-        if crate::ui::menu::item(ui, "close", "None  Alt+A").clicked() {
+        if crate::ui::menu::item(ui, "none", "None  Alt+A").clicked() {
             ops::select_none(scene, &mut self.sel);
             ui.close();
         }
@@ -594,7 +594,7 @@ impl BuildTab {
             if crate::ui::menu::item(ui, "room", "Room  N").on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
             if crate::ui::menu::item(ui, "fog", "Fog wall  Shift+F").clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
-        } else if crate::ui::menu::item(ui, "user", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
+        } else if crate::ui::menu::item(ui, "plus", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         if !level
             && crate::ui::menu::item(ui, "vertex", "Single vertex")
                 .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
@@ -695,7 +695,7 @@ impl BuildTab {
             ui.close();
         }
         ui.separator();
-        crate::ui::menu::sub(ui, "portrait", "Reference image", |ui| {
+        crate::ui::menu::sub(ui, "image", "Reference image", |ui| {
             crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
                 if crate::ui::menu::item(ui, "", &l).clicked() {
@@ -760,7 +760,7 @@ impl BuildTab {
             ui.separator();
         }
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
+            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1004,7 +1004,7 @@ impl BuildTab {
         let mut out = None;
         let some = "Select something first";
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
+            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
             if r.on_disabled_hover_text(off).clicked() {
                 out = Some(op);
@@ -1329,7 +1329,7 @@ impl BuildTab {
                 for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
                     (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
                     (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "linked", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
+                    (Tool::Linked, "select", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
             });
             gap(ui);
             grid(ui, &mut |ui| {
@@ -1545,7 +1545,7 @@ impl BuildTab {
                     }
                     if let Some(a) = self.active_mat.filter(|a| *a != id) {
                         let an = scene.mat(a).map(|m| m.name.clone()).unwrap_or_default();
-                        if crate::ui::menu::item(ui, "switch", &format!("Replace everywhere with {an}"))
+                        if crate::ui::menu::item(ui, "replace", &format!("Replace everywhere with {an}"))
                             .on_hover_text("Every face in the level that uses this texture gets the active one")
                             .clicked()
                         {
@@ -1565,7 +1565,7 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "shaders", "Edit material…").clicked() {
+                if crate::ui::menu::item(ui, "edit", "Edit material…").clicked() {
                     self.active_mat = Some(id);
                     self.want_panel = Some(super::docks::LOOK);
                     self.hide_side = false;
@@ -1824,10 +1824,10 @@ impl BuildTab {
                     let Some(o) = scene.objects.get(i) else { continue };
                     use crate::ui::tree_list::{Part, Row};
                     let kind = match o.kind {
-                        ObjKind::Mesh => "mesh",
+                        ObjKind::Mesh => "cube",
                         ObjKind::Light => "light",
                         ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "empty",
+                        ObjKind::Empty => "axes",
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
@@ -1840,12 +1840,12 @@ impl BuildTab {
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            if crate::theme::eye_toggle(ui, o.visible).clicked() {
+                            if crate::theme::eye_toggle(ui, o.visible, "Show / hide").clicked() {
                                 toggles.push((o.id, 0));
                             }
                         }
                         Part::Picture => {
-                            crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                            crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
                         }
                         Part::Marks => {
                             if o.fog.is_some() {
@@ -1901,7 +1901,7 @@ impl BuildTab {
             },
         );
         if scene.objects.is_empty() {
-            crate::theme::empty_note(ui, "star", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
@@ -2219,7 +2219,7 @@ impl BuildTab {
                         done = true;
                         structural = true;
                     }
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(k.clone());
                     }
                 });
@@ -2433,7 +2433,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     changed |= ui.add(crate::theme::kit::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed();
                     changed |= ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0)).changed();
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(i);
                     }
                 });

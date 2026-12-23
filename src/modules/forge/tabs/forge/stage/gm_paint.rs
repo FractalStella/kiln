@@ -64,10 +64,10 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label("Floor level");
                     ui.add(crate::theme::kit::DragValue::new(&mut state.floor).speed(0.2));
-                    if crate::theme::small(ui, "▲").clicked() {
+                    if crate::theme::icon_btn(ui, "up", "One floor up").clicked() {
                         state.floor += 1;
                     }
-                    if crate::theme::small(ui, "▼").clicked() {
+                    if crate::theme::icon_btn(ui, "down", "One floor down").clicked() {
                         state.floor -= 1;
                     }
                 });

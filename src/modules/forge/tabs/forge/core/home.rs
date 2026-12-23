@@ -302,7 +302,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if scripts.is_empty() {
-                            crate::theme::empty_note(ui, "text", "No scripts yet", "");
+                            crate::theme::empty_note(ui, "script", "No scripts yet", "");
                         }
                         for (edited, script) in scripts.iter().take(5) {
                             let relative: String = res_path(&project, script);
@@ -384,10 +384,10 @@ impl Engine {
                                     rows.sort_by_key(|(_, d)| d.warn);
                                     for (path, d) in rows.into_iter().take(6) {
                                         ui.horizontal(|ui| {
-                                            ui.label(
-                                                RichText::new(if d.warn { "▲" } else { "●" })
-                                                    .size(crate::theme::text::SMALL)
-                                                    .color(if d.warn { crate::theme::WARNING } else { crate::theme::DANGER }),
+                                            theme::icon_mark(
+                                                ui,
+                                                if d.warn { "warning" } else { "error" },
+                                                if d.warn { crate::theme::WARNING } else { crate::theme::DANGER },
                                             );
                                             let name: String =
                                                 path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

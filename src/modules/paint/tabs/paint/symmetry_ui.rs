@@ -202,7 +202,8 @@ impl Paint {
             ui.add(crate::theme::BarSlider::new(&mut at.0, 0.0..=100.0, "Centre X").icon("move", crate::theme::GROUP_5).suffix(" %"));
             ui.add(crate::theme::BarSlider::new(&mut at.1, 0.0..=100.0, "Centre Y").icon("move", crate::theme::GROUP_5).suffix(" %"));
             o.at = (at.0 / 100.0, at.1 / 100.0);
-            if crate::theme::icon_text_button(ui, "fit", "Centre", false, "Centre the axis on the canvas and stand it upright").clicked() {
+            if crate::theme::icon_text_button(ui, "center", "Centre", false, "Centre the axis on the canvas and stand it upright").clicked()
+            {
                 o.at = (0.5, 0.5);
                 o.angle = 0.0;
             }

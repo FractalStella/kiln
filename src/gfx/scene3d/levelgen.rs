@@ -446,7 +446,7 @@ fn gen_size(ui: &mut egui::Ui, g: &mut GenOpts) {
     ui.horizontal(|ui| {
         ui.label("Seed");
         ui.add(crate::theme::kit::DragValue::new(&mut g.seed));
-        if crate::theme::btn(ui, "🎲 Shuffle").on_hover_text("A new random layout").clicked() {
+        if crate::theme::btn(ui, "Shuffle").on_hover_text("A new random layout").clicked() {
             g.edit = None;
             g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;
         }

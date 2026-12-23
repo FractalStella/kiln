@@ -52,7 +52,7 @@ const LEVEL_PANELS: [Panel; 10] = [
     ENV_PANEL,
     SHAPES_PANEL,
     TEXTURES_PANEL,
-    panel(GENERATE, "cube", "Generate", theme::GROUP_2),
+    panel(GENERATE, "sparkle", "Generate", theme::GROUP_2),
     panel(CHECK, "check", "Checker", theme::GROUP_4),
 ];
 /// The tabs of the shelf. Model has the first two.

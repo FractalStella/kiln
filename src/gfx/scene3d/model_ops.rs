@@ -684,12 +684,8 @@ impl BuildTab {
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let arrow = if last.open { "▼" } else { "▶" };
-                    if ui
-                        .add(crate::theme::kit::Button::new(format!("{arrow} {}", last.what.title())).frame_when_inactive(false))
-                        .on_hover_text("Adjust the last operation (F9)")
-                        .clicked()
-                    {
+                    let arrow = if last.open { "down" } else { "right" };
+                    if crate::theme::icon_text_button(ui, arrow, last.what.title(), false, "Adjust the last operation (F9)").clicked() {
                         last.open = !last.open;
                     }
                     if !last.open {

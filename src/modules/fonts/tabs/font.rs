@@ -1529,21 +1529,19 @@ impl FontTab {
                 out = Some("open");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, has, "duplicate", "Copy drawing")
-                .on_disabled_hover_text("This character is not drawn yet")
-                .clicked()
+            if crate::ui::menu::item_if(ui, has, "copy", "Copy drawing").on_disabled_hover_text("This character is not drawn yet").clicked()
             {
                 out = Some("copy");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, self.clip.is_some(), "import", "Paste drawing")
+            if crate::ui::menu::item_if(ui, self.clip.is_some(), "paste", "Paste drawing")
                 .on_disabled_hover_text("Copy a drawing first")
                 .clicked()
             {
                 out = Some("paste");
                 ui.close();
             }
-            if crate::ui::menu::item_if(ui, has, "close", "Clear").on_disabled_hover_text("This character is not drawn yet").clicked() {
+            if crate::ui::menu::item_if(ui, has, "clear", "Clear").on_disabled_hover_text("This character is not drawn yet").clicked() {
                 out = Some("clear");
                 ui.close();
             }
@@ -1576,10 +1574,8 @@ impl FontTab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let at = self.list.iter().position(|c| *c == self.sel);
-            if ui
-                .add_enabled(at.is_some_and(|i| i > 0), crate::theme::kit::Button::new("‹"))
+            if crate::theme::icon_btn_if(ui, at.is_some_and(|i| i > 0), "left", "Previous character (Left arrow)")
                 .on_disabled_hover_text("This is the first one")
-                .on_hover_text("Previous character (Left arrow)")
                 .clicked()
             {
                 if let Some(i) = at {
@@ -1591,10 +1587,8 @@ impl FontTab {
                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                     .color(theme::TEXT),
             );
-            if ui
-                .add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), crate::theme::kit::Button::new("›"))
+            if crate::theme::icon_btn_if(ui, at.is_some_and(|i| i + 1 < self.list.len()), "right", "Next character (Right arrow)")
                 .on_disabled_hover_text("This is the last one")
-                .on_hover_text("Next character (Right arrow)")
                 .clicked()
             {
                 if let Some(i) = at {
@@ -2101,7 +2095,7 @@ impl Tab for FontTab {
         "font"
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if crate::ui::menu::item(ui, "", "Save template pages…").clicked() {
+        if crate::ui::menu::item(ui, "save", "Save template pages…").clicked() {
             self.todo.push("template");
             ui.close();
         }
@@ -2117,7 +2111,7 @@ impl Tab for FontTab {
             self.todo.push("accents");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "delete", "Clear this character").on_hover_text("Delete").clicked() {
+        if crate::ui::menu::item(ui, "clear", "Clear this character").on_hover_text("Delete").clicked() {
             self.todo.push("clear");
             ui.close();
         }

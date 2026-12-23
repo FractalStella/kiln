@@ -105,11 +105,7 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
 impl Engine {
     fn library_back(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
-        if ui
-            .add_enabled(can, crate::theme::kit::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
-            .on_disabled_hover_text("Nothing to go back to")
-            .on_hover_text("Back to the folder before")
-            .clicked()
+        if crate::theme::icon_btn_if(ui, can, "left", "Back to the folder before").on_disabled_hover_text("Nothing to go back to").clicked()
         {
             if let Some(dir) = self.xf.x.lib.back.pop() {
                 let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
@@ -122,7 +118,7 @@ impl Engine {
     }
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        crate::theme::kit::menu_button(ui, "⋯", |ui| {
+        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: search text, asset library, sorting and more")).show(|ui| {
             if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()
@@ -162,7 +158,7 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            crate::ui::menu::sub(ui, "rows", "Sort by", |ui| {
+            crate::ui::menu::sub(ui, "sort", "Sort by", |ui| {
                 for (index, name) in super::libx::SORTS.iter().enumerate() {
                     if crate::ui::menu::choice(ui, self.xf.x.lib.sort as usize == index, &name).clicked() {
                         self.xf.x.lib.sort = index as u8;
@@ -186,9 +182,7 @@ impl Engine {
                         .on_hover_text("Ctrl+scroll does this too");
                 });
             }
-        })
-        .response
-        .on_hover_text("Search text, asset library, sorting and more");
+        });
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
@@ -205,7 +199,7 @@ impl Engine {
                 ui.close();
             }
             self.add_editor_menu(ui);
-            if crate::ui::menu::item(ui, "pen", "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
+            if crate::ui::menu::item(ui, "script", "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
                 acts.push(Act::NewScript(None));
                 ui.close();
             }

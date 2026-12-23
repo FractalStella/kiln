@@ -985,7 +985,7 @@ impl Studio {
     }
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
-        if crate::ui::menu::item(ui, "loop", "Look for new microphones").on_hover_text("After plugging one in").clicked() {
+        if crate::ui::menu::item(ui, "refresh", "Look for new microphones").on_hover_text("After plugging one in").clicked() {
             self.inputs = rec::list_inputs();
         }
         if self.rec.is_some() {
@@ -1117,14 +1117,12 @@ impl Studio {
                     let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, 40.0), Sense::click(), "Track");
                     let p = ui.painter();
                     crate::theme::look::row(p, r, crate::theme::look::State::row(i == cur, resp.hovered()));
-                    let num = if l.takes.is_empty() { format!("{}", i + 1) } else { "✔".into() };
-                    p.text(
-                        r.left_center() + vec2(14.0, 0.0),
-                        Align2::CENTER_CENTER,
-                        num,
-                        FontId::monospace(crate::theme::text::SMALL),
-                        if l.takes.is_empty() { TEXT_MUTED } else { SUCCESS },
-                    );
+                    let mark = r.left_center() + vec2(14.0, 0.0);
+                    if l.takes.is_empty() {
+                        p.text(mark, Align2::CENTER_CENTER, i + 1, FontId::monospace(crate::theme::text::SMALL), TEXT_MUTED);
+                    } else {
+                        crate::theme::glyph(p, "check", mark, SUCCESS);
+                    }
                     let clip = p.with_clip_rect(r.shrink2(vec2(6.0, 2.0)));
                     clip.text(
                         r.left_top() + vec2(30.0, 12.0),
@@ -1232,20 +1230,20 @@ impl Studio {
         let nav = |ui: &mut egui::Ui, r: Rect, t: &str| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                 crate::theme::enabled_group(ui, can, "Needs a script, and no recording running", |ui| {
-                    ui.add_sized(r.size(), crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend))
+                    crate::theme::btn_icon_wide(ui, crate::theme::action_icon(t), t, r.width())
                 })
                 .inner
                 .on_disabled_hover_text("Needs a script, and no recording running")
             })
             .inner
         };
-        if nav(ui, prev, "◀  Previous line").on_hover_text("Up / P").clicked() {
+        if nav(ui, prev, "Previous line").on_hover_text("Up / P").clicked() {
             self.s.cur = self.s.cur.saturating_sub(1);
             if let Some(t) = self.s.lines[self.s.cur].takes.last() {
                 self.take = Some(*t);
             }
         }
-        if nav(ui, next, "Next line  ▶").on_hover_text("Down / N").clicked() {
+        if nav(ui, next, "Next line").on_hover_text("Down / N").clicked() {
             self.s.cur = (self.s.cur + 1).min(self.s.lines.len() - 1);
             if let Some(t) = self.s.lines[self.s.cur].takes.last() {
                 self.take = Some(*t);
@@ -1269,7 +1267,7 @@ impl Studio {
             if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
             theme::bar(ui, "st_meter", theme::size::CONTROL, theme::Slots { left: Some(Box::new(|ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); })), centre: None, right: Some(Box::new(|ui| { ui.spacing_mut().slider_width = 100.0;
                     let learned = self.s.noise.len() == fx::BINS;
-                    if ui.add_enabled(!self.recording(), crate::theme::kit::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
+                    if ui.add_enabled(!self.recording(), crate::theme::kit::Button::new(RichText::new(if learned { "Room tone learned" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
             })) });
@@ -1300,7 +1298,7 @@ impl Studio {
                     .add(
                         crate::theme::kit::Button::selectable(
                             self.take == Some(*t),
-                            format!("{}Take {}  {:.1}s", if st { "★ " } else { "" }, k + 1, secs_of(*t)),
+                            format!("{} {}  {:.1}s", if st { "Best take" } else { "Take" }, k + 1, secs_of(*t)),
                         )
                         .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                     )
@@ -1388,7 +1386,7 @@ impl Studio {
                 id,
                 a,
                 b,
-                name: format!("{}{name}", if star { "★ " } else { "" }),
+                name: format!("{name}{}", if star { " (starred)" } else { "" }),
                 sel: self.sel.contains(&id),
                 color: crate::sfx::ui::sound_color(id),
             })
@@ -1420,7 +1418,7 @@ impl Studio {
         ui.horizontal_wrapped(|ui| {
             let has_sel = self.wave.sel_sorted().is_some();
             if ui
-                .add_enabled(has_sel, crate::theme::kit::Button::new(RichText::new("✂  Make clip from selection").strong()))
+                .add_enabled(has_sel, crate::theme::kit::Button::new(RichText::new("Make clip from selection").strong()))
                 .on_disabled_hover_text("Drag over the waveform to select a part first")
                 .on_hover_text("Enter - drag across the waveform first")
                 .clicked()
@@ -1581,7 +1579,7 @@ impl Studio {
                 );
             }
             if chain.is_empty() {
-                crate::theme::empty_note(ui, "star", "No processing - clips stay raw", "");
+                crate::theme::empty_note(ui, "empty", "No processing - clips stay raw", "");
             }
         });
         if let Some(i) = learn {
@@ -1812,7 +1810,7 @@ impl Studio {
                     crate::theme::look::row(ui.painter(), r, crate::theme::look::State::row(on, resp.hovered()));
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }
-                    if row.add(crate::theme::kit::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { DECORATION } else { TEXT_MUTED })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
+                    if crate::theme::icon_text_button(&mut row, "star", "", *st, "Star or favourite").clicked() { star = Some(*id); }
                     match self.renaming.as_mut().filter(|r| r.0 == *id) {
                         Some((_, text, first)) => {
                             let field = row.add(crate::theme::kit::TextEdit::singleline(text).desired_width(250.0));

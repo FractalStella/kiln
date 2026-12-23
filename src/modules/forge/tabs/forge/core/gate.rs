@@ -109,13 +109,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
         theme::TEXT_SECONDARY,
     );
     if here {
-        p.text(
-            egui::pos2(rect.right() - 12.0, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            "✓",
-            egui::FontId::proportional(theme::text::BODY),
-            theme::ACCENT,
-        );
+        theme::glyph(p, "check", egui::pos2(rect.right() - 18.0, rect.center().y), theme::ACCENT);
     }
     resp.on_hover_text(game.display().to_string())
 }

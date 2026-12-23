@@ -1440,7 +1440,7 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.set_width(width - 24.0);
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
-                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        theme::glyph(ui.painter(), "import", r.center(), theme::SUCCESS);
                         ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
                     });
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());

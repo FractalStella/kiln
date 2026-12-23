@@ -437,7 +437,7 @@ impl Rig2d {
         if cams.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No camera yet",
                 "add one above. Without a camera, exports use the auto bounds of the animation.",
             );

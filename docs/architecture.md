@@ -33,7 +33,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | **Look** | | |
 | Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
 | How rest, hover, pressed, selected, off, error and key focus look | `theme::look` (`row`, `tile`, `choice`, `control`, `main` in a `State`), `theme::focus_ring` | same |
-| An icon | `theme::Icon`, being built (2.10) | `theme::glyph` (every id is drawn in theme/glyphs.rs; a test finds ids in the source that nothing draws) |
+| An icon | `theme::glyph` (by id), `icon_mark` in a row, `fold_mark` for a row that folds, `action_icon` for the icon of a label; which action has which icon: `ACTIONS` in theme/icons.rs | same (tests find ids that nothing draws, two icons that look the same, a label with another action's icon, and font symbols) |
 | Colour of a kind of file, node, status or track | `theme::Thing`, `theme::Change`, `theme::Track` (docs/design.md, Kinds); a tool or action icon is `theme::TOOL` or `theme::icon_ink` | same; `suite::colour_of` for modules |
 | **Controls** | | |
 | Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |

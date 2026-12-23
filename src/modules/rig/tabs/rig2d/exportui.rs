@@ -408,7 +408,7 @@ impl Rig2d {
                 }
                 self.commit();
             }
-            if theme::icon_btn(ui, "close", "Forget this export").clicked() {
+            if theme::icon_btn(ui, "delete", "Forget this export").clicked() {
                 if let Some(d) = self.doc.as_mut() {
                     d.ext.export_to = None;
                 }

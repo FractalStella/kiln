@@ -41,7 +41,6 @@ forge-ui src/modules/audio/tabs/music/arrange.rs 2
 forge-ui src/modules/audio/tabs/studio.rs 2
 forge-ui src/modules/cut/tabs/cut/panels.rs 4
 forge-ui src/modules/fonts/tabs/font.rs 3
-forge-ui src/modules/forge/tabs/forge/anim/anim_panel.rs 1
 forge-ui src/modules/forge/tabs/forge/anim/frame_strip.rs 1
 forge-ui src/modules/forge/tabs/forge/assets/assets.rs 1
 forge-ui src/modules/forge/tabs/forge/assets/parts_ui.rs 2
@@ -83,7 +82,6 @@ forge-ui src/modules/scribe/tabs/scribe.rs 2
 forge-ui src/modules/texture/tabs/patterns.rs 7
 forge-ui src/modules/texture/tabs/shaders.rs 2
 forge-ui src/modules/tiles/tabs/tiles.rs 2
-forge-ui src/ui/theme/kit/choice.rs 1
 key src/app/home/add.rs 1
 key src/app/home/guide.rs 1
 key src/app/home/mod.rs 4
@@ -289,7 +287,6 @@ window src/app/shell/menus.rs 3
 window src/app/shell/prefs_window.rs 1
 window src/app/shell/usage_window.rs 2
 window src/gfx/scene3d/geonodewin.rs 1
-window src/gfx/scene3d/levelgen.rs 1
 window src/gfx/scene3d/matnodes.rs 1
 window src/gfx/scene3d/normalbake.rs 1
 window src/gfx/scene3d/rendering.rs 1

@@ -248,12 +248,15 @@ impl Engine {
                         }
                     },
                 );
-                if crate::theme::btn_if(ui, self.xf.x.assets.page > 0, "‹").on_disabled_hover_text("This is the first page").clicked() {
+                if crate::theme::icon_btn_if(ui, self.xf.x.assets.page > 0, "left", "Previous page")
+                    .on_disabled_hover_text("This is the first page")
+                    .clicked()
+                {
                     self.xf.x.assets.page -= 1;
                     wanted_search = true;
                 }
                 ui.label(format!("Page {} of {}", self.xf.x.assets.page + 1, self.xf.x.assets.pages.max(1)));
-                if crate::theme::btn_if(ui, self.xf.x.assets.page + 1 < self.xf.x.assets.pages, "›")
+                if crate::theme::icon_btn_if(ui, self.xf.x.assets.page + 1 < self.xf.x.assets.pages, "right", "Next page")
                     .on_disabled_hover_text("This is the last page")
                     .clicked()
                 {

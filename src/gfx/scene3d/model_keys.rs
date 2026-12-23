@@ -2605,25 +2605,8 @@ impl BuildTab {
                                             chosen = Some(entry.0);
                                         }
                                         let on = starred.iter().any(|n| n.eq_ignore_ascii_case(entry.1));
-                                        if ui
-                                            .add(
-                                                crate::theme::kit::Button::new(
-                                                    egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
-                                                        crate::theme::ACCENT
-                                                    } else {
-                                                        crate::theme::TEXT_MUTED
-                                                    }),
-                                                )
-                                                .frame_when_inactive(false)
-                                                .min_size(egui::vec2(22.0, 0.0)),
-                                            )
-                                            .on_hover_text(if on {
-                                                "Remove from quick favourites (Q)"
-                                            } else {
-                                                "Add to quick favourites (Q)"
-                                            })
-                                            .clicked()
-                                        {
+                                        let tip = if on { "Remove from quick favourites (Q)" } else { "Add to quick favourites (Q)" };
+                                        if crate::theme::icon_text_button(ui, "star", "", on, tip).clicked() {
                                             star = Some(entry.1);
                                         }
                                     });

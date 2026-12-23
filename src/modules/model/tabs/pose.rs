@@ -146,7 +146,7 @@ impl Tab for Pose {
             self.todo.push("frame");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "undo", "Reset the camera   Home").clicked() {
+        if crate::ui::menu::item(ui, "reset", "Reset the camera   Home").clicked() {
             self.todo.push("home");
             ui.close();
         }

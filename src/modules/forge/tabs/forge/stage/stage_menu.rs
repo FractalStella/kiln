@@ -65,7 +65,7 @@ impl Engine {
                 acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "import", "Paste   Ctrl+V").clicked() {
+            if crate::ui::menu::item(ui, "paste", "Paste   Ctrl+V").clicked() {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }

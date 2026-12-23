@@ -160,7 +160,7 @@ fn mb(b: u64) -> String {
 
 pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
     use crate::theme::kit::{form_row, section_card};
-    section_card(ui, "Lean report", "What goes into the exported game and what stays out", "setup", |ui| {
+    section_card(ui, "Lean report", "What goes into the exported game and what stays out", "sliders", |ui| {
         let line = |ui: &mut egui::Ui, label: &str, tip: &str, text: String| {
             form_row(ui, label, tip, |ui| {
                 ui.add(egui::Label::new(RichText::new(text).size(crate::theme::text::BODY).color(theme::TEXT)).wrap());

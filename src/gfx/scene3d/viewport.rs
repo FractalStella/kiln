@@ -1067,7 +1067,9 @@ impl BuildTab {
         let edit = self.sel.mode != Mode::Object;
         let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
         let row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str| {
-            crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k)).on_disabled_hover_text("Select something first").clicked()
+            crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"))
+                .on_disabled_hover_text("Select something first")
+                .clicked()
         };
         if edit {
             if row(ui, n > 0, "Move freely", "G") {

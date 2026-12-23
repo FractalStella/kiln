@@ -63,7 +63,7 @@ impl Paint {
         } else {
             format!("Reference images ({n})")
         };
-        crate::ui::menu::sub(ui, "assets", "References", |ui| {
+        crate::ui::menu::sub(ui, "image", "References", |ui| {
             if crate::ui::menu::item(ui, "plus", "Add reference image…")
                 .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()

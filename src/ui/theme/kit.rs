@@ -22,6 +22,7 @@ pub use field::{DragValue, TextEdit};
 pub use row::{
     PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, shown_value, slider_row,
 };
+pub(super) use section::fold_arrow;
 pub use section::{
     Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, item_card, section, section_card,
     section_card_fold, section_row, section_title,

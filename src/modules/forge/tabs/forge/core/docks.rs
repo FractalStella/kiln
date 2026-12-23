@@ -25,13 +25,13 @@ const fn tab(glyph: &'static str, name: &'static str) -> PanelTab<'static> {
 
 const PANELS: [(&str, PanelTab<'static>); 9] = [
     (PARTS, tab("nodes", "Parts")),
-    (TRAITS, tab("setup", "Traits")),
+    (TRAITS, tab("sliders", "Traits")),
     (LINKS, tab("linked", "Links")),
     (FILES, tab("folder", "Files")),
     (ANIMATE, tab("animate", "Animate")),
     (TILES, tab("grid", "Tiles")),
     (AUDIO, tab("music", "Audio")),
-    (OUTPUT, tab("rows_compact", "Output")),
+    (OUTPUT, tab("terminal", "Output")),
     (CHANGES, tab("git", "Changes")),
 ];
 

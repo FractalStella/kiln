@@ -128,10 +128,10 @@ impl KeyEditor {
                     }
                 }
             }
-            if theme::icon_btn_if(ui, keys.is_some(), "close", "Remove the keys").clicked() {
+            if theme::icon_btn_if(ui, keys.is_some(), "delete", "Remove the keys").clicked() {
                 keymap::set(tab, action, None);
             }
-            if theme::icon_btn_if(ui, keymap::is_changed(tab, action), "undo", "Put back the default keys").clicked() {
+            if theme::icon_btn_if(ui, keymap::is_changed(tab, action), "reset", "Put back the default keys").clicked() {
                 keymap::set(tab, action, action.keys);
             }
             if let Some(k) = keys {

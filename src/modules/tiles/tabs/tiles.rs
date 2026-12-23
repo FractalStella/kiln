@@ -1091,7 +1091,7 @@ impl Tiles {
             ui.add_space(10.0);
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles",
                 "",
             );
@@ -1260,20 +1260,7 @@ impl Tiles {
             for i in (0..self.map.layers.len()).rev() {
                 ui.horizontal(|ui| {
                     let on = self.map.layers[i].visible;
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
-                                theme::ACCENT
-                            } else {
-                                theme::TEXT_MUTED
-                            }))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .frame(false)
-                            .wide(22.0),
-                        )
-                        .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
-                        .clicked()
-                    {
+                    if theme::eye_toggle(ui, on, if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() {
                         self.map.layers[i].visible = !on;
                     }
                     if i == self.layer && self.renaming {
@@ -1301,7 +1288,7 @@ impl Tiles {
                         }
                         crate::ui::menu::right_click(&r, |ui| {
                             self.layer = i;
-                            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+                            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                                 self.renaming = true;
                                 ui.close();
                             }
@@ -1823,7 +1810,7 @@ impl Tab for Tiles {
             self.todo.push("sheet");
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, has, "", "Save this tileset as PNG…")
+        if crate::ui::menu::item_if(ui, has, "save", "Save this tileset as PNG…")
             .on_disabled_hover_text("Make or import a tileset first")
             .clicked()
         {

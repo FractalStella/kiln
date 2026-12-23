@@ -298,7 +298,7 @@ fn interact(
             picks.set = layout.groups[k].members.iter().copied().collect();
         }
         crate::ui::menu::right_click(&r, |ui| {
-            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                 picks.renaming = Some((k, layout.groups[k].name.clone()));
                 ui.close();
             }
@@ -306,7 +306,7 @@ fn interact(
                 picks.set = layout.groups[k].members.iter().copied().collect();
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "group", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
+            if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
                 drop_group = Some(k);
                 ui.close();
             }

@@ -213,7 +213,7 @@ impl BuildTab {
         let mut make = false;
         let fresh = std::mem::take(&mut mover.fresh);
         let shown = crate::ui::menu::at_point(ctx, egui::Id::unique("move_to_collection"), mover.at, "Move to collection", |ui| {
-            if crate::ui::menu::item(ui, "close", "No collection").clicked() {
+            if crate::ui::menu::item(ui, "none", "No collection").clicked() {
                 picked = Some(None);
             }
             for c in &scene.collections {
@@ -294,7 +294,7 @@ impl BuildTab {
                 let line = Row::new(egui::Id::unique(("collection_row", c.id)), &label).eye_right().lock(c.locked);
                 let hr = line.show(ui, |ui, part| match part {
                     Part::Eye => {
-                        if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
+                        if crate::theme::eye_toggle(ui, c.visible, "Show or hide everything in it").clicked() {
                             change = Some((c.id, !c.visible, c.locked));
                         }
                     }

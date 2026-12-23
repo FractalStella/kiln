@@ -918,7 +918,7 @@ impl Rooms {
                     ui.horizontal(|ui| {
                         crate::theme::kit::checkbox(ui, &mut b.0, "");
                         ui.add(egui::Label::new(&b.1).truncate());
-                        if crate::theme::small(ui, "✖").on_hover_text("Remove").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             drop = Some(k);
                         }
                     });

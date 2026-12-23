@@ -745,7 +745,7 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
                     obj[fd.key] = if fd.key == "value" { parse_scalar(&s) } else { json!(s) };
                 }
                 if fd.kind == K::Path && !files.is_empty() {
-                    crate::theme::kit::menu_button(ui, "…", |ui| {
+                    crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
                         egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for p in files {
                                 if crate::ui::menu::item(ui, "", &p).clicked() {
@@ -882,7 +882,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
         for (i, part) in list.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
                 ui.horizontal_top(|ui| {
-                    if theme::sbtn(ui, "x").on_hover_text("Remove this condition").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove this condition").clicked() {
                         gone = Some(i);
                     }
                     ui.vertical(|ui| cond_ui(ui, part));
@@ -957,19 +957,19 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                 ui.label(RichText::new(label).color(theme::ACCENT).strong());
                 ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::sbtn(ui, "x").on_hover_text("Delete").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {
                         del = Some(i);
                     }
-                    if theme::sbtn(ui, "⧉").on_hover_text("Duplicate").clicked() {
+                    if crate::theme::icon_btn(ui, "duplicate", "Duplicate").clicked() {
                         dup = Some(i);
                     }
                     if theme::sbtn(ui, "Copy").on_hover_text("Copy, to paste here or in another event").clicked() {
                         ui.data_mut(|d| d.insert_temp(clipboard_id(), list[i].clone()));
                     }
-                    if i + 1 < n && theme::sbtn(ui, "↓").clicked() {
+                    if i + 1 < n && theme::icon_btn(ui, "down", "Move down").clicked() {
                         mv = Some((i, 1));
                     }
-                    if i > 0 && theme::sbtn(ui, "↑").clicked() {
+                    if i > 0 && theme::icon_btn(ui, "up", "Move up").clicked() {
                         mv = Some((i, -1));
                     }
                 });
@@ -1009,7 +1009,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                             if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
                                 o["text"] = json!(s);
                             }
-                            if theme::sbtn(ui, "x").clicked() {
+                            if theme::icon_btn(ui, "delete", "Remove").clicked() {
                                 rm = Some(k);
                             }
                         });
@@ -1047,7 +1047,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
             if let Some(copied) = ui.data(|d| d.get_temp::<Value>(clipboard_id())) {
                 let name = CMDS.iter().find(|c| copied["c"] == c.0).map_or("command", |c| c.1);
-                if crate::ui::menu::item(ui, "import", &format!("Paste: {name}")).clicked() {
+                if crate::ui::menu::item(ui, "paste", &format!("Paste: {name}")).clicked() {
                     list.push(copied);
                     ui.close();
                 }
@@ -1545,7 +1545,7 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         pch |= ui.add(crate::theme::kit::TextEdit::singleline(k).desired_width(100.0)).changed();
                                         pch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(300.0)).changed();
-                                        crate::theme::kit::menu_button(ui, "…", |ui| {
+                                        crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
                                             egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                                                 for p in files
                                                     .iter()
@@ -1559,7 +1559,7 @@ impl Engine {
                                                 }
                                             });
                                         });
-                                        if theme::sbtn(ui, "x").clicked() {
+                                        if theme::icon_btn(ui, "delete", "Remove").clicked() {
                                             rm = Some(i);
                                         }
                                     });
@@ -1659,7 +1659,7 @@ impl Engine {
                                             m[k] = json!(s);
                                             ch = true;
                                         }
-                                        crate::theme::kit::menu_button(ui, "…", |ui| {
+                                        crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
                                             egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                                                 for p in &files {
                                                     if crate::ui::menu::item(ui, "", &p).clicked() {
@@ -1710,7 +1710,7 @@ impl Engine {
                                             .add(crate::theme::kit::TextEdit::singleline(k).desired_width(90.0).hint_text("mosaic"))
                                             .changed();
                                         vch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(320.0)).changed();
-                                        if theme::sbtn(ui, "x").clicked() {
+                                        if theme::icon_btn(ui, "delete", "Remove").clicked() {
                                             rm = Some(i);
                                         }
                                     });
@@ -1782,7 +1782,7 @@ impl Engine {
                         crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
                             ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
                             for p in &hs.ledger_problems {
-                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARNING).size(crate::theme::text::BODY));
+                                theme::note(ui, theme::Tone::Gold, p);
                             }
                         });
                     } else {
@@ -1811,7 +1811,7 @@ impl Engine {
                                 &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" }),
                             );
                             for p in &hs.ledger_problems {
-                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARNING).size(crate::theme::text::BODY));
+                                theme::note(ui, theme::Tone::Gold, p);
                             }
                         }
                         theme::section(ui, "Moments");

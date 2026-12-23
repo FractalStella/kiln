@@ -160,26 +160,32 @@ impl Engine {
                 };
                 crate::ui::menu::right_click(&label, |ui| {
                     let clip_id = egui::Id::unique("insp_clip");
-                    if item.t != 24 && crate::ui::menu::item(ui, "duplicate", "Copy Value").clicked() {
+                    if item.t != 24 && crate::ui::menu::item(ui, "copy", "Copy Value").clicked() {
                         ui.ctx().copy_text(item.s.clone());
                         ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
                         ui.close();
                     }
                     let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
                     if item.t != 24
-                        && crate::ui::menu::item_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "import", "Paste Value").clicked()
+                        && crate::ui::menu::item_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "paste", "Paste Value").clicked()
                     {
                         if let Some((_, value)) = clip {
                             acts.push(Act::SetProp(item.n.clone(), value));
                         }
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "duplicate", "Copy Property Path").clicked() {
+                    if crate::ui::menu::item(ui, "copy", "Copy Property Path").clicked() {
                         ui.ctx().copy_text(item.n.clone());
                         ui.close();
                     }
                     ui.separator();
-                    if crate::ui::menu::item(ui, "pivot", if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
+                    if crate::ui::menu::item(
+                        ui,
+                        if pinned { "unpin" } else { "pin" },
+                        if pinned { "Unpin from Main" } else { "Pin to Main" },
+                    )
+                    .clicked()
+                    {
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pin_ask"), item.n.clone()));
                         ui.close();
                     }
@@ -197,11 +203,10 @@ impl Engine {
                     if linked || hit.hovered() {
                         ui.painter().rect_filled(spot, 4.0, if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::CONTROL });
                     }
-                    ui.painter().text(
+                    theme::glyph(
+                        ui.painter(),
+                        if linked { "link" } else { "unlink" },
                         spot.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "⇔",
-                        egui::FontId::proportional(crate::theme::text::BODY),
                         if linked { theme::ACCENT } else { theme::TEXT_MUTED },
                     );
                     if hit
@@ -225,12 +230,7 @@ impl Engine {
             && self.sel != self.anim_for
             && matches!(item.t, 1..=3 | 4 | 5..=20 | 21);
         let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
-            if keyable
-                && ui
-                    .add(crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT)).wide(24.0))
-                    .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
-                    .clicked()
-            {
+            if keyable && theme::icon_btn(ui, "key", &format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur)).clicked() {
                 acts.push(Act::Call(
                     "anim_key",
                     json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
@@ -247,12 +247,7 @@ impl Engine {
                 return false;
             }
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
-            child.spacing_mut().button_padding.x = 3.0;
-            child.spacing_mut().interact_size.x = 22.0;
-            child
-                .put(slot, crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 0.0)))
-                .on_hover_text("Back to the default")
-                .clicked()
+            theme::icon_btn(&mut child, "reset", "Back to the default").clicked()
         };
         if too_wide {
             ui.horizontal(|ui| {
@@ -283,10 +278,10 @@ impl Engine {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     ui.set_max_width(value_width);
                     if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
-                        if crate::theme::small(ui, "▶").on_hover_text("Listen").clicked() {
+                        if crate::theme::icon_btn(ui, "play", "Listen").clicked() {
                             acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
                         }
-                        if crate::theme::small(ui, "■").on_hover_text("Stop").clicked() {
+                        if crate::theme::icon_btn(ui, "stop", "Stop").clicked() {
                             acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
                         }
                     }
@@ -312,9 +307,8 @@ impl Engine {
                             .inner;
                     }
                     if slot {
-                        crate::theme::kit::menu_button(ui, "▾", |ui| self.res_slot_menu(ui, item, acts))
-                            .response
-                            .on_hover_text("New, load, edit, copy or clear this resource");
+                        let more = theme::icon_btn(ui, "down", "This resource: new, load, edit, copy or clear");
+                        crate::ui::menu::of(&more).show(|ui| self.res_slot_menu(ui, item, acts));
                     }
                 }
                 let tall = child.min_rect().height().max(theme::ROW_H);

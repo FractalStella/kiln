@@ -409,7 +409,7 @@ impl RefBoard {
     fn item_menu(&mut self, ui: &mut egui::Ui, k: usize) {
         let note = self.doc.items[k].is_note();
         let rows: [(&str, &crate::ui::actions::Action, bool); 6] = [
-            ("pen", &actions::EDIT, note),
+            ("edit", &actions::EDIT, note),
             ("mirror", &actions::FLIP, !note),
             ("rotate", &actions::TURN, true),
             ("up", &actions::FRONT, true),
@@ -429,7 +429,7 @@ impl RefBoard {
     /// The menu of the empty board: a paste has no button elsewhere.
     fn board_menu(&mut self, ui: &mut egui::Ui) {
         let keys = crate::ui::keymap::reserved_label("paste").unwrap_or_default();
-        if crate::ui::menu::item(ui, "import", &format!("Paste  {keys}")).clicked() {
+        if crate::ui::menu::item(ui, "paste", &format!("Paste  {keys}")).clicked() {
             self.todo.push(actions::PASTE.id);
             ui.close();
         }

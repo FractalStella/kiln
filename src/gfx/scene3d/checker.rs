@@ -326,7 +326,7 @@ impl BuildTab {
         let no_spawn = !scene.objects.iter().any(|o| o.kind == ObjKind::Spawn);
         let mut add_spawn = false;
         ui.horizontal_wrapped(|ui| {
-            if theme::btn_icon(ui, "redo", "Check again").clicked() {
+            if theme::btn_icon(ui, "refresh", "Check again").clicked() {
                 rerun = true;
             }
             if no_spawn && theme::btn_icon(ui, "plus", "Add a spawn").on_hover_text("A player spawn at the view centre").clicked() {

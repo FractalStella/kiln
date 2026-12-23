@@ -85,7 +85,7 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
             if ui.add(crate::theme::kit::TextEdit::singleline(&mut path).hint_text("res://sound.ogg").desired_width(240.0)).changed() {
                 sound["path"] = json!(path);
             }
-            if theme::sbtn(ui, "x").on_hover_text("Remove this sound").clicked() {
+            if crate::theme::icon_btn(ui, "delete", "Remove this sound").clicked() {
                 gone = Some(i);
             }
         });
@@ -187,7 +187,7 @@ impl SceneDefs {
                     if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("Node path").desired_width(240.0)).changed() {
                         *node = json!(text);
                     }
-                    if theme::sbtn(ui, "x").on_hover_text("Remove this overlay").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove this overlay").clicked() {
                         gone = Some(name.clone());
                     }
                 });

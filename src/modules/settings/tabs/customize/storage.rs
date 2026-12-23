@@ -198,7 +198,7 @@ impl Storage {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if setup.ready() { "installed" } else if have > 0 { "partly installed" } else { "not installed" }).color(theme::ACCENT)); });
             });
             ui.add(egui::Label::new(RichText::new("An extra download, not part of Kiln: write game scripts in real C# with Unity-style completion and error checking. It takes about 1 GB. C# games cannot be exported to the web.").small().color(theme::TEXT_MUTED)).wrap());
-            if have > 0 && !setup.ready() { for (name, there) in parts { ui.label(RichText::new(format!("{}  {name}", if there { "✓" } else { "·" })).small().color(if there { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED })); } }
+            if have > 0 && !setup.ready() { for (name, there) in parts { ui.label(RichText::new(format!("{name}: {}", if there { "ready" } else { "not yet" })).small().color(if there { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED })); } }
             match &job {
                 Job::Working(step) => { ui.add(crate::theme::look::progress(install::fraction()).text(step.clone())); ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); }
                 Job::Failed(why) => { ui.add(egui::Label::new(RichText::new(why).color(theme::WARNING)).wrap()); }

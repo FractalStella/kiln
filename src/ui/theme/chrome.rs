@@ -233,25 +233,20 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
         let mut want = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| {
-                ui.add_enabled(
-                    en,
-                    crate::theme::kit::Button::new(egui::RichText::new(t).size(crate::theme::text::SMALL)).min_size(vec2(26.0, 18.0)),
-                )
-                .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
-                .on_hover_text(tip)
-                .clicked()
+            let b = |ui: &mut egui::Ui, id: &str, tip: &str, en: bool| {
+                let end = if matches!(id, "top" | "up") { "Already at the top" } else { "Already at the end" };
+                icon_btn_if(ui, en, id, tip).on_disabled_hover_text(end).clicked()
             };
-            if b(ui, "⇑", "To the top", off > 0.5) {
+            if b(ui, "top", "To the top", off > 0.5) {
                 want = Some(0.0);
             }
-            if b(ui, "▲", "Scroll up", off > 0.5) {
+            if b(ui, "up", "Scroll up", off > 0.5) {
                 want = Some((off - page).max(0.0));
             }
-            if b(ui, "▼", "Scroll down", off < maxo - 0.5) {
+            if b(ui, "down", "Scroll down", off < maxo - 0.5) {
                 want = Some((off + page).min(maxo));
             }
-            if b(ui, "⤓", "To the end", off < maxo - 0.5) {
+            if b(ui, "bottom", "To the end", off < maxo - 0.5) {
                 want = Some(maxo);
             }
             ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(TEXT_MUTED));

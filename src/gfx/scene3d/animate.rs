@@ -773,10 +773,10 @@ impl Animator {
                     let o = &real.objects[i];
                     let on = self.sel.objs.contains(&o.id);
                     let kind = match o.kind {
-                        ObjKind::Mesh => "mesh",
+                        ObjKind::Mesh => "cube",
                         ObjKind::Light => "light",
                         ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "empty",
+                        ObjKind::Empty => "axes",
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
@@ -791,7 +791,7 @@ impl Animator {
                     let r = line
                         .show(ui, |ui, part| {
                             if matches!(part, Part::Picture) {
-                                crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                                crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
                             }
                         })
                         .row;
@@ -970,7 +970,7 @@ impl Animator {
         }
         let has = self.cur.is_some();
         crate::ui::menu::more(ui, "Clip", |ui| {
-            if crate::ui::menu::item_if(ui, has, "pen", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
+            if crate::ui::menu::item_if(ui, has, "rename", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
                 self.rename = self.anim(real).map(|a| a.name.clone());
                 ui.close();
             }
@@ -1159,14 +1159,14 @@ impl Animator {
             .small()
             .color(crate::theme::TEXT_MUTED),
         );
-        if crate::ui::menu::item_if(ui, nk > 0, "duplicate", "Copy  Ctrl+C")
+        if crate::ui::menu::item_if(ui, nk > 0, "copy", "Copy  Ctrl+C")
             .on_disabled_hover_text("Select keys on the timeline first")
             .clicked()
         {
             self.do_copy(real);
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, !self.clipboard.is_empty(), "import", "Paste at playhead  Ctrl+V")
+        if crate::ui::menu::item_if(ui, !self.clipboard.is_empty(), "paste", "Paste at playhead  Ctrl+V")
             .on_disabled_hover_text("Copy something first")
             .clicked()
         {

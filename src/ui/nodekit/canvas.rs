@@ -767,13 +767,7 @@ fn draw_playing(ui: &Ui, card: Rect, grow: f32) {
     p.rect_stroke(card.expand(5.0), 10.0, Stroke::new(3.0 * grow, crate::theme::ACCENT), StrokeKind::Outside);
     let tag = Rect::from_min_size(card.min - vec2(5.0, 28.0 * grow), vec2(76.0, 20.0) * grow);
     p.rect_filled(tag, 6.0 * grow, crate::theme::ACCENT);
-    p.text(
-        tag.center(),
-        Align2::CENTER_CENTER,
-        "▶ playing",
-        FontId::proportional(crate::theme::text::BODY * grow),
-        crate::theme::BACKGROUND,
-    );
+    p.text(tag.center(), Align2::CENTER_CENTER, "Playing", FontId::proportional(crate::theme::text::BODY * grow), crate::theme::BACKGROUND);
 }
 
 fn grid(ui: &Ui, area: Rect) {

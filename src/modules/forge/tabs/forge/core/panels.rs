@@ -247,14 +247,7 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let fill = if resp.hovered() { theme::CONTROL } else { theme::FIELD };
     p.rect_filled(r, 3.0, fill);
     p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
-    let arrow = if open { "▾" } else { "▸" };
-    p.text(
-        r.left_center() + vec2(8.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        arrow,
-        egui::FontId::proportional(crate::theme::text::SMALL),
-        theme::TEXT_MUTED,
-    );
+    theme::fold_mark(p, r.left_center() + vec2(12.0, 0.0), open, theme::TEXT_MUTED);
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
     let shown = theme::elide(p, &text, &egui::FontId::proportional(crate::theme::text::BODY), (r.width() - 28.0).max(10.0), false);
     p.text(
@@ -316,7 +309,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 out = Some(Some(t));
             }
         }
-        if !cur.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
+        if !cur.is_empty() && crate::ui::menu::item(ui, "clear", "Clear").clicked() {
             out = Some(None);
             ui.close();
         }
@@ -473,7 +466,7 @@ pub(super) fn prop_edit(
                                 out = Out::Set(t);
                             }
                         });
-                        crate::theme::kit::menu_button(ui, "▾", |ui| {
+                        crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick from the list")).show(|ui| {
                             for o in &options {
                                 if crate::ui::menu::choice(ui, it.s == *o, &o).clicked() {
                                     out = Out::Set(o.to_string());
@@ -526,7 +519,7 @@ pub(super) fn prop_edit(
                         if let Some(t) = text_field(ui, id, &it.s, false) {
                             out = Out::Set(t);
                         }
-                        if !it.s.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
+                        if !it.s.is_empty() && crate::ui::menu::item(ui, "clear", "Clear").clicked() {
                             out = Out::Set(String::new());
                             ui.close();
                         }
@@ -781,7 +774,7 @@ pub(super) fn prop_edit(
                     if let Some(t) = text_field(ui, id, &it.s, false) {
                         out = Out::Set(t);
                     }
-                    if !it.s.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
+                    if !it.s.is_empty() && crate::ui::menu::item(ui, "clear", "Clear").clicked() {
                         out = Out::Clear;
                         ui.close();
                     }
@@ -809,7 +802,7 @@ impl Engine {
             if theme::primary_button(ui, "", "+ Node", &keymap::KEYS.tip("Add a node under the selected one", "add_node")).clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
             }
-            if theme::icon_btn(ui, "linked", "Instantiate a scene as a child").clicked() {
+            if theme::icon_btn(ui, "instance", "Instantiate a scene as a child").clicked() {
                 acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                     title: "Instantiate child scene".into(),
                     items: this.placeable(super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"])),
@@ -818,25 +811,23 @@ impl Engine {
                 })));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::kit::menu_button(ui, "⋯", |ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: new scene, open or close every branch")).show(|ui| {
                     crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
                         crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })
                     .response
                     .on_hover_text("Make a new scene  Ctrl+N");
-                    if crate::ui::menu::item(ui, "down", "Open every branch").clicked() {
+                    if crate::ui::menu::item(ui, "expand", "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
                             this.expanded.extend(tree_paths(&s.tree));
                         }
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "up", "Close every branch").clicked() {
+                    if crate::ui::menu::item(ui, "collapse", "Close every branch").clicked() {
                         this.expanded.retain(|p| p == ".");
                         ui.close();
                     }
-                })
-                .response
-                .on_hover_text("New scene, open or close every branch");
+                });
                 if !narrow {
                     ui.add(crate::theme::kit::TextEdit::search(&mut this.xf.filter, "Find a node").desired_width(f32::INFINITY));
                 }
@@ -1165,7 +1156,12 @@ impl Engine {
             let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(18.0, 18.0));
             let er_resp =
                 crate::theme::kit::name(ui, ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click()), "Show / hide");
-            super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED });
+            theme::glyph(
+                ui.painter(),
+                if v { "eye" } else { "eye_off" },
+                er.center(),
+                if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
+            );
             let eye_target = egui::Id::unique("eye_drag_target");
             let over_eye: bool = ui.input(|i| i.pointer.hover_pos()).is_some_and(|pt| er.contains(pt));
             let (eye_pressed, eye_down, eye_released) =
@@ -1194,7 +1190,12 @@ impl Engine {
         if (locked || resp.hovered()) && path != "." {
             let lr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
             let lr_resp = crate::theme::kit::name(ui, ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click()), "Lock");
-            super::kind_glyphs::lock(ui.painter(), lr.center(), locked, if locked { theme::ACCENT } else { theme::TEXT_MUTED });
+            theme::glyph(
+                ui.painter(),
+                if locked { "lock" } else { "unlock" },
+                lr.center(),
+                if locked { theme::ACCENT } else { theme::TEXT_MUTED },
+            );
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
             }
@@ -1204,20 +1205,14 @@ impl Engine {
         }
         if let Some(w) = n["w"].as_array().filter(|w| !w.is_empty()) {
             let wr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(14.0, 16.0));
-            ui.painter().text(
-                wr.center(),
-                egui::Align2::CENTER_CENTER,
-                "▲",
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                crate::theme::DECORATION,
-            );
+            theme::glyph_sized(ui.painter(), "warning", wr.center(), theme::WARNING, theme::size::BADGE);
             ui.interact(wr, ui.scope_id().with(("warn", &path)), egui::Sense::hover())
                 .on_hover_text(w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
             right -= 16.0;
         }
         if n["s"].as_bool() == Some(true) {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-            super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::DECORATION);
+            theme::glyph(ui.painter(), "script", spot.center(), theme::DECORATION);
             let hit =
                 crate::theme::kit::name(ui, ui.interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click()), "Open script")
                     .on_hover_text("Has a script. Click to open it");
@@ -1243,13 +1238,8 @@ impl Engine {
             } else {
                 "Click to open the scene it comes from"
             });
-            ui.painter().text(
-                pos2(right, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                if held { "◌" } else { "⧉" },
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                if hit.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
-            );
+            let ink = if hit.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
+            theme::glyph_sized(ui.painter(), if held { "dashed" } else { "instance" }, link.center(), ink, theme::size::BADGE);
             if hit.clicked() {
                 if let Some(from) = n["f"].as_str() {
                     acts.push(Act::OpenScene(from.to_string()));
@@ -1283,13 +1273,7 @@ impl Engine {
             }
         }
         if n["g"].as_bool() == Some(true) {
-            ui.painter().text(
-                pos2(right, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                "▣",
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::TEXT_SECONDARY,
-            );
+            theme::glyph_sized(ui.painter(), "group", pos2(right - 5.0, rect.center().y), theme::TEXT_SECONDARY, theme::size::BADGE);
             right -= 14.0;
         }
         if self.rename.as_deref() == Some(path.as_str()) {
@@ -1415,7 +1399,7 @@ impl Engine {
         ui.scope(|ui| {
             if !this.sub.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    if crate::theme::kit::link(ui, "‹ The node").clicked() {
+                    if theme::icon_text_button(ui, "left", "The node", false, "Back to the node").clicked() {
                         acts.push(Act::PopSub(0));
                     }
                     for (i, s) in this.sub.iter().enumerate() {
@@ -1480,7 +1464,7 @@ impl Engine {
         for g in &groups {
             theme::row(ui, |ui| {
                 ui.label(g);
-                if theme::sbtn(ui, "x").clicked() {
+                if theme::icon_btn(ui, "delete", "Remove").clicked() {
                     acts.push(Act::Call("group_set", json!([sel.clone(), g, false]), Rk::Quiet));
                 }
             });
@@ -1622,7 +1606,7 @@ impl Engine {
                                 acts.push(Act::OpenAt(source, at, 0));
                             }
                         }
-                        if theme::sbtn(ui, "x").clicked() {
+                        if theme::icon_btn(ui, "delete", "Remove").clicked() {
                             acts.push(Act::Call("connect", json!([sel.clone(), name, to, m, false]), Rk::Quiet));
                         }
                     });

@@ -161,14 +161,14 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", "Fill settings...", Menu::FillSettings);
-            item(ui, true, "", "pencil", "Rasterize fill", Menu::Rasterize);
+            item(ui, true, "", "pixels", "Rasterize fill", Menu::Rasterize);
         }
         if f.kind == LayerKind::Text {
-            item(ui, true, "", "pencil", "Rasterize text", Menu::Rasterize);
+            item(ui, true, "", "pixels", "Rasterize text", Menu::Rasterize);
         }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
-        item(ui, true, "", "text", "Rename", Menu::Rename);
+        item(ui, true, "", "rename", "Rename", Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
         let rulers = f.kind == LayerKind::Rulers;
@@ -196,7 +196,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
-                item(ui, true, "", "merge", "Apply effects", Menu::ApplyEffects);
+                item(ui, true, "", "check", "Apply effects", Menu::ApplyEffects);
             }
         }
         if folder {
@@ -211,7 +211,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "merge", "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "check", "Apply mask", Menu::MaskApply);
             item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
             item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
@@ -350,7 +350,7 @@ impl Paint {
                             } else {
                                 "Hidden: click to show this layer, Alt+click to show it alone"
                             };
-                            if crate::theme::eye_toggle(ui, l.shown).on_hover_text(tip).clicked() {
+                            if crate::theme::eye_toggle(ui, l.shown, tip).clicked() {
                                 if ui.input(|i| i.modifiers.alt) {
                                     solo = Some(k);
                                 } else {
@@ -465,7 +465,7 @@ impl Paint {
                             let badges: Vec<(&str, &str)> = [
                                 (l.clipped, "clip", "Clipped to the layer below"),
                                 (l.keep_alpha, "lock", "Alpha lock"),
-                                (l.lock_pixels, "pencil", "Pixels locked"),
+                                (l.lock_pixels, "pixels", "Pixels locked"),
                                 (l.lock_pos, "anchor", "Position locked"),
                                 (l.reference, "onion", "Reference layer"),
                             ]
@@ -701,7 +701,7 @@ impl Paint {
                     icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
                         .changed();
                 *changed |=
-                    icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
+                    icon_toggle(ui, &mut l.lock_pixels, "pixels", "Lock pixels: no paint tool or fill changes this layer")
                         .changed();
                 *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
                 .changed();
@@ -758,7 +758,7 @@ impl Paint {
                 if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
                     *act = Some(if ui.input(|i| i.modifiers.alt) { 9 } else { 8 });
                 }
-                if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layers").clicked() {
+                if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "reset", "Bring back the last removed layers").clicked() {
                     *act = Some(6);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -930,7 +930,7 @@ impl Paint {
                 fill.ink = brush;
                 fill.paper = second;
             }
-            if crate::theme::btn_icon(ui, "pencil", "Rasterize")
+            if crate::theme::btn_icon(ui, "pixels", "Rasterize")
                 .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
                 .clicked()
             {
@@ -1003,7 +1003,7 @@ impl Paint {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(format!("Ring {}", i + 1)).color(FX_TINT));
                             colour(ui, &mut ring.colour);
-                            if crate::theme::icon_btn(ui, "close", &format!("Remove ring {}", i + 1)).clicked() {
+                            if crate::theme::icon_btn(ui, "delete", &format!("Remove ring {}", i + 1)).clicked() {
                                 remove = Some(i);
                             }
                         });

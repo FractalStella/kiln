@@ -42,7 +42,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
   - Small, 11: secondary details (units, shortcut keys, hints, metadata).
   - Body, 12: most text (buttons, labels, lists, values).
   - Heading, 16: headings inside panels and cards, and the question on a start screen.
-  - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
+  - Icon, 16: a big single character in a picture of a thing (a letter in a tile). An action never uses a font symbol: it has an icon.
   - Title, 22: screen titles and full-page section titles.
   - Display, 28: large headings, rare (the home page).
   In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, `ICON`, never a written number.
@@ -67,7 +67,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - After a big action (import, export), the next step is on screen.
 - Status stays true: nothing claims done or pending when it isn't. A module or game package that has not been through the rework yet (`Module::reworked`, `"reworked"` in kiln_plugin.json) has a small red corner on its card (`theme::not_reworked_corner`), with no text: on the Add-a-module list and Forge's package cards, not on Home's tiles (owner, QA-0047: a corner on every tile looked bad).
 - An empty screen says what to do next, with the button for it.
-- Every action that can have an icon gets one, always the same one. On/off settings are the one switch, `kit::switch`: a box with an orange tick, as in the accepted pictures. In a bar an icon that lights up (`theme::icon_toggle`).
+- Every action that can have an icon gets one, always the same one, and no two actions share one (the table: `ACTIONS` in src/ui/theme/icons.rs). The usual pictures: bin delete, disk save, hand pan, open eye visible. On/off settings are the one switch, `kit::switch`: a box with an orange tick, as in the accepted pictures. In a bar an icon that lights up (`theme::icon_toggle`).
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
 

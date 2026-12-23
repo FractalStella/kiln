@@ -404,7 +404,7 @@ impl Scribe {
                 }
             });
         });
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
+        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
             ui.set_min_width(220.0);
             if item(ui, "Undo", "Ctrl+Z") {
                 self.ed.undo();
@@ -449,7 +449,7 @@ impl Scribe {
             if item(ui, "Picture…", "") {
                 self.todo.push("image");
             }
-            crate::ui::menu::sub(ui, "grid", "Table", |ui| {
+            crate::ui::menu::sub(ui, "table", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
                     if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         self.ed.insert_table(r, c);
@@ -582,12 +582,12 @@ impl Scribe {
                 }
             },
             |ui| {
-                if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_in", "Zoom in").clicked() {
                     zoom = (zoom + 0.1).min(3.0);
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_out", "Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }
                 theme::fact(ui, "zoom", format!("{:.0}%", zoom * 100.0));
