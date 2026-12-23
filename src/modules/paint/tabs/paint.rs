@@ -33,6 +33,7 @@ mod canvases;
 mod chrome;
 mod colour_panel;
 mod copy_out;
+mod crop;
 mod cursor;
 mod dialogs;
 mod doc;
@@ -44,6 +45,7 @@ mod file_formats;
 mod fill;
 mod filter_brush;
 mod float;
+mod frames_ui;
 mod gpu_stack;
 pub mod gradient;
 mod guides;
@@ -56,6 +58,7 @@ mod layer_panel;
 mod layers;
 mod loading;
 mod loads;
+mod locked_ui;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
@@ -268,6 +271,8 @@ enum Dialog {
         h: i32,
         mode: ResizeMode,
         anchor: (i32, i32),
+        /// Width and height change together.
+        keep_shape: bool,
     },
     Rename {
         id: u32,
@@ -294,6 +299,8 @@ enum Dialog {
         fmt: file_formats::ExportFmt,
         quality: u8,
         colour: file_formats::ExportColour,
+        /// How many times bigger the file is, with hard pixels.
+        times: u32,
     },
 }
 
@@ -426,6 +433,7 @@ pub struct Paint {
     pace: f32,
     line_from: Option<(f32, f32)>,
     game: preview::GamePreview,
+    frames: frames_ui::FramesView,
 }
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
@@ -522,11 +530,19 @@ impl Tab for Paint {
     }
     fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let Some(doc) = self.canvases.cur.and_then(|id| self.canvases.docs.get(&id)) else { return vec![] };
-        let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
+        // An animated canvas goes out as its sprite sheet, whichever frame shows.
+        let moving = doc.stack.animation(&doc.buf);
+        let (w, flat) = match &moving {
+            Some(f) => (f.strip_w(), f.strip()),
+            None => (doc.buf.w as u32, doc.stack.flat(&doc.buf)),
+        };
+        let h = doc.buf.h as u32;
         let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
-        vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
+        let mut out = vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
             crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
-        })]
+        })];
+        out.extend(moving.map(|f| crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), f.json(1).into_bytes())));
+        out
     }
     fn id(&self) -> &'static str {
         actions::TAB
@@ -615,6 +631,7 @@ impl Tab for Paint {
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
+            Some(input::START_PASTE) => self.canvas_from_clipboard(cx),
             Some(_) => crate::ui::files::pick("paint_img", || {
                 crate::ui::files::Dialog::new()
                     .add_filter("Images", &crate::imgfmt::EXTS)
@@ -639,6 +656,7 @@ impl Tab for Paint {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.frames_upkeep(d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
@@ -779,6 +797,8 @@ impl Tab for Paint {
         self.canvases.thumbs.clear();
         self.canvases.anims.clear();
         self.canvases.kept.clear();
+        // The next document's canvases and layers count from the same numbers.
+        self.frames = Default::default();
         self.reset_view_state();
         self.load_timelapse(e);
         for (name, bytes) in e {

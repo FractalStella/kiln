@@ -600,10 +600,6 @@ pub fn text_edit_singleline<S: TextBuffer>(ui: &mut Ui, text: &mut S) -> Respons
     ui.add(TextEdit::singleline(text))
 }
 
-pub fn text_edit_multiline<S: TextBuffer>(ui: &mut Ui, text: &mut S) -> Response {
-    ui.add(TextEdit::multiline(text))
-}
-
 pub fn color_edit_button_srgba(ui: &mut Ui, srgba: &mut Color32) -> Response {
     let resp = ui.color_edit_button_srgba(srgba);
     finish(ui, resp)

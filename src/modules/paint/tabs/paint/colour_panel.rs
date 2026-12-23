@@ -59,7 +59,7 @@ impl Paint {
     /// The Colour dock: the wheel across the whole width, the colour row under it, then the Palette section (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Nothing sits
     /// beside the wheel; a dock too short for all of it scrolls, whole sections at a time never cut by a shrunk wheel.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

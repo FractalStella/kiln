@@ -20,7 +20,14 @@ fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
     ui.add_sized([SLIDER_W, size::CONTROL], s).on_hover_text(tip).changed()
 }
 
-fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, pre: &str, suf: &str, tip: &str) {
+pub(super) fn number<N: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    v: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    pre: &str,
+    suf: &str,
+    tip: &str,
+) {
     ui.add_sized([size::NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
 }
 
@@ -89,7 +96,7 @@ impl Paint {
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let (pic, shown) = self.shown_tool();
         let boxed = self.pick.xform.is_some();
-        let pending = boxed && self.dialog.is_none();
+        let pending = (boxed || self.pick.crop.is_some()) && self.dialog.is_none();
         let (name, colour, icon) = if boxed {
             ("Free transform", GROUP_5, super::tool_icons::Icon::Tool(Tool::Select))
         } else {
@@ -128,8 +135,10 @@ impl Paint {
         }
         if let (Some(p), Some(d)) = (out, doc.as_mut()) {
             match p {
-                crate::ui::dock::Pending::Apply => self.xform_commit(d),
-                crate::ui::dock::Pending::Cancel => self.xform_cancel(d),
+                crate::ui::dock::Pending::Apply if boxed => self.xform_commit(d),
+                crate::ui::dock::Pending::Cancel if boxed => self.xform_cancel(d),
+                crate::ui::dock::Pending::Apply => self.crop_commit(d),
+                crate::ui::dock::Pending::Cancel => self.pick.crop = None,
             }
         }
     }
@@ -237,6 +246,14 @@ impl Paint {
                     &[(false, "edge", "Outline", "Draw the outline"), (true, "face", "Filled", "Fill the shape")],
                 );
             }
+            Tool::Line => {
+                crate::theme::segmented_icons(
+                    ui,
+                    &mut self.opts.arrow,
+                    &[(false, "minus", "Line", "A plain line"), (true, "up", "Arrow", "A line with an arrow head where you let go")],
+                );
+            }
+            Tool::Crop => self.crop_values(ui),
             Tool::Fill => {
                 number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still fill");
                 crate::theme::segmented_icons(
