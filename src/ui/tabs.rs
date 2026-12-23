@@ -156,7 +156,9 @@ pub fn document(ui: &mut egui::Ui, doc: &Document, picture: impl FnOnce(&Painter
     let (r, tab) = theme::kit::hand_drawn_selected(ui, vec2(w, size::HEADER), Sense::click_and_drag(), doc.name, doc.open);
     let close = doc.close.map(|tip| {
         let at = Rect::from_center_size(pos2(r.right() - size::GAP_M - size::ICON / 2.0, r.center().y), vec2(size::ICON, size::ICON));
-        let resp = theme::kit::name(ui, ui.interact(at, tab.id.with("close"), Sense::click()), tip).on_hover_text(tip);
+        // Easier to hit than the × is big.
+        let hit = at.expand(size::GAP_S / 2.0);
+        let resp = theme::kit::name(ui, ui.interact(hit, tab.id.with("close"), Sense::click()), tip).on_hover_text(tip);
         (at, resp)
     });
     // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
