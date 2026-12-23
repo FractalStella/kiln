@@ -196,3 +196,13 @@ fn an_empty_layer_and_a_switched_off_mask_survive_a_psd() {
     let (back, _) = back.unwrap();
     assert_eq!(back.list.len(), 2, "the empty layer comes back");
 }
+
+#[test]
+fn an_enlarged_export_is_bigger_with_hard_pixels() {
+    let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 255])])).unwrap();
+    let job = |f: ExportFmt, n: u32| f.prepare(&s, &live, s.flat(&live), Default::default(), 80, ExportColour::default()).enlarged(n);
+    let side = |b: &[u8]| u32::from_be_bytes([b[16], b[17], b[18], b[19]]);
+    let (one, four) = (job(ExportFmt::Png, 1).encode().unwrap(), job(ExportFmt::Png, 4).encode().unwrap());
+    assert_eq!(side(&four), side(&one) * 4, "the width in the PNG header");
+    assert_eq!(job(ExportFmt::Psd, 4).times, 1, "a PSD keeps the canvas's size");
+}

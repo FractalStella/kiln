@@ -133,6 +133,9 @@ impl Paint {
         doc.buf.guard = self.guard_for_tool();
         doc.buf.lock_alpha =
             doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() && !(tool.selects() || tool.kind() == ToolKind::Move);
+        doc.stack.lend_colours(&mut doc.buf);
+        // A locked canvas shows its own colour from the first dab, not only once the stroke ends.
+        let (a, o) = doc.buf.colours.as_ref().map_or((a, o), |l| (l.nearest(a), l.nearest(o)));
         doc.buf.begin();
         let lays_colour = self.lays_colour() || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
@@ -457,18 +460,20 @@ impl Paint {
                         Tool::Rect => soft::Outline::Rect,
                         _ => soft::Outline::Ellipse,
                     };
-                    soft::smooth_shape(
-                        &mut doc.buf,
-                        what,
-                        d.from,
-                        to,
-                        tip.size as f32,
-                        eo.fill_shape && d.tool != Tool::Line,
-                        tip.round,
-                        (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
-                        sel,
-                        doc.stack.blend,
-                    );
+                    for (from, to) in line_parts(eo.arrow && d.tool == Tool::Line, d.from, to, tip.size as f32) {
+                        soft::smooth_shape(
+                            &mut doc.buf,
+                            what,
+                            from,
+                            to,
+                            tip.size as f32,
+                            eo.fill_shape && d.tool != Tool::Line,
+                            tip.round,
+                            (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
+                            sel,
+                            doc.stack.blend,
+                        );
+                    }
                 }
                 Tool::Line | Tool::Rect | Tool::Ellipse => {
                     doc.buf.revert();

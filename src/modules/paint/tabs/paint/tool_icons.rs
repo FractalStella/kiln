@@ -50,6 +50,12 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         }
         Icon::Tool(Tool::Pencil) => crate::theme::glyph(p, "pen", c, col),
         Icon::Tool(Tool::Move) => crate::theme::glyph(p, "move", c, col),
+        Icon::Tool(Tool::Crop) => {
+            // Two corner pieces that cross: the usual crop frame.
+            let mark = |pts: [(f32, f32); 3]| egui::Shape::line(pts.map(|(x, y)| c + vec2(x, y)).to_vec(), s);
+            p.add(mark([(-4.0, -7.0), (-4.0, 4.0), (7.0, 4.0)]));
+            p.add(mark([(-7.0, -4.0), (4.0, -4.0), (4.0, 7.0)]));
+        }
         Icon::Tool(Tool::Rotate) => crate::theme::glyph(p, "rotate", c, col),
         // Dots spread over the canvas: one colour picked wherever it is (QA-0259).
         Icon::Tool(Tool::ColourRange) => crate::theme::glyph(p, "scatter", c, col),

@@ -22,3 +22,11 @@ fn a_picture_fitted_into_a_canvas_is_centred_on_a_clear_layer_of_its_size() {
     let smooth = fit_into(&img, 4, 4, true);
     assert_eq!((smooth.w, smooth.h), (4, 4));
 }
+
+#[test]
+fn resize_keeps_the_shape_from_the_side_that_changed() {
+    let was = (200, 100);
+    assert_eq!(same_shape(was, was, (100, 100)), (100, 50));
+    assert_eq!(same_shape(was, was, (200, 25)), (50, 25));
+    assert_eq!(same_shape(was, (80, 30), (80, 30)), (80, 30), "nothing typed, nothing changes");
+}
