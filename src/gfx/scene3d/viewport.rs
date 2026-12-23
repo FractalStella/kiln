@@ -135,7 +135,7 @@ impl BuildTab {
         let (pressed, down, released) = ctx.input(|i| {
             (i.pointer.button_pressed(PointerButton::Primary), i.pointer.primary_down(), i.pointer.button_released(PointerButton::Primary))
         });
-        let covered = self.mk.menu.is_some() || self.mk.search.is_some();
+        let covered = self.mk.menu.is_some();
         let (pressed, released) = (pressed && !covered, released && !covered);
         let right_press = ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary));
         if self.kind == Kind::Model && right_press && mods.shift && !self.grab && !self.mk.keyed {

@@ -335,6 +335,14 @@ pub fn request_undo() {
 pub fn take_undo_request() -> bool {
     UNDO.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
+static SEARCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Opens the one search, from a menu row of a tab.
+pub fn request_search() {
+    SEARCH.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn take_search_request() -> bool {
+    SEARCH.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
 pub fn request_tab(id: &str) {
     if let Ok(mut n) = TAB_REQ.lock() {
         *n = Some(id.to_string());
