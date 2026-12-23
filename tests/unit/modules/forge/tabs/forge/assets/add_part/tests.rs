@@ -37,7 +37,7 @@ fn a_class_comes_before_the_add_ons_built_on_it() {
 #[test]
 fn a_kind_named_like_a_class_is_that_class() {
     // A pick is a kind's name or a class: the two must not mean different nodes.
-    for kind in kinds::KINDS.iter().filter(|kind| kinds::class_exists(kind.name)) {
+    for kind in kinds::KINDS.iter().filter(|kind| kinds::is_a(kind.name, "Node")) {
         assert_eq!(kind.name, kind.class);
     }
 }

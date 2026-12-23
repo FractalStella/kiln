@@ -36,7 +36,8 @@ impl Panel {
     fn draw(&mut self, events: Vec<egui::Event>) -> (Vec<Act>, egui::FullOutput) {
         self.frame += 1;
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(self.width, 500.0));
-        let time = Some(self.frame as f64);
+        // Quick enough between press and release for a click, too slow from one to the next for a double click.
+        let time = Some(self.frame as f64 * 0.4);
         let mut acts = vec![];
         let input = egui::RawInput { screen_rect: Some(screen), time, events, ..Default::default() };
         let out = theme::run_headless(&self.ctx, input, |ui| self.engine.parts_body(ui, &mut acts));
