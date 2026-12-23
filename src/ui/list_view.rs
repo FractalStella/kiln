@@ -72,8 +72,6 @@ const TILE_MIN_W: f32 = 200.0;
 const TILE_NAME_H: f32 = 24.0;
 /// How much of a stroke row its preview may take.
 const STROKE_SHARE: f32 = 0.45;
-/// The corner of a cell's selected or hovered fill.
-const ROUND: f32 = 4.0;
 
 fn mode_id(dock: &str) -> egui::Id {
     egui::Id::unique(("list_view_mode", dock))
@@ -157,15 +155,11 @@ pub fn parts(mode: ListMode, rect: Rect) -> Parts {
     }
 }
 
-/// The cell's plain look: nothing at rest, a quiet fill under the pointer, the selected fill when it is the one in use.
-/// No card behind each item and no dark well behind a preview: the preview draws on the panel.
-pub fn backdrop(p: &egui::Painter, rect: Rect, selected: bool, hovered: bool) {
-    if selected {
-        p.rect_filled(rect, ROUND, theme::SELECTED);
-        // The design guide's selected row: the fill plus an edge, so it still reads next to the hover fill.
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(size::SELECTED_EDGE, rect.height())), 0.0, theme::TEXT_SECONDARY);
-    } else if hovered {
-        p.rect_filled(rect, ROUND, theme::HOVER);
+/// The ground of a cell: a tile in the grid, a row in the lists.
+pub fn ground(p: &egui::Painter, mode: ListMode, rect: Rect, state: theme::look::State) {
+    match mode {
+        ListMode::Tiles => theme::look::tile(p, rect, state, egui::Color32::TRANSPARENT),
+        ListMode::Names | ListMode::Strokes => theme::look::row(p, rect, state),
     }
 }
 

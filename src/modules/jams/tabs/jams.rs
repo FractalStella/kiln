@@ -929,7 +929,7 @@ impl Jams {
         let name_w = 170.0f32.min(w * 0.3);
         let (r, _) = ui.allocate_exact_size(vec2(w, 36.0 + rh * list.len() as f32), egui::Sense::hover());
         let p = ui.painter_at(r);
-        p.rect_filled(r, 8.0, theme::FIELD);
+        p.rect_filled(r, 8.0, theme::BAR);
         let x = |s: i64| r.min.x + name_w + (s - lo) as f32 / (hi - lo).max(1) as f32 * (r.width() - name_w - 10.0);
         let first = (lo + offset()).div_euclid(86400) + 1;
         for d in first..=(hi + offset()).div_euclid(86400) {
@@ -1025,14 +1025,14 @@ impl Jams {
         let r = ui
             .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
                 egui::Frame::new()
-                    .fill(if on { theme::SELECTED } else { theme::FIELD })
+                    .fill(if on { theme::SELECTED } else { theme::BAR })
                     .corner_radius(8.0)
                     .stroke(Stroke::new(
                         1.0,
                         if urg >= 3 {
                             theme::DANGER
                         } else if on {
-                            theme::ACCENT_FILL
+                            theme::SELECTED_EDGE
                         } else {
                             theme::CONTROL
                         },
@@ -1074,14 +1074,15 @@ impl Jams {
                         p.rect_filled(rr, 5.0, STATUS_COL[j.status as usize % 7]);
                         p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         if j.priority >= 3 {
+                            let ink = if j.priority == 4 { theme::DANGER } else { theme::TEXT };
                             let g = p.layout_no_wrap(
                                 PRIORITY[j.priority as usize].to_string(),
                                 egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                crate::theme::TEXT,
+                                ink,
                             );
                             let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0));
-                            p.rect_filled(rr, 5.0, if j.priority == 4 { theme::DANGER } else { theme::ACCENT });
-                            p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
+                            p.rect_filled(rr, 5.0, theme::BAR);
+                            p.galley(rr.min + vec2(6.0, 3.0), g, ink);
                         }
                         egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| {
                             ui.set_width(270.0);
@@ -1132,7 +1133,7 @@ impl Jams {
                             if dn > 0 {
                                 ui.horizontal(|ui| {
                                     ui.add(
-                                        egui::ProgressBar::new(dn as f32 / j.checks.len() as f32)
+                                        crate::theme::look::progress(dn as f32 / j.checks.len() as f32)
                                             .desired_width(200.0)
                                             .desired_height(4.0)
                                             .fill(theme::SUCCESS),
@@ -1443,9 +1444,9 @@ impl Tab for Jams {
                         let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority);
                         let others = live.len() - 1;
                         let r = egui::Frame::new()
-                            .fill(theme::FIELD)
+                            .fill(theme::BAR)
                             .corner_radius(8.0)
-                            .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
+                            .stroke(Stroke::new(1.0, theme::SEPARATOR))
                             .inner_margin(egui::Margin::symmetric(12, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());

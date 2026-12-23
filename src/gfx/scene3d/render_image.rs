@@ -133,7 +133,6 @@ impl BuildTab {
             psx: self.view.psx,
             psx_res: self.view.psx_res,
             colors_on: self.view.colors_on,
-            zup: self.view.zup,
             colliders: false,
             filter: self.view.filter.clone(),
             filter_on: self.view.filter_on && !transparent,

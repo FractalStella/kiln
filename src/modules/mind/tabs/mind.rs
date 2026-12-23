@@ -349,12 +349,11 @@ impl Mind {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) {
                     if ui
-                        .add_sized(
-                            [38.0, 34.0],
+                        .add(
                             crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
-                                .min_size(vec2(38.0, 34.0)),
+                                .wide(38.0),
                         )
                         .on_hover_text(tip)
                         .clicked()
@@ -369,12 +368,11 @@ impl Mind {
                 let shape_on = matches!(tool, Tool::Shape(_));
                 let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
                 let r = ui
-                    .add_sized(
-                        [38.0, 34.0],
+                    .add(
                         crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .selected(shape_on)
-                            .min_size(vec2(38.0, 34.0)),
+                            .wide(38.0),
                     )
                     .on_hover_text("Shapes (S)");
                 if r.clicked() {
@@ -408,11 +406,10 @@ impl Mind {
                 b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
                 b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
                 let r = ui
-                    .add_sized(
-                        [38.0, 34.0],
+                    .add(
                         crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
-                            .min_size(vec2(38.0, 34.0)),
+                            .wide(38.0),
                     )
                     .on_hover_text("Picture (or drop / paste one)");
                 if r.clicked() {
@@ -420,11 +417,10 @@ impl Mind {
                 }
                 ui.separator();
                 let r = ui
-                    .add_sized(
-                        [38.0, 34.0],
+                    .add(
                         crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
-                            .min_size(vec2(38.0, 34.0)),
+                            .wide(38.0),
                     )
                     .on_hover_text("Templates");
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
@@ -440,25 +436,18 @@ impl Mind {
                     ui.separator();
                     let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
                     let r = ui
-                        .add_sized(
-                            [38.0, 22.0],
-                            crate::theme::kit::Button::new("")
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(draw::c32(col))
-                                .min_size(vec2(38.0, 22.0)),
-                        )
+                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(draw::c32(col)).wide(38.0))
                         .on_hover_text("Colour");
                     egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.set_max_width(180.0);
                             for (n, c) in PALETTE.iter().skip(1) {
                                 if ui
-                                    .add_sized(
-                                        [24.0, 24.0],
+                                    .add(
                                         crate::theme::kit::Button::new("")
                                             .wrap_mode(egui::TextWrapMode::Extend)
                                             .fill(draw::c32(*c))
-                                            .min_size(vec2(24.0, 24.0)),
+                                            .wide(24.0),
                                     )
                                     .on_hover_text(*n)
                                     .clicked()
@@ -535,7 +524,7 @@ impl Mind {
         {
             let mr = Rect::from_min_size(zr.min - vec2(0.0, 132.0), vec2(200.0, 124.0));
             let p = ui.painter().with_clip_rect(mr);
-            p.rect_filled(mr, 8.0, theme::FIELD);
+            p.rect_filled(mr, 8.0, theme::BAR);
             p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
             let view_b = Rect::from_min_max(self.view().b(self.canvas.min), self.view().b(self.canvas.max));
             let world = all.union(view_b).expand(40.0);
@@ -584,12 +573,11 @@ impl Mind {
                                 ui.set_max_width(190.0);
                                 for (n, c) in PALETTE.iter().skip(if none { 0 } else { 1 }) {
                                     if ui
-                                        .add_sized(
-                                            [24.0, 24.0],
+                                        .add(
                                             crate::theme::kit::Button::new(if *c == NONE { "∅" } else { "" })
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .fill(draw::c32(*c))
-                                                .min_size(vec2(24.0, 24.0)),
+                                                .wide(24.0),
                                         )
                                         .on_hover_text(*n)
                                         .clicked()
@@ -625,12 +613,11 @@ impl Mind {
                                 }
                             });
                             let r = ui
-                                .add_sized(
-                                    [22.0, 22.0],
+                                .add(
                                     crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(c.color))
-                                        .min_size(vec2(22.0, 22.0)),
+                                        .wide(22.0),
                                 )
                                 .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {
@@ -657,12 +644,11 @@ impl Mind {
                         };
                         if first.kind != Kind::Image {
                             let r = ui
-                                .add_sized(
-                                    [22.0, 22.0],
+                                .add(
                                     crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill }))
-                                        .min_size(vec2(22.0, 22.0)),
+                                        .wide(22.0),
                                 )
                                 .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {
@@ -1139,7 +1125,7 @@ impl Mind {
             for (_, a) in &anchors {
                 let hot = resp.hover_pos().is_some_and(|q| a.distance(q) < 15.0);
                 let r = if hot { 10.0 } else { 7.0 };
-                p.circle_filled(*a, r, if hot { ember } else { theme::FIELD });
+                p.circle_filled(*a, r, if hot { ember } else { theme::BAR });
                 p.circle_stroke(*a, r, Stroke::new(2.0, ember));
                 if hot {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);

@@ -33,7 +33,7 @@ impl Paint {
                 loads: loading::Loads::default(),
                 pngs: Mutex::new(HashMap::new()),
                 kept: HashMap::new(),
-                export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),
+                export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),
             },
             board: parts::Board {
                 board_on: false,
@@ -96,6 +96,7 @@ impl Paint {
                 resize_by: 4,
                 float: None,
                 xform: None,
+                crop: None,
                 outline: vec![],
                 clip: None,
                 clip_mark: None,
@@ -171,6 +172,7 @@ impl Paint {
             pace: 0.0,
             line_from: None,
             game: Default::default(),
+            frames: Default::default(),
         }
     }
 

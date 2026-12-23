@@ -1230,7 +1230,7 @@ impl Rooms {
                     let (r, resp) = ui.allocate_exact_size(vec2(tw, th + 20.0), egui::Sense::click_and_drag());
                     let hot = resp.hovered() || self.carry == Some(k as u8);
                     let p = ui.painter();
-                    p.rect_filled(r, 6.0, if hot { theme::CONTROL } else { theme::FIELD });
+                    p.rect_filled(r, 6.0, if hot { theme::CONTROL } else { theme::BAR });
                     let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
                     if let Some(t) = self.thumbs.get(k) {
                         p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
@@ -1374,11 +1374,11 @@ impl Rooms {
                 });
                 if !wall {
                     row(ui, "Turn", |ui| {
-                        if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+R)").clicked() {
+                        if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+E)").clicked() {
                             it.rot = (it.rot - 90.0).rem_euclid(360.0);
                         }
                         ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°"));
-                        if crate::theme::btn(ui, "⟳").on_hover_text("90° right (R)").clicked() {
+                        if crate::theme::btn(ui, "⟳").on_hover_text("90° right (E)").clicked() {
                             it.rot = (it.rot + 90.0).rem_euclid(360.0);
                         }
                     });
@@ -1471,7 +1471,7 @@ impl Rooms {
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 6.0, theme::FIELD);
+        p.rect_filled(rect, 6.0, theme::BAR);
         let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d);
         let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
@@ -1539,10 +1539,7 @@ impl Rooms {
             p.add(egui::Shape::convex_polygon(
                 pts.clone(),
                 if it.kind == 18 { c.gamma_multiply(0.35) } else { c },
-                egui::Stroke::new(
-                    if on { 2.5 } else { 1.0 },
-                    if on { theme::ACCENT } else { crate::theme::a(crate::theme::BACKGROUND, 140) },
-                ),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { crate::theme::a(crate::theme::SHADOW, 140) }),
             ));
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());
@@ -2015,9 +2012,11 @@ impl Tab for Rooms {
                         }
                         if resp.hovered() {
                             let (up, dn) = ctx.input(|i| {
+                                // As in every 3D view, Q and E fly only while the right button is down: E alone turns the piece.
+                                let fly = i.pointer.secondary_down();
                                 (
-                                    i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp),
-                                    i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown),
+                                    fly && i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp),
+                                    fly && i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown),
                                 )
                             });
                             if (up || dn) && !ctx.text_edit_focused() {
@@ -2108,10 +2107,8 @@ impl Tab for Rooms {
                 if i.key_pressed(Key::Escape) {
                     self.sel = None;
                 }
-                if i.modifiers.shift && i.key_pressed(Key::R) {
-                    self.todo.push("turnback");
-                } else if i.key_pressed(Key::R) {
-                    self.todo.push("turn");
+                if i.key_pressed(Key::E) && !i.modifiers.command && !i.pointer.secondary_down() {
+                    self.todo.push(if i.modifiers.shift { "turnback" } else { "turn" });
                 }
                 if let Some(k) = self.sel {
                     let step = if i.modifiers.shift { 0.25 } else { 0.05 };
@@ -2136,7 +2133,7 @@ impl Tab for Rooms {
         self.finish(&ctx);
     }
     fn help(&self) -> &'static str {
-        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag or Q / E raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself"
+        "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag, Page Up / Page Down, or Q / E with the right button held raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nE / Shift+E turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself"
     }
     fn load_example(&mut self, _cx: &mut TabCtx) {
         let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];

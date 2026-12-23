@@ -24,20 +24,6 @@ fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime,
     found
 }
 
-fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
-    egui::Frame::NONE
-        .stroke(Stroke::new(1.0, if warn { crate::theme::SEPARATOR } else { theme::CONTROL }))
-        .corner_radius(6.0)
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).monospace().size(crate::theme::text::SMALL).color(if warn {
-                crate::theme::WARNING
-            } else {
-                theme::TEXT_SECONDARY
-            }));
-        });
-}
-
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(crate::theme::text::SMALL).strong().color(theme::TEXT_MUTED));
 }
@@ -121,8 +107,7 @@ impl Engine {
         let mut open_scene: Option<String> = None;
         let mut open_script: Option<PathBuf> = None;
         let mut new_scene: bool = false;
-        let mut new_script: bool = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(22))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(22))).show(ui, |ui| {
             crate::wallpaper::draw_here(ui, ui.max_rect());
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -135,7 +120,7 @@ impl Engine {
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_M;
                             if !kind.is_empty() {
-                                chip(ui, kind, false);
+                                crate::theme::kit::chip(ui, kind, theme::TEXT_SECONDARY);
                             }
                         });
                     });
@@ -315,11 +300,6 @@ impl Engine {
                         ui.horizontal(|ui| {
                             ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Scripts");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if theme::btn_icon(ui, "plus", theme::SUCCESS, "New script").clicked() {
-                                    new_script = true;
-                                }
-                            });
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if scripts.is_empty() {
@@ -533,15 +513,6 @@ impl Engine {
         }
         if new_scene {
             self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });
-        }
-        if new_script {
-            self.dlg = Some(Dlg::NewScript {
-                dir: project.clone(),
-                name: "new_script".into(),
-                attach: None,
-                kind: self.project_language(),
-                template: 0,
-            });
         }
         if install_missing {
             if let Some(project) = self.project() {

@@ -38,7 +38,7 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
         p.rect_filled(rect, SWATCH_ROUND, c32(colour));
         // A thin light edge on dark colours and a dark one on light colours, so the swatch shows on the dark dock (QA-0159).
         let lum = (0.299 * f32::from(colour[0]) + 0.587 * f32::from(colour[1]) + 0.114 * f32::from(colour[2])) / 255.0;
-        let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::BACKGROUND, 110) };
+        let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::SHADOW, 110) };
         p.rect_stroke(rect, SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, edge), egui::StrokeKind::Inside);
     }
 }
@@ -59,7 +59,7 @@ impl Paint {
     /// The Colour dock: the wheel across the whole width, the colour row under it, then the Palette section (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Nothing sits
     /// beside the wheel; a dock too short for all of it scrolls, whole sections at a time never cut by a shrunk wheel.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -142,7 +142,7 @@ impl Paint {
                 .add_sized(
                     egui::vec2(hex_w, SWATCH),
                     crate::theme::kit::TextEdit::singleline(hex)
-                        .font(egui::FontId::monospace(crate::theme::text::PANEL))
+                        .font(egui::FontId::monospace(crate::theme::text::BODY))
                         .align(egui::Align2::LEFT_CENTER)
                         .hint_text("#ff7a2e"),
                 )

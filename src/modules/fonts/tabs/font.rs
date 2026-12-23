@@ -1449,20 +1449,12 @@ impl FontTab {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong())
-                                .min_size(vec2(0.0, 28.0)),
-                        )
-                        .clicked()
+                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong())).clicked()
                     {
                         self.sel = first;
                         go = Some(View::Draw);
                     }
-                    if ui
-                        .add(crate::theme::kit::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0)))
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Print a template").strong())).clicked() {
                         go = Some(View::Paper);
                     }
                 });
@@ -1765,17 +1757,7 @@ impl FontTab {
         let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(size, size), Sense::click(), "Glyph");
         let sel = self.sel == c;
         let p = ui.painter();
-        p.rect_filled(
-            rect,
-            4.0,
-            if sel {
-                theme::SELECTED
-            } else if resp.hovered() {
-                theme::CONTROL
-            } else {
-                theme::DOCK
-            },
-        );
+        crate::theme::look::tile(p, rect, crate::theme::look::State::row(sel, resp.hovered()), theme::DOCK);
         match self.thumbs.get(&c) {
             Some(t) => {
                 let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61);
@@ -1835,12 +1817,12 @@ impl FontTab {
                     ui.add_space(6.0);
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
-                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
+                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Save template pages…").strong())).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
                     ui.add_space(12.0);
-                    if ui.add_enabled(has_layouts, crate::theme::kit::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
+                    if ui.add_enabled(has_layouts, crate::theme::kit::Button::new(egui::RichText::new("Import filled pages…").strong())).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
                     if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::TEXT_MUTED)); }
                     ui.add_space(12.0);
                     ui.label(egui::RichText::new("Pick up faint ink").color(theme::TEXT_SECONDARY));
@@ -1992,7 +1974,7 @@ impl FontTab {
         let panning = self.cam.input(ui, &resp, area);
         let rect = self.cam.content_rect(area, cell);
         let k = self.cam.zoom;
-        p.rect_filled(rect, 8.0, theme::FIELD);
+        p.rect_filled(rect, 8.0, theme::BAR);
         p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
         for (i, gy) in self.guides().iter().enumerate() {
@@ -2110,7 +2092,7 @@ impl FontTab {
                         _ => {
                             ctx.set_cursor_icon(egui::CursorIcon::None);
                             let r = (self.size * 0.5 * k).max(1.5);
-                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
+                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::SHADOW, 160)));
                             p.circle_stroke(q, r + 1.0, Stroke::new(1.0, theme::a(theme::TEXT, 170)));
                         }
                     }

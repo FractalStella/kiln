@@ -109,13 +109,13 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 ui.painter().rect_filled(
                     egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)),
                     3.0,
-                    theme::a(theme::BACKGROUND, 205),
+                    theme::a(theme::SHADOW, 205),
                 );
                 ui.painter().galley(at, text, theme::TEXT);
                 ui.painter().rect_stroke(
                     rect,
                     4.0,
-                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::BACKGROUND, 160) }),
+                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }),
                     egui::StrokeKind::Inside,
                 );
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
@@ -253,7 +253,7 @@ impl Tab for Customize {
         self.page = page;
         if self.page == Page::Storage {
             egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16)))
                 .show(ui, |ui| self.storage.ui(ui));
             return;
         }
@@ -343,7 +343,7 @@ impl Tab for Customize {
             Default::default(),
             layout_slab,
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| {
             let spec = crate::ui::dock::PanelSpec { id: "customize_pictures", tabs: PICTURES_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
             crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(16)).show(ui, |ui| {
@@ -376,7 +376,7 @@ impl Tab for Customize {
                             ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::BACKGROUND, 160) }), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::SELECTED_EDGE } else { theme::a(theme::SHADOW, 160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
@@ -420,7 +420,7 @@ impl Tab for Customize {
                             wallpaper::solid(ui, swatch, kind);
                             ui.label(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                f::chip(ui, "Always solid", f::Tone::Plain);
+                                crate::theme::kit::chip(ui, "Always solid", f::Tone::Plain);
                             });
                         });
                     }
@@ -436,7 +436,7 @@ impl Tab for Customize {
                             ui.spacing_mut().item_spacing.x = 14.0;
                             let (rect, _) = ui.allocate_exact_size(vec2(200.0, 112.0), egui::Sense::hover());
                             ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, theme::a(theme::SHADOW, 160)), egui::StrokeKind::Inside);
                             if let Some(tex) = wallpaper::texture(ui.ctx(), key) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
                             else { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             ui.vertical(|ui| {

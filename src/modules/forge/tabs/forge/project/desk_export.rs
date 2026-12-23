@@ -128,7 +128,8 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
 }
 
 pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Context) {
-    use crate::forge_ui::{self as f, Brick, Tone};
+    use crate::forge_ui::{self as f, Tone};
+    use crate::theme::kit::Tile;
     if !st.chosen {
         st.chosen = true;
         st.picked = vec![if cfg!(windows) { "Windows Desktop" } else { "Linux" }];
@@ -139,19 +140,18 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
             let titles: Vec<String> =
                 TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
-            let items: Vec<Brick> = TARGETS
+            let items: Vec<Tile> = TARGETS
                 .iter()
                 .enumerate()
-                .map(|(i, t)| Brick {
+                .map(|(i, t)| Tile {
                     title: &titles[i],
-                    tagline: t.2,
+                    about: t.2,
                     icon: "export",
-                    glaze: if st.picked.contains(&t.0) { theme::ACCENT } else { theme::INFO },
-                    tip_title: t.1,
-                    tip_body: "Click to include it in the build, or leave it out",
+                    ink: if st.picked.contains(&t.0) { theme::ACCENT } else { theme::INFO },
+                    tip: "Click to include it in the build, or leave it out",
                 })
                 .collect();
-            if let Some(i) = f::bricks(ui, 240.0, &items, None) {
+            if let Some(i) = crate::theme::kit::tiles(ui, 240.0, &items, None) {
                 let id = TARGETS[i].0;
                 if let Some(at) = st.picked.iter().position(|p| *p == id) {
                     st.picked.remove(at);
@@ -173,7 +173,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
                 }
             });
             if sharp {
-                f::chip(ui, "C# game: Windows and Linux only", Tone::Gold);
+                crate::theme::kit::chip(ui, "C# game: Windows and Linux only", Tone::Gold);
             }
         });
         if st.busy() {
@@ -184,10 +184,10 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             });
             match st.progress {
                 Some(p) => {
-                    ui.add(egui::ProgressBar::new(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
+                    ui.add(crate::theme::look::progress(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
                 }
                 None => {
-                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true).fill(theme::ACCENT_FILL));
+                    ui.add(crate::theme::look::progress(1.0).desired_width(ui.available_width()).animate(true));
                 }
             }
             ui.label(RichText::new("You can keep working while this runs.").small().color(theme::TEXT_MUTED));

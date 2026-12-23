@@ -87,7 +87,7 @@ impl Shell {
                                 ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
                                 ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
-                                if theme::icon_text_button_min(ui, glyph, label, false, tip, SETTINGS_MENU_WIDTH).clicked() {
+                                if theme::menu_item_icon(ui, glyph, theme::glyph_tint(glyph), label).on_hover_text(tip).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
                                         None => self.show_prefs = true,
@@ -652,11 +652,10 @@ impl Shell {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add_sized(
-                                            [150.0, 24.0],
+                                        .add(
                                             crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                                .min_size(vec2(150.0, 24.0)),
+                                                .wide(150.0),
                                         )
                                         .on_hover_text(m.blurb)
                                         .clicked()
@@ -684,7 +683,7 @@ impl Shell {
                         if folded {
                             crate::theme::kit::menu_button(
                                 ui,
-                                egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()),
+                                (egui::RichText::new(titles[picked].as_str()).font(seg_font.clone()), crate::theme::kit::arrow()),
                                 |ui| {
                                     ui.set_min_width(MENU_W);
                                     for (i, title, tip) in &items {
@@ -899,7 +898,7 @@ fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { theme::size::HEADER } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();
-    p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::FIELD });
+    p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::BAR });
     if resp.has_focus() {
         p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::TEXT), egui::StrokeKind::Inside);
     }

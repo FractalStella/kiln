@@ -84,7 +84,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
             egui::Image::new(t).corner_radius(5.0).paint_at(ui, pic);
         }
         None => {
-            p.rect_filled(pic, 5.0, theme::FIELD);
+            p.rect_filled(pic, 5.0, theme::BAR);
         }
     }
     let x = pic.right() + 10.0;
@@ -279,7 +279,7 @@ impl Engine {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             let page = ui.max_rect();
             let lines = theme::heat_lines_later(ui);
             crate::wallpaper::draw(ui, page, "engine_start");
@@ -303,10 +303,10 @@ impl Engine {
                             crate::modules::mailbox::post("workspace", "home", String::new());
                         }
                         ui.add_space(crate::theme::size::GAP_M);
-                        if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
+                        if crate::theme::btn_icon_wide(ui, "plus", crate::theme::SUCCESS, "New project…", 230.0).clicked() {
                             crate::modules::mailbox::post("workspace", "new", String::new());
                         }
-                        if crate::theme::btn_wide(ui, "Open Godot game", 230.0)
+                        if crate::theme::btn_icon_wide(ui, "open", crate::theme::glyph_tint("open"), "Open Godot game", 230.0)
                             .on_hover_text("Open a Godot game folder as a Kiln project")
                             .clicked()
                         {
@@ -314,7 +314,9 @@ impl Engine {
                         }
                         if let Some(open_now) = self.proj.clone() {
                             ui.add_space(crate::theme::size::GAP_M);
-                            if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
+                            if crate::theme::btn_icon_wide(ui, "left", crate::theme::TEXT_SECONDARY, "Back to the open game", 230.0)
+                                .clicked()
+                            {
                                 open = Some(open_now);
                             }
                         }

@@ -474,7 +474,7 @@ fn paint_names(ctx: &egui::Context, named: &[(egui::Rect, String)]) {
         }
         let galley = p.layout_no_wrap(name.clone(), font.clone(), theme::TEXT);
         let plate = egui::Rect::from_min_size(rect.min, galley.size() + egui::vec2(NAME_PAD * 2.0, 0.0));
-        p.rect_filled(plate, NAME_PAD, theme::a(theme::BACKGROUND, theme::CHROME_ALPHA));
+        p.rect_filled(plate, NAME_PAD, theme::a(theme::SHADOW, theme::CHROME_ALPHA));
         p.galley(plate.min + egui::vec2(NAME_PAD, 0.0), galley, theme::TEXT);
     }
 }

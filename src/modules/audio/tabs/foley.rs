@@ -285,7 +285,7 @@ impl Foley {
             egui::Sense::click_and_drag(),
         );
         let p = ui.painter();
-        p.rect_filled(rect, 6.0, theme::FIELD);
+        p.rect_filled(rect, 6.0, theme::BAR);
         let n = pcm.data.len().max(1);
         let len = n as f32 / pcm.rate.max(1.0);
         let cols = rect.width() as usize;
@@ -386,7 +386,7 @@ impl Foley {
                 }
                 ui.add_space(8.0);
                 if ui
-                    .add(crate::theme::kit::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Add sounds…"))
                     .on_hover_text("WAV, OGG, MP3 or FLAC files (or drop them on the window)")
                     .clicked()
                 {
@@ -462,13 +462,7 @@ impl Foley {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let count = |c: Option<u8>| self.doc.sounds.iter().filter(|s| c.is_none_or(|c| s.cat == c)).count();
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None)))
-                                .min_size(vec2(0.0, 24.0)),
-                        )
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None)))).clicked() {
                         self.cat_f = None;
                     }
                     for (i, c) in CATEGORIES.iter().enumerate() {
@@ -476,13 +470,7 @@ impl Foley {
                         if k == 0 && self.cat_f != Some(i as u8) {
                             continue;
                         }
-                        if ui
-                            .add(
-                                crate::theme::kit::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}"))
-                                    .min_size(vec2(0.0, 24.0)),
-                            )
-                            .clicked()
-                        {
+                        if ui.add(crate::theme::kit::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}"))).clicked() {
                             self.cat_f = if self.cat_f == Some(i as u8) { None } else { Some(i as u8) };
                         }
                     }
@@ -525,17 +513,7 @@ impl Foley {
                 let s = &self.doc.sounds[k];
                 let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 46.0), egui::Sense::click(), "Sound");
                 let p = ui.painter();
-                p.rect_filled(
-                    r,
-                    6.0,
-                    if on || picked {
-                        theme::SELECTED
-                    } else if resp.hovered() {
-                        theme::DOCK
-                    } else {
-                        theme::FIELD
-                    },
-                );
+                crate::theme::look::tile(p, r, crate::theme::look::State::row(on || picked, resp.hovered()), theme::BAR);
                 let wr = Rect::from_min_size(r.min + vec2(8.0, 7.0), vec2(72.0, 32.0));
                 p.rect_filled(wr, 4.0, theme::BACKGROUND);
                 for (c, (lo, hi)) in pk.iter().enumerate() {
@@ -670,8 +648,7 @@ impl Foley {
             lab(ui, "Rating");
             for i in 1..=5u8 {
                 if ui
-                    .add_sized(
-                        [22.0, 22.0],
+                    .add(
                         crate::theme::kit::Button::new(
                             egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
                                 .size(crate::theme::text::ICON)
@@ -679,7 +656,7 @@ impl Foley {
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
-                        .min_size(egui::vec2(22.0, 22.0)),
+                        .wide(22.0),
                     )
                     .clicked()
                 {
@@ -743,7 +720,7 @@ impl Foley {
                 }
                 ui.add_space(4.0);
                 if ui
-                    .add(crate::theme::kit::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Send to the project's sound bank"))
                     .on_hover_text("Rig, Model, Story and Audio can then use them")
                     .clicked()
                 {

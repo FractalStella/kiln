@@ -229,17 +229,18 @@ impl Engine {
             ui.add_space(6.0);
             match self.xf.x.settings_tab {
                 0 => {
-                    use crate::forge_ui::{self as f, Brick};
+                    use crate::forge_ui as f;
+                    use crate::theme::kit::Tile;
                     let styles: [NavStyle; 3] = [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender];
-                    let items: Vec<Brick> = styles
+                    let items: Vec<Tile> = styles
                         .iter()
-                        .map(|st| Brick {
+                        .map(|st| Tile {
                             title: match st {
                                 NavStyle::Unity => "Unity",
                                 NavStyle::Godot => "Godot",
                                 NavStyle::Blender => "Blender",
                             },
-                            tagline: match st {
+                            about: match st {
                                 NavStyle::Unity => "right mouse flies",
                                 NavStyle::Godot => "middle mouse orbits",
                                 NavStyle::Blender => "middle orbit, ctrl zoom",
@@ -249,17 +250,16 @@ impl Engine {
                                 NavStyle::Godot => "camera",
                                 NavStyle::Blender => "rotate",
                             },
-                            glaze: match st {
+                            ink: match st {
                                 NavStyle::Unity => theme::INFO,
                                 NavStyle::Godot => theme::SUCCESS,
                                 NavStyle::Blender => theme::DECORATION,
                             },
-                            tip_title: st.name(),
-                            tip_body: st.blurb(),
+                            tip: st.blurb(),
                         })
                         .collect();
                     let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
-                    if let Some(i) = f::bricks(ui, 200.0, &items, current) {
+                    if let Some(i) = crate::theme::kit::tiles(ui, 200.0, &items, current) {
                         self.xf.x.settings.style = styles[i];
                     }
                     ui.add_space(4.0);
@@ -292,7 +292,7 @@ impl Engine {
                                 if ui
                                     .add(
                                         crate::theme::kit::Button::new(if waiting { "press a key...".to_string() } else { name })
-                                            .min_size(egui::vec2(120.0, theme::ROW_H - 4.0)),
+                                            .min_size(egui::vec2(120.0, theme::size::CONTROL)),
                                     )
                                     .on_hover_text("Click, then press a key to assign it. Esc cancels.")
                                     .clicked()

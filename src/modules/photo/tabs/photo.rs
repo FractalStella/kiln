@@ -258,7 +258,7 @@ impl PhotoTab {
                 }
             }
             Tool::Arrow => {
-                let lines = ops::arrow_lines(a, b, width);
+                let lines = crate::util::geom::arrow_lines(a, b, width);
                 if !lines.is_empty() {
                     self.bake(|img| ops::stroke(img, &lines, width, colour));
                     self.name_last("Arrow");
@@ -339,10 +339,10 @@ impl PhotoTab {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Start with a picture").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open a picture…")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Open a picture…").wide(240.0)).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Paste a screenshot (Ctrl+V)")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Paste a screenshot (Ctrl+V)").wide(240.0)).clicked() {
                             self.todo.push("paste");
                         }
                         ui.label(RichText::new("Or drop a picture here").small().color(theme::TEXT_MUTED));
@@ -518,7 +518,7 @@ impl PhotoTab {
                 let ink = Color32::from_rgb(self.colour[0], self.colour[1], self.colour[2]);
                 match self.tool {
                     Tool::Arrow => {
-                        for l in ops::arrow_lines((x.x, x.y), (y.x, y.y), self.width * zoom) {
+                        for l in crate::util::geom::arrow_lines((x.x, x.y), (y.x, y.y), self.width * zoom) {
                             p.line_segment([pos2(l.0.0, l.0.1), pos2(l.1.0, l.1.1)], Stroke::new((self.width * zoom).max(1.0), ink));
                         }
                     }
@@ -603,7 +603,7 @@ impl PhotoTab {
                 Rect::from_min_max(pos2(area.right(), area.top()), pos2(seen.right(), area.bottom())),
             ] {
                 if shade.is_positive() {
-                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::BACKGROUND, 150));
+                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::SHADOW, 150));
                 }
             }
             p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Middle);
@@ -1142,7 +1142,7 @@ impl Tab for PhotoTab {
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let sky = RgbaImage::from_fn(640, 400, |x, y| image::Rgba([(90 + y / 4) as u8, (140 + y / 6) as u8, (220 - x / 12) as u8, 255]));
         self.bring_in("screenshot", sky);
-        self.bake(|img| ops::stroke(img, &ops::arrow_lines((140.0, 300.0), (360.0, 170.0), 8.0), 8.0, [232, 72, 56, 255]));
+        self.bake(|img| ops::stroke(img, &crate::util::geom::arrow_lines((140.0, 300.0), (360.0, 170.0), 8.0), 8.0, [232, 72, 56, 255]));
         self.name_last("Arrow");
     }
     fn commands(&self) -> Vec<(String, String)> {

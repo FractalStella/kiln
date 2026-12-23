@@ -49,7 +49,7 @@ impl Rig2d {
         let p = ui.painter();
         for (k, b) in bones.iter().take(n).enumerate() {
             let c = pos2(r.min.x + 6.0 + k as f32 * 7.0, r.center().y);
-            p.circle_filled(c, 4.6, crate::theme::FIELD);
+            p.circle_filled(c, 4.6, crate::theme::BAR);
             p.circle_filled(c, 3.6, super::images::bone_color(*b));
         }
         if more > 0 {
@@ -230,7 +230,7 @@ impl Rig2d {
         let Some(mut s) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.mesh.shade) else { return };
         let old = s;
         let mut done = false;
-        ui.horizontal(|ui| { let r = crate::forge_ui::toggle_resp(ui, &mut s.on, "Soft shading", "Smooth lighting across the deformed mesh, derived from a blurred height of the layer's alpha. Rendered by the preview and by every compositor export (PNG / GIF / video / sprite sheet); glTF ignores it."); done |= r.changed(); });
+        ui.horizontal(|ui| { let r = crate::theme::kit::switch(ui, &mut s.on, "Soft shading", "Smooth lighting across the deformed mesh, derived from a blurred height of the layer's alpha. Rendered by the preview and by every compositor export (PNG / GIF / video / sprite sheet); glTF ignores it."); done |= r.changed(); });
         if s.on {
             let tips = [
                 "How much the light darkens / brightens the surface",

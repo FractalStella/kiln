@@ -174,20 +174,20 @@ impl Code {
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if theme::tinted_icon_button(ui, "plus", theme::GROUP_4, "New file in the folder", "").clicked() {
+            if theme::icon_btn(ui, "plus", "New file in the folder").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::tinted_icon_button(ui, "open", theme::GROUP_6, "New folder", "").clicked() {
+            if theme::icon_btn(ui, "open", "New folder").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
-            if theme::tinted_icon_button(ui, "loop", theme::GROUP_2, "Read the folder again", "").clicked() {
+            if theme::icon_btn(ui, "loop", "Read the folder again").clicked() {
                 self.refresh_tree();
                 self.refresh_git_state();
             }
-            if theme::tinted_icon_button(ui, "up", theme::TEXT_SECONDARY, "Close every folder", "").clicked() {
+            if theme::icon_btn(ui, "up", "Close every folder").clicked() {
                 self.expanded.clear();
             }
-            if theme::tinted_icon_button(ui, "select", theme::GROUP_5, "Find the open file in the tree", "").clicked() {
+            if theme::icon_btn(ui, "select", "Find the open file in the tree").clicked() {
                 self.reveal_current();
             }
         });
@@ -223,11 +223,7 @@ impl Code {
                     let here = c.current == Some(e.path.as_path());
                     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), ROW_H), Sense::click(), "File");
                     let p = ui.painter();
-                    if here {
-                        p.rect_filled(rect, 3.0, theme::SELECTED);
-                    } else if resp.hovered() {
-                        p.rect_filled(rect, 3.0, theme::CONTROL);
-                    }
+                    crate::theme::look::row(p, rect, crate::theme::look::State::row(here, resp.hovered()));
                     let x = rect.left() + 4.0 + depth as f32 * 14.0;
                     let mid = rect.center().y;
                     let state = if e.dir { dir_has(c.git, &e.path) } else { c.git.get(&e.path).copied() };

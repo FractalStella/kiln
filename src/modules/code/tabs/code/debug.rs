@@ -532,9 +532,7 @@ impl Code {
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked()
-                    || ui.input(|i| i.key_pressed(Key::Enter))
-                {
+                if crate::theme::primary_button(ui, "", "Save", "").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                     save = true;
                 }
                 if crate::theme::btn(ui, "Remove").clicked() {
@@ -569,42 +567,40 @@ impl Code {
         ui.horizontal(|ui| {
             let paused = state == Some(State::Paused);
             let running = state == Some(State::Running);
-            let green = theme::GROUP_4;
-            let blue = theme::GROUP_6;
             if state.is_none() || state == Some(State::Ended) {
                 if self.dbg.building.is_some() || self.dbg.want {
                     ui.label(RichText::new("Building").color(theme::TEXT_MUTED));
-                } else if theme::tinted_icon_button(ui, "play", green, "Start debugging", "F5").clicked() {
+                } else if theme::icon_btn(ui, "play", "Start debugging  (F5)").clicked() {
                     act = Some("start");
                 }
             } else {
                 theme::enabled_group(ui, paused, "The program has to be paused first", |ui| {
-                    if theme::tinted_icon_button(ui, "play", green, "Continue", "F5").clicked() {
+                    if theme::icon_btn(ui, "play", "Continue  (F5)").clicked() {
                         act = Some("go");
                     }
                 });
                 theme::enabled_group(ui, running, "The program is already paused", |ui| {
-                    if theme::tinted_icon_button(ui, "pause", theme::WARNING, "Pause", "F6").clicked() {
+                    if theme::icon_btn(ui, "pause", "Pause  (F6)").clicked() {
                         act = Some("pause");
                     }
                 });
                 ui.separator();
                 theme::enabled_group(ui, paused, "The program has to be paused first", |ui| {
-                    if theme::tinted_icon_button(ui, "step_over", blue, "Step over", "F10").clicked() {
+                    if theme::icon_btn(ui, "step_over", "Step over  (F10)").clicked() {
                         act = Some("over");
                     }
-                    if theme::tinted_icon_button(ui, "step_into", blue, "Step into", "F11").clicked() {
+                    if theme::icon_btn(ui, "step_into", "Step into  (F11)").clicked() {
                         act = Some("in");
                     }
-                    if theme::tinted_icon_button(ui, "step_out", blue, "Step out", "Shift+F11").clicked() {
+                    if theme::icon_btn(ui, "step_out", "Step out  (Shift+F11)").clicked() {
                         act = Some("out");
                     }
                 });
                 ui.separator();
-                if theme::tinted_icon_button(ui, "loop", theme::GROUP_2, "Restart", "Ctrl+Shift+F5").clicked() {
+                if theme::icon_btn(ui, "loop", "Restart  (Ctrl+Shift+F5)").clicked() {
                     act = Some("restart");
                 }
-                if theme::tinted_icon_button(ui, "stop", theme::DANGER, "Stop", "Shift+F5").clicked() {
+                if theme::icon_btn(ui, "stop", "Stop  (Shift+F5)").clicked() {
                     act = Some("stop");
                 }
             }

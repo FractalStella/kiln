@@ -234,12 +234,13 @@ impl Paint {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str, &str); 5] = [
+            let rows: [(&str, &str, &str); 6] = [
                 ("paint", "Colour", "The colour wheel, the palette and the sliders"),
                 ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
                 ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+                ("animate", "Frames", "The frames of an animation: draw, play and time them"),
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);
@@ -255,7 +256,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                for k in 0..docks::FAMILIES.len() {
+                for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
                 ui.close();
@@ -294,7 +295,12 @@ impl Paint {
                 ui.horizontal(|ui| {
                     for (id, name, w, h) in chunk {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
-                        crate::ui::list_view::backdrop(ui.painter(), r, self.canvases.cur == Some(*id), resp.hovered());
+                        crate::ui::list_view::ground(
+                            ui.painter(),
+                            mode,
+                            r,
+                            crate::theme::look::State::of(&resp, self.canvases.cur == Some(*id)),
+                        );
                         let at = crate::ui::list_view::parts(mode, r);
                         let p = ui.painter();
                         if let (Some(well), Some((_, th))) = (at.preview, self.canvases.thumbs.get(id)) {
@@ -306,7 +312,7 @@ impl Paint {
                         let right = at.trailing.x + crate::theme::size::ICON / 2.0;
                         p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
                         // The name stops a gap before the size.
-                        let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                        let font = egui::FontId::proportional(crate::theme::text::BODY);
                         let label =
                             crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
                         p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);
@@ -446,8 +452,8 @@ impl Paint {
     fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else { return };
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        let (fmt, quality, colour) = self.canvases.export_pick;
-        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
+        let (fmt, quality, colour, times) = self.canvases.export_pick;
+        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour, times });
     }
 
     /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
@@ -457,6 +463,11 @@ impl Paint {
         {
             if menu_item_icon(ui, "plus", SUCCESS, "New canvas…").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
+                ui.close();
+            }
+            if menu_item_icon(ui, "plus", SUCCESS, "New canvas from clipboard").on_hover_text("A canvas of the copied picture").clicked() {
+                self.canvas_from_clipboard(cx);
+                self.park(doc);
                 ui.close();
             }
             crate::theme::sub_menu_open(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
@@ -472,11 +483,11 @@ impl Paint {
                 ui.close();
             }
             if menu_item_icon(ui, "scale", GROUP_5, "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
+                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();
             }
             let mut linear = d.stack.blend == layers::BlendSpace::Linear;
-            if crate::theme::chip_toggle(ui, &mut linear, "Linear blending")
+            if crate::theme::kit::switch(ui, &mut linear, "Linear blending", "")
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {

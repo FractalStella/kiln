@@ -22,14 +22,10 @@ pub(super) fn kept_words(steps: usize) -> String {
 }
 
 fn row(ui: &mut egui::Ui, glyph: &str, text: &str, when: Option<&str>, current: bool, undone: bool) -> egui::Response {
-    let slot = crate::theme::selected_row_slot(ui);
+    let slot = crate::theme::look::row_slot(ui);
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, text));
-    if current {
-        crate::theme::selected_row_paint(ui, slot, r);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(r, size::GAP_S, crate::theme::HOVER);
-    }
+    crate::theme::look::row_in_slot(ui, slot, r, crate::theme::look::State::row(current, resp.hovered()));
     let (icon, words) =
         if undone { (crate::theme::TEXT_MUTED, crate::theme::TEXT_MUTED) } else { (crate::theme::glyph_tint(glyph), crate::theme::TEXT) };
     let p = ui.painter();
@@ -43,7 +39,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, when: Option<&str>, current: 
     });
     let left = r.left() + size::INSET + size::ICON + size::GAP_M;
     let room = (right - when_w - left).max(0.0);
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), egui::FontId::proportional(crate::theme::text::PANEL), words);
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), egui::FontId::proportional(crate::theme::text::BODY), words);
     job.wrap = egui::text::TextWrapping::truncate_at_width(room);
     let g = p.layout_job(job);
     p.galley(pos2(left, r.center().y - g.size().y / 2.0), g, words);

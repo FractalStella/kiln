@@ -332,18 +332,12 @@ impl Vector {
         if self.snap && grid * zoom >= 6.0 {
             let mut x = 0.0;
             while x <= self.art.w {
-                p.line_segment(
-                    [to(vec2(x, 0.0)), to(vec2(x, self.art.h))],
-                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)),
-                );
+                p.line_segment([to(vec2(x, 0.0)), to(vec2(x, self.art.h))], Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 18)));
                 x += grid;
             }
             let mut y = 0.0;
             while y <= self.art.h {
-                p.line_segment(
-                    [to(vec2(0.0, y)), to(vec2(self.art.w, y))],
-                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)),
-                );
+                p.line_segment([to(vec2(0.0, y)), to(vec2(self.art.w, y))], Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 18)));
                 y += grid;
             }
         }
@@ -895,7 +889,7 @@ impl Vector {
             for (row, labels) in [["Left", "Middle ↔", "Right"], ["Top", "Middle ↕", "Bottom"]].iter().enumerate() {
                 ui.horizontal(|ui| {
                     for (k, label) in labels.iter().enumerate() {
-                        if ui.add_sized([each, 26.0], crate::theme::kit::Button::new(*label)).clicked() {
+                        if ui.add(crate::theme::kit::Button::new(*label).wide(each)).clicked() {
                             let ids = self.sel.clone();
                             self.art.align(&ids, (row * 3 + k) as u8);
                         }

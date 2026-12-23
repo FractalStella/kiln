@@ -162,6 +162,8 @@ pub(super) enum Dlg {
         dir: PathBuf,
         name: String,
         attach: Option<(String, String)>,
+        /// "Attach to" is unticked: the node is remembered so it can be ticked again.
+        detached: bool,
         kind: u8,
         template: u8,
     },

@@ -224,18 +224,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn told_removed_type(p: &Path) -> bool {
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let Some((_, module)) = suite::REMOVED_TYPES.iter().find(|t| t.0.eq_ignore_ascii_case(ext)) else { return false };
-        let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        notify(Level::Warn, format!("Kiln no longer has {module}, so it can't open {name}. The file is unchanged"));
-        true
-    }
-
     pub fn open_path(&mut self, p: PathBuf) {
-        if Self::told_removed_type(&p) {
-            return;
-        }
         if let Some(m) = self.module {
             self.links.remove(m.id);
         }
@@ -480,23 +469,9 @@ impl Shell {
             && known != now
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let folder = self
-                .ws
-                .current
-                .clone()
-                .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
-                .join(".kiln")
-                .join("overwritten");
-            let kept = folder.join(format!("{stamp}-{name}"));
-            if let Some(private) = folder.parent() {
-                let _ = std::fs::create_dir_all(private);
-                if !private.join(".gitignore").exists() {
-                    let _ = std::fs::write(private.join(".gitignore"), "*\n");
-                }
-            }
-            match std::fs::create_dir_all(&folder).and_then(|_| std::fs::copy(&path, &kept)) {
-                Ok(_) => notify(
+            let root = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+            match project::keep_copy(&root, &path) {
+                Ok(kept) => notify(
                     Level::Warn,
                     format!(
                         "{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}",

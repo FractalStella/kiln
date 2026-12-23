@@ -439,8 +439,7 @@ impl Projects {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let ready = !name.trim().is_empty() && self.job.is_none();
-                if ui
-                    .add_enabled(ready, crate::theme::main_button("Send invitation"))
+                if crate::theme::primary_button_if(ui, ready, "", "Send invitation")
                     .on_disabled_hover_text("Type a username, or wait for the running task")
                     .clicked()
                     || (ready && crate::theme::enter_ctx(ui.ctx()))
@@ -1014,7 +1013,7 @@ impl Tab for Projects {
                             for n in &r.refs {
                                 let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT);
                                 let br = Rect::from_min_size(pos2(tx, mid - 9.0), g.size() + vec2(10.0, 4.0));
-                                pa.rect_filled(br, 3.0, theme::ACCENT_FILL);
+                                pa.rect_filled(br, 3.0, theme::CONTROL);
                                 pa.galley(br.min + vec2(5.0, 2.0), g, theme::TEXT);
                                 tx = br.right() + 5.0;
                             }

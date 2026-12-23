@@ -308,7 +308,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
 pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 0.0, theme::FIELD);
+    p.rect_filled(rect, 0.0, theme::BAR);
     let Some(page) = ed.flow.as_ref().and_then(|f| f.pages.first().copied()) else { return };
     let (width_pt, _) = ed.doc.page.size();
     if width_pt <= 0.0 {
@@ -466,15 +466,7 @@ impl Scribe {
                     ui.set_max_width(240.0);
                     ui.horizontal_wrapped(|ui| {
                         for s in SYMBOLS {
-                            if ui
-                                .add_sized(
-                                    [28.0, 26.0],
-                                    crate::theme::kit::Button::new(s)
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(28.0, crate::theme::size::CONTROL)),
-                                )
-                                .clicked()
-                            {
+                            if ui.add(crate::theme::kit::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).wide(28.0)).clicked() {
                                 self.ed.insert_text(s);
                                 ui.close();
                             }

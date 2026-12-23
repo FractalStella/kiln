@@ -60,14 +60,14 @@ impl RefBoard {
         let mut footer = |ui: &mut egui::Ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
-                if theme::icon_btn_tinted(ui, true, "plus", theme::SUCCESS, "Add pictures").clicked() {
+                if theme::icon_btn(ui, "plus", "Add pictures").clicked() {
                     want = Some("import");
                 }
-                if theme::icon_btn_tinted(ui, true, "text", theme::GROUP_2, "Add a note").clicked() {
+                if theme::icon_btn(ui, "text", "Add a note").clicked() {
                     want = Some("note");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::icon_btn_tinted(ui, sel.is_some(), "delete", theme::DANGER, "Remove the selected item (Del)").clicked() {
+                    if theme::icon_btn_if(ui, sel.is_some(), "delete", "Remove the selected item (Del)").clicked() {
                         want = Some("delete");
                     }
                 });
@@ -145,12 +145,8 @@ impl RefBoard {
 
 fn item_row(ui: &mut egui::Ui, it: &Item, selected: bool) -> bool {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), size::ROW), Sense::click(), "Reference");
-    if selected {
-        let slot = theme::selected_row_slot(ui);
-        theme::selected_row_paint(ui, slot, rect);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, size::SPLIT, theme::CONTROL);
-    }
+    let slot = theme::look::row_slot(ui);
+    theme::look::row_in_slot(ui, slot, rect, theme::look::State::row(selected, resp.hovered()));
     let p = ui.painter();
     let icon = if it.w == 0 { "text" } else { "paint" };
     let tone = if it.w == 0 { theme::GROUP_2 } else { theme::GROUP_6 };
@@ -167,7 +163,7 @@ fn item_row(ui: &mut egui::Ui, it: &Item, selected: bool) -> bool {
         egui::pos2(name_rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
         item_name(it),
-        FontId::proportional(text::PANEL),
+        FontId::proportional(text::BODY),
         col,
     );
     resp.clicked()

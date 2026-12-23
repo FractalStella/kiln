@@ -237,10 +237,7 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 }
 
 use crate::modules::audio::tabs::studio::kit;
-use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS};
-fn accent() -> Color32 {
-    ACCENT
-}
+use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, INFO, SUCCESS};
 fn panel_bg() -> Color32 {
     DOCK
 }
@@ -925,14 +922,17 @@ impl Music {
             if daw { "daw_top" } else { "mus_top" },
             |ui| {
                 let r = ui
-                    .add(crate::theme::kit::Button::new(egui::RichText::new(format!("{song_name}  ▾")).strong()).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new((egui::RichText::new(song_name.to_string()).strong(), crate::theme::kit::arrow())))
                     .on_hover_text("Songs: pick, rename, new, duplicate, delete");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.song_menu_items(ui));
                 ui.add_space(4.0);
                 crate::theme::segmented(ui, &mut view, views);
             },
             |ui| {
-                if kit::icon_button(ui, "Back to the start", kit::draw_rewind).clicked() {
+                if crate::theme::symbol_button(ui, false, "Back to the start", kit::draw_rewind)
+                    .on_hover_text("Back to the start")
+                    .clicked()
+                {
                     act = Some("rewind");
                 }
                 if kit::play_button(ui, playing, 32.0, "Space - play / stop").clicked() {
@@ -952,7 +952,7 @@ impl Music {
                 if crate::theme::tool_button(ui, "loop", loop_on, "Loop", "", "Repeat the loop region (or the whole song)").clicked() {
                     loop_on = !loop_on;
                 }
-                if kit::icon_toggle(ui, metro, "Metronome", kit::draw_metronome).clicked() {
+                if crate::theme::symbol_button(ui, metro, "Metronome", kit::draw_metronome).on_hover_text("Metronome").clicked() {
                     metro = !metro;
                 }
                 kit::lcd(ui, &lcd_main, &lcd_sub, 124.0);
@@ -1095,7 +1095,7 @@ impl Music {
         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
             for s in self.d.songs.iter().filter(|s| s.mode == mode) {
                 if ui
-                    .add(crate::theme::kit::Button::selectable(self.song_id.as_deref() == Some(&s.id), &s.name).min_size(vec2(260.0, 24.0)))
+                    .add(crate::theme::kit::Button::selectable(self.song_id.as_deref() == Some(&s.id), &s.name).min_size(vec2(260.0, 0.0)))
                     .clicked()
                 {
                     pick = Some(s.id.clone());
@@ -1480,7 +1480,12 @@ impl Music {
                         new_sel = Some(i);
                     }
                     if i == sel_track {
-                        ui.painter().rect_stroke(g.response.rect, 3.0, egui::Stroke::new(1.5, accent()), egui::StrokeKind::Outside);
+                        ui.painter().rect_stroke(
+                            g.response.rect,
+                            3.0,
+                            egui::Stroke::new(crate::theme::size::SELECTED_EDGE, crate::theme::SELECTED_EDGE),
+                            egui::StrokeKind::Outside,
+                        );
                     }
                 }
                 if crate::theme::btn(ui, "+ Track").clicked() {
@@ -1796,7 +1801,7 @@ impl Music {
                 egui::Area::new(egui::Id::unique("mus_job")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_width(260.0);
-                        ui.add(egui::ProgressBar::new(p).text(format!("{label}  {:.0}%", p * 100.0)));
+                        ui.add(crate::theme::look::progress(p).text(format!("{label}  {:.0}%", p * 100.0)));
                     });
                 });
                 ctx.request_repaint_after(Duration::from_millis(50));
@@ -1843,15 +1848,11 @@ impl Music {
                     if crate::theme::primary_button(ui, "export", "Export WAV…", "The song as a WAV file").clicked() {
                         wav = true;
                     }
-                    if ui
-                        .add(crate::theme::kit::Button::new("MIDI…").min_size(vec2(0.0, 28.0)))
-                        .on_hover_text("Notes for any other music program")
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::new("MIDI…")).on_hover_text("Notes for any other music program").clicked() {
                         mid = true;
                     }
                     if ui
-                        .add(crate::theme::kit::Button::new("Song file…").min_size(vec2(0.0, 28.0)))
+                        .add(crate::theme::kit::Button::new("Song file…"))
                         .on_hover_text("A .kmus.json song file (re-importable, works with the web version)")
                         .clicked()
                     {
@@ -1868,16 +1869,10 @@ impl Music {
             );
             ui.horizontal(|ui| {
                 crate::theme::enabled_group(ui, self.job.is_none(), "Wait for the running export", |ui| {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new("Export all to a folder…").strong())
-                                .min_size(vec2(0.0, 28.0)),
-                        )
-                        .clicked()
-                    {
+                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Export all to a folder…").strong())).clicked() {
                         all = Some(false);
                     }
-                    if ui.add(crate::theme::kit::Button::new("Save as zip…").min_size(vec2(0.0, 28.0))).clicked() {
+                    if ui.add(crate::theme::kit::Button::new("Save as zip…")).clicked() {
                         all = Some(true);
                     }
                 });
@@ -1895,7 +1890,7 @@ impl Music {
             if let Some(j) = &self.job {
                 ui.add_space(6.0);
                 let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0;
-                ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
+                ui.add(crate::theme::look::progress(p).text(format!("{}  {:.0}%", j.label, p * 100.0)));
                 ui.ctx().request_repaint_after(Duration::from_millis(50));
             }
             ui.add_space(6.0);

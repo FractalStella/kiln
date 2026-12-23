@@ -413,7 +413,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg"));
         });
         let exists = proj.join(st.folder.trim()).is_dir();
-        f::chip(ui, if exists { "Folder found" } else { "No such folder in this project" }, if exists { Tone::Moss } else { Tone::Rust });
+        crate::theme::kit::chip(
+            ui,
+            if exists { "Folder found" } else { "No such folder in this project" },
+            if exists { Tone::Moss } else { Tone::Rust },
+        );
     });
     let folder = proj.join(st.folder.trim());
     f::slab(ui, "1. Make smaller copies", "Shrinks every picture in the folder into a new folder next to it", "export", |ui| {
@@ -445,7 +449,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                 }
             } else {
                 ui.add(
-                    egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32).text(format!("{done} of {total}")).desired_width(260.0),
+                    crate::theme::look::progress(*done as f32 / (*total).max(1) as f32)
+                        .text(format!("{done} of {total}"))
+                        .desired_width(260.0),
                 );
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
             }

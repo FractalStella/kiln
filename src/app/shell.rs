@@ -920,8 +920,6 @@ impl Shell {
                 // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
-            } else {
-                Self::told_removed_type(&path);
             }
         }
         if let Some((id, path)) = tabs::take_new_tab() {
@@ -1113,11 +1111,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
     match update::state() {
         State::Available { ver, notes, .. } => {
             let flag = egui::Id::unique("update_window_open");
-            if ui
-                .add_sized(
-                    [112.0, 26.0],
-                    crate::theme::kit::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
-                )
+            if crate::theme::primary_button(ui, "", &format!("Update to {ver}"), "")
                 .on_hover_text("See what is new before you install")
                 .clicked()
             {
@@ -1179,14 +1173,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui
-                                .add(
-                                    crate::theme::kit::Button::new(egui::RichText::new("Install update").strong())
-                                        .fill(theme::ACCENT_FILL)
-                                        .min_size(egui::vec2(130.0, 28.0)),
-                                )
-                                .clicked()
-                            {
+                            if crate::theme::primary_button(ui, "", "Install update", "").clicked() {
                                 install = true;
                             }
                             if crate::theme::btn(ui, "Later").clicked() {
@@ -1203,14 +1190,10 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             }
         }
         State::Downloading { .. } => {
-            ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading"));
+            ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("downloading"));
         }
         State::Ready { ver } => {
-            if ui
-                .add_sized(
-                    [112.0, 26.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL),
-                )
+            if crate::theme::primary_button(ui, "", "Restart to update", "")
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1287,35 +1270,18 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 420.0).max(0.0) / 2.0);
-            if ui
-                .add_sized(
-                    [110.0, 30.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Try again").strong())
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT_FILL)
-                        .min_size(vec2(110.0, 30.0)),
-                )
-                .clicked()
-            {
+            if crate::theme::primary_button(ui, "", "Try again", "").clicked() {
                 out = 1;
             }
             if ui
-                .add_sized(
-                    [160.0, 30.0],
-                    crate::theme::kit::Button::new("Reset this workspace")
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(vec2(160.0, 30.0)),
-                )
+                .add(crate::theme::kit::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).wide(160.0))
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
             {
                 out = 2;
             }
             if ui
-                .add_sized(
-                    [110.0, 30.0],
-                    crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
-                )
+                .add(crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).wide(110.0))
                 .on_hover_text("For a bug report")
                 .clicked()
             {
@@ -1342,23 +1308,11 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 250.0).max(0.0) / 2.0);
-            if ui
-                .add_sized(
-                    [120.0, 30.0],
-                    crate::theme::kit::Button::new(egui::RichText::new("Focus window").strong())
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT_FILL)
-                        .min_size(vec2(120.0, 30.0)),
-                )
-                .clicked()
-            {
+            if crate::theme::primary_button(ui, "", "Focus window", "").clicked() {
                 out = 1;
             }
             if ui
-                .add_sized(
-                    [120.0, 30.0],
-                    crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)),
-                )
+                .add(crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).wide(120.0))
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {
@@ -1518,7 +1472,7 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
                     ui.add_space(4.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(theme::main_button(what)).clicked() {
+                        if theme::primary_button(ui, "", what, "").clicked() {
                             go = true;
                         }
                         if theme::btn(ui, "Later").clicked() {

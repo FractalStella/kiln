@@ -305,17 +305,6 @@ pub fn stroke(image: &mut RgbaImage, lines: &[((f32, f32), (f32, f32))], width: 
         }
     }
 }
-pub fn arrow_lines(from: (f32, f32), to: (f32, f32), width: f32) -> Vec<((f32, f32), (f32, f32))> {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len < 1.0 {
-        return vec![];
-    }
-    let (ux, uy) = (dx / len, dy / len);
-    let head = (width * 3.5).max(10.0).min(len * 0.6);
-    let wing = |side: f32| (to.0 - ux * head - uy * side * head * 0.6, to.1 - uy * head + ux * side * head * 0.6);
-    vec![(from, to), (to, wing(1.0)), (to, wing(-1.0))]
-}
 pub fn box_lines(a: (f32, f32), b: (f32, f32)) -> Vec<((f32, f32), (f32, f32))> {
     let c = [(a.0, a.1), (b.0, a.1), (b.0, b.1), (a.0, b.1)];
     (0..4).map(|i| (c[i], c[(i + 1) % 4])).collect()

@@ -464,7 +464,7 @@ impl Rig2d {
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                     let r = ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
                     let r = ui.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=120.0).suffix(" fps")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
-                    let r = crate::forge_ui::toggle_resp(ui, &mut a.looping, "Loop", "Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
+                    let r = crate::theme::kit::switch(ui, &mut a.looping, "Loop", "Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
                 }
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
@@ -599,7 +599,7 @@ impl Rig2d {
         }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::FIELD);
+        painter.rect_filled(rect, 0.0, theme::BAR);
         resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx {
             190.0
@@ -714,7 +714,7 @@ impl Rig2d {
                 kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::TEXT_MUTED));
             }
         }
-        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::BACKGROUND, 90));
+        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::SHADOW, 90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![];
         let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![];
@@ -761,7 +761,7 @@ impl Rig2d {
                 if row.head {
                     theme::CONTROL
                 } else if r % 2 == 1 {
-                    theme::FIELD
+                    theme::BAR
                 } else {
                     theme::DOCK
                 },

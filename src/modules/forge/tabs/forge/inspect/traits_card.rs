@@ -53,7 +53,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
     ui.add_space(6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::FIELD);
+    painter.rect_filled(rect, 2.0, theme::BAR);
     kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::TEXT_SECONDARY);
     painter.text(
         rect.left_center() + vec2(28.0, 0.0),
@@ -226,11 +226,7 @@ impl Engine {
         let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
             if keyable
                 && ui
-                    .add_sized(
-                        [24.0, 24.0],
-                        crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT))
-                            .min_size(vec2(24.0, 24.0)),
-                    )
+                    .add(crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT)).wide(24.0))
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
                     .clicked()
             {
@@ -253,7 +249,7 @@ impl Engine {
             child.spacing_mut().button_padding.x = 3.0;
             child.spacing_mut().interact_size.x = 22.0;
             child
-                .put(slot, crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)))
+                .put(slot, crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 0.0)))
                 .on_hover_text("Back to the default")
                 .clicked()
         };

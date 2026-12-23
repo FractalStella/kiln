@@ -121,7 +121,7 @@ pub(super) fn spin(
     axis: Option<(&str, Color32)>,
     width: f32,
 ) -> egui::Response {
-    let height = theme::ROW_H - 4.0;
+    let height = theme::size::CONTROL;
     let edit_id = id.with("spin_edit");
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
@@ -241,7 +241,7 @@ pub(super) fn spin(
 
 pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: bool) -> egui::Response {
     let w = ui.available_width().max(60.0);
-    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, theme::ROW_H - 4.0), egui::Sense::click(), "Resource field");
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, theme::size::CONTROL), egui::Sense::click(), "Resource field");
     let p = ui.painter();
     let fill = if resp.hovered() { theme::CONTROL } else { theme::FIELD };
     p.rect_filled(r, 3.0, fill);
@@ -621,7 +621,7 @@ pub(super) fn prop_edit(
         }
         25 if it.h == 39 => {
             let text = it.hs.split(',').next().filter(|t| !t.is_empty()).unwrap_or(&label).to_string();
-            if theme::named(ui.add_sized([ui.available_width(), theme::ROW_H - 4.0], crate::theme::kit::Button::new(text)), &label)
+            if theme::named(ui.add_sized([ui.available_width(), theme::size::CONTROL], crate::theme::kit::Button::new(text)), &label)
                 .clicked()
             {
                 out = Out::Tool;
@@ -694,7 +694,7 @@ pub(super) fn prop_edit(
                     let mut c = [v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)];
                     let w = ui.available_width().max(40.0);
                     let picked = ui.scope(|ui| {
-                        ui.spacing_mut().interact_size = vec2(w, theme::ROW_H - 6.0);
+                        ui.spacing_mut().interact_size = vec2(w, theme::size::FIELD_H);
                         if it.h == 21 {
                             let mut rgb = [c[0], c[1], c[2]];
                             let r = crate::theme::kit::color_edit_button_rgb(ui, &mut rgb);
@@ -810,20 +810,13 @@ impl Engine {
             if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
             }
-            if theme::tinted_icon_button(ui, "linked", crate::theme::INFO, "Instantiate a scene as a child", "").clicked() {
+            if theme::icon_btn(ui, "linked", "Instantiate a scene as a child").clicked() {
                 acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                     title: "Instantiate child scene".into(),
                     items: this.placeable(super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"])),
                     q: String::new(),
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
-            }
-            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "").clicked() {
-                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
-                    None
-                } else {
-                    Some(this.selected_part_attach())
-                }));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
@@ -862,7 +855,7 @@ impl Engine {
                     this.tree_row(ui, &s.tree, 0, 0, 1, acts);
                     let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
                     if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
-                        ui.painter().rect_filled(rect, 4.0, theme::ACCENT_FILL.gamma_multiply(0.35));
+                        ui.painter().rect_filled(rect, 4.0, theme::SELECTED);
                         ui.painter().text(
                             rect.center_top() + vec2(0.0, 18.0),
                             egui::Align2::CENTER_CENTER,
@@ -1140,16 +1133,16 @@ impl Engine {
                 rect,
                 3.0,
                 if drop_hover {
-                    theme::ACCENT_FILL
+                    theme::SELECTED
                 } else if sel {
                     theme::SELECTED
                 } else {
-                    theme::DOCK
+                    theme::HOVER
                 },
             );
         }
         if sel {
-            pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
+            theme::look::row_edge(pa, rect);
         }
         for level in 0..depth {
             pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::SEPARATOR));
@@ -1634,7 +1627,7 @@ impl Engine {
                 });
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
             if !methods.is_empty() {
-                crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("▾").show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("").show_ui(ui, |ui| {
                     for m in &methods {
                         if crate::theme::kit::selectable_label(ui, self.connect_form.2 == *m, m).clicked() {
                             self.connect_form.2 = m.clone();
@@ -2170,8 +2163,8 @@ impl Engine {
                     });
                 });
             }
-            Some(Dlg::NewScript { dir, name, attach, kind, template }) => {
-                if super::scripts::new_script_window(ctx, dir, name, attach, kind, template, &proj, acts) {
+            Some(Dlg::NewScript { dir, name, attach, detached, kind, template }) => {
+                if super::scripts::new_script_window(ctx, dir, name, attach.as_ref(), detached, kind, template, &proj, acts) {
                     close = true;
                 }
             }

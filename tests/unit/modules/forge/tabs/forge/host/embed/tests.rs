@@ -69,3 +69,37 @@ fn every_addable_editor_gets_a_new_file_it_can_edit() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+struct PictureAndSheet;
+
+impl Tab for PictureAndSheet {
+    fn id(&self) -> &'static str {
+        "paint"
+    }
+    fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
+        vec![crate::project::assets::Provided {
+            source: "paint".into(),
+            kind: crate::project::assets::Kind::Tex,
+            name: "walk".into(),
+            detail: String::new(),
+            files: std::sync::Arc::new(|| vec![("walk_sheet.png".into(), b"sheet".to_vec())]),
+        }]
+    }
+    fn asset_bytes(&mut self, ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
+        (ext == "png").then(|| Ok(b"picture".to_vec()))
+    }
+}
+
+#[test]
+fn writing_back_a_png_saves_the_edited_picture_not_a_library_one() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut shared = crate::modules::Shared::default();
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let dir = std::env::temp_dir().join(format!("kiln-asset-png-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let png = dir.join("hero.png");
+    write_back(&mut PictureAndSheet, &mut cx, &png).unwrap();
+    assert_eq!(std::fs::read(&png).unwrap(), b"picture");
+    std::fs::remove_dir_all(&dir).ok();
+}

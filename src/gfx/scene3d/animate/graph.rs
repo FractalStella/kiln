@@ -181,7 +181,7 @@ pub fn show(
     let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
     let ctx = ui.ctx().clone();
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, crate::theme::FIELD);
+    painter.rect_filled(rect, 0.0, crate::theme::BAR);
     let curves = curves_of(anim, objs);
     let visible: Vec<Curve> =
         curves.iter().filter(|c| !g.muted.contains(*c) && g.only_selected_axis.map_or(true, |a| a == c.part)).cloned().collect();

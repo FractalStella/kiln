@@ -330,11 +330,11 @@ pub fn editor(ui: &mut egui::Ui, stops: &mut Vec<Stop>, id: egui::Id) {
             }
         }
         let can = stops.len() > 2;
-        if crate::theme::icon_btn_tinted(ui, can, "delete", crate::theme::DANGER, "Delete this stop").clicked() && can {
+        if crate::theme::icon_btn_if(ui, can, "delete", "Delete this stop").clicked() && can {
             stops.remove(sel);
             sel = sel.saturating_sub(1);
         }
-        if crate::theme::icon_btn_tinted(ui, true, "switch", crate::theme::TEXT, "Flip the gradient").clicked() {
+        if crate::theme::icon_btn(ui, "switch", "Flip the gradient").clicked() {
             for s in stops.iter_mut() {
                 s.at = 1.0 - s.at;
             }

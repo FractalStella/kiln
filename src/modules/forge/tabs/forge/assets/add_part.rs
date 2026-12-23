@@ -105,11 +105,7 @@ fn class_row(
     let (rect, response): (Rect, egui::Response) =
         crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), egui::Sense::click(), "Part");
     let painter: egui::Painter = ui.painter().clone();
-    if selected {
-        painter.rect_filled(rect, 4.0, theme::ACCENT_FILL);
-    } else if response.hovered() {
-        painter.rect_filled(rect, 4.0, theme::DOCK);
-    }
+    crate::theme::look::row(&painter, rect, crate::theme::look::State::row(selected, response.hovered()));
     let x: f32 = rect.left() + 6.0 + depth as f32 * 16.0;
     let mut arrow_hit: bool = false;
     if has_kids {
@@ -311,7 +307,7 @@ pub(super) fn window(
         });
         ui.add_space(6.0);
         egui::Frame::NONE
-            .fill(theme::FIELD)
+            .fill(theme::BAR)
             .stroke(Stroke::new(1.0, theme::CONTROL))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::same(10))
@@ -346,25 +342,12 @@ pub(super) fn window(
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let can: bool = !selected.is_empty() && info(selected);
-            if ui
-                .add_enabled(
-                    can,
-                    crate::theme::kit::Button::new(RichText::new("Create").color(crate::theme::TEXT))
-                        .fill(theme::ACCENT_FILL)
-                        .min_size(vec2(96.0, 30.0)),
-                )
-                .on_disabled_hover_text("Pick a kind of node first")
-                .clicked()
+            if crate::theme::primary_button_if(ui, can, "", "Create").on_disabled_hover_text("Pick a kind of node first").clicked()
                 || (can && theme::enter_ctx(ctx))
             {
                 created = Some(selected.clone());
             }
-            if ui
-                .add_sized(
-                    [96.0, 30.0],
-                    crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(96.0, 30.0)),
-                )
-                .clicked()
+            if ui.add(crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).wide(96.0)).clicked()
                 || theme::esc_pressed(ctx)
             {
                 close = true;

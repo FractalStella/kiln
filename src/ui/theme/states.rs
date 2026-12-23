@@ -5,7 +5,6 @@ use super::*;
 
 pub const UI_SCALE_MIN: f32 = 0.9;
 pub const UI_SCALE_MAX: f32 = 1.5;
-pub const FOCUS_RING_WIDTH: f32 = 2.0;
 const BADGE: f32 = 52.0;
 const CARD_W: f32 = 460.0;
 const SKELETON_ROW: f32 = 22.0;
@@ -17,6 +16,8 @@ pub fn clamp_scale(z: f32) -> f32 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StateKind {
     Empty,
+    /// An empty part of a screen whose main action is elsewhere: its first button is not filled.
+    EmptyPart,
     Loading,
     Error,
     Offline,
@@ -26,7 +27,7 @@ pub enum StateKind {
 impl StateKind {
     pub fn glyph(self) -> &'static str {
         match self {
-            StateKind::Empty => "star",
+            StateKind::Empty | StateKind::EmptyPart => "star",
             StateKind::Loading => "sync",
             StateKind::Error => "warning",
             StateKind::Offline => "wire",
@@ -35,7 +36,7 @@ impl StateKind {
     }
     pub fn ink(self) -> Color32 {
         match self {
-            StateKind::Empty => GROUP_3,
+            StateKind::Empty | StateKind::EmptyPart => GROUP_3,
             StateKind::Loading => INFO,
             StateKind::Error => DANGER,
             StateKind::Offline => TEXT_SECONDARY,
@@ -44,7 +45,7 @@ impl StateKind {
     }
 }
 
-/// A centred state card in `rect`: round badge, title, body, buttons (the first is filled, `Some(i)` when clicked), then a
+/// A centred state card in `rect`: round badge, title, body, buttons (the first is filled, but for `EmptyPart`; `Some(i)` when clicked), then a
 /// small note, and optional monospace `details` for an error. `glyph_id` overrides the badge symbol (empty: the kind's).
 pub fn state_card(
     ui: &mut egui::Ui,
@@ -64,7 +65,7 @@ pub fn state_card(
         ui.vertical_centered(|ui| {
             let id = if glyph_id.is_empty() { kind.glyph() } else { glyph_id };
             let (hole, _) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), BADGE / 2.0, FIELD);
+            ui.painter().circle_filled(hole.center(), BADGE / 2.0, BAR);
             glyph(ui.painter(), id, hole.center(), kind.ink());
             ui.add_space(super::size::GAP_M);
             ui.label(egui::RichText::new(title).size(text::HEADING).color(TEXT));
@@ -81,10 +82,10 @@ pub fn state_card(
                 ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
                 let start = ui.cursor().left() - left;
                 for (i, b) in buttons.iter().enumerate() {
-                    let clicked = if i == 0 {
+                    let clicked = if i == 0 && kind != StateKind::EmptyPart {
                         primary_button(ui, "", b, "").clicked()
                     } else if infer_glyph(b).is_empty() {
-                        ui.add(crate::theme::kit::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked()
+                        ui.add(crate::theme::kit::Button::new(egui::RichText::new(*b).strong())).clicked()
                     } else {
                         quiet_button(ui, b, "").clicked()
                     };
@@ -104,7 +105,7 @@ pub fn state_card(
             }
             if !details.is_empty() {
                 ui.add_space(super::size::GAP_M);
-                egui::Frame::new().fill(FIELD).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
+                egui::Frame::new().fill(BAR).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(egui::RichText::new(details).monospace().size(text::SMALL).color(TEXT_SECONDARY));
                 });
@@ -168,11 +169,4 @@ pub fn loading_state(ui: &mut egui::Ui, title: &str, detail: &str, fraction: Opt
         ui.painter().rect_filled(line, 5.0, CONTROL);
     }
     cancel
-}
-
-/// The key-focus ring around a custom-painted control: two pixels of TEXT outside it, shown only while it has focus.
-pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
-    if resp.has_focus() {
-        ui.painter().rect_stroke(resp.rect.expand(1.0), 6.0, Stroke::new(FOCUS_RING_WIDTH, TEXT), StrokeKind::Outside);
-    }
 }

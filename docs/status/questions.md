@@ -2,6 +2,7 @@
 
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
+- CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
 - Top bar rules in docs/design.md (one top bar, 2026-12-16): line 37 ("Module top bar: mode and document name on the left...") and line 173 ("Top bar: Kiln and tabs left; Search Ctrl K, username, Settings, Help and version right, icons only under 1200 px") no longer match. Proposed: "One top bar for every module: Kiln, the menu button (File, then the module's menus, filled in the module's colour) and the module tabs on the left; one right-aligned group: file name, Search Ctrl K (icon only under 1440 px), undo and redo, you, Settings, Help (icons), then the module's main action right-most. Modules have no menu bar of their own (`Tab::menus`)." Update the guide?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
@@ -49,3 +50,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Forge fullscreen (2026-12-21): Toggle fullscreen was to move to a Kiln-wide F11, but F11 is the debugger's Step into in Code and Forge. Which key for fullscreen? Toggle fullscreen stays in Forge's Editor menu until then.
 - Forge naming (2026-12-21): Ctrl+G "Put the selection in a group node" and the tool column's Group button (clicking a child picks the group) share a name. Rename one? And "Maximise the view" (Shift+Space) is a third cousin of Focus mode: keep, merge or drop?
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
+- Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.

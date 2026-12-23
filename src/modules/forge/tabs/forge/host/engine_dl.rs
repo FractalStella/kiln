@@ -268,7 +268,7 @@ impl Engine {
                 }
                 (Some(_), Dl::Downloading) => {
                     ui.add(
-                        egui::ProgressBar::new(progress())
+                        crate::theme::look::progress(progress())
                             .desired_width(w)
                             .text(format!("Downloading the engine... {:.0}%", progress() * 100.0)),
                     );

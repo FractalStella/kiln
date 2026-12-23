@@ -40,7 +40,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Docked panels (tool column, bars, side panels) touch the window edges and each other: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Only a thin seam (SPLIT, in WINDOW_GAP) splits them, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
   - Small, 11: secondary details (units, shortcut keys, hints, metadata).
-  - Body, 12: most text (buttons, labels, lists, values). The code still says 13 until task 2.2 (docs/refactor.md, One UI kit); `text::PANEL` then goes.
+  - Body, 12: most text (buttons, labels, lists, values).
   - Heading, 16: headings inside panels and cards, and the question on a start screen.
   - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
   - Title, 22: screen titles and full-page section titles.
@@ -65,12 +65,12 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - After a big action (import, export), the next step is on screen.
 - Status stays true: nothing claims done or pending when it isn't. A module or game package that has not been through the rework yet (`Module::reworked`, `"reworked"` in kiln_plugin.json) has a small red corner on its card (`theme::not_reworked_corner`), with no text: on the Add-a-module list and Forge's package cards, not on Home's tiles (owner, QA-0047: a corner on every tile looked bad).
 - An empty screen says what to do next, with the button for it.
-- Every action that can have an icon gets one, always the same one. On/off settings are switches.
+- Every action that can have an icon gets one, always the same one. On/off settings are the one switch, `kit::switch`: a box with an orange tick, as in the accepted pictures. In a bar an icon that lights up (`theme::icon_toggle`).
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
 
 ## Shortcuts
-Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R for move, rotate and scale, and Y up (task 6.1).
+Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
 Every module lists its actions and keys as `ui::actions::Action`s, so the user can change any of them in one window (`ui/shortcuts_window.rs`; only Paint does so today, the rest follow with task 2.19); choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap`, never hard-code them.
 The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
@@ -100,33 +100,37 @@ Every colour in Kiln is one of these roles; code uses the role's name, never a r
 
 Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (tests/unit/ui/theme/contrast_tests.rs). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill.
 
-Surfaces, darkest to lightest. "Now" is what the code draws; the accepted pictures use "Target", which task 2.1 puts in (then the Now column goes). New roles are marked.
+Surfaces, darkest to lightest:
 
-| Role | Now | Target | For |
-|---|---|---|---|
-| WINDOW_GAP | #080606 | #191512 | the thin seam between panels; never an outline |
-| PANEL_HEADER | #151110 | #211c19 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #1a1614 | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas (#120f0e now), becomes this same colour |
-| BAR (new) | #1a1614 | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the picture part of a tile (its name strip is CONTROL) |
-| HOVER | #2e2622 | #403731 | a hovered row |
-| CONTROL | #241e1b | #4b4038 | a field, drop-down, slider or button at rest. FIELD (#0f0c0b now) becomes this same colour |
-| SELECTED | #2f2723 | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
-| CONTROL_HOVER (new) | #2e2622 | #5a4d45 | a hovered control; also thin lines on BAR (SEPARATOR, #2a221e now) |
-| SLIDER_FILL (new) | #c9bbb0 | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
-| SELECTED_EDGE (new) | #c9bbb0 | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
+| Role | Colour | For |
+|---|---|---|
+| WINDOW_GAP | #191512 | the thin seam between panels; never an outline |
+| PANEL_HEADER | #211c19 | the top bar, tab strips, panel headers, the status bar |
+| DOCK | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| HOVER | #403731 | a hovered row |
+| CONTROL | #4b4038 | a field, drop-down, slider or button at rest. FIELD is this same colour |
+| SELECTED | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
+| CONTROL_HOVER | #5a4d45 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
+| SLIDER_FILL | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
+| TEXT_SELECTION | #7a675a | behind selected text in a field |
+| SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
+| SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
+
+States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
 - TEXT #f3ebe4: main text
-- TEXT_SECONDARY #c9bbb0, target #e0d3c8: secondary text
-- TEXT_MUTED #a39385, target #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
+- TEXT_SECONDARY #e0d3c8: secondary text
+- TEXT_MUTED #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
 
 Accents:
 - ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.3:1 on SELECTED)
-- ACCENT_FILL #b84000, target #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT (new, #fff7f0; TEXT is only 4.2:1 on the target)
+- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is only 4.2:1 on it)
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
-- DANGER #f14d4c: errors (task 2.1 makes it lighter: on the target panels it is only 4.2:1)
+- DANGER #ff7b76: errors
 - WARNING #f0b840: warnings
 - SUCCESS #88c868: done
 - INFO #3fc4b2: information
@@ -156,7 +160,7 @@ Every gap comes from this scale, by name; nothing in between.
 - Slider: one bar with its name at the left, its value and unit at the right, filled in SLIDER_FILL, its text in TEXT or TEXT_SECONDARY (`theme::BarSlider`), in tool bars and panels alike. Left and Right step the bar under the pointer. The thin slider in docks goes with task 2.3.
 
 ## Sizes (theme::size, Redesign system)
-- One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (new), BAR 28 (34 now), STATUS 24, ROW 24 (30 now; ROW_TALL 34 with a picture), MENU_ROW 22 (new), CONTROL 22, FIELD_H 20 (new), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 30 (32 now) in a 36 wide column, FOOTER 30. Values in the accepted pictures; task 2.2 puts in the ones that differ.
+- One size of control in every module (owner, 2026-12-22). HEADER 28 (tab strip, panel header), TOP_BAR 32 (used from task 3.1), BAR 28, STATUS 24, ROW 24 (ROW_TALL 34 with a picture), MENU_ROW 22 (used from task 2.4), CONTROL 22, ICON_BUTTON 24 wide, FIELD_H 20 (used from task 2.3), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 30 in a 38 wide column, FOOTER 30. Buttons, switches and choices take their height from the style (`interact_size`), so a screen gives a button a width at most, never a height.
 - The right side is 344 wide in every module (DOCK_SIDE, new, task 2.6).
 - INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the seam between docks); TAB_UNDERLINE 2 (the orange line on top of the open tab, which takes the colour of what it opens: DOCK for a panel, BAR for a document. A module tab in the top bar is SELECTED, with no line); SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
@@ -184,7 +188,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 ### Layout
 - The work gets the room; tools take little. Documents are tabs above the module bar. Status bar shows only real facts, each in a fixed place.
 - Adaptive (Fractal, 2026-12-17: no fixed layouts per screen size, the room decides): the docks keep the user's own tree at every window size; when the work area would drop under 60% of the width they narrow together towards their least width, then the left side and then the right fold to icon strips whose panels open as floating cards that can be pinned; Tab hides all panels. The layout choice (Follow the window, Docks, Icon strips) is Kiln-wide. Built once in crate::ui::dock::adaptive; saved workspaces in crate::ui::dock::workspace with a switcher in the module bar.
-- Layout rules (Fractal, 2026-12-15), checked by `panel_check::paint_layout_rules` at 1366, 1600, 1920 and 2560 px: nothing is ever cut or pushed off screen; left and right margins are equal (`size::INSET`) with no stray gaps; items sit on one centred line; a bar's centre slot is centred in the window when it fits; one type scale for docked chrome (`theme::chrome_scale`: `text::PANEL`, `text::SMALL`, `size::CONTROL`); one entry point per feature. Bars and tool columns are built only from `theme::bar` (left, centre, right slots; one line, what does not fit goes under More; the code still wraps until task 2.8) and `theme::rail` (equal margins, floating scrollbar), never from bare rows with written margins.
+- Layout rules (Fractal, 2026-12-15), checked by `panel_check::paint_layout_rules` at 1366, 1600, 1920 and 2560 px: nothing is ever cut or pushed off screen; left and right margins are equal (`size::INSET`) with no stray gaps; items sit on one centred line; a bar's centre slot is centred in the window when it fits; one type scale for docked chrome (`theme::chrome_scale`: `text::BODY`, `text::SMALL`, `size::CONTROL`); one entry point per feature. Bars and tool columns are built only from `theme::bar` (left, centre, right slots; one line, what does not fit goes under More; the code still wraps until task 2.8) and `theme::rail` (equal margins, floating scrollbar), never from bare rows with written margins.
 - Size tokens added 2026-12-18 (`theme::size`, cleanup stage 5): `DOCK_TOOLS` (Paint's tool docks 260 / min 256 / max 420), `NUMBER_W` 74 (a number field), `DROP_WIDE` 500 and `DROP_NARROW` 300 (drop-down panels), `GALLERY_W` 472, `WINDOW_NARROW_W` 340. A design width for a popover or window goes through `theme::fit_width(ctx, w)`, never wider than the window less a gap each side. Paint modules must not write a new local size const for a width that a token or `fit_width` covers.
 - Docks (Fractal, 2026-12-15, drawing-app habit): every panel is a tab in one dock tree per module (`crate::ui::dock::tree`, drawn by `crate::ui::dock::host`). Drag any tab: a window edge makes a new column or row, a dock's tab bar or middle adds it as a tab, its outer quarters split it above, below, left or right, the seam between two docks (at any depth) puts it between them with both kept, an edge's side by the work area adds a column there, anywhere else floats it; the landing spot is outlined while dragging and the panel lands exactly there. Seams resize. Templates and saved workspaces store the same tree.
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).

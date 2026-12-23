@@ -19,7 +19,7 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(DialogueTab::new())
 }
 
-use crate::theme::{ACCENT_FILL, DANGER as RED, FIELD, SEPARATOR, TEXT, TEXT_SECONDARY as DIM};
+use crate::theme::{DANGER as RED, SEPARATOR, TEXT, TEXT_SECONDARY as DIM};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 pub struct Img {
@@ -842,14 +842,14 @@ impl DialogueTab {
                     }
                 });
                 if ui
-                    .add(crate::theme::kit::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Ink text").selected(ink_open))
                     .on_hover_text("Write the whole story as ink, and bring it back into the graph")
                     .clicked()
                 {
                     act = Some("inktext");
                 }
                 if ui
-                    .add(crate::theme::kit::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Characters").selected(self.side == 1))
                     .on_hover_text("Names, colours and portraits")
                     .clicked()
                 {
@@ -966,7 +966,7 @@ impl DialogueTab {
             for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
@@ -1041,7 +1041,7 @@ impl DialogueTab {
                 for (i, p) in c.portraits.iter_mut().enumerate() {
                     ui.vertical(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, FIELD);
+                        ui.painter().rect_filled(r, 0.0, crate::theme::BAR);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
@@ -1269,14 +1269,14 @@ impl DialogueTab {
         let n = &mut self.d.graphs[gi].nodes[ni];
         let ty = n.ty;
         ui.horizontal_wrapped(|ui| {
-            crate::forge_ui::chip_color(ui, ty.label(), canvas::ty_colour(ty));
+            crate::theme::kit::chip(ui, ty.label(), canvas::ty_colour(ty));
             ui.label(RichText::new(ty.desc()).size(crate::theme::text::BODY).color(DIM));
         });
         match ty {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 0.0, FIELD);
+                    ui.painter().rect_filled(r, 0.0, crate::theme::BAR);
                     if let Some(t) = face {
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
@@ -1528,7 +1528,7 @@ impl DialogueTab {
         let wide = ui.available_width();
         let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
         egui::Frame::new()
-            .fill(crate::theme::FIELD)
+            .fill(crate::theme::BAR)
             .stroke(egui::Stroke::new(1.0, SEPARATOR))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::symmetric(16, 12))
@@ -1579,7 +1579,7 @@ impl DialogueTab {
         ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
             let label = RichText::new(format!("{}   {}", i + 1, c)).size(crate::theme::text::BODY);
-            if ui.add_sized([ui.available_width(), 30.0], crate::theme::kit::Button::new(label).corner_radius(6.0)).clicked() {
+            if ui.add(crate::theme::kit::Button::new(label).corner_radius(6.0).wide(ui.available_width())).clicked() {
                 choose = Some(i);
             }
             ui.add_space(4.0);
@@ -1608,7 +1608,7 @@ impl DialogueTab {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add(crate::theme::kit::Button::new("Start").fill(ACCENT_FILL)).clicked() {
+            if crate::theme::primary_button(ui, "", "Start", "").clicked() {
                 act = Some(2);
             }
             if crate::theme::btn(ui, "From selected").clicked() {
@@ -1730,7 +1730,7 @@ impl DialogueTab {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.add(crate::theme::kit::Button::new("Export…").fill(ACCENT_FILL)).clicked() {
+                    if crate::theme::primary_button(ui, "", "Export…", "").clicked() {
                         run = Some(1);
                     }
                     if crate::theme::btn(ui, "Save .zip…").clicked() {

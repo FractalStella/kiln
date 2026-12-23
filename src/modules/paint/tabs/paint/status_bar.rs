@@ -129,14 +129,7 @@ impl Paint {
                                 .color(crate::theme::TEXT_SECONDARY);
                             ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
                             // Always drawn, greyed while upright, so the buttons to its right stay put.
-                            if crate::theme::icon_btn_tinted(
-                                ui,
-                                self.view.rot != 0.0,
-                                "undo",
-                                crate::theme::GROUP_5,
-                                &actions::tip(&actions::ROTATE_RESET),
-                            )
-                            .clicked()
+                            if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked()
                             {
                                 self.view.rot = 0.0;
                             }
@@ -159,20 +152,22 @@ impl Paint {
 
     /// The Colour dock's Palette section: a section header with Add, Presets and More at its right, then the swatches
     /// sized so whole swatches fill each row (it was the Swatches tab). Drawn inside the dock's inset.
-    pub(super) fn palette_section(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    pub(super) fn palette_section(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+        let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
         crate::theme::section_row(ui, egui::Sense::hover(), |ui| {
             crate::theme::section_title(ui, "Palette");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
-                self.palette_more(ui, doc);
+                self.palette_more(ui, doc.as_deref_mut());
                 crate::theme::kit::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
                     for (name, cols) in ops::palette_presets() {
                         if crate::theme::kit::selectable_label(ui, false, name).clicked() {
-                            self.replace_palette(cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
+                            self.replace_palette(doc.as_deref_mut(), cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
                         }
                     }
                 });
-                if let Some(n) = self.col.palette_before.as_ref().map(Vec::len) {
+                // A locked canvas's palette changes are steps of its own history.
+                if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked) {
                     let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
                     if crate::theme::icon_btn(ui, "undo", &tip).clicked()
                         && let Some(before) = self.col.palette_before.take()
@@ -185,28 +180,49 @@ impl Paint {
                 })
                 .inner
                 .clicked()
-                    && !self.col.palette.contains(&self.col.c1)
                 {
-                    self.col.palette.push(self.col.c1);
+                    let mut new = self.palette_shown(doc.as_deref());
+                    if !new.contains(&self.col.c1) {
+                        new.push(self.col.c1);
+                        if locked {
+                            self.replace_palette(doc.as_deref_mut(), new);
+                        } else {
+                            self.col.palette = new;
+                        }
+                    }
                 }
             });
         });
         let s = colour_panel::palette_swatch_size(ui.available_width());
-        self.palette_swatches(ui, s);
+        if let Some(d) = doc.as_deref_mut() {
+            self.locked_row(ui, d);
+        }
+        self.palette_swatches(ui, s, doc);
     }
 
-    fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32) {
-        let pal = self.col.palette.clone();
+    fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32, mut doc: Option<&mut Doc>) {
+        let pal = self.palette_shown(doc.as_deref());
+        let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
             ui.horizontal_wrapped(|ui| {
                 let (p, rem) = Self::swatches(ui, &pal, true, true, size);
                 if let Some((n, c)) = p {
-                    self.set_color(n, c);
+                    let change = locked && n == 1 && ui.input(|i| i.modifiers.command);
+                    match (doc.as_deref_mut().filter(|_| change), pal.iter().position(|x| *x == c)) {
+                        (Some(d), Some(k)) => self.recolour(d, k),
+                        _ => self.set_color(n, c),
+                    }
                 }
                 if let Some(i) = rem {
-                    self.col.palette.remove(i);
+                    if locked {
+                        let mut new = pal.clone();
+                        new.remove(i);
+                        self.replace_palette(doc.as_deref_mut(), new);
+                    } else {
+                        self.col.palette.remove(i);
+                    }
                 }
             });
         }
@@ -217,7 +233,7 @@ impl Paint {
                     if v.is_empty() {
                         self.status = "No colors found".into();
                     } else {
-                        self.replace_palette(v);
+                        self.replace_palette(doc, v);
                     }
                 }
                 Err(e) => self.status = format!("Palette: {e}"),
@@ -225,14 +241,7 @@ impl Paint {
         }
     }
 
-    /// Replaces the whole palette, keeping the old one for the palette's Undo button.
-    fn replace_palette(&mut self, new: Vec<[u8; 3]>) {
-        if new != self.col.palette {
-            self.col.palette_before = Some(std::mem::replace(&mut self.col.palette, new));
-        }
-    }
-
-    fn palette_more(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    fn palette_more(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         crate::theme::more_menu(ui, "Palette", |ui| {
             if crate::theme::btn(ui, "Import palette…").clicked() {
                 crate::ui::files::pick("paint_pal", || {
@@ -241,13 +250,17 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn(ui, "Export palette…").clicked() {
-                let t: String = self.col.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
+                let t: String = self.palette_shown(doc.as_deref()).iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
             if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
-                self.replace_palette(vec![]);
+                self.replace_palette(doc.as_deref_mut(), vec![]);
                 ui.close();
+            }
+            if let Some(d) = doc.as_deref_mut() {
+                ui.separator();
+                self.lock_menu(ui, d);
             }
             ui.separator();
             ui.horizontal(|ui| {
@@ -261,7 +274,7 @@ impl Paint {
                         let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
                         let p = ops::extract_palette(&seen, self.col.extract_n as usize);
                         if !p.is_empty() {
-                            self.replace_palette(p);
+                            self.replace_palette(Some(d), p);
                         }
                     }
                     ui.close();

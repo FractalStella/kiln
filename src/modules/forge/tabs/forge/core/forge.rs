@@ -116,7 +116,7 @@ pub(super) fn is_content(station: Station) -> bool {
 pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), egui::Sense::hover());
     let pa = ui.painter();
-    pa.rect_filled(rect, 8.0, theme::FIELD);
+    pa.rect_filled(rect, 8.0, theme::BAR);
     pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
     let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
     let col = |t: f32| {
@@ -255,7 +255,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         );
                     }
                     None => {
-                        pa.rect_filled(img_rect, 6.0, if lit { theme::ACCENT_FILL.gamma_multiply(0.6) } else { theme::FIELD });
+                        pa.rect_filled(img_rect, 6.0, if lit { theme::SELECTED } else { theme::BAR });
                         pa.text(
                             img_rect.center(),
                             egui::Align2::CENTER_CENTER,
@@ -266,7 +266,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     }
                 }
                 if !lit {
-                    pa.rect_filled(img_rect, 6.0, crate::theme::a(crate::theme::BACKGROUND, if hidden { 150 } else { 90 }));
+                    pa.rect_filled(img_rect, 6.0, crate::theme::a(crate::theme::SHADOW, if hidden { 150 } else { 90 }));
                     pa.text(
                         img_rect.center() + vec2(0.0, 22.0),
                         egui::Align2::CENTER_CENTER,
@@ -292,7 +292,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 for t in tgs.iter().take(2) {
                     let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED);
                     let w = g.size().x;
-                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::FIELD);
+                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::BAR);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::TEXT_MUTED);
                     x += w + 12.0;
                 }
@@ -733,7 +733,7 @@ impl Engine {
                 .resizable(true)
                 .default_size(170.0)
                 .size_range(60.0..=520.0)
-                .frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::symmetric(8, 4)))
+                .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::symmetric(8, 4)))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
@@ -771,12 +771,11 @@ impl Engine {
             ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.add_space(10.0);
             if ui
-                .add_sized(
-                    [170.0, 34.0],
+                .add(
                     crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::PLAY)
-                        .min_size(vec2(170.0, 34.0)),
+                        .wide(170.0),
                 )
                 .on_hover_text("Run the game (F5)")
                 .clicked()

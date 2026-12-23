@@ -32,15 +32,15 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 |---|---|---|
 | **Look** | | |
 | Colours, text sizes, gaps, sizes | `theme::colours`, `theme::text`, `SPACE_*`, `theme::size` | same |
-| How rest, hover, pressed, selected, off, error and key focus look | `theme::look`, being built (2.1) | `theme::selected_row_*`, `theme::focus_ring` |
+| How rest, hover, pressed, selected, off, error and key focus look | `theme::look` (`row`, `tile`, `choice`, `control`, `main` in a `State`), `theme::focus_ring` | same |
 | An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
 | Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
 | **Controls** | | |
-| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button` (finished by 2.2) | same |
-| On or off | `kit::switch`, being built (2.2) | `forge_ui::toggle`; `icon_toggle` in a bar |
-| Pick one of a few | `theme::segmented`, `segmented_icons` (2.2) | same |
-| Pick one of many | `kit::ComboBox` (closed look 2.2, open list 2.4) | same |
-| Chip or tag | `kit::chip`, being built (2.2) | `forge_ui::chip` |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
+| On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
+| Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
+| Pick one of many | `kit::ComboBox` (its open list 2.4); `kit::arrow` on anything else that opens a list | same |
+| Chip or tag | `kit::chip` | same |
 | Property row: label, value, unit | `kit::prop_row`, being built (2.3) | `theme::slider_row`, `forge_ui::field` |
 | Position, rotation, scale row | `kit::vec_row`, being built (2.3) | `kit::DragValue` in a row |
 | Slider with its name in it | `theme::BarSlider` (2.3) | same |
@@ -129,7 +129,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `ui/` | the one UI kit (Shared pieces, above): look and controls in `theme/`, the bigger pieces beside it |
 | `project/` | the project file, workspace, team, automatic export |
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
-| `gfx/` | GPU passes, screen effects, generated textures |
+| `gfx/` | GPU passes, screen effects, generated textures, old hardware palettes (`retro`), animation frames as sprite sheets and GIFs (`sprite_sheet`) |
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | optional C# |

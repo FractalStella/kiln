@@ -1,3 +1,6 @@
+//! Old game hardware: what colours, sizes and palettes each machine shows, and moving pictures into them. Shared by
+//! Pixel and Paint.
+
 pub type Rgba = [u8; 4];
 
 pub struct Machine {
@@ -153,6 +156,11 @@ pub const MACHINES: [Machine; 7] = [
     },
 ];
 
+/// The machine called `name`.
+pub fn machine(name: &str) -> Option<&'static Machine> {
+    MACHINES.iter().find(|m| m.name == name)
+}
+
 fn distance(a: Rgba, b: Rgba) -> u32 {
     let d = |k: usize| (a[k] as i32 - b[k] as i32).pow(2) as u32;
     3 * d(0) + 4 * d(1) + 2 * d(2) + 4 * d(3)
@@ -211,6 +219,19 @@ pub fn reduce(colours: &[(Rgba, usize)], limit: usize) -> Vec<Rgba> {
     left.into_iter().map(|x| x.0).collect()
 }
 
+/// The palette machine `m` would show a picture of the colours `used` with: each as the machine makes it, the closest
+/// ones merged down to as many as it has at once.
+pub fn fitted(used: &[(Rgba, usize)], m: &Machine) -> Vec<Rgba> {
+    let mut shown: std::collections::HashMap<Rgba, usize> = Default::default();
+    for (c, n) in used {
+        *shown.entry(on_machine(*c, m)).or_default() += n;
+    }
+    let mut shown: Vec<(Rgba, usize)> = shown.into_iter().collect();
+    // The colour breaks ties, so the same picture always gives the same palette.
+    shown.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    reduce(&shown, m.colours)
+}
+
 pub fn snap_cel(cel: &mut [u8], palette: &[Rgba]) {
     let mut seen: std::collections::HashMap<Rgba, Rgba> = Default::default();
     for p in cel.chunks_exact_mut(4) {
@@ -252,5 +273,5 @@ pub fn problems(m: &Machine, size: (u32, u32), colours: &[(Rgba, usize)]) -> Vec
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/pixel/tabs/pixel/retro/tests.rs"]
+#[path = "../../tests/unit/gfx/retro/tests.rs"]
 mod tests;

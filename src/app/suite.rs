@@ -422,9 +422,6 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
 ];
-/// File types of deleted modules, with the module's name: their files stay on disk and opening one says why it does not.
-pub const REMOVED_TYPES: &[(&str, &str)] = &[("kui", "UI design")];
-
 pub const ALL_TABS: &[&str] = &[
     "code",
     "customize",

@@ -65,7 +65,7 @@ impl Ide {
                 go = true;
             }
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Rename").fill(theme::ACCENT_FILL)).clicked() {
+                if crate::theme::primary_button(ui, "", "Rename", "").clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -186,7 +186,7 @@ impl Ide {
                 }
             });
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::kit::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
+                if crate::theme::primary_button(ui, "", "Apply", "").clicked() {
                     apply = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -249,7 +249,7 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
     let mut chosen = None;
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
         theme::card().inner_margin(egui::Margin::same(size::GAP_S as i8)).show(ui, |ui| {
-            let mono = egui::FontId::monospace(theme::text::PANEL);
+            let mono = egui::FontId::monospace(theme::text::BODY);
             let small = egui::FontId::proportional(theme::text::SMALL);
             let shown = completion_window(sel, rows.len());
             let measure = |t: &str, f: &egui::FontId| ui.painter().layout_no_wrap(t.to_string(), f.clone(), theme::TEXT).size().x;
@@ -263,13 +263,7 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
                 let (row, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, k == sel, label));
                 let p = ui.painter();
-                if k == sel {
-                    let (fill, bar) = theme::selected_row_rects(row, row.left(), row.right());
-                    p.rect_filled(fill, size::SPLIT, theme::SELECTED);
-                    p.rect_filled(bar, size::SPLIT, theme::TEXT_SECONDARY);
-                } else if resp.hovered() {
-                    p.rect_filled(row, size::SPLIT, theme::HOVER);
-                }
+                theme::look::row(p, row, theme::look::State::of(&resp, k == sel));
                 let mut x = row.left() + size::GAP_M;
                 theme::glyph(p, glyph, egui::pos2(x + size::ICON / 2.0, row.center().y), kind_colour(kind));
                 x += size::ICON + size::GAP_M;
@@ -314,7 +308,7 @@ pub fn call_hint(ctx: &egui::Context, id: egui::Id, above: egui::Pos2, (before, 
         theme::card().inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let part = |text: &str| RichText::new(text).font(egui::FontId::monospace(theme::text::PANEL));
+                let part = |text: &str| RichText::new(text).font(egui::FontId::monospace(theme::text::BODY));
                 ui.label(part(before).color(theme::TEXT_SECONDARY));
                 ui.label(part(active).strong().color(theme::ACCENT));
                 ui.label(part(after).color(theme::TEXT_SECONDARY));
@@ -327,7 +321,7 @@ pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
         theme::card().inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| {
             ui.set_max_width(ui.ctx().content_rect().width() / 2.0);
-            ui.label(RichText::new(text).font(egui::FontId::monospace(theme::text::PANEL)).color(theme::TEXT_SECONDARY));
+            ui.label(RichText::new(text).font(egui::FontId::monospace(theme::text::BODY)).color(theme::TEXT_SECONDARY));
         });
     });
 }

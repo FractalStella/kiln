@@ -187,7 +187,7 @@ impl Engine {
                     for (preset, tip) in row {
                         let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(26.0, 20.0), egui::Sense::click(), tip);
                         let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::CONTROL } else { theme::FIELD });
+                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::CONTROL } else { theme::BAR });
                         painter.circle_filled(rect.center(), 3.0, theme::ACCENT);
                         if response.on_hover_text(tip).clicked() {
                             acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));

@@ -120,7 +120,7 @@ pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(P
         let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
         painter.add(Shape::line(pts, w.stroke));
         for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::FIELD, Stroke::new(2.0, w.stroke.color));
+            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
         }
     }
 }

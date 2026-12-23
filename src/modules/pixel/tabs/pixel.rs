@@ -1,14 +1,13 @@
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
-    texgen::animenc,
     theme,
 };
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[path = "pixel/retro.rs"]
-mod retro;
+use crate::gfx::retro;
+use crate::gfx::sprite_sheet::{self, Frames, upscale};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -129,16 +128,6 @@ pub fn new() -> Box<dyn Tab> {
 }
 fn blank(w: u32, h: u32) -> Vec<u8> {
     vec![0; (w * h * 4) as usize]
-}
-pub fn upscale(px: &[u8], w: u32, h: u32, s: u32) -> Vec<u8> {
-    let mut o = Vec::with_capacity((w * h * s * s * 4) as usize);
-    for y in 0..h * s {
-        for x in 0..w * s {
-            let i = (((y / s) * w + x / s) * 4) as usize;
-            o.extend_from_slice(&px[i..i + 4]);
-        }
-    }
-    o
 }
 impl Pixel {
     fn fresh() -> Pixel {
@@ -325,16 +314,7 @@ impl Pixel {
     }
     fn fit_machine(&mut self) {
         let Some(m) = self.machine() else { return };
-        let mut shown: Vec<([u8; 4], usize)> = vec![];
-        for (c, n) in retro::used(self.cels.iter().flatten()) {
-            let to = retro::on_machine(c, m);
-            match shown.iter_mut().find(|x| x.0 == to) {
-                Some(x) => x.1 += n,
-                None => shown.push((to, n)),
-            }
-        }
-        shown.sort_by(|a, b| b.1.cmp(&a.1));
-        let palette = retro::reduce(&shown, m.colours);
+        let palette = retro::fitted(&retro::used(self.cels.iter().flatten()), m);
         if palette.is_empty() {
             return;
         }
@@ -430,23 +410,19 @@ impl Pixel {
         self.new_size = (w, h);
         self.touch();
     }
-    fn sheet(&self) -> (u32, u32, Vec<u8>, String) {
-        let (w, h, n, s) = (self.meta.w, self.meta.h, self.cels.len() as u32, self.scale.max(1));
-        let mut o = vec![0u8; (w * n * h * 4) as usize];
-        for f in 0..n {
-            let px = self.compose(f as usize);
-            for y in 0..h {
-                let (a, b) = (((y * w * n + f * w) * 4) as usize, ((y * w) * 4) as usize);
-                o[a..a + (w * 4) as usize].copy_from_slice(&px[b..b + (w * 4) as usize]);
-            }
+    /// Every frame as it shows, with its time.
+    fn frames(&self) -> Frames {
+        let n = self.cels.len();
+        Frames {
+            w: self.meta.w,
+            h: self.meta.h,
+            pictures: (0..n).map(|f| self.compose(f)).collect(),
+            ms: (0..n).map(|f| self.meta.ms.get(f).copied().unwrap_or(sprite_sheet::MS)).collect(),
         }
-        let frames: Vec<serde_json::Value> = (0..n).map(|f| serde_json::json!({ "x": f * w * s, "y": 0, "w": w * s, "h": h * s, "ms": self.meta.ms.get(f as usize).copied().unwrap_or(100) })).collect();
-        (
-            w * n * s,
-            h * s,
-            upscale(&o, w * n, h, s),
-            serde_json::to_string_pretty(&serde_json::json!({ "frames": frames })).unwrap_or_default(),
-        )
+    }
+    fn sheet(&self) -> (u32, u32, Vec<u8>, String) {
+        let (f, s) = (self.frames(), self.scale.max(1));
+        (f.strip_w() * s, f.h * s, upscale(&f.strip(), f.strip_w(), f.h, s), f.json(s))
     }
     fn run(&mut self, what: &str) {
         let (w, h) = (self.meta.w, self.meta.h);
@@ -576,27 +552,18 @@ impl Pixel {
                     },
                 );
             }
-            "gif" => {
-                let s = self.scale.max(1);
-                let clip = animenc::Clip {
-                    w: w * s,
-                    h: h * s,
-                    frames: (0..self.cels.len()).map(|f| upscale(&self.compose(f), w, h, s)).collect(),
-                    delays_ms: (0..self.cels.len()).map(|f| self.meta.ms.get(f).copied().unwrap_or(100) as f32).collect(),
-                };
-                match animenc::gif_opts(&clip, false) {
-                    Ok(b) => crate::ui::files::save_bytes(
-                        || {
-                            crate::ui::files::Dialog::new()
-                                .set_title("Export the animation")
-                                .add_filter("GIF", &["gif"])
-                                .set_file_name("sprite.gif")
-                        },
-                        b,
-                    ),
-                    Err(e) => notify(Level::Error, e.to_string()),
-                }
-            }
+            "gif" => match self.frames().gif(self.scale.max(1)) {
+                Ok(b) => crate::ui::files::save_bytes(
+                    || {
+                        crate::ui::files::Dialog::new()
+                            .set_title("Export the animation")
+                            .add_filter("GIF", &["gif"])
+                            .set_file_name("sprite.gif")
+                    },
+                    b,
+                ),
+                Err(e) => notify(Level::Error, e.to_string()),
+            },
             "import" => crate::ui::files::pick("pixel_png", || {
                 crate::ui::files::Dialog::new().set_title("Open a picture as a new sprite").add_filter("Images", &crate::imgfmt::EXTS)
             }),
@@ -708,7 +675,7 @@ impl Pixel {
                         let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(CELL_W, 16.0), egui::Sense::click(), "Layer cell");
                         let on = f == self.frame;
                         if on {
-                            ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
+                            theme::look::choice(ui.painter(), r, theme::look::State::Selected);
                         }
                         ui.painter().text(
                             r.center(),
@@ -770,7 +737,7 @@ impl Pixel {
                                 } else if resp.hovered() {
                                     theme::DOCK
                                 } else {
-                                    theme::FIELD
+                                    theme::BAR
                                 },
                             );
                             if cur {
@@ -814,36 +781,6 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
         }
     }
 }
-fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), title);
-    let p = ui.painter();
-    let hot = resp.hovered();
-    if selected {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if hot {
-        p.rect_filled(rect, 6.0, theme::CONTROL);
-    }
-    tool_icon(
-        p,
-        t,
-        rect.center() - vec2(0.0, 0.5),
-        if selected {
-            theme::ACCENT
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        },
-    );
-    resp.on_hover_ui(|ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
-            ui.label(egui::RichText::new(key).monospace().color(theme::TEXT_MUTED));
-        });
-        ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::TEXT_SECONDARY));
-    })
-}
 impl Tab for Pixel {
     fn undo_step(&mut self, redo: bool) -> bool {
         self.step(!redo);
@@ -866,51 +803,10 @@ impl Tab for Pixel {
             return vec![];
         }
         let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len());
-        let ms = self.meta.ms.first().copied().unwrap_or(100);
-        let frames: Vec<Vec<u8>> = (0..n).map(|f| self.compose(f)).collect();
+        let frames = self.frames();
         let name = format!("Sprite {w}x{h}");
         let detail = if n > 1 { format!("{n} frames") } else { "1 frame".to_string() };
-        let files = std::sync::Arc::new(move || {
-            let mut out: Vec<(String, Vec<u8>)> = vec![];
-            for (i, f) in frames.iter().enumerate() {
-                if let Ok(b) = crate::imgfmt::png(w, h, f, image::ExtendedColorType::Rgba8) {
-                    out.push((format!("pixel_{i}.png"), b));
-                }
-            }
-            if frames.len() > 1 {
-                let fps = 1000.0 / ms.max(1) as f32;
-                let mut tres = format!(
-                    "[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{{{{RES}}}}pixel_sheet.png\" id=\"1\"]\n",
-                    frames.len() + 2
-                );
-                for i in 0..frames.len() {
-                    tres += &format!(
-                        "\n[sub_resource type=\"AtlasTexture\" id=\"f{i}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, 0, {w}, {h})\n",
-                        i as u32 * w
-                    );
-                }
-                tres += &format!(
-                    "\n[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": true,\n\"name\": &\"default\",\n\"speed\": {fps:.3}\n}}]\n",
-                    (0..frames.len())
-                        .map(|i| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{i}\")\n}}"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-                out.push(("pixel.tres".to_string(), tres.into_bytes()));
-                let mut sheet = vec![0u8; (w * h * 4) as usize * frames.len()];
-                let sw = w as usize * frames.len();
-                for (i, f) in frames.iter().enumerate() {
-                    for y in 0..h as usize {
-                        let (d, s) = ((y * sw + i * w as usize) * 4, y * w as usize * 4);
-                        sheet[d..d + w as usize * 4].copy_from_slice(&f[s..s + w as usize * 4]);
-                    }
-                }
-                if let Ok(b) = crate::imgfmt::png(sw as u32, h, &sheet, image::ExtendedColorType::Rgba8) {
-                    out.push(("pixel_sheet.png".to_string(), b));
-                }
-            }
-            out
-        });
+        let files = std::sync::Arc::new(move || frames.files("pixel"));
         vec![crate::project::assets::Provided { source: "pixel".into(), kind: crate::project::assets::Kind::Tex, name, detail, files }]
     }
     fn id(&self) -> &'static str {
@@ -999,8 +895,7 @@ impl Tab for Pixel {
                                 .color(theme::TEXT_MUTED),
                         );
                         theme::section(ui, "Save as");
-                        let big =
-                            |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], crate::theme::kit::Button::new(t));
+                        let big = |ui: &mut egui::Ui, t: &str| ui.add(crate::theme::kit::Button::new(t).wide(ui.available_width()));
                         if big(ui, "This frame (PNG)…").clicked() {
                             want = Some("png");
                             ui.close();
@@ -1054,7 +949,16 @@ impl Tab for Pixel {
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     for (t, name, key) in TOOLS {
-                        if tool_btn(ui, t, self.tool == t, name, key).clicked() {
+                        if theme::tool_button_drawn(
+                            ui,
+                            self.tool == t,
+                            name,
+                            key,
+                            "The right mouse button erases with any tool",
+                            |p, c, ink| tool_icon(p, t, c, ink),
+                        )
+                        .clicked()
+                        {
                             self.tool = t;
                         }
                     }
@@ -1142,7 +1046,7 @@ impl Tab for Pixel {
                     self.meta.w as u32,
                     self.meta.h as u32,
                     8.0,
-                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 46)),
+                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 46)),
                 );
             }
             p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);

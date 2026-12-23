@@ -1021,7 +1021,7 @@ impl Engine {
                     let width = (avail.width() - 48.0).clamp(240.0, 620.0);
                     let card = egui::Rect::from_center_size(avail.center(), egui::vec2(width, 240.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
-                        egui::Frame::new().fill(theme::FIELD).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                        egui::Frame::new().fill(theme::BAR).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
                             ui.set_width(width - 36.0);
                             let stopped = self.crash.count > 0;
                             ui.label(
@@ -1041,7 +1041,7 @@ impl Engine {
                             );
                             ui.add_space(10.0);
                             ui.horizontal_wrapped(|ui| {
-                                again = ui.add(theme::main_button("Try again")).clicked();
+                                again = theme::primary_button(ui, "", "Try again", "").clicked();
                                 if log.is_some() {
                                     open_log = crate::theme::btn(ui, "Open the crash log").clicked();
                                 }
@@ -1373,7 +1373,7 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     ui.painter().rect_stroke(
         rect,
         8.0,
-        egui::Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
+        egui::Stroke::new(1.0, if response.hovered() { theme::SELECTED_EDGE } else { theme::CONTROL }),
         egui::StrokeKind::Inside,
     );
     let c: egui::Pos2 = pos2(rect.left() + 14.0 + 7.0, rect.center().y + 1.0);
@@ -1398,14 +1398,19 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
     let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + 24.0, 28.0), egui::Sense::click(), tip);
     let fill: Color32 = if on {
-        theme::ACCENT_FILL
+        theme::SELECTED
     } else if response.hovered() {
         theme::CONTROL
     } else {
         theme::DOCK
     };
     ui.painter().rect_filled(rect, 8.0, fill);
-    ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, if on { theme::ACCENT } else { theme::CONTROL }), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(
+        rect,
+        8.0,
+        egui::Stroke::new(1.0, if on { theme::SELECTED_EDGE } else { theme::CONTROL }),
+        egui::StrokeKind::Inside,
+    );
     let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
     let _ = Rect::NOTHING;
     ui.painter().galley(at, galley, theme::TEXT);

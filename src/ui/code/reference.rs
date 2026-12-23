@@ -151,7 +151,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
     let r = egui::Frame::NONE
         .fill(theme::BACKGROUND)
         .corner_radius(8)
-        .stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)))
+        .stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -181,7 +181,7 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
-        egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)),
+        egui::Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 120)),
     );
     ui.add_space(4.0);
 }
@@ -213,7 +213,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     ui.horizontal(|ui| {
         ui.label(RichText::new(&c.name).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
         crate::forge_ui::tip(
-            crate::forge_ui::chip(
+            crate::theme::kit::chip(
                 ui,
                 match c.origin {
                     Origin::Godot => "Godot class",
@@ -347,8 +347,8 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
     egui::Frame::NONE.fill(theme::DOCK).corner_radius(10).stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
-            if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
+            crate::theme::kit::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
+            if !m.q.is_empty() { f::tip(crate::theme::kit::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
             f::tip(ui.label(RichText::new(&owner.name).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);

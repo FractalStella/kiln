@@ -111,7 +111,7 @@ impl Paint {
         clip.set_clip_rect(self.view.canvas_rect);
         let far = (doc.buf.w.max(doc.buf.h) as f32 + self.view.canvas_rect.size().max_elem() / self.view.zoom.max(0.01)) * 2.0;
         let faint = EStroke::new(1.0, crate::theme::a(TINT, 70));
-        let halo = EStroke::new(3.0, crate::theme::a(crate::theme::BACKGROUND, 160));
+        let halo = EStroke::new(3.0, crate::theme::a(crate::theme::SHADOW, 160));
         let line = EStroke::new(1.5, TINT);
         for r in &rulers {
             if r.kind == Kind::Perspective {

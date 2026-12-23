@@ -835,10 +835,10 @@ impl WaveEdit {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Edit a sound").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open audio…")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Open audio…").wide(240.0)).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Record (R)")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Record (R)").wide(240.0)).clicked() {
                             self.todo.push("record");
                         }
                         ui.label(RichText::new("Or drop WAV, OGG, MP3 or FLAC here").small().color(theme::TEXT_MUTED));
@@ -963,7 +963,7 @@ impl WaveEdit {
                 );
             }
         }
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::FIELD);
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::BAR);
         let rate = self.rate.max(1) as f64;
         let step = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0]
             .into_iter()
@@ -1035,7 +1035,7 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 2))).show(
+        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::BAR).inner_margin(egui::Margin::symmetric(10, 2))).show(
             ui,
             |ui| {
                 self.menus(ui);
@@ -1051,13 +1051,7 @@ impl Tab for WaveEdit {
             ui.horizontal_wrapped(|ui| {
                 let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
                     if ui
-                        .add_sized(
-                            [54.0, 30.0],
-                            crate::theme::kit::Button::new(label)
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .selected(on)
-                                .min_size(vec2(54.0, 30.0)),
-                        )
+                        .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
                         .on_hover_text(tip)
                         .clicked()
                     {

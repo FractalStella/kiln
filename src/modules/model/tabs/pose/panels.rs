@@ -15,12 +15,7 @@ impl Pose {
             let on = self.sel == Some(i);
             let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), egui::Sense::click(), "Pose row");
             let pt = ui.painter();
-            if on {
-                pt.rect_filled(r, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
-                pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::ACCENT);
-            } else if resp.hovered() {
-                pt.rect_filled(r, 5.0, theme::DOCK);
-            }
+            crate::theme::look::row(pt, r, crate::theme::look::State::row(on, resp.hovered()));
             theme::glyph(
                 pt,
                 if mann { "pose" } else { "cube" },
@@ -224,10 +219,7 @@ impl Pose {
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
                             if ui
-                                .add_sized(
-                                    [bw, 24.0],
-                                    crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY)),
-                                )
+                                .add(crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY)).wide(bw))
                                 .clicked()
                             {
                                 preset_i = Some(i);

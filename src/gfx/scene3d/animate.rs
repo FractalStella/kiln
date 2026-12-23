@@ -513,13 +513,14 @@ impl Animator {
                     self.rename = self.anim(s).map(|a| a.name.clone());
                 }
                 Key::Delete | Key::Backspace => self.delete_selected_keys(s),
-                Key::W if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Translate,
-                Key::E if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Rotate,
-                Key::R if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Scale,
                 Key::Escape => {
                     self.selkeys.clear();
                 }
-                _ => {}
+                _ => {
+                    if let Some(mode) = gizmo::mode_for_key(k).filter(|_| !ctx.input(|i| i.pointer.secondary_down())) {
+                        self.gizmo_mode = mode;
+                    }
+                }
             }
         }
     }
@@ -725,7 +726,7 @@ impl Animator {
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) {
             let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis };
-            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle), false);
+            gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle));
         }
         if let (Some(a), Some(b)) = (self.marq, ptr) {
             multisel::draw_marquee(&painter, a, b);
@@ -737,7 +738,7 @@ impl Animator {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::SHADOW, 200));
                 painter.text(
                     r.center(),
                     egui::Align2::CENTER_CENTER,
@@ -1020,17 +1021,15 @@ impl Animator {
         });
         ui.add_space(10.0);
         ui.spacing_mut().item_spacing.x = 2.0;
-        for (m, icon, l, k) in [
-            (GizmoMode::Translate, "move", "Move", "W"),
-            (GizmoMode::Rotate, "rotate", "Rotate", "E"),
-            (GizmoMode::Scale, "scale", "Scale", "R"),
-        ] {
+        for (m, icon, l) in
+            [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")]
+        {
             if crate::theme::tool_button(
                 ui,
                 icon,
                 self.gizmo_mode == m,
                 l,
-                k,
+                gizmo::mode_key(m).name(),
                 "Gizmo for the selection. With auto-key on, every change is keyed",
             )
             .clicked()
@@ -1287,9 +1286,9 @@ impl Animator {
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, crate::theme::FIELD);
+        painter.rect_filled(rect, 0.0, crate::theme::BAR);
         let Some(a) = self.anim(real).cloned() else {
-            if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
+            if crate::theme::empty_part(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
                 self.new_anim(real, &n);
             }
@@ -1413,7 +1412,7 @@ impl Animator {
                 painter.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)],
                     col,
-                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)),
                 ));
                 key_px.push((p, ri, kid));
             }
@@ -1663,29 +1662,9 @@ impl Animator {
     }
 }
 
-fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), tip);
-    let p = ui.painter();
-    let en = ui.is_enabled();
-    let hot = resp.hovered() && en;
-    if on {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if resp.is_pointer_button_down_on() && en {
-        p.rect_filled(rect, 6.0, crate::theme::SEPARATOR);
-    } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::CONTROL);
-    }
-    let col = if !en {
-        crate::theme::TEXT_MUTED
-    } else if on || kind == 3 {
-        crate::theme::ACCENT
-    } else if hot {
-        crate::theme::TEXT
-    } else {
-        crate::theme::TEXT_SECONDARY
-    };
-    let c = rect.center();
+/// The symbols of the play row that have no glyph yet: 0 start, 1 previous key, 2 back a frame, 3 play, 4 forward a
+/// frame, 5 next key, 6 end, 7 pause.
+fn transport_symbol(p: &egui::Painter, kind: u8, c: egui::Pos2, col: egui::Color32) {
     let tri = |x: f32, s: f32, right: bool| {
         let d = if right { 1.0 } else { -1.0 };
         egui::Shape::convex_polygon(
@@ -1735,7 +1714,10 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
             p.rect_filled(Rect::from_center_size(pos2(c.x + 3.0, c.y), vec2(3.0, 11.0)), 0.5, col);
         }
     }
-    resp.on_hover_text(tip)
+}
+
+fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
+    crate::theme::symbol_button(ui, on, tip, |p, c, ink| transport_symbol(p, kind, c, ink)).on_hover_text(tip)
 }
 fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);

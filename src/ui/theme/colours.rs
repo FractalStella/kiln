@@ -6,44 +6,58 @@ const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-// Chrome surfaces, darkest to lightest: quiet warm charcoal (docs/design.md, Redesign system).
-/// The dark gap that splits docks from each other and from the work area; never an outline.
-pub const WINDOW_GAP: Color32 = hex(0x080606);
+// Chrome surfaces, darkest to lightest: quiet warm charcoal (docs/design.md, Colours).
+/// The thin seam that splits docks from each other and from the work area; never an outline.
+pub const WINDOW_GAP: Color32 = hex(0x191512);
 /// How opaque the chrome is while the background picture shows behind it.
 pub const CHROME_ALPHA: u8 = 168;
-/// Text fields, meters and other inputs.
-pub const FIELD: Color32 = hex(0x0f0c0b);
-/// The window's back and the work area around a canvas.
-pub const BACKGROUND: Color32 = hex(0x120f0e);
-/// A panel header: tabs, menu and fold.
-pub const PANEL_HEADER: Color32 = hex(0x151110);
-/// Docks, panels, cards and floating windows.
-pub const DOCK: Color32 = hex(0x1a1614);
+/// The top bar, tab strips, panel headers and the status bar.
+pub const PANEL_HEADER: Color32 = hex(0x211c19);
+/// Docks, panels, cards, dialogs and floating windows.
+pub const DOCK: Color32 = hex(0x2b2622);
+/// The work area around a canvas: the colour of the panels beside it.
+pub const BACKGROUND: Color32 = DOCK;
+/// Tool bars, tool columns, section headings, and the ground of a graph, a list or a picture inside a panel.
+pub const BAR: Color32 = hex(0x39312c);
+/// A hovered row.
+pub const HOVER: Color32 = hex(0x403731);
 /// A control at rest: buttons, dropdowns, sliders.
-pub const CONTROL: Color32 = hex(0x241e1b);
+pub const CONTROL: Color32 = hex(0x4b4038);
+/// A text or number field: like every control, lighter than its panel.
+pub const FIELD: Color32 = CONTROL;
+/// A chosen row, tile, choice or tool, and a pressed control (`theme::look` draws them).
+pub const SELECTED: Color32 = hex(0x564a42);
+/// A hovered control.
+pub const CONTROL_HOVER: Color32 = hex(0x5a4d45);
 /// Thin lines inside a panel (separators, grid lines); never around a control.
-pub const SEPARATOR: Color32 = hex(0x2a221e);
-/// A hovered control or row.
-pub const HOVER: Color32 = hex(0x2e2622);
-/// A pressed control and the fill of a selected row (with a SELECTED_EDGE in TEXT_SECONDARY).
-pub const SELECTED: Color32 = hex(0x2f2723);
+pub const SEPARATOR: Color32 = CONTROL_HOVER;
+/// The filled part of a slider bar.
+pub const SLIDER_FILL: Color32 = hex(0x5e5048);
+/// Behind selected text in a field.
+pub const TEXT_SELECTION: Color32 = hex(0x7a675a);
+/// The light edge of a chosen row and the outline of a chosen tile.
+pub const SELECTED_EDGE: Color32 = hex(0xc9bbb0);
+/// Only see-through: the soft shadow under what floats, and the dimming behind words on a picture.
+pub const SHADOW: Color32 = hex(0x120f0e);
 
 // Text.
 pub const TEXT: Color32 = hex(0xf3ebe4);
-pub const TEXT_SECONDARY: Color32 = hex(0xc9bbb0);
+pub const TEXT_SECONDARY: Color32 = hex(0xe0d3c8);
 /// Hints, dim labels, units and keys.
-pub const TEXT_MUTED: Color32 = hex(0xa39385);
+pub const TEXT_MUTED: Color32 = hex(0xcec0b4);
+/// The label on ACCENT_FILL.
+pub const TEXT_ON_ACCENT: Color32 = hex(0xfff7f0);
 
 // Accents.
 /// The ember orange: only what is current (active tab underline, active tool, playhead, selected key).
 pub const ACCENT: Color32 = hex(0xff7a2e);
 /// The one filled main action per screen, at the right of the module bar.
-pub const ACCENT_FILL: Color32 = hex(0xb84000);
+pub const ACCENT_FILL: Color32 = hex(0xc24a08);
 /// Small details only: outlines, ornaments.
 pub const DECORATION: Color32 = hex(0xe8b65e);
 
 // States.
-pub const DANGER: Color32 = hex(0xf14d4c);
+pub const DANGER: Color32 = hex(0xff7b76);
 pub const WARNING: Color32 = hex(0xf0b840);
 pub const SUCCESS: Color32 = hex(0x88c868);
 pub const INFO: Color32 = hex(0x3fc4b2);

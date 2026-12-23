@@ -79,8 +79,8 @@ pub(super) fn tool_colour(t: Tool) -> Color32 {
 
 pub(super) fn coach_keys(kind: Kind, tool: Tool, mode: Mode) -> &'static [(&'static str, &'static str)] {
     match (kind, tool) {
-        (Kind::Model, Tool::Select) if mode == Mode::Object => &[("G", "move"), ("R", "rotate"), ("S", "scale"), ("Tab", "edit")],
-        (Kind::Model, Tool::Select) => &[("G", "move"), ("E", "extrude"), ("Ctrl R", "loop cut")],
+        (Kind::Model, Tool::Select) if mode == Mode::Object => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Tab", "edit")],
+        (Kind::Model, Tool::Select) => &[("W", "move"), ("Shift E", "extrude"), ("Ctrl R", "loop cut")],
         (Kind::Level, Tool::Select) => &[("W", "move"), ("E", "rotate"), ("R", "scale"), ("Shift D", "duplicate")],
         (_, Tool::Knife) => &[("Enter", "cut"), ("Esc", "cancel")],
         (_, Tool::Clip) => &[("Tab", "side"), ("Enter", "cut")],
@@ -162,14 +162,14 @@ impl BuildTab {
                 let (this, scene, cx) = &mut *g;
                 this.add_menu_bar(ui, scene, cx);
             });
-            if theme::icon_btn_tinted(ui, picked, "folder", theme::GROUP_2, "Move the selection into a collection").clicked() {
+            if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
                 want = Some("collection");
             }
-            if theme::icon_btn_tinted(ui, picked, "duplicate", theme::GROUP_6, "Duplicate the selection (Shift+D)").clicked() {
+            if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
                 want = Some("duplicate");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::icon_btn_tinted(ui, picked, "delete", theme::DANGER, "Delete the selection (X)").clicked() {
+                if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
                     want = Some("delete");
                 }
             });

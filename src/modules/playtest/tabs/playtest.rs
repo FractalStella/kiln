@@ -591,7 +591,7 @@ impl Playtest {
                     ui.add_space(20.0);
                     ui.vertical(|ui| {
                         ui.set_width(side);
-                        egui::Frame::new().fill(theme::FIELD).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                        egui::Frame::new().fill(theme::BAR).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                             ui.set_width(side - 24.0);
                             props(ui, r, &mut act);
                         });
@@ -871,17 +871,7 @@ impl Tab for Playtest {
                             if glow > 0.0 {
                                 ui.ctx().request_repaint();
                             }
-                            p.rect_filled(
-                                rect,
-                                6.0,
-                                if on {
-                                    theme::SELECTED
-                                } else if resp.hovered() {
-                                    theme::DOCK
-                                } else {
-                                    theme::FIELD
-                                },
-                            );
+                            crate::theme::look::tile(p, rect, crate::theme::look::State::row(on, resp.hovered()), theme::BAR);
                             if glow > 0.0 {
                                 p.rect_stroke(
                                     rect,
