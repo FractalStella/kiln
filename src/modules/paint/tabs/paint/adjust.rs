@@ -32,7 +32,7 @@ pub enum Kind {
     Seamless,
 }
 
-/// The adjustments, in the Image › Adjustments menu.
+/// The adjustments, in the Image menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
 pub const FILTERS: [Kind; 19] = [

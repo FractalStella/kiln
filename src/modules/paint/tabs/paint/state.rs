@@ -68,7 +68,7 @@ impl Paint {
             back_undoes: false,
             drag_button: None,
             nav_tex: None,
-            lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: false },
+            lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: None },
             view: parts::View {
                 zoom: 8.0,
                 pan: egui::Vec2::ZERO,

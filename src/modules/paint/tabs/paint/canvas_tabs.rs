@@ -1,7 +1,7 @@
 //! The strip of open canvases (QA-0121): every canvas you are working on is a tab, so several stay at hand and a click
 //! or Ctrl+PageUp / Ctrl+PageDown moves between them, like artboards in other paint programs. Closing a tab only puts
-//! the canvas away; it stays in the project and in the Canvases list. Delete canvas is in More.
-use super::{Dialog, Paint};
+//! the canvas away; it stays in the project and in the list the + opens. Delete canvas is in File.
+use super::{Dialog, Doc, Paint};
 use crate::modules::*;
 use egui::pos2;
 

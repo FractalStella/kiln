@@ -238,7 +238,7 @@ struct Bodies<'p, 'c, 'g> {
 impl Content for Bodies<'_, '_, '_> {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         let paint = &mut *self.paint;
-        // The colour, the brushes and the timelapse need no canvas; the rest say how to get one.
+        // The colour and the brushes need no canvas; the rest say how to get one.
         match panel {
             "colour" => return paint.colour_dock(ui, self.doc.as_mut()),
             "brushes" => return paint.brush_panel(ui),

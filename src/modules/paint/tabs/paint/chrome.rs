@@ -254,7 +254,8 @@ impl Paint {
                 self.show_panel("navigator");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "record", "Timelapse")
+            let recording = self.canvases.cur.and_then(|id| self.lapse.timelapse.get(&id)).is_some_and(|r| r.on);
+            if crate::ui::menu::item(ui, "record", if recording { "Timelapse (recording)" } else { "Timelapse" })
                 .on_hover_text("Record this canvas as you paint, play it back and export it")
                 .clicked()
             {

@@ -238,7 +238,7 @@ impl Paint {
         let frame = ui.ctx().cumulative_frame_nr();
         let seen = egui::Id::unique("paint_timelapse_seen");
         if ui.data(|m| m.get_temp::<u64>(seen)).is_none_or(|f| f + 1 < frame) {
-            self.lapse.timelapse_clear_armed = false;
+            self.lapse.timelapse_clear_armed = None;
         }
         ui.data_mut(|m| m.insert_temp(seen, frame));
         crate::ui::dock::popout::scrolled(ui, |ui| {
@@ -260,8 +260,9 @@ impl Paint {
                 // `seen` unset: the next frame's `timelapse_capture` takes the picture as recording starts.
                 rec.seen = None;
                 rec.skipped = rec.every;
+                self.lapse.timelapse_clear_armed = None;
             }
-            let label = if self.lapse.timelapse_clear_armed { "Click again to clear" } else { "Clear recording" };
+            let label = if self.lapse.timelapse_clear_armed == Some(id) { "Click again to clear" } else { "Clear recording" };
             if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
                 crate::theme::btn_icon(ui, "delete", label).on_hover_text("Delete every frame of this canvas's recording").clicked()
             })
@@ -276,7 +277,7 @@ impl Paint {
 
     /// The first click arms it, the second clears.
     fn timelapse_clear(&mut self, id: u32) {
-        if !std::mem::replace(&mut self.lapse.timelapse_clear_armed, true) {
+        if self.lapse.timelapse_clear_armed.replace(id) != Some(id) {
             return;
         }
         if let Some(r) = self.lapse.timelapse.get_mut(&id) {
@@ -284,7 +285,7 @@ impl Paint {
             r.seen = None;
         }
         self.lapse.replay.take_if(|p| p.id == id);
-        self.lapse.timelapse_clear_armed = false;
+        self.lapse.timelapse_clear_armed = None;
     }
 
     fn timelapse_exports(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
