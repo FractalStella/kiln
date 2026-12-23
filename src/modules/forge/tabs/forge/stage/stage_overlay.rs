@@ -144,37 +144,36 @@ impl Engine {
     /// How 3D objects are drawn: the common modes, and Godot's debug views in a submenu.
     fn shading_menu(&mut self, ui: &mut egui::Ui) {
         let now: &str = nav::SHADING_NAMES.get(self.xf.nav.shade as usize).copied().unwrap_or("Shaded");
-        let resp = crate::theme::kit::MenuButton::new(format!("{now}  ▾")).config(crate::theme::kit::settings_menu_config()).ui(ui, |ui| {
+        let resp = crate::theme::kit::MenuButton::new(format!("{now}  ▾")).stays_open().ui(ui, |ui| {
             for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
+                if crate::ui::menu::choice(ui, self.xf.nav.shade == index as u8, &name).clicked() {
                     self.xf.nav.shade = index as u8;
                 }
             }
-            crate::theme::kit::menu_button(ui, "Debug views", |ui| {
+            crate::ui::menu::sub(ui, "eye", "Debug views", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
-                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
+                    if crate::ui::menu::choice(ui, self.xf.nav.shade == index as u8, &name).clicked() {
                         self.xf.nav.shade = index as u8;
                     }
                 }
             });
         });
-        crate::theme::close_menu_on_background_press(ui.ctx(), &resp.0);
         resp.0.on_hover_text("How 3D objects are drawn");
     }
 
     /// Which editor drawings show in the view, and the running game's debug drawing.
     fn gizmos_menu(&mut self, ui: &mut egui::Ui, is3d: bool) {
-        let resp = crate::theme::kit::MenuButton::new("Gizmos  ▾").config(crate::theme::kit::settings_menu_config()).ui(ui, |ui| {
+        let resp = crate::theme::kit::MenuButton::new("Gizmos  ▾").stays_open().ui(ui, |ui| {
             crate::theme::section(ui, "In the view");
             // One switch for every kind for now: the host draws lights, cameras, shapes and bones together (nav.gizmos).
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Lights, cameras, shapes and bones", "");
+            crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Lights, cameras, shapes and bones");
             if !is3d {
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_frame, "Screen edge", "The area the game window shows at the start");
+                crate::ui::menu::check(ui, &mut self.xf.nav.show_frame, "Screen edge")
+                    .on_hover_text("The area the game window shows at the start");
             }
             crate::theme::section(ui, "In the running game");
             self.running_game_toggles(ui);
         });
-        crate::theme::close_menu_on_background_press(ui.ctx(), &resp.0);
         resp.0.on_hover_text("Choose which helpers are drawn");
     }
 
@@ -189,20 +188,19 @@ impl Engine {
         };
         let following: Option<String> = self.xf.x.play_heat.follow.get(&scene).cloned();
         let button = crate::theme::kit::Button::new("Heat  ▾").selected(self.xf.x.play_heat.show);
-        let resp = crate::theme::kit::MenuButton::from_button(button).config(crate::theme::kit::settings_menu_config()).ui(ui, |ui| {
-            crate::forge_ui::toggle(ui, &mut self.xf.x.play_heat.show, "Show the play heat", "");
+        let resp = crate::theme::kit::MenuButton::from_button(button).stays_open().ui(ui, |ui| {
+            crate::ui::menu::check(ui, &mut self.xf.x.play_heat.show, "Show the play heat");
             let followed: String = match following.as_deref() {
                 Some(".") => "Following the scene root".to_string(),
                 Some(path) => format!("Following {}", path.rsplit('/').next().unwrap_or(path)),
                 None => "Following the player group".to_string(),
             };
             ui.label(RichText::new(followed).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-            if crate::theme::btn_if(ui, !scene.is_empty(), "Clear this scene's heat").clicked() {
+            if crate::ui::menu::item_if(ui, !scene.is_empty(), "eraser", "Clear this scene's heat").clicked() {
                 self.xf.x.play_heat.clear(&scene);
                 ui.close();
             }
         });
-        crate::theme::close_menu_on_background_press(ui.ctx(), &resp.0);
         if let Some(drop) = resp.0.dnd_release_payload::<super::types::NodeDrop>() {
             if !scene.is_empty() {
                 let path: String = if drop.path.is_empty() { ".".to_string() } else { drop.path.clone() };
@@ -227,61 +225,51 @@ impl Engine {
         let rename_id = egui::Id::unique("forge_view_rename");
         let mut renaming: Option<usize> = ui.ctx().data(|d| d.get_temp(rename_id));
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
-        let (resp, _) =
-            crate::theme::kit::MenuButton::new("Camera  ▾").config(crate::theme::kit::settings_menu_config()).ui(&mut child, |ui| {
-                crate::theme::section(ui, "Moving");
-                ui.add(crate::theme::kit::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed").suffix("×"))
-                    .on_hover_text("How fast the camera moves while you hold the right mouse button");
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.xf.x.settings.inertia,
-                    "Smooth fly",
-                    "Flying (hold the right mouse button, WASD) eases in and out instead of starting and stopping at once",
-                );
-                crate::theme::section(ui, "Preview light");
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.xf.nav.scene_env,
-                    "Use this scene's own sky and light",
-                    "Off: a preview sun and sky light the scene while you look around",
-                );
-                if !self.xf.nav.scene_env {
-                    let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
-                    let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
-                    ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Sun up and down").suffix("°"));
-                    ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Sun around").suffix("°"));
-                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Sun brightness"));
-                    self.xf.nav.sun[0] = pitch.to_radians();
-                    self.xf.nav.sun[1] = yaw.to_radians();
-                }
-                crate::theme::section(ui, "Saved views");
-                if crate::theme::btn(ui, "Save this view").clicked() {
-                    save_view = true;
-                }
-                for (index, (name, cam)) in self.xf.nav.bookmarks.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        if renaming == Some(index) {
-                            let edit = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(130.0));
-                            edit.request_focus();
-                            if edit.lost_focus() {
-                                renaming = None;
-                            }
-                        } else {
-                            let pick = crate::theme::btn_any(ui, name.as_str()).on_hover_text("Go to this view; double-click to rename it");
-                            if pick.double_clicked() {
-                                renaming = Some(index);
-                            } else if pick.clicked() {
-                                recall = Some(*cam);
-                                ui.close();
-                            }
+        let (resp, _) = crate::theme::kit::MenuButton::new("Camera  ▾").stays_open().ui(&mut child, |ui| {
+            crate::theme::section(ui, "Moving");
+            ui.add(crate::theme::kit::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed").suffix("×"))
+                .on_hover_text("How fast the camera moves while you hold the right mouse button");
+            crate::ui::menu::check(ui, &mut self.xf.x.settings.inertia, "Smooth fly")
+                .on_hover_text("Flying (hold the right mouse button, WASD) eases in and out instead of starting and stopping at once");
+            crate::theme::section(ui, "Preview light");
+            crate::ui::menu::check(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light")
+                .on_hover_text("Off: a preview sun and sky light the scene while you look around");
+            if !self.xf.nav.scene_env {
+                let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
+                let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
+                ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Sun up and down").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Sun around").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Sun brightness"));
+                self.xf.nav.sun[0] = pitch.to_radians();
+                self.xf.nav.sun[1] = yaw.to_radians();
+            }
+            crate::theme::section(ui, "Saved views");
+            if crate::ui::menu::item(ui, "", "Save this view").clicked() {
+                save_view = true;
+            }
+            for (index, (name, cam)) in self.xf.nav.bookmarks.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    if renaming == Some(index) {
+                        let edit = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(130.0));
+                        edit.request_focus();
+                        if edit.lost_focus() {
+                            renaming = None;
                         }
-                        if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
-                            remove = Some(index);
+                    } else {
+                        let pick = crate::theme::btn_any(ui, name.as_str()).on_hover_text("Go to this view; double-click to rename it");
+                        if pick.double_clicked() {
+                            renaming = Some(index);
+                        } else if pick.clicked() {
+                            recall = Some(*cam);
+                            ui.close();
                         }
-                    });
-                }
-            });
-        crate::theme::close_menu_on_background_press(ui.ctx(), &resp);
+                    }
+                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
+                        remove = Some(index);
+                    }
+                });
+            }
+        });
         let right: f32 = resp.rect.right();
         resp.on_hover_text("Camera: fly speed, preview light and saved views");
         ui.ctx().data_mut(|d| match renaming {
@@ -353,30 +341,26 @@ impl Engine {
         let locales: Vec<String> = self.xf.x.locales.clone();
         // (pseudo-language, locale)
         let mut chosen: Option<(bool, String)> = None;
-        let opened =
-            crate::theme::kit::MenuButton::new(format!("{shown}  ▾")).config(crate::theme::kit::settings_menu_config()).ui(ui, |ui| {
-                let off: bool = !self.xf.x.pseudoloc && self.xf.x.preview_locale.is_empty();
-                if crate::theme::kit::selectable_label(ui, off, "Off").clicked() {
-                    chosen = Some((false, String::new()));
+        let opened = crate::theme::kit::MenuButton::new(format!("{shown}  ▾")).stays_open().ui(ui, |ui| {
+            let off: bool = !self.xf.x.pseudoloc && self.xf.x.preview_locale.is_empty();
+            if crate::ui::menu::choice(ui, off, "Off").clicked() {
+                chosen = Some((false, String::new()));
+                ui.close();
+            }
+            if crate::ui::menu::choice(ui, self.xf.x.pseudoloc, "Pseudo-language")
+                .on_hover_text("Longer, accented text to find words that do not fit")
+                .clicked()
+            {
+                chosen = Some((true, String::new()));
+                ui.close();
+            }
+            for locale in &locales {
+                if crate::ui::menu::choice(ui, !self.xf.x.pseudoloc && self.xf.x.preview_locale == *locale, &locale).clicked() {
+                    chosen = Some((false, locale.clone()));
                     ui.close();
                 }
-                if crate::theme::kit::selectable_label(ui, self.xf.x.pseudoloc, "Pseudo-language")
-                    .on_hover_text("Longer, accented text to find words that do not fit")
-                    .clicked()
-                {
-                    chosen = Some((true, String::new()));
-                    ui.close();
-                }
-                for locale in &locales {
-                    if crate::theme::kit::selectable_label(ui, !self.xf.x.pseudoloc && self.xf.x.preview_locale == *locale, locale)
-                        .clicked()
-                    {
-                        chosen = Some((false, locale.clone()));
-                        ui.close();
-                    }
-                }
-            });
-        crate::theme::close_menu_on_background_press(ui.ctx(), &opened.0);
+            }
+        });
         if opened.0.clicked() {
             self.call("locales", Value::Null, Rk::Locales);
         }
@@ -1067,7 +1051,7 @@ fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, 
         Stroke::NONE,
     ));
     let resp = resp.on_hover_text(tip);
-    crate::theme::kit::settings_menu(&resp, |ui| {
+    crate::ui::menu::of(&resp).stays_open().show(|ui| {
         ui.set_min_width(220.0);
         add(ui);
     });

@@ -464,7 +464,7 @@ impl Engine {
         let folder = workspace::current_folder()?;
         let games = self.gate_games(&folder);
         let mut pick = None;
-        egui::Popup::menu(&r).id(switcher_id()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        crate::ui::menu::of(&r).stays_open().id(switcher_id()).show(|ui| {
             ui.set_min_width(300.0);
             for game in &games {
                 let here = self.proj.as_deref() == Some(game.as_path());
@@ -477,11 +477,11 @@ impl Engine {
                 }
             }
             ui.separator();
-            if theme::menu_item(ui, "New game…").clicked() {
+            if crate::ui::menu::item(ui, "plus", "New game…").clicked() {
                 pick = Some(Pick::New);
                 ui.close();
             }
-            if theme::menu_item(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
+            if crate::ui::menu::item(ui, "import", "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
                 pick = Some(Pick::BringIn);
                 ui.close();
             }

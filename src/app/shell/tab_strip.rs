@@ -39,9 +39,12 @@ impl Shell {
         let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
         let mut newtab: Option<&'static Module> = None;
         let ctx = ui.ctx().clone();
-        egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(
-            ui,
-            |ui| {
+        egui::Panel::top("tabs")
+            .exact_size(theme::size::TOP_BAR)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(HEADER))
+            .show(ui, |ui| {
                 let full = ui.max_rect();
                 let p = ui.painter().clone();
                 let (top, bot) = (full.top() + 4.0, full.bottom() - 4.0);
@@ -79,7 +82,7 @@ impl Shell {
                         } else {
                             theme::icon_btn(ui, "gear", settings_tip)
                         };
-                        egui::Popup::menu(&settings).show(|ui| {
+                        crate::ui::menu::of(&settings).show(|ui| {
                             ui.set_min_width(SETTINGS_MENU_WIDTH);
                             for (glyph, label, tip, target) in [
                                 ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
@@ -87,7 +90,7 @@ impl Shell {
                                 ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
                                 ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
-                                if theme::menu_item_icon(ui, glyph, theme::glyph_tint(glyph), label).on_hover_text(tip).clicked() {
+                                if crate::ui::menu::item(ui, glyph, label).on_hover_text(tip).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
                                         None => self.show_prefs = true,
@@ -377,7 +380,7 @@ impl Shell {
                             if chip.clicked() {
                                 ops.push(tab_groups::TabOp::Toggle(k));
                             }
-                            chip.context_menu(|ui| {
+                            crate::ui::menu::right_click(&chip, |ui| {
                                 ui.set_min_width(190.0);
                                 let mut name = groups[k].name.clone();
                                 if ui
@@ -405,11 +408,11 @@ impl Shell {
                                     }
                                 });
                                 ui.separator();
-                                if theme::menu_item(ui, "Ungroup").clicked() {
+                                if crate::ui::menu::item(ui, "group", "Ungroup").clicked() {
                                     ops.push(tab_groups::TabOp::Ungroup(k));
                                     ui.close();
                                 }
-                                if theme::menu_item(ui, "Close group").clicked() {
+                                if crate::ui::menu::item(ui, "close", "Close group").clicked() {
                                     ops.push(tab_groups::TabOp::CloseGroup(k));
                                     ui.close();
                                 }
@@ -517,24 +520,25 @@ impl Shell {
                         }
                     }
                     let resp = resp.on_hover_text(m.blurb);
-                    resp.context_menu(|ui| {
+                    crate::ui::menu::right_click(&resp, |ui| {
                         if popped.is_some() {
-                            if theme::menu_item(ui, "Focus window").clicked() {
+                            if crate::ui::menu::item(ui, "open", "Focus window").clicked() {
                                 pop = Some(m);
                                 ui.close();
                             }
-                            if theme::menu_item(ui, "Dock back").clicked() {
+                            if crate::ui::menu::item(ui, "docks", "Dock back").clicked() {
                                 dock = Some(m.id);
                                 ui.close();
                             }
-                        } else if ui.add(crate::theme::kit::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
+                        } else if crate::ui::menu::item(ui, "docks", "Pop out to window  Ctrl+Shift+P").clicked() {
                             pop = Some(m);
                             ui.close();
                         }
                         if suite::multi(m.id)
-                            && crate::theme::btn_any(
+                            && crate::ui::menu::item(
                                 ui,
-                                format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)),
+                                "plus",
+                                &format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)),
                             )
                             .on_hover_text("Another tab of this module, to work on two files at once")
                             .clicked()
@@ -543,13 +547,13 @@ impl Shell {
                             ui.close();
                         }
                         ui.separator();
-                        if theme::menu_item(ui, "Add to new group").clicked() {
+                        if crate::ui::menu::item(ui, "group", "Add to new group").clicked() {
                             ops.push(tab_groups::TabOp::NewGroup(m.id.to_string()));
                             ui.close();
                         }
                         let mine = tab_groups::group_of(&groups, m.id);
                         if groups.iter().enumerate().any(|(k, _)| mine != Some(k)) {
-                            crate::theme::kit::menu_button(ui, "Add to group", |ui| {
+                            crate::ui::menu::sub(ui, "group", "Add to group", |ui| {
                                 for (k, g) in groups.iter().enumerate() {
                                     if mine == Some(k) {
                                         continue;
@@ -565,10 +569,11 @@ impl Shell {
                                     } else {
                                         g.name.clone()
                                     };
-                                    if crate::theme::btn_any(
+                                    if crate::ui::menu::thing(
                                         ui,
-                                        egui::RichText::new(label)
-                                            .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
+                                        "group",
+                                        crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8]),
+                                        &label,
                                     )
                                     .clicked()
                                     {
@@ -578,23 +583,20 @@ impl Shell {
                                 }
                             });
                         }
-                        if mine.is_some()
-                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER))
-                                .clicked()
-                        {
+                        if mine.is_some() && crate::ui::menu::item(ui, "minus", "Remove from group").clicked() {
                             ops.push(tab_groups::TabOp::Leave(m.id.to_string()));
                             ui.close();
                         }
                         ui.separator();
-                        if ui.add(crate::theme::kit::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
+                        if crate::ui::menu::item(ui, "close", "Close  Ctrl+W").clicked() {
                             close = Some(m.id);
                             ui.close();
                         }
-                        if theme::menu_item(ui, "Close other tabs").clicked() {
+                        if crate::ui::menu::item(ui, "close", "Close other tabs").clicked() {
                             ops.push(tab_groups::TabOp::CloseOthers(m.id.to_string()));
                             ui.close();
                         }
-                        if theme::menu_item(ui, "Close tabs to the right").clicked() {
+                        if crate::ui::menu::item(ui, "close", "Close tabs to the right").clicked() {
                             ops.push(tab_groups::TabOp::CloseRight(m.id.to_string()));
                             ui.close();
                         }
@@ -687,7 +689,7 @@ impl Shell {
                                 |ui| {
                                     ui.set_min_width(MENU_W);
                                     for (i, title, tip) in &items {
-                                        if crate::theme::kit::selectable_label(ui, *i == cur, *title).on_hover_text(*tip).clicked() {
+                                        if crate::ui::menu::choice(ui, *i == cur, &title).on_hover_text(*tip).clicked() {
                                             cur = *i;
                                             ui.close();
                                         }
@@ -704,8 +706,7 @@ impl Shell {
                         }
                     });
                 }
-            },
-        );
+            });
         if let Some(id) = close {
             if !busy {
                 self.request(Act::CloseTab(id), ui.ctx());
@@ -742,12 +743,12 @@ impl Shell {
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0);
         let m = self.module;
-        let row = |ui: &mut egui::Ui, l: &str, k: &str| theme::menu_item(ui, &format!("{l}  {k}")).clicked();
-        if row(ui, &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
+        let row = |ui: &mut egui::Ui, icon: &str, l: &str, k: &str| crate::ui::menu::item(ui, icon, &format!("{l}  {k}")).clicked();
+        if row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
             self.request(Act::New, ctx);
             ui.close();
         }
-        if row(ui, "Open…", "Ctrl+O") {
+        if row(ui, "open", "Open…", "Ctrl+O") {
             match self.tabs.get_mut(self.cur).filter(|t| m.is_some() && t.claims_open_key()) {
                 // Forge's own Open: a scene of this game.
                 Some(tab) => tab.run_command("key:open_scene"),
@@ -756,25 +757,27 @@ impl Shell {
             ui.close();
         }
         if m.is_some_and(|m| self.example_ids().contains(&suite::base_id(m.id)))
-            && theme::menu_item(ui, "Open an example").on_hover_text("A filled-in file that shows what this module can do").clicked()
+            && crate::ui::menu::item(ui, "open", "Open an example")
+                .on_hover_text("A filled-in file that shows what this module can do")
+                .clicked()
         {
             self.request(Act::Example, ctx);
             ui.close();
         }
         let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
         crate::theme::enabled_group(ui, !recent.is_empty(), "Nothing opened here yet", |ui| {
-            theme::sub_menu(ui, "Open recent", "folder", |ui| {
+            crate::ui::menu::sub(ui, "folder", "Open recent", |ui| {
                 ui.set_min_width(180.0);
                 let mut pick = None;
                 for p in &recent {
                     let n = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
-                    if crate::theme::btn_any(ui, n).on_hover_text(p.display().to_string()).clicked() {
+                    if crate::ui::menu::item(ui, "", &n).on_hover_text(p.display().to_string()).clicked() {
                         pick = Some(p.clone());
                         ui.close();
                     }
                 }
                 ui.separator();
-                if theme::menu_item(ui, "Clear list").clicked() {
+                if crate::ui::menu::item(ui, "close", "Clear list").clicked() {
                     if let Some(m) = m {
                         self.prefs.recent_by.remove(m.id);
                     }
@@ -786,33 +789,33 @@ impl Shell {
             });
         });
         ui.separator();
-        if row(ui, "Undo", "Ctrl+Z") {
+        if row(ui, "undo", "Undo", "Ctrl+Z") {
             self.undo_redo(ctx, false);
             ui.close();
         }
-        if row(ui, "Redo", "Ctrl+Shift+Z") {
+        if row(ui, "redo", "Redo", "Ctrl+Shift+Z") {
             self.undo_redo(ctx, true);
             ui.close();
         }
         ui.separator();
-        if row(ui, "Save", "Ctrl+S") {
+        if row(ui, "", "Save", "Ctrl+S") {
             self.save_project(ctx, false);
             ui.close();
         }
-        if row(ui, "Save as…", "Ctrl+Shift+S") {
+        if row(ui, "", "Save as…", "Ctrl+Shift+S") {
             self.save_project(ctx, true);
             ui.close();
         }
         let in_project = self.project_path.as_deref().and_then(crate::project::pack::project_of).is_some();
         let why = if self.project_path.is_none() { "Save it first" } else { "Only for documents inside a project" };
         crate::theme::enabled_group(ui, in_project, why, |ui| {
-            if theme::menu_item(ui, "Save as single file…").on_hover_text("A copy with all its pictures inside").clicked() {
+            if crate::ui::menu::item(ui, "", "Save as single file…").on_hover_text("A copy with all its pictures inside").clicked() {
                 self.save_single_copy(ctx);
                 ui.close();
             }
         });
         if crate::theme::enabled_group(ui, self.project_path.is_some(), "Save it first", |ui| {
-            theme::menu_item(ui, "Rename…").on_hover_text("Renames the file itself, and the game files made from it").clicked()
+            crate::ui::menu::item(ui, "pen", "Rename…").on_hover_text("Renames the file itself, and the game files made from it").clicked()
         })
         .inner
         {
@@ -843,9 +846,9 @@ impl Shell {
         let has_file = module.is_some_and(|m| !m.ext.is_empty());
         let cur = self.cur;
         let tab_ready = module.is_some() && self.tabs[cur].loaded();
-        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        crate::ui::menu::of(&resp).stays_open().show(|ui| {
             ui.set_min_width(MENU_W);
-            theme::sub_menu(ui, "File", "folder", |ui| {
+            crate::ui::menu::sub(ui, "folder", "File", |ui| {
                 ui.set_width(theme::MENU_SECTION_MAX_W);
                 if has_file {
                     crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
@@ -869,24 +872,23 @@ impl Shell {
                 self.tabs[cur].menus(ui, &mut cx);
             }
         });
-        theme::close_menu_on_background_press(ctx, &resp);
     }
 
     /// The File entries about Kiln itself, at the end of File in every module.
     fn app_items(&mut self, ui: &mut egui::Ui) {
-        if theme::menu_item(ui, "Preferences").clicked() {
+        if crate::ui::menu::item(ui, "gear", "Preferences").clicked() {
             self.show_prefs = true;
             ui.close();
         }
-        if theme::menu_item(ui, "Help  F1").clicked() {
+        if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
             self.help = true;
             ui.close();
         }
-        if theme::menu_item_icon(ui, "rows", theme::GROUP_6, "Feature usage").clicked() {
+        if crate::ui::menu::item(ui, "rows", "Feature usage").clicked() {
             self.usage.open = true;
             ui.close();
         }
-        if theme::menu_item(ui, "About Kiln").clicked() {
+        if crate::ui::menu::item(ui, "help", "About Kiln").clicked() {
             self.open_about();
             ui.close();
         }

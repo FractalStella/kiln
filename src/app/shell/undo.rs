@@ -242,10 +242,10 @@ impl Shell {
                         let cur = s.cur;
                         if s.tabs[cur].loaded() {
                             ui.add_space(theme::size::GAP_M);
-                            theme::icon_menu(ui, "menu", &format!("{} menu", tab_title(s.tabs[cur].id())), |ui| {
+                            crate::ui::menu::icon(ui, "menu", &format!("{} menu", tab_title(s.tabs[cur].id())), |ui| {
                                 let mut cx = cx!(s, 0.0);
                                 if s.tabs[cur].has_file_items() {
-                                    theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));
+                                    crate::ui::menu::sub(ui, "folder", "File", |ui| s.tabs[cur].file_items(ui, &mut cx));
                                 }
                                 s.tabs[cur].menus(ui, &mut cx);
                             });

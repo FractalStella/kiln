@@ -205,8 +205,7 @@ impl Engine {
         ui.separator();
         // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
         let keys: String = keymap::binding(&self.xf.x.settings, "focus_mode");
-        if ui
-            .add(crate::theme::kit::Button::selectable(self.xf.x.zen, "Focus mode").shortcut_text(keys))
+        if crate::ui::menu::tick(ui, self.xf.x.zen, &format!("Focus mode  {}", keys))
             .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {
@@ -214,7 +213,7 @@ impl Engine {
             ui.close();
         }
         // Stays until Kiln has a window-wide key for it: F11 is the debugger's Step into (questions.md).
-        if crate::theme::btn(ui, "Toggle fullscreen").clicked() {
+        if crate::ui::menu::item(ui, "", "Toggle fullscreen").clicked() {
             let now: bool = ui.ctx().input(|input| input.viewport().fullscreen.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
             ui.close();
@@ -222,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("Shift+F1")).clicked() {
+        if crate::ui::menu::item(ui, "help", "Reference: Ember, Kiln and Godot...  Shift+F1").clicked() {
             self.show_reference(None);
             ui.close();
         }

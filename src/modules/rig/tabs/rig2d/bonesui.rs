@@ -271,7 +271,7 @@ impl Rig2d {
                     if nb > 0 { let (rr, h) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 18.0), egui::Sense::click(), "Bone layers"); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
                         let names: Vec<String> = app.doc.as_ref().map(|d| lay.iter().take(12).map(|i| d.nodes[*i].name.clone()).collect()).unwrap_or_default();
                         if h.on_hover_text(crate::pl(format!("{nb} layer(s) move with this bone: {}{}\nClick to select them.", names.join(", "), if lay.len() > 12 { ", …" } else { "" }))).clicked() { let last = lay.last().copied(); app.set_items(lay, vec![], last.map(Sel::Node)); } }
-                    if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
+                    if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } crate::ui::menu::right_click(&r, |ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);
                     if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside); } }
                     if let Some(dragged) = r.dnd_release_payload::<u32>() { *drop = Some((*dragged, Some(*id))); } });

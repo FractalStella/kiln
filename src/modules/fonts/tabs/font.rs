@@ -1073,13 +1073,12 @@ impl FontTab {
                 let has_layouts = !self.doc.layouts.is_empty();
                 let mut want: Option<&'static str> = None;
                 let mut pressure = self.pen_pressure;
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Save template pages…").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "", "Save template pages…").clicked() {
                         want = Some("template");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(has_layouts, crate::theme::kit::Button::new("Import filled pages…"))
+                    if crate::ui::menu::item_if(ui, has_layouts, "import", "Import filled pages…")
                         .on_disabled_hover_text("Save template pages from this project first")
                         .clicked()
                     {
@@ -1087,16 +1086,17 @@ impl FontTab {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Build missing accented letters").clicked() {
+                    if crate::ui::menu::item(ui, "build", "Build missing accented letters").clicked() {
                         want = Some("accents");
                         ui.close();
                     }
-                    if crate::theme::btn_any(ui, crate::theme::danger("Clear this character")).on_hover_text("Delete").clicked() {
+                    if crate::ui::menu::item(ui, "delete", "Clear this character").on_hover_text("Delete").clicked() {
                         want = Some("clear");
                         ui.close();
                     }
                     ui.separator();
-                    crate::forge_ui::toggle(ui, &mut pressure, "Pen pressure", "Stroke width follows pen force when the tablet reports it");
+                    crate::ui::menu::check(ui, &mut pressure, "Pen pressure")
+                        .on_hover_text("Stroke width follows pen force when the tablet reports it");
                 });
                 self.pen_pressure = pressure;
                 if let Some(w) = want {
@@ -1562,32 +1562,26 @@ impl FontTab {
         if resp.clicked() {
             out = Some("open");
         }
-        resp.context_menu(|ui| {
-            if crate::theme::btn(ui, "Draw").clicked() {
+        crate::ui::menu::right_click(&resp, |ui| {
+            if crate::ui::menu::item(ui, "pen", "Draw").clicked() {
                 out = Some("open");
                 ui.close();
             }
-            if ui
-                .add_enabled(has, crate::theme::kit::Button::new("Copy drawing"))
+            if crate::ui::menu::item_if(ui, has, "duplicate", "Copy drawing")
                 .on_disabled_hover_text("This character is not drawn yet")
                 .clicked()
             {
                 out = Some("copy");
                 ui.close();
             }
-            if ui
-                .add_enabled(self.clip.is_some(), crate::theme::kit::Button::new("Paste drawing"))
+            if crate::ui::menu::item_if(ui, self.clip.is_some(), "import", "Paste drawing")
                 .on_disabled_hover_text("Copy a drawing first")
                 .clicked()
             {
                 out = Some("paste");
                 ui.close();
             }
-            if ui
-                .add_enabled(has, crate::theme::kit::Button::new("Clear"))
-                .on_disabled_hover_text("This character is not drawn yet")
-                .clicked()
-            {
+            if crate::ui::menu::item_if(ui, has, "close", "Clear").on_disabled_hover_text("This character is not drawn yet").clicked() {
                 out = Some("clear");
                 ui.close();
             }

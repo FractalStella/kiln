@@ -263,15 +263,15 @@ impl Cut {
                                 self.trimming = Some((i, false));
                             }
                         }
-                        resp.context_menu(|ui| {
+                        crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Clip(i));
-                            for (what, label, keys) in [
-                                ("split", "Split at the playhead", "S"),
-                                ("duplicate", "Duplicate", "Ctrl+D"),
-                                ("delete", "Delete", "Del"),
-                                ("ripple", "Delete and close the gap", "Shift+Del"),
+                            for (what, icon, label, keys) in [
+                                ("split", "", "Split at the playhead", "S"),
+                                ("duplicate", "duplicate", "Duplicate", "Ctrl+D"),
+                                ("delete", "delete", "Delete", "Del"),
+                                ("ripple", "delete", "Delete and close the gap", "Shift+Del"),
                             ] {
-                                if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
+                                if crate::ui::menu::item(ui, icon, &format!("{label}  {keys}")).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -314,10 +314,10 @@ impl Cut {
                             pick = Some(Sel::Adjust(i));
                             moved = Some((Sel::Adjust(i), resp.drag_delta().x / pps, None));
                         }
-                        resp.context_menu(|ui| {
+                        crate::ui::menu::right_click(&resp, |ui| {
                             pick = Some(Sel::Adjust(i));
                             for (what, label) in [("duplicate", "Duplicate"), ("delete", "Delete")] {
-                                if crate::theme::btn_any(ui, label).clicked() {
+                                if crate::ui::menu::item(ui, what, label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -491,8 +491,8 @@ impl Cut {
                         .on_hover_text(format!("{tip}\nDrag onto a clip, or double-click to use it on the selected clip"));
                     ui.data_mut(|d| d.insert_temp(hot_id, r.contains_pointer()));
                     if let Some(effect) = id.strip_prefix("fx:") {
-                        r.context_menu(|ui| {
-                            if crate::theme::btn(ui, "Add to the FX row at the playhead").clicked() {
+                        crate::ui::menu::right_click(&r, |ui| {
+                            if crate::ui::menu::item(ui, "plus", "Add to the FX row at the playhead").clicked() {
                                 adjust = Some(effect.to_string());
                                 ui.close();
                             }
@@ -708,7 +708,7 @@ impl Cut {
                                 }
                                 crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
                                     for d in FX {
-                                        if crate::theme::btn_any(ui, d.name).on_hover_text(d.tip).clicked() {
+                                        if crate::ui::menu::item(ui, "", &d.name).on_hover_text(d.tip).clicked() {
                                             c.fx.push(Fx::new(d.id));
                                             ui.close();
                                         }

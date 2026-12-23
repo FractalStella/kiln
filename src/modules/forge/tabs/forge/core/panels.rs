@@ -272,7 +272,7 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
 fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, relative: bool, class: &str) -> Option<Option<String>> {
     let mut out: Option<Option<String>> = None;
     let shown = if cur.is_empty() { "Assign…".to_string() } else { cur.to_string() };
-    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+    let resp = crate::ui::menu::field(ui, &shown, |ui| {
         let find_id = id.with("find");
         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
         ui.add(crate::theme::kit::TextEdit::search(&mut find, "Filter nodes").desired_width(f32::INFINITY));
@@ -297,12 +297,14 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 let depth = if path == "." { 0 } else { path.matches('/').count() + 1 };
                 let target = if relative { relative_path(pk.sel, path) } else { path.clone() };
                 let same_kind = class.is_empty() || kind == class;
-                let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_MUTED
+                let text = format!("{}{name}", "   ".repeat(depth));
+                let row = ui.scope(|ui| {
+                    if !same_kind {
+                        ui.multiply_opacity(0.6);
+                    }
+                    crate::ui::menu::choice(ui, target == cur, &text)
                 });
-                if crate::theme::kit::selectable_label(ui, target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
+                if row.inner.on_hover_text(format!("{path}  ({kind})")).clicked() {
                     out = Some(Some(target));
                     ui.close();
                 }
@@ -314,7 +316,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 out = Some(Some(t));
             }
         }
-        if !cur.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
+        if !cur.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
             out = Some(None);
             ui.close();
         }
@@ -452,10 +454,10 @@ pub(super) fn prop_edit(
             match it.h {
                 2 if !options.is_empty() => {
                     let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.clone() };
-                    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+                    let resp = crate::ui::menu::field(ui, &shown, |ui| {
                         for o in &options {
                             let value = o.split_once(':').map_or(*o, |(name, _)| name);
-                            if crate::theme::kit::selectable_label(ui, it.s == value, value).clicked() {
+                            if crate::ui::menu::choice(ui, it.s == value, &value).clicked() {
                                 out = Out::Set(value.to_string());
                                 ui.close();
                             }
@@ -473,7 +475,7 @@ pub(super) fn prop_edit(
                         });
                         crate::theme::kit::menu_button(ui, "▾", |ui| {
                             for o in &options {
-                                if crate::theme::kit::selectable_label(ui, it.s == *o, *o).clicked() {
+                                if crate::ui::menu::choice(ui, it.s == *o, &o).clicked() {
                                     out = Out::Set(o.to_string());
                                     ui.close();
                                 }
@@ -493,7 +495,7 @@ pub(super) fn prop_edit(
                     } else {
                         it.s.rsplit('/').find(|x| !x.is_empty()).unwrap_or(&it.s).to_string()
                     };
-                    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+                    let resp = crate::ui::menu::field(ui, &shown, |ui| {
                         let find_id = id.with("find");
                         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
                         ui.add(crate::theme::kit::TextEdit::search(&mut find, "Filter").desired_width(f32::INFINITY));
@@ -514,7 +516,7 @@ pub(super) fn prop_edit(
                                 if !find.is_empty() && !r.to_lowercase().contains(&find) {
                                     continue;
                                 }
-                                if crate::theme::kit::selectable_label(ui, it.s == r, &r).clicked() {
+                                if crate::ui::menu::choice(ui, it.s == r, &r).clicked() {
                                     out = Out::Set(r);
                                     ui.close();
                                 }
@@ -524,7 +526,7 @@ pub(super) fn prop_edit(
                         if let Some(t) = text_field(ui, id, &it.s, false) {
                             out = Out::Set(t);
                         }
-                        if !it.s.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
+                        if !it.s.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
                             out = Out::Set(String::new());
                             ui.close();
                         }
@@ -735,7 +737,7 @@ pub(super) fn prop_edit(
                 }
             } else {
                 let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() };
-                let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+                let resp = crate::ui::menu::field(ui, &shown, |ui| {
                     if it.h == 17 && !it.hs.is_empty() {
                         // The whole list: Godot 4.8 lists every class a resource property takes ("BoxMesh,...,Mesh").
                         let base = it.hs.clone();
@@ -743,7 +745,7 @@ pub(super) fn prop_edit(
                             Some(l) => {
                                 egui::ScrollArea::vertical().id_salt("new_res").max_height(220.0).show(ui, |ui| {
                                     for c in l {
-                                        if crate::theme::btn_any(ui, format!("New {c}")).clicked() {
+                                        if crate::ui::menu::item(ui, "plus", &format!("New {c}")).clicked() {
                                             out = Out::NewRes(c.clone());
                                             ui.close();
                                         }
@@ -758,7 +760,7 @@ pub(super) fn prop_edit(
                         ui.separator();
                     }
                     let exts = class_exts(&it.hs);
-                    crate::theme::kit::menu_button(ui, "Load", |ui| {
+                    crate::ui::menu::sub(ui, "import", "Load", |ui| {
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (p, _, d) in pk.files {
                                 if *d {
@@ -769,7 +771,7 @@ pub(super) fn prop_edit(
                                     continue;
                                 }
                                 let r = res_path(pk.proj, p);
-                                if crate::theme::btn_any(ui, &r).clicked() {
+                                if crate::ui::menu::item(ui, "", &r).clicked() {
                                     out = Out::Set(r);
                                     ui.close();
                                 }
@@ -779,7 +781,7 @@ pub(super) fn prop_edit(
                     if let Some(t) = text_field(ui, id, &it.s, false) {
                         out = Out::Set(t);
                     }
-                    if !it.s.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
+                    if !it.s.is_empty() && crate::ui::menu::item(ui, "close", "Clear").clicked() {
                         out = Out::Clear;
                         ui.close();
                     }
@@ -821,17 +823,18 @@ impl Engine {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                    theme::sub_menu(ui, "Add scene", "plus", |ui| {
+                    crate::ui::menu::sub(ui, "plus", "Add scene", |ui| {
                         crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })
+                    .response
                     .on_hover_text("Make a new scene  Ctrl+N");
-                    if crate::theme::btn(ui, "Open every branch").clicked() {
+                    if crate::ui::menu::item(ui, "down", "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
                             this.expanded.extend(tree_paths(&s.tree));
                         }
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Close every branch").clicked() {
+                    if crate::ui::menu::item(ui, "up", "Close every branch").clicked() {
                         this.expanded.retain(|p| p == ".");
                         ui.close();
                     }
@@ -1043,7 +1046,7 @@ impl Engine {
                         crate::theme::kit::menu_button(ui, format!("→ {send}"), |ui| {
                             for earlier in buses.iter().take(i) {
                                 let name = earlier["n"].as_str().unwrap_or("");
-                                if crate::theme::kit::selectable_label(ui, name == send, name).clicked() {
+                                if crate::ui::menu::choice(ui, name == send, &name).clicked() {
                                     acts.push(Act::Call("bus_set", json!([i, "send", name]), Rk::Quiet));
                                     ui.close();
                                 }
@@ -1068,7 +1071,7 @@ impl Engine {
                             "Amplify",
                             "PitchShift",
                         ] {
-                            if crate::theme::btn_any(ui, e).clicked() {
+                            if crate::ui::menu::item(ui, "", &e).clicked() {
                                 acts.push(Act::Call("bus_set", json!([i, "fx_add", format!("AudioEffect{e}")]), Rk::Quiet));
                                 ui.close();
                             }
@@ -1370,50 +1373,50 @@ impl Engine {
                 acts.push(Act::Reparent((*p).clone(), path.clone()));
             }
         }
-        resp.context_menu(|ui| {
-            if crate::theme::btn(ui, "Add a node inside…").clicked() {
+        crate::ui::menu::right_click(&resp, |ui| {
+            if crate::ui::menu::item(ui, "plus", "Add a node inside…").clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() }));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Place a scene inside…").clicked() {
+            if crate::ui::menu::item(ui, "import", "Place a scene inside…").clicked() {
                 let list = self.placeable(self.project().map(|p| scenes_in(&p)).unwrap_or_default());
                 acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Add a script…").clicked() {
+            if crate::ui::menu::item(ui, "pen", "Add a script…").clicked() {
                 acts.push(Act::NewScript(Some((path.clone(), class.clone()))));
                 ui.close();
             }
             if let Some(from) = n["f"].as_str().filter(|f| !f.is_empty()) {
-                if crate::theme::btn(ui, "Open the scene this comes from").clicked() {
+                if crate::ui::menu::item(ui, "play_scene", "Open the scene this comes from").clicked() {
                     acts.push(Act::OpenScene(from.to_string()));
                     ui.close();
                 }
             }
             ui.separator();
-            if crate::theme::btn(ui, "Rename").clicked() {
+            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
                 acts.push(Act::StartRename(path.clone()));
                 ui.close();
             }
             if path != "." {
-                if crate::theme::btn(ui, "Duplicate").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                     acts.push(Act::Call("dup", json!([path.clone()]), Rk::Mut));
                     ui.close();
                 }
-                if idx > 0 && crate::theme::btn(ui, "Move up").clicked() {
+                if idx > 0 && crate::ui::menu::item(ui, "up", "Move up").clicked() {
                     acts.push(Act::Call("move", json!([path.clone(), idx - 1]), Rk::Mut));
                     ui.close();
                 }
-                if idx + 1 < count && crate::theme::btn(ui, "Move down").clicked() {
+                if idx + 1 < count && crate::ui::menu::item(ui, "down", "Move down").clicked() {
                     acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut));
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                if crate::ui::menu::item(ui, "delete", "Delete").clicked() {
                     acts.push(Act::Ops(super::scene_ops::Cmd::Delete(path.clone(), super::scene_ops::descendants(n))));
                     ui.close();
                 }
             }
-            if !kids.is_empty() && path != "." && crate::theme::btn(ui, "Ungroup (move children up)").clicked() {
+            if !kids.is_empty() && path != "." && crate::ui::menu::item(ui, "group", "Ungroup (move children up)").clicked() {
                 acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut));
                 acts.push(Act::Select(".".into()));
                 ui.close();
@@ -1421,16 +1424,16 @@ impl Engine {
             ui.separator();
             self.node_menu(ui, acts, &path, &class, Some(n), false);
             ui.separator();
-            if crate::theme::btn(ui, "Focus in view").clicked() {
+            if crate::ui::menu::item(ui, "fit", "Focus in view").clicked() {
                 acts.push(Act::Select(path.clone()));
                 acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Copy this node's path").clicked() {
+            if crate::ui::menu::item(ui, "duplicate", "Copy this node's path").clicked() {
                 ui.ctx().copy_text(path.clone());
                 ui.close();
             }
-            if crate::theme::btn(ui, "Use in the open script")
+            if crate::ui::menu::item(ui, "text", "Use in the open script")
                 .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
                 .clicked()
             {
@@ -1577,7 +1580,7 @@ impl Engine {
                     ui.label("No groups in the project yet");
                 }
                 for name in known {
-                    if !groups.contains(&name) && crate::theme::btn_any(ui, &name).clicked() {
+                    if !groups.contains(&name) && crate::ui::menu::item(ui, "", &name).clicked() {
                         acts.push(Act::Call("group_set", json!([sel.clone(), name, true]), Rk::Quiet));
                         ui.close();
                     }
@@ -2400,7 +2403,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
     let name = effect["c"].as_str().unwrap_or("").trim_start_matches("AudioEffect").to_string();
     let enabled = effect["on"].as_bool().unwrap_or(true);
     let title = if enabled { format!("{name} ▾") } else { format!("{name} (off) ▾") };
-    let button = crate::theme::kit::MenuButton::new(title).config(crate::theme::kit::settings_menu_config());
+    let button = crate::theme::kit::MenuButton::new(title).stays_open();
     button.ui(ui, |ui| {
         ui.set_min_width(300.0);
         let mut on = enabled;

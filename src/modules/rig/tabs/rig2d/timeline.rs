@@ -252,7 +252,7 @@ impl Rig2d {
         self.status = format!("clip moved to position {}", to + 1);
     }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
-        if crate::theme::btn(ui, "New clip").clicked() {
+        if crate::ui::menu::item(ui, "plus", "New clip").clicked() {
             if let Some(d) = self.doc.as_mut() {
                 let id = d.new_id();
                 let n = d.anims.len() + 1;
@@ -263,8 +263,7 @@ impl Rig2d {
             }
             ui.close();
         }
-        if ui
-            .add_enabled(self.anim.is_some(), crate::theme::kit::Button::new("Duplicate clip"))
+        if crate::ui::menu::item_if(ui, self.anim.is_some(), "duplicate", "Duplicate clip")
             .on_disabled_hover_text("Make a clip first")
             .clicked()
         {
@@ -294,7 +293,7 @@ impl Rig2d {
                 self.commit();
             }
             ui.separator();
-            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete clip…").color(crate::theme::DANGER)).clicked() {
+            if crate::ui::menu::item(ui, "delete", "Delete clip…").clicked() {
                 self.x.del_clip = Some(aid);
                 ui.close();
             }
@@ -303,7 +302,7 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
         ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
-        if crate::theme::btn_any(ui, "Select all  (Ctrl+A)")
+        if crate::ui::menu::item(ui, "select", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)",
             )
@@ -313,12 +312,12 @@ impl Rig2d {
             ui.close();
         }
         let any = n > 0 || !self.x.frames.is_empty();
-        if ui.add_enabled(any, crate::theme::kit::Button::new("Select none")).on_disabled_hover_text("Select keys first").clicked() {
+        if crate::ui::menu::item_if(ui, any, "close", "Select none").on_disabled_hover_text("Select keys first").clicked() {
             self.x.ksel.clear();
             self.x.frames.clear();
             ui.close();
         }
-        if crate::theme::btn_any(ui, "Select frame at playhead")
+        if crate::ui::menu::item(ui, "select", "Select frame at playhead")
             .on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)")
             .clicked()
         {
@@ -333,9 +332,9 @@ impl Rig2d {
                     s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e)
                 })
             });
-            crate::theme::kit::menu_button(ui, format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| {
+            crate::ui::menu::sub(ui, "curve", &format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| {
                 for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] {
-                    if crate::theme::kit::selectable_label(ui, first == Some(x), format!("{x:?}")).clicked() {
+                    if crate::ui::menu::choice(ui, first == Some(x), &format!("{x:?}")).clicked() {
                         self.edit_keys(|a, sel| {
                             set_ease(a, sel, x);
                             true
@@ -345,12 +344,11 @@ impl Rig2d {
                 }
             });
         }
-        if ui.add_enabled(any, crate::theme::kit::Button::new("Copy  (Ctrl+C)")).on_disabled_hover_text("Select keys first").clicked() {
+        if crate::ui::menu::item_if(ui, any, "duplicate", "Copy  Ctrl+C").on_disabled_hover_text("Select keys first").clicked() {
             self.copy_keys_cmd();
             ui.close();
         }
-        if ui
-            .add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), crate::theme::kit::Button::new("Paste at playhead  (Ctrl+V)"))
+        if crate::ui::menu::item_if(ui, !self.x.clip.is_empty() || !self.x.xclip.is_empty(), "import", "Paste at playhead  Ctrl+V")
             .on_disabled_hover_text("Copy keys first")
             .on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer")
             .clicked()
@@ -358,8 +356,7 @@ impl Rig2d {
             self.paste_keys_cmd();
             ui.close();
         }
-        if ui
-            .add_enabled(any, crate::theme::kit::Button::new("Duplicate at playhead"))
+        if crate::ui::menu::item_if(ui, any, "duplicate", "Duplicate at playhead")
             .on_disabled_hover_text("Select keys first")
             .on_hover_text("Copy the selected keys and paste them at the playhead in one go")
             .clicked()
@@ -368,7 +365,7 @@ impl Rig2d {
             self.paste_keys_cmd();
             ui.close();
         }
-        if crate::theme::btn_if(ui, any, crate::theme::danger("Delete  Del")).on_disabled_hover_text("Select keys first").clicked() {
+        if crate::ui::menu::item_if(ui, any, "delete", "Delete  Del").on_disabled_hover_text("Select keys first").clicked() {
             self.delete_key();
             ui.close();
         }
@@ -394,21 +391,21 @@ impl Rig2d {
             })
         });
         ui.separator();
-        if crate::theme::btn_any(ui, "Loop: ping-pong")
+        if crate::ui::menu::item(ui, "loop", "Loop: ping-pong")
             .on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key. Extends the clip.")
             .clicked()
         {
             self.loop_cmd(true);
             ui.close();
         }
-        if crate::theme::btn_any(ui, "Loop: repeat the first key")
+        if crate::ui::menu::item(ui, "loop", "Loop: repeat the first key")
             .on_hover_text("Append a copy of the first key so the animation loops seamlessly")
             .clicked()
         {
             self.loop_cmd(false);
             ui.close();
         }
-        crate::forge_ui::toggle(ui, &mut self.x.loop_at_playhead, "...at the playhead (not the clip end)", "");
+        crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
     }
     pub(super) fn select_frame(&mut self) {
         let Some(a) = self.cur_anim() else { return };
@@ -471,8 +468,8 @@ impl Rig2d {
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             if crate::theme::btn(ui, "Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
             crate::theme::kit::menu_button(ui, "Reset", |ui| {
-                if crate::theme::btn(ui, "Bones to Setup pose + key  (Shift+R)").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
-                if crate::theme::btn(ui, "Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
+                if crate::ui::menu::item(ui, "bones", "Bones to Setup pose + key  Shift+R").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
+                if crate::ui::menu::item(ui, "mesh", "Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
             }).response.on_hover_text("Put bones or mesh deforms back to the Setup pose and key it at the playhead");
             if !self.qa.simple {
             if crate::theme::btn(ui, "Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
@@ -601,7 +598,7 @@ impl Rig2d {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
         painter.rect_filled(rect, 0.0, theme::BAR);
-        resp.context_menu(|ui| self.keys_menu(ui));
+        crate::ui::menu::right_click(&resp, |ui| self.keys_menu(ui));
         let lw = if has_fx {
             190.0
         } else if self.x.tl_all {

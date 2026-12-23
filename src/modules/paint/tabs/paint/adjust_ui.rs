@@ -29,9 +29,8 @@ const AUTO_CLIP: f32 = 0.001;
 impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::GROUP_5;
-        crate::theme::menu_text(ui, "portrait", "Image", |ui| {
-            crate::theme::sub_menu(ui, "Adjustments", "curve", |ui| {
+        crate::ui::menu::named(ui, "portrait", "Image", |ui| {
+            crate::ui::menu::sub(ui, "curve", "Adjustments", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
                         Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -40,26 +39,22 @@ impl Paint {
                         Kind::Balance => actions::menu_label(&actions::BALANCE),
                         k => format!("{}…", k.name()),
                     };
-                    if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &label).on_hover_text(kind.tip()).clicked() {
+                    if crate::ui::menu::item(ui, kind.icon(), &label).on_hover_text(kind.tip()).clicked() {
                         self.adjust_open(d, kind);
                         ui.close();
                     }
                 }
             });
-            if crate::theme::menu_item_icon(ui, "fit", GROUP_5, "Trim edges")
-                .on_hover_text("Cut off the see-through edges, on every layer")
-                .clicked()
-            {
+            if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
                 self.trim(d);
                 ui.close();
             }
-            crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
+            crate::ui::menu::sub(ui, "rotate", "Turn and flip", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
                 let part = self.pick.sel.is_some();
                 let flip_tip =
                     |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
-                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked()
-                {
+                if crate::ui::menu::item(ui, "mirror", "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked() {
                     if part {
                         // A filter on a hidden layer would change what can't be seen (F18).
                         if self.refuse(d, layers::Edit::Filter) {
@@ -79,8 +74,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked()
-                {
+                if crate::ui::menu::item(ui, "mirror_h", "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
                     if part {
                         if !self.refuse(d, layers::Edit::Filter) {
                             self.filter(d, false, |i| ops::flip_v(&i));
@@ -90,7 +84,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "rotate", GROUP_5, "Rotate 90°")
+                if crate::ui::menu::item(ui, "rotate", "Rotate 90°")
                     .on_hover_text("Turn the whole canvas, every layer, a quarter")
                     .clicked()
                 {
@@ -103,24 +97,18 @@ impl Paint {
 
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        use crate::theme::{GROUP_6, GROUP_7};
-        crate::theme::menu_text(ui, "filter", "Filter", |ui| {
+        crate::ui::menu::named(ui, "filter", "Filter", |ui| {
             for (i, kind) in FILTERS.into_iter().enumerate() {
                 if i > 0 && kind.section() != FILTERS[i - 1].section() {
                     ui.separator();
                 }
-                if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
-                    .on_hover_text(kind.tip())
-                    .clicked()
-                {
+                if crate::ui::menu::item(ui, kind.icon(), &format!("{}…", kind.name())).on_hover_text(kind.tip()).clicked() {
                     self.adjust_open(d, kind);
                     ui.close();
                 }
             }
             ui.separator();
-            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours")
-                .on_hover_text("Swap every colour for its opposite")
-                .clicked()
+            if crate::ui::menu::item(ui, "invert", "Invert colours").on_hover_text("Swap every colour for its opposite").clicked()
                 && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, false, |mut i| {
@@ -129,7 +117,7 @@ impl Paint {
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "rows", GROUP_6, "PSX 15-bit")
+            if crate::ui::menu::item(ui, "rows", "PSX 15-bit")
                 .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
                 .clicked()
                 && !self.refuse(d, layers::Edit::Filter)
@@ -140,16 +128,14 @@ impl Paint {
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "assets", GROUP_7, "Snap to palette")
+            if crate::ui::menu::item(ui, "assets", "Snap to palette")
                 .on_hover_text("Move every colour to the nearest palette colour")
                 .clicked()
             {
                 self.snap_to_palette(d);
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "wrap", crate::theme::GROUP_8, "Offset by half")
-                .on_hover_text("Slide by half and wrap round, to see seams")
-                .clicked()
+            if crate::ui::menu::item(ui, "wrap", "Offset by half").on_hover_text("Slide by half and wrap round, to see seams").clicked()
                 && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));

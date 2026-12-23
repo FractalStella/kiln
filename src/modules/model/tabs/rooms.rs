@@ -1759,11 +1759,11 @@ impl Tab for Rooms {
                     &format!("Camera: {}  ▾", CAMS[cam as usize % CAMS.len()]),
                     "Where the picture is taken from, and the lens",
                 );
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                crate::ui::menu::of(&r).stays_open().show(|ui| {
                     ui.set_min_width(220.0);
                     theme::section(ui, "Camera");
                     for (i, c) in CAMS.iter().enumerate() {
-                        crate::theme::kit::selectable_value(ui, &mut cam, i as u8, *c).on_hover_text(if i == 5 {
+                        crate::ui::menu::value(ui, &mut cam, i as u8, &c).on_hover_text(if i == 5 {
                             "Drag empty space in the 3D view to turn round the room, scroll to come closer"
                         } else {
                             ""
@@ -1809,8 +1809,11 @@ impl Tab for Rooms {
                         ui.close();
                     }
                 });
-                theme::more_menu(ui, "More", |ui| {
-                    if theme::btn(ui, "Empty the room").on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() {
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "delete", "Empty the room")
+                        .on_hover_text("Take every piece out (Ctrl+Z brings them back)")
+                        .clicked()
+                    {
                         todo.push("empty");
                         ui.close();
                     }

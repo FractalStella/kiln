@@ -682,7 +682,7 @@ pub trait Tab {
     /// Runs one of `actions` (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
     /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
-    /// and so on. Draw each with `theme::menu_text`; inside the shell's menu it opens as a submenu. A tab without
+    /// and so on. Draw each with `ui::menu::named`; inside the shell's menu it opens as a submenu. A tab without
     /// menus leaves this empty and the shell's menu shows just File.
     fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// True when `file_items` draws something: the shell then puts them in File under the module's name.

@@ -538,7 +538,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                 ui.horizontal_wrapped(|ui| {
                     let mut tmp = FxStack::new("Layer effects");
                     let mut added = false;
-                    crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| {
+                    crate::ui::menu::icon(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| {
                         added = fxui::add_menu(ui, &mut tmp).is_some();
                     });
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Add an effect, or pick a saved stack above.");

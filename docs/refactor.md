@@ -25,7 +25,7 @@ How to work on it:
 | 2.1 Look (in, 22 Dec 2026; what is left goes with each module's task) | `theme/look.rs`, `theme/colours.rs`, `theme::apply` through `look::visuals` | done | hand-painted hover, selected and orange fills: `tools/pieces.sh` counts them as `state-fill` |
 | 2.2 Buttons, switches, choices (in, 22 Dec 2026; what is left goes with each module's task) | `theme/kit.rs` (Button, Checkbox, Radio, closed ComboBox), `theme/buttons.rs`, `theme/kit/switch.rs`, `choice.rs`, `chip.rs`, the control sizes in `theme::size` | done | old names that only call the new piece: `btn_any`, `sbtn`, `small` (use `btn` or `icon_btn`), `forge_ui::toggle` (`kit::switch`) |
 | 2.3 Rows, sliders, fields, sections (in, 22 Dec 2026; what is left goes with each module's task) | `theme/kit/row.rs`, `field.rs`, `section.rs`, `theme/bar_slider.rs` | done | rows laid out by hand with a name of their own width (`ui.label` or `add_sized` in a `ui.horizontal`), search fields written by hand: `tools/pieces.sh` counts them as `search-field`, folding groups as `folding-group` |
-| 2.4 Menu | new `ui/menu.rs` | `menu_item_icon`, `sub_menu`, `kit::settings_menu` | `menu_item`, `editor_entry`, `more_menu`, `icon_menu`, `icon_menu_text`, `menu_text`, `fit_menu`; Rig's `menu_item`, Forge's `list_edit::field_menu`; menus built from `btn` rows; the open list of `kit::ComboBox` |
+| 2.4 Menu (in, 22 Dec 2026) | `ui/menu.rs` | done | Mind's strip of shapes beside its tool column, an always open popup: it goes with 2.7. The export cards still hold buttons: 2.21. Rows with no fitting icon (Save) have an empty column until 2.10 draws one. A plain button as a menu row is counted as `menu-row`, which stays at 0 |
 | 2.5 Dialog | new `ui/dialog.rs` | `dialog_window` | `dialog_look`, `delete_twice` as a question, own `Window::new` and `Modal::new`, the confirm windows of Library, Studio, Music, Git Tracker, Settings and Forge |
 | 2.6 Docks | `ui/dock.rs`, `ui/dock/` except `popout.rs` | `dock::host`, `tree`, `adaptive`, `workspace` | `dock::movable`, `dock::side_panel`, raw `egui::Panel` sides, `fixed_panel`; Forge's `core/docking.rs` goes in 4.1 |
 | 2.7 Pop-out | new `ui/dock/popout.rs` | `dock::drop_panel`, `dock::card` | floating tool windows (brush settings, filters, UV editor, node editors, history), own `Area::new` |
@@ -49,7 +49,7 @@ How to work on it:
 | 2.25 Help topics | `assets/help/` | the `help()` texts | `Tab::help`, once every text has moved |
 
 Where two tasks meet:
-- **2.2 and 2.4:** 2.2 draws the closed drop-down, 2.4 the list it opens.
+- **2.2 and 2.4:** 2.2 draws the closed drop-down, `ui::menu::style` spaces the list it opens.
 - **2.2 and 2.9:** switching a mode or a view is `segmented`; only panels and documents get tabs.
 - **2.3 and 2.12, 2.13:** 2.3 lays out the row, the colour or curve button inside it comes from the other piece.
 - **2.5 and 2.7:** a dialog asks for an answer and blocks; anything you keep open while working is a pop-out.

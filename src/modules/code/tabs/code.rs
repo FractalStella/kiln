@@ -737,16 +737,16 @@ impl Code {
                 if r.middle_clicked() && !pinned {
                     close = Some(i);
                 }
-                r.context_menu(|ui| {
-                    if crate::theme::btn_any(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
+                crate::ui::menu::right_click(&r, |ui| {
+                    if crate::ui::menu::item(ui, "pivot", if pinned { "Unpin" } else { "Pin" }).clicked() {
                         pin = Some(d.path.clone());
                         ui.close();
                     }
-                    if i != self.cur && crate::theme::btn(ui, "Show beside the open file").clicked() {
+                    if i != self.cur && crate::ui::menu::item(ui, "docks", "Show beside the open file").clicked() {
                         beside = Some(d.path.clone());
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Close").clicked() {
+                    if crate::ui::menu::item(ui, "close", "Close").clicked() {
                         close = Some(i);
                         ui.close();
                     }
@@ -1106,7 +1106,7 @@ impl Code {
         self.script_popups(ui.ctx(), out.caret_top);
         self.cs_popups(ui.ctx(), out.caret);
         if let Some(r) = &out.response {
-            r.context_menu(|ui| self.editor_menu(ui));
+            crate::ui::menu::right_click(&r, |ui| self.editor_menu(ui));
         }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {

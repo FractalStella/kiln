@@ -484,7 +484,7 @@ impl CutsceneEditor {
                     ui.label("No saved poses yet: save some in Pose.");
                 }
                 for (name, pose) in &poses {
-                    if crate::theme::btn_any(ui, name).clicked() {
+                    if crate::ui::menu::item(ui, "", &name).clicked() {
                         key["name"] = json!(name);
                         key["bones"] = pose_bones(pose);
                         ui.close();

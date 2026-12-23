@@ -592,15 +592,15 @@ impl Tab for Cut {
                 if theme::primary_button(ui, "export", "Export", "Make an MP4 video (H.264 + AAC)").clicked() {
                     act_r = Some("export_sheet");
                 }
-                theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn_any(ui, "Close gaps on the video track")
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "merge", "Close gaps on the video track")
                         .on_hover_text("Move the video clips together so nothing black shows between them")
                         .clicked()
                     {
                         act_r = Some("pack");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Video size and frame rate…").clicked() {
+                    if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
                         act_r = Some("export_sheet");
                         ui.close();
                     }

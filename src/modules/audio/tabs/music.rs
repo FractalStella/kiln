@@ -925,7 +925,7 @@ impl Music {
                 let r = ui
                     .add(crate::theme::kit::Button::new((egui::RichText::new(song_name.to_string()).strong(), crate::theme::kit::arrow())))
                     .on_hover_text("Songs: pick, rename, new, duplicate, delete");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.song_menu_items(ui));
+                crate::ui::menu::of(&r).stays_open().show(|ui| self.song_menu_items(ui));
                 ui.add_space(4.0);
                 crate::theme::segmented(ui, &mut view, views);
             },
@@ -975,17 +975,15 @@ impl Music {
                 if crate::theme::primary_button(ui, "export", "Export", "WAV, MIDI or everything at once for your game").clicked() {
                     act_r = Some("export");
                 }
-                crate::theme::more_menu(ui, "More: undo, import, audio device", |ui| {
-                    if ui
-                        .add_enabled(can_undo, crate::theme::kit::Button::new("Undo").shortcut_text("Ctrl+Z"))
+                crate::ui::menu::more(ui, "More: undo, import, audio device", |ui| {
+                    if crate::ui::menu::item_if(ui, can_undo, "undo", "Undo  Ctrl+Z")
                         .on_disabled_hover_text("Nothing to undo yet")
                         .clicked()
                     {
                         act_r = Some("undo");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(can_redo, crate::theme::kit::Button::new("Redo").shortcut_text("Ctrl+Shift+Z"))
+                    if crate::ui::menu::item_if(ui, can_redo, "redo", "Redo  Ctrl+Shift+Z")
                         .on_disabled_hover_text("Nothing to redo")
                         .clicked()
                     {
@@ -993,23 +991,23 @@ impl Music {
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn_any(ui, "Import a song, instrument or sound file…")
+                    if crate::ui::menu::item(ui, "import", "Import a song, instrument or sound file…")
                         .on_hover_text("Kiln song / instrument / sound FX JSON, or a whole web project")
                         .clicked()
                     {
                         act_r = Some("import");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add a SoundFont (.sf2)…").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add a SoundFont (.sf2)…").clicked() {
                         act_r = Some("sf2");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add a sample (.wav)…").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add a sample (.wav)…").clicked() {
                         act_r = Some("sample");
                         ui.close();
                     }
                     ui.separator();
-                    if crate::theme::btn(ui, "Audio output device…").clicked() {
+                    if crate::ui::menu::item(ui, "volume", "Audio output device…").clicked() {
                         act_r = Some("audio");
                         ui.close();
                     }
@@ -1095,10 +1093,7 @@ impl Music {
         crate::theme::section(ui, "Songs");
         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
             for s in self.d.songs.iter().filter(|s| s.mode == mode) {
-                if ui
-                    .add(crate::theme::kit::Button::selectable(self.song_id.as_deref() == Some(&s.id), &s.name).min_size(vec2(260.0, 0.0)))
-                    .clicked()
-                {
+                if crate::ui::menu::choice(ui, self.song_id.as_deref() == Some(&s.id), &s.name).clicked() {
                     pick = Some(s.id.clone());
                 }
             }
@@ -1122,12 +1117,12 @@ impl Music {
             });
         }
         ui.separator();
-        if crate::theme::btn(ui, "+ New song").clicked() {
+        if crate::ui::menu::item(ui, "plus", "New song").clicked() {
             let m = self.mode();
             self.new_song(m);
             ui.close();
         }
-        if ui.add_enabled(has, crate::theme::kit::Button::new("Duplicate")).on_disabled_hover_text("Make or pick a song first").clicked() {
+        if crate::ui::menu::item_if(ui, has, "duplicate", "Duplicate").on_disabled_hover_text("Make or pick a song first").clicked() {
             if let Some(si) = self.song_idx() {
                 let mut c = self.d.songs[si].clone();
                 c.id = uid("g");
@@ -1138,25 +1133,25 @@ impl Music {
             }
             ui.close();
         }
-        if crate::theme::btn(ui, "Load the demo songs").clicked() {
+        if crate::ui::menu::item(ui, "music", "Load the demo songs").clicked() {
             self.load_demos();
             ui.close();
         }
         ui.separator();
-        if ui
-            .add_enabled(
-                has,
-                crate::theme::kit::Button::new(if self.flavor == Flavor::Tracker { "Copy to Arrange" } else { "Copy to Compose" }),
-            )
-            .on_disabled_hover_text("Make or pick a song first")
-            .on_hover_text("A converted copy of this song, opened in the other view")
-            .clicked()
+        if crate::ui::menu::item_if(
+            ui,
+            has,
+            "duplicate",
+            if self.flavor == Flavor::Tracker { "Copy to Arrange" } else { "Copy to Compose" },
+        )
+        .on_disabled_hover_text("Make or pick a song first")
+        .on_hover_text("A converted copy of this song, opened in the other view")
+        .clicked()
         {
             self.convert(if self.flavor == Flavor::Tracker { Mode::Roll } else { Mode::Tracker });
             ui.close();
         }
-        if ui
-            .add_enabled(has, crate::theme::kit::Button::new("Bounce to the sound bank"))
+        if crate::ui::menu::item_if(ui, has, "export", "Bounce to the sound bank")
             .on_disabled_hover_text("Make or pick a song first")
             .on_hover_text("Render this song into the project sound bank (usable in Record, Arrange, Rig 2D, Animate)")
             .clicked()
@@ -1165,7 +1160,7 @@ impl Music {
             ui.close();
         }
         ui.separator();
-        if crate::theme::btn_if(ui, has, "Delete song…").on_disabled_hover_text("Make or pick a song first").clicked() {
+        if crate::ui::menu::item_if(ui, has, "delete", "Delete song…").on_disabled_hover_text("Make or pick a song first").clicked() {
             if let Some(id) = &self.song_id {
                 self.confirm = Some(Confirm::Song(id.clone()));
             }
@@ -1221,32 +1216,32 @@ impl Music {
                         if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) {
                             continue;
                         }
-                        if crate::theme::btn_any(ui, ty.label()).clicked() {
+                        if crate::ui::menu::item(ui, "", &ty.label()).clicked() {
                             add = Some(ty);
                             ui.close();
                         }
                     }
                     ui.separator();
-                    crate::theme::kit::menu_button(ui, "From the sound bank", |ui| {
+                    crate::ui::menu::sub(ui, "library", "From the sound bank", |ui| {
                         let names = crate::sfx::bank().names();
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (id, n) in names {
-                                if crate::theme::btn_any(ui, n).clicked() {
+                                if crate::ui::menu::item(ui, "", &n).clicked() {
                                     self.bank_insts(&[id]);
                                     ui.close();
                                 }
                             }
                         });
                     });
-                    if crate::theme::btn(ui, "SoundFont (.sf2)…").clicked() {
+                    if crate::ui::menu::item(ui, "music", "SoundFont (.sf2)…").clicked() {
                         sf = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Sample (.wav)…").clicked() {
+                    if crate::ui::menu::item(ui, "volume", "Sample (.wav)…").clicked() {
                         sm = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Generated SFX (pitched)").clicked() {
+                    if crate::ui::menu::item(ui, "sparkle", "Generated SFX (pitched)").clicked() {
                         add = Some(InstType::Sfx);
                         ui.close();
                     }
@@ -1284,18 +1279,18 @@ impl Music {
                 if r.double_clicked() {
                     dbl = true;
                 }
-                r.context_menu(|ui| {
-                    if crate::theme::btn(ui, "Edit").clicked() {
+                crate::ui::menu::right_click(&r, |ui| {
+                    if crate::ui::menu::item(ui, "pen", "Edit").clicked() {
                         pick = Some((i.id.clone(), k));
                         dbl = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Duplicate").clicked() {
+                    if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("copy");
                         ui.close();
                     }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Delete…").color(DANGER)).clicked() {
+                    if crate::ui::menu::item(ui, "delete", "Delete…").clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("del");
                         ui.close();

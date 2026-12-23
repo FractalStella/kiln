@@ -1,6 +1,6 @@
 use super::{Code, tree};
 use crate::ui::theme;
-use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -288,21 +288,20 @@ impl Code {
                     }
                     let dir = e.dir;
                     let path = e.path.clone();
-                    resp.context_menu(|ui| {
-                        for (id, label) in [
-                            ("new_file", "New file"),
-                            ("new_folder", "New folder"),
-                            ("rename", "Rename"),
-                            ("copy_path", "Copy path"),
-                            ("reveal", "Open in the file explorer"),
-                            ("terminal_here", "Open a terminal here"),
-                            ("delete", "Delete"),
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        for (id, icon, label) in [
+                            ("new_file", "plus", "New file"),
+                            ("new_folder", "folder", "New folder"),
+                            ("rename", "pen", "Rename"),
+                            ("copy_path", "duplicate", "Copy path"),
+                            ("reveal", "open", "Open in the file explorer"),
+                            ("terminal_here", "", "Open a terminal here"),
+                            ("delete", "delete", "Delete"),
                         ] {
                             if id == "delete" {
                                 ui.separator();
                             }
-                            let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
-                            if crate::theme::btn_any(ui, text).clicked() {
+                            if crate::ui::menu::item(ui, icon, label).clicked() {
                                 *pick = Some((path.clone(), dir, id));
                                 ui.close();
                             }
@@ -323,9 +322,9 @@ impl Code {
             };
             walk(ui, &entries, 0, &c, &mut open, &mut toggle, &mut pick);
             let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, 40.0)), Sense::click());
-            rest.context_menu(|ui| {
-                for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                    if crate::theme::btn_any(ui, label).clicked() {
+            crate::ui::menu::right_click(&rest, |ui| {
+                for (id, icon, label) in [("new_file", "plus", "New file"), ("new_folder", "folder", "New folder")] {
+                    if crate::ui::menu::item(ui, icon, label).clicked() {
                         pick = Some((root.clone(), true, id));
                         ui.close();
                     }

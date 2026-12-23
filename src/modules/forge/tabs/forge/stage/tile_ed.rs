@@ -292,7 +292,7 @@ impl Engine {
                 crate::theme::kit::menu_button(ui, title, |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in super::scene_ops::project_files(&project, extensions) {
-                            if crate::theme::btn_any(ui, &file).clicked() {
+                            if crate::ui::menu::item(ui, "", &file).clicked() {
                                 self.tile_change(acts, action, json!(file));
                                 ui.close();
                             }

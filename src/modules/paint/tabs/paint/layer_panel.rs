@@ -136,71 +136,71 @@ impl RowFacts {
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
-    resp.context_menu(|ui| crate::theme::fit_menu(ui, |ui| row_items(ui, f, out)));
+    crate::ui::menu::right_click(&resp, |ui| row_items(ui, f, out));
 }
 
 /// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
 fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
-    use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
+    use crate::theme::enabled_group;
     use layers::LayerKind;
     let folder = f.kind == LayerKind::Folder;
     let what = if folder { "folder" } else { "layer" };
     // Set outside `item`, which holds `out` for the whole menu (this entry carries a tooltip, `item` has none).
     let mut iso = false;
     {
-        let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
-            if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
+        let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, text: &str, m: Menu| {
+            if enabled_group(ui, on, why, |ui| crate::ui::menu::item(ui, icon, text)).inner.clicked() {
                 *out = Some(m);
                 ui.close();
             }
         };
-        item(ui, true, "", "plus", SUCCESS, "New layer above", Menu::Above);
-        item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
-        item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
-        item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
-        item(ui, true, "", "measure", GROUP_6, "New ruler layer on top", Menu::Rulers);
+        item(ui, true, "", "plus", "New layer above", Menu::Above);
+        item(ui, true, "", "plus", "New layer below", Menu::Below);
+        item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
+        item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
+        item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Fill {
-            item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
-            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
+            item(ui, true, "", "gear", "Fill settings...", Menu::FillSettings);
+            item(ui, true, "", "pencil", "Rasterize fill", Menu::Rasterize);
         }
         if f.kind == LayerKind::Text {
-            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize text", Menu::Rasterize);
+            item(ui, true, "", "pencil", "Rasterize text", Menu::Rasterize);
         }
-        item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
-        item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
-        item(ui, true, "", "text", GROUP_6, "Rename", Menu::Rename);
+        item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
+        item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
+        item(ui, true, "", "text", "Rename", Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
         let rulers = f.kind == LayerKind::Rulers;
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
-            item(ui, true, "", "clip", INFO, clip, Menu::Clip);
+            item(ui, true, "", "clip", clip, Menu::Clip);
         }
         if !folder && !rulers {
-            item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
+            item(ui, true, "", "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else if folder {
             let (text, tip) = if f.isolated {
                 ("Pass through", "Mix the contents onto what is below")
             } else {
                 ("Isolate folder", "Mix the contents on their own first")
             };
-            if menu_item_icon(ui, "group", GROUP_2, text).on_hover_text(tip).clicked() {
+            if crate::ui::menu::item(ui, "group", text).on_hover_text(tip).clicked() {
                 iso = true;
                 ui.close();
             }
         }
         if !rulers {
-            item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+            item(ui, !folder, "A folder has no pixels of its own", "select", "Select pixels", Menu::SelectPixels);
         }
         if !rulers {
-            item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
+            item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
-                item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
+                item(ui, true, "", "merge", "Apply effects", Menu::ApplyEffects);
             }
         }
         if folder {
-            item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
+            item(ui, true, "", "layers", "Convert to layer", Menu::Convert);
         }
         ui.separator();
         // Layer mask (QA-0194), the usual mask entries.
@@ -208,39 +208,30 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             // No mask entries: see above.
         } else if f.masked {
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
-            item(ui, true, "", edit_icon, MASK_TINT, edit, Menu::MaskEdit);
-            item(ui, true, "", "eye", MASK_TINT, if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
-            item(ui, true, "", "select", MASK_TINT, "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "check", MASK_TINT, "Apply mask", Menu::MaskApply);
-            item(ui, true, "", "delete", DANGER, "Delete mask", Menu::MaskDelete);
+            item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
+            item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
+            item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
+            item(ui, true, "", "merge", "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
-            item(ui, true, "", "mask", MASK_TINT, "Add mask: show all", Menu::MaskReveal);
-            item(ui, true, "", "mask", MASK_TINT, "Add mask: hide all", Menu::MaskHide);
-            item(ui, true, "", "select", MASK_TINT, "Add mask from the selection", Menu::MaskSelection);
+            item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
+            item(ui, true, "", "mask", "Add mask: hide all", Menu::MaskHide);
+            item(ui, true, "", "select", "Add mask from the selection", Menu::MaskSelection);
         }
         ui.separator();
         let why = if f.below_locked { "The layer below has its pixels locked" } else { "Nothing below in this folder to merge into" };
-        item(ui, f.down, why, "merge", INFO, "Merge down", Menu::MergeDown);
+        item(ui, f.down, why, "merge", "Merge down", Menu::MergeDown);
         item(
             ui,
             f.picks > 1,
             "Ctrl or Shift click layers to pick them",
             "merge",
-            INFO,
             &for_picks("Merge", f.picks.max(2), what),
             Menu::MergePicked,
         );
-        item(ui, f.layers > 1, "There is only one layer", "merge", INFO, "Merge visible", Menu::MergeVisible);
+        item(ui, f.layers > 1, "There is only one layer", "merge", "Merge visible", Menu::MergeVisible);
         ui.separator();
-        item(
-            ui,
-            f.removable,
-            "Something has to stay",
-            "delete",
-            DANGER,
-            &format!("{}   Del", for_picks("Delete", f.picks, what)),
-            Menu::Delete,
-        );
+        item(ui, f.removable, "Something has to stay", "delete", &format!("{}   Del", for_picks("Delete", f.picks, what)), Menu::Delete);
     }
     if iso {
         *out = Some(Menu::Isolate);
@@ -807,7 +798,7 @@ impl Paint {
         let picks = targets(&marks, d.stack.list[k].uid).len();
         let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
         let mut pick = None;
-        crate::theme::menu_text(ui, "layers", "Layer", |ui| crate::theme::fit_menu(ui, |ui| row_items(ui, &facts, &mut pick)));
+        crate::ui::menu::named(ui, "layers", "Layer", |ui| row_items(ui, &facts, &mut pick));
         if let Some(what) = pick {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);

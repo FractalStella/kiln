@@ -288,9 +288,9 @@ impl Engine {
                 }
             }
             crate::theme::kit::menu_button(ui, "⋯", |ui| {
-                crate::theme::kit::checkbox(ui, &mut this.xf.x.out_collapse, "Fold repeats");
+                crate::ui::menu::check(ui, &mut this.xf.x.out_collapse, "Fold repeats");
                 this.break_on_errors_toggle(ui);
-                if crate::theme::btn(ui, "Copy everything").clicked() {
+                if crate::ui::menu::item(ui, "duplicate", "Copy everything").clicked() {
                     ui.ctx().copy_text(this.visible_log().join("\n"));
                     ui.close();
                 }
@@ -433,8 +433,8 @@ impl Engine {
                     } else {
                         "Click to see the whole message".to_string()
                     });
-                    row.context_menu(|ui| {
-                        if crate::theme::btn(ui, "Copy this message").clicked() {
+                    crate::ui::menu::right_click(&row, |ui| {
+                        if crate::ui::menu::item(ui, "duplicate", "Copy this message").clicked() {
                             ui.ctx().copy_text(lines.join("\n"));
                             ui.close();
                         }

@@ -91,8 +91,8 @@ impl Paint {
                     } else if let Some(d) = resp.dnd_hover_payload::<QuickDrag>() {
                         over = over.or(Some((d.0, i, false)));
                     }
-                    resp.context_menu(|ui| {
-                        if crate::theme::menu_item_icon(ui, "minus", crate::theme::TEXT_SECONDARY, "Take out of Quick access").clicked() {
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        if crate::ui::menu::item(ui, "minus", "Take out of Quick access").clicked() {
                             act = Some(QuickAct::Remove(i));
                             ui.close();
                         }
@@ -177,11 +177,11 @@ impl Paint {
         ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let menu = crate::theme::icon_btn(ui, "menu", "Set menu: new, rename, delete, bring back");
-            egui::Popup::menu(&menu).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+            crate::ui::menu::of(&menu).show(|ui| {
                 act = self.quick_set_menu(ui, names.get(current).map(String::as_str));
             });
             let add = crate::theme::icon_btn(ui, "plus", "Add the tool, brush or colour in use, or an action");
-            egui::Popup::menu(&add).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+            crate::ui::menu::of(&add).show(|ui| {
                 act = self.quick_add_menu(ui).or(act.take());
             });
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -222,28 +222,25 @@ impl Paint {
 
     /// The set menu: a new set, renaming and deleting the shown one, and bringing back the one just deleted.
     fn quick_set_menu(&mut self, ui: &mut egui::Ui, shown: Option<&str>) -> Option<QuickAct> {
-        let tint = crate::theme::TEXT_SECONDARY;
         let mut act = None;
-        if crate::theme::menu_item_icon(ui, "plus", tint, "New set").clicked() {
+        if crate::ui::menu::item(ui, "plus", "New set").clicked() {
             act = Some(QuickAct::NewSet);
         }
         let has = shown.is_some();
-        if crate::theme::enabled_group(ui, has, "There is no set yet", |ui| crate::theme::menu_item_icon(ui, "pen", tint, "Rename set"))
-            .inner
-            .clicked()
+        if crate::theme::enabled_group(ui, has, "There is no set yet", |ui| crate::ui::menu::item(ui, "pen", "Rename set")).inner.clicked()
         {
             self.docks.quick_renaming = shown.map(str::to_string);
             // Focus once, as it opens, so a click away ends the rename.
             ui.memory_mut(|m| m.request_focus(egui::Id::unique(RENAME_ID)));
         }
-        if crate::theme::enabled_group(ui, has, "There is no set yet", |ui| crate::theme::menu_item_icon(ui, "delete", tint, "Delete set"))
+        if crate::theme::enabled_group(ui, has, "There is no set yet", |ui| crate::ui::menu::item(ui, "delete", "Delete set"))
             .inner
             .clicked()
         {
             act = Some(QuickAct::Delete);
         }
         if let Some((_, Set { name, .. })) = &self.docks.quick_deleted
-            && crate::theme::menu_item_icon(ui, "undo", tint, &format!("Bring back {name}")).clicked()
+            && crate::ui::menu::item(ui, "undo", &format!("Bring back {name}")).clicked()
         {
             act = Some(QuickAct::Restore);
         }
@@ -252,36 +249,33 @@ impl Paint {
 
     /// The + menu: the tool, brush and colour in use, and every action that is not a tool.
     fn quick_add_menu(&mut self, ui: &mut egui::Ui) -> Option<QuickAct> {
-        let tint = crate::theme::TEXT_SECONDARY;
         let mut act = None;
         let tool = self.tool.shown().then(|| self.tool.spec().action.id);
         if crate::theme::enabled_group(ui, tool.is_some() && !self.on_pinned_brush(), "The tool in use is a pinned brush", |ui| {
-            crate::theme::menu_item_icon(ui, "pencil", tint, "Add the tool in use")
+            crate::ui::menu::item(ui, "pencil", "Add the tool in use")
         })
         .inner
         .clicked()
         {
             act = tool.map(|id| QuickAct::Add(Entry::Tool(id.to_string())));
         }
-        if crate::theme::menu_item_icon(ui, "brush", tint, "Add the brush in use").clicked() {
+        if crate::ui::menu::item(ui, "brush", "Add the brush in use").clicked() {
             act = Some(QuickAct::Add(Entry::Brush(self.kit.brush().uuid.clone())));
         }
         if crate::theme::enabled_group(ui, !self.col.clear[0], "The colour is set to transparent", |ui| {
-            crate::theme::menu_item_icon(ui, "paint", tint, "Add the colour in use")
+            crate::ui::menu::item(ui, "paint", "Add the colour in use")
         })
         .inner
         .clicked()
         {
             act = Some(QuickAct::Add(Entry::Colour(self.col.c1)));
         }
-        crate::theme::sub_menu(ui, "Add an action", "plus", |ui| {
-            crate::theme::fit_menu(ui, |ui| {
-                for a in actions::ACTIONS.iter().filter(|a| a.in_palette && entry_tool(a.id).is_none()) {
-                    if crate::theme::menu_item(ui, a.label).clicked() {
-                        act = Some(QuickAct::Add(Entry::Action(a.id.to_string())));
-                    }
+        crate::ui::menu::sub(ui, "plus", "Add an action", |ui| {
+            for a in actions::ACTIONS.iter().filter(|a| a.in_palette && entry_tool(a.id).is_none()) {
+                if crate::ui::menu::item(ui, "", a.label).clicked() {
+                    act = Some(QuickAct::Add(Entry::Action(a.id.to_string())));
                 }
-            });
+            }
         });
         act
     }

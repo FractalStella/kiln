@@ -257,20 +257,17 @@ impl<'a> ComboBox<'a> {
     pub fn close_behavior(self, close_behavior: PopupCloseBehavior) -> Self {
         Self(self.0.close_behavior(close_behavior))
     }
-    pub fn popup_style(self, popup_style: StyleModifier) -> Self {
-        Self(self.0.popup_style(popup_style))
-    }
 }
 
 impl<'a> ComboBox<'a> {
     pub fn show_ui<R>(self, ui: &mut Ui, menu_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-        let mut out = self.0.show_ui(ui, menu_contents);
+        let mut out = self.0.popup_style(crate::ui::menu::style.into()).show_ui(ui, menu_contents);
         out.response = finish(ui, out.response);
         out
     }
 
     pub fn show_index<Text: IntoAtoms<'a>>(self, ui: &mut Ui, selected: &mut usize, len: usize, get: impl Fn(usize) -> Text) -> Response {
-        let resp = self.0.show_index(ui, selected, len, get);
+        let resp = self.0.popup_style(crate::ui::menu::style.into()).show_index(ui, selected, len, get);
         finish(ui, resp)
     }
 }
@@ -352,45 +349,43 @@ pub fn color_edit_button_srgba_unmultiplied(ui: &mut Ui, srgba: &mut [u8; 4]) ->
     finish(ui, resp)
 }
 
+/// A button that opens a menu under it. In a menu it is a submenu row: give that one its icon with `ui::menu::sub`.
 pub fn menu_button<'a, R>(ui: &mut Ui, atoms: impl IntoAtoms<'a>, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-    let mut out = ui.menu_button(with_arrow(atoms), add_contents);
-    out.response = finish(ui, out.response);
-    out
-}
-
-/// How a menu of settings closes: switches and choices keep it open, so several can be changed in a row; entries
-/// that act call `ui.close()`. egui's default closes a menu on any click inside it.
-pub fn settings_menu_config() -> egui::containers::menu::MenuConfig {
-    egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-}
-
-/// A menu of settings opened from `button` (see `settings_menu_config`). A press on the plain background closes it.
-pub fn settings_menu<R>(button: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
-    let out = egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(add).map(|r| r.inner);
-    crate::theme::close_menu_on_background_press(&button.ctx, button);
-    out
+    let atoms = atoms.into_atoms();
+    if egui::containers::menu::is_in_menu(ui) {
+        let text = atoms.text().map(String::from).unwrap_or_default();
+        return crate::ui::menu::sub(ui, "", &text, add_contents);
+    }
+    let (response, inner) = MenuButton::new(atoms).ui(ui, add_contents);
+    InnerResponse::new(inner.map(|i| i.inner), response)
 }
 
 /// A button that opens a menu below it.
 #[must_use]
-pub struct MenuButton<'a>(egui::containers::menu::MenuButton<'a>);
+pub struct MenuButton<'a> {
+    button: Button<'a>,
+    stays: bool,
+}
 
 impl<'a> MenuButton<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self(egui::containers::menu::MenuButton::new(with_arrow(atoms)))
+        Self::from_button(Button::new(atoms))
     }
 
     pub fn from_button(button: Button<'a>) -> Self {
-        Self(egui::containers::menu::MenuButton::from_button(button.inner))
+        Self { button, stays: false }
     }
 
-    pub fn config(self, config: egui::containers::menu::MenuConfig) -> Self {
-        Self(self.0.config(config))
+    /// A click inside keeps the menu open, so several settings can be changed in a row; rows that act call `ui.close()`.
+    pub fn stays_open(mut self) -> Self {
+        self.stays = true;
+        self
     }
 
     pub fn ui<R>(self, ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> (Response, Option<InnerResponse<R>>) {
-        let (resp, inner) = self.0.ui(ui, content);
-        (finish(ui, resp), inner)
+        let resp = ui.add(self.button);
+        let inner = crate::ui::menu::under_button(ui, &resp, self.stays, content);
+        (resp, inner)
     }
 }
 

@@ -14,6 +14,44 @@ struct Rule {
     instead: &'static str,
 }
 
+const MENU_ROW: &str = "menu-row";
+/// What opens a menu; its contents are between the brackets that follow, `.show(..)` and `.ui(..)` included.
+const MENUS: &[&str] = &[
+    "menu::of(",
+    "menu::right_click(",
+    "menu::at_point(",
+    "menu::sub(",
+    "menu::sub_stays(",
+    "menu::more(",
+    "menu::icon(",
+    "menu::named(",
+    "menu::field(",
+    "menu_button(",
+    "MenuButton::new(",
+    "MenuButton::from_button(",
+];
+/// Controls that a menu draws as rows.
+const NOT_ROWS: &[&str] = &[
+    "btn(",
+    "btn_any(",
+    "btn_if(",
+    "btn_icon(",
+    "theme::small(",
+    "quiet_button(",
+    "icon_text_button(",
+    "Button::new(",
+    "Button::selectable(",
+    "selectable_label(",
+    "selectable_value(",
+    "checkbox(",
+    "Checkbox::new(",
+    "radio(",
+    "forge_ui::toggle(",
+    "kit::switch(",
+];
+/// Where several controls share a line, or a drop-down holds its own list: buttons are right there.
+const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];
+
 const RULES: &[Rule] = &[
     Rule {
         job: "window",
@@ -31,10 +69,13 @@ const RULES: &[Rule] = &[
     Rule { job: "movable-dock", marks: &["movable::"], home: &["src/ui/dock.rs", "src/ui/dock/"], instead: "ui::dock::host" },
     Rule {
         job: "menu",
-        marks: &["context_menu(", "Popup::"],
+        // Not `Popup::is_any_open` and its like: those only ask.
+        marks: &["context_menu(", "Popup::menu(", "Popup::from_", "Popup::new("],
         home: &["src/ui/menu.rs", "src/ui/dock/", "src/ui/theme/"],
         instead: "ui::menu",
     },
+    // Counted by `menu_rows`, not by marks: only inside a menu is a plain button wrong.
+    Rule { job: MENU_ROW, marks: &[], home: &["src/ui/theme/"], instead: "ui::menu::item, check, choice, value or sub" },
     Rule {
         job: "colour-picker",
         marks: &["color_edit_button", "color_picker::"],
@@ -85,6 +126,76 @@ fn hits(text: &str, mark: &str) -> usize {
         .sum()
 }
 
+/// The end of the bracket opened at `open`, past strings, characters and line comments.
+fn closing(text: &[u8], open: usize) -> usize {
+    let (mut depth, mut i) = (0usize, open);
+    while i < text.len() {
+        match text[i] {
+            b'"' => {
+                i += 1;
+                while i < text.len() && text[i] != b'"' {
+                    i += if text[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'\'' if text.get(i + 1) == Some(&b'\\') => i += 3,
+            b'\'' if text.get(i + 2) == Some(&b'\'') => i += 2,
+            b'/' if text.get(i + 1) == Some(&b'/') => {
+                while i < text.len() && text[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    text.len()
+}
+
+/// The stretch from each of `marks` to the end of its call and of the calls chained to it (`.stays_open().show(..)`).
+fn calls(text: &str, marks: &[&str]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for mark in marks {
+        for (at, _) in text.match_indices(mark) {
+            let whole = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+            let Some(open) = text[at..].find('(').filter(|_| whole).map(|i| at + i) else { continue };
+            let mut end = closing(text.as_bytes(), open);
+            while let Some(rest) = text.get(end + 1..) {
+                let next = rest.trim_start();
+                let name = next.strip_prefix('.').map_or(0, |n| n.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(0));
+                if name == 0 || next.as_bytes().get(name + 1) != Some(&b'(') {
+                    break;
+                }
+                end = closing(text.as_bytes(), end + 1 + (rest.len() - next.len()) + name + 1);
+            }
+            out.push((at, end));
+        }
+    }
+    out
+}
+
+/// Buttons, check boxes and the like that stand as rows of a menu.
+fn menu_rows(text: &str) -> usize {
+    let (menus, lines) = (calls(text, MENUS), calls(text, NOT_A_COLUMN));
+    let inside = |at: usize, (from, to): &(usize, usize)| *from < at && at < *to;
+    calls(text, NOT_ROWS)
+        .iter()
+        .filter(|(at, _)| {
+            // The button a menu hangs from is in its own first brackets, not in its contents.
+            let own = |m: &&(usize, usize)| {
+                text[m.0..].starts_with("MenuButton::") && closing(text.as_bytes(), m.0 + text[m.0..].find('(').unwrap()) > *at
+            };
+            menus.iter().filter(|m| inside(*at, m) && !own(m)).any(|m| !lines.iter().any(|l| inside(*at, l) && inside(l.0, m)))
+        })
+        .count()
+}
+
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {
         let p = e.path();
@@ -106,7 +217,7 @@ fn count(root: &Path) -> Counts {
         let name = f.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
         let text = std::fs::read_to_string(&f).unwrap();
         for r in RULES.iter().filter(|r| !r.home.iter().any(|h| name.starts_with(h))) {
-            let n: usize = r.marks.iter().map(|m| hits(&text, m)).sum();
+            let n: usize = if r.job == MENU_ROW { menu_rows(&text) } else { r.marks.iter().map(|m| hits(&text, m)).sum() };
             if n > 0 {
                 all.insert((r.job.to_string(), name.clone()), n);
             }
@@ -163,4 +274,13 @@ fn the_counter_sees_whole_words_only() {
     assert_eq!(hits("egui::Window::new(\"A\"); Window::new(\"B\");", "Window::new("), 2);
     assert_eq!(hits("ShortcutsWindow::new(tab)", "Window::new("), 0);
     assert_eq!(hits("  // Window::new( is gone", "Window::new("), 0);
+}
+
+#[test]
+fn a_plain_button_counts_only_as_a_row_of_a_menu() {
+    assert_eq!(menu_rows(r#"theme::btn(ui, "Save"); menu::more(ui, "More", |ui| { menu::item(ui, "", "Save (all)"); });"#), 0);
+    assert_eq!(menu_rows(r#"menu::more(ui, "More", |ui| { theme::btn(ui, "Save :)"); });"#), 1);
+    assert_eq!(menu_rows(r#"menu::of(&r).stays_open().show(|ui| { theme::btn(ui, "Save"); }); theme::btn(ui, "Open");"#), 1);
+    assert_eq!(menu_rows(r#"menu::more(ui, "", |ui| ui.horizontal(|ui| { theme::btn(ui, "Save"); }));"#), 0);
+    assert_eq!(menu_rows(r#"MenuButton::from_button(Button::new("View")).ui(ui, |ui| ());"#), 0);
 }

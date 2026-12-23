@@ -158,7 +158,7 @@ impl BuildTab {
         let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut *cx));
         let mut footer = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            theme::icon_menu(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
+            crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
                 let mut g = me.borrow_mut();
                 let (this, scene, cx) = &mut *g;
                 this.add_menu_bar(ui, scene, cx);

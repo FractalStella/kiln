@@ -334,7 +334,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 crate::theme::kit::menu_button(ui, "…", |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in files {
-                            if crate::theme::btn_any(ui, file).clicked() {
+                            if crate::ui::menu::item(ui, "", &file).clicked() {
                                 obj[fd.key] = json!(file);
                                 ui.close();
                             }

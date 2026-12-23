@@ -149,17 +149,17 @@ impl Paint {
                     } else if resp.clicked() {
                         pick = Some(id);
                     }
-                    resp.context_menu(|ui| {
-                        if crate::theme::menu_item_icon(ui, "text", crate::theme::GROUP_6, "Rename…").clicked() {
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        if crate::ui::menu::item(ui, "pen", "Rename…").clicked() {
                             rename = Some(id);
                             ui.close();
                         }
                         crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
-                            if crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Close tab").clicked() {
+                            if crate::ui::menu::item(ui, "close", "Close tab").clicked() {
                                 close = Some(id);
                                 ui.close();
                             }
-                            if crate::theme::menu_item_icon(ui, "duplicate", crate::theme::TEXT_SECONDARY, "Close other tabs").clicked() {
+                            if crate::ui::menu::item(ui, "duplicate", "Close other tabs").clicked() {
                                 others = Some(id);
                                 ui.close();
                             }

@@ -46,9 +46,9 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             ui.close();
         }
     };
-    b.context_menu(&mut menu);
+    crate::ui::menu::right_click(&b, &mut menu);
     if let Some(r) = slider {
-        r.context_menu(&mut menu);
+        crate::ui::menu::right_click(&r, &mut menu);
     }
 }
 
@@ -57,7 +57,7 @@ pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     for g in lib::GROUPS {
         ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
-            if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
+            if crate::ui::menu::item(ui, "", &t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
                 ui.close();
             }

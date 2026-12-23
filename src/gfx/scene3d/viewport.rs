@@ -764,7 +764,9 @@ impl BuildTab {
         }
         self.axis_widget(ui, rect);
         if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
-            resp.context_menu(|ui| if self.kind == Kind::Model { self.context_items(ui, scene, cx) } else { self.view_menu(ui, scene) });
+            crate::ui::menu::right_click(&resp, |ui| {
+                if self.kind == Kind::Model { self.context_items(ui, scene, cx) } else { self.view_menu(ui, scene) }
+            });
         }
         if ctx.input(|i| i.pointer.any_released()) && !cancelled {
             self.no_menu = false;
@@ -772,39 +774,33 @@ impl BuildTab {
         if let Some(at) = self.add_menu {
             let mut add: Option<&'static str> = None;
             let mut tool: Option<Tool> = None;
-            let area = egui::Area::new(egui::Id::unique("build_add")).fixed_pos(at).order(egui::Order::Foreground).show(&ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_min_width(170.0);
-                    ui.label(egui::RichText::new("Add").strong());
-                    ui.separator();
-                    ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
-                    for (l, k) in [
-                        ("Cube", "box"),
-                        ("Plane", "plane"),
-                        ("Cylinder", "cylinder"),
-                        ("Cone", "cone"),
-                        (if self.kind == Kind::Model { "UV Sphere" } else { "Sphere" }, "sphere"),
-                        ("Torus", "torus"),
-                        ("Pyramid", "pyramid"),
-                        ("Dome", "dome"),
-                        ("Tube", "tube"),
-                        ("Wedge", "wedge"),
-                        ("Prism", "prism"),
-                    ] {
-                        if crate::theme::btn_any(ui, l).clicked() {
-                            add = Some(k);
-                        }
+            let area = crate::ui::menu::at_point(&ctx, egui::Id::unique("build_add"), at, "Add", |ui| {
+                ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
+                for (l, k) in [
+                    ("Cube", "box"),
+                    ("Plane", "plane"),
+                    ("Cylinder", "cylinder"),
+                    ("Cone", "cone"),
+                    (if self.kind == Kind::Model { "UV Sphere" } else { "Sphere" }, "sphere"),
+                    ("Torus", "torus"),
+                    ("Pyramid", "pyramid"),
+                    ("Dome", "dome"),
+                    ("Tube", "tube"),
+                    ("Wedge", "wedge"),
+                    ("Prism", "prism"),
+                ] {
+                    if crate::ui::menu::item(ui, "cube", l).clicked() {
+                        add = Some(k);
                     }
-                    ui.separator();
-                    for (l, t) in [("Bone", Tool::Bone), ("Light", Tool::Light), ("Camera", Tool::Camera)] {
-                        if crate::theme::btn_any(ui, l).clicked() {
-                            tool = Some(t);
-                        }
+                }
+                ui.separator();
+                for (icon, l, t) in [("bone", "Bone", Tool::Bone), ("light", "Light", Tool::Light), ("camera", "Camera", Tool::Camera)] {
+                    if crate::ui::menu::item(ui, icon, l).clicked() {
+                        tool = Some(t);
                     }
-                });
+                }
             });
-            let outside =
-                ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
+            let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.contains(p)));
             if let Some(k) = add {
                 let at = if self.kind == Kind::Model { self.mk.cursor } else { Vec3::ZERO };
                 let pl = ops::Place { x: at.x, y: at.y, z: at.z, rot_y: 0.0, snap: self.snap && self.kind == Kind::Level };
@@ -1090,9 +1086,7 @@ impl BuildTab {
         let edit = self.sel.mode != Mode::Object;
         let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
         let row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str| {
-            ui.add_enabled(on, crate::theme::kit::Button::new(l).shortcut_text(k))
-                .on_disabled_hover_text("Select something first")
-                .clicked()
+            crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k)).on_disabled_hover_text("Select something first").clicked()
         };
         if edit {
             if row(ui, n > 0, "Move freely", "G") {

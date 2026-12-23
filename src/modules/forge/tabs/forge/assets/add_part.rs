@@ -24,7 +24,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         crate::theme::kit::menu_button(ui, title, |ui| {
             ui.label(RichText::new(tip).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
+                if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));
                     ui.close();
                 }

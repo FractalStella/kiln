@@ -800,7 +800,7 @@ impl DialogueTab {
                     false,
                     "Add a node in the middle of the view (or right-click the canvas)",
                 );
-                egui::Popup::menu(&r).show(|ui| {
+                crate::ui::menu::of(&r).show(|ui| {
                     ui.set_min_width(250.0);
                     for t in ADD_ORDER {
                         if canvas::type_row(ui, t) {
@@ -868,31 +868,33 @@ impl DialogueTab {
                 {
                     act = Some("play");
                 }
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked()
+                crate::ui::menu::more(ui, "More", |ui| {
+                    if crate::ui::menu::item(ui, "import", "Import JSON…")
+                        .on_hover_text("Adds the conversations of a Kiln dialogue JSON file")
+                        .clicked()
                     {
                         act = Some("import");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "Add the sample story").clicked() {
+                    if crate::ui::menu::item(ui, "plus", "Add the sample story").clicked() {
                         act = Some("sample");
                         ui.close();
                     }
                     ui.separator();
                     let (mut l, mut r) = (!self.hide_left, !self.hide_right);
-                    if crate::forge_ui::toggle(ui, &mut l, "Show the story panel (left)", "") {
+                    if crate::ui::menu::check(ui, &mut l, "Show the story panel (left)").changed() {
                         self.hide_left = !l;
                     }
-                    if crate::forge_ui::toggle(ui, &mut r, "Show the side panel (right)", "") {
+                    if crate::ui::menu::check(ui, &mut r, "Show the side panel (right)").changed() {
                         self.hide_right = !r;
                     }
                     let mut look = crate::wallpaper::config();
-                    if crate::forge_ui::toggle(
-                        ui,
-                        &mut look.ligatures,
-                        "Ligatures",
-                        "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed",
-                    ) {
+                    if crate::ui::menu::check(ui, &mut look.ligatures, "Ligatures")
+                        .on_hover_text(
+                            "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed",
+                        )
+                        .changed()
+                    {
                         crate::wallpaper::set_config(look);
                         crate::wallpaper::apply_look(ui.ctx());
                     }
@@ -967,7 +969,7 @@ impl DialogueTab {
             let (mut pick, mut rename, mut delete) = (None, None, None);
             for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
-                r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
+                crate::ui::menu::right_click(&r, |ui| { if crate::ui::menu::item(ui, "pen", "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::ui::menu::item(ui, "delete", "Delete conversation").clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
             if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::quiet_button(ui, "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }

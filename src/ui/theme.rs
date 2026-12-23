@@ -27,8 +27,8 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, editor_entry, icon_btn, icon_btn_if, icon_text_button, icon_toggle, menu_item,
-    menu_item_icon, primary_button, primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_text_button, icon_toggle, primary_button, primary_button_if,
+    quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
@@ -42,14 +42,12 @@ pub use kit::{
     MENU_SECTION_MAX_W, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, SECTION_ROW, disclosure, group_frame, section, section_row, section_title,
     slider_row,
 };
-pub use widgets::close_menu_on_background_press;
-pub use widgets::fit_menu;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, color_rgb, color_rgba, danger, destroys, drag_value, export_window, glyph_tint, icon_count_button, icon_menu,
-    icon_menu_text, icon_tip, infer_glyph, menu_text, more_menu, named, not_reworked_corner, parse_number, set_accent, slider, status_item,
-    steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, top_bar,
+    EXPORT_WIDTH, accent, color_rgb, color_rgba, danger, destroys, drag_value, export_window, glyph_tint, icon_count_button, icon_tip,
+    infer_glyph, named, not_reworked_corner, parse_number, set_accent, slider, status_item, steady_tip, stretch_button, stretch_symbol,
+    top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;

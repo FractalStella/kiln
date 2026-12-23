@@ -354,10 +354,8 @@ impl Engine {
                     }
                 }
             }
-            body.context_menu(|ui| {
-                if id > 1
-                    && crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked()
-                {
+            crate::ui::menu::right_click(&body, |ui| {
+                if id > 1 && crate::ui::menu::item(ui, "delete", "Delete this node").clicked() {
                     edits.push(("remove", vec![json!(id)]));
                     ui.close();
                 }
@@ -519,14 +517,14 @@ impl Engine {
             }
         }
         let at: Pos2 = self.xf.x.vs.add_at;
-        response.context_menu(|ui| {
+        crate::ui::menu::right_click(&response, |ui| {
             ui.set_min_width(240.0);
             let search = ui.add(
                 crate::theme::kit::TextEdit::search(&mut self.xf.x.vs.search, "Search nodes: add, texture, input…")
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);
-            if crate::theme::btn(ui, "Group (a titled box around nodes)").clicked() {
+            if crate::ui::menu::item(ui, "group", "Group (a titled box around nodes)").clicked() {
                 edits.push(("frame_add", vec![json!("Group"), json!(at.x), json!(at.y), json!(320.0), json!(220.0)]));
                 ui.close();
             }
@@ -534,7 +532,7 @@ impl Engine {
             let wanted: String = self.xf.x.vs.search.to_lowercase();
             egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
-                    if crate::theme::btn_any(ui, short_class(class)).clicked() {
+                    if crate::ui::menu::item(ui, "", &short_class(class)).clicked() {
                         edits.push(("add", vec![json!(class), json!(at.x), json!(at.y)]));
                         ui.close();
                     }

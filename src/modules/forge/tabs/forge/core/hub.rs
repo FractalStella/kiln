@@ -747,7 +747,7 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
                     crate::theme::kit::menu_button(ui, "…", |ui| {
                         egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for p in files {
-                                if crate::theme::btn_any(ui, p).clicked() {
+                                if crate::ui::menu::item(ui, "", &p).clicked() {
                                     obj[fd.key] = json!(p);
                                     ui.close();
                                 }
@@ -925,7 +925,7 @@ fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
     crate::theme::kit::menu_button(ui, "Names", |ui| {
         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
             for name in names.into_iter().take(200) {
-                if crate::theme::btn_any(ui, name).clicked() {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
                     *target = json!(name);
                     ui.close();
                 }
@@ -1046,7 +1046,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
             if let Some(copied) = ui.data(|d| d.get_temp::<Value>(clipboard_id())) {
                 let name = CMDS.iter().find(|c| copied["c"] == c.0).map_or("command", |c| c.1);
-                if crate::theme::btn_any(ui, format!("Paste: {name}")).clicked() {
+                if crate::ui::menu::item(ui, "import", &format!("Paste: {name}")).clicked() {
                     list.push(copied);
                     ui.close();
                 }
@@ -1057,7 +1057,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                 if command_kit(id).is_some_and(|k| !have.iter().any(|h| h == k)) {
                     continue;
                 }
-                if crate::theme::btn_any(ui, *label).clicked() {
+                if crate::ui::menu::item(ui, "", &label).clicked() {
                     let mut v = json!({"c": id});
                     match *id {
                         "if" => {
@@ -1553,7 +1553,7 @@ impl Engine {
                                                     .iter()
                                                     .filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn"))
                                                 {
-                                                    if crate::theme::btn_any(ui, p).clicked() {
+                                                    if crate::ui::menu::item(ui, "", &p).clicked() {
                                                         *v = p.clone();
                                                         pch = true;
                                                         ui.close();
@@ -1664,7 +1664,7 @@ impl Engine {
                                         crate::theme::kit::menu_button(ui, "…", |ui| {
                                             egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                                                 for p in &files {
-                                                    if crate::theme::btn_any(ui, p).clicked() {
+                                                    if crate::ui::menu::item(ui, "", &p).clicked() {
                                                         m[k] = json!(p);
                                                         ch = true;
                                                         ui.close();

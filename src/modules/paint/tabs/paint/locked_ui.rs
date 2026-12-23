@@ -87,7 +87,7 @@ impl Paint {
     pub(super) fn lock_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let is = d.stack.colours.clone();
         if is.is_none()
-            && crate::theme::btn(ui, "Lock canvas to palette")
+            && crate::ui::menu::item(ui, "lock", "Lock canvas to palette")
                 .on_hover_text("The canvas uses only these colours: the picture snaps to them, and changing one recolours it")
                 .clicked()
         {
@@ -97,10 +97,10 @@ impl Paint {
             }
             ui.close();
         }
-        crate::theme::sub_menu(ui, "Old hardware", "gear", |ui| {
+        crate::ui::menu::sub(ui, "gear", "Old hardware", |ui| {
             for m in &retro::MACHINES {
                 let on = is.as_ref().is_some_and(|l| l.machine.as_deref() == Some(m.name));
-                if crate::theme::kit::selectable_label(ui, on, m.name).on_hover_text(m.note).clicked() {
+                if crate::ui::menu::choice(ui, on, m.name).on_hover_text(m.note).clicked() {
                     if let Some(l) = d.stack.fitted(&d.buf, &self.col.palette, m) {
                         self.lock_colours(d, "Fit to old hardware", Some(l));
                     }
