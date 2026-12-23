@@ -584,7 +584,7 @@ impl Foley {
     fn editor(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.sel.filter(|id| self.doc.sounds.iter().any(|s| s.id == *id)) else {
             ui.centered_and_justified(|ui| {
-                crate::forge_ui::empty(ui, "select", "Pick a sound on the left", "Space plays it.");
+                crate::theme::empty_note(ui, "select", "Pick a sound on the left", "Space plays it.");
             });
             return;
         };

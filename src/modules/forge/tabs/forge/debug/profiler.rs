@@ -410,7 +410,7 @@ impl Engine {
                             .color(theme::TEXT_SECONDARY),
                         );
                         for n in &cost.notes {
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, n);
+                            crate::theme::note(ui, crate::theme::Tone::Gold, n);
                         }
                         ui.label(
                             RichText::new("An estimate from the scene file; Play and watch the charts for the real cost.")
@@ -421,7 +421,8 @@ impl Engine {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            use crate::forge_ui::{Tone, tip};
+            use crate::forge_ui::tip;
+            use crate::theme::Tone;
             use crate::theme::kit::chip;
             let paused: bool = self.xf.x.prof.paused;
             let (word, tone, why): (&str, Tone, &str) = if !self.playing {
@@ -538,15 +539,15 @@ impl Engine {
                     .color(if late > 0 { crate::theme::WARNING } else { theme::TEXT_SECONDARY }),
             );
             if late == 0 {
-                crate::forge_ui::callout(
+                crate::theme::note(
                     ui,
-                    crate::forge_ui::Tone::Moss,
+                    crate::theme::Tone::Moss,
                     "Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal.",
                 );
             } else {
-                crate::forge_ui::callout(
+                crate::theme::note(
                     ui,
-                    crate::forge_ui::Tone::Gold,
+                    crate::theme::Tone::Gold,
                     "A compile while playing is a hitch players feel, usually the first time an effect shows. Godot precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
                 );
                 for stall in prof.stalls.iter().rev().take(5) {

@@ -395,7 +395,7 @@ impl BuildTab {
     }
     pub(super) fn start_keyed(&mut self, scene: &mut BuildScene, ctx: &egui::Context, kind: DragKind) {
         let Some(id) = self.active_mesh(scene) else {
-            self.toast("Select a mesh object first");
+            crate::modules::notify_brief("Select a mesh object first");
             return;
         };
         let Some(base) = scene.obj(id).cloned() else { return };
@@ -415,7 +415,7 @@ impl BuildTab {
                 .collect(),
         };
         if kind == DragKind::VertexBevel && self.sel.sel_verts(&base.mesh).is_empty() {
-            self.toast("Select the vertices to bevel");
+            crate::modules::notify_brief("Select the vertices to bevel");
             return;
         }
         let slide = if kind == DragKind::Slide {
@@ -431,20 +431,20 @@ impl BuildTab {
             vec![]
         };
         if kind == DragKind::Slide && slide.is_empty() {
-            self.toast("Nothing to slide along. Select an edge loop or vertices inside the mesh");
+            crate::modules::notify_brief("Nothing to slide along. Select an edge loop or vertices inside the mesh");
             return;
         }
         let tool = match kind {
             DragKind::Inset => {
                 if faces.is_empty() {
-                    self.toast("Inset needs selected faces (press 3)");
+                    crate::modules::notify_brief("Inset needs selected faces (press 3)");
                     return;
                 }
                 Tool::Inset
             }
             DragKind::Bevel => {
                 if edges.is_empty() {
-                    self.toast("Bevel needs selected edges (press 2)");
+                    crate::modules::notify_brief("Bevel needs selected edges (press 2)");
                     return;
                 }
                 Tool::Bevel
@@ -530,7 +530,7 @@ impl BuildTab {
                 }
             ),
         };
-        self.toast(said);
+        crate::modules::notify_brief(said);
     }
     pub(super) fn keyed_bevel(&self) -> bool {
         self.mk.keyed && self.modal.as_ref().is_some_and(|md| md.kind == DragKind::Bevel)
@@ -866,7 +866,9 @@ impl BuildTab {
         let Some(o) = scene.obj(h.id) else { return };
         let faces = if self.sel.faces.contains(&f) { self.sel.faces.clone() } else { emesh::connected_faces(&o.mesh, f) };
         if faces.len() >= o.mesh.faces.len() {
-            self.toast("This mesh is one connected piece: select the faces to split off with the Select tool, then click one of them");
+            crate::modules::notify_brief(
+                "This mesh is one connected piece: select the faces to split off with the Select tool, then click one of them",
+            );
             return;
         }
         self.sel.faces = faces;

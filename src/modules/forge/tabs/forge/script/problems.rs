@@ -125,7 +125,7 @@ impl Engine {
         });
         ui.add_space(4.0);
         if rows.is_empty() {
-            crate::forge_ui::empty(ui, "check", "No problems", "");
+            crate::theme::empty_note(ui, "check", "No problems", "");
             return;
         }
         self.xf.x.problem_pick = self.xf.x.problem_pick.min(rows.len() - 1);

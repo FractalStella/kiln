@@ -186,9 +186,9 @@ impl Engine {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
             ui.label("Feature tags (comma)");
             ui.add(crate::theme::kit::TextEdit::singleline(&mut o.tags).desired_width(220.0).hint_text("demo, hard"));
-            crate::forge_ui::callout(
+            crate::theme::note(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::theme::Tone::Teal,
                 "Extra games open in their own windows; they read tags and arguments from OS.get_cmdline_user_args().",
             );
         });

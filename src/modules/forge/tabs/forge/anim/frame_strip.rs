@@ -17,7 +17,7 @@ pub(super) fn cell_uv(cell: &Value) -> Option<(String, Rect, f32)> {
 impl Engine {
     pub(super) fn frames_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.sel_class() != "AnimatedSprite2D" {
-            crate::forge_ui::empty(ui, "onion", "No animated sprite selected", "Select a Frames node.");
+            crate::theme::empty_note(ui, "onion", "No animated sprite selected", "Select a Frames node.");
             return;
         }
         let sel = self.sel.clone();

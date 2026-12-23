@@ -413,7 +413,9 @@ impl BuildTab {
         self.cam.flat = false;
         self.cam.through = None;
         self.mk.walk = Some(Walk { cam: self.cam.clone(), last: None, speed: 4.0 });
-        self.toast("Walk: move the mouse to look, W A S D to move, Q and E down and up, wheel for speed, click to stay, Esc to go back");
+        crate::modules::notify_brief(
+            "Walk: move the mouse to look, W A S D to move, Q and E down and up, wheel for speed, click to stay, Esc to go back",
+        );
     }
 
     pub(super) fn walk_step(&mut self, ctx: &egui::Context, dt: f32) -> bool {

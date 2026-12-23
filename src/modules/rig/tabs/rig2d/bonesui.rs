@@ -125,7 +125,7 @@ impl Rig2d {
             })
             .collect();
         if bones.is_empty() {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Press B and drag in the view to draw bones.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Press B and drag in the view to draw bones.");
             return;
         }
         if bones.len() > 12 {
@@ -441,7 +441,7 @@ impl Rig2d {
             changed |= r.changed();
             done |= r.changed();
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Presets (this bone and its children):");
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Presets (this bone and its children):");
         ui.horizontal_wrapped(|ui| {
             for (name, tip) in phys::PRESETS {
                 if crate::theme::btn_any(ui, *name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() {

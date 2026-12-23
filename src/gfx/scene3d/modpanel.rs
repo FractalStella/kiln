@@ -39,7 +39,12 @@ impl BuildTab {
     pub(super) fn modifiers_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
             ui.add_space(12.0);
-            crate::forge_ui::empty(ui, "select", "No mesh selected", "Click a mesh in the view or the outliner: its modifiers show here.");
+            crate::theme::empty_note(
+                ui,
+                "select",
+                "No mesh selected",
+                "Click a mesh in the view or the outliner: its modifiers show here.",
+            );
             return;
         };
         let mut open_nodes = None;
@@ -180,7 +185,7 @@ impl BuildTab {
         if let Some(which) = apply {
             let r = scene.obj_mut(id).map(|o| modifiers::apply(o, which));
             match r {
-                Some(Err(e)) => self.toast(format!("{e:#}")),
+                Some(Err(e)) => crate::modules::notify_brief(format!("{e:#}")),
                 _ => {
                     scene.touch();
                     self.sel.clear_sub();
@@ -227,7 +232,7 @@ impl BuildTab {
             let mask = matches!(m.kind, ModKind::Mask { .. });
             if groups.is_empty() {
                 if mask {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Mask needs a vertex group. Make one in the Object tab.");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Mask needs a vertex group. Make one in the Object tab.");
                 }
                 return;
             }
@@ -314,7 +319,7 @@ impl BuildTab {
                 }
             }
             ModKind::Triangulate {} => {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every face becomes triangles.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "Every face becomes triangles.");
             }
             ModKind::SimpleDeform { mode, angle, factor, axis } => {
                 use super::modifiers::Deform;
@@ -389,7 +394,7 @@ impl BuildTab {
             ModKind::Lattice { strength } => num(ui, "Strength", strength, 0.01, -2.0..=2.0, "", "How much of the lattice's bend is used"),
             ModKind::Curve { axis } => {
                 pick_axis(ui, "Along axis", axis);
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The path is the target's longest chain of loose edges.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "The path is the target's longest chain of loose edges.");
             }
             ModKind::Remesh { voxel, smooth } => {
                 num(ui, "Voxel size", voxel, 0.002, 0.01..=10.0, " m", "Smaller keeps more detail and makes more faces");

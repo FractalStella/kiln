@@ -351,7 +351,7 @@ impl Engine {
                     if (query.is_empty() && cat == SHORTCUTS_CATEGORY)
                         || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0))
                     {
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
                                 theme::cell_label(ui, label);
@@ -364,7 +364,7 @@ impl Engine {
                         }
                     }
                     if !query.is_empty() && shown == 0 {
-                        crate::forge_ui::empty(ui, "select", "No settings match", "Try a different word.");
+                        crate::theme::empty_note(ui, "select", "No settings match", "Try a different word.");
                     }
                 });
             });

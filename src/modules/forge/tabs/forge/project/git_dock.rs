@@ -38,14 +38,14 @@ impl Engine {
     pub(super) fn git_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
         // Without git every lookup fails, which would read as "not tracked".
-        if !crate::forge_ui::git_missing(ui) {
+        if !crate::theme::git_missing(ui) {
             return;
         }
         let repo_root = crate::platform::git::toplevel(&project);
         let Some(root) = repo_root else {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "This game is not tracked with git",
                 "Open Git Tracker from the Kiln home to start tracking it.",
             );

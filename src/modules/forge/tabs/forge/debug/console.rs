@@ -335,7 +335,7 @@ impl Engine {
         }
         let project: PathBuf = self.project().unwrap_or_default();
         if rows.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
                 "text",
                 if needle.is_empty() { "No messages" } else { "Nothing matches" },

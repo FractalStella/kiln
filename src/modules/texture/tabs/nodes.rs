@@ -752,9 +752,9 @@ impl Tab for NodesTab {
                             if ui.add(crate::theme::kit::Button::new("Fit view")).on_hover_text("Show the whole graph").clicked() {
                                 self.scene = Rect::ZERO;
                             }
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::theme::Tone::Teal,
                                 "drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms",
                             );
                         })

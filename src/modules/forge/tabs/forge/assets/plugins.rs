@@ -152,7 +152,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                         crate::theme::kit::chip(
                             ui,
                             if p.enabled { "On" } else { "Off" },
-                            if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
+                            if p.enabled { crate::theme::Tone::Moss } else { crate::theme::Tone::Plain },
                         ),
                         if p.enabled { "Switched on" } else { "Switched off" },
                         if p.enabled {

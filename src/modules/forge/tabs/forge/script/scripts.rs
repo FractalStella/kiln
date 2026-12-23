@@ -449,7 +449,7 @@ impl Engine {
         crate::ui::menu::of(&button).show(|ui| {
             ui.set_min_width(300.0);
             if entries.is_empty() {
-                crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
+                crate::theme::empty_note(ui, "text", "No scripts in the project yet", "");
             }
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for entry in &entries {

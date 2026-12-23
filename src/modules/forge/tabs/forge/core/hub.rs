@@ -587,7 +587,8 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::forge_ui::{Tone, tip};
+    use crate::forge_ui::tip;
+    use crate::theme::Tone;
     use crate::theme::kit::chip;
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
@@ -1494,13 +1495,13 @@ impl Engine {
                     }
                 }
                 HTab::Cast => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a character on the left.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Pick a character on the left.");
                     theme::row(ui, |ui| {
                         ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if crate::theme::btn(ui, "+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
                         ui.separator();
                         if hs.cast.is_empty() {
                             ui.vertical(|ui| {
-                                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No characters yet.");
+                                crate::theme::note(ui, crate::theme::Tone::Gold, "No characters yet.");
                             });
                         }
                         let sel = hs.cast_sel.min(hs.cast.len().saturating_sub(1));
@@ -1611,7 +1612,7 @@ impl Engine {
                     });
                 }
                 HTab::Moments => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a moment on the left. Events unlock it by its id.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Pick a moment on the left. Events unlock it by its id.");
                     crate::theme::kit::Fold::new("Pictures: optimise, thumbnails, atlas").default_open(false).show(ui, |ui| {
                         super::pictures::ui(ui, &mut self.xf.pics, &proj);
                     });
@@ -2157,7 +2158,7 @@ impl Engine {
                                 ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::TEXT));
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
+                            crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         });
@@ -2294,7 +2295,7 @@ impl Engine {
                     super::projset::ui(ui, &mut hs.ps, &proj);
                 }
                 HTab::Events => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an event on the left, or make one.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Pick an event on the left, or make one.");
                     {
                         let have = installed_kits(&proj);
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("kits_have"), have));
@@ -2499,9 +2500,9 @@ impl Engine {
                                             page["commands"] = json!(cmds);
                                         } else {
                                             let mut cmds: Vec<Value> = hs.ev["commands"].as_array().cloned().unwrap_or_default();
-                                            crate::forge_ui::callout(
+                                            crate::theme::note(
                                                 ui,
-                                                crate::forge_ui::Tone::Teal,
+                                                crate::theme::Tone::Teal,
                                                 "Common event: run it from another event with 'Run a common event'.",
                                             );
                                             cmd_list(ui, &mut cmds, &files, 0);
@@ -2514,9 +2515,9 @@ impl Engine {
                                     });
                                 });
                         } else {
-                            crate::forge_ui::callout(
+                            crate::theme::note(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::theme::Tone::Teal,
                                 "Pick an event, or make a new one. Put the file on a KilnEvent node (Area2D) in a scene, or use it from other events.",
                             );
                         }

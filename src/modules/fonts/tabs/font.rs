@@ -1498,9 +1498,9 @@ impl FontTab {
             }
             if self.list_missing && done == total {
                 ui.add_space(16.0);
-                crate::forge_ui::callout(
+                crate::theme::note(
                     ui,
-                    crate::forge_ui::Tone::Teal,
+                    crate::theme::Tone::Teal,
                     "Every character is drawn. Export the font with the button at the top right.",
                 );
             }
@@ -1785,7 +1785,7 @@ impl FontTab {
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
             ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT));
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print the boxes, fill them in, then scan or photograph them.");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "Print the boxes, fill them in, then scan or photograph them.");
             ui.add_space(12.0);
             let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
             let step = |ui: &mut egui::Ui, n: u8, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
@@ -1808,14 +1808,14 @@ impl FontTab {
                 ui.spacing_mut().item_spacing = vec2(gap, gap);
                 step(ui, 1, "Choose the pages", &mut body1);
                 step(ui, 2, "Print and fill them in", &mut |ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print at 100%. Use a dark pen and sit each letter on the baseline.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Print at 100%. Use a dark pen and sit each letter on the baseline.");
                     ui.add_space(6.0);
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
                     if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Save template pages…").strong())).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
+                    crate::theme::note(ui, crate::theme::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
                     ui.add_space(12.0);
                     if ui.add_enabled(has_layouts, crate::theme::kit::Button::new(egui::RichText::new("Import filled pages…").strong())).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
                     if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::TEXT_MUTED)); }

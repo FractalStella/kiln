@@ -274,7 +274,9 @@ impl Code {
                         RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::TEXT_SECONDARY),
                     );
                     if let install::Job::Failed(e) = other {
-                        ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
+                        let advice = crate::util::text::network_advice(e);
+                        ui.label(RichText::new(format!("The download failed. {advice}")).color(theme::DANGER));
+                        theme::details(ui, "csharp", e);
                     }
                     if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
                         if let Some(setup) = crate::csharp::setup() {

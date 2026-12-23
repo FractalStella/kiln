@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::Tone;
 #[test]
 fn the_widgets_lay_out_without_overlapping_text() {
     let ctx = egui::Context::default();
@@ -15,7 +16,7 @@ fn the_widgets_lay_out_without_overlapping_text() {
                     theme::kit::chip(ui, "On", Tone::Moss);
                     theme::kit::chip(ui, "Needs restart", Tone::Gold);
                 });
-                callout(ui, Tone::Gold, "The compatibility renderer ignores these settings.");
+                theme::note(ui, Tone::Gold, "The compatibility renderer ignores these settings.");
                 theme::kit::form_row(ui, "Sharpness", "How sharp", |ui| toggle(ui, &mut on, "Use threads", "Faster"));
                 theme::segmented_str(ui, &mut v, &[("a", "Balanced", ""), ("b", "Light", "")]);
             });

@@ -227,7 +227,7 @@ impl Rig2d {
         });
         let Some(a) = self.cur_anim().cloned() else { return };
         let Some(tg) = self.sel_target() else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Select a bone or layer to edit its curves.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Select a bone or layer to edit its curves.");
             return;
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());

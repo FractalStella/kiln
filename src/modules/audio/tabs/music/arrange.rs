@@ -394,7 +394,7 @@ impl Music {
                 if ui.input(|i| i.pointer.any_released()) && r.hovered() && !r.dragged() {}
             }
             if list.is_empty() {
-                crate::forge_ui::empty(ui, "plus", "Nothing here yet", "Record or add sounds first.");
+                crate::theme::empty_note(ui, "star", "Nothing here yet", "Record or add sounds first.");
             }
         });
         let _ = si;

@@ -220,7 +220,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
                     Origin::Kiln => "Kiln plugin",
                     Origin::Project => "Your script",
                 },
-                if c.origin == Origin::Kiln { crate::forge_ui::Tone::Ember } else { crate::forge_ui::Tone::Teal },
+                if c.origin == Origin::Kiln { crate::theme::Tone::Ember } else { crate::theme::Tone::Teal },
             ),
             "Where this comes from",
             match c.origin {
@@ -342,7 +342,8 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
 }
 
 fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, nav: &mut Option<Target>) {
-    use crate::forge_ui::{self as f, Tone};
+    use crate::forge_ui as f;
+    use crate::theme::Tone;
     ui.add_space(8.0);
     egui::Frame::NONE.fill(theme::DOCK).corner_radius(10).stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -424,7 +425,8 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 }
 
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
-    use crate::forge_ui::{self as f, Tone};
+    use crate::forge_ui as f;
+    use crate::theme::Tone;
     ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT));
     ui.label(
         RichText::new("Shift+F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
@@ -566,7 +568,7 @@ impl Reference {
                     } else {
                         let hits = d.search(&st.query, 80); let mut last = String::new();
                         for h in &hits { if h.group != last { heading(ui, &h.group); last = h.group.clone(); } let r = crate::theme::kit::selectable_label(ui, st.cur == Some(h.target.clone()), &h.label); if !h.detail.is_empty() { r.clone().on_hover_text(&h.detail); } if r.clicked() { nav = Some(h.target.clone()); } }
-                        if hits.is_empty() { crate::forge_ui::empty(ui, "book", "Nothing found", "Try fewer letters, or search for a class name."); }
+                        if hits.is_empty() { crate::theme::empty_note(ui, "search", "Nothing found", "Try fewer letters, or search for a class name."); }
                     }
                 });
                 });

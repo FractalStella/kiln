@@ -142,7 +142,7 @@ impl BuildTab {
             );
             if enter {
                 if targets.is_empty() {
-                    self.toast("Select the brushes to clip first");
+                    crate::modules::notify_brief("Select the brushes to clip first");
                 } else {
                     let keep = self.lv.clip.keep;
                     self.run(scene, |sc, sel| clip_brushes(sc, sel, p, n, keep));
@@ -212,7 +212,7 @@ impl BuildTab {
         let t = self.lv.clip.wall.max(0.01);
         let ids = self.clip_targets(scene);
         if ids.is_empty() {
-            self.toast("Select solid brushes to hollow");
+            crate::modules::notify_brief("Select solid brushes to hollow");
             return;
         }
         self.run(scene, |sc, sel| {

@@ -188,9 +188,9 @@ impl Rig2d {
             (s.states.clone(), s.states.iter().map(|n| d.nodes.get(*n).map_or("?".into(), |x| x.name.clone())).collect())
         };
         if states.is_empty() {
-            crate::forge_ui::empty(
+            crate::theme::empty_note(
                 ui,
-                "plus",
+                "star",
                 "No options yet",
                 "drag layers onto this set in the layer list (or right-click > Move to group).",
             );
@@ -299,7 +299,7 @@ impl Rig2d {
             if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
             if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Keys 1-9 pick an option (Animate: records a step key).");
+        crate::theme::note(ui, crate::theme::Tone::Gold, "Keys 1-9 pick an option (Animate: records a step key).");
     }
     fn bind_switch_options(&mut self, sw: Id) {
         let set: Vec<u32> = match &self.doc {

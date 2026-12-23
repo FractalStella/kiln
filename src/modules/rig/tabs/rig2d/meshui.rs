@@ -637,7 +637,7 @@ impl Rig2d {
         let bones: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
-            if bones.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Draw bones first (B in Setup)."); return; }
+            if bones.is_empty() { crate::theme::note(ui, crate::theme::Tone::Gold, "Draw bones first (B in Setup)."); return; }
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
             crate::theme::kit::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if crate::theme::kit::selectable_label(ui, self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
             for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { crate::theme::kit::selectable_value(ui, &mut self.wp_mode, m, l).on_hover_text(tip); }

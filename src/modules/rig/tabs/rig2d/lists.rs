@@ -653,11 +653,7 @@ impl Rig2d {
             ctx,
             |ui| {
                 ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
-                crate::forge_ui::callout(
-                    ui,
-                    crate::forge_ui::Tone::Gold,
-                    "Their animation keys are removed too. Ctrl+Z brings everything back.",
-                );
+                crate::theme::note(ui, crate::theme::Tone::Gold, "Their animation keys are removed too. Ctrl+Z brings everything back.");
                 ui.horizontal(|ui| {
                     if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
                         act = Some(true);

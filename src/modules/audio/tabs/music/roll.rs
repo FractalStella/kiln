@@ -115,9 +115,9 @@ pub fn toolbar(ui: &mut egui::Ui, st: &mut RollUi, song: &Song) {
             ui.painter().rect_filled(rc, 2.0, TRACK_COLORS[ti % 8]);
             ui.label(&t.name);
         }
-        crate::forge_ui::callout(
+        crate::theme::note(
             ui,
-            crate::forge_ui::Tone::Teal,
+            crate::theme::Tone::Teal,
             "click = note, drag edge = length, right-click = delete, Shift+drag ruler = loop, Ctrl+wheel = zoom",
         );
     });

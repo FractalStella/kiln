@@ -63,7 +63,7 @@ impl BuildTab {
     fn mp_warn(&mut self) {
         if self.mp.warned.is_none_or(|t| t.elapsed().as_secs_f32() > 3.0) {
             self.mp.warned = Some(Instant::now());
-            self.toast("That part has no texture - use \"Make paintable\" in the Look tab");
+            crate::modules::notify_brief("That part has no texture - use \"Make paintable\" in the Look tab");
         }
     }
 
@@ -205,7 +205,7 @@ impl BuildTab {
                 cx.shared.update_texture(id, t.w, t.h, (*px).clone());
             }
         }
-        self.toast("Undid paint stroke");
+        crate::modules::notify_brief("Undid paint stroke");
         true
     }
 
@@ -251,9 +251,9 @@ impl BuildTab {
                         self.active_mat = Some(m);
                         self.commit(scene, "make paintable");
                         self.set_tool(Tool::ModelPaint);
-                        self.toast(crate::pl(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())));
+                        crate::modules::notify_brief(crate::pl(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())));
                     }
-                    Err(e) => self.toast(format!("{e:#}")),
+                    Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
             }
             ui.horizontal(|ui| {
@@ -314,7 +314,7 @@ impl BuildTab {
                     ui.small("Yellow outlines = where the selected faces live on the texture.");
                 }
             } else {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The active material has no texture.");
+                crate::theme::note(ui, crate::theme::Tone::Teal, "The active material has no texture.");
             }
         });
     }

@@ -494,7 +494,7 @@ impl ProjSet {
 }
 
 fn info(ui: &mut egui::Ui, s: &str) {
-    crate::forge_ui::callout(ui, if s.starts_with("No ") { crate::forge_ui::Tone::Gold } else { crate::forge_ui::Tone::Teal }, s);
+    crate::theme::note(ui, if s.starts_with("No ") { crate::theme::Tone::Gold } else { crate::theme::Tone::Teal }, s);
 }
 fn pick_res(proj: &Path, p: &Path) -> String {
     if p.starts_with(proj) { super::res_path(proj, p) } else { p.display().to_string() }
@@ -648,7 +648,7 @@ fn add_new_action(st: &mut ProjSet) -> bool {
 
 fn pad_status(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     use super::pad;
-    use crate::forge_ui::{Tone, callout};
+    use crate::theme::{Tone, note as callout};
     pad::ensure(ui.ctx());
     if !pad::working() && pad::started() {
         callout(
@@ -733,7 +733,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         ui.add(crate::theme::kit::TextEdit::search(&mut st.afilter, "Filter actions").desired_width(160.0));
         crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", "");
         {
-            use crate::forge_ui::Tone;
+            use crate::theme::Tone;
             use crate::theme::kit::chip;
             let names = super::pad::names();
             if !super::pad::working() {
@@ -1284,13 +1284,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 }
                 ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                 if !p.version.is_empty() {
-                    crate::theme::kit::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
+                    crate::theme::kit::chip(ui, &p.version, crate::theme::Tone::Plain);
                 }
                 crate::forge_ui::tip(
                     crate::theme::kit::chip(
                         ui,
                         if p.enabled { "On" } else { "Off" },
-                        if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
+                        if p.enabled { crate::theme::Tone::Moss } else { crate::theme::Tone::Plain },
                     ),
                     if p.enabled { "Switched on" } else { "Switched off" },
                     "Tick the box to change it. It is saved with the game.",

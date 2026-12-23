@@ -1089,7 +1089,12 @@ impl Tiles {
         });
         if self.map.sets.is_empty() {
             ui.add_space(10.0);
-            crate::forge_ui::empty(ui, "plus", "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles", "");
+            crate::theme::empty_note(
+                ui,
+                "star",
+                "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles",
+                "",
+            );
             return;
         }
         crate::theme::kit::ComboBox::from_id_salt("tiles_set")

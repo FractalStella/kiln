@@ -128,7 +128,8 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
 }
 
 pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Context) {
-    use crate::forge_ui::{self as f, Tone};
+    use crate::forge_ui as f;
+    use crate::theme::Tone;
     use crate::theme::kit::Tile;
     if !st.chosen {
         st.chosen = true;
@@ -194,7 +195,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         if let Some(e) = &st.error {
-            f::callout(ui, Tone::Gold, &format!("The export stopped: {e}"));
+            crate::theme::note(ui, Tone::Gold, &format!("The export stopped: {e}"));
         }
         for out in st.made.clone() {
             ui.horizontal_wrapped(|ui| {

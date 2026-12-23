@@ -489,7 +489,8 @@ impl Studio {
             self.open_mic();
         }
         if self.rec.is_none() {
-            self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default());
+            let what = "Could not open the microphone. Pick another at the top.";
+            crate::modules::notify_detail(crate::modules::Level::Error, what, self.rec_err.clone());
             return;
         }
         crate::sfx::play::stop();
@@ -1269,7 +1270,8 @@ impl Studio {
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
             })) });
-            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, format!("Microphone: {e}")).on_hover_text("Pick another device at the top, or check that no other program holds the mic exclusively"); }
+            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, "The microphone is not working. Pick another at the top, or close other programs using it.");
+                crate::theme::details(ui, "mic", e); }
         });
     }
 
@@ -1373,7 +1375,7 @@ impl Studio {
             return;
         };
         let Some(m) = self.mip(take) else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "This take has no audio (missing source)");
+            crate::theme::note(ui, crate::theme::Tone::Teal, "This take has no audio (missing source)");
             return;
         };
         let regions: Vec<wave::Region> = self
@@ -1576,7 +1578,7 @@ impl Studio {
                 );
             }
             if chain.is_empty() {
-                crate::forge_ui::empty(ui, "plus", "No processing - clips stay raw", "");
+                crate::theme::empty_note(ui, "star", "No processing - clips stay raw", "");
             }
         });
         if let Some(i) = learn {

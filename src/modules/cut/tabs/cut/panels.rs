@@ -674,7 +674,7 @@ impl Cut {
                         match self.insp {
                             1 => {
                                 if c.fx.is_empty() {
-                                    crate::forge_ui::empty(ui, "plus", "No effects yet", "Drag one from Effects (left) onto the clip.");
+                                    crate::theme::empty_note(ui, "star", "No effects yet", "Drag one from Effects (left) onto the clip.");
                                 }
                                 let mut del = None;
                                 let mut up = None;

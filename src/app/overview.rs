@@ -517,7 +517,7 @@ impl Overview {
                 "git",
                 Box::new(move |ui, acts| {
                     // read_git only knows the folder is a repository; without git its details are empty.
-                    if !crate::forge_ui::git_missing(ui) {
+                    if !crate::theme::git_missing(ui) {
                         return;
                     }
                     quiet(

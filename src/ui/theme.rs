@@ -16,9 +16,12 @@ mod colours;
 pub use colours::*;
 mod plate;
 pub use plate::note_plate;
+mod note;
+pub use note::{Tone, details, failure, git_missing, note, tone_color};
 mod states;
 pub use states::{
-    StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, loading_state, missing_file_state, offline_state, state_card,
+    StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, empty_note, error_state, loading_state, missing_file_state, offline_state,
+    state_card,
 };
 /// How rest, hovered, pressed, selected, greyed, wrong and focused look.
 pub mod look;

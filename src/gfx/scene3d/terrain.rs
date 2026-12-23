@@ -456,7 +456,7 @@ impl BuildTab {
 
     pub(super) fn add_decal(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, pl: &ops::Place) -> bool {
         let Some(tex) = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex) else {
-            self.toast("Pick a texture in the Textures shelf first: the decal uses it");
+            crate::modules::notify_brief("Pick a texture in the Textures shelf first: the decal uses it");
             return false;
         };
         let (tw, th, tname) = cx.shared.texture(tex).map(|t| (t.w, t.h, t.name.clone())).unwrap_or((64, 64, "decal".into()));

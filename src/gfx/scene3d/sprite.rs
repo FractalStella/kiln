@@ -67,9 +67,9 @@ impl BuildTab {
         crate::ui::menu::sub(ui, "bones", "Rig sprite", |ui| {
             let list = crate::rigasset::list();
             if list.is_empty() {
-                crate::forge_ui::empty(
+                crate::theme::empty_note(
                     ui,
-                    "plus",
+                    "star",
                     "No Rig assets yet",
                     "In Rig: Export > Kiln asset saves one (every clip, ready to place here)",
                 );
@@ -87,7 +87,7 @@ impl BuildTab {
                                 add_sprite(scene, &mut self.sel, cx.shared, &a.name, w, h, px, Some((a.name.clone(), c.name.clone())), &pl);
                                 self.commit(scene, "add rig sprite");
                             } else {
-                                self.toast("Could not read that Rig asset's sheet: save it again from Rig");
+                                crate::modules::notify_brief("Could not read that Rig asset's sheet: save it again from Rig");
                             }
                             ui.close();
                         }
@@ -107,7 +107,7 @@ impl BuildTab {
                 add_sprite(scene, &mut self.sel, cx.shared, &n, w, h, px, None, &pl);
                 self.commit(scene, "add sprite");
             }
-            None => self.toast("That file is not an image Kiln can read"),
+            None => crate::modules::notify_brief("That file is not an image Kiln can read"),
         }
     }
     pub(super) fn sprite_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {

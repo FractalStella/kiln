@@ -70,9 +70,9 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide` | same |
 | **Messages and help** | | |
-| Empty, loading, error, offline screens, progress | `theme::empty_state`, `loading_state`, `error_state` (2.14) | same |
-| Message after an action, with Undo | `modules::notify`, shown by the shell (2.14) | same |
-| Note inside a panel | `theme::note`, being built (2.14) | `forge_ui::callout` |
+| Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
+| Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
+| Note inside a panel | `theme::note`, `theme::git_missing` | same |
 | What a module can do, its keys, rebinding | `ui::actions` with `ui::keymap`; window `ui::shortcuts_window` (2.19) | same |
 | Help window (F1) | `ui::help`, being built (2.19, topics 2.25) | the shell's F1 window |
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::actions` (2.20) | same |

@@ -406,8 +406,9 @@ impl Default for PicState {
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
-    use crate::forge_ui::{self as f, Tone};
-    f::callout(ui, Tone::Teal, "Your original pictures are never changed.");
+    use crate::forge_ui as f;
+    use crate::theme::Tone;
+    crate::theme::note(ui, Tone::Teal, "Your original pictures are never changed.");
     crate::theme::kit::section_card(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
         crate::theme::kit::form_row(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg"));
@@ -622,7 +623,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         },
     );
     if !st.msg.is_empty() {
-        f::callout(ui, Tone::Moss, &st.msg.clone());
+        crate::theme::note(ui, Tone::Moss, &st.msg.clone());
     }
 }
 
