@@ -25,7 +25,7 @@ impl Widget for DragValue<'_> {
     /// As wide as the longest number of its range, and never narrower than it was, so what stands beside it keeps its
     /// place while the number changes.
     fn ui(self, ui: &mut Ui) -> Response {
-        let key = ui.next_auto_id().with("number_width");
+        let key = ui.next_auto_id().with(("number_width", &self.around));
         let longest = self.range.map_or(0.0, |range| {
             let font = ui.style().drag_value_text_style.resolve(ui.style());
             let text = longest_number(range, self.decimals) + &self.around;

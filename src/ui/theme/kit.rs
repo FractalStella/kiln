@@ -130,6 +130,8 @@ impl Widget for RadioButton<'_> {
 #[must_use]
 pub struct ComboBox<'a> {
     inner: egui::ComboBox<'a>,
+    /// What egui makes the button's id from, in the same way as its own constructors.
+    salt: IdSalt,
     width: Option<f32>,
 }
 
@@ -232,14 +234,18 @@ impl<'a> RadioButton<'a> {
 }
 
 impl<'a> ComboBox<'a> {
+    fn made(salt: IdSalt, inner: egui::ComboBox<'a>) -> Self {
+        Self { inner: inner.icon(closed_arrow), salt, width: None }
+    }
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
-        Self { inner: egui::ComboBox::new(id_salt, label).icon(closed_arrow), width: None }
+        Self::made(IdSalt::new(&id_salt), egui::ComboBox::new(id_salt, label))
     }
     pub fn from_label(label: impl IntoAtoms<'a>) -> Self {
-        Self { inner: egui::ComboBox::from_label(label).icon(closed_arrow), width: None }
+        let label = label.into_atoms();
+        Self::made(label.salt(), egui::ComboBox::from_label(label))
     }
     pub fn from_id_salt(id_salt: impl AsIdSalt) -> Self {
-        Self { inner: egui::ComboBox::from_id_salt(id_salt).icon(closed_arrow), width: None }
+        Self::made(IdSalt::new(&id_salt), egui::ComboBox::from_id_salt(id_salt))
     }
     pub fn width(self, width: f32) -> Self {
         Self { width: Some(width), ..self }
@@ -281,10 +287,13 @@ impl<'a> ComboBox<'a> {
 
     /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
     fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
-        let key = ui.next_auto_id().with("choice_width");
+        let button = ui.make_persistent_id(self.salt);
+        let key = button.with("choice_width");
         let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));
         let (resp, out) = show(self.inner.width(least).popup_style(crate::ui::menu::style.into()), ui);
-        steady::keep(ui, key, resp.rect.width(), least);
+        // The answer's own area holds the label too.
+        let drawn = ui.ctx().read_response(button).map_or(least, |r| r.rect.width());
+        steady::keep(ui, key, drawn, least);
         finish(ui, resp);
         out
     }
