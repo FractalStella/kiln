@@ -256,7 +256,7 @@ pub const MODULES: &[Module] = &[
         id: "customize",
         group: "kiln",
         title: "Settings",
-        tagline: "Look, keys, sound and storage",
+        tagline: "Look, keys, storage",
         blurb: "How Kiln looks, sounds and behaves, its keys, updates and licences, and what you imported with the space it takes",
         tabs: &["customize"],
         ext: "",

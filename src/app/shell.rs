@@ -1194,6 +1194,8 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
 #[cfg(test)]
 pub fn audit_hook() {
     std::panic::set_hook(Box::new(|info| {
+        // Without this a failed test names itself and not its reason.
+        eprintln!("{info}");
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         let ours: Vec<&str> = trace
             .lines()

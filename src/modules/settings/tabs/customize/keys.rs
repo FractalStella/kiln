@@ -99,7 +99,7 @@ impl Keys {
             }
             let lists = || all.iter().filter(|m| before.is_none_or(|id| id == m.id)).flat_map(|m| m.lists.iter());
             let changed = lists().any(|l| keymap::any_changed(l.id));
-            if theme::icon_btn_if(ui, changed, "undo", &format!("Put back every default key: {name}")).clicked() {
+            if theme::icon_btn_if(ui, changed, "reset", &format!("Put back every default key: {name}")).clicked() {
                 lists().for_each(|l| keymap::reset_tab(l.id));
                 self.stop();
             }
