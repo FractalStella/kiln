@@ -418,6 +418,15 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
+    if let Some(more) = menu_more(ui, ws) {
+        ask = Some(more);
+    }
+    ask
+}
+
+/// The rarer project actions: the end of the project menu, and the More menu beside Home's project list.
+pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
+    let mut ask = None;
     if crate::ui::menu::item(ui, "open", "Open Godot game…")
         .on_hover_text("Pick the game's folder: it becomes a Kiln game where it is")
         .clicked()

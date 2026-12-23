@@ -27,21 +27,16 @@ impl Shell {
             self.home.overview.tick(folder.as_deref(), &jam, ctx);
         }
         self.home.used.clear();
-        self.home.last_used.clear();
+        self.home.counting = false;
         if let (Some(files), Some(folder)) = (here, self.ws.current.clone()) {
-            for (t, _, m) in files {
+            for (_, _, m) in files {
                 *self.home.used.entry(m.id).or_default() += 1;
-                let newest = self.home.last_used.entry(m.id).or_insert(t);
-                *newest = (*newest).max(t);
             }
             let games = self.games_here(&folder);
             if !games.is_empty() {
                 *self.home.used.entry("engine").or_default() += 1;
-                // A game has no Kiln file: its folder's time stands for when it last changed.
-                if let Some(t) = games.iter().map(|g| mtime(g)).max() {
-                    self.home.last_used.insert("engine", t);
-                }
             }
+            self.home.counting = self.home.used.is_empty() && self.ws_files.busy();
             if self.ws_files.busy() {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
@@ -66,7 +61,6 @@ impl Shell {
                 home::Act::SetPins(v) => self.prefs.pins = Some(v),
                 home::Act::SignIn => crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or("")),
                 home::Act::Pull => self.home.overview.pull(ctx),
-                home::Act::Fetch => self.home.overview.fetch(ctx),
                 home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
                 home::Act::WelcomeSeen => self.home.overview.welcome = None,
                 home::Act::MoveGroup(group, step) => {
@@ -113,6 +107,7 @@ impl Shell {
         }
         let after = self.wall_state();
         self.home_undo.changed(before, &after);
+        self.search_as_you_type(ctx);
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.prefs_window(ctx);
@@ -137,13 +132,21 @@ impl Shell {
         }
     }
 
+    // Typing on Home, with no box, window or dialog to take it, opens Search holding what was typed.
+    fn search_as_you_type(&mut self, ctx: &egui::Context) {
+        let covered = egui::Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer()).is_some();
+        if covered || self.palette.is_some() || self.info.is_some() || ctx.text_edit_focused() {
+            return;
+        }
+        if let Some(query) = ctx.input(|i| home::search_start(&i.events)) {
+            self.palette = Some(Palette { query, seeded: true, ..Default::default() });
+        }
+    }
+
     // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) on Home undo and redo wall changes.
     fn home_undo_keys(&mut self, ctx: &egui::Context) {
-        // Home's search box keeps the focus, so an empty search still lets Ctrl+Z undo the wall;
-        // while there is text, Ctrl+Z belongs to the text.
-        // Other boxes (Add a module search, project dialogs) keep their own Ctrl+Z.
-        let own_box = ctx.memory(|m| m.focused()) == Some(home::find_id());
-        if ctx.text_edit_focused() && (!own_box || !self.home.find.is_empty()) {
+        // A text box (Add a module's search, project dialogs) keeps its own Ctrl+Z.
+        if ctx.text_edit_focused() {
             return;
         }
         let redo = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
