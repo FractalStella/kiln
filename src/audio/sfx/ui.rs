@@ -491,7 +491,7 @@ impl Editor {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(crate::theme::main_button("Play")).on_hover_text("Space").clicked()
+            if crate::theme::primary_button(ui, "", "Play", "").on_hover_text("Space").clicked()
                 || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused())
             {
                 self.tag += 1;
@@ -552,8 +552,7 @@ impl Editor {
                 }
                 ui.horizontal(|ui| {
                     ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
-                    if ui
-                        .add_enabled(!regions.is_empty(), crate::theme::main_button(&format!("Create {} sounds", regions.len())))
+                    if crate::theme::primary_button_if(ui, !regions.is_empty(), "", &format!("Create {} sounds", regions.len()))
                         .on_disabled_hover_text("There are no marked parts to split off yet")
                         .clicked()
                     {

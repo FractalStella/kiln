@@ -1061,7 +1061,7 @@ impl Studio {
             });
             let mut done = None;
             ui.horizontal(|ui| {
-                if ui.add(crate::theme::main_button("Use this script").min_size(vec2(0.0, 28.0))).clicked() {
+                if crate::theme::primary_button(ui, "", "Use this script", "").clicked() {
                     done = Some(true);
                 }
                 if theme::quiet_button(ui, "Cancel", "").clicked() {
@@ -1089,7 +1089,7 @@ impl Studio {
             ui.add_space(2.0);
             ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(TEXT_SECONDARY));
             ui.add_space(8.0);
-            if ui.add(crate::theme::kit::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() {
+            if ui.add(crate::theme::kit::Button::new(RichText::new("Paste a script").strong())).clicked() {
                 self.script_edit = Some(String::new());
             }
             if theme::quiet_button(ui, "Load a .txt…", "A text file: one line per take, 'NAME: text' sets the character").clicked() {
@@ -1324,7 +1324,12 @@ impl Studio {
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                kit::toggle(ui, &mut self.bypass, "Bypass FX", "B - listen to the raw recording instead of the processed clip (A/B)");
+                crate::theme::kit::switch(
+                    ui,
+                    &mut self.bypass,
+                    "Bypass FX",
+                    "B - listen to the raw recording instead of the processed clip (A/B)",
+                );
             });
         });
         ui.add_space(4.0);
@@ -1409,10 +1414,7 @@ impl Studio {
         ui.horizontal_wrapped(|ui| {
             let has_sel = self.wave.sel_sorted().is_some();
             if ui
-                .add_enabled(
-                    has_sel,
-                    crate::theme::kit::Button::new(RichText::new("✂  Make clip from selection").strong()).min_size(vec2(0.0, 28.0)),
-                )
+                .add_enabled(has_sel, crate::theme::kit::Button::new(RichText::new("✂  Make clip from selection").strong()))
                 .on_disabled_hover_text("Drag over the waveform to select a part first")
                 .on_hover_text("Enter - drag across the waveform first")
                 .clicked()

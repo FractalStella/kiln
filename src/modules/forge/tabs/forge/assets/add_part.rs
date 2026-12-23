@@ -342,20 +342,12 @@ pub(super) fn window(
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let can: bool = !selected.is_empty() && info(selected);
-            if ui
-                .add_enabled(can, crate::theme::main_button("Create").min_size(vec2(96.0, 30.0)))
-                .on_disabled_hover_text("Pick a kind of node first")
-                .clicked()
+            if crate::theme::primary_button_if(ui, can, "", "Create").on_disabled_hover_text("Pick a kind of node first").clicked()
                 || (can && theme::enter_ctx(ctx))
             {
                 created = Some(selected.clone());
             }
-            if ui
-                .add_sized(
-                    [96.0, 30.0],
-                    crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(96.0, 30.0)),
-                )
-                .clicked()
+            if ui.add(crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).wide(96.0)).clicked()
                 || theme::esc_pressed(ctx)
             {
                 close = true;

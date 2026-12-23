@@ -25,7 +25,12 @@ pub mod look;
 pub use look::{DropEdge, FOCUS_RING_WIDTH, drop_line, focus_ring};
 mod buttons;
 pub mod kit;
-pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide};
+use buttons::split_arrow;
+pub use buttons::{
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, icon_btn, icon_btn_if, icon_text_button, icon_toggle, primary_button, primary_button_if,
+    quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+};
+pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
@@ -36,13 +41,11 @@ mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
-    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_text_button, icon_text_button_min, icon_tip, icon_toggle,
-    infer_glyph, main_button, named, not_reworked_corner, parse_number, percent_slider, primary_button, quiet_button, section, section_row,
-    section_title, segmented, segmented_rows, segmented_str, set_accent, slider, slider_row, small, status_item, steady_tip,
-    stretch_button, stretch_symbol, tinted_icon_button, tool_button, top_bar,
+    EXPORT_WIDTH, accent, bar_row, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint, group,
+    icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, percent_slider, section, section_row,
+    section_title, set_accent, slider, slider_row, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
 };
-pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, icon_toggle_tinted, segmented_icons};
+pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
@@ -71,9 +74,7 @@ pub mod text {
     /// Secondary details: shortcut keys, hints, metadata.
     pub const SMALL: f32 = 11.0;
     /// Most text: buttons, labels, lists.
-    pub const BODY: f32 = 13.0;
-    /// Panel tabs, panel body rows and values (docs/design.md, Redesign system).
-    pub const PANEL: f32 = 12.0;
+    pub const BODY: f32 = 12.0;
     /// Headings inside panels and cards, and the question on a start screen.
     pub const HEADING: f32 = 16.0;
     /// Screen and section titles.
@@ -89,7 +90,7 @@ use spacing::*;
 pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, fit_width, set_density, size};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
-    pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
+    pressed_outside_windows, row, spacing_rules, submitted,
 };
 
 /// A role with transparency: `a(ACCENT, 70)`.

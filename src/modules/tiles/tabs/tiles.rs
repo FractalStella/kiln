@@ -1255,8 +1255,7 @@ impl Tiles {
                 ui.horizontal(|ui| {
                     let on = self.map.layers[i].visible;
                     if ui
-                        .add_sized(
-                            [22.0, 26.0],
+                        .add(
                             crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                 theme::ACCENT
                             } else {
@@ -1264,7 +1263,7 @@ impl Tiles {
                             }))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .frame(false)
-                            .min_size(vec2(22.0, crate::theme::size::CONTROL)),
+                            .wide(22.0),
                         )
                         .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                         .clicked()
@@ -1465,7 +1464,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::main_button("Create")).clicked() { make = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if crate::theme::primary_button(ui, "", "Create", "").clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -1901,7 +1900,7 @@ impl Tab for Tiles {
                 ui.add_space(8.0);
                 ui.add_space(4.0);
                 if ui
-                    .add(crate::theme::kit::Button::selectable(self.grid, "Grid").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::selectable(self.grid, "Grid"))
                     .on_hover_text(if draw { "Pixel grid in the tile" } else { "Show the tile grid on the map" })
                     .clicked()
                 {

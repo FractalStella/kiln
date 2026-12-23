@@ -334,7 +334,7 @@ pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> 
 pub fn field(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) -> Response {
     let width = ui.available_width().max(60.0);
     let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
-        .right_text(egui::RichText::new("▾").size(crate::theme::text::SMALL).color(TEXT_MUTED))
+        .right_text(crate::theme::kit::arrow())
         .min_size(vec2(width, size::CONTROL))
         .fill(crate::theme::BAR)
         .corner_radius(2.0)

@@ -334,7 +334,7 @@ impl Paint {
         let row = vec2(ui.available_width(), crate::theme::size::HEADER);
         ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(l) = self.live.as_mut() {
-                crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
+                crate::theme::kit::switch(ui, &mut l.preview, "Preview", "")
                     .on_hover_text("Show the change on the canvas while the window is open");
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -449,7 +449,7 @@ impl Paint {
                 ui.add(BarSlider::new(&mut b[0], -100.0..=100.0, "Cyan to red").icon("blend", crate::theme::GROUP_1).thin());
                 ui.add(BarSlider::new(&mut b[1], -100.0..=100.0, "Magenta to green").icon("blend", crate::theme::GROUP_4).thin());
                 ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6).thin());
-                crate::theme::chip_toggle(ui, &mut p.balance_luma, "Preserve luminosity")
+                crate::theme::kit::switch(ui, &mut p.balance_luma, "Preserve luminosity", "")
                     .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
             }
             Kind::GradientMap => {

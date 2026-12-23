@@ -1,38 +1,5 @@
 use super::*;
 
-pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title));
-    let p = ui.painter();
-    let on = ui.is_enabled();
-    let hot = resp.hovered() && on;
-    look::choice(p, rect, look::State::of(&resp, selected));
-    focus_ring(ui, &resp);
-    let col = if !on {
-        a(TEXT_MUTED, 150)
-    } else if id == "delete" {
-        DANGER
-    } else if selected {
-        ACCENT
-    } else if hot {
-        TEXT
-    } else {
-        TEXT_SECONDARY
-    };
-    glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
-    steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(body(ui), semibold())).color(TEXT));
-            if !shortcut.is_empty() {
-                ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
-            }
-        });
-        if !desc.is_empty() {
-            ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
-        }
-    })
-}
-
 /// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
 /// egui's own tooltips now do the same for a pen (`ui::pointer::steady_hover` hides its shiver from egui), so this only
 /// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155).
@@ -54,38 +21,6 @@ pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui
         resp.show_tooltip_ui(add);
     }
     resp
-}
-
-pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    icon_text_button_min(ui, id, text, selected, tip, 0.0)
-}
-
-/// `icon_text_button` at least `min_width` wide: a menu of them stacks as equal rows, easy to hit.
-/// A shortcut at the end of `text` ("Search  Ctrl+K") is drawn as key caps at the right end.
-pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
-    let (text, keys) = crate::theme::split_keys(text);
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(body(ui), semibold()), TEXT);
-    let keys_w = super::buttons::keys_room(ui.painter(), keys);
-    // With no words the button is a square icon button: the icon sits in its middle, with no room kept for a label.
-    let bare = text.is_empty() && keys.is_empty();
-    let w = if bare { 30.0f32.max(min_width) } else { (35.0 + gal.size().x + keys_w).max(min_width) };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
-    // A bare icon button is named by its tooltip, for screen readers and for feature usage.
-    let name = if text.is_empty() { tip } else { text };
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
-    let p = ui.painter();
-    let hot = resp.hovered();
-    look::choice(p, rect, look::State::of(&resp, selected));
-    focus_ring(ui, &resp);
-    let col = if hot || selected { TEXT } else { TEXT_SECONDARY };
-    let at = if bare { rect.center().x } else { rect.min.x + 15.0 };
-    glyph(p, id, pos2(at, rect.center().y - 0.5), col);
-    p.text(pos2(rect.min.x + 28.0, rect.center().y), egui::Align2::LEFT_CENTER, text, FontId::new(body(ui), semibold()), col);
-    if !keys.is_empty() {
-        // TEXT_SECONDARY, not TEXT_MUTED: small muted text on the hover fill is under 4.5:1 (design.md, Colours).
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, TEXT_SECONDARY);
-    }
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
 /// Padding at the chip's ends and the width of its icon cell.
@@ -198,10 +133,6 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
         section(ui, "Export");
         add(ui);
     });
-}
-
-pub fn main_button(text: &str) -> crate::theme::kit::Button<'static> {
-    crate::theme::kit::Button::main(egui::RichText::new(text.to_string()).strong().color(TEXT_ON_ACCENT))
 }
 
 /// The icon a button label asks for, so plain text buttons still get one.
@@ -421,23 +352,6 @@ pub fn infer_glyph(text: &str) -> &'static str {
     }
 }
 
-pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
-    let glyph_id = if glyph_id.is_empty() { infer_glyph(text) } else { glyph_id };
-    let shown: &str = if glyph_id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(body(ui), semibold()), TEXT_ON_ACCENT);
-    let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
-    let p = ui.painter();
-    look::main(p, rect, look::State::of(&resp, false));
-    if !glyph_id.is_empty() {
-        glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), TEXT_ON_ACCENT);
-    }
-    p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, TEXT_ON_ACCENT);
-    focus_ring(ui, &resp);
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
-}
-
 pub fn destroys(label: &str) -> bool {
     [
         "Delete",
@@ -489,46 +403,6 @@ pub fn glyph_tint(id: &str) -> Color32 {
     }
 }
 
-/// A flat icon button in its own colour, for toolbars: Continue green, Stop red and so on. Greyed when the group is disabled.
-pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &str, shortcut: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
-    let on = ui.is_enabled();
-    let p = ui.painter();
-    if resp.is_pointer_button_down_on() && on {
-        p.rect_filled(rect, 6.0, a(tint, 60));
-    } else if resp.hovered() && on {
-        p.rect_filled(rect, 6.0, a(tint, 36));
-    }
-    if resp.has_focus() {
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
-    }
-    glyph(p, id, rect.center(), if on { tint } else { a(tint, 70) });
-    resp.on_hover_text(if shortcut.is_empty() { title.to_string() } else { format!("{title}  ({shortcut})") })
-}
-
-/// An on/off choice drawn as an outlined chip: off is quiet, on is tinted with a tick. Filled orange stays for the one main action of a screen.
-pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), if *on { TEXT } else { TEXT_SECONDARY });
-    let pad = ui.spacing().button_padding;
-    let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
-    let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), *on, text));
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    let p = ui.painter();
-    look::choice(p, rect, look::State::of(&resp, *on));
-    if *on {
-        glyph(p, "check", pos2(rect.min.x + 14.0, rect.center().y), ACCENT);
-    } else {
-        p.circle_stroke(pos2(rect.min.x + 14.0, rect.center().y), 4.5, Stroke::new(1.2, TEXT_MUTED));
-    }
-    p.galley(pos2(rect.min.x + 26.0, rect.center().y - gal.size().y / 2.0), gal, if *on { TEXT } else { TEXT_SECONDARY });
-    resp
-}
-
 /// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
 pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
     let (w, h) = (rect.width(), rect.height());
@@ -556,206 +430,11 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
     resp.on_hover_text(tip)
 }
 
-pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let ink = if destroys(text) { DANGER } else { TEXT };
-    let id = if destroys(text) { "delete" } else { infer_glyph(text) };
-    if id.is_empty() || text.chars().count() > 34 {
-        let r = ui
-            .add(crate::theme::kit::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
-        return if tip.is_empty() { r } else { r.on_hover_text(tip) };
-    }
-    let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(body(ui)), ink);
-    let (rect, r) = ui.allocate_exact_size(vec2(gal.size().x + 34.0, 28.0), egui::Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
-    let p = ui.painter();
-    look::choice(p, rect, look::State::of(&r, false));
-    let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
-    glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
-    p.galley(
-        pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0),
-        gal,
-        if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) },
-    );
-    focus_ring(ui, &r);
-    if tip.is_empty() { r } else { r.on_hover_text(tip) }
-}
-
-// Never wrap this in ui.scope: a scope takes the rest of the row, so horizontal_wrapped rows stop wrapping.
-pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
-    let padding = ui.spacing().button_padding;
-    ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-    let response = ui.add(crate::theme::kit::Button::new(text).min_size(vec2(20.0, 20.0)));
-    ui.spacing_mut().button_padding = padding;
-    response
-}
-
-pub fn segmented_rows(widths: &[f32], room: f32) -> Vec<(usize, f32, usize)> {
-    let mut out = vec![];
-    let (mut x, mut row) = (0.0f32, 0usize);
-    for (index, width) in widths.iter().enumerate() {
-        if x > 0.0 && x + width > room + 0.5 {
-            row += 1;
-            x = 0.0;
-        }
-        out.push((index, x, row));
-        x += width;
-    }
-    out
-}
-
-fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> Vec<(usize, f32, usize)> {
-    let rows = wrapped.last().map_or(1, |p| p.2 + 1);
-    let per = widths.len().div_ceil(rows);
-    let balanced = widths.chunks(per).all(|row| row.iter().sum::<f32>() <= room + 0.5);
-    let row_of: Vec<usize> = if balanced { (0..widths.len()).map(|i| i / per).collect() } else { wrapped.iter().map(|p| p.2).collect() };
-    let mut out = vec![];
-    let mut x = 0.0;
-    for index in 0..widths.len() {
-        let row = row_of[index];
-        if index == 0 || row_of[index - 1] != row {
-            x = 0.0;
-            let mine: Vec<usize> = (index..widths.len()).take_while(|i| row_of[*i] == row).collect();
-            let extra = (room - mine.iter().map(|i| widths[*i]).sum::<f32>()).max(0.0) / mine.len() as f32;
-            for i in mine {
-                widths[i] += extra;
-            }
-        }
-        out.push((index, x, row));
-        x += widths[index];
-    }
-    out
-}
-pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
-    let items: Vec<(T, &str, &str, &str)> = items.iter().map(|(v, t, tip)| (*v, "", *t, *tip)).collect();
-    segmented_icons(ui, value, &items)
-}
-
-/// `segmented` with an icon on each choice, `(value, glyph, label, tip)`: the icon in its colour sits before the
-/// label, and a choice with an empty label is the icon alone (the tip names it). The chosen one is lit in its icon's
-/// colour (docs/design.md: icons and colour over plain text).
-pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
-    const ICON_W: f32 = 18.0;
-    let font = FontId::new(body(ui), semibold());
-    let extra = |g: &str, t: &str| match (g.is_empty(), t.is_empty()) {
-        (true, _) => 22.0,
-        (false, true) => 6.0 + ICON_W,
-        (false, false) => 22.0 + ICON_W,
-    };
-    let natural: Vec<f32> =
-        items.iter().map(|(_, g, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + extra(*g, *t)).collect();
-    let avail: f32 = ui.available_width();
-    let room: f32 = (avail - 4.0).max(40.0);
-    let shown: Vec<String> =
-        items
-            .iter()
-            .zip(&natural)
-            .map(|((_, g, t, _), w)| {
-                if *w > room && avail > 60.0 {
-                    elide(ui.painter(), t, &font, (room - extra(*g, *t)).max(14.0), false)
-                } else {
-                    t.to_string()
-                }
-            })
-            .collect();
-    let mut ws: Vec<f32> = shown
-        .iter()
-        .zip(items)
-        .map(|(t, (_, g, label, _))| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + extra(*g, *label))
-        .collect();
-    let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
-    if places.last().is_some_and(|p| p.2 > 0) {
-        places = even_rows(&mut ws, &places, room);
-    }
-    let rows = places.last().map_or(1, |p| p.2 + 1);
-    let wide = places.iter().map(|(i, x, _)| x + ws[*i]).fold(0.0f32, f32::max);
-    let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, rows as f32 * 24.0 + 4.0), egui::Sense::hover());
-    let p = ui.painter().clone();
-    p.rect_filled(rect, 7.0, BAR);
-    let mut changed = false;
-    for (i, (v, g, t, tip)) in items.iter().enumerate() {
-        let (_, x, row) = places[i];
-        let r = Rect::from_min_size(pos2(rect.min.x + 2.0 + x, rect.min.y + 2.0 + row as f32 * 24.0), vec2(ws[i], 24.0));
-        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t, *g)), egui::Sense::click());
-        let on = *value == *v;
-        let name = if t.is_empty() { *tip } else { *t };
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
-        look::choice(&p, r, look::State::of(&resp, on));
-        let ink = if on || resp.hovered() { TEXT } else { TEXT_SECONDARY };
-        if g.is_empty() {
-            p.text(r.center(), egui::Align2::CENTER_CENTER, &shown[i], font.clone(), ink);
-        } else if t.is_empty() {
-            glyph(&p, g, r.center(), ink);
-        } else {
-            let gal = p.layout_no_wrap(shown[i].clone(), font.clone(), ink);
-            let left = r.center().x - (ICON_W + gal.size().x) / 2.0;
-            glyph(&p, g, pos2(left + ICON_W / 2.0 - 1.0, r.center().y), ink);
-            p.galley(pos2(left + ICON_W, r.center().y - gal.size().y / 2.0), gal, ink);
-        }
-        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
-        if resp.clicked() && !on {
-            *value = *v;
-            changed = true;
-        }
-    }
-    changed
-}
-
-pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)], changed: &mut bool) {
-    let mut idx = items.iter().position(|i| i.0 == value.as_str()).unwrap_or(0);
-    let list: Vec<(usize, &str, &str)> = items.iter().enumerate().map(|(i, it)| (i, it.1, it.2)).collect();
-    if segmented(ui, &mut idx, &list) {
-        *value = items[idx].0.to_string();
-        *changed = true;
-    }
-}
-
 /// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
 pub fn named(resp: egui::Response, label: &str) -> egui::Response {
     let id = resp.id;
     resp.ctx.accesskit_node_builder(id, |n| n.set_label(label));
     resp
-}
-
-pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
-    icon_btn_drawn(ui, id, None, tip)
-}
-
-/// `icon_btn` whose icon keeps its own colour (a panel footer: create actions in their colour, Delete red), greyed
-/// with its tooltip still showing when `enabled` is false.
-pub fn icon_btn_tinted(ui: &mut egui::Ui, enabled: bool, id: &str, tint: Color32, tip: &str) -> egui::Response {
-    ui.add_enabled_ui(enabled, |ui| icon_btn_drawn(ui, id, Some(tint), tip)).inner
-}
-
-fn icon_btn_drawn(ui: &mut egui::Ui, id: &str, tint: Option<Color32>, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip }));
-    let on = ui.is_enabled();
-    let hot = resp.hovered() && on;
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        look::choice(p, rect, look::State::of(&resp, false));
-        glyph(
-            p,
-            id,
-            rect.center(),
-            // A disabled ui already halves its painter's opacity (egui's disabled_alpha): a plain muted icon stays
-            // readable there, where a faded one vanished (Paint's layer footer).
-            match tint {
-                _ if !on => TEXT_MUTED,
-                Some(c) => c,
-                None if hot => TEXT,
-                None => TEXT_SECONDARY,
-            },
-        );
-    }
-    let resp = if hot { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
-    // An icon alone says nothing, so it always has a tip, which must open with a pen too (QA-0118); with no tip given
-    // the icon's own name stands in.
-    let tip = icon_tip(id, tip);
-    steady_tip(resp, |ui| {
-        ui.label(tip);
-    })
 }
 
 /// The tooltip of an icon-only button: `tip`, or the icon's name in sentence case when no tip was given.
@@ -766,36 +445,6 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
     let words = id.replace(['_', '-'], " ");
     let mut c = words.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-/// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.
-pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egui::Response {
-    icon_toggle_drawn(ui, on, id, ACCENT, TEXT_MUTED, tip)
-}
-
-/// `icon_toggle` in its group's colour while on (muted like `icon_toggle` while off), so a row of switches reads as groups (Paint's layer locks
-/// apart from clip and reference).
-pub fn icon_toggle_tinted(ui: &mut egui::Ui, on: &mut bool, id: &str, tint: Color32, tip: &str) -> egui::Response {
-    icon_toggle_drawn(ui, on, id, tint, TEXT_MUTED, tip)
-}
-
-fn icon_toggle_drawn(ui: &mut egui::Ui, on: &mut bool, id: &str, lit: Color32, off: Color32, tip: &str) -> egui::Response {
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        look::choice(p, rect, look::State::of(&resp, *on));
-        glyph(p, id, rect.center(), if *on { lit } else { off });
-    }
-    resp.on_hover_text(tip)
-}
-
-pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response {
-    ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner
 }
 
 pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
@@ -951,8 +600,7 @@ pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
     p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
 }
 
-/// The body text size where `ui` is: text::BODY, or text::PANEL inside docked chrome (`theme::chrome_scale`), so the
-/// kit widgets follow the one type scale of the screen they are on.
+/// The body text size where `ui` is, so the kit widgets follow the type scale of the screen they are on.
 fn body(ui: &egui::Ui) -> f32 {
     ui.style().text_styles.get(&egui::TextStyle::Body).map_or(crate::theme::text::BODY, |f| f.size)
 }

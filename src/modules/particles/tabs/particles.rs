@@ -960,8 +960,7 @@ impl Tab for Particles {
                         ui.horizontal(|ui| {
                             let on = self.fx.emitters[i].on;
                             if ui
-                                .add_sized(
-                                    [22.0, 26.0],
+                                .add(
                                     crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                         theme::ACCENT
                                     } else {
@@ -969,7 +968,7 @@ impl Tab for Particles {
                                     }))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
-                                    .min_size(egui::vec2(22.0, crate::theme::size::CONTROL)),
+                                    .wide(22.0),
                                 )
                                 .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                                 .clicked()
@@ -1051,9 +1050,9 @@ impl Tab for Particles {
                     ui.add_space(6.0);
                     ui.separator();
                     if ui
-                        .add_sized(
-                            [ui.available_width(), 30.0],
-                            crate::theme::kit::Button::new(egui::RichText::new("Make one from scratch").strong()),
+                        .add(
+                            crate::theme::kit::Button::new(egui::RichText::new("Make one from scratch").strong())
+                                .wide(ui.available_width()),
                         )
                         .on_hover_text("Five guided steps from plain dots. Your current effect can be restored")
                         .clicked()
@@ -1300,11 +1299,10 @@ impl Tab for Particles {
                 "fx_transport",
                 |ui| {
                     if ui
-                        .add_sized(
-                            [64.0, 26.0],
+                        .add(
                             crate::theme::kit::Button::new(if self.playing { "Pause" } else { "Play" })
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .min_size(egui::vec2(64.0, crate::theme::size::CONTROL)),
+                                .wide(64.0),
                         )
                         .on_hover_text("Space")
                         .clicked()

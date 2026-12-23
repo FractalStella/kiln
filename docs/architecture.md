@@ -36,11 +36,11 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | An icon | `theme::Icon`, being built (2.10) | `theme::glyph` |
 | Colour of a kind of file, node, status or track | `theme::kinds`, being built (2.11) | `suite::colour_of` for modules, the module's own table for the rest |
 | **Controls** | | |
-| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button` (finished by 2.2) | same |
-| On or off | `kit::switch`, being built (2.2) | `forge_ui::toggle`; `icon_toggle` in a bar |
-| Pick one of a few | `theme::segmented`, `segmented_icons` (2.2) | same |
-| Pick one of many | `kit::ComboBox` (closed look 2.2; its list is spaced by `ui::menu`) | same |
-| Chip or tag | `kit::chip`, being built (2.2) | `forge_ui::chip` |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
+| On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
+| Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
+| Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `kit::arrow` on anything else that opens a list | same |
+| Chip or tag | `kit::chip` | same |
 | Property row: label, value, unit | `kit::prop_row`, being built (2.3) | `theme::slider_row`, `forge_ui::field` |
 | Position, rotation, scale row | `kit::vec_row`, being built (2.3) | `kit::DragValue` in a row |
 | Slider with its name in it | `theme::BarSlider` (2.3) | same |

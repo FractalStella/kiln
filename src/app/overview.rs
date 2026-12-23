@@ -455,8 +455,7 @@ impl Overview {
                     crate::theme::kit::Button::new(
                         RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
                     )
-                    .fill(theme::WARNING)
-                    .min_size(egui::vec2(0.0, 28.0)),
+                    .fill(theme::WARNING),
                 )
                 .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
                 .clicked()
@@ -489,7 +488,7 @@ impl Overview {
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-            crate::theme::kit::menu_button(ui, RichText::new("Show ▾").small(), |ui| {
+            crate::theme::kit::menu_button(ui, (RichText::new("Show").small(), crate::theme::kit::arrow()), |ui| {
                 for (id, title) in WIDGETS.into_iter().filter(|w| widget_shown(w.0)) {
                     let mut on = !hidden.iter().any(|h| h == id);
                     if crate::ui::menu::check(ui, &mut on, &title).changed() {

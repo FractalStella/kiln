@@ -607,8 +607,7 @@ impl Database {
                                     .color(if on { theme::TEXT } else { theme::TEXT_SECONDARY }),
                             )
                             .selected(on)
-                            .frame_when_inactive(false)
-                            .min_size(vec2(0.0, 28.0)),
+                            .frame_when_inactive(false),
                         )
                         .on_hover_text("Right-click to rename or delete");
                     if r.clicked() || r.secondary_clicked() {

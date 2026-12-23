@@ -8,9 +8,9 @@ fn segmented_choices_wrap_instead_of_being_cut() {
 fn spacing_rules_keep_a_minimum_gap_and_row_height() {
     let mut s = egui::Style::default();
     spacing_rules(&mut s);
-    assert!(s.spacing.item_spacing.x >= 8.0 && s.spacing.item_spacing.y >= 8.0);
-    assert!(s.spacing.interact_size.y >= 28.0);
-    assert!(s.spacing.button_padding.x >= 10.0);
+    assert!(s.spacing.item_spacing.x >= size::GAP_M && s.spacing.item_spacing.y >= size::GAP_S);
+    assert_eq!(s.spacing.interact_size.y, size::CONTROL);
+    assert!(s.spacing.button_padding.x >= size::GAP_M);
 }
 #[test]
 fn adjacent_buttons_never_touch() {
@@ -32,7 +32,7 @@ fn adjacent_buttons_never_touch() {
 #[test]
 fn chrome_sizes_match_the_redesign() {
     use super::size::*;
-    assert_eq!((HEADER, ROW, CONTROL, ICON, TOOL_BUTTON, FOOTER), (28.0, 30.0, 22.0, 16.0, 32.0, 30.0));
+    assert_eq!((HEADER, BAR, ROW, CONTROL, ICON, TOOL_BUTTON, FOOTER), (28.0, 28.0, 24.0, 22.0, 16.0, 30.0, 30.0));
     assert_eq!((INSET, GAP_S, GAP_M, GAP_L), (8.0, 4.0, 8.0, 12.0));
     assert!((1.0..=3.0).contains(&SPLIT));
     assert_eq!(TOOLTIP_DELAY, 0.5);

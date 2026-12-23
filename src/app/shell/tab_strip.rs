@@ -654,11 +654,10 @@ impl Shell {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add_sized(
-                                            [150.0, 24.0],
+                                        .add(
                                             crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                                .min_size(vec2(150.0, 24.0)),
+                                                .wide(150.0),
                                         )
                                         .on_hover_text(m.blurb)
                                         .clicked()
@@ -686,7 +685,7 @@ impl Shell {
                         if folded {
                             crate::theme::kit::menu_button(
                                 ui,
-                                egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()),
+                                (egui::RichText::new(titles[picked].as_str()).font(seg_font.clone()), crate::theme::kit::arrow()),
                                 |ui| {
                                     ui.set_min_width(MENU_W);
                                     for (i, title, tip) in &items {

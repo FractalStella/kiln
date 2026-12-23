@@ -781,31 +781,6 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
         }
     }
 }
-fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), title);
-    let p = ui.painter();
-    let hot = resp.hovered();
-    theme::look::choice(p, rect, theme::look::State::row(selected, hot));
-    tool_icon(
-        p,
-        t,
-        rect.center() - vec2(0.0, 0.5),
-        if selected {
-            theme::ACCENT
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            theme::TEXT_SECONDARY
-        },
-    );
-    resp.on_hover_ui(|ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
-            ui.label(egui::RichText::new(key).monospace().color(theme::TEXT_MUTED));
-        });
-        ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::TEXT_SECONDARY));
-    })
-}
 impl Tab for Pixel {
     fn undo_step(&mut self, redo: bool) -> bool {
         self.step(!redo);
@@ -920,8 +895,7 @@ impl Tab for Pixel {
                                 .color(theme::TEXT_MUTED),
                         );
                         theme::section(ui, "Save as");
-                        let big =
-                            |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], crate::theme::kit::Button::new(t));
+                        let big = |ui: &mut egui::Ui, t: &str| ui.add(crate::theme::kit::Button::new(t).wide(ui.available_width()));
                         if big(ui, "This frame (PNG)…").clicked() {
                             want = Some("png");
                             ui.close();
@@ -978,7 +952,16 @@ impl Tab for Pixel {
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     for (t, name, key) in TOOLS {
-                        if tool_btn(ui, t, self.tool == t, name, key).clicked() {
+                        if theme::tool_button_drawn(
+                            ui,
+                            self.tool == t,
+                            name,
+                            key,
+                            "The right mouse button erases with any tool",
+                            |p, c, ink| tool_icon(p, t, c, ink),
+                        )
+                        .clicked()
+                        {
                             self.tool = t;
                         }
                     }

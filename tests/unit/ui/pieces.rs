@@ -47,7 +47,7 @@ const NOT_ROWS: &[&str] = &[
     "Checkbox::new(",
     "radio(",
     "forge_ui::toggle(",
-    "chip_toggle(",
+    "kit::switch(",
 ];
 /// Where several controls share a line, or a drop-down holds its own list: buttons are right there.
 const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];

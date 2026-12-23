@@ -161,9 +161,10 @@ impl Code {
             if !shader {
                 theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
                 theme::status_item(ui, "close", ink(errors, theme::DANGER), &count(errors, "error"));
-                theme::chip_toggle(ui, &mut self.godot.outline_open, "Outline").on_hover_text("The functions and variables of this script");
+                theme::kit::switch(ui, &mut self.godot.outline_open, "Outline", "")
+                    .on_hover_text("The functions and variables of this script");
             } else {
-                theme::chip_toggle(ui, &mut self.godot.preview_open, "Preview")
+                theme::kit::switch(ui, &mut self.godot.preview_open, "Preview", "")
                     .on_hover_text("The shader drawn beside the code as you type. The game has to be open in Forge");
             }
             match written_from {

@@ -149,7 +149,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                         RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
                     );
                     crate::forge_ui::tip(
-                        crate::forge_ui::chip(
+                        crate::theme::kit::chip(
                             ui,
                             if p.enabled { "On" } else { "Off" },
                             if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },

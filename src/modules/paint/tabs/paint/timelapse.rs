@@ -379,9 +379,8 @@ impl Paint {
                 ui.painter().image(t.id(), r, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             ui.horizontal(|ui| {
-                let (icon, tint, title) =
-                    if rp.playing { ("pause", crate::theme::WARNING, "Pause") } else { ("play", crate::theme::SUCCESS, "Play") };
-                if crate::theme::tinted_icon_button(ui, icon, tint, title, "").clicked() {
+                let (icon, title) = if rp.playing { ("pause", "Pause") } else { ("play", "Play") };
+                if crate::theme::icon_btn(ui, icon, title).clicked() {
                     if !rp.playing && k + 1 >= n {
                         rp.at = 0.0;
                     }

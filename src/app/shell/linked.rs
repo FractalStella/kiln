@@ -89,7 +89,7 @@ impl Shell {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::ACCENT))
                     .on_hover_text(path.display().to_string());
-                save = ui.add(theme::main_button("Save to game")).on_hover_text("Ctrl+S").clicked();
+                save = theme::primary_button(ui, "", "Save to game", "").on_hover_text("Ctrl+S").clicked();
                 back = crate::theme::btn(ui, "Back to Forge").clicked();
                 drop =
                     crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();

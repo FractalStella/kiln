@@ -245,7 +245,7 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
         egui::Grid::new("layer_bits").spacing(egui::vec2(2.0, 2.0)).show(ui, |ui| {
             for i in 0..32 {
                 let bit = 1i64 << i;
-                if ui.add_sized([28.0, 22.0], crate::theme::kit::Button::selectable(now & bit != 0, (i + 1).to_string())).clicked() {
+                if ui.add(crate::theme::kit::Button::selectable(now & bit != 0, (i + 1).to_string()).wide(28.0)).clicked() {
                     now ^= bit;
                 }
                 if i % 8 == 7 {

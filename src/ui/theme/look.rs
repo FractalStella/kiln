@@ -12,7 +12,7 @@ use super::*;
 
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 /// The corner of a control or a tile.
-const ROUND: f32 = 4.0;
+pub const ROUND: f32 = 4.0;
 /// The corner of a row: rows touch each other and the panel's edges.
 const ROW_ROUND: f32 = 2.0;
 /// How much of a greyed control's own colour is left: enough to still read its label (contrast_tests.rs).
@@ -154,21 +154,15 @@ pub fn control(p: &Painter, rect: Rect, state: State) {
 /// The one filled button of a screen. Its label is TEXT_ON_ACCENT in every state: hovered it gains an outline and
 /// pressed it darkens, because a lighter orange would swallow the label.
 pub fn main(p: &Painter, rect: Rect, state: State) {
-    p.add(main_shape(rect, state));
-}
-
-/// What `main` paints, for a button whose size is only known once its label is laid out (`kit::Button::main`).
-pub fn main_shape(rect: Rect, state: State) -> Shape {
     let fill = match state {
         State::Off => a(ACCENT_FILL, 90),
         State::Pressed => ACCENT_FILL.lerp_to_gamma(SHADOW, 0.3),
         _ => ACCENT_FILL,
     };
-    let mut shapes = vec![Shape::rect_filled(rect, ROUND, fill)];
+    p.rect_filled(rect, ROUND, fill);
     if state == State::Hover {
-        shapes.push(Shape::rect_stroke(rect, ROUND, Stroke::new(BORDER_WIDTH, TEXT_ON_ACCENT), StrokeKind::Inside));
+        p.rect_stroke(rect, ROUND, Stroke::new(BORDER_WIDTH, TEXT_ON_ACCENT), StrokeKind::Inside);
     }
-    Shape::Vec(shapes)
 }
 
 /// The key-focus ring around a hand-drawn control: two pixels of TEXT outside it, shown only while it has focus.

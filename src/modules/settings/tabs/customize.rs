@@ -420,7 +420,7 @@ impl Tab for Customize {
                             wallpaper::solid(ui, swatch, kind);
                             ui.label(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                f::chip(ui, "Always solid", f::Tone::Plain);
+                                crate::theme::kit::chip(ui, "Always solid", f::Tone::Plain);
                             });
                         });
                     }

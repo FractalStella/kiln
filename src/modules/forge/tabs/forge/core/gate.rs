@@ -303,10 +303,10 @@ impl Engine {
                             crate::modules::mailbox::post("workspace", "home", String::new());
                         }
                         ui.add_space(crate::theme::size::GAP_M);
-                        if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
+                        if crate::theme::btn_icon_wide(ui, "plus", crate::theme::SUCCESS, "New project…", 230.0).clicked() {
                             crate::modules::mailbox::post("workspace", "new", String::new());
                         }
-                        if crate::theme::btn_wide(ui, "Open Godot game", 230.0)
+                        if crate::theme::btn_icon_wide(ui, "open", crate::theme::glyph_tint("open"), "Open Godot game", 230.0)
                             .on_hover_text("Open a Godot game folder as a Kiln project")
                             .clicked()
                         {
@@ -314,7 +314,9 @@ impl Engine {
                         }
                         if let Some(open_now) = self.proj.clone() {
                             ui.add_space(crate::theme::size::GAP_M);
-                            if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
+                            if crate::theme::btn_icon_wide(ui, "left", crate::theme::TEXT_SECONDARY, "Back to the open game", 230.0)
+                                .clicked()
+                            {
                                 open = Some(open_now);
                             }
                         }

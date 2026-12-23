@@ -311,7 +311,7 @@ impl Paint {
                         let right = at.trailing.x + crate::theme::size::ICON / 2.0;
                         p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
                         // The name stops a gap before the size.
-                        let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                        let font = egui::FontId::proportional(crate::theme::text::BODY);
                         let label =
                             crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
                         p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);

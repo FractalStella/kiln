@@ -176,7 +176,7 @@ impl Paint {
         let mut reset = false;
         ui.horizontal(|ui| {
             let name = if eraser { "Eraser" } else { brush.name.as_str() };
-            ui.add(egui::Label::new(egui::RichText::new(name).size(theme::text::PANEL).strong().color(theme::TEXT)).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(name).size(theme::text::BODY).strong().color(theme::TEXT)).truncate());
             if changed {
                 ui.label(egui::RichText::new("edited").color(theme::TEXT_MUTED));
             }
@@ -328,7 +328,7 @@ fn section_row(ui: &mut egui::Ui, name: &str, icon: &str, tip: &str, on: bool) -
     theme::glyph(p, icon, icon_at, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
     let text_at = egui::pos2(rect.left() + size::INSET + size::ICON + size::GAP_M, rect.center().y);
     let col = if on { theme::TEXT } else { theme::TEXT_SECONDARY };
-    p.text(text_at, egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(theme::text::PANEL), col);
+    p.text(text_at, egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(theme::text::BODY), col);
     r.on_hover_text(tip)
 }
 

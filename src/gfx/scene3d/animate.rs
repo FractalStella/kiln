@@ -1659,22 +1659,9 @@ impl Animator {
     }
 }
 
-fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), tip);
-    let p = ui.painter();
-    let en = ui.is_enabled();
-    let hot = resp.hovered() && en;
-    crate::theme::look::choice(p, rect, crate::theme::look::State::of(&resp, on));
-    let col = if !en {
-        crate::theme::TEXT_MUTED
-    } else if on || kind == 3 {
-        crate::theme::ACCENT
-    } else if hot {
-        crate::theme::TEXT
-    } else {
-        crate::theme::TEXT_SECONDARY
-    };
-    let c = rect.center();
+/// The symbols of the play row that have no glyph yet: 0 start, 1 previous key, 2 back a frame, 3 play, 4 forward a
+/// frame, 5 next key, 6 end, 7 pause.
+fn transport_symbol(p: &egui::Painter, kind: u8, c: egui::Pos2, col: egui::Color32) {
     let tri = |x: f32, s: f32, right: bool| {
         let d = if right { 1.0 } else { -1.0 };
         egui::Shape::convex_polygon(
@@ -1724,7 +1711,10 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
             p.rect_filled(Rect::from_center_size(pos2(c.x + 3.0, c.y), vec2(3.0, 11.0)), 0.5, col);
         }
     }
-    resp.on_hover_text(tip)
+}
+
+fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
+    crate::theme::symbol_button(ui, on, tip, |p, c, ink| transport_symbol(p, kind, c, ink)).on_hover_text(tip)
 }
 fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);

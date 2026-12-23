@@ -269,9 +269,7 @@ impl Shell {
                                 if ui
                                     .add_enabled(
                                         !busy,
-                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong())
-                                            .corner_radius(8.0)
-                                            .min_size(vec2(0.0, 28.0)),
+                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong()).corner_radius(8.0),
                                     )
                                     .on_disabled_hover_text("Wait until the current job is done")
                                     .on_hover_text("Save this module's file (Ctrl+S here)")
