@@ -67,8 +67,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines, heat_lines_later, heat_on, list_keys,
-    rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines_later, heat_on, list_keys, rename_key,
+    scroll_list, scrollbar, see_through, set_heat, set_see_through,
 };
 mod textcheck;
 #[cfg(test)]
@@ -122,7 +122,6 @@ pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, button
     empty_card(ui, rect, StateKind::EmptyPart, title, body, buttons)
 }
 fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
-    heat_lines(ui, rect, 1.0);
     let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
     state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }

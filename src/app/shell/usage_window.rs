@@ -72,7 +72,6 @@ impl Shell {
             .default_width(w)
             .anchor(egui::Align2::RIGHT_BOTTOM, [-theme::SPACE_L, -theme::SPACE_L])
             .show(ctx, |ui| {
-                theme::window_heat(ui);
                 ui.set_max_width(w);
                 ui.label("Count the buttons and shortcuts you use, on this computer only?").on_hover_text(ASK_MORE);
                 ui.add_space(theme::SPACE_M);
@@ -135,7 +134,6 @@ impl Shell {
         let mut to_prefs = false;
         let size = [theme::fit_width(ctx, DEFAULT_SIZE[0]), DEFAULT_SIZE[1]];
         window::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
-            theme::window_heat(ui);
             ui.horizontal(|ui| {
                 // Status only: Preferences holds the one switch.
                 if counting {

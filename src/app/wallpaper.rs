@@ -257,10 +257,6 @@ pub struct Config {
     pub pattern: String,
     #[serde(default = "one")]
     pub pattern_strength: f32,
-    #[serde(default = "yes")]
-    pub pattern_inside: bool,
-    #[serde(default)]
-    pub pattern_by: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub hidden: Vec<String>,
     #[serde(default = "balanced")]
@@ -350,8 +346,6 @@ impl Default for Config {
             builtin_pool: vec![],
             pattern: first_pattern(),
             pattern_strength: 1.0,
-            pattern_inside: true,
-            pattern_by: Default::default(),
         }
     }
 }
@@ -717,24 +711,12 @@ pub fn take_holes() -> Vec<Rect> {
     HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default()
 }
 
-pub fn pattern_for(cfg: &Config, module: &str) -> String {
-    cfg.pattern_by.get(module).cloned().unwrap_or_else(|| cfg.pattern.clone())
-}
-
 thread_local! { static CUT: RefCell<Option<(usize, Vec<Rect>, std::sync::Arc<egui::Mesh>)>> = const { RefCell::new(None) }; }
 
-/// The pattern over the work area, behind the chrome; false when it is not drawn.
-pub fn draw_pattern_behind(painter: &egui::Painter, ctx: &egui::Context, module: &str, area: Rect, solids: &[Rect]) -> bool {
-    let cfg = config();
-    if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || area.width() < 40.0 || area.height() < 40.0 {
-        return false;
-    }
-    let pattern = pattern_for(&cfg, module);
-    let Some(egui::Shape::Mesh(whole)) = crate::backdrop::shape(ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5)) else {
-        return false;
-    };
-    let key = std::sync::Arc::as_ptr(&whole) as usize;
-    let cut = CUT.with(|c| {
+/// `cut_mesh`, kept while neither the pattern's mesh nor the solid areas change.
+pub fn cut_cached(whole: &std::sync::Arc<egui::Mesh>, solids: &[Rect]) -> std::sync::Arc<egui::Mesh> {
+    let key = std::sync::Arc::as_ptr(whole) as usize;
+    CUT.with(|c| {
         let mut c = c.borrow_mut();
         if let Some((k, s, made)) = c.as_ref()
             && *k == key
@@ -742,12 +724,10 @@ pub fn draw_pattern_behind(painter: &egui::Painter, ctx: &egui::Context, module:
         {
             return made.clone();
         }
-        let made = std::sync::Arc::new(cut_mesh(&whole, solids));
+        let made = std::sync::Arc::new(cut_mesh(whole, solids));
         *c = Some((key, solids.to_vec(), made.clone()));
         made
-    });
-    painter.with_clip_rect(area).add(egui::Shape::Mesh(cut));
-    true
+    })
 }
 
 /// The built-in picture over the whole window, behind the chrome, except on solid areas; false when not drawn.

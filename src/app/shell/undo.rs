@@ -217,7 +217,6 @@ impl Shell {
                 .frame(egui::Frame::NONE.fill(HEADER).inner_margin(egui::Margin::symmetric(10, 0)))
                 .show(ui, |ui| {
                     let full = ui.max_rect();
-                    theme::heat_lines(ui, full, 0.5);
                     ui.painter().line_segment(
                         [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
                         egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
@@ -319,18 +318,14 @@ impl Shell {
             {
                 let mut cx = cx!(s, dt);
                 let all = &mut s.tabs;
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
-                    theme::heat_lines(ui, ui.max_rect(), 0.6);
-                    match &crashed {
-                        Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
-                        None => {
-                            let tab = &mut all[cur];
-                            tabs::set_current_tab(tab.id());
-                            crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::modules::show_tab(tab.as_mut(), ui, &mut cx)
-                            }))
-                            .is_err();
-                        }
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| match &crashed {
+                    Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
+                    None => {
+                        let tab = &mut all[cur];
+                        tabs::set_current_tab(tab.id());
+                        crash_now =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::modules::show_tab(tab.as_mut(), ui, &mut cx)))
+                                .is_err();
                     }
                 });
             }

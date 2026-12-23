@@ -109,7 +109,6 @@ impl Engine {
         let mut new_scene: bool = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(22))).show(ui, |ui| {
             crate::wallpaper::draw_here(ui, ui.max_rect());
-            theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());

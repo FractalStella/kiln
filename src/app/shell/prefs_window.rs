@@ -35,7 +35,6 @@ impl Shell {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                theme::window_heat(ui);
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         theme::grid("prefs").num_columns(2).show(ui, |ui| {
