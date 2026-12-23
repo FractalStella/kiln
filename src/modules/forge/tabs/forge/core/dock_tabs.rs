@@ -162,7 +162,7 @@ impl Engine {
                 let painter = ui.painter();
                 if on {
                     painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::DOCK);
-                    painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
+                    painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, theme::ACCENT));
                 } else if response.hovered() {
                     painter.rect_filled(rect, 6.0, theme::BAR);
                 }
@@ -175,12 +175,7 @@ impl Engine {
                 };
                 let mut x = rect.left() + 10.0;
                 if with_icons {
-                    mark(
-                        painter,
-                        *family,
-                        egui::pos2(x + 6.0, rect.center().y),
-                        if on { family_tint(*family) } else { family_tint(*family).gamma_multiply(0.75) },
-                    );
+                    mark(painter, *family, egui::pos2(x + 6.0, rect.center().y), if on { theme::ACCENT } else { theme::TOOL });
                     x += 20.0;
                 }
                 let used = painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *text, font.clone(), colour);

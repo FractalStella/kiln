@@ -1,5 +1,5 @@
 use super::kind_glyphs;
-use super::kinds::{self, Glyph};
+use super::kinds::Glyph;
 use super::*;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, StrokeKind, TextureId, pos2, vec2};
 use std::collections::BTreeMap;

@@ -307,7 +307,6 @@ impl Shell {
                 });
             s.shared.sync_events();
             let cur = s.cur;
-            let tint = hearth::glaze(s.popped[k].m.id);
             let crashed = s.popped[k].crashed.clone();
             let (mut crash_now, mut card) = (false, 0u8);
             {

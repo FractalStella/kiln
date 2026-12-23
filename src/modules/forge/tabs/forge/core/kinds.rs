@@ -1,4 +1,3 @@
-use eframe::egui::Color32;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::OnceLock;
