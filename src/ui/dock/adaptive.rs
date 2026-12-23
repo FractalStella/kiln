@@ -10,7 +10,7 @@ pub enum Fit {
     /// Follow the window: docks narrow, then fold to icon strips, when the work area runs out of room.
     #[default]
     Auto,
-    /// Docks always: they narrow to their least width but never fold.
+    /// Docks always: they narrow to their least width but never become icon strips.
     Docks,
     /// Icon strips only; panels open as cards.
     Strips,
@@ -30,7 +30,7 @@ impl Fit {
     pub fn hint(self) -> &'static str {
         match self {
             Fit::Auto => "Docks narrow, then fold to icon strips",
-            Fit::Docks => "Docks narrow but never fold",
+            Fit::Docks => "Docks narrow but never become icon strips",
             Fit::Strips => "Panels open as cards from icon strips",
         }
     }
@@ -75,6 +75,8 @@ pub struct Need {
     pub right: Option<f32>,
     pub left_min: f32,
     pub right_min: f32,
+    /// Whether the left and the right side are too short for even one open dock and the headers of the others.
+    pub cramped: [bool; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,29 +97,25 @@ impl Plan {
 
 /// The layout of both sides, from the room alone: docks at their widths; while the work area is under WORK_SHARE of
 /// the width, both docks narrow together towards their least width, then the left dock and then the right one fold
-/// to icon strips (not with `Fit::Docks`). `Fit::Strips` shows icon strips only.
+/// to icon strips (not with `Fit::Docks`). A side too short for its docks is a strip at any width. The right side is
+/// the last to fold: once it is a strip, so is the left. `Fit::Strips` shows icon strips only.
 pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
-    let side = |w: Option<f32>| match w {
+    let side = |w: Option<f32>, cramped: bool| match w {
         None => Side::Off,
         Some(_) if hidden => Side::Off,
-        Some(width) if fit != Fit::Strips => Side::Dock { width },
+        Some(width) if fit == Fit::Docks || (fit == Fit::Auto && !cramped) => Side::Dock { width },
         Some(_) => Side::Strip,
     };
-    let mut p = Plan { fit, left: side(need.left), right: side(need.right), hidden };
+    let [short_left, short_right] = need.cramped;
+    let left = side(need.left, short_left || (short_right && need.right.is_some()));
+    let mut p = Plan { fit, left, right: side(need.right, short_right), hidden };
     let floor = need.width * size::WORK_SHARE;
     let short = floor - p.work(&need);
-    if short > 0.0 {
-        // Each dock gives up room in proportion to what it can spare.
-        let spare = |s: Side, least: f32| if let Side::Dock { width } = s { (width - least).max(0.0) } else { 0.0 };
-        let (l, r) = (spare(p.left, need.left_min), spare(p.right, need.right_min));
-        let take = short.min(l + r);
-        if l + r > 0.0 {
-            if let Side::Dock { width } = &mut p.left {
-                *width -= take * l / (l + r);
-            }
-            if let Side::Dock { width } = &mut p.right {
-                *width -= take * r / (l + r);
-            }
+    let docked = |s: Side| if let Side::Dock { width } = s { width } else { 0.0 };
+    let [l, r] = narrowed(short, [docked(p.left), docked(p.right)], [need.left_min, need.right_min]);
+    for (side, narrow) in [(&mut p.left, l), (&mut p.right, r)] {
+        if let Side::Dock { width } = side {
+            *width = narrow;
         }
     }
     if fit == Fit::Docks {
@@ -135,6 +133,32 @@ pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
         p.right = Side::Strip;
     }
     p
+}
+
+/// Two docks giving up `short` between them, each in proportion to what it can spare above its least.
+fn narrowed(short: f32, sizes: [f32; 2], least: [f32; 2]) -> [f32; 2] {
+    let spare = [0, 1].map(|i| (sizes[i] - least[i]).max(0.0));
+    let all = spare[0] + spare[1];
+    if short <= 0.0 || all <= 0.0 {
+        return sizes;
+    }
+    let take = short.min(all);
+    [0, 1].map(|i| sizes[i] - take * spare[i] / all)
+}
+
+/// The heights of the top and bottom rows (0 for none) in a module `height` tall: while the work area is under
+/// WORK_SHARE of it they shrink together towards their least, then the top and then the bottom one fold to their
+/// headers (`shut` tall), except one the user opened last (`keep`).
+pub fn rows(height: f32, sizes: [f32; 2], least: [f32; 2], keep: [bool; 2], shut: [f32; 2]) -> [f32; 2] {
+    let floor = height * size::WORK_SHARE;
+    let short = |s: [f32; 2]| floor - (height - s[0] - s[1]);
+    let mut out = narrowed(short(sizes), sizes, least);
+    for i in 0..2 {
+        if short(out) > 0.5 && !keep[i] {
+            out[i] = out[i].min(shut[i]);
+        }
+    }
+    out
 }
 
 fn forced_id() -> egui::Id {

@@ -48,8 +48,8 @@ const LAYERS: usize = 2;
 /// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
 /// out; its row in the Docks menu is the one way to open it.
 pub(super) const FRAMES: usize = 5;
-/// A column's height shares (the rest get 1): Colour gets the most so the wheel across the dock width, the colour row
-/// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
+/// A column's height shares (the rest get 1): Colour gets the most, for its wheel, then Layers. In a column too short
+/// for all of them the one with the least share folds first (`host::open_order`).
 const COLOUR_SHARE: f32 = 2.2;
 const LAYERS_SHARE: f32 = 1.4;
 
@@ -85,7 +85,7 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
         t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), crate::theme::size::DOCK_TOOLS.default);
     }
     if !right.is_empty() {
-        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), crate::theme::size::DOCK_TOOLS.default);
+        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), crate::theme::size::DOCK_SIDE.default);
     }
     for (k, at) in floats {
         t.floats.push(Float { node: family(*k), rect: [at[0], at[1], crate::theme::size::DOCK_TOOLS.default, crate::theme::size::CARD_H] });
@@ -162,7 +162,7 @@ fn bring_back(t: &mut Tree, panel: &str) {
             None => Drop::Edge(Side::Right),
         },
     };
-    t.move_panel(panel, to, crate::theme::size::DOCK_TOOLS.default);
+    t.move_panel(panel, to, crate::theme::size::DOCK_SIDE.default);
 }
 
 /// Whether any panel of family `k` shows.
@@ -264,6 +264,7 @@ impl Content for Bodies<'_, '_, '_> {
     fn least_body(&self, panel: &str) -> f32 {
         use crate::theme::size;
         match panel {
+            "colour" => super::colour_panel::least_body(),
             "layers" => size::CONTROL * LAYER_CONTROL_ROWS + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => size::HEADER + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,

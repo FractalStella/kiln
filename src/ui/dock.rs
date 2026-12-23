@@ -68,6 +68,11 @@ pub fn folded_height() -> f32 {
     size::HEADER + size::SPLIT
 }
 
+/// The height of an open panel whose body is `body` tall.
+pub fn open_height(body: f32) -> f32 {
+    folded_height() + size::GAP_S + body + size::INSET
+}
+
 fn control_height(rows: usize) -> f32 {
     if rows == 0 { 0.0 } else { rows as f32 * (size::CONTROL + size::GAP_S) }
 }

@@ -968,6 +968,9 @@ pub fn section_row(ui: &mut egui::Ui, sense: egui::Sense, add: impl FnOnce(&mut 
     resp
 }
 
+/// The height a `section_row` takes with the room around it.
+pub const SECTION_ROW: f32 = SECTION_ABOVE + SECTION_H + SECTION_BELOW;
+
 /// A section header's title inside `section_row`. Not selectable, so a click on the words reaches the row.
 pub fn section_title(ui: &mut egui::Ui, title: &str) {
     let font = FontId::new(body(ui), semibold());

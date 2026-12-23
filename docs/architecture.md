@@ -52,7 +52,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | **Containers** | | |
 | Menu, submenu, right-click menu | `ui::menu`, being built (2.4) | `theme::menu_item_icon`, `sub_menu`, `more_menu`, `icon_menu` |
 | Dialog, confirm question | `ui::dialog`, being built (2.5) | `theme::dialog_window` |
-| Docked or floating panel | `ui::dock::host` with a `PanelSpec` (2.6) | same; `dock::movable` only where a module already has it |
+| Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
 | Panel tab, document tab | `ui::tabs`, being built (2.9) | panel tabs come with the dock host |

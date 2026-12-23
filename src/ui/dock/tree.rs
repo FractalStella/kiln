@@ -79,12 +79,34 @@ impl Node {
             Node::Tabs { tabs, folded, .. } => match axis {
                 Axis::Row => width,
                 Axis::Column if *folded => super::folded_height(),
-                Axis::Column => super::folded_height() + tabs.iter().map(|t| body(t)).fold(0.0, f32::max),
+                Axis::Column => super::open_height(tabs.iter().map(|t| body(t)).fold(0.0, f32::max)),
             },
             Node::Split { axis: own, kids } => {
                 let each = kids.iter().map(|(_, k)| k.least(axis, width, body));
                 if *own == axis { each.sum() } else { each.fold(0.0, f32::max) }
             }
+        }
+    }
+
+    /// The least height this node can work in: in each column one dock is open at its least and the others are folded
+    /// to their headers, whichever dock that is.
+    pub fn tightest(&self, body: &dyn Fn(&str) -> f32) -> f32 {
+        match self {
+            Node::Tabs { .. } => self.least(Axis::Column, 0.0, body),
+            Node::Split { axis: Axis::Row, kids } => kids.iter().map(|(_, k)| k.tightest(body)).fold(0.0, f32::max),
+            Node::Split { axis: Axis::Column, kids } => {
+                let shut = |k: &Node| if matches!(k, Node::Tabs { .. }) { super::folded_height() } else { k.tightest(body) };
+                let open = kids.iter().map(|(_, k)| k.tightest(body) - shut(k)).fold(0.0, f32::max);
+                kids.iter().map(|(_, k)| shut(k)).sum::<f32>() + open
+            }
+        }
+    }
+
+    /// Whether every group here is folded to its header.
+    pub fn all_folded(&self) -> bool {
+        match self {
+            Node::Tabs { folded, .. } => *folded,
+            Node::Split { kids, .. } => kids.iter().all(|(_, k)| k.all_folded()),
         }
     }
 
@@ -256,6 +278,22 @@ pub struct Slot {
     pub least: f32,
     /// A length it keeps whatever the shares say (a folded group: its header).
     pub fixed: Option<f32>,
+}
+
+/// Folds children to `header` until the rest fit `room` at their least, so a dock is whole or shut, never cut.
+/// `order` names the children that may fold, the ones to keep open first; the first of them always stays open, and a
+/// later one that still fits stays open too.
+pub fn fold_to_fit(room: f32, slots: &mut [Slot], header: f32, order: &[usize]) {
+    let shut = |i: usize, s: &Slot| s.fixed.unwrap_or(if order.contains(&i) { header } else { s.least });
+    let mut used: f32 = slots.iter().enumerate().map(|(i, s)| shut(i, s)).sum();
+    for (n, i) in order.iter().enumerate() {
+        let more = slots[*i].least - header;
+        if n == 0 || used + more <= room {
+            used += more;
+        } else {
+            slots[*i].fixed = Some(header);
+        }
+    }
 }
 
 /// Divides `room` between the children of a split: a fixed one keeps its length, the rest share what is left by
@@ -664,9 +702,9 @@ pub const SPLIT_SHARE: f32 = 0.25;
 /// order they are drawn (floats last, over the docks, so the last target under the pointer wins). Over a group: its
 /// tab bar adds a tab, a thin strip at the window edge makes a new edge dock, its outer quarters split it, its middle
 /// adds a tab. Over a seam or an edge's inner side: that drop. Elsewhere: the edge strips, else a float. A new edge
-/// column is `edge[0]` wide, a new edge row `edge[1]` high.
-pub fn aim(area: Rect, targets: &[Target], p: Pos2, float_size: [f32; 2], edge: [f32; 2]) -> (Drop, Rect) {
-    let edge_size = |side: Side| if side.upright() { edge[0] } else { edge[1] };
+/// column or row is as wide or high as `edge` says for its side (by `Side`'s order).
+pub fn aim(area: Rect, targets: &[Target], p: Pos2, float_size: [f32; 2], edge: [f32; 4]) -> (Drop, Rect) {
+    let edge_size = |side: Side| edge[side.index()];
     let edges =
         [(Side::Left, p.x - area.min.x), (Side::Right, area.max.x - p.x), (Side::Top, p.y - area.min.y), (Side::Bottom, area.max.y - p.y)];
     let near = |reach: f32| edges.iter().filter(|(_, d)| (0.0..reach).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|e| e.0);

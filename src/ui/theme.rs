@@ -37,12 +37,12 @@ pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
-    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text, icon_text_button, icon_text_button_min,
-    icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
-    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
-    slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
-    top_bar,
+    EXPORT_WIDTH, SECTION_ROW, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
+    export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text,
+    icon_text_button, icon_text_button_min, icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named,
+    not_reworked_corner, parse_number, percent_slider, primary_button, quiet_button, section, section_row, section_title, segmented,
+    segmented_rows, segmented_str, set_accent, slider, slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol,
+    sub_menu, sub_menu_open, tinted_icon_button, tool_button, top_bar,
 };
 pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.

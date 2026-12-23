@@ -2,9 +2,10 @@
 //! and moves panels the way drawing apps do. Drag any tab: the landing spot lights up (a window edge makes a new
 //! column or row, a group's middle adds a tab, its outer quarters split it, the seam between two docks puts it
 //! between them, an edge's side by the work area adds a column there, anywhere else floats it), and letting go puts
-//! it exactly there, at any depth of the tree. Splits and edges resize by their seams. When room runs out the edges
-//! narrow, then close to icon strips whose icons open cards, from the room alone (no window-width breakpoints). Modules give their
-//! panels and bodies, never their own docking.
+//! it exactly there, at any depth of the tree. Splits and edges resize by their seams. The room alone decides what
+//! shows (no window-size breakpoints): short of width the edges narrow, then close to icon strips whose icons open
+//! cards; short of height the docks of a column used longest ago fold to their headers, and a click on one opens it.
+//! None of that changes the saved tree. Modules give their panels and bodies, never their own docking.
 use super::adaptive::{self, Fit, Need, Plan};
 use super::tree::{self, Aim, Axis, Drop, Node, Side, Target, Tree};
 use super::{PanelSpec, PanelTab, Parts};
@@ -33,11 +34,12 @@ pub trait Content {
 /// The least body height of a panel that does not say (a header's worth of room, twice).
 pub const LEAST_BODY: f32 = size::HEADER * 2.0;
 
-/// A module's docks: its panels by id with their tabs, and how wide an edge starts and may go.
+/// A module's docks: its panels by id with their tabs, and how wide an edge starts and may go. The right side is not
+/// the module's to choose: it is `size::DOCK_SIDE` everywhere.
 pub struct Host<'a> {
     pub module: &'a str,
     pub panels: &'a [(&'a str, PanelTab<'a>)],
-    /// A left or right edge column.
+    /// A left edge column, and a floating dock.
     pub column: size::DockSize,
     /// A top or bottom edge row.
     pub row: size::DockSize,
@@ -56,6 +58,27 @@ pub fn read(ctx: &egui::Context, module: &str, default: impl FnOnce() -> Tree) -
 
 pub fn write(ctx: &egui::Context, module: &str, tree: &Tree) {
     ctx.data_mut(|d| d.insert_persisted(tree_id(module), tree.clone()));
+}
+
+fn used_id(module: &str) -> egui::Id {
+    egui::Id::unique(("dock_used", module))
+}
+
+/// The panels used last, latest first; kept between runs. A column too short for every dock keeps these open.
+fn used(ctx: &egui::Context, module: &str) -> Vec<String> {
+    ctx.data_mut(|d| d.get_persisted(used_id(module))).unwrap_or_default()
+}
+
+fn set_used(ctx: &egui::Context, module: &str, used: &[String]) {
+    ctx.data_mut(|d| d.insert_persisted(used_id(module), used.to_vec()));
+}
+
+/// Makes `panel` the one used last.
+fn touch(used: &mut Vec<String>, panel: &str) {
+    if used.first().is_none_or(|p| p != panel) {
+        used.retain(|p| p != panel);
+        used.insert(0, panel.to_string());
+    }
 }
 
 /// The panel being dragged and where it was picked up from, kept across frames while the pointer is down.
@@ -92,6 +115,10 @@ struct Frame<'c> {
     content: &'c mut dyn Content,
     /// The width the adaptive plan gives the left and right edges this frame (they narrow before they fold).
     room: [Option<f32>; 2],
+    /// The heights the adaptive plan gives the top and bottom rows this frame.
+    rows: [f32; 2],
+    /// The panels used last, latest first (`used`).
+    used: Vec<String>,
 }
 
 impl Host<'_> {
@@ -113,28 +140,59 @@ impl Host<'_> {
         format!("{}:{first}", self.module)
     }
 
-    /// The adaptive plan for the room `width` leaves, from the tree's edges.
-    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, width: f32, hidden: bool) -> Plan {
+    /// How wide (left, right) or tall (top, bottom) docks at `side` start and may go.
+    fn dock(&self, side: Side) -> size::DockSize {
+        match side {
+            Side::Left => self.column,
+            Side::Right => size::DOCK_SIDE,
+            Side::Top | Side::Bottom => self.row,
+        }
+    }
+
+    /// The adaptive plan for `room`, from the tree's edges and the least height of each panel's body.
+    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, room: egui::Vec2, hidden: bool, body: &dyn Fn(&str) -> f32) -> Plan {
         // Each side as wide as it is drawn, and the least it may narrow to: its columns at their least width.
         let span = |side: Side| match tree.edge(side) {
             Some(n) => {
-                let across = n.across(side);
-                (tree.size(side).clamp(self.column.min * across, self.column.max * across), self.column.min * across)
+                let (dock, across) = (self.dock(side), n.across(side));
+                (Some(tree.size(side).clamp(dock.min * across, dock.max * across)), dock.min * across)
             }
-            None => (self.column.default, self.column.min),
+            None => (None, 0.0),
         };
         let (left, left_min) = span(Side::Left);
         let (right, right_min) = span(Side::Right);
         let need = Need {
-            width,
+            width: room.x,
             fixed: if hidden { 0.0 } else { self.fixed },
-            left: tree.edge(Side::Left).map(|_| left),
-            right: (tree.edge(Side::Right).is_some() || tree.edge(Side::Top).is_some() || tree.edge(Side::Bottom).is_some())
-                .then_some(right),
+            left,
+            right,
             left_min,
             right_min,
+            cramped: [Side::Left, Side::Right].map(|s| tree.edge(s).is_some_and(|n| n.tightest(body) > room.y)),
         };
         adaptive::plan(adaptive::fit(ctx), need, hidden)
+    }
+
+    /// The heights of the top and bottom rows in a module `height` tall. A row whose docks are all folded is only
+    /// their headers.
+    fn row_heights(&self, tree: &Tree, height: f32, used: &[String], body: &dyn Fn(&str) -> f32) -> [f32; 2] {
+        let sides = [Side::Top, Side::Bottom];
+        let least = sides.map(|s| tree.edge(s).map_or(0.0, |n| self.row_least(s, n, body)));
+        let sizes = sides.map(|s| match tree.edge(s) {
+            Some(n) if n.all_folded() => shut_row(s, n),
+            Some(n) => tree.size(s).clamp(self.row_least(s, n, body), self.row.max * n.across(s)),
+            None => 0.0,
+        });
+        let keep = sides.map(|s| used.first().is_some_and(|p| tree.edge(s).is_some_and(|n| n.has_all(std::slice::from_ref(p)))));
+        let shut = sides.map(|s| tree.edge(s).map_or(0.0, |n| shut_row(s, n)));
+        adaptive::rows(height, sizes, least, keep, shut)
+    }
+
+    /// The least height of the row `node` at `side`: the row's own least or what its docks need, within the most it
+    /// may take.
+    fn row_least(&self, side: Side, node: &Node, body: &dyn Fn(&str) -> f32) -> f32 {
+        let across = node.across(side);
+        node.least(Axis::Column, 0.0, body).max(self.row.min * across).min(self.row.max * across)
     }
 
     /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds, and when its edge is
@@ -146,6 +204,9 @@ impl Host<'_> {
             *folded = false;
         }
         write(ctx, self.module, &tree);
+        let mut last = used(ctx, self.module);
+        touch(&mut last, panel);
+        set_used(ctx, self.module, &last);
         let now = ctx.cumulative_pass_nr();
         for on_left in [true, false] {
             let id = format!("{}_strip_{}", self.module, if on_left { "left" } else { "right" });
@@ -163,7 +224,10 @@ impl Host<'_> {
         let mut tree = self.load(&ctx, default);
         let before = tree.clone();
         let area = ui.available_rect_before_wrap();
-        let plan = self.plan(&ctx, &tree, area.width(), hidden);
+        let used_before = used(&ctx, self.module);
+        let body = |p: &str| content.least_body(p);
+        let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
+        let rows = self.row_heights(&tree, area.height(), &used_before, &body);
         let mut frame = Frame {
             targets: Vec::new(),
             picked_up: None,
@@ -176,6 +240,8 @@ impl Host<'_> {
                 adaptive::Side::Dock { width } => Some(width),
                 _ => None,
             }),
+            rows,
+            used: used_before.clone(),
         };
         if !hidden {
             if strips_only(&plan) {
@@ -198,14 +264,18 @@ impl Host<'_> {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
-            let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
+            let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
             tree.move_panel(&p, to, size);
+            touch(&mut frame.used, &p);
         }
         for p in std::mem::take(&mut frame.hides) {
             tree.hide(&p);
         }
         if tree != before {
             write(&ctx, self.module, &tree);
+        }
+        if frame.used != used_before {
+            set_used(&ctx, self.module, &frame.used);
         }
         plan
     }
@@ -214,7 +284,7 @@ impl Host<'_> {
         for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
             let i = side as usize;
             let Some(mut node) = tree.edges[i].take() else { continue };
-            let dock = if side.upright() { self.column } else { self.row };
+            let dock = self.dock(side);
             let across = node.across(side);
             let id = format!("{}_edge_{i}", self.module);
             let panel = match side {
@@ -223,18 +293,27 @@ impl Host<'_> {
                 Side::Top => egui::Panel::top(id),
                 Side::Bottom => egui::Panel::bottom(id),
             };
-            let (least, max) = (dock.min * across, dock.max * across);
-            let room = match side {
-                Side::Left => frame.room[0],
-                Side::Right => frame.room[1],
-                _ => None,
+            let max = dock.max * across;
+            let (least, room) = match side {
+                Side::Left => (dock.min * across, frame.room[0]),
+                Side::Right => (dock.min * across, frame.room[1]),
+                Side::Top | Side::Bottom => {
+                    (self.row_least(side, &node, &|p| frame.content.least_body(p)), Some(frame.rows[usize::from(side == Side::Bottom)]))
+                }
             };
-            let want = room.unwrap_or(tree.sizes[i]).clamp(least, max);
+            // A row shut to its headers is shorter than its least and has no size to drag.
+            let shut = !side.upright() && room.is_some_and(|h| h <= shut_row(side, &node));
+            let want = if shut { shut_row(side, &node) } else { room.unwrap_or(tree.sizes[i]).clamp(least, max) };
             // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
             // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
             let res = panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
                 let r = ui.available_rect_before_wrap();
-                self.node(ui, r, &mut node, &format!("{i}"), frame);
+                // The same thin line parts an edge from the work area as parts two docks.
+                let inner = off_work_area(r, side);
+                for strip in gap_strips(r, inner) {
+                    ui.painter().rect_filled(strip, 0.0, theme::chrome(theme::WINDOW_GAP));
+                }
+                self.node(ui, inner, &mut node, &format!("{i}"), frame);
                 ui.advance_cursor_after_rect(r);
             });
             // The seam on the work-area side resizes the edge; a panel dropped on it adds a column (row) there.
@@ -248,6 +327,10 @@ impl Host<'_> {
                 Side::Top => Rect::from_center_size(pos2(r.center().x, r.bottom()), vec2(r.width(), size::SNAP_REACH)),
                 Side::Bottom => Rect::from_center_size(pos2(r.center().x, r.top()), vec2(r.width(), size::SNAP_REACH)),
             };
+            if shut {
+                tree.edges[i] = Some(node);
+                continue;
+            }
             let resp = ui.interact(seam, seam_id(self.module, &format!("edge{i}")), Sense::drag());
             if resp.hovered() || resp.dragged() {
                 let icon = if side.upright() { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical };
@@ -277,8 +360,21 @@ impl Host<'_> {
             Node::Split { axis, kids } => {
                 // What each child needs, read before drawing so the layout and the seams agree on it.
                 let across = self.column.min;
-                let leasts: Vec<f32> = kids.iter().map(|(_, k)| k.least(*axis, across, &|p| frame.content.least_body(p))).collect();
-                let rects = split_rects(r, *axis, kids, &leasts);
+                let mut slots: Vec<tree::Slot> = kids
+                    .iter()
+                    .map(|(share, k)| {
+                        let shut = *axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
+                        tree::Slot {
+                            share: *share,
+                            least: k.least(*axis, across, &|p| frame.content.least_body(p)),
+                            fixed: shut.then(super::folded_height),
+                        }
+                    })
+                    .collect();
+                if *axis == Axis::Column {
+                    tree::fold_to_fit(r.height(), &mut slots, super::folded_height(), &open_order(kids, &frame.used));
+                }
+                let rects = split_rects(r, *axis, &slots);
                 for (n, ((_, kid), kr)) in kids.iter_mut().zip(&rects).enumerate() {
                     let inner = kr.shrink2(gap(*axis));
                     for strip in gap_strips(*kr, inner) {
@@ -290,12 +386,16 @@ impl Host<'_> {
                 for n in 1..rects.len() {
                     frame.targets.push(tree::seam(rects[n - 1], rects[n], *axis, kids[n - 1].1.names(), kids[n].1.names()));
                 }
-                // Seams: drag one to move room between the children either side of it.
+                // Seams: drag one to move room between the nearest open children either side of it. A folded one has
+                // no room to give, and its saved share must not change while it is shut.
                 for n in 1..rects.len() {
-                    let (a, b) = (rects[n - 1], rects[n]);
+                    let line = rects[n];
+                    let open = |i: &usize| slots[*i].fixed.is_none();
+                    let (Some(before), Some(after)) = ((0..n).rev().find(open), (n..rects.len()).find(open)) else { continue };
+                    let (a, b) = (rects[before], rects[after]);
                     let seam = match axis {
-                        Axis::Row => Rect::from_center_size(pos2(b.left(), b.center().y), vec2(size::SNAP_REACH, b.height())),
-                        Axis::Column => Rect::from_center_size(pos2(b.center().x, b.top()), vec2(b.width(), size::SNAP_REACH)),
+                        Axis::Row => Rect::from_center_size(pos2(line.left(), line.center().y), vec2(size::SNAP_REACH, line.height())),
+                        Axis::Column => Rect::from_center_size(pos2(line.center().x, line.top()), vec2(line.width(), size::SNAP_REACH)),
                     };
                     let resp = ui.interact(seam, seam_id(self.module, &format!("{key}#{n}")), Sense::drag());
                     let icon = if *axis == Axis::Row { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical };
@@ -311,7 +411,7 @@ impl Host<'_> {
                             Axis::Row => a.width() + b.width(),
                             Axis::Column => a.height() + b.height(),
                         };
-                        let (least_a, least_b) = (leasts[n - 1], leasts[n]);
+                        let (least_a, least_b) = (slots[before].least, slots[after].least);
                         let first = (match axis {
                             Axis::Row => a.width(),
                             Axis::Column => a.height(),
@@ -319,9 +419,9 @@ impl Host<'_> {
                             .min(span - least_b)
                             .max(least_a)
                             .min(span);
-                        let total = kids[n - 1].0 + kids[n].0;
-                        kids[n - 1].0 = total * first / span.max(1.0);
-                        kids[n].0 = total - kids[n - 1].0;
+                        let total = kids[before].0 + kids[after].0;
+                        kids[before].0 = total * first / span.max(1.0);
+                        kids[after].0 = total - kids[before].0;
                     }
                 }
             }
@@ -341,7 +441,9 @@ impl Host<'_> {
         }
         let at = shown.iter().position(|i| *i == *active).unwrap_or(0);
         let list: Vec<PanelTab> = shown.iter().map(|i| self.tab(&tabs[*i])).collect();
-        super::set_folded(&ctx, &id, *folded);
+        // Given only a header's room, the dock is shut without the saved layout saying so: it opens again with room.
+        let shut = *folded || r.height() <= super::folded_height() + 0.5;
+        super::set_folded(&ctx, &id, shut);
         let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: true, control_rows: 0, footer: false };
         let front = tabs[shown[at]].clone();
         let name = list[at].name;
@@ -376,7 +478,17 @@ impl Host<'_> {
             *active = i;
             super::set_active(&ctx, &id, i);
         }
-        *folded = out.folded;
+        // The arrow or a tab of a shut dock opens it, and the docks used longest ago make room.
+        if shut && (!out.folded || out.picked.is_some()) {
+            *folded = false;
+            touch(&mut frame.used, &tabs[*active]);
+        } else if !shut {
+            *folded = out.folded;
+            // Any press inside an open dock counts as using it.
+            if ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| r.contains(p))) {
+                touch(&mut frame.used, &tabs[*active]);
+            }
+        }
         frame.targets.push(Target { rect: r, aim: Aim::Group(tabs.to_vec()) });
         if let Some(t) = super::movable::tab_drag(&ctx, &id)
             && t.dragged
@@ -504,7 +616,7 @@ impl Host<'_> {
             moving.extend(f.node.names());
         }
         let targets: Vec<Target> = frame.targets.iter().filter(|t| !t.names_any(&moving)).cloned().collect();
-        let (to, preview) = tree::aim(area, &targets, p, [self.column.default, size::CARD_H], [self.column.default, self.row.default]);
+        let (to, preview) = tree::aim(area, &targets, p, [self.column.default, size::CARD_H], Side::ALL.map(|s| self.dock(s).default));
         // A drop that leaves the panel where it is (next to a dock that is only itself) lights nothing.
         let stays = match &to {
             Drop::Beside(set, _) => set.iter().all(|x| *x == st.panel),
@@ -657,24 +769,42 @@ fn gap(axis: Axis) -> egui::Vec2 {
     }
 }
 
-/// The children's rectangles: a folded group keeps only its header, the rest share the room by their shares but
-/// never below their `leasts` (`tree::share_out`).
-fn split_rects(r: Rect, axis: Axis, kids: &[(f32, Node)], leasts: &[f32]) -> Vec<Rect> {
+/// The height of a top or bottom row with every dock folded: a header for each dock stacked in it.
+fn shut_row(side: Side, node: &Node) -> f32 {
+    super::folded_height() * node.across(side)
+}
+
+/// `r` without the thin line between an edge at `side` and the work area.
+fn off_work_area(r: Rect, side: Side) -> Rect {
+    let mut out = r;
+    match side {
+        Side::Left => out.max.x -= size::SPLIT,
+        Side::Right => out.min.x += size::SPLIT,
+        Side::Top => out.max.y -= size::SPLIT,
+        Side::Bottom => out.min.y += size::SPLIT,
+    }
+    out
+}
+
+/// The groups of a column that may fold for want of height, the ones to keep open first: used last, then the one
+/// with the largest share.
+fn open_order(kids: &[(f32, Node)], used: &[String]) -> Vec<usize> {
+    let rank = |k: &Node| used.iter().position(|p| k.has_all(std::slice::from_ref(p))).unwrap_or(usize::MAX);
+    let mut order: Vec<usize> = (0..kids.len()).filter(|i| matches!(kids[*i].1, Node::Tabs { folded: false, .. })).collect();
+    order.sort_by(|a, b| rank(&kids[*a].1).cmp(&rank(&kids[*b].1)).then(kids[*b].0.total_cmp(&kids[*a].0)));
+    order
+}
+
+/// The children's rectangles, in the order of `slots` (`tree::share_out`).
+fn split_rects(r: Rect, axis: Axis, slots: &[tree::Slot]) -> Vec<Rect> {
     let len = match axis {
         Axis::Row => r.width(),
         Axis::Column => r.height(),
     };
-    let fold = |k: &Node| axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
-    let slots: Vec<tree::Slot> = kids
-        .iter()
-        .zip(leasts)
-        .map(|((s, k), least)| tree::Slot { share: *s, least: *least, fixed: fold(k).then(super::folded_height) })
-        .collect();
-    let lens = tree::share_out(len, &slots);
+    let lens = tree::share_out(len, slots);
     let mut at = 0.0;
-    kids.iter()
-        .zip(lens)
-        .map(|(_, l)| {
+    lens.into_iter()
+        .map(|l| {
             let out = match axis {
                 Axis::Row => Rect::from_min_size(pos2(r.min.x + at, r.min.y), vec2(l, r.height())),
                 Axis::Column => Rect::from_min_size(pos2(r.min.x, r.min.y + at), vec2(r.width(), l)),
