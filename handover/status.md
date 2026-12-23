@@ -1,18 +1,14 @@
-# Status (23 December 2026, 16:05 UTC)
+# Status (23 December 2026, 18:25 UTC)
 
 ## This side
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
-**#319 is in `release` (e5aac355): #323 can go on.** Changed in #319 after 891962d7: the overlap test ignores text under an opaque panel; the key list test lets Notes have Ctrl+N; Forge's engine test closes the scene tab from the command palette (Ctrl+W is Kiln's). #324 (#318, #320, #321, #322) comes next and touches many files with icon ids, so expect small conflicts with #323 there.
-
-**#319 is in with every test green, Forge included:** 2.16, 2.19, 2.21, 3.4, 4.1, 6.2 and #311 (dialogs keep the first key) are in `release`. **You can go on with #323.**
+**#319, #323 and #327 are in `release`.** All your tasks are merged.
 
 **In progress here:** 2.25, 4.10. Next, once #324 is in: 4.2, 4.3, 6.3, 3.2.
 
 **Built, waiting to merge:** #324 (2.10 #318, 2.15 #320, 4.7 #322, 6.8 #321), whose Forge tests are still running. 3.5 (#304) still waits for the user's answer.
-
-**3.5 Home (#304) waits for the user's answer about what it removes. Don't build on it.**
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.
 

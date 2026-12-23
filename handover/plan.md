@@ -754,7 +754,7 @@ Goes first, so 5.5 has less to unify. Saving brushes for other apps goes, with t
 
 ### 5.7 Fonts
 
-*Sonnet · medium · after 2.6, 2.21* · **other Claude**
+*Sonnet · medium · after 2.6, 2.21* · **other Claude** · **Merged (#323)**
 
 One character grid, one level of tabs, a real type test, a short Export card, a sorted menu, calm Print and scan and Draw pages. The sets stay.
 
@@ -953,7 +953,7 @@ Clear source, split and preview buttons, an icon format bar, the title once. Doc
 
 ### 7.6 Team
 
-*Sonnet · small · after 0.1, 3.4* · **other Claude**
+*Sonnet · small · after 0.1, 3.4* · **other Claude** · **Merged (#323)**
 
 One Add person button, visible fields, a page that uses its space, one name for the list. This computer moves to Settings. Removing yourself does not move the top bar.
 
@@ -964,7 +964,7 @@ One Add person button, visible fields, a page that uses its space, one name for 
 
 ### 7.7 Git Tracker: one way to commit and branch
 
-*Opus · large · after 2.5, 3.4* · **other Claude**
+*Opus · large · after 2.5, 3.4* · **other Claude** · **Merged (#323)**
 
 One commit form and one branch page. The rare commands live in a dialog in Kiln's look. The headline is one row. The file list and diff are docks with sensible widths.
 
@@ -974,7 +974,7 @@ One commit form and one branch page. The rare commands live in a dialog in Kiln'
 
 ### 7.8 Git Tracker: sign-in, clone and release
 
-*Sonnet · medium · after 7.7* · **other Claude**
+*Sonnet · medium · after 7.7* · **other Claude** · **Merged (#323)**
 
 One sign-in window without expert terms. Clone has an example folder. Release is split into steps, and talks about Forge, not Godot. Right-click menu on projects.
 
