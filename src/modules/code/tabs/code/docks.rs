@@ -2,7 +2,7 @@
 //! rest are each a panel of the dock tree, so any of them can be dragged out, floated, split off or tabbed elsewhere.
 use super::{Code, Row, prefs};
 use crate::modules::Tab;
-use crate::theme::{self, GROUP_1, GROUP_4, GROUP_6, SUCCESS, WARNING, size};
+use crate::theme::{GROUP_1, GROUP_4, GROUP_6, SUCCESS, WARNING, size};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Drop, Node, Side, Tree};
@@ -185,7 +185,7 @@ impl Code {
         menu::named(ui, "docks", "Show", |ui| {
             let ctx = ui.ctx().clone();
             for (id, t, _, tip) in PANELS {
-                if menu::tick(ui, is_shown(&ctx, id), t.name).on_hover_text(*tip).clicked() {
+                if menu::tick(ui, is_shown(&ctx, id), t.name).on_hover_text(tip).clicked() {
                     toggle(&ctx, id);
                 }
             }
