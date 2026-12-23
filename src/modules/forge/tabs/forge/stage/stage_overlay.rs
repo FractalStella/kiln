@@ -172,11 +172,11 @@ impl Engine {
                     .on_hover_text("The area the game window shows at the start");
             }
             crate::ui::menu::check(ui, &mut self.xf.nav.gizmos, "Show gizmos");
-            ui.add_enabled_ui(self.xf.nav.gizmos, |ui| {
+            theme::enabled_group(ui, self.xf.nav.gizmos, "Turn on Show gizmos first", |ui| {
                 for ((kind, name, covers), shown) in nav::GIZMO_KINDS.iter().zip(&mut self.xf.nav.gizmo_kinds) {
                     // Nothing is drawn for a sound in 2D.
                     if is3d || *kind != "sounds" {
-                        crate::ui::menu::check(ui, shown, name).on_hover_text(*covers).on_disabled_hover_text("Turn on Show gizmos first");
+                        crate::ui::menu::check(ui, shown, name).on_hover_text(*covers);
                     }
                 }
             });
