@@ -360,6 +360,8 @@ pub struct Shell {
 struct Palette {
     query: String,
     sel: usize,
+    // Opened by typing: the cursor still has to go behind what was typed.
+    seeded: bool,
 }
 #[derive(Clone, Copy)]
 enum Cmd {

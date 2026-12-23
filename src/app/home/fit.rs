@@ -1,13 +1,12 @@
-// Home's measured sizes: the pinned tiles, recent cards and module wall are drawn with these.
-pub(super) const PIN_H: f32 = 66.0;
-pub(super) const RECENT_H: f32 = 46.0;
+// Home's measured sizes: the module tiles, recent cards and arranger are drawn with these.
+pub(super) const TILE_H: f32 = 54.0;
 pub(super) const SHELF_ROW_H: f32 = 30.0;
 pub(super) const SHELF_ROW_STEP: f32 = SHELF_ROW_H + 2.0;
 pub(super) const SHELF_HEAD_H: f32 = 24.0;
 pub(super) const SHELF_BETWEEN: f32 = 8.0;
-/// The recent card's picture: as high as the card less its inset, and never wider than this.
-pub(super) const THUMB_W: f32 = 40.0;
-pub(super) const THUMB_INSET: f32 = 6.0;
+/// A recent file's card: its name line, and the least and most height of the picture over it.
+pub(super) const RECENT_FOOT: f32 = 30.0;
+pub(super) const RECENT_PIC: (f32, f32) = (58.0, 104.0);
 
 /// Height of the module wall: its tallest column, each column a list of the module counts of its groups.
 pub fn wall_height(columns: &[Vec<usize>]) -> f32 {
