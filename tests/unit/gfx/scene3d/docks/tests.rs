@@ -148,8 +148,9 @@ fn a_drawing_fills_most_of_its_panel_at_both_sizes() {
             host(Kind::Model).show(ui, || default_tree(Kind::Model), false, &mut room);
         });
         let uv = room.drawn.iter().find(|d| d.0 == UV).unwrap_or_else(|| panic!("no UV panel at {screen}: {:?}", room.drawn));
-        // What a third of the module's height leaves under the header.
-        assert!(uv.1.height() >= screen.y / 3.0, "{screen}: {:?}", uv.1);
+        // The row may take what the view leaves (WORK_SHARE); its header and margins are the small part of it.
+        let row = screen.y * (1.0 - size::WORK_SHARE);
+        assert!(uv.1.height() >= row * 0.75, "{screen}: {:?}", uv.1);
     }
 }
 
