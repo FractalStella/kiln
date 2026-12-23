@@ -1,6 +1,5 @@
 use crate::modules::{Tab, TabCtx};
 use crate::theme;
-use crate::ui::window::StillPanel as _;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -886,7 +885,7 @@ impl Rig2d {
         }
         self.poll_images();
         let typing = ctx.text_edit_focused();
-        let modal = self.multi.confirm || !self.qa.open_ask.is_empty();
+        let modal = self.multi.confirm || self.qa.import_open || !self.qa.open_ask.is_empty();
         self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover {
@@ -1716,7 +1715,7 @@ impl Rig2d {
                     }
                 }
                 self.status =
-                    "Weights: select a skinned layer, pick the bone in the tool bar (or click a bone), then drag over the mesh".into();
+                    "Weights: select a skinned layer, pick the bone in the row above (or click a bone), then drag over the mesh".into();
                 self.drag = Some(Drag::Pan);
             }
             Tool::Mesh => self.mesh_drag_begin(origin, p),
@@ -2082,7 +2081,7 @@ impl Tab for Rig2d {
         "rig2d"
     }
     fn help(&self) -> &'static str {
-        "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAnimate mode records a key for every change, at the playhead\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      Tip follows the mouse (Select options, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename"
+        "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - small preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAnimate mode records a key for every change, at the playhead\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      Tip follows the mouse (Select options, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename"
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menus(ui);

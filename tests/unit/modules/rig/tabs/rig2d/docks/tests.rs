@@ -76,6 +76,8 @@ fn picking_a_tool_moves_nothing_at_1024() {
     let empty = height_at_1024(&mut app, |a, ui| a.options_row(ui));
     app.doc = Some(doc());
     app.wp_bone = Some(1);
+    // The mask with the most settings.
+    app.ext_ui.mask_kind = tools::MaskKind::Brush;
     for mode in [Mode::Setup, Mode::Animate] {
         app.mode = mode;
         for t in chrome::BASIC_TOOLS.iter().chain(&chrome::MORE_TOOLS) {

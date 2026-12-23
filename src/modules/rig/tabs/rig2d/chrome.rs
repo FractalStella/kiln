@@ -31,7 +31,7 @@ pub fn chan_help(c: Chan) -> &'static str {
 pub(super) struct ToolSpec {
     pub tool: Tool,
     glyph: &'static str,
-    title: &'static str,
+    pub title: &'static str,
     key: &'static str,
     help: &'static str,
 }

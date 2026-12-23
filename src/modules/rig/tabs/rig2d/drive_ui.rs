@@ -1,5 +1,4 @@
 use super::{visib::*, *};
-use crate::ui::window;
 use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]

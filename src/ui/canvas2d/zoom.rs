@@ -15,23 +15,23 @@ pub enum Zoom {
 
 /// The zoom at the right end of a module bar: smaller, the percentage (a click gives 100%), larger, fit. Call it in the
 /// bar's right slot, which is laid out from the end. `tips` are for `In`, `Out`, `Actual` and `Fit`, with their keys;
-/// `fits` is off while there is nothing to fit.
-pub fn zoom_buttons(ui: &mut egui::Ui, zoom: f32, fits: bool, tips: [&str; 4]) -> Option<Zoom> {
+/// `on` is off while there is nothing to look at.
+pub fn zoom_buttons(ui: &mut egui::Ui, zoom: f32, on: bool, tips: [&str; 4]) -> Option<Zoom> {
     let [larger, smaller, actual, fit] = tips;
     let mut want = None;
-    if theme::icon_btn_if(ui, fits, "fit", fit).clicked() {
+    if theme::icon_btn_if(ui, on, "fit", fit).clicked() {
         want = Some(Zoom::Fit);
     }
-    if theme::icon_btn(ui, "plus", larger).clicked() {
+    if theme::icon_btn_if(ui, on, "plus", larger).clicked() {
         want = Some(Zoom::In);
     }
     // As wide as the longest value, so the buttons beside it stand still.
     let percent = theme::kit::Button::new(format!("{:.0}%", zoom * 100.0));
     let percent = percent.frame_when_inactive(false).min_size(vec2(size::NUMBER_W, 0.0));
-    if ui.add(percent).on_hover_text(actual).clicked() {
+    if ui.add_enabled(on, percent).on_hover_text(actual).clicked() {
         want = Some(Zoom::Actual);
     }
-    if theme::icon_btn(ui, "minus", smaller).clicked() {
+    if theme::icon_btn_if(ui, on, "minus", smaller).clicked() {
         want = Some(Zoom::Out);
     }
     want

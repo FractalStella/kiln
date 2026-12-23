@@ -1,7 +1,6 @@
 use super::ext::Fill;
 use super::*;
 use crate::modules::SharedTex;
-use crate::ui::window;
 
 #[derive(Clone, Copy)]
 pub struct AssetDrag(pub u32);

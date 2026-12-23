@@ -283,7 +283,7 @@ impl Rig2d {
             return;
         };
         let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else {
-            hint("Weights: pick the paint bone in the tool bar above (or click a bone)");
+            hint("Weights: pick the paint bone in the row above (or click a bone)");
             return;
         };
         let Some(slot) = bd.bones.iter().position(|b| *b == bone) else {
@@ -587,7 +587,7 @@ impl Rig2d {
                 "mesh",
                 "Edit points",
                 self.tool == Tool::Mesh,
-                "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the tool bar)",
+                "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the row above)",
             )
             .clicked()
             {

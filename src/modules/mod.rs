@@ -370,13 +370,6 @@ pub fn back_is_undo(ctx: &egui::Context) -> bool {
     let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
     at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
 }
-static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn request_new_file() {
-    NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
-}
-pub fn take_new_file() -> bool {
-    NEW_FILE.swap(false, std::sync::atomic::Ordering::Relaxed)
-}
 static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
 pub fn request_new_tab(id: &str, path: &Path) {
     if let Ok(mut n) = NEW_TAB.lock() {
