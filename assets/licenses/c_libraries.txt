@@ -1,3 +1,0 @@
-C LIBRARIES BUILT INTO KILN
-===========================
-SQLite (https://sqlite.org) is in the public domain.
