@@ -51,42 +51,14 @@ pub(super) fn columns(count: impl Fn(&str) -> usize, ncols: usize, order: &[Stri
     }
     out.into_iter().map(|c| c.1).collect()
 }
-pub(super) fn rank(m: &suite::Module, f: &str) -> Option<u8> {
-    let title = m.title.to_lowercase();
-    if title.starts_with(f) {
-        Some(0)
-    } else if title.contains(f) {
-        Some(1)
-    } else if m.tagline.to_lowercase().contains(f) {
-        Some(2)
-    } else if m.blurb.to_lowercase().contains(f) {
-        Some(3)
-    } else {
-        None
-    }
-}
-pub(super) fn in_this_project(
-    wall: &[&'static suite::Module],
-    used: &std::collections::BTreeMap<&'static str, usize>,
-    last: &std::collections::BTreeMap<&'static str, SystemTime>,
-) -> Vec<(&'static suite::Module, usize)> {
-    let mut row: Vec<(&'static suite::Module, usize)> =
-        wall.iter().copied().filter_map(|m| used.get(suite::base_id(m.id)).map(|n| (m, *n))).collect();
-    // Most recently used first; the sort is stable, so ties keep the wall's order.
-    row.sort_by_key(|(m, _)| std::cmp::Reverse(last.get(suite::base_id(m.id)).copied()));
-    row
+/// What this frame typed, if it starts a search on Home: it must begin with a letter or digit, so that
+/// keys such as ? or Space stay shortcuts.
+pub fn search_start(events: &[egui::Event]) -> Option<String> {
+    let typed: String = events.iter().filter_map(|e| if let egui::Event::Text(t) = e { Some(t.as_str()) } else { None }).collect();
+    typed.starts_with(char::is_alphanumeric).then_some(typed)
 }
 pub(super) fn file_count(n: usize) -> String {
     if n == 1 { "1 file".into() } else { crate::util::text::pl(format!("{n} file(s)")) }
-}
-
-// The first file whose name contains the search text (lower case): what Enter opens when no module matches.
-// Inside a project `files` holds all the project's Kiln files, otherwise the recent ones.
-pub(super) fn first_file<'a>(
-    files: &'a [(SystemTime, PathBuf, &'static suite::Module)],
-    f: &str,
-) -> Option<&'a (SystemTime, PathBuf, &'static suite::Module)> {
-    files.iter().find(|x| file_name(&x.1).to_lowercase().contains(f))
 }
 
 // What a wall change can touch: the snapshot that Ctrl+Z on Home puts back.
