@@ -246,6 +246,10 @@ fn the_first_key_after_a_dialog_is_not_lost() {
     let mut text = String::new();
     let mut screen = |ui: &mut Ui, dialog: bool| {
         let field = ui.add(kit::TextEdit::singleline(&mut text));
+        // A second pass in the same frame, as a new window asks for.
+        if ui.ctx().current_pass_index() == 0 {
+            ui.ctx().request_discard("test");
+        }
         if dialog {
             Dialog::new("Busy").show(ui.ctx(), |_, _| ());
         } else {

@@ -10,9 +10,9 @@ struct Open {
     dialog: Option<u64>,
     /// This pass's keys, held back for the dialog.
     held: Option<Vec<Event>>,
-    /// Keys that no dialog took, because the top one had just closed: they are heard one pass later. `again` says that
-    /// this pass's keys hold some of those, which wait only once.
-    late: Vec<Event>,
+    /// Keys that no dialog took, because the top one had just closed, and their frame: they are heard in the next one.
+    /// `again` says that this pass's keys hold some of those, which wait only once.
+    late: Option<(u64, Vec<Event>)>,
     again: bool,
     /// The windows Esc can close, as drawn in this pass and in the one before.
     windows: Vec<LayerId>,
@@ -47,13 +47,15 @@ impl egui::Plugin for Keys {
         let ctx = ui.ctx();
         let open = self.0.entry(ctx.viewport_id()).or_default();
         open.before = std::mem::take(&mut open.windows);
-        let late = std::mem::take(&mut open.late);
-        open.again = !late.is_empty();
-        if open.again {
-            ctx.input_mut(|i| drop(i.events.splice(0..0, late)));
+        let frame = ctx.cumulative_frame_nr();
+        // A frame may have several passes: the others of theirs still belong to the closed dialog.
+        let late = open.late.take_if(|(at, _)| *at < frame).filter(|(at, _)| at + 1 == frame);
+        open.again = late.is_some();
+        if let Some((_, keys)) = late {
+            ctx.input_mut(|i| drop(i.events.splice(0..0, keys)));
         }
         // A dialog not drawn in the frame before is gone.
-        let blocked = open.dialog.is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr());
+        let blocked = open.dialog.is_some_and(|f| f + 1 >= frame);
         open.held = blocked.then(|| swap(ctx, Vec::new()));
     }
 
@@ -61,9 +63,11 @@ impl egui::Plugin for Keys {
         let ctx = ui.ctx();
         let open = self.0.entry(ctx.viewport_id()).or_default();
         open.typing = ctx.text_edit_focused();
-        let missed = open.held.take().unwrap_or_default();
+        let mut missed = open.held.take().unwrap_or_default();
+        // A key held down since the answer must not answer the next question.
+        missed.retain(|e| !matches!(e, Event::Key { repeat: true, .. }));
         if !missed.is_empty() && !open.again {
-            open.late = missed;
+            open.late = Some((ctx.cumulative_frame_nr(), missed));
             ctx.request_repaint();
         }
     }
