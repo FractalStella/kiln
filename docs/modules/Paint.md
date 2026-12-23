@@ -62,7 +62,7 @@ Pen pressure: `platform::tablet::absorb` takes the pen's `Touch` events out of e
 - Zoom keys (QA-0162): `=` zooms in and `-` zooms out about the canvas centre (actions `zoom_in` / `zoom_out` in `tabs/paint/actions.rs`, repeat while held). Plain keys only, except Ctrl+0 (fit, QA-0174) and Ctrl+1 (100 %, QA-0174); other Ctrl-based keys stay with QA-0156.
 - Zoom field (QA-0174): the bottom bar's zoom % is typed in (a drag value) and its More menu holds Fit in view, 100 % and 200 %.
 - Turn by dragging (QA-0175): Shift+Space and a left drag turn the view about the canvas centre, following the pointer's angle (single canvas only). The bar shows the angle; a click on its icon turns the view upright.
-- One key set, the classic one, is the default: B brush, Shift+B pencil, U rect, Shift+U ellipse, Shift+G gradient, L lasso, T text; dither, line, grid and tile have no key. The Kiln keys / Classic keys buttons were removed. Keys the user set earlier stay until reset in the shortcuts window. Painter-standard keys are not done.
+- One key set, the classic one, is the default: B brush, Shift+B pencil, U shape, Shift+U rectangle or ellipse (from another tool it only picks Shape), Shift+G gradient, L lasso, T text; dither, line, grid and tile have no key. The Kiln keys / Classic keys buttons were removed. Keys the user set earlier stay until reset in the shortcuts window. Painter-standard keys are not done.
 
 ## Hover audit (QA-0168)
 `BarSlider` lights only the bar under the pointer, not its icon column. Tab hover uses `rect_contains_pointer`, so the close cross does not blank the tab. The old Adjust card (QA-0169) is replaced by the Image and Filter menus (redesign step 6d below).

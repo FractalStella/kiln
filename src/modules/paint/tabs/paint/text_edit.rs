@@ -228,13 +228,6 @@ impl Paint {
             self.text.word_auto = false;
             changed = true;
         }
-        for (a, icon) in layers::ALIGNS.iter().zip(["left", "fit", "right"]) {
-            let on = self.text.word_align == *a;
-            if crate::theme::icon_text_button(ui, icon, a.name(), on, "How the lines of the text sit against each other").clicked() && !on {
-                self.text.word_align = *a;
-                changed = true;
-            }
-        }
         let mut gap = self.text.word_gap as f32;
         let range = *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32;
         let gap_changed = tool_bar::amount(ui, &mut gap, range, "Lines", tool_bar::PERCENT, "Space between lines");
@@ -242,6 +235,9 @@ impl Paint {
             self.text.word_gap = gap.round() as u32;
             changed = true;
         }
+        let tip = "How the lines of the text sit against each other";
+        let ways = [(layers::Align::Left, "left"), (layers::Align::Centre, "fit"), (layers::Align::Right, "right")];
+        changed |= crate::theme::segmented_icons(ui, &mut self.text.word_align, &ways.map(|(a, icon)| (a, icon, a.name(), tip)));
         self.text.text_dirty |= changed;
     }
 }

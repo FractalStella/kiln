@@ -270,9 +270,12 @@ impl Paint {
         match id {
             "swap_colours" => self.swap_colors(),
             "shape_form" => {
+                // From another tool it only picks Shape, as it was left.
+                if self.tool == Tool::Shape {
+                    self.opts.ellipse = !self.opts.ellipse;
+                }
                 self.spring = None;
                 self.select_tool(Tool::Shape);
-                self.opts.ellipse = !self.opts.ellipse;
             }
             "grid" => self.opts.grid = !self.opts.grid,
             "hard_pixels" => self.opts.hard_pixels = !self.opts.hard_pixels,

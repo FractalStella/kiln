@@ -180,6 +180,12 @@ impl Paint {
         match paints {
             soft::Paints::Dither => {
                 let mut pat = v.pick(key::DITHER_PAT);
+                if pat == 1 {
+                    let mut pct = v.num(key::DITHER_DENSITY);
+                    if amount(ui, &mut pct, 0.0..=100.0, "Density", PERCENT, "How much of the brush colour shows") {
+                        v.set(key::DITHER_DENSITY, pct);
+                    }
+                }
                 if crate::theme::segmented_icons(
                     ui,
                     &mut pat,
@@ -191,12 +197,6 @@ impl Paint {
                     ],
                 ) {
                     v.set(key::DITHER_PAT, pat as f32);
-                }
-                if pat == 1 {
-                    let mut pct = v.num(key::DITHER_DENSITY);
-                    if amount(ui, &mut pct, 0.0..=100.0, "Density", PERCENT, "How much of the brush colour shows") {
-                        v.set(key::DITHER_DENSITY, pct);
-                    }
                 }
             }
             soft::Paints::Clone | soft::Paints::Heal => {
