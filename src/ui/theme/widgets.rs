@@ -2,13 +2,27 @@ use super::*;
 
 /// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
 /// egui's own tooltips now do the same for a pen (`ui::pointer::steady_hover` hides its shiver from egui), so this only
-/// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155).
+/// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155), and none
+/// after the control was pressed until the pointer has left it, so no tip covers what the press just opened.
 pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    steady_tip_at(resp, egui::RectAlign::BOTTOM_START, add)
+}
+
+/// `steady_tip` on a chosen side of its control, where below would cover the thing it belongs to (a tab's panel,
+/// the next row of a menu).
+pub fn steady_tip_at(resp: egui::Response, side: egui::RectAlign, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let key = resp.id.with("steady_tip");
+    let used = key.with("used");
     let ctx = resp.ctx.clone();
+    if !resp.contains_pointer() {
+        ctx.data_mut(|d| d.remove::<bool>(used));
+    } else if ctx.input(|i| i.pointer.any_down()) || resp.clicked() || resp.secondary_clicked() {
+        ctx.data_mut(|d| d.insert_temp(used, true));
+    }
     // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
     let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
-    if !resp.hovered() || menu_open || ctx.input(|i| i.pointer.any_down()) {
+    let pressed = ctx.input(|i| i.pointer.any_down()) || ctx.data(|d| d.get_temp::<bool>(used)).unwrap_or(false);
+    if !resp.hovered() || menu_open || pressed {
         ctx.data_mut(|d| d.remove::<f64>(key));
         return resp;
     }
@@ -18,7 +32,9 @@ pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui
     if wait > 0.0 {
         ctx.request_repaint_after_secs(wait as f32);
     } else {
-        resp.show_tooltip_ui(add);
+        let mut tip = egui::Tooltip::for_widget(&resp);
+        tip.popup = tip.popup.align(side);
+        tip.show(add);
     }
     resp
 }

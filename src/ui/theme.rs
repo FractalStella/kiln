@@ -50,7 +50,7 @@ pub use kit::{
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, color_rgb, color_rgba, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named,
-    not_reworked_corner, parse_number, slider, status_item, steady_tip, stretch_button, stretch_symbol, top_bar,
+    not_reworked_corner, parse_number, slider, status_item, steady_tip, steady_tip_at, stretch_button, stretch_symbol, top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -392,6 +392,9 @@ mod keys_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/kinds_tests.rs"]
 mod kinds_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/tip_tests.rs"]
+mod tip_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/literal_tests.rs"]
 mod literal_tests;

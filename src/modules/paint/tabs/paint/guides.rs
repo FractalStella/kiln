@@ -246,10 +246,13 @@ impl Paint {
                     .on_hover_text("Layout grid spacing");
                 let [r, g, b, a] = self.opts.grid_colour;
                 let mut c = Color32::from_rgba_unmultiplied(r, g, b, a);
-                if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::OnlyBlend)
-                    .on_hover_text("Layout grid colour")
-                    .changed()
-                {
+                let swatch =
+                    egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::OnlyBlend);
+                // Beside the swatch: below, it would cover the menu's next row.
+                let swatch = crate::theme::steady_tip_at(swatch, egui::RectAlign::RIGHT_START, |ui| {
+                    ui.label("Layout grid colour");
+                });
+                if swatch.changed() {
                     self.opts.grid_colour = c.to_srgba_unmultiplied();
                 }
             });

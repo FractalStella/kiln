@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-23 (tooltips out of the way, UI task 2.18): not seen on screen; no screenshots (taken at the end of phase 2). Dock tabs, the Symmetry button and the grid colour swatch not tried by hand, nor with a pen.
 
 - 2026-12-22 (one menu, UI plan 2.4, branch claude/project-thread-7g692c): about 1,000 menu rows in 130 files moved to `ui::menu` by a script, their icons picked from the labels without looking at a screen. Compiled and tested on GitHub only; no pictures yet (they come once per phase, owner 2026-12-22). Not tried by hand: submenus near the right edge, the wheel in a tall menu, Alt or arrow keys in menus, moving between open menus in the sound editor's and Notes' menu bars, the Z pie and Insert key menus near the window's edge.
 - 2026-12-23 (shared list rows, UI task 2.22): Paint layers, Rig layers and bones, Model outliner, collections and Animate outliner moved to `ui::tree_list`; never seen on screen (no shots), and drag, rename and right-click on the new rows are not tried.
