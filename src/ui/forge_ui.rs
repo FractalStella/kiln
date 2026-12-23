@@ -1,7 +1,7 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts, switches and rich
 //! tooltips. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DOCK, TEXT, TEXT_SECONDARY, a};
-use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, DOCK, TEXT, TEXT_SECONDARY, a};
+use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, vec2};
 
 /// A tooltip with a title, a plain sentence and an optional shortcut. Use it on everything that is not obvious.
 pub fn tip(resp: Response, title: &str, body: &str) -> Response {
@@ -174,47 +174,6 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
         }
     }
     tip(resp, title, body)
-}
-
-/// A tab chip with a coloured icon in front of its label.
-pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(
-        text.to_string(),
-        FontId::new(crate::theme::text::BODY, theme::medium()),
-        if selected { TEXT } else { TEXT_SECONDARY },
-    );
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let p = ui.painter();
-    p.rect_filled(
-        r,
-        13.0,
-        if selected {
-            a(tint, 40)
-        } else if resp.hovered() {
-            CONTROL
-        } else {
-            DOCK
-        },
-    );
-    p.rect_stroke(
-        r,
-        13.0,
-        Stroke::new(
-            1.0,
-            if selected {
-                a(tint, 190)
-            } else if resp.hovered() {
-                a(tint, 90)
-            } else {
-                crate::theme::a(crate::theme::TEXT, 16)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });
-    p.galley(pos2(r.left() + 29.0, r.center().y - g.size().y * 0.5), g, TEXT);
-    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
 }
 
 /// `kit::switch` under its old name, returning whether it changed. New code calls `kit::switch`.

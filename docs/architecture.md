@@ -57,7 +57,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`) | same; `dock::movable` only where a module already has it |
 | Small popup that can be pinned into a panel | `ui::dock::popout`, being built (2.7) | `dock::drop_panel` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `bar`, `edge_bar`, `rail` (2.8) | same |
-| Panel tab, document tab | `ui::tabs`, being built (2.9) | panel tabs come with the dock host |
+| Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | Tooltip | `ui::tip`, being built (2.18) | `on_hover_text`, `theme::steady_tip` |
 | Scrolling list | `theme::scroll_list` (2.17) | same |
 | **Lists and work areas** | | |

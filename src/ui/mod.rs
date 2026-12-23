@@ -14,6 +14,7 @@ pub mod menu;
 pub mod nodekit;
 pub mod pointer;
 pub mod shortcuts_window;
+pub mod tabs;
 pub mod texture;
 pub mod theme;
 pub mod touchpad;

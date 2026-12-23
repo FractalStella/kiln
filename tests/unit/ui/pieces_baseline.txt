@@ -87,7 +87,6 @@ forge-ui src/modules/audio/tabs/music.rs 7
 forge-ui src/modules/audio/tabs/music/arrange.rs 2
 forge-ui src/modules/audio/tabs/studio.rs 3
 forge-ui src/modules/brushes/tabs/brushes.rs 1
-forge-ui src/modules/code/tabs/code.rs 2
 forge-ui src/modules/cut/tabs/cut/panels.rs 4
 forge-ui src/modules/fonts/tabs/font.rs 3
 forge-ui src/modules/forge/tabs/forge/anim/anim_panel.rs 1
@@ -367,7 +366,6 @@ state-fill src/modules/forge/tabs/forge/inspect/inspector_pages.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/state_editor.rs 2
 state-fill src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 state-fill src/modules/jams/tabs/jams.rs 1
-state-fill src/modules/paint/tabs/paint/canvas_tabs.rs 1
 state-fill src/modules/paint/tabs/paint/colour_panel.rs 1
 state-fill src/modules/present/tabs/present.rs 1
 state-fill src/modules/rig/tabs/rig2d/liquid2ui.rs 1
@@ -376,8 +374,8 @@ state-fill src/modules/scribe/tabs/scribe/rich/layout.rs 2
 state-fill src/modules/story/tabs/dialogue/canvas.rs 2
 state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
-state-fill src/ui/dock.rs 1
 state-fill src/ui/forge_ui.rs 7
+tab src/ui/dock/host.rs 1
 tooltip-card src/app/home/menu.rs 1
 tooltip-card src/modules/code/tabs/code/search.rs 1
 tooltip-card src/modules/forge/tabs/forge/assets/library.rs 1
