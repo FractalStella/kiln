@@ -43,15 +43,13 @@ pub(super) const FAMILIES: [&[&str]; 6] = [
 ];
 
 /// Families by their index in FAMILIES, for the height shares.
-const COLOUR: usize = 0;
-const LAYERS: usize = 2;
+const BRUSHES: usize = 1;
 /// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
 /// out; its row in the Docks menu is the one way to open it.
 pub(super) const FRAMES: usize = 5;
-/// A column's height shares (the rest get 1): Colour gets the most, for its wheel, then Layers. In a column too short
-/// for all of them the one with the least share folds first (`host::open_order`).
-const COLOUR_SHARE: f32 = 2.2;
-const LAYERS_SHARE: f32 = 1.4;
+/// A column's height shares (the rest get 1). In a column too short for all of them the least share folds first
+/// (`host::open_order`): Brushes, a click away while Colour and Layers stay open.
+const BRUSHES_SHARE: f32 = 0.95;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
@@ -76,8 +74,7 @@ fn column(nodes: Vec<Node>, shares: &[f32]) -> Node {
 fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden: &[usize]) -> Tree {
     let mut t = Tree::default();
     let share = |k: usize| match k {
-        COLOUR => COLOUR_SHARE,
-        LAYERS => LAYERS_SHARE,
+        BRUSHES => BRUSHES_SHARE,
         _ => 1.0,
     };
     let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
@@ -205,10 +202,22 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
 /// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
 /// beta.19 came from docks with no least at all).
 const LEAST_LIST_ROWS: f32 = 3.0;
-/// The fixed rows above the Layers list: its layer controls (name, opacity, blend, tools) and the picked strip.
-const LAYER_CONTROL_ROWS: f32 = 4.0;
+/// Brushes keeps more: fewer than six of some sixty brushes is no list to choose from (PA-16).
+const LEAST_BRUSH_ROWS: f32 = 6.0;
+/// The fixed rows above the Layers list: blend and opacity, then the switches.
+const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
+
+/// The body the Layers dock needs to show `rows` whole layers, and the Brushes dock to show `rows` whole brushes.
+fn layers_body(rows: f32) -> f32 {
+    use crate::theme::size;
+    (size::ROW + size::GAP_S) * LAYER_CONTROL_ROWS + size::ROW_TALL * rows + size::FOOTER
+}
+fn brushes_body(rows: f32) -> f32 {
+    use crate::theme::size;
+    size::HEADER + size::GAP_S + size::ROW_TALL * rows
+}
 
 /// What a dock that shows a canvas's parts says when no canvas is open.
 const NO_CANVAS_HINT: &str = "No canvas open.";
@@ -263,9 +272,9 @@ impl Content for Bodies<'_, '_, '_> {
         use crate::theme::size;
         match panel {
             "colour" => super::colour_panel::least_body(),
-            "layers" => size::CONTROL * LAYER_CONTROL_ROWS + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            "layers" => layers_body(LEAST_LIST_ROWS),
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
-            "brushes" => size::HEADER + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            "brushes" => brushes_body(LEAST_BRUSH_ROWS),
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),

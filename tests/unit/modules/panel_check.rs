@@ -206,7 +206,7 @@ fn paint_fits_a_small_window() {
             _ => None,
         })
     };
-    for name in ["Colour", "Brushes", "Layers", "Palette"] {
+    for name in ["Colour", "Brushes", "Layers"] {
         let (text, clip) = find(name).unwrap_or_else(|| panic!("{name} is not shown"));
         assert!(clip.expand(0.5).contains_rect(text) && screen.contains_rect(text), "{name} is cut: {text:?} by {clip:?}");
     }

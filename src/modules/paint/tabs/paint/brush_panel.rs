@@ -1,5 +1,5 @@
 //! What Paint's Brushes dock (`brush_library.rs`) stands on (QA-0008): the brushes in the shared brush library
-//! ("Mine", `gfx::brush::library`, which the Brushes module edits too), sample strokes, the footer, picking a brush.
+//! ("Mine", `gfx::brush::library`, which the Brushes module edits too), sample strokes, what is done to the current brush, picking a brush.
 
 use super::Paint;
 use super::buf::PixBuf;
@@ -15,8 +15,6 @@ const PREVIEW_W: usize = 96;
 const PREVIEW_H: usize = 24;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
-/// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
-const CONFIRM_DELAY: f64 = 0.5;
 /// The name field of the save form.
 const NAME_FIELD_W: f32 = 200.0;
 pub(super) const FAVOURITES: &str = "Favourites";
@@ -24,12 +22,9 @@ pub(super) const MINE: &str = "Mine";
 pub(super) const LIBRARY_HINT: &str = "Drag tiles to reorder. The star keeps a brush in Favourites.";
 
 /// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one.
-/// `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a double
-/// click, deletes its file; picking a brush or Escape disarms it.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,
-    pub(super) armed: Option<(PathBuf, f64)>,
 }
 
 /// What a stroke of `tool` with `brush` lays down: what the brush paints for the Brush tool, colour for every other
@@ -44,7 +39,7 @@ pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
 }
 
 pub fn load_mine() -> Mine {
-    Mine { list: library::list(), rev: library::revision(), armed: None }
+    Mine { list: library::list(), rev: library::revision() }
 }
 
 /// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear `w` x `h` picture,
@@ -116,96 +111,64 @@ impl Paint {
         self.brushes.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
     }
 
-    /// Save the current brush and show the library's folder on the left, Delete of the current brush, when it is
-    /// one of Mine, in red at the right.
-    pub(super) fn brush_footer(&mut self, ui: &mut egui::Ui) {
-        use crate::theme::size;
-        let now = ui.input(|i| i.time);
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.brushes.brushes_mine.armed = None;
+    /// The end of the Brushes header, from the right: the menu of what is done to the current brush now and then, Save
+    /// as a new brush, and, only when the Brushes module changed the brush, its new version.
+    pub(super) fn brush_tools(&mut self, ui: &mut egui::Ui) {
+        crate::ui::menu::more(ui, "Current brush", |ui| self.brush_menu(ui));
+        let save = crate::theme::icon_btn(ui, "plus", "Save as a new brush in Mine, the brush library the Brushes module shares");
+        crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
+        if self.kit.changed_outside().is_some() {
+            let tip = "Changed in Brushes: take the new version, dropping the changes made here";
+            if crate::theme::icon_btn(ui, "sync", tip).clicked() {
+                self.kit.take_changed_outside();
+            }
         }
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), size::FOOTER),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = size::GAP_S;
-                let uuid = self.kit.brush().uuid.clone();
-                let stored = self.brush_original(&uuid).filter(|_| self.brushes.brushes_mine.list.iter().any(|(_, b)| b.uuid == uuid));
-                if let Some(stored) = &stored {
-                    let tweaked = stored != self.kit.brush();
-                    let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
-                    if crate::theme::icon_btn_if(ui, tweaked, "check", &tip).clicked() {
-                        let b = self.kit.brush().clone();
-                        if let Err(e) = library::save(&b) {
-                            notify(Level::Error, format!("Could not save the brush: {e:#}"));
-                        }
-                        self.kit.saved(b);
+    }
+
+    fn brush_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::menu;
+        let uuid = self.kit.brush().uuid.clone();
+        let mine = self.brushes.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).cloned();
+        let changed = mine.as_ref().is_some_and(|(_, stored)| stored != self.kit.brush());
+        let tip = "In Mine, where the Brushes module sees them";
+        if menu::item_if(ui, changed, "check", "Save changes to this brush").on_hover_text(tip).clicked() {
+            let b = self.kit.brush().clone();
+            if let Err(e) = library::save(&b) {
+                notify(Level::Error, format!("Could not save the brush: {e:#}"));
+            }
+            self.kit.saved(b);
+            self.brushes.brushes_mine = load_mine();
+            ui.close();
+        }
+        let folder = library::dir();
+        if menu::item_if(ui, folder.is_some(), "folder", "Open the brush folder").clicked()
+            && let Some(d) = folder
+        {
+            let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
+            if let Err(e) = shown {
+                notify(Level::Error, format!("Could not open {}: {e}", d.display()));
+            }
+            ui.close();
+        }
+        ui.separator();
+        let Some((path, brush)) = mine else {
+            menu::item_if(ui, false, "delete", "Delete this brush").on_disabled_hover_text("Only your own brushes (Mine) can be deleted");
+            return;
+        };
+        // It removes the file for the Brushes module too and cannot be undone, so it takes a second step.
+        menu::sub(ui, "delete", &format!("Delete {}", brush.name), |ui| {
+            if menu::item(ui, "delete", "Delete for good").clicked() {
+                match library::remove(&path) {
+                    Ok(_) => {
                         self.brushes.brushes_mine = load_mine();
+                        self.reset_after_delete();
                     }
+                    // The brush is still there: Paint keeps drawing with it.
+                    Err(e) => notify(Level::Error, format!("Could not delete the brush: {e:#}")),
                 }
-                if self.kit.changed_outside().is_some() {
-                    let tip = "Changed in Brushes: take the new version, dropping the changes made here";
-                    if crate::theme::icon_btn(ui, "sync", tip).clicked() {
-                        self.kit.take_changed_outside();
-                    }
-                }
-                let save_tip = if stored.is_some() {
-                    "Save as a new brush in Mine"
-                } else {
-                    "Save brush: keep the current brush in Mine, the brush library the Brushes module shares"
-                };
-                let save = crate::theme::icon_btn(ui, "plus", save_tip);
-                crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
-                let folder = library::dir();
-                let tip = "Show the brush library's folder in the file manager";
-                if crate::theme::icon_btn_if(ui, folder.is_some(), "folder", tip).clicked()
-                    && let Some(d) = folder
-                {
-                    let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
-                    if let Err(e) = shown {
-                        notify(Level::Error, format!("Could not open {}: {e}", d.display()));
-                    }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let uuid = self.kit.brush().uuid.clone();
-                    let mine =
-                        self.brushes.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).map(|(p, b)| (p.clone(), b.name.clone()));
-                    // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
-                    let armed = self.brushes.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
-                    match (&mine, armed) {
-                        (Some((path, name)), Some((_, since))) => {
-                            if crate::theme::btn_icon(ui, "delete", "Delete for good")
-                                .on_hover_text(format!("Delete {name} from the brush library for good"))
-                                .clicked()
-                                && now - since > CONFIRM_DELAY
-                            {
-                                match library::remove(path) {
-                                    Ok(_) => {
-                                        self.brushes.brushes_mine = load_mine();
-                                        self.reset_after_delete();
-                                    }
-                                    // The brush is still there: Paint keeps drawing with it.
-                                    Err(e) => {
-                                        notify(Level::Error, format!("Could not delete the brush: {e:#}"));
-                                        self.brushes.brushes_mine.armed = None;
-                                    }
-                                }
-                            }
-                        }
-                        (Some((path, name)), None) => {
-                            let tip = format!("Delete {name} from the brush library (asks again)");
-                            if crate::theme::icon_btn(ui, "delete", &tip).clicked() {
-                                self.brushes.brushes_mine.armed = Some((path.clone(), now));
-                            }
-                        }
-                        (None, _) => {
-                            let tip = "Delete: only your own brushes (Mine) can be deleted";
-                            crate::theme::icon_btn_if(ui, false, "delete", tip);
-                        }
-                    }
-                });
-            },
-        );
+                ui.close();
+            }
+        });
     }
 
     /// The current brush was just deleted from Mine: Paint keeps drawing with the default brush.
@@ -215,7 +178,7 @@ impl Paint {
         self.brushes.brush_shelf.favourites.retain(|u| *u != gone);
     }
 
-    /// The name field and Save button of the footer's plus.
+    /// The name field and Save button of the header's plus.
     fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
@@ -273,7 +236,6 @@ impl Paint {
     pub(super) fn pick_brush(&mut self, b: Brush) {
         let mine = &self.brushes.brushes_mine;
         self.kit.pick(b, &|id| stored(mine, id));
-        self.brushes.brushes_mine.armed = None;
         self.tool = Tool::Brush;
     }
 

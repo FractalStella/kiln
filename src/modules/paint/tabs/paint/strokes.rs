@@ -4,7 +4,7 @@ use crate::gfx::brush::settings::key;
 
 /// The most corners of an open Lasso fill loop drawn as a preview.
 const PREVIEW_POINTS: usize = 160;
-/// A brush value in percent that means all of it: Steady holds the pen point still, Opacity paints the whole colour.
+/// A brush value in percent that means all of it: Stabilizer holds the pen point still, Opacity paints the whole colour.
 pub(super) const BRUSH_FULL: f32 = 100.0;
 
 impl Paint {
@@ -34,7 +34,7 @@ impl Paint {
         painter.add(egui::Shape::mesh(mesh));
     }
 
-    /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Steady value holds it
+    /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Stabilizer value holds it
     /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
     /// it is the pointer itself.
     fn lasso_follow(&self, at: (f32, f32)) -> (f32, f32) {
@@ -448,26 +448,22 @@ impl Paint {
                     d.lx = x;
                     d.ly = y;
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !c.sym.active() => {
+                Tool::Line | Tool::Shape if eo.smooth && !eo.wrap && !c.sym.active() => {
+                    let Some(what) = d.tool.outline(eo) else { return };
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
-                        let (ex, ey) = ops::constrain(d.tool == Tool::Line, d.x0, d.y0, x, y);
+                        let (ex, ey) = ops::constrain(what == soft::Outline::Line, d.x0, d.y0, x, y);
                         to = (ex as f32 + 0.5, ey as f32 + 0.5);
                     }
-                    let what = match d.tool {
-                        Tool::Line => soft::Outline::Line,
-                        Tool::Rect => soft::Outline::Rect,
-                        _ => soft::Outline::Ellipse,
-                    };
-                    for (from, to) in line_parts(eo.arrow && d.tool == Tool::Line, d.from, to, tip.size as f32) {
+                    for (from, to) in line_parts(eo.arrow && what == soft::Outline::Line, d.from, to, tip.size as f32) {
                         soft::smooth_shape(
                             &mut doc.buf,
                             what,
                             from,
                             to,
                             tip.size as f32,
-                            eo.fill_shape && d.tool != Tool::Line,
+                            eo.fill_shape && what != soft::Outline::Line,
                             tip.round,
                             (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
                             sel,
@@ -475,9 +471,10 @@ impl Paint {
                         );
                     }
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse => {
+                Tool::Line | Tool::Shape => {
+                    let Some(what) = d.tool.outline(eo) else { return };
                     doc.buf.revert();
-                    shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift);
+                    shape(&mut doc.buf, &mut c, what, d.x0, d.y0, x, y, d.a, shift);
                 }
                 Tool::Gradient => {
                     if (d.lx, d.ly) != (x, y) {

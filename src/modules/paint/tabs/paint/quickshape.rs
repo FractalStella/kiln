@@ -196,16 +196,17 @@ pub fn outline(s: &Snap) -> Vec<(f32, f32)> {
     }
 }
 
-/// The shape as the hard-pixel shape tools take it: which tool and its two corners (whole texels), for each piece
+/// The shape as the hard-pixel shape tools take it: which outline and its two corners (whole texels), for each piece
 /// drawn; a turned shape is drawn as lines along its outline.
-pub fn pixel_pieces(s: &Snap) -> Vec<(super::Tool, (i32, i32), (i32, i32))> {
+pub fn pixel_pieces(s: &Snap) -> Vec<(super::soft::Outline, (i32, i32), (i32, i32))> {
+    use super::soft::Outline;
     let t = |p: (f32, f32)| (p.0.floor() as i32, p.1.floor() as i32);
     match *s {
-        Snap::Line(a, b) => vec![(super::Tool::Line, t(a), t(b))],
-        Snap::Rect(x0, y0, x1, y1) => vec![(super::Tool::Rect, t((x0, y0)), t((x1, y1)))],
-        Snap::Ellipse(x0, y0, x1, y1) => vec![(super::Tool::Ellipse, t((x0, y0)), t((x1, y1)))],
+        Snap::Line(a, b) => vec![(Outline::Line, t(a), t(b))],
+        Snap::Rect(x0, y0, x1, y1) => vec![(Outline::Rect, t((x0, y0)), t((x1, y1)))],
+        Snap::Ellipse(x0, y0, x1, y1) => vec![(Outline::Ellipse, t((x0, y0)), t((x1, y1)))],
         Snap::Quad(..) | Snap::TurnedEllipse { .. } => {
-            outline(s).windows(2).map(|w| (super::Tool::Line, t(w[0]), t(w[1]))).filter(|(_, a, b)| a != b).collect()
+            outline(s).windows(2).map(|w| (Outline::Line, t(w[0]), t(w[1]))).filter(|(_, a, b)| a != b).collect()
         }
     }
 }

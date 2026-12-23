@@ -991,9 +991,7 @@ impl Paint {
         num(ui, &mut top, "Y ", "", "Top edge of the box, in canvas pixels");
         num(ui, &mut sw, "W ", " %", "Width of the piece, in percent of its own size");
         num(ui, &mut sh, "H ", " %", "Height of the piece, in percent of its own size");
-        let (r, _) = ui.allocate_exact_size(vec2(crate::theme::size::ICON, crate::theme::size::CONTROL), egui::Sense::hover());
-        crate::theme::glyph(ui.painter(), "rotate", r.center(), crate::theme::TEXT_SECONDARY);
-        num(ui, &mut deg, "", "°", "Turn, in degrees (drag a round handle outside a corner)");
+        num(ui, &mut deg, "Turn ", "°", "Turn, in degrees (drag a round handle outside a corner)");
         if changed {
             x.scale = (least_scale(sw / 100.0), least_scale(sh / 100.0));
             let (w, h) = (x.src.w as f32 * x.scale.0.abs(), x.src.h as f32 * x.scale.1.abs());
