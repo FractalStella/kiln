@@ -1,5 +1,5 @@
+use super::chrome;
 use super::*;
-use super::{chrome, inspector};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
