@@ -324,7 +324,6 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     data
 }
 
-use crate::util::time::unix_now as now;
 pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool {
     let Some(me) = team.mine() else { return false };
     [text, email].iter().any(|t| team.who(t).is_some_and(|m| m == me))

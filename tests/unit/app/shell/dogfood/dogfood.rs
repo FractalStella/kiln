@@ -1245,9 +1245,10 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         .iter()
         .filter(|m| suite::built(m.id))
         .filter_map(|m| {
-            [format!("Pinned {}", m.title), format!("{} {}", m.title, m.tagline)]
-                .into_iter()
-                .find_map(|label| h.query_all_by_label(&label).next().map(|n| n.rect().center()).map(|c| (label, c)))
+            [format!("Pinned {}", m.title), format!("{} {}", m.title, m.tagline)].into_iter().find_map(|label| {
+                let centre = h.query_all_by_label(&label).next().map(|n| n.rect().center());
+                centre.map(|c| (label, c))
+            })
         })
         .collect();
     let focused = |h: &Harness<Rig>| spots.iter().find(|s| h.query_all_by_label(&s.0).next().is_some_and(|n| n.is_focused())).cloned();
