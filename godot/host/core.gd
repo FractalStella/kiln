@@ -8,6 +8,21 @@ var dirty := false
 var size := Vector2i(1280, 720)
 var kiln_tools := KilnTools.new()
 
+# Kiln's palette for the scene views, the same values as src/ui/theme/colours.rs (a unit test compares them).
+const KILN_BACKGROUND := Color("#2b2622")
+const KILN_BAR := Color("#39312c")
+const KILN_GRID := Color("#cec0b4")
+const KILN_ACCENT := Color("#ff7a2e")
+const KILN_AXIS_X := Color("#eb4e42")
+const KILN_AXIS_Z := Color("#508cf5")
+const CLEAR_SETTING := "rendering/environment/defaults/default_clear_color"
+const GODOT_GREY := Color(0.3, 0.3, 0.3)
+
+# Behind a 2D scene: Kiln's ground in place of Godot's grey. A project that chose its own colour keeps it, and so does a running game.
+func _backdrop(editing: bool) -> void:
+	var chosen: Color = ProjectSettings.get_setting(CLEAR_SETTING, GODOT_GREY)
+	RenderingServer.set_default_clear_color(KILN_BACKGROUND if editing and OS.get_environment("KILN_GAME") == "" and chosen.is_equal_approx(GODOT_GREY) else chosen)
+
 func _apply_project_render_settings():
 	var msaa_modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 	view.msaa_3d = msaa_modes[clampi(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)), 0, 3)]
