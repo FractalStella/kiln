@@ -505,6 +505,44 @@ impl BuildTab {
             .show(ctx, |ui| {
                 crate::theme::dialog_look(ui);
                 ui.set_width(360.0);
+                // First, so the picture shows as soon as it renders: the window keeps its height.
+                if let Some(t) = &mut self.rendering.tracing {
+                    if t.picture.is_none() {
+                        if let Some(px) = &t.latest {
+                            t.picture = Some(crate::ui::texture::upload(
+                                &ui.ctx(),
+                                "traced_preview",
+                                [t.size.0 as usize, t.size.1 as usize],
+                                px,
+                                egui::TextureOptions::LINEAR,
+                            ));
+                        }
+                    }
+                    let done = ui.add(
+                        crate::theme::look::progress(t.passes as f32 / t.total.max(1) as f32)
+                            .text(format!("{} of {} samples", t.passes, t.total)),
+                    );
+                    if t.passes == 0 {
+                        done.scroll_to_me(Some(egui::Align::TOP));
+                    }
+                    if let Some(picture) = &t.picture {
+                        let side = 340.0;
+                        let k = (side / t.size.0 as f32).min(side / t.size.1 as f32);
+                        ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(t.size.0 as f32 * k, t.size.1 as f32 * k)));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(t.latest.is_some(), crate::theme::kit::Button::new("Save this picture…"))
+                            .on_disabled_hover_text("Render a picture first")
+                            .clicked()
+                        {
+                            save = true;
+                        }
+                        if crate::theme::btn_any(ui, if t.done { "Close preview" } else { "Stop" }).clicked() {
+                            stop = true;
+                        }
+                    });
+                }
                 ui.horizontal(|ui| {
                     crate::theme::segmented(
                         ui,
@@ -696,45 +734,12 @@ impl BuildTab {
                         }
                     });
                 }
-                if let Some(t) = &mut self.rendering.tracing {
-                    if t.picture.is_none() {
-                        if let Some(px) = &t.latest {
-                            t.picture = Some(crate::ui::texture::upload(
-                                &ui.ctx(),
-                                "traced_preview",
-                                [t.size.0 as usize, t.size.1 as usize],
-                                px,
-                                egui::TextureOptions::LINEAR,
-                            ));
-                        }
-                    }
-                    ui.add(
-                        crate::theme::look::progress(t.passes as f32 / t.total.max(1) as f32)
-                            .text(format!("{} of {} samples", t.passes, t.total)),
-                    );
-                    if let Some(picture) = &t.picture {
-                        let side = 340.0;
-                        let k = (side / t.size.0 as f32).min(side / t.size.1 as f32);
-                        ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(t.size.0 as f32 * k, t.size.1 as f32 * k)));
-                    }
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(t.latest.is_some(), crate::theme::kit::Button::new("Save this picture…"))
-                            .on_disabled_hover_text("Render a picture first")
-                            .clicked()
-                        {
-                            save = true;
-                        }
-                        if crate::theme::btn_any(ui, if t.done { "Close preview" } else { "Stop" }).clicked() {
-                            stop = true;
-                        }
-                    });
-                }
-                if !self.still.status.is_empty() {
-                    ui.small(&self.still.status);
-                }
                 ui.add_space(4.0);
-                window::footer(ui, |ui| {
+                window::footer_block(ui, |ui| {
+                    if !self.still.status.is_empty() {
+                        ui.small(&self.still.status);
+                    }
+
                     if self.rendering.film.is_some() {
                         if crate::theme::btn(ui, "Stop the animation").clicked() {
                             self.rendering.film = None;
