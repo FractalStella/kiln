@@ -1352,8 +1352,8 @@ fn a_workspace_without_uv_puts_its_panel_away() {
     assert!(h.tab.uv.shown);
     let handle = h.tab.handle.clone();
     h.tab.workspace(&mut handle.write().unwrap(), 6);
-    assert!(!h.tab.uv.shown);
     h.frames(3);
+    assert!(!h.tab.uv.shown, "the timeline covers it");
     h.tab.workspace(&mut handle.write().unwrap(), 0);
     h.frames(3);
     assert!(!h.tab.animating && !h.tab.uv.shown);
