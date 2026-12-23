@@ -27,6 +27,20 @@ fn the_picture_skips_every_solid_area() {
 }
 
 #[test]
+fn long_pattern_lines_stop_at_a_solid_area() {
+    let screen = Rect::from_min_max(pos2(0.0, 0.0), pos2(1280.0, 720.0));
+    let text = Rect::from_min_max(pos2(300.0, 100.0), pos2(900.0, 500.0));
+    for id in ["grid", "bricks"] {
+        let cut = cut_mesh(&crate::backdrop::mesh(id, screen, screen, 0.0, 1.0), &[text.expand(24.0)]);
+        assert!(!cut.is_empty(), "{id}");
+        for t in cut.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|k| cut.vertices[t[k] as usize].pos);
+            assert!(!Rect::from_points(&[a, b, c]).intersects(text), "{id}: a line reaches the text");
+        }
+    }
+}
+
+#[test]
 fn the_pattern_loses_its_lines_over_a_solid_area() {
     let mut mesh = Mesh::default();
     for (k, x) in [10.0f32, 110.0, 210.0].into_iter().enumerate() {

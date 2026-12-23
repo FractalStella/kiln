@@ -128,7 +128,8 @@ fn filled<R>(out: &egui::scroll_area::ScrollAreaOutput<R>, width: f32, tail: f32
     let size = vec2(width, (out.content_size.y - tail).max(0.0));
     Rect::from_min_size(from, size).intersect(out.inner_rect).expand(CLEAR)
 }
-const CLEAR: f32 = 16.0;
+// More than a cut triangle can reach past its middle (two thirds of a backdrop piece).
+const CLEAR: f32 = 24.0;
 
 impl Home {
     pub fn ui(
