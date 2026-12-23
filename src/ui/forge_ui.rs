@@ -1,6 +1,6 @@
 //! What is left of the widgets Forge brought along: heat meters, chips, callouts, switches and rich
 //! tooltips. They are moving into the kit one by one (docs/refactor.md, "One UI kit"): add nothing here.
-use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, DOCK, TEXT, TEXT_SECONDARY, a};
+use crate::theme::{self, ACCENT, ACCENT_FILL, BACKGROUND, TEXT, TEXT_SECONDARY, a};
 use eframe::egui::{self, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, vec2};
 
 /// A tooltip with a title, a plain sentence and an optional shortcut. Use it on everything that is not obvious.
@@ -138,16 +138,6 @@ pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
         }
         _ => theme::glyph(p, name, c, col),
     }
-}
-
-fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
-    p.rect_filled(r, 7.0, BACKGROUND);
-    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::SHADOW, 160)), StrokeKind::Inside);
-    p.line_segment(
-        [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
-    );
-    icon(p, icon_id, r.center(), col);
 }
 
 /// Eight small bricks lit from the bottom: how hard something works the machine.

@@ -128,7 +128,6 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
 }
 
 pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Context) {
-    use crate::forge_ui as f;
     use crate::theme::Tone;
     use crate::theme::kit::Tile;
     if !st.chosen {
