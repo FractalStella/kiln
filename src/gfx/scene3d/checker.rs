@@ -13,6 +13,8 @@ pub struct Checker {
     pub items: Vec<Problem>,
     pub leak: Vec<Vec3>,
     pub ran: bool,
+    /// The list was made since the panel was last hidden.
+    pub fresh: bool,
     pub outdoor: bool,
 }
 
@@ -305,12 +307,13 @@ impl BuildTab {
         self.lv.check.items = items;
         self.lv.check.leak = leak;
         self.lv.check.ran = true;
+        self.lv.check.fresh = true;
     }
     /// The Checker panel's body: the row of buttons over the problems it found.
     pub(super) fn checker_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         use crate::theme::{self, size, text};
-        // The panel may already be there when Kiln starts: never "No problems found" before a check has run.
-        if !self.lv.check.ran {
+        // The panel may already be there when Kiln starts, or come back from the Panels menu: never an old list.
+        if !self.lv.check.fresh {
             self.run_checks(scene, cx.shared);
         }
         let mut go: Option<Problem> = None;

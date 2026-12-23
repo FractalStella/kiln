@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{self, size, text};
+use crate::theme::{self, size};
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
 use crate::ui::dock::{self, PanelTab};
@@ -215,14 +215,25 @@ impl BuildTab {
         if !playing {
             self.mat_drag = None;
         }
+        let columns = self.in_columns(&ctx);
         if let Some(p) = self.want_panel.take() {
             host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
         }
         host(kind).show(ui, || default_tree(kind), playing, &mut Panels { tab: self, scene, cx });
-        // The leak's line stays in the view only while the Checker does.
-        if !self.lv.check.leak.is_empty() && !self.checker_shown(&ctx) {
-            self.lv.check.leak.clear();
+        if self.in_columns(&ctx) > columns {
+            self.hide_side = false;
         }
+        // The leak's line stays in the view only while the Checker does.
+        if !self.checker_shown(&ctx) {
+            self.lv.check.leak.clear();
+            self.lv.check.fresh = false;
+        }
+    }
+
+    /// How many panels stand in the columns: one more while they are hidden (N) must bring them back into sight.
+    fn in_columns(&self, ctx: &egui::Context) -> usize {
+        let t = host(self.kind).load(ctx, || default_tree(self.kind));
+        [Side::Left, Side::Right].iter().filter_map(|s| t.edge(*s)).map(|n| n.names().len()).sum()
     }
 
     pub(super) fn checker_shown(&self, ctx: &egui::Context) -> bool {
@@ -239,13 +250,18 @@ impl BuildTab {
     }
 
     /// The ☰ menu's list of panels.
-    pub(super) fn panel_rows(&self, ui: &mut egui::Ui) {
+    pub(super) fn panel_rows(&mut self, ui: &mut egui::Ui) {
         let kind = self.kind;
+        let ctx = ui.ctx().clone();
+        let columns = self.in_columns(&ctx);
         crate::ui::menu::sub(ui, "docks", "Panels", |ui| {
             host(kind).show_rows(ui, || default_tree(kind), home, tip);
             ui.separator();
             host(kind).reset_row(ui, || default_tree(kind));
         });
+        if self.in_columns(&ctx) > columns {
+            self.hide_side = false;
+        }
     }
 
     fn outliner_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
