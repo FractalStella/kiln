@@ -10,6 +10,7 @@ pub const INDENT: f32 = theme::SPACE_L;
 const FOLD_W: f32 = size::ICON;
 /// The width of `theme::lock_toggle`, kept free while the lock is not shown.
 const LOCK_W: f32 = 20.0;
+const LOCK_H: f32 = 18.0;
 
 /// What the list draws itself, asked for in this order.
 pub enum Part {
@@ -155,8 +156,9 @@ impl<'a> Row<'a> {
             if locked || hovered {
                 shown.lock_clicked = theme::lock_toggle(tail, locked).clicked();
             } else {
-                // The lock's place is kept, so marks do not move under the pointer.
-                tail.add_space(LOCK_W);
+                // Kept with an allocation like the toggle's: the marks do not move under the pointer, and their ids stay
+                // the same, so an open menu or a drag among them survives the pointer leaving the row.
+                tail.allocate_exact_size(vec2(LOCK_W, LOCK_H), Sense::hover());
             }
         }
         part(tail, Part::Marks);
