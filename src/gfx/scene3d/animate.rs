@@ -799,21 +799,25 @@ impl Animator {
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
-                    ui.horizontal(|ui| {
-                        if filt.is_empty() {
-                            ui.add_space(d as f32 * 12.0);
-                        }
-                        crate::theme::kind_icon(ui, kind, if on { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED });
-                        let mut txt = egui::RichText::new(o.name.as_str());
-                        if animated.contains(&o.id) {
-                            txt = txt.color(crate::theme::DECORATION);
-                        }
-                        let r = crate::theme::kit::selectable_label(ui, on, txt);
-                        let r = if animated.contains(&o.id) { r.on_hover_text("Has keys in this clip") } else { r };
-                        if r.clicked() {
-                            click = Some((o.id, ui.input(|i| i.modifiers)));
-                        }
-                    });
+                    use crate::ui::tree_list::{Part, Row};
+                    let keyed = animated.contains(&o.id);
+                    let ink = if keyed { crate::theme::DECORATION } else { crate::theme::TEXT };
+                    let line = Row::new(egui::Id::unique(("anim_row", o.id)), &o.name)
+                        .depth(if filt.is_empty() { d } else { 0 })
+                        .height(rh)
+                        .selected(on)
+                        .ink(ink);
+                    let r = line
+                        .show(ui, |ui, part| {
+                            if matches!(part, Part::Picture) {
+                                crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                            }
+                        })
+                        .row;
+                    let r = if keyed { r.on_hover_text("Has keys in this clip") } else { r };
+                    if r.clicked() {
+                        click = Some((o.id, ui.input(|i| i.modifiers)));
+                    }
                 }
             });
         if let Some((id, m)) = click {

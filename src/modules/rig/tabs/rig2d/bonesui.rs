@@ -259,22 +259,88 @@ impl Rig2d {
                     walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order);
                     continue;
                 }
-                ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::TEXT_MUTED)); } ui.spacing_mut().item_spacing.x = 3.0;
-                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::TEXT_MUTED)); }
-                    let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::ACCENT } else { theme::TEXT_SECONDARY };
-                    { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT)); } }
-                    chrome::inline_glyph(ui, "bone", tint);
-                    let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
-                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
-                    if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::TEXT_MUTED); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
-                    let lay = app.layers_of_bone(*id); let nb = nb.max(lay.len());
-                    if nb > 0 { let (rr, h) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 18.0), egui::Sense::click(), "Bone layers"); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
-                        let names: Vec<String> = app.doc.as_ref().map(|d| lay.iter().take(12).map(|i| d.nodes[*i].name.clone()).collect()).unwrap_or_default();
-                        if h.on_hover_text(crate::pl(format!("{nb} layer(s) move with this bone: {}{}\nClick to select them.", names.join(", "), if lay.len() > 12 { ", …" } else { "" }))).clicked() { let last = lay.last().copied(); app.set_items(lay, vec![], last.map(Sel::Node)); } }
-                    if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } crate::ui::menu::right_click(&r, |ui| app.row_menu(ui));
-                    r.dnd_set_drag_payload(*id);
-                    if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside); } }
-                    if let Some(dragged) = r.dnd_release_payload::<u32>() { *drop = Some((*dragged, Some(*id))); } });
+                let d = if q.is_empty() { depth } else { 0 };
+                let locked = app.bone_locked(*id);
+                let sel = sb.contains(id);
+                let tint = if sel { theme::TEXT } else { theme::TEXT_SECONDARY };
+                let nb = app.bound_count(*id);
+                let hr = crate::ui::tree_list::Row::new(egui::Id::unique(("rig2d_bone_row", *id)), name)
+                    // Deeper than six levels the indent stops growing and the depth is written instead.
+                    .depth(d.min(6))
+                    .selected(sel)
+                    .ink(tint)
+                    .lock(locked)
+                    .show(ui, |ui, part| match part {
+                        crate::ui::tree_list::Part::Picture => {
+                            let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover());
+                            ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id));
+                            if sel {
+                                ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT));
+                            }
+                            chrome::inline_glyph(ui, "bone", tint);
+                        }
+                        crate::ui::tree_list::Part::Marks => {
+                            let lay = app.layers_of_bone(*id);
+                            let nb = nb.max(lay.len());
+                            if nb > 0 {
+                                let (rr, h) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 18.0), egui::Sense::click(), "Bone layers");
+                                let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED };
+                                theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c);
+                                let font = egui::FontId::proportional(crate::theme::text::SMALL);
+                                ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), font, c);
+                                let names: Vec<String> = app
+                                    .doc
+                                    .as_ref()
+                                    .map(|d| lay.iter().take(12).map(|i| d.nodes[*i].name.clone()).collect())
+                                    .unwrap_or_default();
+                                let more = if lay.len() > 12 { ", …" } else { "" };
+                                let tip = crate::pl(format!(
+                                    "{nb} layer(s) move with this bone: {}{more}\nClick to select them.",
+                                    names.join(", ")
+                                ));
+                                if h.on_hover_text(tip).clicked() {
+                                    let last = lay.last().copied();
+                                    app.set_items(lay, vec![], last.map(Sel::Node));
+                                }
+                            }
+                            if let Some((o, _)) = app.mirror_of(*id) {
+                                let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
+                                theme::glyph(ui.painter(), "mirror", rr.center(), theme::TEXT_MUTED);
+                                h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o)));
+                            }
+                            if *ph {
+                                let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
+                                theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT);
+                                h.on_hover_text("Physics on (jiggle / gravity / wind)");
+                            }
+                            if d > 6 {
+                                ui.label(egui::RichText::new(format!("{d}")).small().color(theme::TEXT_MUTED));
+                            }
+                        }
+                        _ => {}
+                    });
+                if hr.lock_clicked {
+                    app.toggle_lock_row(Sel::Bone(*id));
+                }
+                let r = hr.row.on_hover_text(
+                    "Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.",
+                );
+                if r.clicked() {
+                    app.list_click(Sel::Bone(*id), order);
+                }
+                if r.secondary_clicked() && !sel {
+                    app.sel_only(Sel::Bone(*id));
+                }
+                crate::ui::menu::right_click(&r, |ui| app.row_menu(ui));
+                r.dnd_set_drag_payload(*id);
+                if let Some(dragged) = r.dnd_hover_payload::<u32>() {
+                    if *dragged != *id {
+                        ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
+                    }
+                }
+                if let Some(dragged) = r.dnd_release_payload::<u32>() {
+                    *drop = Some((*dragged, Some(*id)));
+                }
                 walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order);
             }
         }

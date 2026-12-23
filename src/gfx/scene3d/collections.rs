@@ -289,23 +289,20 @@ impl BuildTab {
         crate::theme::kit::Fold::new(format!("Collections ({})", list.len())).default_open(true).show(ui, |ui| {
             for c in &list {
                 let members = scene.members(c.id);
-                ui.horizontal(|ui| {
-                    if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
-                        change = Some((c.id, !c.visible, c.locked));
+                use crate::ui::tree_list::{Part, Row};
+                let label = format!("{} ({})", c.name, members.len());
+                let line = Row::new(egui::Id::unique(("collection_row", c.id)), &label).eye_right().lock(c.locked);
+                let hr = line.show(ui, |ui, part| match part {
+                    Part::Eye => {
+                        if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
+                            change = Some((c.id, !c.visible, c.locked));
+                        }
                     }
-                    if crate::theme::kit::selectable_label(ui, c.locked, "lock")
-                        .on_hover_text("Locked: its objects cannot be clicked in the view")
-                        .clicked()
-                    {
-                        change = Some((c.id, c.visible, !c.locked));
+                    Part::Picture => {
+                        let (r, _) = ui.allocate_exact_size(eframe::egui::vec2(16.0, 16.0), eframe::egui::Sense::hover());
+                        crate::theme::glyph(ui.painter(), "folder", r.center(), crate::theme::TEXT_MUTED);
                     }
-                    if crate::theme::kit::link(ui, format!("{} ({})", c.name, members.len()))
-                        .on_hover_text("Click to select what is in it")
-                        .clicked()
-                    {
-                        choose = Some(members.clone());
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    Part::Marks => {
                         crate::ui::menu::more(ui, "Rename, instance, export, remove", |ui| {
                             ui.set_min_width(200.0);
                             if let Some(new) = panels::buffered_text_pub(ui, egui::Id::unique(("collection_name", c.id)), &c.name) {
@@ -330,8 +327,15 @@ impl BuildTab {
                                 ui.close();
                             }
                         });
-                    });
+                    }
+                    Part::Name => {}
                 });
+                if hr.lock_clicked {
+                    change = Some((c.id, c.visible, !c.locked));
+                }
+                if hr.row.on_hover_text("Click to select what is in it").clicked() {
+                    choose = Some(members.clone());
+                }
             }
         });
         if let Some((id, visible, locked)) = change {

@@ -2045,41 +2045,32 @@ impl BuildTab {
                 for k in range {
                     let (i, depth) = order[k];
                     let Some(o) = scene.objects.get(i) else { continue };
-                    let slot = crate::theme::look::row_slot(ui);
-                    let row = ui.horizontal(|ui| {
-                        ui.set_min_height(crate::theme::size::CONTROL);
-                        ui.add_space(crate::theme::size::GAP_S + depth as f32 * crate::theme::size::GAP_L);
-                        let kind = match o.kind {
-                            ObjKind::Mesh => "mesh",
-                            ObjKind::Light => "light",
-                            ObjKind::Spawn => "spawn",
-                            ObjKind::Empty => "empty",
-                            ObjKind::Bone => "bone",
-                            ObjKind::Camera => "camera",
-                        };
-                        crate::theme::kind_icon(
-                            ui,
-                            kind,
-                            if self.sel.objs.contains(&o.id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED },
-                        );
-                        let on = self.sel.objs.contains(&o.id);
-                        let r = crate::theme::kit::selectable_label(ui, false, o.name.as_str());
-                        if r.clicked() || (r.secondary_clicked() && !on) {
-                            clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
-                        }
-                        crate::ui::menu::right_click(&r, |ui| {
-                            if let Some(op) = self.object_items(ui, scene) {
-                                ctx_op = Some(op);
-                            }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add_space(6.0);
-                            if crate::theme::lock_toggle(ui, o.locked).clicked() {
-                                toggles.push((o.id, 1));
-                            }
+                    use crate::ui::tree_list::{Part, Row};
+                    let kind = match o.kind {
+                        ObjKind::Mesh => "mesh",
+                        ObjKind::Light => "light",
+                        ObjKind::Spawn => "spawn",
+                        ObjKind::Empty => "empty",
+                        ObjKind::Bone => "bone",
+                        ObjKind::Camera => "camera",
+                    };
+                    let on = self.sel.objs.contains(&o.id);
+                    let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
+                        .depth(depth)
+                        .selected(on)
+                        .ink(if o.visible { crate::theme::TEXT } else { crate::theme::TEXT_MUTED })
+                        .eye_right()
+                        .lock(o.locked);
+                    let hr = line.show(ui, |ui, part| match part {
+                        Part::Eye => {
                             if crate::theme::eye_toggle(ui, o.visible).clicked() {
                                 toggles.push((o.id, 0));
                             }
+                        }
+                        Part::Picture => {
+                            crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                        }
+                        Part::Marks => {
                             if o.fog.is_some() {
                                 ui.small("fog");
                             } else if o.cutter {
@@ -2114,11 +2105,21 @@ impl BuildTab {
                                     }
                                 });
                             }
-                        });
+                        }
+                        Part::Name => {}
                     });
-                    if self.sel.objs.contains(&o.id) {
-                        crate::theme::look::row_in_slot(ui, slot, row.response.rect, crate::theme::look::State::Selected);
+                    if hr.lock_clicked {
+                        toggles.push((o.id, 1));
                     }
+                    let r = hr.row;
+                    if r.clicked() || (r.secondary_clicked() && !on) {
+                        clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
+                    }
+                    crate::ui::menu::right_click(&r, |ui| {
+                        if let Some(op) = self.object_items(ui, scene) {
+                            ctx_op = Some(op);
+                        }
+                    });
                 }
             },
         );
