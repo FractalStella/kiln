@@ -1,6 +1,6 @@
 //! Notes' panels on the shared dock host (crate::ui::dock::host): the notes and tags at the left, the open note's links
 //! and properties at the right.
-use super::{NoteDrag, Notes, actions, links, tags};
+use super::{Note, NoteDrag, Notes, actions, links, tags};
 use crate::theme::{self, kit, size, text};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
