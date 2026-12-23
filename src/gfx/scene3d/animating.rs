@@ -191,15 +191,7 @@ impl BuildTab {
                     a.bar_left(ui, scene);
                 }
             },
-            |ui| {
-                let mut g = me.borrow_mut();
-                let (this, scene, _) = &mut *g;
-                if crate::theme::quiet_button(ui, "Import…", "Import a 3D file (or drop one on the window)").clicked() {
-                    panels::ask_import_dialog();
-                }
-                ui.add_space(6.0);
-                this.workspace_box(ui, scene);
-            },
+            |_| {},
         );
         self.poll_files(ui, scene, cx);
     }

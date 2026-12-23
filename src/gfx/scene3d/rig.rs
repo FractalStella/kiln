@@ -212,9 +212,9 @@ pub fn apply_as_rest(s: &mut BuildScene) -> usize {
 }
 
 pub fn flip_name(name: &str) -> Option<String> {
-    let (stem, number) = match name.rsplit_once('.') {
-        Some((a, b)) if !b.is_empty() && b.chars().all(|c| c.is_ascii_digit()) => (a, format!(".{b}")),
-        _ => (name, String::new()),
+    let (stem, number) = match name.rfind(['.', ' ']).map(|at| name.split_at(at)) {
+        Some((a, b)) if b.len() > 1 && b[1..].chars().all(|c| c.is_ascii_digit()) => (a, b),
+        _ => (name, ""),
     };
     for (a, b) in [
         (".L", ".R"),
