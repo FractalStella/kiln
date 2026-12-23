@@ -65,7 +65,8 @@ pub struct Buttons {
     cancel: String,
     stay: Option<String>,
     others: Vec<(String, String)>,
-    more: Vec<(String, String)>,
+    /// Each with its name, its tip and why it is greyed.
+    more: Vec<(String, String, Option<String>)>,
     choices_off: Option<String>,
     error: String,
     picked: Option<Answer>,
@@ -119,12 +120,12 @@ impl Buttons {
     }
 
     /// A choice that is needed rarely, in the "More" menu after the `other` buttons. It answers `Answer::Other`, counted
-    /// on from them.
-    pub fn more(&mut self, label: impl Into<String>, tip: impl Into<String>) {
-        self.more.push((label.into(), tip.into()));
+    /// on from them. `off` greys it and says why.
+    pub fn more(&mut self, label: impl Into<String>, tip: impl Into<String>, off: Option<&str>) {
+        self.more.push((label.into(), tip.into(), off.map(Into::into)));
     }
 
-    /// Greys the `other` buttons and "More" out and says `why` when `off`.
+    /// Greys the `other` buttons out and says `why` when `off`.
     pub fn choices_off_when(&mut self, off: bool, why: impl Into<String>) {
         if off {
             self.choices_off = Some(why.into());
@@ -145,17 +146,18 @@ impl Buttons {
                             answer = Answer::Other(i);
                         }
                     }
-                    if !self.more.is_empty() {
-                        let button = theme::quiet_button(ui, "More ▾", "");
-                        menu::of(&button).show(|ui| {
-                            for (i, (label, tip)) in self.more.iter().enumerate() {
-                                if menu::item(ui, "", label).on_hover_text(tip).clicked() {
-                                    answer = Answer::Other(self.others.len() + i);
-                                }
-                            }
-                        });
-                    }
                 });
+                if !self.more.is_empty() {
+                    let button = theme::quiet_button(ui, "More ▾", "");
+                    menu::of(&button).show(|ui| {
+                        for (i, (label, tip, off)) in self.more.iter().enumerate() {
+                            let row = |ui: &mut Ui| menu::item(ui, "", label).on_hover_text(tip);
+                            if theme::enabled_group(ui, off.is_none(), off.as_deref().unwrap_or_default(), row).inner.clicked() {
+                                answer = Answer::Other(self.others.len() + i);
+                            }
+                        }
+                    });
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(main) = &self.main
                         && main.show(ui, self.off.as_deref())
@@ -292,8 +294,8 @@ impl Dialog {
     }
 
     /// One more choice under "More" (`Buttons::more`).
-    pub fn more(mut self, label: impl Into<String>, tip: impl Into<String>) -> Self {
-        self.buttons.more(label, tip);
+    pub fn more(mut self, label: impl Into<String>, tip: impl Into<String>, off: Option<&str>) -> Self {
+        self.buttons.more(label, tip, off);
         self
     }
 

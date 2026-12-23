@@ -300,8 +300,8 @@ fn a_choice_under_more_is_counted_on_from_the_other_buttons() {
         Dialog::new("Older")
             .main("Update")
             .other("Open there", "")
-            .more("Skip the copy", "")
-            .more("All versions", "")
+            .more("Skip the copy", "", None)
+            .more("All versions", "", None)
             .show(ui.ctx(), |_, _| ())
     };
     s.settle(&mut ask);

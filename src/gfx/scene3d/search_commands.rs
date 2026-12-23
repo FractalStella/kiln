@@ -58,7 +58,15 @@ fn extras(list: &'static [(&'static str, &'static str, &'static str)]) -> impl I
 }
 
 fn model_commands() -> Vec<Command> {
-    let edits = COMMANDS.iter().map(|c| Command { star: true, ..command(format!("cmd:{}", c.1), c.1, c.2) });
+    let edits = COMMANDS.iter().map(|c| {
+        // While animating, these two undo the animation (`animate_pending`), which knows them by the shared ids.
+        let id = match c.1 {
+            "Undo" => "undo".to_string(),
+            "Redo" => "redo".to_string(),
+            name => format!("cmd:{name}"),
+        };
+        Command { star: true, ..command(id, c.1, c.2) }
+    });
     let timeline = super::animating::COMMANDS.into_iter().map(|c| command(c.1, c.0, ""));
     edits.chain(extras(MODEL_EXTRAS)).chain(timeline).chain(tools(Kind::Model)).collect()
 }

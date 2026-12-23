@@ -726,7 +726,7 @@ impl Shell {
         let busy = form.job.is_some();
         let main = if form.error.is_empty() { "Clone" } else { "Try again" };
         let dialog = Dialog::new("Clone from Git").main(main).tip("Download it into your projects folder and open it");
-        let answer = dialog.wide().room(2.0 * theme::ROW_H).show(ctx, |ui, buttons| {
+        let answer = dialog.wide().room(4.0 * theme::ROW_H).show(ctx, |ui, buttons| {
             form_row(ui, "Address", "", |ui| {
                 ui.add_enabled(
                     !busy,
@@ -1050,7 +1050,7 @@ fn folder_rows(ui: &mut egui::Ui, folder: &std::path::Path, about: &mut workspac
     let usable = |at: &str| at.trim().is_empty() || crate::ui::files::place::inside(folder, at.trim().trim_matches('/')).is_ok();
     let outside = "This has to be a folder inside the project. It is ignored until then";
     // What the rest of the dialog takes, so the list scrolls before the window leaves the screen.
-    let room = (ui.ctx().content_rect().height() - 460.0).max(140.0).min(360.0);
+    let room = (ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0);
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         for k in &crate::ui::files::layout::KINDS {
             let mut value = about.folders.get(k.key).cloned().unwrap_or_default();

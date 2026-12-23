@@ -721,6 +721,12 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
     }
 }
 
+pub(super) struct Popup {
+    pub kind: MenuKind,
+    pub at: Pos2,
+    pub fresh: bool,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     pub menu: Option<Popup>,

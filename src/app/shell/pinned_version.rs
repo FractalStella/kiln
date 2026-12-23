@@ -231,6 +231,7 @@ impl Shell {
                 ("Back up and use it here", "Use it here without a backup")
             };
             let old = if fetching { format!("Getting Kiln {pinned}…") } else { format!("Open in Kiln {pinned}") };
+            let running = (busy || fetching).then_some("Wait for the running step to finish");
             // The order of `other` and `more` is the number of the answer.
             let form = Dialog::new(title)
                 .main(main)
@@ -238,8 +239,8 @@ impl Shell {
                 .tip("Saves a copy of the project as it is now, next to it, then opens it here")
                 .cancel("Back to projects")
                 .other(old, format!("Downloads Kiln {pinned} once and opens the project there"))
-                .more(without, format!("Faster, but there is no going back to {pinned}"))
-                .more("All Kiln versions", "Opens the Kiln download page")
+                .more(without, format!("Faster, but there is no going back to {pinned}"), running)
+                .more("All Kiln versions", "Opens the Kiln download page", None)
                 .wide()
                 .room(theme::ROW_H);
             let answer = form.show(ctx, |ui, buttons| {
