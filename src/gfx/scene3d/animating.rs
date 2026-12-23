@@ -1,6 +1,7 @@
 use super::*;
 use crate::gfx::scene3d::animate::{self, Animator};
 use crate::ui::dock;
+use crate::ui::window::StillPanel;
 
 pub(super) const STATE: &str = "animate.json";
 pub(super) const COMMANDS: [(&str, &str); 5] = [

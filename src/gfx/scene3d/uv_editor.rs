@@ -1,7 +1,7 @@
 use super::uv_tools;
 use super::*;
 use crate::ui::canvas2d::{Anchor, View2D};
-use egui::{Pos2, Rect, pos2, vec2};
+use egui::{Pos2, Rect};
 
 pub type Corner = (usize, usize);
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
