@@ -90,7 +90,6 @@ key src/gfx/scene3d/paintmore.rs 1
 key src/gfx/scene3d/play.rs 4
 key src/gfx/scene3d/viewport.rs 8
 key src/gfx/scene3d/viewtools.rs 2
-key src/gfx/scene3d/world/preview.rs 1
 key src/lang/ide/mod.rs 1
 key src/lang/ide/popups.rs 4
 key src/modules/assets/tabs/library.rs 4
@@ -195,7 +194,6 @@ old-help src/modules/tiles/tabs/tiles.rs 1
 side-panel src/app/shell/tab_strip.rs 1
 side-panel src/app/shell/undo.rs 1
 side-panel src/audio/sfx/ui.rs 1
-side-panel src/gfx/scene3d/animate.rs 2
 side-panel src/gfx/scene3d/docks.rs 1
 side-panel src/gfx/screenfx/ui.rs 3
 side-panel src/modules/assets/tabs/library.rs 2

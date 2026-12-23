@@ -127,10 +127,10 @@ impl BuildTab {
         self.thumbs.get(&id).map(|(_, h)| h.id())
     }
     /// The object's position, rotation or scale. Returns (changed, done).
-    fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool) -> (bool, bool) {
+    pub(super) fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool, ink: Color32) -> (bool, bool) {
         let before = if deg { v.map(f32::to_degrees) } else { *v };
         let mut now = before;
-        let row = crate::theme::kit::VecRow::new(label, &mut now).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
+        let row = crate::theme::kit::VecRow::new(label, &mut now).ink(ink).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
         for i in 0..3 {
             // Only what was edited: turning degrees into radians and back is not exact.
             if now[i] != before[i] {
@@ -1324,7 +1324,10 @@ impl BuildTab {
     fn drop_on_model(&mut self, ctx: &egui::Context, scene: &mut BuildScene, what: DropMat) {
         let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) else { return };
         let shift = ctx.input(|i| i.modifiers.shift);
-        let Some(h) = self.pick_obj(scene, self.ray(self.vp_rect, p)) else { return };
+        let ray = self.ray(self.vp_rect, p);
+        let hit =
+            if self.animating { self.with_posed(|this, posed| this.pick_obj(posed, ray)).flatten() } else { self.pick_obj(scene, ray) };
+        let Some(h) = hit else { return };
         if !scene.obj(h.id).is_some_and(|o| o.is_mesh()) {
             return;
         }
@@ -1622,6 +1625,10 @@ impl BuildTab {
             self.weight_panel(ui, scene);
             return;
         }
+        if self.animating {
+            self.pose_panel(ui, scene);
+            return;
+        }
         self.inspector(ui, scene, cx);
         if self.kind == Kind::Level {
             self.shape_ui(ui, scene);
@@ -1753,6 +1760,7 @@ impl BuildTab {
             .copied()
             .filter(|(i, _)| q.is_empty() || scene.objects.get(*i).is_some_and(|o| o.name.to_lowercase().contains(&q)))
             .collect();
+        let keyed = self.anim.as_ref().filter(|_| self.animating).map(|a| a.keyed(scene)).unwrap_or_default();
         let mut toggles: Vec<(ObjId, u8)> = vec![];
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
@@ -1775,10 +1783,16 @@ impl BuildTab {
                         ObjKind::Camera => "camera",
                     };
                     let on = self.sel.objs.contains(&o.id);
+                    let has_keys = keyed.contains(&o.id);
+                    let ink = match (o.visible, has_keys) {
+                        (false, _) => crate::theme::TEXT_MUTED,
+                        (true, true) => crate::theme::DECORATION,
+                        (true, false) => crate::theme::TEXT,
+                    };
                     let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
                         .depth(depth)
                         .selected(on)
-                        .ink(if o.visible { crate::theme::TEXT } else { crate::theme::TEXT_MUTED })
+                        .ink(ink)
                         .eye_right()
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
@@ -1831,7 +1845,7 @@ impl BuildTab {
                     if hr.lock_clicked {
                         toggles.push((o.id, 1));
                     }
-                    let r = hr.row;
+                    let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
                     if r.clicked() || (r.secondary_clicked() && !on) {
                         clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
                     }
@@ -2025,9 +2039,9 @@ impl BuildTab {
                 changed = true;
             }
         });
-        let (c1, d1) = Self::f3(ui, "Position", &mut o.pos, 0.05, false);
-        let (c2, d2) = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true);
-        let (c3, d3) = Self::f3(ui, "Scale", &mut o.scl, 0.02, false);
+        let (c1, d1) = Self::f3(ui, "Position", &mut o.pos, 0.05, false, crate::theme::TEXT_SECONDARY);
+        let (c2, d2) = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true, crate::theme::TEXT_SECONDARY);
+        let (c3, d3) = Self::f3(ui, "Scale", &mut o.scl, 0.02, false, crate::theme::TEXT_SECONDARY);
         changed |= c1 | c2 | c3;
         done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
@@ -2673,6 +2687,39 @@ fn start_bundle(
     })
 }
 
+impl BuildTab {
+    /// Before a frame of Shape is drawn: what changed elsewhere, the keys and the command that was picked.
+    fn shape_start(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if (scene.sgen, scene.xgen) != self.solved_key {
+            let clean = (scene.sgen, scene.xgen) == self.key;
+            if constraints::solve(scene) {
+                scene.touch_xf();
+                if clean {
+                    self.key = (scene.sgen, scene.xgen);
+                }
+            }
+            self.solved_key = (scene.sgen, scene.xgen);
+        }
+        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting && !self.nodes_waiting() {
+            // The Library, Pose and Rooms change the scene too.
+            self.push_snap(scene, "change from another module");
+            self.sel.validate(scene);
+        }
+        self.handle_keys(ctx, scene, cx);
+        self.poll_entity_files(scene);
+        if let Some(p) = crate::ui::files::take("godot_exe") {
+            super::play::remember_godot(&p);
+            self.run_in_godot(scene, cx);
+        }
+        if self.kind == Kind::Model {
+            self.physics_tick(ctx, scene);
+        }
+        if let Some(c) = self.pending.take() {
+            self.run_named(&c, scene);
+        }
+    }
+}
+
 impl Tab for BuildTab {
     fn undo_step(&mut self, redo: bool) -> bool {
         self.pending = Some(if redo { "redo" } else { "undo" }.to_string());
@@ -2718,18 +2765,10 @@ impl Tab for BuildTab {
         self.export_card(ui, &mut scene, cx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        // Everywhere else it is one of the panels.
-        if self.animating && crate::ui::menu::tick(ui, self.history, "History").on_hover_text("Every step you can go back to").clicked() {
-            self.history = !self.history;
-            ui.close();
-        }
         if self.kind == Kind::Model {
             let handle = self.handle.clone();
             let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
             self.model_menus(ui, &mut scene, cx);
-        }
-        if self.animating {
-            return;
         }
         if crate::ui::menu::tick(ui, !self.hide_tools, "Tool column").on_hover_text("T").clicked() {
             self.hide_tools = !self.hide_tools;
@@ -2744,40 +2783,17 @@ impl Tab for BuildTab {
         let mut guard = handle.write().unwrap_or_else(|e| e.into_inner());
         let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
-        if self.animating {
-            self.animate_frame(ui, scene, cx);
-            return;
-        }
-        if (scene.sgen, scene.xgen) != self.solved_key {
-            let clean = (scene.sgen, scene.xgen) == self.key;
-            if constraints::solve(scene) {
-                scene.touch_xf();
-                if clean {
-                    self.key = (scene.sgen, scene.xgen);
-                }
-            }
-            self.solved_key = (scene.sgen, scene.xgen);
-        }
-        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting && !self.nodes_waiting() {
-            // The Library, Pose and Rooms change the scene too.
-            self.push_snap(scene, "change from another module");
-            self.sel.validate(scene);
-        }
         let ctx = ui.ctx().clone();
-        self.handle_keys(&ctx, scene, cx);
-        self.poll_entity_files(scene);
-        if let Some(p) = crate::ui::files::take("godot_exe") {
-            super::play::remember_godot(&p);
-            self.run_in_godot(scene, cx);
+        if self.animating {
+            self.animate_start(&ctx, scene, cx);
         }
-        if self.kind == Kind::Model {
-            self.physics_tick(&ui.ctx().clone(), scene);
+        // Not an else: a command that only shaping answers has just left Animate.
+        if !self.animating {
+            self.shape_start(&ctx, scene, cx);
         }
-        self.render_window(&ui.ctx().clone(), scene, cx.shared);
-        self.rename_popup_pub(&ui.ctx().clone(), scene);
-        if let Some(c) = self.pending.take() {
-            self.run_named(&c, scene);
-        }
+        self.render_window(&ctx, scene, cx.shared);
+        self.rename_popup_pub(&ctx, scene);
+        // From here on Shape and Animate are drawn by the same code, so switching moves nothing but the timeline.
         if self.lv.play.is_none() {
             self.top_bar(ui, scene, cx);
         }
@@ -2800,7 +2816,9 @@ impl Tab for BuildTab {
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });
-        if self.kind == Kind::Model {
+        if self.animating {
+            self.animate_end(&ctx, scene);
+        } else if self.kind == Kind::Model {
             let asked = take_key_requests();
             if !asked.is_empty() {
                 self.key_from_model(scene, asked);
@@ -2897,7 +2915,7 @@ impl Tab for BuildTab {
             self.mk.workspace = 0;
         }
         if let Some(bytes) = e.get(super::animating::STATE) {
-            let mut a = Box::new(crate::gfx::scene3d::animate::new(&self.gpu, &self.rs, self.handle.clone()));
+            let mut a = Box::new(crate::gfx::scene3d::animate::new());
             let open = a.load_state(bytes);
             self.anim = Some(a);
             if open {

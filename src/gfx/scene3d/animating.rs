@@ -1,7 +1,8 @@
+//! Model's Animate mode. The bar, the tool column, the docks and the view are the ones of Shape (`panels.rs`, `ui`);
+//! this file runs the `Animator` inside them and adds the timeline panel.
+use super::model_ops::Pivot;
 use super::*;
-use crate::gfx::scene3d::animate::{self, Animator};
-use crate::ui::dock;
-use crate::ui::window::StillPanel;
+use crate::gfx::scene3d::animate::{self, Animator, Stage};
 
 pub(super) const STATE: &str = "animate.json";
 pub(super) const COMMANDS: [(&str, &str); 5] = [
@@ -13,8 +14,41 @@ pub(super) const COMMANDS: [(&str, &str); 5] = [
 ];
 
 impl BuildTab {
+    /// The animator, with the tab's selection, camera, view settings and gizmo. While it is out the tab's own are not
+    /// there: `put_animator` brings them back.
     fn take_animator(&mut self) -> Box<Animator> {
-        self.anim.take().unwrap_or_else(|| Box::new(animate::new(&self.gpu, &self.rs, self.handle.clone())))
+        let mut a = self.anim.take().unwrap_or_else(|| Box::new(animate::new()));
+        self.trade(&mut a);
+        a
+    }
+
+    fn put_animator(&mut self, mut a: Box<Animator>) {
+        self.trade(&mut a);
+        self.anim = Some(a);
+    }
+
+    fn trade(&mut self, a: &mut Animator) {
+        std::mem::swap(&mut self.sel, &mut a.sel);
+        std::mem::swap(&mut self.cam, &mut a.cam);
+        std::mem::swap(&mut self.view, &mut a.view);
+        std::mem::swap(&mut self.gizmo_mode, &mut a.gizmo_mode);
+    }
+
+    /// Lets the animator work on the scene, then makes the undo steps it asked for.
+    fn animator<R>(&mut self, scene: &mut BuildScene, work: impl FnOnce(&mut Animator, &mut BuildScene) -> R) -> R {
+        let mut a = self.take_animator();
+        let out = work(&mut a, scene);
+        self.settle(&mut a, scene);
+        self.put_animator(a);
+        out
+    }
+
+    /// Runs `work` with the scene as it stands at the playhead; None before there is one.
+    pub(super) fn with_posed<R>(&mut self, work: impl FnOnce(&mut Self, &BuildScene) -> R) -> Option<R> {
+        let posed = self.anim.as_mut()?.posed.take()?;
+        let out = work(self, &posed);
+        self.anim.as_mut()?.posed = Some(posed);
+        Some(out)
     }
 
     pub(crate) fn mode_switch(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -43,44 +77,28 @@ impl BuildTab {
             return;
         }
         self.uv_let_go(scene);
-        (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);
         self.still.open = false;
-        self.hide_side = false;
-        self.hide_tools = false;
         self.go_to_mode(scene, 0);
         self.gdrag = None;
         self.grab = false;
         self.painting = false;
-        let mut a = self.take_animator();
-        if self.rendered {
-            a.cam = self.cam.clone();
-            a.framed = true;
-        } else {
-            a.framed = false;
-        }
-        a.sel = Sel::default();
-        a.sel.set_objs(self.sel.objs.clone(), scene);
-        self.anim = Some(a);
+        let framed = self.rendered;
+        self.animator(scene, |a, _| a.framed = framed);
         self.animating = true;
         self.anim_back = if self.mk.workspace == 6 { 0 } else { self.mk.workspace };
         self.mk.workspace = 6;
+        self.want_panel = Some(docks::TIMELINE);
     }
 
     pub(super) fn leave_animate(&mut self, scene: &mut BuildScene) {
         if !self.animating {
             return;
         }
-        let mut a = self.take_animator();
-        a.flush(scene);
-        a.playing = false;
-        a.leave = false;
-        self.absorb_steps(&mut a, scene);
-        if a.framed {
-            self.cam = a.cam.clone();
-        }
-        self.sel.set_objs(a.sel.objs.clone(), scene);
+        self.animator(scene, |a, scene| {
+            a.flush(scene);
+            a.playing = false;
+        });
         self.picker.invalidate();
-        self.anim = Some(a);
         self.animating = false;
         self.mk.workspace = self.anim_back;
         self.key = (scene.sgen, scene.xgen);
@@ -112,104 +130,168 @@ impl BuildTab {
     }
 
     pub(super) fn key_from_model(&mut self, scene: &mut BuildScene, asked: Vec<ObjId>) {
-        let mut a = self.take_animator();
-        a.key_requested(scene, asked);
-        self.absorb_steps(&mut a, scene);
-        self.anim = Some(a);
+        self.animator(scene, |a, scene| a.key_requested(scene, asked));
     }
 
     pub(super) fn animate_drop(&mut self, p: &std::path::Path, scene: &mut BuildScene) {
-        let mut a = self.take_animator();
-        a.drop_audio(p, scene);
-        self.settle(&mut a, scene);
-        self.anim = Some(a);
+        self.animator(scene, |a, scene| a.drop_audio(p, scene));
     }
 
-    fn animate_pending(&mut self, a: &mut Animator, scene: &mut BuildScene) {
+    /// The command that was picked. One that only shaping answers goes back to Shape and stays pending for it.
+    fn animate_pending(&mut self, scene: &mut BuildScene) {
         let Some(c) = self.pending.take() else { return };
         match c.as_str() {
-            "undo" => a.undo_asked.push(false),
-            "redo" => a.undo_asked.push(true),
-            "history" => self.history = !self.history,
+            "undo" | "redo" => self.animator(scene, |a, _| a.undo_asked.push(c == "redo")),
             "animate" => {}
-            "modelling" => a.leave = true,
-            other if other.starts_with("anim:") => a.run_command(other, scene),
+            "modelling" => self.leave_animate(scene),
+            "quad" | "frame" | "history" | "uv" | "isolate" | "rename" | "wire" | "snap" => self.run_named(&c, scene),
+            other if other.starts_with("anim:") => self.animator(scene, |a, scene| a.run_command(other, scene)),
             _ => {
-                a.leave = true;
+                self.leave_animate(scene);
                 self.pending = Some(c);
             }
         }
     }
 
-    pub(super) fn animate_frame(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone();
-        let mut a = self.take_animator();
-        self.animate_pending(&mut a, scene);
-        self.settle(&mut a, scene);
-        if std::mem::take(&mut a.leave) {
-            self.anim = Some(a);
-            self.leave_animate(scene);
-            ctx.request_repaint();
-            self.top_bar(ui, scene, cx);
+    /// The keys that mean the same in Shape: the camera's and the panels'. The rest are the animator's.
+    fn animate_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
+        let busy = self.mk.walk.is_some() || self.anim.as_ref().is_some_and(|a| a.takes_letters());
+        if busy || ctx.text_edit_focused() || ctx.input(|i| i.pointer.secondary_down()) {
             return;
         }
-        let asked = take_key_requests();
-        if !asked.is_empty() {
-            a.key_requested(scene, asked);
-        }
-        a.begin(&ctx, scene, cx.dt);
-        self.settle(&mut a, scene);
-        self.anim = Some(a);
-        self.anim_top_bar(ui, scene, cx);
-        if !self.animating {
-            ctx.request_repaint();
-            return;
-        }
-        let mut a = self.take_animator();
-        self.settle(&mut a, scene);
-        if self.history && self.animate_history(ui, scene) {
-            a.after_undo(scene);
-            ctx.request_repaint();
-        }
-        a.body(ui, scene, cx);
-        self.settle(&mut a, scene);
-        let leave = std::mem::take(&mut a.leave);
-        self.anim = Some(a);
-        self.rendered = true;
-        if leave {
-            self.leave_animate(scene);
-            ctx.request_repaint();
-        }
-    }
-
-    /// History beside the timeline until Animate has the shared docks (UI plan 6.5). Whether the user went to a step.
-    fn animate_history(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) -> bool {
-        let tabs = [docks::HISTORY_PANEL.1];
-        let spec =
-            dock::PanelSpec { id: "animate_history", tabs: &tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
-        let panel = dock::side_panel("animate_history", dock::Edge::Right, crate::theme::size::DOCK_SIDE).frame(crate::theme::flush_dock());
-        let out = panel.show_still(ui, |ui| dock::show(ui, &spec, Default::default(), |ui| self.history_panel(ui, scene)));
-        out.inner.inner.unwrap_or(false)
-    }
-
-    fn anim_top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut *cx));
-        crate::theme::module_bar(
-            ui,
-            "model_animate",
-            |ui| {
-                let mut g = me.borrow_mut();
-                let (this, scene, _) = &mut *g;
-                this.mode_switch(ui, scene);
-                if this.animating
-                    && let Some(a) = this.anim.as_mut()
-                {
-                    a.bar_left(ui, scene);
+        let pressed: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+        for (k, m) in pressed {
+            let ctrl = m.command || m.ctrl;
+            let shared = match k {
+                Key::Num0 | Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 => m.is_none(),
+                Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9 => m.is_none(),
+                Key::Home | Key::N | Key::T | Key::Slash => m.is_none(),
+                Key::H => m.alt && !ctrl && !m.shift,
+                Key::Space => ctrl,
+                Key::Backtick => m.shift && !ctrl && !m.alt,
+                Key::Q if m.alt => {
+                    self.toggle_quad();
+                    false
                 }
-            },
-            |_| {},
-        );
-        self.poll_files(ui, scene, cx);
+                _ => false,
+            };
+            if shared {
+                self.model_key(k, m, scene, cx, ctx);
+            }
+        }
+    }
+
+    /// Before a frame of Animate is drawn. A command may leave the mode here.
+    pub(super) fn animate_start(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
+        self.animate_pending(scene);
+        if !self.animating {
+            return;
+        }
+        self.animate_keys(ctx, scene, cx);
+        let asked = take_key_requests();
+        let walking = self.mk.walk.is_some();
+        self.animator(scene, |a, scene| {
+            if !asked.is_empty() {
+                a.key_requested(scene, asked);
+            }
+            a.begin(ctx, scene, cx.dt, !walking);
+        });
+    }
+
+    /// After a frame of Animate. A tool of the column, Edit and what the panels start (painting, weights) belong to
+    /// Shape: picking one goes back there with it.
+    pub(super) fn animate_end(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
+        self.animator(scene, |a, scene| a.finish(ctx, scene));
+        self.collection_popup(scene, ctx);
+        if self.tool != Tool::Select || self.editing() {
+            self.leave_animate(scene);
+            ctx.request_repaint();
+        }
+    }
+
+    /// The view while animating: Shape's camera, helpers and shelf drops around the animator's picking and posing.
+    pub(super) fn animate_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone();
+        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        crate::wallpaper::exclude(rect);
+        let mods = ctx.input(|i| i.modifiers);
+        self.vp_rect = rect;
+        self.vp_ppp = ctx.pixels_per_point();
+        self.vp_shift = mods.shift;
+        self.ctrl_held = mods.ctrl || mods.command;
+        self.transient = HelperGeo::default();
+        self.hud.clear();
+        let walking = self.walk_step(&ctx, cx.dt);
+        self.steer(&ctx, &resp, mods, walking, cx.dt);
+        if resp.hovered() && !walking && self.shelf_drag.is_none() {
+            let by = ctx.input(|i| i.smooth_scroll_delta.y);
+            if by != 0.0 {
+                self.cam.zoom(by);
+            }
+        }
+        self.shelf_drop(scene, cx, rect, &ctx);
+        self.animator(scene, |a, scene| a.pose(scene));
+        let ptr = ctx.input(|i| i.pointer.latest_pos());
+        let gizmo = self.with_posed(|this, posed| {
+            if this.mat_drag.is_some() {
+                this.drop_preview(posed, rect, ptr);
+            }
+            if this.view.helpers {
+                this.draw_wires(posed);
+            }
+            this.overlay_geometry(posed);
+            (this.gizmo_basis(posed), this.pivot_point(posed))
+        });
+        let (basis, pivot) = gizmo.unwrap_or((Vec3::AXES, None));
+        let mut a = self.take_animator();
+        let mut stage = Stage {
+            r: &mut self.r,
+            transient: &self.transient,
+            work_y: self.work_y,
+            basis,
+            pivot,
+            each: self.mk.pivot == Pivot::Individual,
+            snap: self.snap,
+            walking,
+        };
+        a.viewport(ui, &resp, scene, cx, &mut stage);
+        self.settle(&mut a, scene);
+        self.put_animator(a);
+        self.rendered = true;
+        if self.r.animating() {
+            ctx.request_repaint();
+        }
+        let painter = ui.painter_at(rect);
+        self.with_posed(|this, posed| this.overlay_labels(posed, rect, &painter));
+        self.draw_cursor(rect, &painter);
+        self.mat_drag_picture(&ctx, cx.shared);
+        self.draw_hud(&painter, rect);
+        self.axis_widget(ui, rect);
+    }
+
+    pub(super) fn pose_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        self.animator(scene, |a, scene| a.inspector(ui, scene));
+    }
+
+    pub(super) fn timeline_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        self.animator(scene, |a, scene| a.timeline(ui, scene));
+    }
+
+    pub(super) fn animate_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        self.animator(scene, |a, _| a.options(ui));
+    }
+
+    /// History went to another step: the animator's picked keys and pose are of the one before.
+    pub(super) fn animate_went_back(&mut self, scene: &mut BuildScene) {
+        self.animator(scene, |a, scene| a.after_undo(scene));
     }
 
     pub(super) fn anim_scenario(&mut self, cx: &mut TabCtx) {
@@ -233,8 +315,7 @@ impl BuildTab {
         self.settle(&mut a, s);
         assert_eq!(keys(s), 3, "redo brings it back");
         a.scenario_view(s, cx, walk);
-        a.framed = true;
-        self.anim = Some(a);
+        self.put_animator(a);
         self.key = (s.sgen, s.xgen);
     }
 }

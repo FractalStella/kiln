@@ -63,8 +63,9 @@ impl BuildTab {
                 }
                 let r = rects[i];
                 self.r.select_slot(i);
+                let posed = self.anim.as_ref().filter(|_| self.animating).and_then(|a| a.posed());
                 let fp = render::FrameParams {
-                    scene,
+                    scene: posed.unwrap_or(scene),
                     shared: &*cx.shared,
                     cam: &self.panes[i],
                     px: ((r.width() * ppp) as u32, (r.height() * ppp) as u32),
@@ -101,6 +102,10 @@ impl BuildTab {
         }
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.animating {
+            self.animate_pane(ui, scene, cx);
+            return;
+        }
         let ctx = ui.ctx().clone();
         let ppp = ctx.pixels_per_point();
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -220,58 +225,7 @@ impl BuildTab {
             self.cancel_modal(scene);
             self.no_menu = true;
         }
-        if resp.dragged_by(PointerButton::Secondary) && !self.grab && self.mk.lasso.is_none() && !walking {
-            let d = resp.drag_delta();
-            if self.cam.view == ViewName::Persp {
-                self.cam.orbit(d.x, d.y);
-            } else {
-                self.cam.pan(d.x, d.y, h);
-            }
-            if self.cam.view == ViewName::Persp && self.cam.through.is_none() {
-                let k = |key| ctx.input(|i| i.key_down(key));
-                let mut mv = Vec3::ZERO;
-                if k(Key::W) {
-                    mv.z += 1.0;
-                }
-                if k(Key::S) {
-                    mv.z -= 1.0;
-                }
-                if k(Key::D) {
-                    mv.x += 1.0;
-                }
-                if k(Key::A) {
-                    mv.x -= 1.0;
-                }
-                if k(Key::E) {
-                    mv.y += 1.0;
-                }
-                if k(Key::Q) {
-                    mv.y -= 1.0;
-                }
-                if mv != Vec3::ZERO {
-                    self.cam.fly(mv.normalize() * (if mods.shift { 24.0 } else { 8.0 }) * cx.dt.max(0.001));
-                    ctx.request_repaint();
-                }
-            }
-            if self.block.is_some() {
-                self.block = None;
-            }
-        }
-        if resp.dragged_by(PointerButton::Middle) {
-            let d = resp.drag_delta();
-            if self.kind == Kind::Model && mods.shift {
-                self.cam.pan(d.x, d.y, h);
-            } else if self.kind == Kind::Model && (mods.ctrl || mods.command) {
-                self.cam.zoom(-d.y * 0.5);
-            } else if self.kind == Kind::Model {
-                if self.cam.view != ViewName::Persp {
-                    self.cam.set_view(ViewName::Persp);
-                }
-                self.cam.orbit(d.x, d.y);
-            } else {
-                self.cam.pan(d.x, d.y, h);
-            }
-        }
+        self.steer(&ctx, &resp, mods, walking, cx.dt);
         if self.mk.keyed && self.tool == Tool::LoopCut && self.modal.is_none() {
             let steps: i32 = ctx.input(|i| {
                 i.events.iter().map(|e| if let egui::Event::MouseWheel { delta, .. } = e { delta.y.signum() as i32 } else { 0 }).sum()
@@ -371,18 +325,7 @@ impl BuildTab {
         self.picker.rest = if self.sel.mode != Mode::Object { self.sel.active() } else { None };
         let in_rect = |p: Option<egui::Pos2>| p.filter(|p| rect.contains(*p));
         let aspect = w / h;
-        if let Some(key) = self.shelf_drag.clone() {
-            self.hud = "Drop to place - release over the viewport".into();
-            if let Some(p) = in_rect(ptr) {
-                self.ghost_preview(scene, &key, self.ray(rect, p));
-            }
-            if ctx.input(|i| i.pointer.any_released()) {
-                if let Some(p) = in_rect(ptr) {
-                    self.drop_shelf(scene, cx, &key, self.ray(rect, p));
-                }
-                self.shelf_drag = None;
-            }
-        }
+        self.shelf_drop(scene, cx, rect, &ctx);
         if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut) {
             self.modal_cancel(scene);
         }
@@ -723,16 +666,7 @@ impl BuildTab {
             self.draw_cursor(rect, &painter);
             self.circle_input(scene, rect, &ctx, &painter);
         }
-        if let (Some(t), Some(p)) = (self.mat_drag, ptr) {
-            if let Some(img) = (t != u32::MAX).then(|| self.thumb(&ctx, cx.shared, t)).flatten() {
-                ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("mat_drag"))).image(
-                    img,
-                    Rect::from_center_size(p, vec2(44.0, 44.0)),
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    crate::theme::a(crate::theme::TEXT, 220),
-                );
-            }
-        }
+        self.mat_drag_picture(&ctx, cx.shared);
         if self.tool == Tool::Merge {
             self.merge_draw(scene, &painter, rect, in_rect(ptr));
         }
@@ -749,15 +683,7 @@ impl BuildTab {
             }
         }
         let _ = aspect;
-        if !self.hud.is_empty() {
-            painter.text(
-                rect.center_top() + vec2(0.0, 12.0),
-                Align2::CENTER_TOP,
-                &self.hud,
-                egui::FontId::proportional(crate::theme::text::BODY),
-                crate::theme::DECORATION,
-            );
-        }
+        self.draw_hud(&painter, rect);
         self.axis_widget(ui, rect);
         if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
             crate::ui::menu::right_click(&resp, |ui| {
@@ -816,6 +742,107 @@ impl BuildTab {
         if self.kind == Kind::Model {
             self.adjust_panel(scene, &ctx);
             self.model_popups(scene, cx, &ctx);
+        }
+    }
+
+    /// Turning, moving and flying the view with the right and the middle button.
+    pub(super) fn steer(&mut self, ctx: &egui::Context, resp: &egui::Response, mods: egui::Modifiers, walking: bool, dt: f32) {
+        let h = resp.rect.height().max(1.0);
+        if resp.dragged_by(PointerButton::Secondary) && !self.grab && self.mk.lasso.is_none() && !walking {
+            let d = resp.drag_delta();
+            if self.cam.view == ViewName::Persp {
+                self.cam.orbit(d.x, d.y);
+            } else {
+                self.cam.pan(d.x, d.y, h);
+            }
+            if self.cam.view == ViewName::Persp && self.cam.through.is_none() {
+                let k = |key| ctx.input(|i| i.key_down(key));
+                let mut mv = Vec3::ZERO;
+                if k(Key::W) {
+                    mv.z += 1.0;
+                }
+                if k(Key::S) {
+                    mv.z -= 1.0;
+                }
+                if k(Key::D) {
+                    mv.x += 1.0;
+                }
+                if k(Key::A) {
+                    mv.x -= 1.0;
+                }
+                if k(Key::E) {
+                    mv.y += 1.0;
+                }
+                if k(Key::Q) {
+                    mv.y -= 1.0;
+                }
+                if mv != Vec3::ZERO {
+                    self.cam.fly(mv.normalize() * (if mods.shift { 24.0 } else { 8.0 }) * dt.max(0.001));
+                    ctx.request_repaint();
+                }
+            }
+            if self.block.is_some() {
+                self.block = None;
+            }
+        }
+        if resp.dragged_by(PointerButton::Middle) {
+            let d = resp.drag_delta();
+            if self.kind == Kind::Model && mods.shift {
+                self.cam.pan(d.x, d.y, h);
+            } else if self.kind == Kind::Model && (mods.ctrl || mods.command) {
+                self.cam.zoom(-d.y * 0.5);
+            } else if self.kind == Kind::Model {
+                if self.cam.view != ViewName::Persp {
+                    self.cam.set_view(ViewName::Persp);
+                }
+                self.cam.orbit(d.x, d.y);
+            } else {
+                self.cam.pan(d.x, d.y, h);
+            }
+        }
+    }
+
+    /// A shape dragged in from the shelf: where it would land, and putting it there.
+    pub(super) fn shelf_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, rect: Rect, ctx: &egui::Context) {
+        let at = ctx.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p));
+        if let Some(key) = self.shelf_drag.clone() {
+            self.hud = "Drop to place - release over the viewport".into();
+            if let Some(p) = at {
+                self.ghost_preview(scene, &key, self.ray(rect, p));
+            }
+            if ctx.input(|i| i.pointer.any_released()) {
+                if let Some(p) = at {
+                    self.drop_shelf(scene, cx, &key, self.ray(rect, p));
+                }
+                self.shelf_drag = None;
+            }
+        }
+    }
+
+    /// The texture being dragged onto a model, at the pointer.
+    pub(super) fn mat_drag_picture(&mut self, ctx: &egui::Context, shared: &Shared) {
+        let ptr = ctx.input(|i| i.pointer.latest_pos());
+        if let (Some(t), Some(p)) = (self.mat_drag, ptr) {
+            if let Some(img) = (t != u32::MAX).then(|| self.thumb(ctx, shared, t)).flatten() {
+                ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("mat_drag"))).image(
+                    img,
+                    Rect::from_center_size(p, vec2(44.0, 44.0)),
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    crate::theme::a(crate::theme::TEXT, 220),
+                );
+            }
+        }
+    }
+
+    pub(super) fn draw_hud(&self, painter: &egui::Painter, rect: Rect) {
+        if !self.hud.is_empty() {
+            painter.text(
+                rect.center_top() + vec2(0.0, 12.0),
+                Align2::CENTER_TOP,
+                &self.hud,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                crate::theme::DECORATION,
+            );
         }
     }
 
@@ -955,7 +982,7 @@ impl BuildTab {
             self.hud = crate::util::text::pl(format!("Knife: {} point(s). Enter cuts, Esc cancels", self.knife.len()));
         }
     }
-    fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
+    pub(super) fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
         let Some(p) = ptr.filter(|p| rect.contains(*p)) else { return };
         let Some(h) = self.pick_obj(scene, self.ray(rect, p)) else { return };
         let Some(o) = scene.obj(h.id).filter(|o| o.is_mesh()) else { return };
@@ -1016,7 +1043,7 @@ impl BuildTab {
         }
     }
 
-    fn axis_widget(&mut self, ui: &mut egui::Ui, rect: Rect) {
+    pub(super) fn axis_widget(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-40.0, 40.0);
         let v = self.cam.view_matrix();
         let mut items: Vec<(f32, egui::Vec2, &str, ViewName, Color32, bool)> = vec![];
@@ -1669,7 +1696,7 @@ impl BuildTab {
                 .is_some_and(|f| self.sel.faces.contains(&(f as usize))),
         }
     }
-    fn draw_wires(&mut self, scene: &BuildScene) {
+    pub(super) fn draw_wires(&mut self, scene: &BuildScene) {
         if !scene.objects.iter().any(|o| o.is_mesh() && !o.mesh.wires.is_empty()) {
             return;
         }

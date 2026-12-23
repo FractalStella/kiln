@@ -203,7 +203,9 @@ impl BuildTab {
             }
         });
         theme::icon_toggle(ui, &mut self.snap, "snap", "Snap moves and new shapes (Shift+Tab)");
-        let label = snap_label(self.mk.snap_to, scene.grid);
+        // Poses snap to the grid only.
+        let to = if self.animating { SnapTo::Increment } else { self.mk.snap_to };
+        let label = snap_label(to, scene.grid);
         let tip = "The grid size, and what moving snaps to while Snap is on or Ctrl is held";
         menu::pick(ui, "", &label, false, tip, |ui| self.snap_menu(ui, scene));
         let pivot = if roomy { self.mk.pivot.label() } else { "" };
@@ -225,6 +227,9 @@ impl BuildTab {
                 self.commit(scene, "change grid");
                 ui.close();
             }
+        }
+        if self.animating {
+            return;
         }
         theme::section(ui, "Snap to");
         for to in SnapTo::ALL {
@@ -414,7 +419,8 @@ impl BuildTab {
                     ui.add_space(size::GAP_M);
                 }
                 for &(tool, key, tip) in *group {
-                    if theme::tool_button(ui, docks::tool_glyph(tool), self.tool == tool, tool.name(), key, tip).clicked() {
+                    let tip = if self.animating { format!("{tip}. Goes back to Shape") } else { tip.to_string() };
+                    if theme::tool_button(ui, docks::tool_glyph(tool), self.tool == tool, tool.name(), key, &tip).clicked() {
                         self.set_tool(tool);
                         if tool == Tool::Weights {
                             self.want_panel = Some(docks::OBJECT);
@@ -432,7 +438,13 @@ impl BuildTab {
     pub(super) fn model_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let badge = self.tool_badge();
         theme::tool_strip(ui, "model_options", |ui| {
-            crate::ui::dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
+            crate::ui::dock::tool_bar(
+                ui,
+                badge,
+                false,
+                |ui| if self.animating { self.animate_options(ui, scene) } else { self.tool_options(ui, scene) },
+                |_| {},
+            );
         });
     }
 }

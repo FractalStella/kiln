@@ -265,6 +265,10 @@ pub struct BuildTab {
     flip_panel: Option<&'static str>,
     /// A workspace without UV was picked: its panel goes away if it is the tab in front.
     leave_uv: bool,
+    /// The height asked for the row below the view because of the panel in front there (docks.rs).
+    row_for: Option<f32>,
+    /// The tab the timeline covered in the shelf and whether the shelf was folded, for when it goes away again.
+    shelf_was: Option<(String, bool)>,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -310,8 +314,6 @@ pub struct BuildTab {
     panes: [Cam; 4],
     iso: Option<Vec<(ObjId, bool)>>,
     rename: Option<String>,
-    /// History beside the timeline, while animating. Elsewhere it is a panel (docks.rs).
-    history: bool,
     list_q: String,
     ctrl_held: bool,
     pending: Option<String>,
@@ -424,6 +426,8 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         want_panel: None,
         flip_panel: None,
         leave_uv: false,
+        row_for: None,
+        shelf_was: None,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
@@ -468,7 +472,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()],
         iso: None,
         rename: None,
-        history: false,
         list_q: String::new(),
         ctrl_held: false,
         pending: None,

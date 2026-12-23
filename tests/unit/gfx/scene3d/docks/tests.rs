@@ -163,3 +163,60 @@ fn the_new_panels_come_back_beside_their_neighbours() {
     t.hide(HISTORY);
     assert_eq!(home(&t, HISTORY), Drop::Into(OUTLINER.to_string()));
 }
+
+fn bring_timeline(ctx: &egui::Context) {
+    host(ANIMATE).bring(ctx, || default_tree(ANIMATE), TIMELINE, |t| home(t, TIMELINE));
+}
+
+#[test]
+fn only_animate_has_the_timeline() {
+    let has = |l: Layout| host(l).panels.iter().any(|p| p.0 == TIMELINE);
+    assert!(has(ANIMATE) && !has(Kind::Model.into()) && !has(Kind::Level.into()));
+    let (shape, animate) = (default_tree(Kind::Model), default_tree(ANIMATE));
+    assert!(animate.fronts().iter().any(|p| p == TIMELINE));
+    let rest: Vec<String> = animate.panels().into_iter().filter(|p| p != TIMELINE).collect();
+    assert_eq!(rest, shape.panels(), "the other panels stand where Shape has them");
+    assert!(!tip(TIMELINE).is_empty());
+}
+
+#[test]
+fn the_timeline_leaves_the_shelf_as_it_was() {
+    for shut in [false, true] {
+        let ctx = egui::Context::default();
+        let mut tree = default_tree(Kind::Model);
+        put_in_front(&mut tree, (TEXTURES.to_string(), shut));
+        host::write(&ctx, "model", &tree);
+        let was = front_beside(&mut tree, SHAPES);
+        bring_timeline(&ctx);
+        assert!(host::read(&ctx, "model", Tree::default).fronts().iter().any(|p| p == TIMELINE));
+        put_timeline_away(&ctx, was);
+        let mut after = host(Kind::Model).load(&ctx, || default_tree(Kind::Model));
+        assert!(!after.shown(TIMELINE));
+        assert_eq!(front_beside(&mut after, SHAPES), Some((TEXTURES.to_string(), shut)));
+    }
+}
+
+#[test]
+fn a_tab_picked_while_animating_stays_in_front() {
+    let ctx = egui::Context::default();
+    bring_timeline(&ctx);
+    let mut tree = host(ANIMATE).load(&ctx, || default_tree(ANIMATE));
+    put_in_front(&mut tree, (UV.to_string(), false));
+    host::write(&ctx, "model", &tree);
+    put_timeline_away(&ctx, Some((SHAPES.to_string(), false)));
+    let mut after = host(Kind::Model).load(&ctx, || default_tree(Kind::Model));
+    assert_eq!(front_beside(&mut after, SHAPES), Some((UV.to_string(), false)));
+}
+
+#[test]
+fn the_timeline_gets_a_lower_row_than_a_drawing() {
+    let mut t = default_tree(ANIMATE);
+    assert!(make_room(&mut t));
+    assert_eq!(t.size(Side::Bottom), TIMELINE_ROW);
+    assert!(TIMELINE_ROW - size::HEADER >= LEAST_TIMELINE);
+    put_in_front(&mut t, (UV.to_string(), false));
+    assert_eq!(row_wanted(&t), Some(ROW.max));
+    put_in_front(&mut t, (SHAPES.to_string(), false));
+    assert!(make_room(&mut t));
+    assert_eq!(t.size(Side::Bottom), ROW.default);
+}

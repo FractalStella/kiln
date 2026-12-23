@@ -21,6 +21,8 @@ const TEXTURES: &str = "textures";
 pub(super) const UV: &str = "uv";
 pub(super) const NODES: &str = "nodes";
 pub(super) const HISTORY: &str = "history";
+/// Only while animating.
+pub(super) const TIMELINE: &str = "timeline";
 /// The tabs of the properties dock.
 const PROPERTIES: [&str; 4] = [OBJECT, MODIFIERS, LOOK, SCENE];
 
@@ -37,8 +39,9 @@ const SHAPES_PANEL: Panel = panel(SHAPES, "box", "Shapes", theme::GROUP_2);
 const TEXTURES_PANEL: Panel = panel(TEXTURES, "paint", "Textures", theme::GROUP_8);
 const UV_PANEL: Panel = panel(UV, "uv", "UV", theme::GROUP_8);
 const NODES_PANEL: Panel = panel(NODES, "nodes", "Nodes", theme::GROUP_7);
-pub(super) const HISTORY_PANEL: Panel = panel(HISTORY, "history", "History", theme::GROUP_6);
-const MODEL_PANELS: [Panel; 12] = [
+const HISTORY_PANEL: Panel = panel(HISTORY, "history", "History", theme::GROUP_6);
+/// The timeline is the last: Shape does not have it (`host`).
+static MODEL_PANELS: [Panel; 13] = [
     OUTLINER_PANEL,
     OBJECT_PANEL,
     MODIFIERS_PANEL,
@@ -51,8 +54,9 @@ const MODEL_PANELS: [Panel; 12] = [
     UV_PANEL,
     NODES_PANEL,
     HISTORY_PANEL,
+    panel(TIMELINE, "key", "Animation", theme::GROUP_3),
 ];
-const LEVEL_PANELS: [Panel; 13] = [
+static LEVEL_PANELS: [Panel; 13] = [
     OUTLINER_PANEL,
     OBJECT_PANEL,
     MODIFIERS_PANEL,
@@ -78,6 +82,10 @@ const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y
 /// The shelf opens with the top of a second row in view, which says that it scrolls.
 const ROW: size::DockSize =
     size::DockSize { default: size::HEADER + SHELF_BODY + TILE.y / 3.0, min: size::HEADER + SHELF_BODY, max: 420.0 };
+/// The row's height while the timeline is in front in it: its bar, the ruler and seven rows of keys.
+const TIMELINE_ROW: f32 = size::HEADER + size::BAR + 8.0 * size::ROW + size::GAP_M;
+/// The bar, the ruler and three rows of keys.
+const LEAST_TIMELINE: f32 = size::BAR + 4.0 * size::ROW;
 /// The search row, three things and the footer.
 const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 3.0 + size::FOOTER;
 /// The heading, the name, position, rotation and scale: what a selected object shows without scrolling. The "nothing
@@ -90,14 +98,33 @@ const ENV_SHARE: f32 = 0.4;
 const GAME_USE_SHARE: f32 = 0.25;
 const COLLECTIONS_SHARE: f32 = 0.6;
 
-/// Model and Level each keep their own layout.
-fn host(kind: Kind) -> Host<'static> {
-    let (module, panels): (_, &'static [Panel]) = if kind == Kind::Level { ("level", &LEVEL_PANELS) } else { ("model", &MODEL_PANELS) };
+/// Whose panels: Model's and Level's, and Model's with the timeline while it animates.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Layout {
+    kind: Kind,
+    animating: bool,
+}
+impl From<Kind> for Layout {
+    fn from(kind: Kind) -> Layout {
+        Layout { kind, animating: false }
+    }
+}
+const ANIMATE: Layout = Layout { kind: Kind::Model, animating: true };
+
+/// Model and Level each keep their own layout. Animate has Model's: only the timeline comes and goes.
+fn host(layout: impl Into<Layout>) -> Host<'static> {
+    let Layout { kind, animating } = layout.into();
+    let (module, panels): (_, &'static [Panel]) = match kind {
+        Kind::Level => ("level", &LEVEL_PANELS),
+        Kind::Model if animating => ("model", &MODEL_PANELS),
+        Kind::Model => ("model", &MODEL_PANELS[..MODEL_PANELS.len() - 1]),
+    };
     Host { module, panels, column: size::DOCK_MEDIUM, row: ROW, fixed: 0.0 }
 }
 
 /// The outliner and the properties at the right with the rarer panels folded under them, the shelf below the view.
-fn default_tree(kind: Kind) -> Tree {
+fn default_tree(layout: impl Into<Layout>) -> Tree {
+    let Layout { kind, animating } = layout.into();
     let shut = |name: &str| Node::Tabs { tabs: vec![name.to_string()], active: 0, folded: true };
     let mut kids =
         vec![(OUTLINER_SHARE, Node::tabs(&[OUTLINER, HISTORY])), (PROPERTIES_SHARE, Node::tabs(&PROPERTIES)), (ENV_SHARE, shut(ENV))];
@@ -107,9 +134,13 @@ fn default_tree(kind: Kind) -> Tree {
     }
     t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
     // A level starts from its textures.
-    let active = usize::from(kind == Kind::Level);
+    let mut active = usize::from(kind == Kind::Level);
     // Its shelf has two tabs more, so the drawings join it when they are opened.
-    let shelf = if kind == Kind::Level { SHELF.to_vec() } else { [&SHELF[..2], &DRAWINGS].concat() };
+    let mut shelf = if kind == Kind::Level { SHELF.to_vec() } else { [&SHELF[..2], &DRAWINGS].concat() };
+    if animating {
+        active = shelf.len();
+        shelf.push(TIMELINE);
+    }
     if kind == Kind::Level {
         t.hidden = DRAWINGS.map(String::from).to_vec();
     }
@@ -121,7 +152,7 @@ fn default_tree(kind: Kind) -> Tree {
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(t: &Tree, panel: &str) -> Drop {
     let beside = |family: &[&str]| family.iter().find(|p| **p != panel && t.docked(p)).map(|p| p.to_string());
-    if SHELF.contains(&panel) || DRAWINGS.contains(&panel) {
+    if SHELF.contains(&panel) || DRAWINGS.contains(&panel) || panel == TIMELINE {
         return beside(&SHELF).map_or(Drop::Edge(Side::Bottom), Drop::Into);
     }
     if panel == HISTORY && t.docked(OUTLINER) {
@@ -142,34 +173,69 @@ fn add_shelf_tabs(t: &mut Tree) -> bool {
     }
     t.hidden.retain(|h| h != CHECK);
     // The tab in front stays there, and a folded shelf stays folded.
-    let was = SHELF.iter().find_map(|p| match t.group_mut(p) {
-        Some(Node::Tabs { tabs, active, folded }) => tabs.get(*active).map(|front| (front.clone(), *folded)),
-        _ => None,
-    });
+    let was = SHELF.iter().find_map(|p| front_beside(t, p));
     for p in [GENERATE, CHECK] {
         t.bring_back(p, &SHELF, Side::Bottom, ROW.default);
     }
-    if let Some((front, shut)) = was
-        && let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(&front)
-    {
-        *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
-        *folded = shut;
+    if let Some(was) = was {
+        put_in_front(t, was);
     }
     true
 }
 
-/// Gives the row below the view its most height while a drawing is in front there, and its own back after. Whether
-/// that changed the layout.
-fn make_room(t: &mut Tree) -> bool {
+/// The tab in front of the dock that holds `panel`, and whether that dock is folded.
+fn front_beside(t: &mut Tree, panel: &str) -> Option<(String, bool)> {
+    match t.group_mut(panel)? {
+        Node::Tabs { tabs, active, folded } => tabs.get(*active).map(|front| (front.clone(), *folded)),
+        _ => None,
+    }
+}
+
+fn put_in_front(t: &mut Tree, (front, shut): (String, bool)) {
+    if let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(&front) {
+        *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        *folded = shut;
+    }
+}
+
+/// The height the row below the view gets while a drawing or the timeline is in front there.
+fn row_wanted(t: &Tree) -> Option<f32> {
     let below = t.edge(Side::Bottom).map(|n| n.names()).unwrap_or_default();
-    let tall = t.fronts().iter().any(|p| DRAWINGS.contains(&p.as_str()) && below.contains(p));
-    t.lend(Side::Bottom, tall.then_some(ROW.max))
+    let fronts = t.fronts();
+    let front = |panels: &[&str]| fronts.iter().any(|p| panels.contains(&p.as_str()) && below.contains(p));
+    if front(&DRAWINGS) { Some(ROW.max) } else { front(&[TIMELINE]).then_some(TIMELINE_ROW) }
+}
+
+/// Gives the row below the view that height, and its own back after. Whether that changed the layout.
+fn make_room(t: &mut Tree) -> bool {
+    let wanted = row_wanted(t);
+    t.lend(Side::Bottom, wanted)
+}
+
+/// Takes the timeline away: Shape does not have it. The tab it covered is in front again, unless the user has picked
+/// another meanwhile. `was` is that tab, from when the timeline came.
+fn put_timeline_away(ctx: &egui::Context, was: Option<(String, bool)>) {
+    let module = host(ANIMATE).module;
+    let mut tree = host::read(ctx, module, || default_tree(Kind::Model));
+    if !tree.shown(TIMELINE) {
+        return;
+    }
+    let beside = tree.group_mut(TIMELINE).map(|g| g.names()).unwrap_or_default();
+    let front = front_beside(&mut tree, TIMELINE).and_then(|now| if now.0 == TIMELINE { was } else { Some(now) });
+    let front = front.filter(|f| beside.contains(&f.0));
+    host(ANIMATE).put_away(ctx, || default_tree(ANIMATE), TIMELINE);
+    if let Some(front) = front {
+        let mut tree = host(ANIMATE).load(ctx, || default_tree(ANIMATE));
+        put_in_front(&mut tree, front);
+        host::write(ctx, module, &tree);
+    }
 }
 
 fn least_body(panel: &str) -> f32 {
     match panel {
         OUTLINER => LEAST_OUTLINER,
         SHAPES | TEXTURES | GENERATE | CHECK | UV | NODES => SHELF_BODY,
+        TIMELINE => LEAST_TIMELINE,
         p if PROPERTIES.contains(&p) => LEAST_PROPERTIES,
         _ => host::LEAST_BODY,
     }
@@ -191,6 +257,7 @@ fn tip(panel: &str) -> &'static str {
         UV => "Lays the faces out on the texture by hand (Shift+U)",
         NODES => "The nodes of a material or of a modifier",
         HISTORY => "Every step you can go back to",
+        TIMELINE => "The clips, their keys and curves, and playing them",
         _ => "",
     }
 }
@@ -258,8 +325,11 @@ impl Content for Panels<'_, '_> {
             UV => tab.uv_panel_body(ui, scene, cx),
             NODES => tab.nodes_panel(ui, scene, cx.shared),
             HISTORY => {
-                tab.history_panel(ui, scene);
+                if tab.history_panel(ui, scene) && tab.animating {
+                    tab.animate_went_back(scene);
+                }
             }
+            TIMELINE => tab.timeline_panel(ui, scene),
             _ => {
                 egui::ScrollArea::vertical().id_salt(("build_panel", panel)).auto_shrink([false, false]).show(ui, |ui| {
                     inset(ui, |ui| match panel {
@@ -300,40 +370,56 @@ impl BuildTab {
         });
     }
 
+    fn layout(&self) -> Layout {
+        Layout { kind: self.kind, animating: self.animating }
+    }
+
     /// The panels around the view, which goes in what is left. Playing hides them all.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let (ctx, kind) = (ui.ctx().clone(), self.kind);
+        let (ctx, kind, layout) = (ui.ctx().clone(), self.kind, self.layout());
         let playing = self.lv.play.is_some();
         if !playing {
             self.mat_drag = None;
         }
         if kind == Kind::Level {
-            let mut tree = host(kind).load(&ctx, || default_tree(kind));
+            let mut tree = host(layout).load(&ctx, || default_tree(layout));
             if add_shelf_tabs(&mut tree) {
-                host::write(&ctx, host(kind).module, &tree);
+                host::write(&ctx, host(layout).module, &tree);
             }
+        }
+        if kind == Kind::Model && !self.animating {
+            put_timeline_away(&ctx, self.shelf_was.take());
         }
         let columns = self.in_columns(&ctx);
         if let Some(p) = self.want_panel.take() {
-            host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
+            if p == TIMELINE {
+                let mut tree = host(layout).load(&ctx, || default_tree(Kind::Model));
+                if !tree.shown(TIMELINE) {
+                    self.shelf_was = SHELF.iter().chain(&DRAWINGS).find_map(|p| front_beside(&mut tree, p));
+                }
+            }
+            host(layout).bring(&ctx, || default_tree(layout), p, |t| home(t, p));
         }
-        if std::mem::take(&mut self.leave_uv) && host(kind).load(&ctx, || default_tree(kind)).fronts().iter().any(|p| p == UV) {
-            host(kind).put_away(&ctx, || default_tree(kind), UV);
+        if std::mem::take(&mut self.leave_uv) && host(layout).load(&ctx, || default_tree(layout)).fronts().iter().any(|p| p == UV) {
+            host(layout).put_away(&ctx, || default_tree(layout), UV);
         }
         if let Some(p) = self.flip_panel.take() {
-            let shown = host(kind).flip(&ctx, || default_tree(kind), p, |t| home(t, p));
+            let shown = host(layout).flip(&ctx, || default_tree(layout), p, |t| home(t, p));
             // Its key brings it into sight, also when it stands in a column that N hides.
-            let t = host(kind).load(&ctx, || default_tree(kind));
+            let t = host(layout).load(&ctx, || default_tree(layout));
             if shown && [Side::Left, Side::Right].iter().filter_map(|s| t.edge(*s)).any(|n| n.names().iter().any(|n| n == p)) {
                 self.hide_side = false;
             }
         }
-        let mut tree = host(kind).load(&ctx, || default_tree(kind));
-        if make_room(&mut tree) {
-            host::write(&ctx, host(kind).module, &tree);
+        let mut tree = host(layout).load(&ctx, || default_tree(layout));
+        // From one of them to another it is given anew: each has its own height.
+        let wanted = row_wanted(&tree);
+        let other = std::mem::replace(&mut self.row_for, wanted) != wanted && wanted.is_some() && tree.lend(Side::Bottom, None);
+        if make_room(&mut tree) || other {
+            host::write(&ctx, host(layout).module, &tree);
         }
         (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);
-        host(kind).show(ui, || default_tree(kind), playing, &mut Panels { tab: self, scene, cx });
+        host(layout).show(ui, || default_tree(layout), playing, &mut Panels { tab: self, scene, cx });
         if !self.uv.shown {
             self.uv_let_go(scene);
         }
@@ -351,24 +437,24 @@ impl BuildTab {
 
     /// How many panels stand in the columns: one more while they are hidden (N) must bring them back into sight.
     fn in_columns(&self, ctx: &egui::Context) -> usize {
-        let t = host(self.kind).load(ctx, || default_tree(self.kind));
+        let t = host(self.layout()).load(ctx, || default_tree(self.layout()));
         [Side::Left, Side::Right].iter().filter_map(|s| t.edge(*s)).map(|n| n.names().len()).sum()
     }
 
     /// Whether the Checker is the tab in front wherever it is.
     fn checker_in_front(&self, ctx: &egui::Context) -> bool {
-        host(self.kind).load(ctx, || default_tree(self.kind)).fronts().iter().any(|p| p == CHECK)
+        host(self.layout()).load(ctx, || default_tree(self.layout())).fronts().iter().any(|p| p == CHECK)
     }
 
     /// The ☰ menu's list of panels.
     pub(super) fn panel_rows(&mut self, ui: &mut egui::Ui) {
-        let kind = self.kind;
+        let layout = self.layout();
         let ctx = ui.ctx().clone();
         let columns = self.in_columns(&ctx);
         crate::ui::menu::sub(ui, "docks", "Panels", |ui| {
-            host(kind).show_rows(ui, || default_tree(kind), home, tip);
+            host(layout).show_rows(ui, || default_tree(layout), home, tip);
             ui.separator();
-            host(kind).reset_row(ui, || default_tree(kind));
+            host(layout).reset_row(ui, || default_tree(layout));
         });
         if self.in_columns(&ctx) > columns {
             self.hide_side = false;

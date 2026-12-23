@@ -1358,3 +1358,74 @@ fn a_workspace_without_uv_puts_its_panel_away() {
     h.frames(3);
     assert!(!h.tab.animating && !h.tab.uv.shown);
 }
+
+impl H {
+    fn ask(&mut self, command: &str) {
+        self.tab.pending = Some(command.to_string());
+        self.frames(4);
+    }
+}
+
+#[test]
+fn animate_moves_nothing_but_the_row_below_the_view() {
+    let mut h = H::new();
+    let (shape, cam, picked) = (h.tab.vp_rect, h.tab.cam.view_matrix(), h.tab.sel.objs.clone());
+    h.ask("animate");
+    assert!(h.tab.animating);
+    let posing = h.tab.vp_rect;
+    assert_eq!((posing.min, posing.right()), (shape.min, shape.right()));
+    assert!(posing.bottom() < shape.bottom(), "the timeline is there: {posing:?}, {shape:?}");
+    assert_eq!((h.tab.cam.view_matrix(), &h.tab.sel.objs), (cam, &picked));
+    h.ask("modelling");
+    assert!(!h.tab.animating);
+    assert_eq!(h.tab.vp_rect, shape);
+    assert_eq!((h.tab.cam.view_matrix(), &h.tab.sel.objs), (cam, &picked));
+}
+
+#[test]
+fn a_shaping_tool_picked_while_animating_goes_back_to_shape() {
+    let mut h = H::new();
+    h.ask("animate");
+    h.tab.set_tool(Tool::Bone);
+    h.frames(2);
+    assert!(!h.tab.animating && h.tab.tool == Tool::Bone);
+    h.ask("animate");
+    assert!(h.tab.animating && h.tab.tool == Tool::Select);
+    h.ask("tool:Measure");
+    assert!(!h.tab.animating && h.tab.tool == Tool::Measure);
+}
+
+#[test]
+fn the_view_and_panel_keys_work_while_animating() {
+    let mut h = H::new();
+    h.ask("animate");
+    h.key(egui::Key::Num7);
+    assert!(h.tab.cam.view == ViewName::Top);
+    h.key(egui::Key::N);
+    h.key(egui::Key::T);
+    assert!(h.tab.hide_side && h.tab.hide_tools && h.tab.animating);
+}
+
+#[test]
+fn undo_takes_back_a_key_and_then_an_outliner_change() {
+    let mut h = H::new();
+    h.ask("animate");
+    let seen = |h: &H| {
+        let g = h.tab.handle.read().unwrap_or_else(|e| e.into_inner());
+        (g.objects[0].visible, g.anims.iter().map(|a| a.key_count()).sum::<usize>())
+    };
+    {
+        let scene = h.tab.handle.clone();
+        h.tab.obj_op(&mut scene.write().unwrap(), super::panels::ObjOp::Hide);
+    }
+    h.ask("anim:key");
+    let (visible, keys) = seen(&h);
+    assert!(!visible && keys > 0);
+    h.ask("undo");
+    assert_eq!(seen(&h), (false, 0));
+    while h.tab.undo_idx > 0 {
+        h.ask("undo");
+    }
+    assert_eq!(seen(&h), (true, 0));
+    assert!(h.tab.animating);
+}
