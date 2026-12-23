@@ -185,6 +185,9 @@ pub(super) fn set_family(ctx: &egui::Context, k: usize, on: bool) {
             *active = tabs.iter().position(|p| p == FAMILIES[k][0]).unwrap_or(0);
         }
     });
+    if on {
+        host::opened(ctx, MODULE, &tree(ctx), FAMILIES[k][0]);
+    }
 }
 
 /// A tab's form: the controls inset like the other docks' bodies.

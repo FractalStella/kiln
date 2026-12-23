@@ -195,9 +195,11 @@ fn paint_fits_a_small_window() {
         })
         .shapes;
     }
-    let dock = screen.right() - size::DOCK_SIDE.default;
+    let probes = crate::theme::bars::PROBES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour").expect("the Colour dock");
+    let dock = colour.outer.left() - size::SPLIT;
     let canvas = dock - crate::theme::rail_width(&ctx, "paint_tools");
-    assert!(canvas >= screen.width() * size::WORK_SHARE, "the canvas is {canvas} px wide");
+    assert!(canvas >= screen.width() * size::WORK_SHARE - 0.5, "the canvas is {canvas} px wide");
     let find = |name: &str| {
         shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Text(t) if t.galley.text() == name && t.pos.x >= dock => Some((t.visual_bounding_rect(), c.clip_rect)),

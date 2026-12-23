@@ -164,3 +164,22 @@ fn a_column_too_short_for_one_dock_becomes_icons() {
     frame(&ctx, screen, vec![]);
     assert!(frame(&ctx, screen, vec![]).is_empty());
 }
+
+#[test]
+fn a_bottom_row_folded_for_height_stays_open_once_the_user_opens_it() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut t = Tree::default();
+    t.set_edge(Side::Bottom, Node::tabs(&["list"]), size::DOCK_BOTTOM.default);
+    t.set_edge(Side::Left, Node::tabs(&["notes"]), size::DOCK_MEDIUM.default);
+    write(&ctx, "sample", &t);
+    let screen = vec2(1600.0, super::super::open_height(LEAST) + 100.0);
+    frame(&ctx, screen, vec![]);
+    assert_eq!(names(&frame(&ctx, screen, vec![])), ["notes"]);
+    let left = size::DOCK_MEDIUM.default;
+    click(&ctx, screen, tab_at(pos2(left, screen.y - size::HEADER)));
+    assert_eq!(names(&frame(&ctx, screen, vec![])), ["notes", "list"]);
+    // Working in another dock does not fold it again.
+    click(&ctx, screen, pos2(left / 2.0, screen.y / 2.0));
+    assert_eq!(names(&frame(&ctx, screen, vec![])), ["notes", "list"]);
+}

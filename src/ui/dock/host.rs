@@ -81,6 +81,21 @@ fn touch(used: &mut Vec<String>, panel: &str) {
     }
 }
 
+fn opened_id(module: &str) -> egui::Id {
+    egui::Id::unique(("dock_row_opened", module))
+}
+
+/// Notes that the user opened `panel`: a column too short for every dock keeps it open, and so does a top or bottom row
+/// that would fold for want of height.
+pub fn opened(ctx: &egui::Context, module: &str, tree: &Tree, panel: &str) {
+    let mut last = used(ctx, module);
+    touch(&mut last, panel);
+    set_used(ctx, module, &last);
+    if [Side::Top, Side::Bottom].iter().any(|s| tree.edge(*s).is_some_and(|n| n.names().iter().any(|p| p == panel))) {
+        ctx.data_mut(|d| d.insert_temp(opened_id(module), panel.to_string()));
+    }
+}
+
 /// The panel being dragged and where it was picked up from, kept across frames while the pointer is down.
 #[derive(Clone, Debug, PartialEq)]
 struct Dragging {
@@ -119,6 +134,8 @@ struct Frame<'c> {
     rows: [f32; 2],
     /// The panels used last, latest first (`used`).
     used: Vec<String>,
+    /// The panel of a shut dock the user opened this frame.
+    opened: Option<String>,
 }
 
 impl Host<'_> {
@@ -174,18 +191,24 @@ impl Host<'_> {
     }
 
     /// The heights of the top and bottom rows in a module `height` tall. A row whose docks are all folded is only
-    /// their headers.
-    fn row_heights(&self, tree: &Tree, height: f32, used: &[String], body: &dyn Fn(&str) -> f32) -> [f32; 2] {
+    /// their headers. One the user opened stays open until there is room for it, whatever else they use meanwhile.
+    fn row_heights(&self, ctx: &egui::Context, tree: &Tree, height: f32, body: &dyn Fn(&str) -> f32) -> [f32; 2] {
         let sides = [Side::Top, Side::Bottom];
         let least = sides.map(|s| tree.edge(s).map_or(0.0, |n| self.row_least(s, n, body)));
         let sizes = sides.map(|s| match tree.edge(s) {
             Some(n) if n.all_folded() => shut_row(s, n),
-            Some(n) => tree.size(s).clamp(self.row_least(s, n, body), self.row.max * n.across(s)),
+            Some(n) => tree.size(s).min(self.row.max * n.across(s)).max(self.row_least(s, n, body)),
             None => 0.0,
         });
-        let keep = sides.map(|s| used.first().is_some_and(|p| tree.edge(s).is_some_and(|n| n.has_all(std::slice::from_ref(p)))));
         let shut = sides.map(|s| tree.edge(s).map_or(0.0, |n| shut_row(s, n)));
-        adaptive::rows(height, sizes, least, keep, shut)
+        let rows = |keep: [bool; 2]| adaptive::rows(height, sizes, least, keep, shut);
+        let folds = rows([false; 2]);
+        let Some(panel) = ctx.data(|d| d.get_temp::<String>(opened_id(self.module))) else { return folds };
+        let keep = [0, 1].map(|i| folds[i] <= shut[i] && tree.edge(sides[i]).is_some_and(|n| n.has_all(std::slice::from_ref(&panel))));
+        if keep == [false; 2] {
+            ctx.data_mut(|d| d.remove::<String>(opened_id(self.module)));
+        }
+        rows(keep)
     }
 
     /// The least height of the row `node` at `side`: the row's own least or what its docks need, within the most it
@@ -204,9 +227,7 @@ impl Host<'_> {
             *folded = false;
         }
         write(ctx, self.module, &tree);
-        let mut last = used(ctx, self.module);
-        touch(&mut last, panel);
-        set_used(ctx, self.module, &last);
+        opened(ctx, self.module, &tree, panel);
         let now = ctx.cumulative_pass_nr();
         for on_left in [true, false] {
             let id = format!("{}_strip_{}", self.module, if on_left { "left" } else { "right" });
@@ -227,7 +248,7 @@ impl Host<'_> {
         let used_before = used(&ctx, self.module);
         let body = |p: &str| content.least_body(p);
         let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
-        let rows = self.row_heights(&tree, area.height(), &used_before, &body);
+        let rows = self.row_heights(&ctx, &tree, area.height(), &body);
         let mut frame = Frame {
             targets: Vec::new(),
             picked_up: None,
@@ -242,6 +263,7 @@ impl Host<'_> {
             }),
             rows,
             used: used_before.clone(),
+            opened: None,
         };
         if !hidden {
             if strips_only(&plan) {
@@ -277,6 +299,9 @@ impl Host<'_> {
         if frame.used != used_before {
             set_used(&ctx, self.module, &frame.used);
         }
+        if let Some(p) = frame.opened.take() {
+            opened(&ctx, self.module, &tree, &p);
+        }
         plan
     }
 
@@ -298,7 +323,10 @@ impl Host<'_> {
                 Side::Left => (dock.min * across, frame.room[0]),
                 Side::Right => (dock.min * across, frame.room[1]),
                 Side::Top | Side::Bottom => {
-                    (self.row_least(side, &node, &|p| frame.content.least_body(p)), Some(frame.rows[usize::from(side == Side::Bottom)]))
+                    let least = self.row_least(side, &node, &|p| frame.content.least_body(p));
+                    // `room` only when the plan made the row shorter than it would be.
+                    let given = frame.rows[usize::from(side == Side::Bottom)];
+                    (least, (given < tree.sizes[i].min(max).max(least)).then_some(given))
                 }
             };
             // A row shut to its headers is shorter than its least and has no size to drag.
@@ -366,7 +394,11 @@ impl Host<'_> {
                         let shut = *axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
                         tree::Slot {
                             share: *share,
-                            least: k.least(*axis, across, &|p| frame.content.least_body(p)),
+                            // A split in a column folds docks of its own when it is short.
+                            least: match k {
+                                Node::Split { .. } if *axis == Axis::Column => k.tightest(&|p| frame.content.least_body(p)),
+                                _ => k.least(*axis, across, &|p| frame.content.least_body(p)),
+                            },
                             fixed: shut.then(super::folded_height),
                         }
                     })
@@ -481,11 +513,11 @@ impl Host<'_> {
         // The arrow or a tab of a shut dock opens it, and the docks used longest ago make room.
         if shut && (!out.folded || out.picked.is_some()) {
             *folded = false;
-            touch(&mut frame.used, &tabs[*active]);
+            frame.opened = Some(tabs[*active].clone());
         } else if !shut {
             *folded = out.folded;
-            // Any press inside an open dock counts as using it.
-            if ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| r.contains(p))) {
+            // Any press inside an open dock counts as using it, but not one on a menu or window over it.
+            if ctx.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(r) {
                 touch(&mut frame.used, &tabs[*active]);
             }
         }
