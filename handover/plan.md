@@ -334,7 +334,7 @@ One dock tab, one document tab with close and unsaved mark, one row of choices f
 
 ### 2.10 One icon per action
 
-*Opus · medium · after 2.1* · **In progress**
+*Opus · medium · after 2.1* · **Merged (#324)**
 
 One table from action to icon, drawn by the usual convention: bin for delete, disk for save, hand for pan, open eye for visible. Font symbols are replaced. A missing icon fails a test instead of drawing a circle.
 
@@ -378,7 +378,7 @@ One empty state: a picture, one sentence, one or two buttons. One notice that do
 
 ### 2.15 Keep the pattern behind the work
 
-*Sonnet · small · after 2.5* · **In progress**
+*Sonnet · small · after 2.5* · **Merged (#324)**
 
 The background pattern stays, faint, and only in Home's empty areas. It never shows behind text, windows, menus or work.
 
@@ -468,7 +468,7 @@ One ruler, playhead, key and transport for Rig, Model, Forge, Cut and Audio.
 
 ### 2.25 Help people can read
 
-*Sonnet · medium · after 2.19* · **In progress**
+*Sonnet · medium · after 2.19* · **Merged (#324)**
 
 The help text of every module becomes short topics in one Help window: a list of topics at the left, then a title, one or two sentences and a picture or key caps where they help. It uses the same panels, lists and search as the rest of Kiln. Shortcuts stay in the list from 2.19 and are not repeated here. No useful fact is lost.
 
@@ -489,7 +489,7 @@ Undo and Redo are in Edit, not File. File name, Search, name and version keep fi
 
 ### 3.2 One Settings
 
-*Opus · medium · after 2.5*
+*Opus · medium · after 2.5* · **In progress**
 
 Looks, Preferences, Storage, Shortcuts and About become pages of one Settings screen with a list at the left, in its own tab. This computer moves here from Team. Every setting approved in the mockups stays.
 
@@ -553,7 +553,7 @@ Replace Forge's own docking (about 950 lines) with the shared host, same panels,
 
 ### 4.2 A layout of its own
 
-*Opus · medium · after 4.1 · layout chosen*
+*Opus · medium · after 4.1 · layout chosen* · **In progress**
 
 The layout you chose: the view on the left, Scene and Properties in one column on the right, Assets and the other panels below. The familiar layout stays as a saved one. `forge-workflow-map.md` lists where every everyday job goes. The Profiler becomes a page of the Debugger (default, not yet confirmed).
 
@@ -563,7 +563,7 @@ The layout you chose: the view on the left, Scene and Properties in one column o
 
 ### 4.3 Two thin rows above the scene
 
-*Opus · medium · after 2.8, 4.1*
+*Opus · medium · after 2.8, 4.1* · **In progress**
 
 Forge's menus go into Kiln's ☰, Play and Stop into the top bar, and two rows stay above the scene: scene tabs, then tools and view options. Playing changes only the view, not the tools. The 2D and 3D switch is there once. View buttons never wrap or overlap. The language shows only while editing a script.
 
@@ -603,7 +603,7 @@ Everyday properties first, each shown once, one Script section, plain section na
 
 ### 4.7 Scene tree and Add a node
 
-*Opus · medium · after 2.5, 2.22* · **In progress**
+*Opus · medium · after 2.5, 2.22* · **Merged (#324)**
 
 A calmer tree with the shared row. The lock shows only when a node is locked or hovered (default, not yet confirmed). Add a node becomes a picture list by purpose with search, instead of Godot's class tree.
 
@@ -800,7 +800,7 @@ Properties gets the space, Env and Game use start folded. Material is grouped. N
 
 ### 6.3 Model: bar and tools
 
-*Opus · medium · after 2.8, 6.2*
+*Opus · medium · after 2.8, 6.2* · **In progress**
 
 Cut the 17 controls to mode, tool options and view. The tool column shows only what the mode can use. Edit mode does not push the view down.
 
@@ -850,7 +850,7 @@ One camera control, one place for world looks, a short View menu, tools grouped 
 
 ### 6.8 Level: Generate, Checker and Textures
 
-*Sonnet · medium · after 2.7* · **In progress**
+*Sonnet · medium · after 2.7* · **Merged (#324)**
 
 Generate and Checker are docks that can float. Messages wrap. One search over textures, and its filter row is not cut.
 
