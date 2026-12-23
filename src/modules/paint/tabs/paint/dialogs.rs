@@ -254,13 +254,18 @@ impl Paint {
             Dialog::Export { mut name, mut fmt, mut quality, mut colour, mut times } => {
                 // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
                 let linear = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).is_some_and(|t| t.tags.linear);
+                let frames = doc.as_ref().map_or(0, |d| d.stack.frames().len());
+                // The last export was an animation and this canvas has none.
+                if frames < 2 && fmt.has_frames() {
+                    fmt = file_formats::ExportFmt::Png;
+                }
                 win("Export").room(crate::theme::ROW_H).show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
-                        for f in file_formats::ExportFmt::ALL {
+                        for f in file_formats::ExportFmt::ALL.into_iter().filter(|f| frames > 1 || !f.has_frames()) {
                             if crate::theme::icon_text_button(ui, f.glyph(), f.label(), fmt == f, f.tip()).clicked() {
                                 fmt = f;
                             }
@@ -275,7 +280,10 @@ impl Paint {
                         );
                         quality = q.round() as u8;
                     }
-                    let longest = doc.as_ref().map_or(1, |d| d.buf.w.max(d.buf.h));
+                    let longest = doc.as_ref().map_or(1, |d| {
+                        let across = if fmt == file_formats::ExportFmt::Sheet { frames as i32 } else { 1 };
+                        (d.buf.w * across).max(d.buf.h)
+                    });
                     // A canvas grown since the last export may no longer fit the size kept from it.
                     if longest * times as i32 > MAX_EXPORT_SIDE {
                         times = 1;

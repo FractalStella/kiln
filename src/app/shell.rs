@@ -921,8 +921,6 @@ impl Shell {
                 // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
-            } else {
-                Self::told_removed_type(&path);
             }
         }
         if let Some((id, path)) = tabs::take_new_tab() {

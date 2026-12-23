@@ -75,7 +75,6 @@ impl Shell {
             self.enter_project(folder, ctx);
             self.save_workspace();
         }
-        self.keep_removed_parts(p, &all);
         let back = self.module;
         self.switch_to(None);
         let owners: Vec<&'static Module> = suite::MODULES
@@ -226,18 +225,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn told_removed_type(p: &Path) -> bool {
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let Some((_, _, module)) = suite::REMOVED_TYPES.iter().find(|t| t.0.eq_ignore_ascii_case(ext)) else { return false };
-        let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        notify(Level::Warn, format!("Kiln no longer has {module}, so it can't open {name}. The file is unchanged"));
-        true
-    }
-
     pub fn open_path(&mut self, p: PathBuf) {
-        if Self::told_removed_type(&p) {
-            return;
-        }
         if let Some(m) = self.module {
             self.links.remove(m.id);
         }
@@ -467,32 +455,6 @@ impl Shell {
         );
     }
 
-    /// Where copies set aside from `path` go: the open project, or the file's own folder.
-    fn copy_root(&self, path: &Path) -> PathBuf {
-        self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
-    }
-
-    // The next save writes only what Kiln can load, so a removed module's part is kept in a copy of the whole file.
-    pub(super) fn keep_removed_parts(&self, path: &Path, all: &HashMap<String, Vec<u8>>) {
-        let gone: Vec<&str> =
-            suite::REMOVED_TYPES.iter().filter(|t| all.keys().any(|k| k.split('/').any(|part| part == t.1))).map(|t| t.2).collect();
-        if gone.is_empty() {
-            return;
-        }
-        let gone = gone.join(", ");
-        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        match project::set_aside(&self.copy_root(path), path, |to| project::pack::export_single(path, to)) {
-            Ok(kept) => notify(
-                Level::Warn,
-                format!("{name} holds {gone} work, which Kiln no longer has. A copy of the whole file is kept in {}", kept.display()),
-            ),
-            Err(e) => notify(
-                Level::Error,
-                format!("{name} holds {gone} work, which saving would lose, and it could not be copied ({e}). Copy the file first"),
-            ),
-        }
-    }
-
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now();
         let (mut entries, texs) = self.collect_entries();
@@ -508,7 +470,8 @@ impl Shell {
             && known != now
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            match project::keep_copy(&self.copy_root(&path), &path) {
+            let root = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+            match project::keep_copy(&root, &path) {
                 Ok(kept) => notify(
                     Level::Warn,
                     format!(
@@ -603,7 +566,6 @@ impl Shell {
                 );
             }
         }
-        self.keep_removed_parts(p, &all);
         let scope = self.scope();
         if reset {
             self.reset_tabs(&scope);

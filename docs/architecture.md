@@ -130,7 +130,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `ui/` | the one UI kit (Shared pieces, above): look and controls in `theme/`, the bigger pieces beside it |
 | `project/` | the project file, workspace, team, automatic export |
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
-| `gfx/` | GPU passes, screen effects, generated textures, old hardware palettes (`retro`) |
+| `gfx/` | GPU passes, screen effects, generated textures, old hardware palettes (`retro`), animation frames as sprite sheets and GIFs (`sprite_sheet`) |
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | optional C# |

@@ -1,10 +1,12 @@
 use super::buf::{PixBuf, Rect};
+use crate::gfx::sprite_sheet::MS_RANGE;
 pub use crate::util::color::BlendSpace;
 
 mod draw_plan;
 mod effects;
 mod fill_layer;
 mod folders;
+mod frames;
 mod kind;
 mod locked;
 mod mask;
@@ -16,6 +18,7 @@ pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
+pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
@@ -84,6 +87,8 @@ pub struct Layer {
     /// A folder mixes its contents on their own first, then mixes that picture in like one layer. Off (pass
     /// through, what new folders start as), its contents mix straight onto what is under it: `passes_through`.
     pub isolated: bool,
+    /// A folder at the top level that is an animation frame, and how many milliseconds it shows (frames.rs).
+    pub frame: Option<u32>,
     /// A fill layer's settings (QA-0201): its pixels are made from them until it is rasterized.
     pub fill: Option<Fill>,
     /// A text layer's settings (QA-0192): its pixels are made from them until it is rasterized.
@@ -135,6 +140,7 @@ impl Layer {
             parent: 0,
             open: true,
             isolated: false,
+            frame: None,
             fill: None,
             text: None,
             rulers: None,
@@ -181,6 +187,8 @@ pub type Kept = (serde_json::Value, Vec<Vec<u8>>);
 pub struct Stack {
     pub list: Vec<Layer>,
     pub active: usize,
+    /// The frame shown last (a uid), for a current layer that is in none.
+    frame: u32,
     next: u32,
     /// The undo order, each step with the Unix second it was done (the History panel says how long ago).
     history: Vec<(Step, i64)>,
@@ -268,6 +276,7 @@ impl Default for Stack {
         Stack {
             list: vec![Layer::plain(1, "Layer 1")],
             active: 0,
+            frame: 0,
             next: 1,
             history: vec![],
             undone: vec![],
@@ -624,25 +633,32 @@ impl Stack {
     pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
         (self.active, self.list.len(), live.w, live.h, self.blend.key(), &self.colours).hash(h);
-        for (k, l) in self.list.iter().enumerate() {
-            (
-                l.uid,
-                &l.name,
-                l.shown,
-                l.opacity.to_bits(),
-                l.mode,
-                l.clipped,
-                l.keep_alpha,
-                (l.lock_pixels, l.lock_pos, l.reference),
-                self.pixels(k, live).version,
-            )
-                .hash(h);
-            (l.tint_on, l.tint, l.folder, l.parent, l.open, l.isolated, l.fill).hash(h);
-            l.text.hash(h);
-            l.effects.hash(h);
-            (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
+        self.frame_uid().hash(h);
+        for k in 0..self.list.len() {
+            self.hash_layer(k, live, h);
         }
         (self.mask_edit, self.mask_view).hash(h);
+    }
+    /// The part of `revision` layer `k` makes.
+    fn hash_layer(&self, k: usize, live: &PixBuf, h: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        let l = &self.list[k];
+        (
+            l.uid,
+            &l.name,
+            l.shown,
+            l.opacity.to_bits(),
+            l.mode,
+            l.clipped,
+            l.keep_alpha,
+            (l.lock_pixels, l.lock_pos, l.reference),
+            self.pixels(k, live).version,
+        )
+            .hash(h);
+        (l.tint_on, l.tint, l.folder, l.parent, l.open, l.isolated, l.frame, l.fill).hash(h);
+        l.text.hash(h);
+        l.effects.hash(h);
+        (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
@@ -683,6 +699,7 @@ impl Stack {
         if to == self.active || to >= self.list.len() {
             return;
         }
+        self.frame = self.frame_uid();
         live.end();
         let Some(mut incoming) = self.list[to].buf.take() else { return };
         incoming.resized = true;
@@ -700,6 +717,7 @@ impl Stack {
         let stack = Stack {
             list,
             active: 1,
+            frame: 0,
             next: 2,
             history: vec![],
             undone: vec![],
@@ -922,8 +940,13 @@ impl Stack {
     }
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
-        let shown: Vec<usize> =
+        let mut shown: Vec<usize> =
             (0..self.list.len()).filter(|k| self.list[*k].shown && self.list[*k].has_pixels() && !self.hidden_by_folder(*k)).collect();
+        // With frames, only this frame's: the layers behind every frame would leave the others.
+        if let Some(f) = self.frame_at() {
+            let uid = self.list[f].uid;
+            shown.retain(|k| self.is_inside(*k, uid));
+        }
         self.merge_many(live, &shown);
     }
     /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
@@ -1150,6 +1173,14 @@ impl Stack {
         if let Some(c) = &self.colours {
             meta["colours"] = serde_json::to_value(&**c).map_err(|e| e.to_string())?;
         }
+        if let Some(f) = self.frame_at() {
+            meta["frame"] = f.into();
+        }
+        for (k, l) in self.list.iter().enumerate() {
+            if let Some(ms) = l.frame {
+                meta["layers"][k]["frame"] = ms.into();
+            }
+        }
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
@@ -1172,6 +1203,8 @@ impl Stack {
         let mut stack = Stack {
             list: vec![],
             active: 0,
+            // Saved as the folder's index; uids here are index + 1.
+            frame: meta["frame"].as_u64().map_or(0, |k| k as u32 + 1),
             next: 0,
             history: vec![],
             undone: vec![],
@@ -1215,6 +1248,7 @@ impl Stack {
             l.open = m["open"].as_bool().unwrap_or(true);
             // Folders saved before pass through was there were all isolated: they keep their look.
             l.isolated = m["isolated"].as_bool().unwrap_or(true);
+            l.frame = m["frame"].as_u64().map(|ms| (ms as u32).clamp(*MS_RANGE.start(), *MS_RANGE.end()));
             // Saved as the folder's index; uids here are index + 1.
             l.parent = m["parent"].as_u64().map_or(0, |p| p as u32 + 1);
             l.buf = Some(PixBuf::new(w, h, px));

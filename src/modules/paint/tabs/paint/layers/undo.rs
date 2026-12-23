@@ -21,6 +21,7 @@ pub(super) struct Meta {
     tint: [u8; 3],
     folder: bool,
     isolated: bool,
+    frame: Option<u32>,
     parent: u32,
     fill: Option<Fill>,
     text: Option<TextLayer>,
@@ -47,6 +48,7 @@ impl Meta {
             tint: l.tint,
             folder: l.folder,
             isolated: l.isolated,
+            frame: l.frame,
             parent: l.parent,
             fill: l.fill,
             text: l.text.clone(),
@@ -70,6 +72,7 @@ impl Meta {
         l.tint = self.tint;
         l.folder = self.folder;
         l.isolated = self.isolated;
+        l.frame = self.frame;
         l.parent = self.parent;
         l.fill = self.fill;
         l.text = self.text.clone();
@@ -90,7 +93,9 @@ pub(super) struct Change {
 
 impl Change {
     fn label(&self) -> (&'static str, String) {
-        let name = |m: &[Meta]| m.first().map_or(String::new(), |m| m.name.clone());
+        // A frame comes and goes with its layers: the step is named after it.
+        let lead = |m: &[Meta]| m.iter().rev().find(|m| m.frame.is_some()).or(m.first()).cloned();
+        let name = |m: &[Meta]| lead(m).map_or(String::new(), |m| m.name);
         let gone: Vec<Meta> = self.before.iter().filter(|b| !self.after.iter().any(|a| a.uid == b.uid)).cloned().collect();
         let new: Vec<Meta> = self.after.iter().filter(|a| !self.before.iter().any(|b| b.uid == a.uid)).cloned().collect();
         if !new.is_empty() {
@@ -98,7 +103,9 @@ impl Change {
                 "plus",
                 format!(
                     "New {}: {}",
-                    if new[0].folder {
+                    if new.iter().any(|m| m.frame.is_some()) {
+                        "frame"
+                    } else if new[0].folder {
                         "folder"
                     } else if new[0].rulers.is_some() {
                         "ruler layer"
@@ -127,6 +134,8 @@ impl Change {
             ("layers", format!("Opacity of {}", a.name))
         } else if a.mode != b.mode {
             ("blend", format!("Blend mode of {}", a.name))
+        } else if a.frame != b.frame {
+            ("animate", format!("Time of {}", a.name))
         } else if a.isolated != b.isolated {
             ("group", format!("{} {}", if a.isolated { "Isolate" } else { "Pass through" }, a.name))
         } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
