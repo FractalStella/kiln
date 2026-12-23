@@ -1,4 +1,4 @@
-# Status (23 December 2026, 22:45 UTC)
+# Status (23 December 2026, 23:03 UTC)
 
 ## This side
 
@@ -12,7 +12,7 @@
 
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 3.2 (#330), 4.2 and 4.3 (#331), 6.6 (#335), 6.9 (#334), 6.10 (#333).
+**In progress here:** 3.2 (#330), 4.2 and 4.3 (#331), 6.5 (on top of #335), 6.9 (#334), 6.10 (#333). 6.6 (#335) is built and waiting to merge. **Our 6.5 shares `scene3d` with your 6.4 and 6.7.**
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 

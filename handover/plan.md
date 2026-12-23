@@ -820,7 +820,7 @@ One Add list, one object menu and one View menu, the same from the bar, the outl
 
 ### 6.5 Model: Animate like Shape
 
-*Opus · large · after 2.6, 2.23, 6.2*
+*Opus · large · after 2.6, 2.23, 6.2* · **In progress** (shares `scene3d` with the other Claude's 6.4 and 6.7)
 
 Animate keeps the same docks, outliner and tool column, and only adds the timeline.
 
@@ -830,7 +830,7 @@ Animate keeps the same docks, outliner and tool column, and only adds the timeli
 
 ### 6.6 Model: UV editor, nodes and history as panels
 
-*Opus · medium · after 2.7, 2.24* · **In progress**
+*Opus · medium · after 2.7, 2.24* · **Waiting to merge (#335)**
 
 They open as docks or floats beside the view. The UV drawing gets most of its panel, and the 40 controls are grouped.
 
