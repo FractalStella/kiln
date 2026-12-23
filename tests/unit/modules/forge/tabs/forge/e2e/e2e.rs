@@ -3694,14 +3694,15 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
         (f.0 as f32, f.1 as f32)
     };
     let (sx, sy) = (w * 200.0 / 1152.0, hh * 150.0 / 648.0);
-    // The select mode reaches the game over its debugger a moment after the button: keep clicking until it answers.
-    let started = Instant::now();
-    while !h.state().eng.remote_sel.ends_with("Ball") && started.elapsed() < Duration::from_secs(15) {
+    for _ in 0..4 {
         if let Some(g) = h.state_mut().eng.game_host.as_mut() {
             g.mouse(sx, sy, 1, 1, true, 0.0);
             g.mouse(sx, sy, 0, 1, false, 0.0);
         }
         wait_frames(&mut h, 1);
+        if h.state().eng.remote_sel.ends_with("Ball") {
+            break;
+        }
     }
     assert!(
         h.state().eng.remote_sel.ends_with("Ball"),
