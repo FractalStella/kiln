@@ -1,10 +1,7 @@
-//! Paint's status bar, zoom pill and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png):
-//! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
+//! Paint's status bar and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png): facts
+//! about the canvas along the bottom, the palette in the Colour dock.
 use super::*;
 use crate::ui::colour::{Press, Swatches};
-
-/// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
-pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
 
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages after them.
@@ -54,97 +51,6 @@ impl Paint {
                 fact(ui, "colour", colour);
             },
         );
-    }
-
-    /// The pill under the canvas: zoom out, the zoom typed or picked, fit, turn the view and its angle, flip.
-    pub(super) fn zoom_pill(&mut self, ctx: &egui::Context, doc: Option<&Doc>) {
-        use crate::theme::size;
-        if doc.is_none() || self.view.canvas_rect.width() < 200.0 {
-            return;
-        }
-        let at = pos2(self.view.canvas_rect.center().x, self.view.canvas_rect.bottom() - size::GAP_M);
-        egui::Area::new(egui::Id::unique("paint_zoom_pill"))
-            .order(egui::Order::Middle)
-            .pivot(egui::Align2::CENTER_BOTTOM)
-            .fixed_pos(at)
-            .constrain_to(self.view.canvas_rect)
-            .show(ctx, |ui| {
-                crate::theme::bar_card()
-                    .outer_margin(egui::Margin::ZERO)
-                    .inner_margin(egui::Margin::same(size::GAP_S as i8))
-                    .corner_radius(egui::CornerRadius::same((size::TOOL_BUTTON / 2.0) as u8))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = size::GAP_S;
-                            // One row height for every item, so icons, the field and the angle share a centre line.
-                            ui.set_min_height(size::CONTROL);
-                            // The same actions the keys run, so the pill zooms by the same steps.
-                            if crate::theme::icon_btn(ui, "minus", &actions::tip(&actions::ZOOM_OUT)).clicked() {
-                                self.queued.push(actions::ZOOM_OUT.id);
-                            }
-                            // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
-                            let mut percent = (self.view.zoom * 100.0).round();
-                            let field =
-                                crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
-                            let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
-                            if r.changed() {
-                                self.set_zoom_at_centre(percent / 100.0);
-                            }
-                            if crate::theme::icon_btn(ui, "plus", &actions::tip(&actions::ZOOM_IN)).clicked() {
-                                self.queued.push(actions::ZOOM_IN.id);
-                            }
-                            crate::ui::menu::right_click(&r, |ui| {
-                                // The same actions the keys run, so the behaviour lives in one place.
-                                if crate::ui::menu::item(ui, "fit", "Fit in view").clicked() {
-                                    self.queued.push(actions::FIT.id);
-                                    ui.close();
-                                }
-                                if crate::ui::menu::item(ui, "", "100%").clicked() {
-                                    self.queued.push(actions::ACTUAL_SIZE.id);
-                                    ui.close();
-                                }
-                                if crate::ui::menu::item(ui, "", "200%").clicked() {
-                                    self.set_zoom_at_centre(2.0);
-                                    ui.close();
-                                }
-                            });
-                            if crate::theme::icon_btn(ui, "fit", &format!("Fit in view ({})", actions::keys(&actions::FIT))).clicked() {
-                                self.view.fit_pending = true;
-                            }
-                            // The turned view's angle (QA-0175): a click turns the view on, the reset button (shown while it is
-                            // turned) and a right-click turn it upright again.
-                            let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
-                            if turn.clicked() {
-                                self.rotate_view(ROTATE_STEP);
-                            }
-                            if turn.secondary_clicked() {
-                                self.view.rot = 0.0;
-                            }
-                            let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
-                            let label = egui::RichText::new(format!("{degrees}°"))
-                                .size(crate::theme::text::SMALL)
-                                .color(crate::theme::TEXT_SECONDARY);
-                            ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
-                            // Always drawn, greyed while upright, so the buttons to its right stay put.
-                            if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked()
-                            {
-                                self.view.rot = 0.0;
-                            }
-                            if crate::theme::tool_button(
-                                ui,
-                                "mirror",
-                                self.view.flip_view,
-                                "Flip view",
-                                &actions::keys(&actions::FLIP),
-                                FLIP_TIP,
-                            )
-                            .clicked()
-                            {
-                                self.view.flip_view = !self.view.flip_view;
-                            }
-                        });
-                    });
-            });
     }
 
     /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's row of values.

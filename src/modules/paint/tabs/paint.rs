@@ -648,7 +648,6 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
-        self.zoom_pill(&ctx, doc.as_ref());
         self.text_ui(&ctx, &mut doc);
         self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
