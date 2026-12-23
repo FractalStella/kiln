@@ -507,14 +507,18 @@ impl Rig2d {
             self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
         let name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
         let (mut pick, mut drop) = (None, None);
-        theme::kit::ComboBox::from_id_salt("anim")
-            .width(if narrow { CLIP_NARROW_W } else { CLIP_W })
-            .truncate()
-            .selected_text(name)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| (pick, drop) = clip_list(ui, &anims, self.anim))
-            .response
-            .on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+        let width = if narrow { CLIP_NARROW_W } else { CLIP_W };
+        // A drop-down's width is only its least: a long name is cut at the room around it.
+        ui.allocate_ui(vec2(width, ui.spacing().interact_size.y), |ui| {
+            theme::kit::ComboBox::from_id_salt("anim")
+                .width(width)
+                .truncate()
+                .selected_text(name)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show_ui(ui, |ui| (pick, drop) = clip_list(ui, &anims, self.anim))
+                .response
+                .on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+        });
         if let Some(id) = pick {
             self.anim = Some(id);
             self.t = 0.0;
