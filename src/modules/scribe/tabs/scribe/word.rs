@@ -163,7 +163,11 @@ impl Proofing {
                 .wrap(),
             );
         } else {
-            ui.label(RichText::new(crate::util::text::pl(format!("Spelling and grammar · {} word(s)", self.dictionary.len()))).small().color(theme::TEXT_MUTED));
+            ui.label(
+                RichText::new(crate::util::text::pl(format!("Spelling and grammar · {} word(s)", self.dictionary.len())))
+                    .small()
+                    .color(theme::TEXT_MUTED),
+            );
         }
         if !self.problem.is_empty() {
             ui.colored_label(theme::DANGER, &self.problem);

@@ -318,9 +318,7 @@ impl Editor {
                     }
                 });
                 ui.label(
-                    egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them.")
-                        .small()
-                        .weak(),
+                    egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them.").small().weak(),
                 );
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, n) in &list {
@@ -552,9 +550,14 @@ impl Editor {
                 }
                 ui.horizontal(|ui| {
                     ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
-                    if crate::theme::primary_button_if(ui, !regions.is_empty(), "", &crate::util::text::pl(format!("Create {} sound(s)", regions.len())))
-                        .on_disabled_hover_text("There are no marked parts to split off yet")
-                        .clicked()
+                    if crate::theme::primary_button_if(
+                        ui,
+                        !regions.is_empty(),
+                        "",
+                        &crate::util::text::pl(format!("Create {} sound(s)", regions.len())),
+                    )
+                    .on_disabled_hover_text("There are no marked parts to split off yet")
+                    .clicked()
                     {
                         let mut b = bank();
                         let mut first = None;

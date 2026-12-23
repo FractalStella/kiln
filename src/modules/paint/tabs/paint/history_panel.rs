@@ -103,7 +103,10 @@ impl Paint {
                         .size(crate::theme::text::SMALL)
                         .color(crate::theme::TEXT_MUTED),
                 )
-                .on_hover_text(crate::util::text::pl(format!("History keeps the last {} step(s); each layer keeps up to 100 strokes of its own", layers::KEPT)));
+                .on_hover_text(crate::util::text::pl(format!(
+                    "History keeps the last {} step(s); each layer keeps up to 100 strokes of its own",
+                    layers::KEPT
+                )));
             });
         });
         let jumps = match (picked.and_then(|r| jump(r, done.len())), step) {

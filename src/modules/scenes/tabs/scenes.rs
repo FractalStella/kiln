@@ -484,9 +484,15 @@ impl Scenes {
                 notify(
                     Level::Success,
                     if inside {
-                        crate::util::text::pl(format!("Wrote {n} file(s) into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)", dir.display()))
+                        crate::util::text::pl(format!(
+                            "Wrote {n} file(s) into {}/kiln_scenes: run kiln_scenes/menu.tscn (or make it the main scene)",
+                            dir.display()
+                        ))
                     } else {
-                        crate::util::text::pl(format!("Wrote a Godot project ({n} file(s)) to {}: open it in Godot and press Play", dir.display()))
+                        crate::util::text::pl(format!(
+                            "Wrote a Godot project ({n} file(s)) to {}: open it in Godot and press Play",
+                            dir.display()
+                        ))
                     },
                 );
             }
@@ -547,7 +553,11 @@ impl Scenes {
             ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
         }
         for a in list {
-            ui.label(egui::RichText::new(crate::util::text::pl(format!("{}  ·  {} clip(s)", a.name, a.clips.len()))).small().color(theme::TEXT_SECONDARY));
+            ui.label(
+                egui::RichText::new(crate::util::text::pl(format!("{}  ·  {} clip(s)", a.name, a.clips.len())))
+                    .small()
+                    .color(theme::TEXT_SECONDARY),
+            );
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {

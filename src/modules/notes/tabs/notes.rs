@@ -642,7 +642,11 @@ impl Notes {
         }
         notify(
             if n > 0 { Level::Success } else { Level::Warn },
-            if n > 0 { crate::util::text::pl(format!("Added {n} note(s) from {}", root.display())) } else { "No .md or .txt files in that folder".to_string() },
+            if n > 0 {
+                crate::util::text::pl(format!("Added {n} note(s) from {}", root.display()))
+            } else {
+                "No .md or .txt files in that folder".to_string()
+            },
         );
     }
 }

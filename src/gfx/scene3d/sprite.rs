@@ -78,7 +78,12 @@ impl BuildTab {
                 crate::ui::menu::sub(ui, "", &a.name, |ui| {
                     for c in &a.clips {
                         if crate::ui::menu::item(ui, "", &c.name)
-                            .on_hover_text(crate::util::text::pl(format!("{} frame(s) at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" })))
+                            .on_hover_text(crate::util::text::pl(format!(
+                                "{} frame(s) at {:.0} fps{}",
+                                c.frames,
+                                c.fps,
+                                if c.looping { ", loops" } else { "" }
+                            )))
                             .clicked()
                         {
                             if let Some((w, h, px)) = crate::rigasset::frame(&a, c, 0) {

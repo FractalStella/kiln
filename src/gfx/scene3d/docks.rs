@@ -275,7 +275,11 @@ impl BuildTab {
             "build",
             |ui| {
                 if let Some(o) = picked {
-                    theme::fact(ui, "counts", crate::util::text::pl(format!("{}: {} vertices, {} face(s)", o.name, o.mesh.verts.len(), o.mesh.faces.len())));
+                    theme::fact(
+                        ui,
+                        "counts",
+                        crate::util::text::pl(format!("{}: {} vertices, {} face(s)", o.name, o.mesh.verts.len(), o.mesh.faces.len())),
+                    );
                 } else {
                     theme::fact(ui, "counts", format!("{} things, {} selected", scene.objects.len(), self.sel.objs.len()));
                 }

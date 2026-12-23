@@ -2748,7 +2748,11 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                     ui.horizontal(|ui| {
                         let sel = d.pal == i;
                         let l = ui.add_sized([110.0, 14.0], crate::theme::kit::Button::selectable(sel, egui::RichText::new(*nm).small()));
-                        if swatch_strip(ui, &cols, 190.0).on_hover_text(crate::util::text::pl(format!("{} colour(s)", cols.len()))).clicked() || l.clicked() {
+                        if swatch_strip(ui, &cols, 190.0)
+                            .on_hover_text(crate::util::text::pl(format!("{} colour(s)", cols.len())))
+                            .clicked()
+                            || l.clicked()
+                        {
                             d.pal = i;
                             pick = Some(cols);
                         }

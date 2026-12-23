@@ -280,7 +280,9 @@ impl Rig2d {
                                     }
                                 }
                             });
-                        ui.label(RichText::new(crate::util::text::pl(format!("{nf} frame(s) at {fps:.0} fps"))).color(theme::TEXT_SECONDARY));
+                        ui.label(
+                            RichText::new(crate::util::text::pl(format!("{nf} frame(s) at {fps:.0} fps"))).color(theme::TEXT_SECONDARY),
+                        );
                     });
                     ui.end_row();
                     if f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0 {
@@ -327,7 +329,12 @@ impl Rig2d {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0));
                 });
                 let n = crate::rigasset::list().len();
-                tip(ui, &crate::util::text::pl(format!("Every clip is saved ({nclips} clip(s)), at the size above. {n} rig asset(s) saved so far.")));
+                tip(
+                    ui,
+                    &crate::util::text::pl(format!(
+                        "Every clip is saved ({nclips} clip(s)), at the size above. {n} rig asset(s) saved so far."
+                    )),
+                );
             }
             1 => tip(ui, "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres."),
             3 => self.gif_options(ui),

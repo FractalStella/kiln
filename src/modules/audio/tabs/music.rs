@@ -2400,7 +2400,9 @@ impl Music {
                 false,
                 &AtomicU32::new(0),
             ) {
-                Ok(n) => report.push(crate::util::text::pl(format!("export all: {n} file(s) to {dir} in {:.2}s", t.elapsed().as_secs_f64()))),
+                Ok(n) => {
+                    report.push(crate::util::text::pl(format!("export all: {n} file(s) to {dir} in {:.2}s", t.elapsed().as_secs_f64())))
+                }
                 Err(e) => report.push(format!("export failed: {e}")),
             }
             if let Some(si) = self.d.songs.iter().position(|s| s.mode == Mode::Roll) {

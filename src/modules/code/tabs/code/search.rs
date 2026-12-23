@@ -225,7 +225,8 @@ impl Code {
             }
             changed += n;
         }
-        let mut note = format!("Changed {}", if changed == 1 { "1 match".into() } else { crate::util::text::pl(format!("{changed} match(es)")) });
+        let mut note =
+            format!("Changed {}", if changed == 1 { "1 match".into() } else { crate::util::text::pl(format!("{changed} match(es)")) });
         if saved > 0 {
             note += &format!(". {} without a tab saved: the old text is in Earlier versions of this file", counted(saved, "file"));
         }

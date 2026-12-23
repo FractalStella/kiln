@@ -1648,7 +1648,15 @@ impl Rooms {
     fn status_bar(&self, ui: &mut egui::Ui) {
         let d = &self.doc;
         let (count, size) = if d.mode == 0 {
-            (crate::util::text::pl(format!("{} room(s), {} openings, {} blocks", d.plan.areas.len(), d.plan.openings.len(), d.plan.blocks.len())), None)
+            (
+                crate::util::text::pl(format!(
+                    "{} room(s), {} openings, {} blocks",
+                    d.plan.areas.len(),
+                    d.plan.openings.len(),
+                    d.plan.blocks.len()
+                )),
+                None,
+            )
         } else {
             (format!("{} things", d.items.len()), Some(format!("{:.1} × {:.1} m, {:.1} m high", d.w, d.d, d.h)))
         };

@@ -708,8 +708,12 @@ impl Present {
         }
         let Some(o) = self.objs().iter().find(|o| self.sel.contains(&o.id)).cloned() else { return };
         ui.label(
-            egui::RichText::new(if self.sel.len() > 1 { crate::util::text::pl(format!("{} object(s)", self.sel.len())) } else { o.kind.name().to_string() })
-                .color(theme::TEXT_MUTED),
+            egui::RichText::new(if self.sel.len() > 1 {
+                crate::util::text::pl(format!("{} object(s)", self.sel.len()))
+            } else {
+                o.kind.name().to_string()
+            })
+            .color(theme::TEXT_MUTED),
         );
         if !o.kind.is_line() && o.kind != Kind::Image {
             let r =

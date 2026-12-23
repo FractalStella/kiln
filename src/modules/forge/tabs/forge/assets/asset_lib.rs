@@ -369,7 +369,10 @@ impl Engine {
                     Ok(count) => {
                         notify(
                             Level::Success,
-                            crate::util::text::pl(format!("Installed {count} file(s) from {}. Add-ons are switched on in Project settings, Plugins.", plan.title)),
+                            crate::util::text::pl(format!(
+                                "Installed {count} file(s) from {}. Add-ons are switched on in Project settings, Plugins.",
+                                plan.title
+                            )),
                         );
                         self.scan_files();
                     }

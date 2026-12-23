@@ -326,7 +326,11 @@ impl BuildTab {
             if crate::forge_ui::toggle(ui, &mut outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") {
                 rerun = true;
             }
-            ui.label(egui::RichText::new(crate::util::text::pl(format!("{e} error(s), {wn} warning(s)"))).size(text::SMALL).color(theme::TEXT_MUTED));
+            ui.label(
+                egui::RichText::new(crate::util::text::pl(format!("{e} error(s), {wn} warning(s)")))
+                    .size(text::SMALL)
+                    .color(theme::TEXT_MUTED),
+            );
         };
         let items = &self.lv.check.items;
         let parts = Parts { controls: Some(&mut controls), ..Parts::default() };

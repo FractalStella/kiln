@@ -107,7 +107,10 @@ pub fn scene_cost(text: &str) -> SceneCost {
         c.notes.push(crate::util::text::pl(format!("{} node(s): consider MultiMesh, TileMap layers or splitting the scene.", c.nodes)));
     }
     if c.meshes > 500 {
-        c.notes.push(crate::util::text::pl(format!("{} mesh(es): each is a draw call unless they share materials and use MultiMesh.", c.meshes)));
+        c.notes.push(crate::util::text::pl(format!(
+            "{} mesh(es): each is a draw call unless they share materials and use MultiMesh.",
+            c.meshes
+        )));
     }
     c
 }

@@ -983,7 +983,11 @@ impl DialogueTab {
             "story",
             |ui| {
                 if let Some(g) = open {
-                    crate::theme::fact(ui, "nodes", crate::util::text::pl(format!("{} node(s), {} selected", g.nodes.len(), self.picked_ids().len())));
+                    crate::theme::fact(
+                        ui,
+                        "nodes",
+                        crate::util::text::pl(format!("{} node(s), {} selected", g.nodes.len(), self.picked_ids().len())),
+                    );
                 }
                 if !self.test_result.is_empty() {
                     crate::theme::hint(ui, &self.test_result);
@@ -994,7 +998,11 @@ impl DialogueTab {
                 crate::theme::fact(ui, "conversations", format!("{} conversations", self.d.graphs.len()));
                 if crate::theme::dev() {
                     let (nodes, wires) = self.cv.view.drawn;
-                    crate::theme::fact(ui, "drawn", crate::util::text::pl(format!("{nodes} node(s), {wires} wires in {:.2} ms", self.canvas_ms)));
+                    crate::theme::fact(
+                        ui,
+                        "drawn",
+                        crate::util::text::pl(format!("{nodes} node(s), {wires} wires in {:.2} ms", self.canvas_ms)),
+                    );
                 }
             },
         );
@@ -1305,7 +1313,10 @@ impl DialogueTab {
         let lines = r.events.iter().filter(|e| matches!(e, Event::Line { .. })).count();
         r.advance(&self.d);
         assert_eq!(r.vars.get("gold"), Some(&expr::V::Int(5)), "bribe should cost 5 gold");
-        report.push(crate::util::text::pl(format!("playtest ok ({lines} line(s), gold={})", r.vars.get("gold").map(|v| v.display()).unwrap_or_default())));
+        report.push(crate::util::text::pl(format!(
+            "playtest ok ({lines} line(s), gold={})",
+            r.vars.get("gold").map(|v| v.display()).unwrap_or_default()
+        )));
         let files = self.files("story");
         let kdlg = files.iter().find(|f| f.0.ends_with(".kdlg")).map(|f| f.1.len()).unwrap_or(0);
         report.push(crate::util::text::pl(format!("export {} file(s) ({} byte kdlg)", files.len(), kdlg)));

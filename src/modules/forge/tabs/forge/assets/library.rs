@@ -1626,7 +1626,10 @@ Double-click to open. Drop files on it to move them in.",
                                             Ok(n) => {
                                                 crate::modules::notify(
                                                     crate::modules::Level::Info,
-                                                    crate::util::text::pl(format!("Imported {n} tile(s) and objects into {}", target.display())),
+                                                    crate::util::text::pl(format!(
+                                                        "Imported {n} tile(s) and objects into {}",
+                                                        target.display()
+                                                    )),
                                                 );
                                                 acts.push(Act::OpenScene(format!(
                                                     "res://{}",

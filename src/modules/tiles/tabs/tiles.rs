@@ -1651,7 +1651,10 @@ impl Tiles {
                         for (n, t) in &files {
                             std::fs::write(dir.join(n), t).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         }
-                        Ok(crate::util::text::pl(format!("Saved {} layer(s) as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)", files.len())))
+                        Ok(crate::util::text::pl(format!(
+                            "Saved {} layer(s) as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)",
+                            files.len()
+                        )))
                     },
                 );
             }

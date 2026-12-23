@@ -765,10 +765,12 @@ impl Overview {
                     RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
-                    Some((_, scenes, scripts)) => {
-                        crate::util::text::pl(format!("It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."))
+                    Some((_, scenes, scripts)) => crate::util::text::pl(format!(
+                        "It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."
+                    )),
+                    None => {
+                        crate::util::text::pl(format!("It has {} file(s) Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()))
                     }
-                    None => crate::util::text::pl(format!("It has {} file(s) Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>())),
                 };
                 ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);

@@ -99,7 +99,11 @@ impl Engine {
                             .font(FontId::new(crate::theme::text::BODY, theme::semibold()))
                             .color(theme::ACCENT),
                     );
-                    ui.label(RichText::new(crate::util::text::pl(format!("{total} frame(s)"))).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
+                    ui.label(
+                        RichText::new(crate::util::text::pl(format!("{total} frame(s)")))
+                            .color(theme::TEXT_MUTED)
+                            .size(crate::theme::text::BODY),
+                    );
                     let mut speed = item["fps"].as_f64().unwrap_or(8.0);
                     if ui.add(crate::theme::kit::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
                         send(acts, "fps", json!(speed));

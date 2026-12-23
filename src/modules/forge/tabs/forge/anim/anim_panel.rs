@@ -383,7 +383,11 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("anim_start").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(14.0);
             ui.vertical_centered(|ui| {
-                let heading = if player.is_some() { "No animations here yet".to_string() } else { crate::util::text::pl(format!("{name} has no animation(s) yet")) };
+                let heading = if player.is_some() {
+                    "No animations here yet".to_string()
+                } else {
+                    crate::util::text::pl(format!("{name} has no animation(s) yet"))
+                };
                 ui.add(
                     egui::Label::new(
                         RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),

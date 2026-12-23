@@ -1016,7 +1016,10 @@ impl BuildTab {
                 if n > 0 {
                     self.commit(scene, "paste pose");
                 }
-                crate::modules::notify_brief(crate::util::text::pl(format!("Pasted {n} bone(s){}", if m.shift { ", mirrored" } else { "" })));
+                crate::modules::notify_brief(crate::util::text::pl(format!(
+                    "Pasted {n} bone(s){}",
+                    if m.shift { ", mirrored" } else { "" }
+                )));
                 return true;
             }
         }

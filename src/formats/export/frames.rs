@@ -221,7 +221,10 @@ pub fn anim_image_with(
     let base = slug(&a.name);
     let kb = bytes.len() / 1024;
     let size = if kb >= 1024 { format!("{:.1} MB", kb as f32 / 1024.0) } else { format!("{kb} KB") };
-    let mut note = crate::util::text::pl(format!("{nf} frame(s) of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s", t0.elapsed().as_secs_f64()));
+    let mut note = crate::util::text::pl(format!(
+        "{nf} frame(s) of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s",
+        t0.elapsed().as_secs_f64()
+    ));
     if let Some(n) = filter_note(doc, false) {
         note.push_str(" · ");
         note.push_str(&n);

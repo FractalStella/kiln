@@ -1543,7 +1543,9 @@ impl Board {
                     ui.add(
                         crate::theme::kit::DragValue::new(&mut col.wip)
                             .range(0..=99)
-                            .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { crate::util::text::pl(format!("{v} card(s)")) })
+                            .custom_formatter(
+                                |v, _| if v == 0.0 { "no limit".into() } else { crate::util::text::pl(format!("{v} card(s)")) },
+                            )
                             .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
                     )
                     .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");

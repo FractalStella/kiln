@@ -535,7 +535,8 @@ impl Tab for Scribe {
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     )
                     .changed();
-                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(crate::util::text::pl(format!("{c} character(s)")));
+                ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" })))
+                    .on_hover_text(crate::util::text::pl(format!("{c} character(s)")));
             },
             |ui| {
                 let r = theme::primary_button(

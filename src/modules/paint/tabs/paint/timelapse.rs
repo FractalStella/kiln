@@ -293,7 +293,10 @@ impl Paint {
         crate::theme::section(ui, "Export");
         crate::theme::enabled_group(ui, n >= MIN_FRAMES, NOTHING_RECORDED, |ui| {
             let full = format!("Every frame: {:.0} s", length_secs(n, false));
-            let short = crate::util::text::pl(format!("At most {SHORT_FRAMES} frame(s) spread over the whole recording: {:.0} s", length_secs(n, true)));
+            let short = crate::util::text::pl(format!(
+                "At most {SHORT_FRAMES} frame(s) spread over the whole recording: {:.0} s",
+                length_secs(n, true)
+            ));
             crate::theme::segmented(ui, &mut self.lapse.timelapse_short, &[(false, "Full", &full), (true, "Short", &short)]);
             ui.horizontal_wrapped(|ui| {
                 for f in FORMATS {

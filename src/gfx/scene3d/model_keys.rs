@@ -456,7 +456,12 @@ pub(super) fn favourite_entries(names: &[String]) -> Vec<Entry> {
         egui::Key::Num8,
         egui::Key::Num9,
     ];
-    names.iter().filter_map(|n| COMMANDS.iter().find(|c| c.1.eq_ignore_ascii_case(n))).enumerate().map(|(i, c)| (c.1, KEYS.get(i).copied(), c.0)).collect()
+    names
+        .iter()
+        .filter_map(|n| COMMANDS.iter().find(|c| c.1.eq_ignore_ascii_case(n)))
+        .enumerate()
+        .map(|(i, c)| (c.1, KEYS.get(i).copied(), c.0))
+        .collect()
 }
 
 pub(super) fn info(c: Cmd) -> Option<&'static (Cmd, &'static str, &'static str, Needs)> {

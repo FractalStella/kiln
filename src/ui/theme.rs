@@ -407,4 +407,4 @@ mod states_tests;
 mod tip_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/type_scale.rs"]
-mod type_scale_tests;
+pub(crate) mod type_scale_tests;

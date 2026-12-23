@@ -564,7 +564,11 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> anyhow::Result<PathBuf> 
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     theme::row(ui, |ui| {
-        ui.label(RichText::new(crate::util::text::pl(format!("{} line(s)", st.source.len()))).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
+        ui.label(
+            RichText::new(crate::util::text::pl(format!("{} line(s)", st.source.len())))
+                .color(theme::TEXT_SECONDARY)
+                .size(crate::theme::text::BODY),
+        );
         ui.separator();
         let cur = st.lang.clone();
         let mut pick: Option<String> = None;

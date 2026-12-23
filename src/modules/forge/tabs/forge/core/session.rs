@@ -205,11 +205,11 @@ impl Engine {
         }
         notify(
             Level::Warn,
-            crate::util::text::pl(format!(
-                "{scene} point(s) at {} file(s) that do not exist: {}",
+            format!(
+                "{scene} points at {} file(s) that do not exist: {}",
                 missing.len(),
                 missing.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
-            )),
+            ),
         );
     }
 

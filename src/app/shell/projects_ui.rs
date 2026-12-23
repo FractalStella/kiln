@@ -711,7 +711,7 @@ impl Shell {
         } else if name.is_empty() {
             Some("That address has no repository name".to_string())
         } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
-            Some(crate::util::text::pl(format!("{} already has file(s) in it", target.display())))
+            Some(format!("{} already has files in it", target.display()))
         } else {
             None
         };

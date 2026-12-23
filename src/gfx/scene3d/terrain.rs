@@ -500,12 +500,7 @@ impl BuildTab {
         );
         let mut nav = scene.nav.is_some();
         let mut ch = false;
-        if crate::forge_ui::toggle(
-            ui,
-            &mut nav,
-            "Navigation for AI",
-            "The paths enemies can walk, made from the level when it starts",
-        ) {
+        if crate::forge_ui::toggle(ui, &mut nav, "Navigation for AI", "The paths enemies can walk, made from the level when it starts") {
             scene.nav = if nav { Some(NavOpts::default()) } else { None };
             ch = true;
         }

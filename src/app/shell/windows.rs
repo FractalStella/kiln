@@ -91,7 +91,8 @@ impl Shell {
                     .other("Discard", "Delete this autosave permanently");
                 let answer = form.show(ctx, |ui, _| {
                     let saved = mtime(&a);
-                    let age = if saved == std::time::UNIX_EPOCH { String::new() } else { format!(", {}", crate::util::time::ago_since(saved)) };
+                    let age =
+                        if saved == std::time::UNIX_EPOCH { String::new() } else { format!(", {}", crate::util::time::ago_since(saved)) };
                     ui.label(format!("Kiln closed before saving your work{age}."));
                     let known = egui::Id::unique(("recover_project", &a));
                     let from: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(known)).unwrap_or_else(|| {
@@ -187,7 +188,7 @@ impl Shell {
                         "Some modules have changes that are not saved. Save them {what}? Each one asks for a name if it has none."
                     ));
                 } else {
-                    ui.label(crate::util::text::pl(format!("{here} has change(s) that are not saved. Save them {what}?")));
+                    ui.label(format!("{here} has unsaved changes. Save them {what}?"));
                 }
                 // Tabs that edit files in place (Code, Forge) name the files.
                 let covered: Vec<&'static Module> = match act {

@@ -282,7 +282,11 @@ impl Rig2d {
                     theme::fact(ui, "bones", crate::util::text::pl(format!("{} bone(s)", d.bones.len())));
                     theme::fact(ui, "selected", format!("{} selected", self.sel_count()));
                     if let (Tool::Mesh, Some(l)) = (self.tool, self.sel_node().and_then(|i| d.layer(i))) {
-                        theme::fact(ui, "points", crate::util::text::pl(format!("{} point(s), {} triangles", l.uvs().len() / 2, l.tris().len() / 3)));
+                        theme::fact(
+                            ui,
+                            "points",
+                            crate::util::text::pl(format!("{} point(s), {} triangles", l.uvs().len() / 2, l.tris().len() / 3)),
+                        );
                     }
                 }
                 if fresh {

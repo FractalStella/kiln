@@ -143,7 +143,9 @@ impl Board {
                 if out.closed {
                     close = Some(slot);
                 }
-                let r = out.tab.on_hover_text(crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name)));
+                let r = out
+                    .tab
+                    .on_hover_text(crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name)));
                 if !out.closed && r.clicked() {
                     if side {
                         self.split = Some(self.active);
@@ -267,8 +269,12 @@ impl Board {
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
             },
             |ui| {
-                theme::fact(ui, "points", crate::util::text::pl(format!("In progress: {} point(s)", cards(Some(DOING)).map(|c| c.points).sum::<u32>())))
-                    .on_hover_text("The estimates of the cards in progress, added up");
+                theme::fact(
+                    ui,
+                    "points",
+                    crate::util::text::pl(format!("In progress: {} point(s)", cards(Some(DOING)).map(|c| c.points).sum::<u32>())),
+                )
+                .on_hover_text("The estimates of the cards in progress, added up");
             },
         );
     }
