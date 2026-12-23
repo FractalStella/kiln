@@ -390,8 +390,9 @@ fn folder_menu(
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
             for (name, label) in super::icons::FOLDER_ICONS {
-                let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
                 let on: bool = *name == current_icon;
+                let (rect, response) =
+                    theme::kit::hand_drawn_selected(ui, vec2(28.0, 28.0), egui::Sense::click(), &format!("Folder icon {label}"), on);
                 theme::look::tile(ui.painter(), rect, theme::look::State::of(&response, on), Color32::TRANSPARENT);
                 super::icons::paint(
                     ui.ctx(),
@@ -400,7 +401,6 @@ fn folder_menu(
                     name,
                     crate::theme::TEXT,
                 );
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
                 if response.on_hover_text(*label).clicked() {
                     *cmd = Some(FolderCmd::Icon(path.to_path_buf(), Some(name.to_string())));
                     ui.close();
