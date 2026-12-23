@@ -44,36 +44,13 @@ fn the_git_chip_shows_one_state_in_plain_words() {
     assert!(icons[4].tip.contains("main"));
 }
 #[test]
-fn no_project_lists_pinned_projects_first_and_a_click_switches() {
-    let p = |name: &str, pinned| workspace::Project {
-        about: workspace::About { name: name.into(), ..Default::default() },
-        folder: PathBuf::from(format!("/p/{name}")),
-        pinned,
-        ..Default::default()
-    };
-    let ws = workspace::Workspace { projects: vec![p("Zed", false), p("Amber", false), p("Pinned", true)], ..Default::default() };
-    let ctx = egui::Context::default();
-    let frame = |events: Vec<egui::Event>| {
-        let raw = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(300.0, 600.0))),
-            events,
-            ..Default::default()
-        };
-        let mut acts = vec![];
-        let _ = ctx.run_ui(raw, |ui| Overview::no_project(ui, 280.0, &ws, &mut acts));
-        acts
-    };
-    assert!(frame(vec![]).is_empty());
-    let press =
-        |at, pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
-    // Click down the column until a row answers: the first one must be the pinned project.
-    let hit = (0..60).map(|k| egui::pos2(60.0, 5.0 + k as f32 * 5.0)).find_map(|at| {
-        frame(vec![egui::Event::PointerMoved(at)]);
-        frame(vec![press(at, true)]);
-        frame(vec![press(at, false)]).into_iter().next()
-    });
-    match hit {
-        Some(Do::Project(workspace::Ask::Switch(Some(f)))) => assert_eq!(f, PathBuf::from("/p/Pinned")),
-        _ => panic!("no project row answered a click"),
-    }
+fn to_do_puts_the_overdue_first_and_hides_what_is_switched_off() {
+    let task = |title: &str, due: &str| crate::overview::Task { title: title.into(), due: due.into(), ..Default::default() };
+    let mut o = Overview::default();
+    o.data.tasks = vec![task("Later", "2030-01-05"), task("Someday", ""), task("Late", "2029-12-30")];
+    o.data.git = Some(crate::overview::Git { ahead: 2, ..Default::default() });
+    let now = crate::util::time::days("2030-01-01").unwrap() * 86_400;
+    let titles = |hidden: &[String]| o.todo(&Default::default(), hidden, now).into_iter().map(|i| i.title).collect::<Vec<_>>();
+    assert_eq!(titles(&[]), ["Late", "Later", "2 commits to push", "Someday"]);
+    assert_eq!(titles(&["tasks".to_string()]), ["2 commits to push"]);
 }

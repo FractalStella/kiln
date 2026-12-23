@@ -210,9 +210,9 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
 
 ### Shell and Home (M-Home, M-Shell)
-- Home keeps today's structure: header "What are you making?" with a find field; Project dropdown, "New to making games?", Clone from GitHub (optional, needs a network), Git Tracker shortcut; Pinned row (6 slots, numbers 1 to 6, "drag a module here"; a pinned module no longer shows in its group); Recent files with thumbnails; Arrange modules; compact grouped module columns (Art, Planning, 3D with Levels, Writing with Forge, Kiln) with only the kept modules.
+- Home (redesign 3.5): a Projects column; "What are you making?"; Pinned row (6 slots, numbers 1 to 6; a pinned module shows only there); More modules tiles; To do cards; Recent files with pictures. Search is the top bar's (Ctrl K) only.
 - Everything fits at normal window sizes without scrolling and without a visible scrollbar.
-- No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
+- No module switcher dropdown, no project templates, no big module tiles (Home's tiles are one row high). Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
 - Top bar, as in the accepted pictures: Kiln, ☰, Home, the open modules' tabs (with their icon) and the project drop-down at the left; Play in the middle (Forge); Undo, Redo, Search (Ctrl K), Settings, account, Help and Export at the right. Version and update status keep a place (task 3.1 picks it).
 - Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
 
