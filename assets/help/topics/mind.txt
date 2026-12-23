@@ -1,5 +1,5 @@
 # Tools
-The tools are on the left, with Picture, Stamp and Templates. Right-click Shapes for its forms; the Highlighter is there too.
+The tools are on the left, with Highlighter, Picture, Stamp and Templates. Right-click Shapes for its forms.
 [V] Select
 [H, Space or middle drag] Hand
 [N] Sticky
