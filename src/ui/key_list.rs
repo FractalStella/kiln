@@ -9,6 +9,7 @@ use super::keymap;
 use egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
 use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Who answers the keys of a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,8 +78,14 @@ impl KeyList {
 
     /// `pressed`, and nothing else sees the press.
     pub fn take(&self, ctx: &Context, id: &str) -> bool {
-        let keys = self.find(id).and_then(|a| keymap::keys(self.id, a));
-        keys.is_some_and(|k| ctx.input_mut(|i| i.consume_shortcut(&k)))
+        self.all_keys(id).any(|k| ctx.input_mut(|i| i.consume_shortcut(&k)))
+    }
+
+    /// The keys that run the action `id`: the user's, or every default.
+    fn all_keys(&self, id: &str) -> impl Iterator<Item = KeyboardShortcut> + use<> {
+        let action = self.find(id);
+        let also = action.filter(|a| !keymap::is_changed(self.id, a)).map_or(&[][..], |a| a.also);
+        action.and_then(|a| keymap::keys(self.id, a)).into_iter().chain(also.iter().copied())
     }
 
     /// The keys of the action `id` were pressed this frame. The press stays for others to see.
@@ -88,9 +95,10 @@ impl KeyList {
 
     /// `pressed` with more keys held: Ctrl turns a view round.
     pub fn pressed_plus(&self, ctx: &Context, id: &str, more: Modifiers) -> bool {
-        let Some(mut keys) = self.find(id).and_then(|a| keymap::keys(self.id, a)) else { return false };
-        keys.modifiers = keys.modifiers.plus(more);
-        was_pressed(ctx, &keys)
+        self.all_keys(id).any(|mut keys| {
+            keys.modifiers = keys.modifiers.plus(more);
+            was_pressed(ctx, &keys)
+        })
     }
 }
 
@@ -187,9 +195,10 @@ pub fn swap_in(ctx: &Context, lists: &'static [&'static KeyList]) -> Swapped {
         });
         return out;
     }
-    let asked = ASKED.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some((id, keys)) = asked
-        && lists.iter().any(|l| l.id == id)
+    // Another tab may be drawn first, in its own window: the action waits for its own.
+    let asked = ASKED.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(id, ..)| lists.iter().any(|l| l.id == *id));
+    if let Some((_, keys, when)) = asked
+        && when.elapsed() < ASKED_FOR
     {
         out.modifiers = Some(ctx.input_mut(|i| {
             let modifiers = as_pressed(keys.modifiers);
@@ -266,7 +275,10 @@ fn down_for_code(lists: &[&KeyList], down: &HashSet<Key>) -> HashSet<Key> {
 static NOW: Mutex<&'static [&'static KeyList]> = Mutex::new(&[]);
 
 /// An action picked in the command palette, until its tab is drawn: the list's id and the keys its code looks for.
-static ASKED: Mutex<Option<(&'static str, KeyboardShortcut)>> = Mutex::new(None);
+static ASKED: Mutex<Option<(&'static str, KeyboardShortcut, Instant)>> = Mutex::new(None);
+
+/// A tab that could not take the action (it was moving something) must not run it later, out of the blue.
+const ASKED_FOR: Duration = Duration::from_secs(1);
 
 /// Runs an action of an `InTab` list as if its keys were pressed, the next time its tab is drawn.
 pub fn ask(ctx: &Context, list: &KeyList, action: &Action) {
@@ -275,7 +287,7 @@ pub fn ask(ctx: &Context, list: &KeyList, action: &Action) {
         ctx.memory_mut(|m| m.surrender_focus(id));
     }
     ctx.request_repaint();
-    *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = action.code_keys().map(|k| (list.id, k));
+    *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = action.code_keys().map(|k| (list.id, k, Instant::now()));
 }
 
 /// Keys written in a menu row or a tooltip of an `InTab` tab ("Ctrl+D", "Del"), when the user changed them: the keys
@@ -288,7 +300,8 @@ pub fn shown(written: &str) -> Option<String> {
     let names: Vec<&str> = crate::theme::key_names(written).into_iter().map(|k| if k == "Del" { "Delete" } else { k }).collect();
     let keys = keymap::from_text(&names.join("+"))?;
     lists.iter().filter(|l| l.runs == Runs::InTab).find_map(|l| {
-        let action = l.actions().find(|a| a.code_keys().is_some_and(|k| same(&k, &keys)))?;
+        // Keys the shell takes first are the shell's own in a hint ("Close  Ctrl+W").
+        let action = l.actions().find(|a| a.waits_for.is_none() && a.keys.is_some_and(|k| same(&k, &keys)))?;
         keymap::is_changed(l.id, action).then(|| keymap::keys_label(l.id, action).unwrap_or_default())
     })
 }

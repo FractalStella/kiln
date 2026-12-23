@@ -73,7 +73,7 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("duplicate", "Duplicate the selection", CTRL, Key::D),
                 cmd("group", "Put the selection in a group node", CTRL, Key::G),
                 cmd("rename", "Rename the node or file", NONE, Key::F2),
-                cmd("delete", "Delete the selection", NONE, Key::Delete),
+                cmd("delete", "Delete the selection", NONE, Key::Delete).also(&[KeyboardShortcut::new(CTRL, Key::Backspace)]),
                 cmd("lock", "Lock the selection", CTRL, Key::L),
                 cmd("unlock", "Unlock the selection", CTRL_SHIFT, Key::L),
                 cmd("snap_floor", "Snap the selection to the floor", NONE, Key::PageDown),

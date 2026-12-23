@@ -13,6 +13,11 @@ const KEYS_W: f32 = 150.0;
 /// Width of the column with the tick boxes and the buttons, so the keys stand in one column.
 const TOOLS_W: f32 = 230.0;
 
+/// The main window's pass: every window counts its own, and a popped-out module has to agree on when recording ended.
+fn main_pass(ctx: &egui::Context) -> u64 {
+    ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
+}
+
 /// Pass number (plus one) of the last frame an editor was recording; 0 = never.
 static RECORDING_PASS: AtomicU64 = AtomicU64::new(0);
 
@@ -20,12 +25,12 @@ static RECORDING_PASS: AtomicU64 = AtomicU64::new(0);
 /// so the keys being recorded do not also act. Lapses by itself when the window is closed or not drawn.
 pub fn recording(ctx: &egui::Context) -> bool {
     let marked = RECORDING_PASS.load(Ordering::Relaxed);
-    marked != 0 && marked + 1 >= ctx.cumulative_pass_nr()
+    marked != 0 && marked + 1 >= main_pass(ctx)
 }
 
 /// A tab that records keys itself (Paint's pinned brushes) says so each frame, so the shell runs no action on them.
 pub fn hold_recording(ctx: &egui::Context) {
-    RECORDING_PASS.store(ctx.cumulative_pass_nr() + 1, Ordering::Relaxed);
+    RECORDING_PASS.store(main_pass(ctx) + 1, Ordering::Relaxed);
 }
 
 /// The action whose new keys are awaited, and why the last ones were refused.

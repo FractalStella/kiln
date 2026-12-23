@@ -97,6 +97,7 @@ pub(crate) static MODEL: KeyList = KeyList::new(
             &[
                 act("add", "Add an object", SHIFT, Key::A),
                 act("duplicate", "Duplicate", SHIFT, Key::D),
+                act("duplicate_here", "Duplicate in place", CTRL, Key::D),
                 act("duplicate_linked", "Duplicate, sharing the shape", ALT, Key::D),
                 act("delete_menu", "Delete menu", NONE, Key::X),
                 act("delete", "Delete", NONE, Key::Delete).also(BACKSPACE),
@@ -151,6 +152,17 @@ pub(crate) static MODEL: KeyList = KeyList::new(
             ],
         ),
         (
+            "Tools",
+            &[
+                act("sculpt_tool", "Sculpt", SHIFT, Key::Q),
+                act("bevel_tool", "Bevel tool", SHIFT, Key::B),
+                act("merge_tool", "Merge tool", SHIFT, Key::M),
+                act("separate_tool", "Separate tool", SHIFT, Key::P),
+                act("mirror_tool", "Mirror tool", SHIFT, Key::X),
+                act("camera", "Camera", SHIFT, Key::K),
+            ],
+        ),
+        (
             "View",
             &[
                 act("view_1", "Front view, or vertices (editing)", NONE, Key::Num1),
@@ -173,6 +185,7 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("frame", "Frame the selection", NONE, Key::Period),
                 act("frame_all", "Frame everything", NONE, Key::Home),
                 act("isolate", "Only the selection", NONE, Key::Slash),
+                act("quad", "One view or four", ALT, Key::Q),
                 act("views", "Wheel of views", NONE, Key::Backtick),
                 act("walk", "Walk around", SHIFT, Key::Backtick),
                 act("shading", "Shading menu", NONE, Key::Z),

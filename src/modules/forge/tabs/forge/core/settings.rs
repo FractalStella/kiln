@@ -66,8 +66,9 @@ impl Settings {
     }
 }
 
+// Test runs get no data folder: they would move the user's own old keys away.
 fn file() -> Option<PathBuf> {
-    crate::shell::data_dir(false).map(|dir| dir.join("stage_settings.json"))
+    crate::shell::data_dir(cfg!(test)).map(|dir| dir.join("stage_settings.json"))
 }
 
 pub fn load() -> Settings {

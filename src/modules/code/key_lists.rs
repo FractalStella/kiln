@@ -73,6 +73,8 @@ pub static CODE: KeyList = KeyList::new(
                 aimed("delete_line", "Delete the line", CTRL_SHIFT, Key::K),
                 aimed("line_up", "Move the line up", ALT, Key::ArrowUp),
                 aimed("line_down", "Move the line down", ALT, Key::ArrowDown),
+                aimed("caret_up", "Add a cursor on the line above", CTRL_ALT, Key::ArrowUp),
+                aimed("caret_down", "Add a cursor on the line below", CTRL_ALT, Key::ArrowDown),
                 aimed("bookmark", "Bookmark (VS Code keys), or implementations (JetBrains keys)", CTRL_ALT, Key::B),
                 aimed("next_bookmark", "Next bookmark (VS Code keys), or definition (JetBrains keys)", CTRL, Key::B),
                 aimed("previous_bookmark", "Previous bookmark (VS Code keys)", CTRL_SHIFT, Key::B),
