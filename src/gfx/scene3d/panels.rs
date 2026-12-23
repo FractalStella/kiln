@@ -2319,7 +2319,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             let s = self.sel.clone();
             if crate::theme::btn(ui, "Reset").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset uv", |f| f.tx = emesh::Tx::default()));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset texture mapping", |f| f.tx = emesh::Tx::default()));
             }
             if crate::theme::btn(ui, "Fit to face").clicked() {
                 let dims: HashMap<MatId, (u32, u32)> =
@@ -2329,17 +2329,17 @@ impl BuildTab {
             }
             if crate::theme::btn(ui, "Rot +90").clicked() {
                 self.run(scene, |sc, _| {
-                    ops::edit_tx(sc, &s, "uv", |f| {
+                    ops::edit_tx(sc, &s, "rotate texture", |f| {
                         f.tx.rot = (f.tx.rot + 90.0) % 360.0;
                         f.tx.auto = true;
                     })
                 });
             }
             if crate::theme::btn(ui, "Flip U").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sx = -f.tx.sx));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "flip texture across", |f| f.tx.sx = -f.tx.sx));
             }
             if crate::theme::btn(ui, "Flip V").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sy = -f.tx.sy));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "flip texture down", |f| f.tx.sy = -f.tx.sy));
             }
         });
         if self.kind == Kind::Level {

@@ -41,6 +41,8 @@ impl BuildTab {
         if self.animating || self.kind != Kind::Model {
             return;
         }
+        self.uv_let_go(scene);
+        (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);
         self.still.open = false;
         self.hide_side = false;
         self.hide_tools = false;

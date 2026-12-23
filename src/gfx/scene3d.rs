@@ -263,6 +263,8 @@ pub struct BuildTab {
     want_panel: Option<&'static str>,
     /// A panel whose key or button was pressed: away if it is on screen, else in front.
     flip_panel: Option<&'static str>,
+    /// A workspace without UV was picked: its panel goes away if it is the tab in front.
+    leave_uv: bool,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -421,6 +423,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         mk: Default::default(),
         want_panel: None,
         flip_panel: None,
+        leave_uv: false,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,

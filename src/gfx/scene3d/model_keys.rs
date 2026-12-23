@@ -1855,9 +1855,7 @@ impl BuildTab {
         }
         self.leave_animate(scene);
         self.mk.workspace = which;
-        if which != 2 && self.uv.shown {
-            self.flip_panel = Some(super::docks::UV);
-        }
+        self.leave_uv = which != 2;
         self.still.open = false;
         self.hide_side = false;
         self.hide_tools = false;

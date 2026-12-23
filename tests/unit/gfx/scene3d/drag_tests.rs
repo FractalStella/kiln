@@ -1344,3 +1344,17 @@ fn a_node_change_is_one_named_step() {
     let outside = labels.iter().filter(|l| **l == "Change from another module").count();
     assert!(outside <= 1, "only the material made outside: {labels:?}");
 }
+#[test]
+fn a_workspace_without_uv_puts_its_panel_away() {
+    let mut h = H::new();
+    h.tab.want_panel = Some(docks::UV);
+    h.frames(3);
+    assert!(h.tab.uv.shown);
+    let handle = h.tab.handle.clone();
+    h.tab.workspace(&mut handle.write().unwrap(), 6);
+    assert!(!h.tab.uv.shown);
+    h.frames(3);
+    h.tab.workspace(&mut handle.write().unwrap(), 0);
+    h.frames(3);
+    assert!(!h.tab.animating && !h.tab.uv.shown);
+}

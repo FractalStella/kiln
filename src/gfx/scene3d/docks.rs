@@ -317,6 +317,9 @@ impl BuildTab {
         if let Some(p) = self.want_panel.take() {
             host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
         }
+        if std::mem::take(&mut self.leave_uv) && host(kind).load(&ctx, || default_tree(kind)).fronts().iter().any(|p| p == UV) {
+            host(kind).put_away(&ctx, || default_tree(kind), UV);
+        }
         if let Some(p) = self.flip_panel.take() {
             let shown = host(kind).flip(&ctx, || default_tree(kind), p, |t| home(t, p));
             // Its key brings it into sight, also when it stands in a column that N hides.
