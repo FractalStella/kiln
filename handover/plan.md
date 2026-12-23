@@ -148,7 +148,7 @@ Real bugs in modules people use now. They do not depend on the shared pieces, so
 
 ### 1.1 Windows and panels that resize themselves
 
-*Opus · medium*
+*Opus · medium* · **Merged (#294)**
 
 Found in the code: 55 of Kiln's 92 windows use the stock setting that grows to the tallest thing ever shown and never shrinks back. When the content also fills the height it is given, the window can get a few pixels taller on every frame. The other windows follow their content, so they change height with every page or message. Fix it at the source: a shared size rule for windows, popups, bars and docks (a set size, content that scrolls inside, only the person's drag changes it), and put the worst windows on it now. Kiln's fixed panel had this same bug once, so the docks get the rule too.
 
@@ -278,7 +278,7 @@ Label left, value right in a fixed column, unit shown, quiet track. Every field 
 
 ### 2.4 One menu
 
-*Opus · medium · after 2.1*
+*Opus · medium · after 2.1* · **Merged (#294)**
 
 One row: icon column, name, key caps at the right. Tall menus scroll and stay on screen, open under their button, and never cover the top bar. Icons come from the action, never guessed from words. Rare rows go under More. Every menu in Kiln uses it, ☰, drop-downs and right-click included, with the tight rows and clear icons of the new style.
 
@@ -323,7 +323,7 @@ One flush module bar without a frame. Toolbars are solid and fixed, never floati
 
 ### 2.9 One tab and one document tab
 
-*Sonnet · medium · after 2.1*
+*Sonnet · medium · after 2.1* · **Merged (#294)**
 
 One dock tab, one document tab with close and unsaved mark, one row of choices for views inside a panel. Paint, Board, Forge scenes and Code use them.
 
@@ -341,7 +341,7 @@ One table from action to icon, drawn by the usual convention: bin for delete, di
 
 ### 2.11 One colour per kind of thing
 
-*Opus · medium · after 2.1*
+*Opus · medium · after 2.1* · **Merged (#294)**
 
 One table for pictures, scenes, scripts, sounds and so on, one for statuses, one for timeline tracks. Tool icons are neutral, with orange only for the current one. The same colours reach the 3D view.
 
@@ -359,7 +359,7 @@ Paint's wheel is large and centred, with the two colours small in the corner and
 
 ### 2.13 One gradient and one curve editor
 
-*Sonnet · medium · after 2.3*
+*Sonnet · medium · after 2.3* · **Merged (#294)**
 
 Paint's gradient and curve editors replace Forge's, Rig's and the 3D ones. From the code audit, no screenshot finding.
 
@@ -367,7 +367,7 @@ Paint's gradient and curve editors replace Forge's, Rig's and the 3D ones. From 
 
 ### 2.14 Empty screens and errors in plain words
 
-*Sonnet · medium · after 2.1*
+*Sonnet · medium · after 2.1* · **Merged (#294)**
 
 One empty state: a picture, one sentence, one or two buttons. One notice that does not cover controls and goes away. Errors say what happened and what to do, with the raw text under Details.
 
@@ -439,7 +439,7 @@ One Export card for all modules: what, format, size, where, one main button. It 
 
 ### 2.22 One list with pictures, eyes and folders
 
-*Sonnet · medium · after 2.1*
+*Sonnet · medium · after 2.1* · **Merged (#294)**
 
 Paint's layer row (picture, name, eye, lock, icon footer) becomes the shared list for layers, trees and outliners.
 
@@ -448,7 +448,7 @@ Paint's layer row (picture, name, eye, lock, icon footer) becomes the shared lis
 
 ### 2.23 One timeline
 
-*Opus · large · after 2.3*
+*Opus · large · after 2.3* · **Merged (#294)**
 
 One ruler, playhead, key and transport for Rig, Model, Forge, Cut and Audio.
 
