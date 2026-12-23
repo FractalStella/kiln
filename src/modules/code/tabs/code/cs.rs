@@ -68,7 +68,7 @@ impl Host for Code {
     }
 
     fn places(&mut self, title: String, rows: Vec<Place>) {
-        self.show_found(
+        self.list_places(
             title,
             rows.into_iter().map(|p| Row { file: p.file, line: p.line, col: p.col, text: p.text, warn: false }).collect(),
         );

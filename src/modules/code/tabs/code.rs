@@ -89,6 +89,8 @@ pub struct Code {
     /// The git state being read in the background (git_state runs the git program).
     git_job: Option<std::sync::mpsc::Receiver<HashMap<PathBuf, char>>>,
     reveal: bool,
+    /// The open file's functions and variables, by the text they were read from (`symbols`).
+    symbols: std::cell::RefCell<Option<nav::Symbols>>,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     undo_req: Option<bool>,
@@ -160,6 +162,7 @@ impl Code {
             git_at: None,
             git_job: None,
             reveal: false,
+            symbols: Default::default(),
             stamps: HashMap::new(),
             stamp_at: None,
             undo_req: None,
@@ -194,6 +197,7 @@ impl Code {
         self.godot.paused = None;
         self.hints_dismissed = false;
         self.missing_closed = false;
+        self.run_check = Default::default();
         self.hints_off = !std::fs::read_to_string(dir.join(".editorconfig")).is_ok_and(|t| t.contains("IDE0090"));
         if !cfg!(test) {
             self.remember_folder(&dir);

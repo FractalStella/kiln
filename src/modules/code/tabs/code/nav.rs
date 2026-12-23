@@ -1,11 +1,16 @@
 use super::Code;
+use crate::ember::ide::Syms;
 use crate::modules::Tab;
 use crate::ui::code::external;
-use crate::ui::code::text::line_col;
+use crate::ui::code::text::{hash_of, line_col};
 use crate::ui::code::widget::Lang;
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// A file, the hash of the text that was read, and what was found in it.
+pub(super) type Symbols = ((PathBuf, u64), Arc<Syms>);
 
 #[derive(Default)]
 pub struct NavUi {
@@ -356,14 +361,25 @@ impl Code {
         }
     }
 
-    pub(super) fn file_symbols(&self) -> Vec<(String, usize)> {
-        let Some(d) = self.docs.get(self.cur) else { return Vec::new() };
+    /// The functions and variables of the open file; none for a language Kiln does not read. Read again only when the
+    /// text changed, since the bar and the outline ask on every frame.
+    pub(super) fn symbols(&self) -> Option<Arc<Syms>> {
+        let d = self.current()?;
         let lang = d.lang();
         if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Kn) {
-            return Vec::new();
+            return None;
         }
-        let syms = crate::ui::code::outline::symbols_of(&d.text, lang.style(&d.text), lang == Lang::Cs);
-        crate::ui::code::outline::marks_from(&syms).into_iter().map(|m| (m.name, m.line)).collect()
+        let key = (d.path.clone(), hash_of(&d.text));
+        let mut kept = self.symbols.borrow_mut();
+        if kept.as_ref().is_none_or(|(k, _)| *k != key) {
+            *kept = Some((key, Arc::new(crate::ui::code::outline::symbols_of(&d.text, lang.style(&d.text), lang == Lang::Cs))));
+        }
+        kept.as_ref().map(|(_, found)| found.clone())
+    }
+
+    pub(super) fn file_symbols(&self) -> Vec<(String, usize)> {
+        let Some(found) = self.symbols() else { return Vec::new() };
+        crate::ui::code::outline::marks_from(&found).into_iter().map(|m| (m.name, m.line)).collect()
     }
 
     pub(super) fn add_editorconfig(&mut self) {

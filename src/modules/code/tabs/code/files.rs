@@ -1,4 +1,4 @@
-use super::{Code, tree};
+use super::{Code, Row, tree};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
@@ -161,7 +161,7 @@ impl Code {
         self.reveal = true;
     }
 
-    pub(super) fn tree_panel(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tree_panel(&mut self, ui: &mut egui::Ui, problems: &[Row]) {
         self.take_git_state();
         if self.git_job.is_none() && self.git_at.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(4)) {
             self.refresh_git_state();
@@ -193,7 +193,7 @@ impl Code {
         });
         ui.add(crate::theme::kit::TextEdit::search(&mut self.tree_filter, "Filter files").desired_width(f32::INFINITY));
         ui.add_space(2.0);
-        let errors: HashSet<PathBuf> = self.problems().into_iter().filter(|r| !r.warn).map(|r| r.file).collect();
+        let errors: HashSet<PathBuf> = problems.iter().filter(|r| !r.warn).map(|r| r.file.clone()).collect();
         let current = self.current().map(|d| d.path.clone());
         let mut open: Option<PathBuf> = None;
         let mut toggle: Option<PathBuf> = None;

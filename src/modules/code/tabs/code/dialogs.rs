@@ -1,4 +1,5 @@
-//! The frame of Code's questions: a centred window with Cancel, then the main button at the right.
+//! The frame of Code's questions: `theme::dialog_window` with Cancel, then the main button at the right. The shared
+//! dialog (`ui::dialog`, UI plan 2.5) takes its place when it is built.
 use crate::theme;
 use eframe::egui;
 
@@ -19,7 +20,7 @@ pub(super) enum Main<'a> {
     Destroy(&'a str),
 }
 
-/// The last row of a question. Enter is the main button while it is `on`, Esc is Cancel.
+/// The last row of a question. Esc is Cancel, and Enter the main button while it is `on`: never one that destroys.
 pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Option<Answer> {
     let mut answer = None;
     ui.add_space(theme::size::GAP_M);
@@ -43,10 +44,24 @@ pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Opti
     if answer.is_none() && theme::esc_pressed(ui.ctx()) {
         answer = Some(Answer::Cancel);
     }
-    if answer.is_none() && on && theme::enter_pressed(ui) {
+    if answer.is_none() && on && matches!(main, Main::Do(_)) && theme::enter_pressed(ui) {
         answer = Some(Answer::Main);
     }
     answer
+}
+
+/// Gives `field` the keyboard when its question opens, also when the editor had it, so nothing is typed into the file.
+pub(super) fn focus_on_open(field: &egui::Response) {
+    let id = field.id.with("shown_last");
+    let now = field.ctx.cumulative_pass_nr();
+    let last = field.ctx.data_mut(|d| {
+        let last = d.get_temp::<u64>(id);
+        d.insert_temp(id, now);
+        last
+    });
+    if last.is_none_or(|last| last + 1 < now) {
+        field.request_focus();
+    }
 }
 
 /// A question in the middle of the window. `body` draws it and says whether the main button can be pressed.

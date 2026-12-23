@@ -35,7 +35,9 @@ impl Runs {
         match self {
             Runs::Yes => String::new(),
             Runs::Nothing => run::NOTHING_TO_RUN.into(),
-            Runs::Missing(CSHARP) if install::supported() => "C# is not installed. The strip above the code installs it".into(),
+            Runs::Missing(CSHARP) if install::supported() => {
+                "C# is not installed. The message above the code, or its line in the status bar, installs it".into()
+            }
             Runs::Missing(language) => format!("{language} is not installed"),
         }
     }
@@ -86,6 +88,12 @@ fn strip(ui: &mut egui::Ui, line: &str, ink: Color32, button: &str, progress: Op
     }
 }
 
+/// The closed message about a missing language, as a link. True when it was clicked.
+fn missing_link(ui: &mut egui::Ui, language: &str) -> bool {
+    let line = RichText::new(format!("{language} is not installed")).size(text::SMALL).color(theme::WARNING);
+    theme::kit::link(ui, line).on_hover_text("Show what to do about it").clicked()
+}
+
 impl Code {
     /// Whether Run can work now, remembered for a moment.
     pub(super) fn runs(&mut self) -> Runs {
@@ -113,7 +121,12 @@ impl Code {
     /// True when the language to run this is not installed: the strip that says so shows again.
     pub(super) fn blocked(&mut self) -> bool {
         self.run_check = RunCheck::default();
-        let blocked = matches!(self.runs(), Runs::Missing(_));
+        let runs = self.runs();
+        self.stops(runs)
+    }
+
+    fn stops(&mut self, runs: Runs) -> bool {
+        let blocked = matches!(runs, Runs::Missing(_));
         if blocked {
             self.missing_closed = false;
         }
@@ -208,12 +221,21 @@ impl Code {
         }
     }
 
-    /// The strip over the code. One at a time: a language that is missing, then a hint, then the last message.
-    pub(super) fn strip_ui(&mut self, ui: &mut egui::Ui) {
-        let missing = match self.runs() {
+    /// The language that is missing: to run this, or else only for help with the open file.
+    fn missing(&mut self) -> Option<&'static str> {
+        match self.runs() {
             Runs::Missing(language) => Some(language),
             _ => self.csharp_missing().then_some(CSHARP),
-        };
+        }
+    }
+
+    /// The strip over the code. One at a time: a language that is missing, then a hint, then the last message.
+    pub(super) fn strip_ui(&mut self, ui: &mut egui::Ui) {
+        let missing = self.missing();
+        if missing.is_some() {
+            // It may be installed meanwhile, here or outside Kiln.
+            ui.ctx().request_repaint_after(LOOK_AGAIN);
+        }
         if let Some(language) = missing.filter(|_| !self.missing_closed) {
             self.missing_strip(ui, language);
         } else if self.hints_off
@@ -248,7 +270,12 @@ impl Code {
             }
             install::Job::Failed(e) if ours => strip(ui, &format!("C# could not be installed: {e}"), theme::DANGER, "Try again", None),
             _ if ours => {
-                let line = "C# is not installed. Running, completion and errors need a one-time download.";
+                // Another .NET on this computer can run it, without the help Kiln gives while typing.
+                let line = if self.runs() == Runs::Yes {
+                    "C# completion and errors need a one-time download."
+                } else {
+                    "C# is not installed. Running, completion and errors need a one-time download."
+                };
                 strip(ui, line, theme::TEXT_SECONDARY, "Install C#", None)
             }
             _ => strip(ui, &format!("{language} is not installed, so this cannot run here."), theme::TEXT_SECONDARY, "", None),
@@ -267,7 +294,18 @@ impl Code {
 
     /// The line along the bottom: the open file's problems and language at the left, the caret at the right.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let Some(d) = self.current() else { return };
+        // Closed, the message about a missing language stays here as one line that brings it back.
+        let missing = self.missing().filter(|_| self.missing_closed);
+        let Some(d) = self.current() else {
+            if let Some(language) = missing {
+                let slot = |ui: &mut egui::Ui| self.missing_closed = !missing_link(ui, language);
+                theme::edge_bar(ui, "code_status", false, |ui| {
+                    let slots = theme::Slots { left: Some(Box::new(slot)), ..Default::default() };
+                    theme::bar(ui, "code_status_empty", size::BAR, slots);
+                });
+            }
+            return;
+        };
         let lang = d.lang();
         let kind = match lang {
             Lang::Gd => "GDScript",
@@ -283,7 +321,7 @@ impl Code {
         // The strip already says that C# is missing.
         let server = if self.csharp_missing() { None } else { self.cs_status() };
         let small = |t: String| RichText::new(t).size(text::SMALL).color(theme::TEXT_MUTED);
-        let mut from = false;
+        let (mut from, mut reopen) = (false, false);
         let left = |ui: &mut egui::Ui| {
             if !kind.is_empty() {
                 let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
@@ -305,6 +343,9 @@ impl Code {
             if let Some(server) = &server {
                 ui.label(small(server.clone()));
             }
+            if let Some(language) = missing {
+                reopen = missing_link(ui, language);
+            }
         };
         let right = |ui: &mut egui::Ui| {
             ui.label(small(format!("Line {}, column {}", line + 1, column + 1)));
@@ -317,6 +358,9 @@ impl Code {
                 theme::Slots { left: Some(Box::new(left)), right: Some(Box::new(right)), ..Default::default() },
             );
         });
+        if reopen {
+            self.missing_closed = false;
+        }
         if let Some(path) = written_from.filter(|_| from) {
             self.open_file(&path, None);
         }

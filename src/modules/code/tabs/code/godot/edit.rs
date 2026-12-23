@@ -30,7 +30,7 @@ impl Code {
 
     fn show_places(&mut self, title: String, found: Vec<Found>) {
         let row = |(file, line, col, text): Found| Row { file, line: line as usize, col: col as usize, text, warn: false };
-        self.show_found(title, found.into_iter().map(row).collect());
+        self.list_places(title, found.into_iter().map(row).collect());
     }
 
     pub(in super::super) fn script_references(&mut self) {

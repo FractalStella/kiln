@@ -1,6 +1,6 @@
 //! Code's panels on the shared dock host (crate::ui::dock::host). Files, the outline, the problems, the output and the
 //! rest are each a panel of the dock tree, so any of them can be dragged out, floated, split off or tabbed elsewhere.
-use super::{Code, prefs};
+use super::{Code, Row, prefs};
 use crate::modules::Tab;
 use crate::theme::{self, GROUP_1, GROUP_4, GROUP_6, SUCCESS, WARNING, size};
 use crate::ui::dock::PanelTab;
@@ -127,16 +127,18 @@ pub(super) fn toggle(ctx: &egui::Context, panel: &str) {
 /// What the docks draw: each panel's body.
 struct Bodies<'c> {
     code: &'c mut Code,
+    /// This frame's problems: finding them reads the whole output, so it happens once.
+    problems: Vec<Row>,
 }
 
 impl Content for Bodies<'_> {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
-        let code = &mut *self.code;
+        let (code, problems) = (&mut *self.code, &self.problems);
         // Every panel starts the same distance from its edges, so their rows line up.
         egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| match panel {
-            FILES => code.tree_panel(ui),
+            FILES => code.tree_panel(ui, problems),
             OUTLINE => code.outline_ui(ui),
-            PROBLEMS => code.problems_ui(ui),
+            PROBLEMS => code.problems_ui(ui, problems),
             OUTPUT => code.output_ui(ui),
             TERMINAL => code.terminal_ui(ui),
             TESTS => code.tests_ui(ui),
@@ -165,15 +167,16 @@ impl Code {
         if let Some(p) = self.want_panel.take() {
             front(&ctx, p);
         }
-        let problems = match self.problems().len() {
+        let problems = self.problems();
+        let title = match problems.len() {
             0 => "Problems".to_string(),
             n => format!("Problems {n}"),
         };
         let mut named: [(&str, PanelTab<'_>); PANELS.len()] = tabs();
         if let Some(t) = named.iter_mut().find(|p| p.0 == PROBLEMS) {
-            t.1.name = &problems;
+            t.1.name = &title;
         }
-        host(&named).show(ui, default_tree, false, &mut Bodies { code: self });
+        host(&named).show(ui, default_tree, false, &mut Bodies { code: self, problems });
     }
 
     /// The bar's Show menu: every panel, on when it shows, then what else can stand beside the code.

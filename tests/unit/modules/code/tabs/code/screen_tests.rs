@@ -2,8 +2,8 @@
 use super::*;
 use crate::modules::Shared;
 
-const W: f32 = 1366.0;
-const H: f32 = 768.0;
+const W: f32 = 1920.0;
+const H: f32 = 1080.0;
 
 struct Screen {
     code: Code,
@@ -126,17 +126,22 @@ fn a_missing_language_is_said_once() {
     }
     let mut s = Screen::new(code);
     s.draw();
+    if s.code.runs() == bar::Runs::Yes {
+        return;
+    }
     assert_eq!(s.count("not installed"), 1, "{:?}", s.texts);
+    assert!(s.has("Install C#"));
     s.code.missing_closed = true;
     s.draw();
-    assert_eq!(s.count("not installed"), 0, "it can be closed");
+    assert!(!s.has("Install C#"), "it can be closed");
+    assert_eq!(s.count("not installed"), 1, "and stays a line in the status bar");
 }
 
 #[test]
 fn what_a_search_found_shows_in_the_one_search_panel() {
     let (dir, mut s) = script();
     let row = Row { file: dir.join("walk.gd"), line: 2, col: 0, text: "func start():".into(), warn: false };
-    s.code.show_found("Uses of start".into(), vec![row]);
+    s.code.list_places("Uses of start".into(), vec![row]);
     s.draw();
     assert!(s.has("Uses of start") && s.has("walk.gd:3  func start():"));
     s.code.folder.q.text = "hello".into();

@@ -3,9 +3,7 @@ use super::{Code, Row, docks, run, tree};
 use crate::ember::ide::SymKind;
 use crate::lang::ide::popups;
 use crate::theme::{self, size, text};
-use crate::ui::code::outline;
 use crate::ui::code::text::line_col;
-use crate::ui::code::widget::Lang;
 use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
 
@@ -40,13 +38,12 @@ impl Code {
         }
     }
 
-    pub(super) fn problems_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn problems_ui(&mut self, ui: &mut egui::Ui, rows: &[Row]) {
         ui.horizontal(|ui| {
             if theme::quiet_button(ui, "Check everything", "Build or check the whole folder").clicked() {
                 self.pending = Some("check");
             }
         });
-        let rows = self.problems();
         if rows.is_empty() {
             hint(ui, "No problems in the open files");
             return;
@@ -55,7 +52,7 @@ impl Code {
         let jump = egui::ScrollArea::vertical()
             .id_salt("code_problems")
             .auto_shrink([false, false])
-            .show(ui, |ui| place_rows(ui, &root, &rows, |r| if r.warn { theme::WARNING } else { theme::DANGER }))
+            .show(ui, |ui| place_rows(ui, &root, rows, |r| if r.warn { theme::WARNING } else { theme::DANGER }))
             .inner;
         self.go_to(jump);
     }
@@ -150,16 +147,11 @@ impl Code {
             hint(ui, "Open a script to see its functions and variables");
             return;
         };
-        let lang = d.lang();
-        let members = if matches!(lang, Lang::Gd | Lang::Kn | Lang::Cs) {
-            outline::symbols_of(&d.text, lang.style(&d.text), lang == Lang::Cs).members
-        } else {
-            Vec::new()
-        };
-        if members.is_empty() {
+        let Some(found) = self.symbols().filter(|found| !found.members.is_empty()) else {
             hint(ui, "This file has no functions or variables to list");
             return;
-        }
+        };
+        let members = &found.members;
         let caret = line_col(&d.text, d.cursor).0;
         let here = members.iter().rposition(|m| m.line as usize <= caret);
         let mut jump = None;
@@ -192,7 +184,7 @@ impl Code {
     }
 
     /// The places a language search found (references, callers): in the Search panel, under what was looked for.
-    pub(super) fn show_found(&mut self, title: String, rows: Vec<Row>) {
+    pub(super) fn list_places(&mut self, title: String, rows: Vec<Row>) {
         self.found_title = title;
         self.found = rows;
         self.show_panel(docks::SEARCH);

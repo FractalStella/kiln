@@ -34,10 +34,19 @@ fn a_missing_program_names_its_language() {
 fn trying_to_run_a_missing_language_shows_its_message_again() {
     let mut code = folder("missing", "notes.txt");
     code.missing_closed = true;
-    // As `look_if_runs` answers without the language: what `blocked` asks again would find none, so set it here.
-    code.run_check =
-        RunCheck { file: code.current().map(|d| d.path.clone()), at: Some(Instant::now()), runs: Some(Runs::Missing("Python")) };
+    assert!(!code.stops(Runs::Nothing) && code.missing_closed);
+    assert!(code.stops(Runs::Missing("Python")));
+    assert!(!code.missing_closed);
+}
+
+#[test]
+fn another_folder_is_asked_about_at_once() {
+    let mut code = folder("first", "notes.txt");
+    code.run_check = RunCheck { file: None, at: Some(Instant::now()), runs: Some(Runs::Missing("Python")) };
+    code.docs.clear();
     assert_eq!(code.runs(), Runs::Missing("Python"), "remembered for a moment");
-    assert!(!code.blocked(), "asked again: the answer is fresh");
+    let other = std::env::temp_dir().join(format!("kiln_code_bar_second_{}", std::process::id()));
+    std::fs::create_dir_all(&other).unwrap();
+    code.open_folder(other);
     assert_eq!(code.runs(), Runs::Nothing);
 }
