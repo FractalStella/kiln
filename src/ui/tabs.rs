@@ -161,7 +161,7 @@ pub fn document(ui: &mut egui::Ui, doc: &Document, picture: impl FnOnce(&Painter
     });
     // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
     if doc.open {
-        let seen = ui.id().with("open_document");
+        let seen = ui.scope_id().with("open_document");
         if ui.data(|d| d.get_temp::<String>(seen)).as_deref() != Some(doc.name) {
             ui.data_mut(|d| d.insert_temp(seen, doc.name.to_string()));
             tab.scroll_to_me(None);
