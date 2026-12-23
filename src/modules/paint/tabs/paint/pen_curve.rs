@@ -4,7 +4,8 @@
 
 use super::Paint;
 use crate::theme::{GROUP_2, GROUP_5};
-use eframe::egui::{self, pos2, vec2};
+use crate::ui::curve::CurveView;
+use eframe::egui::{self, vec2};
 use serde::{Deserialize, Serialize};
 
 const GRAPH_SIDE: f32 = 180.0;
@@ -102,24 +103,10 @@ impl Paint {
     }
 
     fn curve_graph(&self, ui: &mut egui::Ui) {
-        let side = GRAPH_SIDE.min(ui.available_width());
-        let (rect, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
-        let p = ui.painter();
-        p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
-        let faint = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 50));
-        p.line_segment([rect.left_bottom(), rect.right_top()], faint);
-        let at = |x: f32, y: f32| pos2(rect.left() + x * rect.width(), rect.bottom() - y * rect.height());
-        let line: Vec<_> = (0..=CURVE_STEPS)
-            .map(|i| {
-                let x = i as f32 / CURVE_STEPS as f32;
-                at(x, self.pen.pen_curve.apply(x))
-            })
-            .collect();
-        p.add(egui::Shape::line(line, egui::Stroke::new(1.5, GROUP_2)));
-        if let Some(raw) = self.pen.pressure {
-            let dot = at(raw.clamp(0.0, 1.0), self.pen.pen_curve.apply(raw));
-            p.circle_filled(dot, 4.0, GROUP_5);
-        }
+        let curve = self.pen.pen_curve;
+        let line: Vec<[f32; 2]> = (0..=CURVE_STEPS).map(|i| i as f32 / CURVE_STEPS as f32).map(|x| [x, curve.apply(x)]).collect();
+        let live = self.pen.pressure.map(|raw| [raw.clamp(0.0, 1.0), curve.apply(raw)]);
+        CurveView::new(0.0..=1.0, 0.0..=1.0, &line, GRAPH_SIDE).square(GRAPH_SIDE).diagonal().colour(GROUP_2).marker(live).show(ui);
     }
 
     /// The test stroke: draw on the pad with the pen as hard and as light as usual; lifting the pen sets the curve.

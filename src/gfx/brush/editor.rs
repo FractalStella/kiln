@@ -9,7 +9,8 @@ use super::engines;
 use super::model::Brush;
 use super::settings::{ANGLE_FROM, Dyn, FADE, K, Key, MIXES, RAND, S, SOURCES, TABLE, Vals, find, key};
 use crate::theme::{self, size};
-use eframe::egui::{self, Stroke, pos2, vec2};
+use crate::ui::curve::CurveView;
+use eframe::egui::{self, vec2};
 
 /// Who owns the file pickers a picture row opens, when Paint draws the row.
 pub const PAINT: &str = "paint";
@@ -181,17 +182,14 @@ const GRADED: u32 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR
 
 /// The dynamic's response from a light touch (left) to a hard press (right).
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), CURVE_H), egui::Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(r, size::GAP_S, theme::BAR);
-    let pts: Vec<egui::Pos2> = (0..=32)
+    let line: Vec<[f32; 2]> = (0..=32)
         .map(|i| {
             let x = i as f32 / 32.0;
-            let y = d.min + (1.0 - d.min) * (if d.reverse { 1.0 - x } else { x }).powf(d.curve);
-            pos2(r.left() + x * r.width(), r.bottom() - y * r.height())
+            [x, d.min + (1.0 - d.min) * (if d.reverse { 1.0 - x } else { x }).powf(d.curve)]
         })
         .collect();
-    p.add(egui::Shape::line(pts, Stroke::new(2.0 * theme::BORDER_WIDTH, theme::ACCENT)));
+    let r = CurveView::new(0.0..=1.0, 0.0..=1.0, &line, CURVE_H).show(ui).0.rect;
+    let p = ui.painter();
     let font = egui::FontId::proportional(theme::text::SMALL);
     let inset = vec2(size::GAP_S, -size::GAP_S);
     p.text(r.left_bottom() + inset, egui::Align2::LEFT_BOTTOM, "light", font.clone(), theme::TEXT_MUTED);
