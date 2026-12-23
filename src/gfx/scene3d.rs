@@ -267,8 +267,6 @@ pub struct BuildTab {
     leave_uv: bool,
     /// The height asked for the row below the view because of the panel in front there (docks.rs).
     row_for: Option<f32>,
-    /// The tab the timeline covered in the shelf and whether the shelf was folded, for when it goes away again.
-    shelf_was: Option<(String, bool)>,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -427,7 +425,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         flip_panel: None,
         leave_uv: false,
         row_for: None,
-        shelf_was: None,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,

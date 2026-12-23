@@ -2328,6 +2328,10 @@ impl BuildTab {
         }
     }
 
+    /// Whether the keys that the UV panel has too (`uv_key`) are its own: the pointer is on it, or it is moving something.
+    pub(super) fn keys_in_uv(&self, ctx: &egui::Context) -> bool {
+        self.uv.modal.is_some() || ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p))
+    }
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         if ctx.text_edit_focused() {
             return;
@@ -2351,37 +2355,9 @@ impl BuildTab {
             )
         });
         let ctrl = m.command || m.ctrl;
-        let in_uv = self.uv.modal.is_some() || ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
+        let in_uv = self.keys_in_uv(ctx);
         for k in pressed {
-            if in_uv
-                && !ctrl
-                && matches!(
-                    k,
-                    Key::G
-                        | Key::W
-                        | Key::E
-                        | Key::R
-                        | Key::A
-                        | Key::L
-                        | Key::X
-                        | Key::Y
-                        | Key::Enter
-                        | Key::Escape
-                        | Key::Num0
-                        | Key::Num1
-                        | Key::Num2
-                        | Key::Num3
-                        | Key::Num4
-                        | Key::Num5
-                        | Key::Num6
-                        | Key::Num7
-                        | Key::Num8
-                        | Key::Num9
-                        | Key::Period
-                        | Key::Minus
-                        | Key::Backspace
-                )
-            {
+            if in_uv && !ctrl && uv_key(k) {
                 continue;
             }
             if self.grab {
@@ -2996,4 +2972,11 @@ pub(super) fn ray_plane(ray: (Vec3, Vec3), p: Vec3, n: Vec3) -> Option<Vec3> {
     }
     let t = (p - ray.0).dot(n) / den;
     if t < 0.0 { None } else { Some(ray.0 + ray.1 * t) }
+}
+
+/// A key that the UV panel answers itself.
+pub(super) fn uv_key(k: Key) -> bool {
+    use Key::*;
+    let number = matches!(k, Num0 | Num1 | Num2 | Num3 | Num4 | Num5 | Num6 | Num7 | Num8 | Num9);
+    number || matches!(k, G | W | E | R | A | L | X | Y | Enter | Escape | Period | Minus | Backspace)
 }

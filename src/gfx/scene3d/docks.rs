@@ -212,14 +212,40 @@ fn make_room(t: &mut Tree) -> bool {
     t.lend(Side::Bottom, wanted)
 }
 
+/// `make_room` for a row that may be lent already: from a drawing to the timeline it is given anew, since each has its
+/// own height. `lent_for` is the height it was lent; None at the start, when a saved row keeps what the user dragged.
+fn lend_row(t: &mut Tree, lent_for: &mut Option<f32>) -> bool {
+    let wanted = row_wanted(t);
+    let was = std::mem::replace(lent_for, wanted);
+    let other = was.is_some() && wanted.is_some() && was != wanted && t.lend(Side::Bottom, None);
+    make_room(t) || other
+}
+
+/// Where the tab the timeline covered is kept. Beside the layout, so that it outlives a restart as the layout does.
+fn covered_id() -> egui::Id {
+    egui::Id::unique("model_timeline_covers")
+}
+
+/// Shows the timeline in front, and remembers what it covers.
+fn bring_timeline(ctx: &egui::Context) {
+    let mut tree = host(ANIMATE).load(ctx, || default_tree(Kind::Model));
+    if !tree.shown(TIMELINE)
+        && let Some(was) = SHELF.iter().chain(&DRAWINGS).find_map(|p| front_beside(&mut tree, p))
+    {
+        ctx.data_mut(|d| d.insert_persisted(covered_id(), was));
+    }
+    host(ANIMATE).bring(ctx, || default_tree(ANIMATE), TIMELINE, |t| home(t, TIMELINE));
+}
+
 /// Takes the timeline away: Shape does not have it. The tab it covered is in front again, unless the user has picked
-/// another meanwhile. `was` is that tab, from when the timeline came.
-fn put_timeline_away(ctx: &egui::Context, was: Option<(String, bool)>) {
+/// another meanwhile.
+fn put_timeline_away(ctx: &egui::Context) {
     let module = host(ANIMATE).module;
     let mut tree = host::read(ctx, module, || default_tree(Kind::Model));
     if !tree.shown(TIMELINE) {
         return;
     }
+    let was = ctx.data_mut(|d| d.get_persisted::<(String, bool)>(covered_id()));
     let beside = tree.group_mut(TIMELINE).map(|g| g.names()).unwrap_or_default();
     let front = front_beside(&mut tree, TIMELINE).and_then(|now| if now.0 == TIMELINE { was } else { Some(now) });
     let front = front.filter(|f| beside.contains(&f.0));
@@ -388,17 +414,15 @@ impl BuildTab {
             }
         }
         if kind == Kind::Model && !self.animating {
-            put_timeline_away(&ctx, self.shelf_was.take());
+            put_timeline_away(&ctx);
         }
         let columns = self.in_columns(&ctx);
         if let Some(p) = self.want_panel.take() {
             if p == TIMELINE {
-                let mut tree = host(layout).load(&ctx, || default_tree(Kind::Model));
-                if !tree.shown(TIMELINE) {
-                    self.shelf_was = SHELF.iter().chain(&DRAWINGS).find_map(|p| front_beside(&mut tree, p));
-                }
+                bring_timeline(&ctx);
+            } else {
+                host(layout).bring(&ctx, || default_tree(layout), p, |t| home(t, p));
             }
-            host(layout).bring(&ctx, || default_tree(layout), p, |t| home(t, p));
         }
         if std::mem::take(&mut self.leave_uv) && host(layout).load(&ctx, || default_tree(layout)).fronts().iter().any(|p| p == UV) {
             host(layout).put_away(&ctx, || default_tree(layout), UV);
@@ -412,10 +436,7 @@ impl BuildTab {
             }
         }
         let mut tree = host(layout).load(&ctx, || default_tree(layout));
-        // From one of them to another it is given anew: each has its own height.
-        let wanted = row_wanted(&tree);
-        let other = std::mem::replace(&mut self.row_for, wanted) != wanted && wanted.is_some() && tree.lend(Side::Bottom, None);
-        if make_room(&mut tree) || other {
+        if lend_row(&mut tree, &mut self.row_for) {
             host::write(&ctx, host(layout).module, &tree);
         }
         (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);

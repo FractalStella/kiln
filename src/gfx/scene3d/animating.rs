@@ -168,8 +168,12 @@ impl BuildTab {
                 })
                 .collect()
         });
+        let in_uv = self.keys_in_uv(ctx);
         for (k, m) in pressed {
             let ctrl = m.command || m.ctrl;
+            if in_uv && !ctrl && super::viewport::uv_key(k) {
+                continue;
+            }
             let shared = match k {
                 Key::Num0 | Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 => m.is_none(),
                 Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9 => m.is_none(),
@@ -197,12 +201,14 @@ impl BuildTab {
         }
         self.animate_keys(ctx, scene, cx);
         let asked = take_key_requests();
-        let walking = self.mk.walk.is_some();
+        // On the UV panel the letters are its own, as in Shape.
+        let ctrl = ctx.input(|i| i.modifiers.command || i.modifiers.ctrl);
+        let keys = self.mk.walk.is_none() && (ctrl || !self.keys_in_uv(ctx));
         self.animator(scene, |a, scene| {
             if !asked.is_empty() {
                 a.key_requested(scene, asked);
             }
-            a.begin(ctx, scene, cx.dt, !walking);
+            a.begin(ctx, scene, cx.dt, keys);
         });
     }
 
