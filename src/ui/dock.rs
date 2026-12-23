@@ -83,6 +83,11 @@ fn grab_area(header: Rect, buttons: usize) -> Rect {
     header.with_max_x((header.right() - taken).max(header.left()))
 }
 
+/// Whether a header is being moved: egui also calls a long press without a move a drag, and that must not pick it up.
+fn moves(r: &egui::Response) -> bool {
+    r.dragged() && r.drag_delta() != egui::Vec2::ZERO
+}
+
 fn control_height(rows: usize) -> f32 {
     if rows == 0 { 0.0 } else { rows as f32 * (size::CONTROL + size::GAP_S) }
 }

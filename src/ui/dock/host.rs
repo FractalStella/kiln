@@ -618,7 +618,7 @@ impl Host<'_> {
                     if head.hovered() || head.dragged() {
                         ctx.set_cursor_icon(if head.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                     }
-                    if head.dragged() {
+                    if super::moves(&head) {
                         frame.picked_up = Some((first.clone(), Some(n)));
                         frame.whole = f.node.names();
                     }
