@@ -339,11 +339,11 @@ pub fn tool_bar(
     switches: impl FnOnce(&mut egui::Ui),
 ) -> Option<Pending> {
     let glyph = badge.glyph;
-    tool_bar_drawn(ui, badge.name, badge.colour, |p, c, col| theme::glyph(p, glyph, c, col), pending, values, switches)
+    tool_bar_drawn(ui, badge.name, badge.colour, |p, c, col| theme::glyph(p, glyph, c, col), pending, values, switches, |_| {})
 }
 
-/// `tool_bar` for a module that draws its own tool icons: `icon` paints the badge at a point in a colour. Esc and
-/// Enter are taken from the frame's keys while something is pending, so nothing else handles them twice.
+/// `tool_bar` for a module that draws its own tool icons: `icon` paints the badge at a point in a colour. `view` is what
+/// always stands at the bar's end (the zoom), laid out from the end. Esc and Enter are taken from the frame's keys while something is pending, so nothing else handles them twice.
 pub fn tool_bar_drawn(
     ui: &mut egui::Ui,
     name: &str,
@@ -352,6 +352,7 @@ pub fn tool_bar_drawn(
     pending: bool,
     values: impl FnOnce(&mut egui::Ui),
     switches: impl FnOnce(&mut egui::Ui),
+    view: impl FnOnce(&mut egui::Ui),
 ) -> Option<Pending> {
     let out = std::cell::Cell::new(None);
     let left = |ui: &mut egui::Ui| {
@@ -364,7 +365,11 @@ pub fn tool_bar_drawn(
         switches(ui);
     };
     let right = |ui: &mut egui::Ui| {
-        // From the end: Apply right-most, Cancel before it.
+        // The view stands still at the end; Apply is before it, and Cancel before that.
+        view(ui);
+        if !pending {
+            return;
+        }
         if theme::btn_icon(ui, "check", "Apply  Enter").clicked() {
             out.set(Some(Pending::Apply));
         }
@@ -372,7 +377,7 @@ pub fn tool_bar_drawn(
             out.set(Some(Pending::Cancel));
         }
     };
-    let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: pending.then(|| Box::new(right) as theme::bars::Slot) };
+    let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) };
     theme::bar(ui, &format!("tool_bar_{name}"), size::BAR, slots);
     let mut out = out.get();
     if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
