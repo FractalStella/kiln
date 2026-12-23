@@ -415,7 +415,7 @@ impl DialogueTab {
                 }
                 Event::Call(f, _) => {
                     if !self.d.functions.iter().any(|x| x.name == f) {
-                        self.rlog.push(format!("! {f} is not declared in Custom functions"));
+                        self.rlog.push(format!("! {f} is not declared in Functions"));
                     }
                 }
                 Event::Wait(s) => {
