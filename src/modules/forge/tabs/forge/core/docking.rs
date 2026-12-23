@@ -539,6 +539,7 @@ impl Engine {
                 let mut window = window::Window::new(dock.title())
                     .id(egui::Id::unique(("float", dock.id(), salt)))
                     .open(&mut open)
+                    .esc_closes(false)
                     .default_size(dock.float_size())
                     .default_pos(dock.float_pos(area))
                     .resizable(true);

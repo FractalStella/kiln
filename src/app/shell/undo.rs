@@ -203,7 +203,7 @@ impl Shell {
                 new_file = true;
             }
             if kf1 {
-                s.help.open = !s.help.open;
+                s.toggle_help();
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;
@@ -352,7 +352,6 @@ impl Shell {
             }
             s.shared.sync_events();
             tabs::set_current_tab("");
-            new_file |= tabs::take_new_file();
             if s.baseline.is_none() && s.frame >= s.baseline_frame {
                 s.baseline = Some(s.current_fp(true));
             }

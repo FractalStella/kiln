@@ -21,7 +21,6 @@ const MENUS: &[&str] = &[
     "menu::right_click(",
     "menu::at_point(",
     "menu::sub(",
-    "menu::sub_stays(",
     "menu::more(",
     "menu::icon(",
     "menu::named(",
@@ -53,13 +52,14 @@ const NOT_ROWS: &[&str] = &[
 const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];
 
 const RULES: &[Rule] = &[
+    Rule { job: "second-menu", marks: &["\"☰\""], home: &[], instead: "Tab::menus: a module's menu is in Kiln's one ☰" },
     Rule {
         job: "window",
         marks: &["Window::new(", "Modal::new("],
-        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/help.rs", "src/ui/dock/", "src/ui/theme/chrome.rs"],
-        instead: "ui::dialog (today theme::dialog_window), or a dock panel",
+        home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/help.rs", "src/ui/dock/"],
+        instead: "ui::dialog, or a dock panel",
     },
-    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout (today dock::drop_panel)" },
+    Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout" },
     Rule {
         job: "side-panel",
         marks: &["Panel::left(", "Panel::right(", "Panel::top(", "Panel::bottom("],
@@ -79,7 +79,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "colour-picker",
         marks: &["color_edit_button", "color_picker::"],
-        home: &["src/ui/colour/", "src/ui/theme/kit.rs"],
+        home: &["src/ui/colour.rs", "src/ui/colour/"],
         instead: "ui::colour",
     },
     Rule {
@@ -112,7 +112,7 @@ const RULES: &[Rule] = &[
     Rule {
         job: "key",
         marks: &["key_pressed(", "consume_key(", "consume_shortcut("],
-        home: &["src/ui/keymap.rs", "src/ui/actions.rs", "src/ui/key_list.rs"],
+        home: &["src/ui/keymap.rs", "src/ui/actions.rs", "src/ui/key_list.rs", "src/ui/dialog"],
         instead: "ui::key_list, or theme::esc_pressed and its neighbours",
     },
     Rule { job: "old-help", marks: &["fn help(&self)", "fn commands(&self)"], home: &["src/modules/mod.rs"], instead: "ui::key_list" },

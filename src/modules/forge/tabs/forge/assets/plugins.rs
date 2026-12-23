@@ -148,7 +148,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                     ui.label(
                         RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
                     );
-                    crate::forge_ui::tip(
+                    crate::ui::tip::titled(
                         crate::theme::kit::chip(
                             ui,
                             if p.enabled { "On" } else { "Off" },
@@ -185,7 +185,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
         theme::row(ui, |ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_id).hint_text("plugin_id").desired_width(130.0));
             ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_name).hint_text("Name").desired_width(150.0));
-            if crate::forge_ui::tip(
+            if crate::ui::tip::titled(
                 crate::theme::btn(ui, "+ New plugin"),
                 "Make a plugin",
                 "Creates addons/<id>/ with a manifest and a starter script that adds an event command. Switch it on when you are ready.",

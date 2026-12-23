@@ -16,15 +16,7 @@ impl Img {
 
 pub use crate::gfx::brush::live::bayer_t;
 
-pub fn hex2rgb(h: &str) -> Option<[u8; 3]> {
-    let h = h.trim().trim_start_matches('#');
-    let h: String = if h.len() == 3 { h.chars().flat_map(|c| [c, c]).collect() } else { h.to_string() };
-    if h.len() != 6 {
-        return None;
-    }
-    let n = u32::from_str_radix(&h, 16).ok()?;
-    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
-}
+pub use crate::util::color::parse_rgb as hex2rgb;
 pub use crate::util::color::rgb_hex as rgb2hex;
 
 pub fn palette_presets() -> Vec<(&'static str, Vec<&'static str>)> {

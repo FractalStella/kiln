@@ -127,10 +127,7 @@ pub(super) fn tip(action: &Action) -> String {
 
 /// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
 pub(super) fn menu_label(action: &Action) -> String {
-    match crate::ui::keymap::keys_label(TAB, action) {
-        Some(k) => format!("{}  {k}", action.label),
-        None => action.label.to_string(),
-    }
+    crate::ui::keymap::menu_label(TAB, action)
 }
 
 /// The keys alone, "" when none.

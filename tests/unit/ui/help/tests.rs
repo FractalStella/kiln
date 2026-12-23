@@ -40,13 +40,11 @@ fn a_search_finds_words_keys_and_groups() {
 
 #[test]
 fn a_key_is_changed_in_the_window() {
-    let mut help = HelpWindow { open: true, ..Default::default() };
+    let mut help = HelpWindow::default();
     let mut h =
         Harness::builder().with_size(egui::vec2(900.0, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().build_ui(
             move |ui| {
-                if help.open {
-                    help.show(ui.ctx(), &pages(), Some("tiles"), &[("Tiles", "Lay out rooms".to_string())]);
-                }
+                help.show(ui.ctx(), &pages(), Some("tiles"), &[("Tiles", "Lay out rooms".to_string())]);
             },
         );
     h.run_steps(4);

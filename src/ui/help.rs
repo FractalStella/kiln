@@ -80,22 +80,14 @@ enum Pick {
 
 #[derive(Default)]
 pub struct HelpWindow {
-    pub open: bool,
     pick: Pick,
     filter: String,
     editor: KeyEditor,
 }
 
 impl HelpWindow {
-    /// Call while it is not open: the next F1 starts afresh.
-    pub fn closed(&mut self) {
-        self.editor.stop();
-        self.pick = Pick::Here;
-        self.filter.clear();
-    }
-
-    /// Draws the window; call it while `open`. `here` is the module on screen; `about` has a title and a text for each of its tabs.
-    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>, about: &[(&str, String)]) {
+    /// Draws the window. False once it was closed. `here` is the module on screen; `about` has a title and a text for each of its tabs.
+    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>, about: &[(&str, String)]) -> bool {
         let all: Vec<&'static KeyList> = pages.iter().flat_map(|p| p.lists.iter().copied()).collect();
         self.editor.listen(ctx, &all);
         let recording = super::shortcuts_window::recording(ctx);
@@ -116,7 +108,7 @@ impl HelpWindow {
                 let height = (screen.y - LIST_CHROME_H).max(LIST_MIN_H);
                 egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| self.body(ui, pages, here, about));
             });
-        self.open = open && (recording || !theme::pressed_outside_windows(ctx));
+        open && (recording || !theme::pressed_outside_windows(ctx))
     }
 
     /// The search field, the module picker, and the button that puts back the default keys.
@@ -187,9 +179,11 @@ impl HelpWindow {
                         theme::section(ui, group);
                     }
                     for action in rows {
-                        match action.mouse {
-                            Some(gesture) => mouse_row(ui, action.label, gesture),
-                            None => self.editor.row(ui, list, action),
+                        if action.mouse.is_none() || action.code_keys().is_some() {
+                            self.editor.row(ui, list, action);
+                        }
+                        if let Some(gesture) = action.mouse {
+                            mouse_row(ui, action.label, gesture);
                         }
                     }
                 }

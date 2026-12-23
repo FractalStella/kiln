@@ -610,6 +610,7 @@ impl BuildTab {
         window::Window::new(format!("Material nodes: {name}"))
             .id(egui::Id::unique("material_nodes"))
             .open(&mut open)
+            .esc_closes(false)
             .default_size(vec2(900.0, 520.0))
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {

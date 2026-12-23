@@ -17,6 +17,7 @@ use std::{
 
 pub(crate) mod actions;
 mod adjust;
+mod adjust_panel;
 mod adjust_ui;
 mod aids;
 mod anim;
@@ -65,7 +66,6 @@ mod ops;
 mod parts;
 mod pen_curve;
 mod pinned;
-mod pressure_panel;
 mod preview;
 mod quick;
 mod quick_panel;
@@ -264,6 +264,10 @@ enum ResizeMode {
     Crop,
 }
 enum Dialog {
+    /// Paint's own settings (`settings_page`).
+    Settings,
+    /// Make a palette from the canvas's colours.
+    Extract,
     New(Box<new_texture::Form>),
     /// `anchor` is the 3x3 cell the picture keeps when cropping: (0, 0) top-left, (1, 1) centre.
     Resize {
@@ -317,7 +321,7 @@ struct Saved {
     cur: Option<u32>,
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
-    wheel: crate::theme::colour_wheel::Shape,
+    wheel: crate::ui::colour::wheel::Shape,
     /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
     kit: Option<tool_kit::ToolKit>,
     /// The canvases with a tab, in order (QA-0121).
@@ -394,7 +398,7 @@ pub struct Paint {
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-    /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
+    /// The adjustments' and filters' settings, and the one that is open with its live preview (adjust_ui.rs).
     adjust: adjust::Params,
     live: Option<adjust_ui::Live>,
     /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
@@ -437,7 +441,6 @@ pub struct Paint {
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
-use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
@@ -598,8 +601,14 @@ impl Tab for Paint {
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
+        if std::mem::take(&mut self.canvases.copy_wanted)
+            && let Some(d) = &doc
+        {
+            let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
+            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
+        }
         if doc.is_some() {
-            crate::theme::edge_bar(ui, "paint_tool_bar", true, |ui| self.tool_bar(ui, &mut doc));
+            crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
         let here = match (doc.as_mut(), self.mouse) {
             (Some(d), Some((x, y))) if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h => Some(((x, y), d.seen(x, y))),
@@ -607,7 +616,7 @@ impl Tab for Paint {
         };
         // With no canvas there are no facts to show, so the bar is there only while it holds a message.
         if doc.is_some() || !self.status.is_empty() {
-            crate::theme::edge_bar(ui, "paint_status", false, |ui| self.status_bar(ui, doc.as_ref(), here));
+            self.status_bar(ui, doc.as_ref(), here);
         }
         if !hidden {
             egui::Panel::left("paint_tools")
@@ -621,7 +630,7 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                self.canvas_tabs_row(ui, cx);
+                self.canvas_tabs_row(ui, cx, &mut doc);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -638,7 +647,7 @@ impl Tab for Paint {
             None => {}
         }
         self.references_ui(&ctx);
-        self.adjust_window(&ctx, &mut doc);
+        self.adjust_tick(&ctx, &mut doc);
         self.fx_drag_settle(&ctx, &mut doc);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
@@ -737,7 +746,7 @@ impl Tab for Paint {
         Some(h.finish().max(1))
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        // An open adjustment's preview is not saved: its canvas is saved as it was before the window opened.
+        // An open adjustment's preview is not saved: its canvas is saved as it was before it opened.
         let held: HashMap<u32, PixBuf> = self.canvases.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
         for d in self.canvases.docs.values() {
             if d.push_at.get().is_some() {

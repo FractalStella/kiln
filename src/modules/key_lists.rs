@@ -13,8 +13,9 @@ static TABLE: &[(&str, &[&KeyList])] = &[
     ("level", &[&scene::LEVEL]),
     ("dialogue", &[&super::story::key_lists::STORY]),
     ("font", &[&super::fonts::key_lists::FONTS]),
-    ("board", &[&super::board::key_lists::BOARD]),
-    ("ref", &[&super::refboard::key_lists::REF]),
+    ("board", &[&super::board::tabs::board::actions::KEYS]),
+    ("ref", &[&super::refboard::tabs::refboard::actions::KEYS]),
+    ("notes", &[&super::notes::tabs::notes::actions::KEYS]),
     ("code", &[&super::code::key_lists::CODE]),
     #[cfg(feature = "m-engine")]
     ("engine", &[&super::forge::tabs::forge::keymap::KEYS]),

@@ -284,7 +284,7 @@ impl Paint {
     /// taken out.
     fn entry_button(&self, ui: &mut egui::Ui, e: &Entry) -> egui::Response {
         let tile = vec2(size::TOOL_BUTTON, size::TOOL_BUTTON);
-        let flyout_tip = crate::ui::dock::flyout::tip;
+        let flyout_tip = crate::ui::tip::card;
         let gone = |ui: &mut egui::Ui, what: &str| {
             let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
             super::pinned::button_back(ui.painter(), rect, false, resp.hovered());
@@ -320,7 +320,7 @@ impl Paint {
                 let (rect, resp) = ui.allocate_exact_size(tile, Sense::click_and_drag());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &hex));
                 super::pinned::button_back(ui.painter(), rect, false, resp.hovered());
-                super::colour_panel::swatch(ui.painter(), rect.shrink(size::GAP_S), *c, false);
+                crate::ui::colour::swatch(ui.painter(), rect.shrink(size::GAP_S), Some(crate::ui::colour::opaque(*c)));
                 if lit {
                     // The current colour is ringed in the ember, as in the Colour dock.
                     let ring = egui::Stroke::new(size::SELECTED_EDGE, crate::theme::ACCENT);

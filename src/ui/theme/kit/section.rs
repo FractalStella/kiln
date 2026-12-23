@@ -98,6 +98,7 @@ pub struct Fold<'a> {
     title: WidgetText,
     id: egui::IdSalt,
     default_open: bool,
+    unfold: bool,
     plain: bool,
     help: &'a str,
     icon: Option<PaintIcon<'a>>,
@@ -114,7 +115,7 @@ impl<'a> Fold<'a> {
     pub fn new(title: impl Into<WidgetText>) -> Self {
         let title = title.into();
         let id = egui::IdSalt::new(title.text());
-        Fold { title, id, default_open: false, plain: false, help: "", icon: None }
+        Fold { title, id, default_open: false, unfold: false, plain: false, help: "", icon: None }
     }
     pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
         self.id = egui::IdSalt::new(id_salt);
@@ -122,6 +123,11 @@ impl<'a> Fold<'a> {
     }
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
+        self
+    }
+    /// Opens it in this frame when `now`, for a button elsewhere that leads to it. It can be folded again after.
+    pub fn unfold(mut self, now: bool) -> Self {
+        self.unfold = now;
         self
     }
     /// A quiet row instead of a band: for a tree, or a few rare settings inside a group.
@@ -151,6 +157,10 @@ impl<'a> Fold<'a> {
         let quiet = self.quiet(ui);
         let id = ui.make_persistent_id(self.id);
         let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, self.default_open);
+        if self.unfold {
+            state.set_open(true);
+            state.store(ui.ctx());
+        }
         if !quiet {
             ui.add_space(SECTION_ABOVE);
         }

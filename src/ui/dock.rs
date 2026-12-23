@@ -5,6 +5,7 @@ pub mod adaptive;
 pub mod flyout;
 pub mod host;
 pub mod movable;
+pub mod popout;
 pub mod tree;
 pub mod workspace;
 
@@ -72,6 +73,19 @@ pub fn folded_height() -> f32 {
 /// The height of an open panel whose body is `body` tall.
 pub fn open_height(body: f32) -> f32 {
     folded_height() + size::GAP_S + body + size::INSET
+}
+
+/// The part of a floating header that moves it: all but its `buttons` at the right, whose presses are their own. Sense
+/// it with `Sense::click_and_drag`: one that senses only drags starts on the press, so a mere click near a window edge
+/// would dock the panel there.
+fn grab_area(header: Rect, buttons: usize) -> Rect {
+    let taken = size::INSET + buttons as f32 * (size::CONTROL + size::GAP_S);
+    header.with_max_x((header.right() - taken).max(header.left()))
+}
+
+/// Whether a header is being moved: egui also calls a long press without a move a drag, and that must not pick it up.
+fn moves(r: &egui::Response) -> bool {
+    r.dragged() && r.drag_delta() != egui::Vec2::ZERO
 }
 
 fn control_height(rows: usize) -> f32 {
@@ -233,8 +247,8 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             if resp.clicked() {
                 picked = Some(i);
             }
-            let resp = theme::steady_tip(resp.on_hover_cursor(egui::CursorIcon::Grab), |ui| {
-                ui.label(format!("Drag to move {}", tab.name));
+            let resp = crate::ui::tip::steady_at(resp.on_hover_cursor(egui::CursorIcon::Grab), egui::RectAlign::TOP_START, |ui| {
+                ui.label(tab.name);
             });
             if resp.dragged() || resp.drag_stopped() {
                 drag = Some(resp);
@@ -257,9 +271,6 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             picked = Some(i);
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
-        let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("Drag to move {}", tab.name));
-        });
         if resp.dragged() || resp.drag_stopped() || (on && drag.is_none()) {
             drag = Some(resp);
             drag_index = i;
@@ -429,8 +440,8 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
         if resp.has_focus() {
             p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
         }
-        let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("{}: open as a card. Drag to the other side to move it", tab.name));
+        let resp = crate::ui::tip::steady_at(resp, egui::RectAlign::TOP_START, |ui| {
+            ui.label(tab.name);
         });
         if resp.clicked() {
             clicked = Some(i);
@@ -508,23 +519,32 @@ pub fn card(
     if *pinned {
         return true;
     }
-    !dismissed(ctx, area.response.rect, keep)
+    !dismissed(ctx, card_id(id), area.response.rect, keep)
 }
 
 /// Whether Esc, or a press outside `inside` and `keep`, closes a card this frame. A press while one of egui's own
 /// popups is open (the list of a drop-down inside the card) only closes that popup: egui keeps one popup open at a
-/// time, so the card cannot be one of them and has to tell those presses apart itself.
-fn dismissed(ctx: &egui::Context, inside: Rect, keep: Rect) -> bool {
-    let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    let away = !egui::Popup::is_any_open(ctx)
+/// time, so the card `id` cannot be one of them and has to tell those presses apart itself. The Esc that closes the
+/// card is taken, so it does not also clear a selection; a dialog over the card has the keys and presses to itself.
+fn dismissed(ctx: &egui::Context, id: egui::Id, inside: Rect, keep: Rect) -> bool {
+    let list_open = egui::Popup::is_any_open(ctx);
+    // The list may already have closed on this Esc: what counts is whether it was open the frame before.
+    let key = id.with("list_was_open");
+    let list_was_open = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(key), list_open));
+    if ctx.memory(|m| m.top_modal_layer()).is_some() {
+        return false;
+    }
+    let esc = !list_open && !list_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let away = !list_open
         && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !inside.contains(p) && !keep.contains(p)));
     esc || away
 }
 
 /// A drop-down panel under `anchor` (a tool bar button), like Procreate's brush settings: framed like a floating
 /// dock, opaque like every floating window (docs/design.md), above the work area. Esc or a press outside it and the
-/// button closes it; the answer says whether it is still open. `width` is the body's width.
-pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> bool {
+/// button closes it. The answer says whether it is still open, and where it was drawn. `width` is the body's width.
+/// Modules use `popout::Popout`, which can be pinned.
+pub(crate) fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> (bool, Rect) {
     let frame = egui::Frame::new()
         .fill(theme::DOCK)
         .stroke(Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR))
@@ -543,7 +563,8 @@ pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body:
                 });
             });
         });
-    !dismissed(ctx, area.response.rect, anchor)
+    let rect = area.response.rect;
+    (!dismissed(ctx, card_id(id), rect, anchor), rect)
 }
 
 #[cfg(test)]

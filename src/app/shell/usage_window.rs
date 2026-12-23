@@ -29,7 +29,6 @@ const FAINT: u8 = 70;
 
 #[derive(Default)]
 pub(super) struct UsageView {
-    pub open: bool,
     chosen: Option<String>,
     // Exported files from testers: (file name, counts, shown).
     added: Vec<(String, Data, bool)>,
@@ -52,8 +51,10 @@ impl Shell {
     pub(super) fn usage_windows(&mut self, ctx: &egui::Context) {
         self.usage_question(ctx);
         self.usage_take_imports();
-        if self.usage.open {
+        if matches!(self.info, Some(Info::Usage)) {
             self.usage_dashboard(ctx);
+        } else {
+            self.usage.confirm_reset = false;
         }
     }
 
@@ -180,11 +181,9 @@ impl Shell {
             });
         });
         if to_prefs {
-            self.show_prefs = true;
-        }
-        if !open {
-            self.usage.open = false;
-            self.usage.confirm_reset = false;
+            self.info = Some(Info::Prefs);
+        } else if !open {
+            self.info = None;
         }
     }
 

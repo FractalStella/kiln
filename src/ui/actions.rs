@@ -103,7 +103,7 @@ impl Action {
 
     /// True (once) when its keys were pressed this frame; the press is consumed.
     /// Keys without Ctrl or Alt are ignored while a text field has focus, so typing
-    /// "b" in a name does not pick the brush.
+    /// "b" in a name does not pick the brush. Neither is Ctrl+A: it selects the field's text.
     pub fn pressed(&self, i: &mut InputState, typing: bool) -> bool {
         self.pressed_with(self.keys, i, typing)
     }
@@ -112,7 +112,8 @@ impl Action {
     /// so Ctrl+Shift+C does not also run the action on Ctrl+C.
     pub fn pressed_with(&self, keys: Option<KeyboardShortcut>, i: &mut InputState, typing: bool) -> bool {
         let Some(k) = keys else { return false };
-        if typing && !(k.modifiers.command || k.modifiers.ctrl || k.modifiers.alt) {
+        let of_the_field = k.logical_key == Key::A && k.modifiers.matches_exact(Modifiers::COMMAND);
+        if typing && (of_the_field || !(k.modifiers.command || k.modifiers.ctrl || k.modifiers.alt)) {
             return false;
         }
         let at = i.events.iter().position(|e| {

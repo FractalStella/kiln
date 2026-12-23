@@ -1,7 +1,9 @@
 use super::*;
 
+/// The pop-outs and Filter are left out: a tool bar button or an open filter shows them.
 fn all_panels() -> Vec<String> {
-    let mut v: Vec<String> = PANELS.iter().map(|p| p.0.to_string()).collect();
+    let popouts = [drops::BRUSH, drops::GRADIENT, drops::SYMMETRY, adjust_panel::PANEL];
+    let mut v: Vec<String> = PANELS.iter().map(|p| p.0.to_string()).filter(|p| !popouts.contains(&p.as_str())).collect();
     v.sort();
     v
 }

@@ -1,28 +1,5 @@
 use super::*;
 
-/// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
-/// egui's own tooltips now do the same for a pen (`ui::pointer::steady_hover` hides its shiver from egui), so this only
-/// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155).
-pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let key = resp.id.with("steady_tip");
-    let ctx = resp.ctx.clone();
-    // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
-    let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
-    if !resp.hovered() || menu_open || ctx.input(|i| i.pointer.any_down()) {
-        ctx.data_mut(|d| d.remove::<f64>(key));
-        return resp;
-    }
-    let now = ctx.input(|i| i.time);
-    let start = ctx.data_mut(|d| *d.get_temp_mut_or(key, now));
-    let wait = f64::from(ctx.global_style().interaction.tooltip_delay) - (now - start);
-    if wait > 0.0 {
-        ctx.request_repaint_after_secs(wait as f32);
-    } else {
-        resp.show_tooltip_ui(add);
-    }
-    resp
-}
-
 /// Padding at the chip's ends and the width of its icon cell.
 const CHIP_PAD: f32 = 12.0;
 const CHIP_ICON: f32 = 14.0;
@@ -84,27 +61,6 @@ pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> crate::theme::ki
 
 pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> crate::theme::kit::Slider<'a> {
     crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
-}
-
-pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
-    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut b = [to(c[0]), to(c[1]), to(c[2])];
-    let r = crate::theme::kit::color_edit_button_srgb(ui, &mut b);
-    if r.changed() {
-        *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0];
-    }
-    r
-}
-
-pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response {
-    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3]));
-    let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend);
-    if r.changed() {
-        let u = b.to_srgba_unmultiplied();
-        *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0];
-    }
-    r
 }
 
 pub const EXPORT_WIDTH: f32 = 300.0;
@@ -403,30 +359,6 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
     let words = id.replace(['_', '-'], " ");
     let mut c = words.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-// `right` is laid out right to left: add the main action first so it ends up right-most.
-pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
-    // No side margin of its own: the bar keeps size::INSET at each end.
-    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(
-        ui,
-        |ui| {
-            heat_lines(ui, ui.max_rect().expand2(vec2(0.0, 6.0)), 0.4);
-            let height = ui.spacing().interact_size.y;
-            crate::theme::bar(
-                ui,
-                id,
-                height,
-                crate::theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) },
-            );
-            let under = ui.min_rect().expand2(vec2(0.0, 5.0));
-            ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
-                Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
-                0.0,
-                SEPARATOR,
-            );
-        },
-    );
 }
 
 /// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's

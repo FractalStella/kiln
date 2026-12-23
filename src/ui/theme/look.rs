@@ -154,10 +154,19 @@ pub fn control(p: &Painter, rect: Rect, state: State) {
 /// The one filled button of a screen. Its label is TEXT_ON_ACCENT in every state: hovered it gains an outline and
 /// pressed it darkens, because a lighter orange would swallow the label.
 pub fn main(p: &Painter, rect: Rect, state: State) {
+    filled(p, rect, state, ACCENT_FILL);
+}
+
+/// `main` for a button that removes something for good.
+pub fn danger(p: &Painter, rect: Rect, state: State) {
+    filled(p, rect, state, DANGER_FILL);
+}
+
+fn filled(p: &Painter, rect: Rect, state: State, colour: Color32) {
     let fill = match state {
-        State::Off => a(ACCENT_FILL, 90),
-        State::Pressed => ACCENT_FILL.lerp_to_gamma(SHADOW, 0.3),
-        _ => ACCENT_FILL,
+        State::Off => a(colour, 90),
+        State::Pressed => colour.lerp_to_gamma(SHADOW, 0.3),
+        _ => colour,
     };
     p.rect_filled(rect, ROUND, fill);
     if state == State::Hover {

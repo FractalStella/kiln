@@ -154,6 +154,7 @@ impl Engine {
         window::Window::new("Stage settings")
             .default_height(crate::theme::size::CARD_H)
             .open(&mut open)
+            .esc_closes(!was_rebinding)
             .default_width(480.0)
             .collapsible(false)
             .show(ctx, |ui| {
@@ -240,9 +241,6 @@ impl Engine {
                     }
                 }
             });
-        if theme::esc_pressed(ctx) {
-            open = false;
-        }
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {
                 self.set_feature(section, key, on);

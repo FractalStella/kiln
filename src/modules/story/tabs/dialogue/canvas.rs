@@ -1,17 +1,34 @@
-use super::model::*;
-use super::{DialogueTab, Images};
-use eframe::egui::{self, Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
-use std::collections::HashMap;
+//! Story's conversation on the shared node canvas (`ui::nodekit`): what a node looks like closed, and what the canvas
+//! does to the graph. A node is edited in the Properties panel (properties.rs).
 
-pub const HDR: f32 = 24.0;
-pub const ROW: f32 = 22.0;
-pub const PAD: f32 = 6.0;
-/// Kiln never zooms out further than this on its own: node text gets too small to read. The Fit button still shows everything.
-pub const READ_ZOOM: f32 = 0.75;
-/// Below this zoom a node shows only its name, at a fixed text size.
-const TITLE_ZOOM: f32 = 0.6;
-/// The furthest out the Fit button goes.
-pub const FIT_ALL_ZOOM: f32 = 0.2;
+use super::model::*;
+use super::{DialogueTab, Images, portrait_tex};
+use crate::theme::text::{BODY, SMALL};
+use crate::ui::nodekit::{self, Card, Choice, HEAD, Habits, Layout, Link, NodeGroup, Nodes, ROW, Socket};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, Ui, Vec2, pos2, vec2};
+use std::collections::{BTreeSet, HashMap};
+
+/// Beside the text of a node, and around its rows.
+const PAD: f32 = 10.0;
+const ROW_PAD: f32 = 6.0;
+/// One line of a node's text, and the room under the last one.
+const LINE: f32 = 16.0;
+const FOOT: f32 = 8.0;
+/// About the width of a letter at `text::BODY`, on the wide side: a height is needed where nothing can be measured
+/// (Tidy, a docked node), and a card with room to spare is better than one that cuts its text.
+const LETTER: f32 = 7.0;
+/// The longest text shown on the canvas; the Properties panel has all of it.
+const LINE_ROWS: usize = 4;
+const NOTE_ROWS: usize = 14;
+/// Below this a double click on a text shows it at full size first, so that it can be typed in.
+const TYPING_ZOOM: f32 = 0.75;
+/// The gap to a node added to the right of another, and between nodes added to one node's several ways out.
+const BESIDE: f32 = 46.0;
+const BRANCH_STEP: f32 = 60.0;
+/// How far a detached node moves aside, clear of the widest node.
+const DETACH: f32 = 300.0;
+/// The speaker's picture in the header.
+const FACE: f32 = 18.0;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -20,25 +37,82 @@ pub fn node_w(ty: Ty) -> f32 {
         _ => 244.0,
     }
 }
-fn text_h(n: &Node) -> f32 {
+
+/// How many lines `text` takes in `width`, at least one and at most `most`.
+fn text_rows(text: &str, width: f32, most: usize) -> usize {
+    let letters = (width / LETTER) as usize;
+    text.lines().map(|l| l.chars().count().div_ceil(letters).max(1)).sum::<usize>().max(1).min(most)
+}
+
+fn lines_of(n: &Node) -> usize {
     match n.ty {
-        Ty::Line => 96.0,
-        Ty::Choice | Ty::Random => 0.0,
-        Ty::Comment => {
-            let lines: usize = n.text.lines().map(|l| l.chars().count().div_ceil(34).max(1)).sum::<usize>().max(1);
-            lines.clamp(8, 14) as f32 * 14.5 + 12.0
-        }
-        _ => 22.0,
+        Ty::Line => text_rows(&n.text, node_w(n.ty) - 2.0 * PAD, LINE_ROWS),
+        Ty::Comment => text_rows(&n.text, node_w(n.ty) - 2.0 * PAD, NOTE_ROWS),
+        _ => 0,
     }
 }
+
+fn row_count(n: &Node) -> usize {
+    match n.ty {
+        Ty::Choice | Ty::Random | Ty::Condition => n.port_count(),
+        Ty::Set | Ty::Call => 1,
+        _ => 0,
+    }
+}
+
 pub fn node_h(n: &Node) -> f32 {
-    HDR + PAD + text_h(n) + n.port_count() as f32 * ROW + 4.0
+    let body = lines_of(n) as f32 * LINE + row_count(n) as f32 * ROW;
+    if body > 0.0 { HEAD + body + FOOT } else { HEAD }
 }
-pub fn port_pos(n: &Node, i: usize) -> Pos2 {
-    pos2(n.x + node_w(n.ty), n.y + HDR + PAD + text_h(n) + i as f32 * ROW + ROW / 2.0)
+
+pub fn node_rect(n: &Node) -> Rect {
+    Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)))
 }
-pub fn in_pos(n: &Node) -> Pos2 {
-    pos2(n.x, n.y + HDR / 2.0)
+
+/// Where output `i` sits, from the node's corner: on its row when there are several ways out, else in the header.
+fn out_at(n: &Node, i: usize) -> Vec2 {
+    let branches = matches!(n.ty, Ty::Choice | Ty::Random | Ty::Condition);
+    vec2(node_w(n.ty), if branches { HEAD + (i as f32 + 0.5) * ROW } else { HEAD * 0.5 })
+}
+
+/// The rows of a node: what it says, and what goes with it at the right.
+fn rows_of(n: &Node) -> Vec<(String, String)> {
+    let or = |s: &str, other: &str| if s.trim().is_empty() { other.to_string() } else { s.to_string() };
+    match n.ty {
+        Ty::Choice => n.options.iter().map(|o| (or(&o.text, "(empty)"), o.cond.clone())).collect(),
+        Ty::Condition => vec![(or(&n.expr, "(no condition)"), "yes".into()), ("otherwise".into(), "no".into())],
+        Ty::Set => vec![(or(&n.variable, "?"), format!("{} {}", n.op, n.value))],
+        Ty::Call => vec![(or(&n.func, "?"), n.args.join(", "))],
+        Ty::Random => {
+            let all: f64 = n.outs.iter().map(|o| o.weight).sum();
+            let share = |w: f64| if all > 0.0 { format!("{:.0}%", w / all * 100.0) } else { String::new() };
+            n.outs.iter().enumerate().map(|(i, o)| (format!("Branch {}", i + 1), share(o.weight))).collect()
+        }
+        _ => vec![],
+    }
+}
+
+fn title_of(d: &Dialogue, n: &Node) -> String {
+    match n.ty {
+        Ty::Line => d.character(&n.speaker).map_or("Narrator".to_string(), |c| c.name.clone()),
+        _ => n.ty.label().to_string(),
+    }
+}
+
+/// The quiet words after the title: the mood of a line, who a choice answers, where a jump goes.
+fn detail_of(d: &Dialogue, g: &Graph, n: &Node) -> String {
+    match n.ty {
+        Ty::Line if n.expression.is_empty() => "neutral".into(),
+        Ty::Line => n.expression.clone(),
+        Ty::Choice => match asked_by(d, g, &n.id) {
+            Some((who, _)) => format!("after {}", who.map_or("the narrator", |c| c.name.as_str())),
+            None => crate::pl(format!("{} option(s)", n.options.len())),
+        },
+        Ty::Jump => d.graphs.iter().find(|g| g.id == n.graph).map_or("(pick a conversation)".to_string(), |g| g.name.clone()),
+        Ty::Wait => format!("{} s", num_text(n.seconds)),
+        Ty::Start => "begins here".into(),
+        _ => String::new(),
+    }
 }
 
 /// One group colour per node kind (docs/design.md, Colours); Jump and Wait only pass the flow on, so they stay quiet.
@@ -58,79 +132,25 @@ pub fn ty_colour(ty: Ty) -> Color32 {
     }
 }
 
-fn glyph(t: Ty) -> &'static str {
-    match t {
-        Ty::Start => "▶",
-        Ty::Line => "💬",
-        Ty::Choice => "⑂",
-        Ty::Condition => "?",
-        Ty::Set => "=",
-        Ty::Call => "ƒ",
-        Ty::Jump => "↪",
-        Ty::Random => "⚄",
-        Ty::Wait => "⏱",
-        Ty::End => "■",
-        Ty::Comment => "✎",
+fn icon(ty: Ty) -> &'static str {
+    match ty {
+        Ty::Start => "play",
+        Ty::Line => "dialogue",
+        Ty::Choice => "git",
+        Ty::Condition => "help",
+        Ty::Set => "pencil",
+        Ty::Call => "bolt",
+        Ty::Jump => "step_over",
+        Ty::Random => "scatter",
+        Ty::Wait => "pause",
+        Ty::End => "stop",
+        Ty::Comment => "paper",
     }
 }
 
-pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
-    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().max(300.0), 40.0), Sense::click(), "Node type");
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::CONTROL);
-    }
-    let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
-    p.rect_filled(tile, 6.0, ty_colour(t));
-    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(crate::theme::text::ICON), crate::theme::BACKGROUND);
-    crate::theme::text_fit(
-        p,
-        pos2(tile.right() + 10.0, r.top() + 12.0),
-        Align2::LEFT_CENTER,
-        t.label(),
-        FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-        crate::theme::TEXT,
-        r.right() - tile.right() - 14.0,
-        false,
-    );
-    crate::theme::text_fit(
-        p,
-        pos2(tile.right() + 10.0, r.top() + 29.0),
-        Align2::LEFT_CENTER,
-        t.desc(),
-        FontId::proportional(crate::theme::text::SMALL),
-        crate::theme::TEXT_MUTED,
-        r.right() - tile.right() - 14.0,
-        false,
-    );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t.label()));
-    resp.on_hover_text(t.desc()).clicked()
-}
-
-pub fn group_rect(g: &Graph, group: &Group) -> Option<Rect> {
-    g.nodes
-        .iter()
-        .filter(|n| group.members.contains(&n.id))
-        .map(|n| Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n))))
-        .reduce(|a, b| a.union(b))
-        .map(|r| Rect::from_min_max(r.min - vec2(18.0, 42.0), r.max + vec2(18.0, 18.0)))
-}
-fn title_of(r: Rect) -> Rect {
-    Rect::from_min_size(r.min, vec2(r.width(), 24.0))
-}
-
-fn anchor_at(g: &Graph, wp: Pos2, reach: f32) -> Option<(String, String, usize)> {
-    g.nodes.iter().find_map(|n| {
-        n.bends.iter().find_map(|(port, list)| {
-            list.iter().position(|q| pos2(q[0], q[1]).distance(wp) <= reach).map(|k| (n.id.clone(), port.clone(), k))
-        })
-    })
-}
 pub fn hex_color(s: &str) -> Option<Color32> {
-    let t = s.trim().trim_start_matches('#');
-    if t.is_ascii() && (t.len() == 6 || t.len() == 8) {
-        let p = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).ok();
-        return Some(Color32::from_rgb(p(0)?, p(2)?, p(4)?));
+    if let Some([r, g, b]) = crate::util::color::parse_rgb(s) {
+        return Some(Color32::from_rgb(r, g, b));
     }
     Some(match s.trim().to_lowercase().as_str() {
         "red" => crate::theme::GROUP_1,
@@ -147,237 +167,516 @@ pub fn hex_color(s: &str) -> Option<Color32> {
         _ => return None,
     })
 }
-fn trunc(s: &str, k: usize) -> String {
-    let t: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if t.chars().count() > k {
-        let mut o: String = t.chars().take(k - 1).collect();
-        o.push('…');
-        o
-    } else {
-        t
+/// A text of a node being typed on the canvas itself: a note, or one option of a choice.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Inline {
+    pub node: String,
+    pub option: Option<usize>,
+    /// It has not had the keyboard yet.
+    pub fresh: bool,
+}
+
+/// The numbers the canvas knows nodes by; the story's own ids are text. A node keeps its number while Kiln is open, so
+/// what is picked or dragged stays the same node from frame to frame.
+#[derive(Default)]
+pub struct Numbers {
+    by_name: HashMap<String, u32>,
+    names: Vec<String>,
+}
+
+impl Numbers {
+    fn of(&mut self, name: &str) -> u32 {
+        if let Some(n) = self.by_name.get(name) {
+            return *n;
+        }
+        self.names.push(name.to_string());
+        let number = self.names.len() as u32;
+        self.by_name.insert(name.to_string(), number);
+        number
+    }
+    fn find(&self, name: &str) -> Option<u32> {
+        self.by_name.get(name).copied()
+    }
+    fn name(&self, number: u32) -> Option<&str> {
+        self.names.get((number as usize).checked_sub(1)?).map(String::as_str)
     }
 }
 
-#[derive(Default, Clone)]
-pub enum Drag {
-    #[default]
-    None,
-    Pan,
-    Node {
-        id: String,
-        off: Vec2,
-        moved: bool,
-    },
-    Wire {
-        node: String,
-        port: usize,
-    },
-    Marquee {
-        from: Pos2,
-    },
-    Bend {
-        node: String,
-        port: String,
-        at: usize,
-    },
-    Frame {
-        members: Vec<String>,
-        last: Pos2,
-    },
-}
-pub struct Menu {
-    pub pos: Pos2,
-    pub world: Pos2,
-    pub from: Option<(String, usize)>,
-}
-#[derive(Clone, PartialEq, Debug)]
-pub enum Inline {
-    Node(String),
-    Option(String, usize),
-    Group(usize),
-}
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Hit {
-    None,
-    Node(usize),
-    Close(usize),
-    Port(usize, usize),
+#[derive(Default)]
+pub struct Cv {
+    pub view: nodekit::View,
+    /// Open the conversation anew at the next frame: another one, or the same one laid out again.
+    pub fit_next: bool,
+    numbers: Numbers,
+    /// Nodes were moved and stand between whole numbers until the pointer lets go.
+    loose: bool,
 }
 
-pub struct Cv {
-    pub card: Option<String>,
-    pub card_fresh: bool,
-    pub pan: Vec2,
-    pub zoom: f32,
-    pub drag: Drag,
-    pub menu: Option<Menu>,
-    pub size: Vec2,
-    pub fit_next: bool,
-    pub drawn: (usize, usize),
-    idx: HashMap<String, usize>,
-    idx_stamp: (String, usize, u64),
-    pub rev: u64,
+/// What the canvas asks of the tab, done after the canvas is drawn.
+enum Ask {
+    AddAfter(String),
+    Duplicate,
+    Unplug(Vec<String>),
+    Detach(String),
+    PlayFrom(String),
+    /// Edit it in the panel.
+    Edit(String),
+    Type(Inline),
 }
-impl Default for Cv {
-    fn default() -> Self {
-        Cv {
-            card: None,
-            card_fresh: false,
-            pan: vec2(30.0, 30.0),
-            zoom: 1.0,
-            drag: Drag::None,
-            menu: None,
-            size: vec2(800.0, 600.0),
-            fit_next: true,
-            drawn: (0, 0),
-            idx: HashMap::new(),
-            idx_stamp: (String::new(), 0, 0),
-            rev: 0,
+
+/// One conversation as the canvas sees it.
+struct Script<'a> {
+    d: &'a mut Dialogue,
+    images: &'a mut Images,
+    numbers: &'a mut Numbers,
+    inline: &'a mut Option<Inline>,
+    gi: usize,
+    /// Where each node is in the conversation's list.
+    index: HashMap<u32, usize>,
+    /// Groups and bends as the canvas keeps them; `save_layout` writes them back into the story's own form.
+    layout: Layout,
+    /// The node drawn over the others: the selected one.
+    top: Option<u32>,
+    playing: Option<u32>,
+    asked: Option<Ask>,
+    moved: bool,
+}
+
+impl<'a> Script<'a> {
+    fn new(
+        d: &'a mut Dialogue,
+        images: &'a mut Images,
+        numbers: &'a mut Numbers,
+        inline: &'a mut Option<Inline>,
+        gi: usize,
+        top: &str,
+        playing: Option<&str>,
+    ) -> Self {
+        let mut s = Script {
+            d,
+            images,
+            numbers,
+            inline,
+            gi,
+            index: HashMap::new(),
+            layout: Layout::default(),
+            top: None,
+            playing: None,
+            asked: None,
+            moved: false,
+        };
+        s.count();
+        s.top = s.numbers.find(top);
+        s.playing = playing.and_then(|id| s.numbers.find(id));
+        for l in s.links() {
+            let bends = s.node(l.from).and_then(|n| n.bends.get(&n.port_id(l.out))).cloned();
+            if let Some(bends) = bends.filter(|b| !b.is_empty()) {
+                s.layout.bends.insert(l.key(), bends);
+            }
+        }
+        for g in &s.d.graphs[gi].groups {
+            let members = g.members.iter().map(|m| s.numbers.of(m)).collect();
+            s.layout.groups.push(NodeGroup { name: g.name.clone(), members });
+        }
+        s
+    }
+
+    fn graph(&self) -> &Graph {
+        &self.d.graphs[self.gi]
+    }
+
+    /// Numbers the nodes again after some came or went.
+    fn count(&mut self) {
+        self.index = self.d.graphs[self.gi].nodes.iter().enumerate().map(|(i, n)| (self.numbers.of(&n.id), i)).collect();
+    }
+
+    fn node(&self, id: u32) -> Option<&Node> {
+        self.graph().nodes.get(*self.index.get(&id)?)
+    }
+
+    fn node_mut(&mut self, id: u32) -> Option<&mut Node> {
+        self.d.graphs[self.gi].nodes.get_mut(*self.index.get(&id)?)
+    }
+
+    fn save_layout(&mut self) {
+        let links = self.links();
+        let groups = self.layout.groups.iter().map(|g| Group {
+            name: g.name.clone(),
+            members: g.members.iter().filter_map(|m| self.numbers.name(*m)).map(str::to_string).collect(),
+        });
+        self.d.graphs[self.gi].groups = groups.collect();
+        for n in &mut self.d.graphs[self.gi].nodes {
+            n.bends.clear();
+        }
+        for l in links {
+            let Some(bends) = self.layout.bends.get(&l.key()).cloned() else { continue };
+            if let Some(n) = self.node_mut(l.from) {
+                n.bends.insert(n.port_id(l.out), bends);
+            }
+        }
+    }
+
+    /// The text field over a note or an option. True when the text changed.
+    fn type_on_card(&mut self, ui: &mut Ui, at: usize, card: Rect) -> bool {
+        let Some(typing) = self.inline.as_mut() else { return false };
+        let Some(n) = self.d.graphs[self.gi].nodes.get_mut(at).filter(|n| n.id == typing.node) else { return false };
+        let below = card.top() + HEAD;
+        let (area, field) = match typing.option {
+            None => {
+                let area = Rect::from_min_max(pos2(card.left() + ROW_PAD, below), card.max - vec2(ROW_PAD, ROW_PAD));
+                (area, crate::theme::kit::TextEdit::multiline(&mut n.text).desired_rows(1))
+            }
+            Some(k) => {
+                let Some(o) = n.options.get_mut(k) else {
+                    *self.inline = None;
+                    return false;
+                };
+                (row_rect(card, k), crate::theme::kit::TextEdit::singleline(&mut o.text))
+            }
+        };
+        let r = ui.put(
+            area,
+            field
+                .id(egui::Id::unique("story_inline"))
+                .font(FontId::proportional(BODY))
+                .desired_width(area.width())
+                .background_color(crate::theme::FIELD),
+        );
+        if typing.fresh {
+            r.request_focus();
+            typing.fresh = false;
+        } else if !r.has_focus() {
+            *self.inline = None;
+        }
+        r.changed()
+    }
+}
+
+fn row_rect(card: Rect, row: usize) -> Rect {
+    let top = card.top() + HEAD + row as f32 * ROW;
+    Rect::from_min_max(pos2(card.left() + ROW_PAD, top + 1.0), pos2(card.right() - ROW_PAD, top + ROW - 1.0))
+}
+
+impl Nodes for Script<'_> {
+    fn ids(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.graph().nodes.iter().filter_map(|n| self.numbers.find(&n.id)).collect();
+        // The last one drawn is on top.
+        ids.sort_by_key(|id| Some(*id) == self.top);
+        ids
+    }
+    fn at(&self, id: u32) -> Pos2 {
+        self.node(id).map_or(Pos2::ZERO, |n| pos2(n.x, n.y))
+    }
+    fn move_by(&mut self, id: u32, by: Vec2) {
+        self.shift(&[id], by);
+    }
+    /// Docked nodes go along; one dragged away on its own comes loose. Bends between two moved nodes keep their shape.
+    fn shift(&mut self, ids: &[u32], by: Vec2) {
+        if by == Vec2::ZERO {
+            return;
+        }
+        let mut together: Vec<String> = ids.iter().filter_map(|id| self.numbers.name(*id)).map(str::to_string).collect();
+        for id in together.clone() {
+            let graph = &mut self.d.graphs[self.gi];
+            if let Some(n) = graph.node_mut(&id)
+                && !together.contains(&n.parent)
+            {
+                n.parent.clear();
+            }
+            for child in children(graph, &id) {
+                if !together.contains(&child) {
+                    together.push(child);
+                }
+            }
+        }
+        for n in self.d.graphs[self.gi].nodes.iter_mut().filter(|n| together.contains(&n.id)) {
+            n.x += by.x;
+            n.y += by.y;
+        }
+        let moved: Vec<u32> = together.iter().filter_map(|id| self.numbers.find(id)).collect();
+        for l in self.links() {
+            if moved.contains(&l.from)
+                && moved.contains(&l.to)
+                && let Some(bends) = self.layout.bends.get_mut(&l.key())
+            {
+                for b in bends {
+                    *b = [b[0] + by.x, b[1] + by.y];
+                }
+            }
+        }
+        self.moved = true;
+    }
+    fn width(&self, id: u32) -> f32 {
+        self.node(id).map_or(nodekit::WIDTH, |n| node_w(n.ty))
+    }
+    fn ground(&self, id: u32) -> Color32 {
+        use crate::theme::{BAR, DECORATION};
+        // A note reads as paper, not as a step of the conversation.
+        if self.node(id).is_some_and(|n| n.ty == Ty::Comment) { BAR.lerp_to_gamma(DECORATION, 0.18) } else { BAR }
+    }
+    fn card(&self, id: u32) -> Option<Card> {
+        let n = self.node(id)?;
+        Some(Card { title: title_of(self.d, n), tip: n.ty.desc(), tint: ty_colour(n.ty), height: node_h(n), removable: n.ty != Ty::Start })
+    }
+    fn head(&mut self, ui: &mut Ui, id: u32, head: Rect, card: &Card) {
+        let Some(n) = self.node(id) else { return };
+        let detail = detail_of(self.d, self.graph(), n);
+        let ty = n.ty;
+        let who = if ty == Ty::Line { self.d.character(&n.speaker) } else { None };
+        let picture = portrait_tex(who, &n.expression);
+        let who = who.map(|c| {
+            let initial: String = c.name.chars().take(1).flat_map(char::to_uppercase).collect();
+            (hex_color(&c.color).unwrap_or(crate::theme::TEXT_MUTED), initial)
+        });
+        let face = picture.and_then(|t| self.images.tex(ui.ctx(), t));
+        let mark = head.left_center() + vec2(PAD + FACE * 0.5, 0.0);
+        let p = ui.painter();
+        match (face, who) {
+            (Some(face), _) => {
+                let size = Vec2::splat(FACE);
+                egui::Image::new((face, size)).corner_radius(FACE * 0.5).paint_at(ui, Rect::from_center_size(mark, size));
+            }
+            (None, Some((ground, initial))) => {
+                let ink = if egui::Rgba::from(ground).intensity() > 0.2 { crate::theme::BACKGROUND } else { crate::theme::TEXT };
+                p.circle_filled(mark, FACE * 0.5, ground);
+                p.text(mark, Align2::CENTER_CENTER, initial, FontId::new(SMALL, crate::theme::semibold()), ink);
+            }
+            (None, None) => crate::theme::glyph(p, icon(ty), mark, card.tint),
+        }
+        let left = mark.x + FACE * 0.5 + 8.0;
+        let font = FontId::new(BODY, crate::theme::semibold());
+        let room = head.right() - PAD - left;
+        let title = pos2(left, head.center().y);
+        let title = crate::theme::text_fit(p, title, Align2::LEFT_CENTER, &card.title, font, crate::theme::TEXT, room, false);
+        let from = title.right() + 8.0;
+        let room = head.right() - PAD - from;
+        // Less room than a few letters: a lone "…" says nothing.
+        if !detail.is_empty() && room > 24.0 {
+            let at = pos2(from, head.center().y);
+            let font = FontId::proportional(SMALL);
+            crate::theme::text_fit(p, at, Align2::LEFT_CENTER, &detail, font, crate::theme::TEXT_MUTED, room, false);
+        }
+    }
+    fn body(&mut self, ui: &mut Ui, id: u32, card: Rect) -> bool {
+        let Some(&at) = self.index.get(&id) else { return false };
+        let Some(n) = self.node(id) else { return false };
+        draw_body(ui.painter(), n, card);
+        if self.inline.as_ref().is_some_and(|i| i.node == n.id) { self.type_on_card(ui, at, card) } else { false }
+    }
+    fn inputs(&self, id: u32) -> Vec<Socket> {
+        if self.node(id).is_none_or(|n| !n.ty.has_input()) {
+            return vec![];
+        }
+        vec![Socket { port: 0, at: vec2(0.0, HEAD * 0.5), colour: crate::theme::TEXT_MUTED, source: None }]
+    }
+    fn outputs(&self, id: u32) -> Vec<Socket> {
+        let Some(n) = self.node(id) else { return vec![] };
+        let socket = |port| Socket { port, at: out_at(n, port), colour: crate::theme::TEXT_MUTED, source: None };
+        (0..n.port_count()).map(socket).collect()
+    }
+    fn links(&self) -> Vec<Link> {
+        let of = |n: &Node| -> Vec<Link> {
+            let Some(from) = self.numbers.find(&n.id) else { return vec![] };
+            let to = |(out, to): (usize, &str)| {
+                let to = self.numbers.find(to)?;
+                let hidden = self.node(to)?.parent == n.id;
+                Some(Link { from, out, to, input: 0, hidden })
+            };
+            n.targets().filter_map(to).collect()
+        };
+        self.graph().nodes.iter().flat_map(of).collect()
+    }
+    fn connect(&mut self, from: u32, out: usize, to: u32, _input: usize) -> Result<(), String> {
+        if from == to {
+            return Err("A node cannot lead to itself".into());
+        }
+        let Some(to) = self.numbers.name(to).map(str::to_string) else { return Ok(()) };
+        if let Some(n) = self.node_mut(from) {
+            n.set_port(&n.port_id(out), &to);
+        }
+        Ok(())
+    }
+    fn disconnect(&mut self, to: u32, _input: usize) {
+        for l in self.links().into_iter().filter(|l| l.to == to) {
+            self.cut(l);
+        }
+    }
+    fn cut(&mut self, link: Link) {
+        if let Some(n) = self.node_mut(link.from) {
+            n.set_port(&n.port_id(link.out), "");
+        }
+    }
+    fn remove(&mut self, id: u32) {
+        let Some(name) = self.numbers.name(id).map(str::to_string) else { return };
+        self.d.graphs[self.gi].remove_node(&name);
+        self.layout.forget(id);
+        self.count();
+    }
+    fn choices(&self) -> Vec<Choice> {
+        ADD_ORDER.iter().map(|t| Choice { group: "", title: t.label(), tip: t.desc(), colour: ty_colour(*t) }).collect()
+    }
+    fn add(&mut self, choice: usize, at: Pos2) -> Option<u32> {
+        self.add_from(choice, at, None)
+    }
+    fn add_from(&mut self, choice: usize, at: Pos2, from: Option<(u32, usize)>) -> Option<u32> {
+        let ty = *ADD_ORDER.get(choice)?;
+        let from = from.and_then(|(node, port)| Some((self.numbers.name(node)?.to_string(), port)));
+        let id = add_node(&mut self.d.graphs[self.gi], ty, at, from);
+        self.count();
+        self.numbers.find(&id)
+    }
+    fn layout(&self) -> &Layout {
+        &self.layout
+    }
+    fn layout_mut(&mut self) -> &mut Layout {
+        &mut self.layout
+    }
+    fn habits(&self) -> Habits {
+        Habits { flow: true, number_keys: true, wheel_zooms: true, names_below: 0.6, zoom: 0.2..=2.0 }
+    }
+    fn menu(&mut self, ui: &mut Ui, picked: &[u32]) -> bool {
+        use crate::ui::menu::{item, item_if};
+        let ids: Vec<String> = picked.iter().filter_map(|id| self.numbers.name(*id)).map(str::to_string).collect();
+        let mut ask = None;
+        if let ([id], Some(n)) = (ids.as_slice(), picked.first().and_then(|id| self.node(*id))) {
+            let after = item_if(ui, free_port(n).is_some(), "plus", "Add after…  Ctrl+Enter");
+            if after.on_disabled_hover_text("It has no free way out").clicked() {
+                ask = Some(Ask::AddAfter(id.clone()));
+            }
+            if n.ty != Ty::Comment && item(ui, "play", "Play from here").clicked() {
+                ask = Some(Ask::PlayFrom(id.clone()));
+            }
+            if !n.parent.is_empty()
+                && item(ui, "separate", "Detach from the node above").on_hover_text("It stays connected, and moves on its own").clicked()
+            {
+                ask = Some(Ask::Detach(id.clone()));
+            }
+        }
+        let can_copy = picked.iter().any(|id| self.node(*id).is_some_and(|n| n.ty != Ty::Start));
+        if item_if(ui, can_copy, "duplicate", "Duplicate  Ctrl+D").on_disabled_hover_text("A conversation has one start").clicked() {
+            ask = Some(Ask::Duplicate);
+        }
+        let wired = self.links().iter().any(|l| picked.contains(&l.from) || picked.contains(&l.to));
+        if item_if(ui, wired, "wire", "Unplug").on_disabled_hover_text("Nothing is connected to it").clicked() {
+            ask = Some(Ask::Unplug(ids.clone()));
+        }
+        if ask.is_some() {
+            self.asked = ask;
+            ui.close();
+        }
+        false
+    }
+    fn kept(&self) -> &'static str {
+        "Every conversation keeps its start"
+    }
+    fn opened(&mut self, id: u32, at: Vec2) {
+        let Some(n) = self.node(id) else { return };
+        let row = ((at.y - HEAD) / ROW).floor();
+        let option = (row >= 0.0 && (row as usize) < n.options.len()).then_some(row as usize);
+        self.asked = Some(match n.ty {
+            Ty::Comment => Ask::Type(Inline { node: n.id.clone(), option: None, fresh: true }),
+            Ty::Choice if option.is_some() => Ask::Type(Inline { node: n.id.clone(), option, fresh: true }),
+            _ => Ask::Edit(n.id.clone()),
+        });
+    }
+    fn playing(&self) -> Option<u32> {
+        self.playing
+    }
+    fn home(&self) -> Option<u32> {
+        self.numbers.find(&self.graph().start).filter(|id| self.index.contains_key(id))
+    }
+}
+
+fn draw_body(p: &egui::Painter, n: &Node, card: Rect) {
+    if !n.parent.is_empty() {
+        // Docked under another node: a short bar instead of a wire.
+        let x = card.left() + 22.0;
+        p.line_segment([pos2(x, card.top() - DOCK_GAP), pos2(x, card.top())], Stroke::new(4.0, ty_colour(n.ty)));
+    }
+    let lines = lines_of(n);
+    if lines > 0 {
+        let text = if n.text.is_empty() { "…".to_string() } else { n.text.clone() };
+        let mut job = egui::text::LayoutJob::simple(text, FontId::proportional(BODY), crate::theme::TEXT, card.width() - 2.0 * PAD);
+        job.wrap.max_rows = lines;
+        let galley = p.layout_job(job);
+        p.with_clip_rect(card.intersect(p.clip_rect())).galley(card.min + vec2(PAD, HEAD), galley, crate::theme::TEXT);
+    }
+    for (i, (left, right)) in rows_of(n).into_iter().enumerate() {
+        let r = row_rect(card, i);
+        p.rect_filled(r, 4.0, crate::theme::CONTROL);
+        let small = FontId::proportional(SMALL);
+        let end = r.right_center() - vec2(ROW_PAD, 0.0);
+        let mut room = r.width() - 2.0 * ROW_PAD;
+        if !right.is_empty() {
+            let right = crate::theme::text_fit(p, end, Align2::RIGHT_CENTER, &right, small, crate::theme::TEXT_MUTED, room * 0.5, false);
+            room -= right.width() + 8.0;
+        }
+        let start = r.left_center() + vec2(ROW_PAD, 0.0);
+        crate::theme::text_fit(p, start, Align2::LEFT_CENTER, &left, FontId::proportional(BODY), crate::theme::TEXT, room, false);
+    }
+}
+
+/// The first way out of a node that leads nowhere yet.
+pub(super) fn free_port(n: &Node) -> Option<usize> {
+    (0..n.port_count()).find(|k| n.port_target(&n.port_id(*k)).is_empty())
+}
+
+/// Adds a node, connected to the way out `from`. A line goes on with the speaker of the line before it.
+fn add_node(g: &mut Graph, ty: Ty, at: Pos2, from: Option<(String, usize)>) -> String {
+    let mut n = Node::new(ty, at.x.round(), at.y.round());
+    let id = n.id.clone();
+    // A note is no part of the conversation, so nothing leads to it.
+    let from = from.filter(|_| ty.has_input());
+    if ty == Ty::Line
+        && let Some((before, _)) = &from
+        && let Some(line) = line_before(g, before)
+    {
+        n.speaker = line.speaker.clone();
+        n.expression = line.expression.clone();
+        n.side = line.side.clone();
+    }
+    g.nodes.push(n);
+    if let Some((node, port)) = from
+        && let Some(f) = g.node_mut(&node)
+    {
+        f.set_port(&f.port_id(port), &id);
+    }
+    id
+}
+
+/// `id` itself if it is a line, else the nearest line that leads to it.
+fn line_before<'a>(g: &'a Graph, id: &str) -> Option<&'a Node> {
+    let mut at = g.node(id)?;
+    // Far enough for any real choice between two lines, and an end for a loop.
+    for _ in 0..7 {
+        if at.ty == Ty::Line {
+            return Some(at);
+        }
+        at = g.nodes.iter().find(|x| x.targets().any(|(_, t)| t == at.id))?;
+    }
+    None
+}
+
+/// Takes out every wire to and from `ids`.
+fn unplug(g: &mut Graph, ids: &[String]) {
+    for n in &mut g.nodes {
+        let all = ids.contains(&n.id);
+        for port in (0..n.port_count()).map(|i| n.port_id(i)).collect::<Vec<_>>() {
+            if all || ids.iter().any(|id| id == n.port_target(&port)) {
+                n.set_port(&port, "");
+                n.bends.remove(&port);
+            }
         }
     }
 }
 
 impl DialogueTab {
-    pub(super) fn fit(&mut self, gi: usize, size: Vec2, min: f32) {
-        let g = &self.d.graphs[gi];
-        if g.nodes.is_empty() {
-            return;
-        }
-        let mut r = Rect::NOTHING;
-        for n in &g.nodes {
-            r = r.union(Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n))));
-        }
-        let z = ((size.x - 60.0) / r.width().max(1.0)).min((size.y - 60.0) / r.height().max(1.0)).clamp(min, 1.0);
-        self.cv.zoom = z;
-        let mut pan = (size - r.size() * z) * 0.5 - r.min.to_vec2() * z;
-        // Too big to show at a readable size: open where the conversation starts.
-        if let Some(s) = g.node(&g.start) {
-            if r.width() * z > size.x - 60.0 {
-                pan.x = 30.0 - s.x * z;
-            }
-            if r.height() * z > size.y - 60.0 {
-                let mid = size.y * 0.5 - (s.y + node_h(s) / 2.0) * z;
-                pan.y = mid.max(size.y - 30.0 - r.max.y * z).min(30.0 - r.min.y * z);
-            }
-        }
-        self.cv.pan = pan;
-    }
-    fn find(&self, g: &Graph, id: &str) -> Option<usize> {
-        if let Some(&i) = self.cv.idx.get(id) {
-            if g.nodes.get(i).is_some_and(|n| n.id == id) {
-                return Some(i);
-            }
-        }
-        g.nodes.iter().position(|n| n.id == id)
-    }
-    fn hit(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32) -> Hit {
-        let wp = ((p - origin) / z).to_pos2();
-        let pr = 9.0 / z.min(1.0);
-        let sel = g.nodes.iter().position(|n| n.id == self.sel);
-        for i in 0..g.nodes.len() {
-            let n = &g.nodes[i];
-            let r = Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n))).expand(pr + 2.0);
-            if !r.contains(wp) {
-                continue;
-            }
-            for k in 0..n.port_count() {
-                if (port_pos(n, k) - wp).length() <= pr {
-                    return Hit::Port(i, k);
-                }
-            }
-        }
-        let order = sel.into_iter().chain((0..g.nodes.len()).rev().filter(|i| Some(*i) != sel));
-        for i in order {
-            let n = &g.nodes[i];
-            let r = Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)));
-            if r.contains(wp) {
-                // Zoomed out, the x is not drawn, so it must not delete.
-                if z >= TITLE_ZOOM
-                    && n.ty != Ty::Start
-                    && Rect::from_min_size(pos2(n.x + r.width() - 22.0, n.y + 3.0), vec2(18.0, 18.0)).contains(wp)
-                {
-                    return Hit::Close(i);
-                }
-                return Hit::Node(i);
-            }
-        }
-        Hit::None
-    }
-    fn input_port_at(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32, exclude: &str) -> Option<usize> {
-        let wp = ((p - origin) / z).to_pos2();
-        let pr = 10.0 / z.min(1.0);
-        g.nodes.iter().position(|n| n.id != exclude && n.ty.has_input() && (in_pos(n) - wp).length() <= pr)
-    }
-    fn wire_pts(a: Pos2, b: Pos2, z: f32) -> [Pos2; 4] {
-        let dx = (40.0f32).max((b.x - a.x).abs() * 0.5) * z;
-        [a, a + vec2(dx, 0.0), b - vec2(dx, 0.0), b]
-    }
-    fn wire_curves(n: &Node, k: usize, to: &Node, origin: Pos2, z: f32) -> Vec<[Pos2; 4]> {
-        let screen = |q: Pos2| origin + q.to_vec2() * z;
-        let mut stops = vec![screen(port_pos(n, k))];
-        if let Some(list) = n.bends.get(&n.port_id(k)) {
-            stops.extend(list.iter().map(|q| screen(pos2(q[0], q[1]))));
-        }
-        stops.push(screen(in_pos(to)));
-        let last = stops.len() - 2;
-        (0..=last)
-            .map(|i| {
-                let (a, b) = (stops[i], stops[i + 1]);
-                if last == 0 {
-                    return Self::wire_pts(a, b, z);
-                }
-                let pull = ((b.x - a.x).abs() * 0.35).max(12.0 * z);
-                [
-                    a,
-                    if i == 0 { a + vec2(pull, 0.0) } else { a + (b - a) * 0.33 },
-                    if i == last { b - vec2(pull, 0.0) } else { b - (b - a) * 0.33 },
-                    b,
-                ]
-            })
-            .collect()
-    }
-    fn wire_at(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32) -> Option<(usize, usize, usize)> {
-        let mut best: Option<(f32, usize, usize, usize)> = None;
-        for (ni, n) in g.nodes.iter().enumerate() {
-            for (k, t) in n.targets() {
-                let Some(ti) = self.find(g, t) else { continue };
-                for (stretch, pts) in Self::wire_curves(n, k, &g.nodes[ti], origin, z).into_iter().enumerate() {
-                    let bez = egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, Stroke::NONE);
-                    let mut prev = pts[0];
-                    for s in 1..=24 {
-                        let q = bez.sample(s as f32 / 24.0);
-                        let d = dist_seg(p, prev, q);
-                        if d < 7.0 && best.is_none_or(|b| d < b.0) {
-                            best = Some((d, ni, k, stretch));
-                        }
-                        prev = q;
-                    }
-                }
-            }
-        }
-        best.map(|b| (b.1, b.2, b.3))
-    }
-    pub(super) fn picked(&self, id: &str) -> bool {
-        self.sel == id || self.more.contains(id)
-    }
     pub(super) fn picked_ids(&self) -> Vec<String> {
         let mut v: Vec<String> = self.more.iter().cloned().collect();
         if !self.sel.is_empty() && !self.more.contains(&self.sel) {
             v.push(self.sel.clone());
         }
         v
-    }
-    pub(super) fn toggle_pick(&mut self, id: &str) {
-        if self.sel.is_empty() {
-            self.sel = id.to_string();
-        } else if self.sel == id {
-            self.more.remove(id);
-            self.sel = self.more.iter().next().cloned().unwrap_or_default();
-            let next = self.sel.clone();
-            self.more.remove(&next);
-        } else if !self.more.remove(id) {
-            self.more.insert(id.to_string());
-        }
     }
     pub(super) fn delete_picked(&mut self) {
         for id in self.picked_ids() {
@@ -422,1004 +721,160 @@ impl DialogueTab {
         self.mark_struct();
     }
     pub(super) fn group_picked(&mut self) {
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
-        let members = self.picked_ids();
-        if members.is_empty() {
-            return;
-        }
-        let g = &mut self.d.graphs[gi];
-        for old in &mut g.groups {
-            old.members.retain(|m| !members.contains(m));
-        }
-        g.groups.retain(|x| !x.members.is_empty());
-        g.groups.push(Group { name: format!("Group {}", g.groups.len() + 1), members });
-        let at = g.groups.len() - 1;
-        self.inline = Some(Inline::Group(at));
-        self.mark_struct();
+        self.cv.view.group_picked();
     }
 
-    fn cut_wire_at(&mut self, gi: usize, p: Pos2, origin: Pos2, z: f32) -> bool {
-        let found = self.wire_at(&self.d.graphs[gi], p, origin, z);
-        if let Some((ni, k, _)) = found {
-            let g = &mut self.d.graphs[gi];
-            let port = g.nodes[ni].port_id(k);
-            g.nodes[ni].set_port(&port, "");
-            g.nodes[ni].bends.remove(&port);
-            true
-        } else {
-            false
+    pub(super) fn detach(&mut self, id: &str) {
+        let Some(gi) = self.gi() else { return };
+        if let Some(n) = self.d.graphs[gi].node_mut(id) {
+            n.parent.clear();
+            n.x += DETACH;
+            self.dirty = true;
         }
     }
+
+    /// Adds a node docked under `parent`.
     pub(super) fn add_child(&mut self, parent: &str, ty: Ty) {
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
-        let Some(p) = self.d.graphs[gi].node(parent).cloned() else { return };
-        let Some(free) = (0..p.port_count()).find(|k| p.port_target(&p.port_id(*k)).is_empty()) else { return };
-        if let Some(id) = self.add_node_at(ty, pos2(p.x, p.y + node_h(&p) + DOCK_GAP), Some((p.id.clone(), free))) {
-            if let Some(n) = self.d.graphs[gi].node_mut(&id) {
-                n.parent = p.id.clone();
-            }
-            self.cv.card = Some(id);
-            self.cv.card_fresh = true;
-        }
-    }
-    fn add_after_selected(&mut self, rect: Rect) {
-        let Some(n) = self.d.graphs.iter().find(|g| g.id == self.gid).and_then(|g| g.node(&self.sel)).cloned() else { return };
-        let free = (0..n.port_count()).find(|k| n.port_target(&n.port_id(*k)).is_empty());
-        let world = pos2(n.x, n.y + node_h(&n) + DOCK_GAP);
-        let origin = rect.min + self.cv.pan;
-        let at = origin + world.to_vec2() * self.cv.zoom;
-        let pos = pos2(
-            at.x.clamp(rect.left() + 8.0, (rect.right() - 270.0).max(rect.left() + 8.0)),
-            at.y.clamp(rect.top() + 8.0, (rect.bottom() - 360.0).max(rect.top() + 8.0)),
-        );
-        self.inline = None;
-        self.cv.card = None;
-        self.cv.menu = Some(Menu { pos, world: world + vec2(20.0, 10.0), from: free.map(|k| (n.id.clone(), k)) });
-    }
-
-    pub(super) fn add_node_at(&mut self, ty: Ty, world: Pos2, from: Option<(String, usize)>) -> Option<String> {
-        let gi = self.d.graphs.iter().position(|g| g.id == self.gid)?;
-        let mut n = Node::new(ty, world.x.round(), world.y.round());
-        let id = n.id.clone();
+        let Some(gi) = self.gi() else { return };
         let g = &mut self.d.graphs[gi];
-        if ty == Ty::Line
-            && let Some((fid, _)) = &from
-        {
-            let mut seen = 0;
-            let mut at = g.node(fid);
-            while let Some(f) = at {
-                if f.ty == Ty::Line {
-                    n.speaker = f.speaker.clone();
-                    n.expression = f.expression.clone();
-                    n.side = f.side.clone();
-                    break;
-                }
-                seen += 1;
-                if seen > 6 {
-                    break;
-                }
-                let id = f.id.clone();
-                at = g.nodes.iter().find(|x| x.targets().any(|(_, t)| t == id));
-            }
+        let Some((at, free)) = g.node(parent).and_then(|p| Some((pos2(p.x, p.y + node_h(p) + DOCK_GAP), free_port(p)?))) else { return };
+        let id = add_node(g, ty, at, Some((parent.to_string(), free)));
+        if let Some(n) = g.node_mut(&id) {
+            n.parent = parent.to_string();
         }
-        g.nodes.push(n);
-        if let Some((fid, k)) = from {
-            if let Some(f) = g.node_mut(&fid) {
-                let port = f.port_id(k);
-                f.set_port(&port, &id);
-            }
-        }
-        self.sel = id.clone();
-        self.cv.card = Some(id.clone());
-        self.cv.card_fresh = true;
-        self.mark_struct();
-        Some(id)
+        self.sel = id;
+        self.more.clear();
+        self.dirty = true;
     }
 
-    pub(super) fn canvas(&mut self, ui: &mut egui::Ui, images: &mut Images) {
-        let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
-        let rect = resp.rect;
-        crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
-        self.cv.size = rect.size();
-        #[cfg(test)]
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique("story_canvas_for_tests"), rect));
+    /// Opens the Add card for a node after the selected one, connected to its first free way out. From the button at
+    /// `button` the node goes to the right, from the keys under it, where the card opens too.
+    pub(super) fn add_after_selected(&mut self, button: Option<Pos2>) {
+        let after = self.gi().and_then(|gi| self.d.graphs[gi].node(&self.sel));
+        let Some(n) = after.filter(|n| button.is_none() || free_port(n).is_some()) else {
+            if let Some(at) = button {
+                self.cv.view.open_add(at);
+            }
+            return;
+        };
+        let free = free_port(n);
+        let r = node_rect(n);
+        let at = match (button, free) {
+            (Some(_), Some(port)) => pos2(r.right() + BESIDE, r.top() + port as f32 * BRANCH_STEP),
+            _ => pos2(r.left(), r.bottom() + DOCK_GAP),
+        };
+        let from = free.map(|port| (self.cv.numbers.of(&n.id), port));
+        self.inline = None;
+        self.cv.view.open_add_at(at, from, button);
+    }
+
+    /// Puts the node being played in the middle of the canvas.
+    pub(super) fn follow_node(&mut self, id: &str) {
+        if let Some(n) = self.gi().and_then(|gi| self.d.graphs[gi].node(id)) {
+            self.cv.view.centre(node_rect(n).center());
+        }
+    }
+
+    pub(super) fn canvas(&mut self, ui: &mut Ui) {
+        let Some(gi) = self.gi() else {
+            let rect = ui.available_rect_before_wrap();
+            ui.allocate_rect(rect, egui::Sense::hover());
+            crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
+            let buttons = ["New conversation", "Add the sample story"];
+            match crate::theme::empty_state(ui, rect, "No conversation yet", "", &buttons) {
+                Some(0) => self.ask_new_graph(),
+                Some(_) => self.sample_asked = true,
+                None => {}
+            }
+            return;
+        };
+        if std::mem::take(&mut self.cv.fit_next) {
+            self.cv.view.reopen();
+        }
         let ctx = ui.ctx().clone();
         if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
-            self.add_after_selected(rect);
+            self.add_after_selected(None);
         }
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
-            if crate::theme::empty_part(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() {
-                self.prompt = Some(super::Prompt {
-                    kind: super::PromptKind::NewGraph,
-                    title: "New conversation",
-                    text: format!("Conversation {}", self.d.graphs.len() + 1),
-                });
-            }
-            return;
-        };
-        if self.cv.fit_next {
-            self.fit(gi, rect.size(), READ_ZOOM);
-            self.cv.fit_next = false;
-        }
-        {
-            let g = &self.d.graphs[gi];
-            let st = (self.gid.clone(), g.nodes.len(), self.cv.rev);
-            if self.cv.idx_stamp != st {
-                self.cv.idx = g.nodes.iter().enumerate().map(|(i, n)| (n.id.clone(), i)).collect();
-                self.cv.idx_stamp = st;
-            }
-        }
+        dock(&mut self.d.graphs[gi], &node_h);
 
-        if resp.hovered() {
-            let sc = ctx.input(|i| i.smooth_scroll_delta.y);
-            let pinch = ctx.input(|i| i.zoom_delta());
-            let f = (sc * 0.0015).exp() * pinch;
-            if (f - 1.0).abs() > 1e-4 {
-                if let Some(m) = resp.hover_pos() {
-                    let before = (m - rect.min - self.cv.pan) / self.cv.zoom;
-                    self.cv.zoom = (self.cv.zoom * f).clamp(0.12, 2.5);
-                    self.cv.pan = m - rect.min - before * self.cv.zoom;
-                }
-            }
+        let playing = self.runner.as_ref().filter(|r| self.panels.play_test && r.graph == self.gid).map(|r| r.node.clone());
+        let cv = &mut self.cv;
+        let salt = ("story", cv.numbers.of(&self.gid));
+        let mut script = Script::new(&mut self.d, &mut self.images, &mut cv.numbers, &mut self.inline, gi, &self.sel, playing.as_deref());
+        let known = |script: &Script, id: &str| script.numbers.find(id).filter(|n| script.index.contains_key(n));
+        let before: BTreeSet<u32> = self.more.iter().chain([&self.sel]).filter_map(|id| known(&script, id)).collect();
+        cv.view.picks.set = before.clone();
+        crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Canvas);
+        let changed = nodekit::show(ui, salt, &mut script, &mut cv.view);
+        if changed {
+            script.save_layout();
         }
-        if dock(&mut self.d.graphs[gi], &node_h) {
-            self.cv.rev += 1;
+        cv.loose |= script.moved;
+        let asked = script.asked.take();
+        if cv.view.picks.set != before {
+            let picked: Vec<String> = cv.view.picks.set.iter().filter_map(|n| script.numbers.name(*n)).map(str::to_string).collect();
+            // The selected node stays the selected one while others are picked beside it.
+            if !picked.contains(&self.sel) {
+                self.sel = picked.first().cloned().unwrap_or_default();
+            }
+            self.more = picked.into_iter().filter(|id| *id != self.sel).collect();
         }
-        let z = self.cv.zoom;
-        let ptr = ctx.input(|i| i.pointer.latest_pos());
-        let origin = rect.min + self.cv.pan;
-        let s2w = |p: Pos2| ((p - origin) / z).to_pos2();
-        if resp.drag_started_by(PointerButton::Primary) {
-            if let Some(p) = ctx.input(|i| i.pointer.press_origin()) {
-                let h = self.hit(&self.d.graphs[gi], p, origin, z);
-                self.cv.menu = None;
-                match h {
-                    Hit::Port(i, k) => {
-                        self.cv.drag = Drag::Wire { node: self.d.graphs[gi].nodes[i].id.clone(), port: k };
-                    }
-                    Hit::Node(i) => {
-                        let n = self.d.graphs[gi].nodes[i].clone();
-                        if !self.picked(&n.id) {
-                            if ctx.input(|i| i.modifiers.shift) {
-                                self.toggle_pick(&n.id);
-                            } else {
-                                self.sel = n.id.clone();
-                                self.more.clear();
-                            }
-                        }
-                        self.cv.drag = Drag::Node { id: n.id.clone(), off: pos2(n.x, n.y) - s2w(p), moved: false };
-                    }
-                    Hit::Close(_) => {}
-                    Hit::None => {
-                        let g = &self.d.graphs[gi];
-                        self.cv.drag = if ctx.input(|i| i.modifiers.shift) {
-                            Drag::Marquee { from: s2w(p) }
-                        } else if let Some((node, port, at)) = anchor_at(g, s2w(p), 9.0 / z.min(1.0)) {
-                            Drag::Bend { node, port, at }
-                        } else if let Some(group) = g.groups.iter().find(|x| group_rect(g, x).is_some_and(|r| title_of(r).contains(s2w(p))))
-                        {
-                            Drag::Frame { members: group.members.clone(), last: s2w(p) }
-                        } else if let Some((ni, k, stretch)) = self.wire_at(g, p, origin, z) {
-                            let w = s2w(p);
-                            let n = &mut self.d.graphs[gi].nodes[ni];
-                            let port = n.port_id(k);
-                            let list = n.bends.entry(port.clone()).or_default();
-                            let at = stretch.min(list.len());
-                            list.insert(at, [w.x.round(), w.y.round()]);
-                            self.dirty = true;
-                            Drag::Bend { node: n.id.clone(), port, at }
-                        } else {
-                            Drag::Pan
-                        };
-                    }
-                }
-            }
-        } else if resp.drag_started_by(PointerButton::Middle) {
-            self.cv.drag = Drag::Pan;
+        self.dirty |= changed;
+        if self.cv.loose && !ctx.input(|i| i.pointer.any_down()) {
+            self.cv.loose = false;
+            settle(&mut self.d.graphs[gi]);
         }
-        if resp.dragged() {
-            match self.cv.drag.clone() {
-                Drag::Pan => self.cv.pan += resp.drag_delta(),
-                Drag::Node { id, off, .. } => {
-                    if let Some(p) = ptr {
-                        self.cv.card = None;
-                        let w = s2w(p) + off;
-                        let mut together = if self.picked(&id) { self.picked_ids() } else { vec![id.clone()] };
-                        let g = &mut self.d.graphs[gi];
-                        if let Some(n) = g.node_mut(&id)
-                            && !n.parent.is_empty()
-                            && !together.contains(&n.parent)
-                        {
-                            n.parent.clear();
-                        }
-                        for k in together.clone() {
-                            for c in children(g, &k) {
-                                if !together.contains(&c) {
-                                    together.push(c);
-                                }
-                            }
-                        }
-                        let (nx, ny) = (w.x.round(), w.y.round());
-                        let step = g.node(&id).map_or(vec2(0.0, 0.0), |n| vec2(nx - n.x, ny - n.y));
-                        if step != vec2(0.0, 0.0) {
-                            shift_nodes(g, &together, step);
-                            self.dirty = true;
-                            if let Drag::Node { moved, .. } = &mut self.cv.drag {
-                                *moved = true;
-                            }
-                        }
-                    }
-                }
-                Drag::Frame { members, last } => {
-                    if let Some(p) = ptr {
-                        let now = s2w(p);
-                        let step = vec2((now.x - last.x).round(), (now.y - last.y).round());
-                        if step != vec2(0.0, 0.0) {
-                            shift_nodes(&mut self.d.graphs[gi], &members, step);
-                            self.dirty = true;
-                            self.cv.drag = Drag::Frame { members, last: last + step };
-                        }
-                    }
-                }
-                Drag::Bend { node, port, at } => {
-                    if let Some(p) = ptr {
-                        let w = s2w(p);
-                        if let Some(q) = self.d.graphs[gi].node_mut(&node).and_then(|n| n.bends.get_mut(&port)).and_then(|l| l.get_mut(at))
-                        {
-                            *q = [w.x.round(), w.y.round()];
-                            self.dirty = true;
-                        }
-                    }
-                }
-                Drag::Marquee { .. } => ctx.request_repaint(),
-                _ => {}
-            }
-            if matches!(self.cv.drag, Drag::Wire { .. } | Drag::Node { .. }) {
-                ctx.request_repaint();
-            }
+        if let Some(ask) = asked {
+            self.answer(ask, &ctx);
         }
-        if resp.drag_stopped() {
-            if let (Drag::Marquee { from }, Some(p)) = (self.cv.drag.clone(), ptr) {
-                let area = Rect::from_two_pos(from, s2w(p));
-                for n in self.d.graphs[gi].nodes.clone() {
-                    if area.intersects(Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(&n)))) && !self.picked(&n.id) {
-                        self.toggle_pick(&n.id);
-                    }
-                }
-                self.cv.drag = Drag::None;
-            }
-            if let (Drag::Wire { node, port }, Some(p)) = (std::mem::take(&mut self.cv.drag), ptr) {
-                let g = &self.d.graphs[gi];
-                match self.hit(g, p, origin, z) {
-                    Hit::Node(i) | Hit::Close(i) => {
-                        let t = g.nodes[i].clone();
-                        if t.id != node && t.ty.has_input() {
-                            let g = &mut self.d.graphs[gi];
-                            if let Some(f) = g.node_mut(&node) {
-                                let pid = f.port_id(port);
-                                f.set_port(&pid, &t.id);
-                            }
-                            self.dirty = true;
-                        }
-                    }
-                    Hit::None if self.input_port_at(g, p, origin, z, &node).is_some() => {
-                        let ti = self.input_port_at(g, p, origin, z, &node).unwrap();
-                        let tid = g.nodes[ti].id.clone();
-                        let g = &mut self.d.graphs[gi];
-                        if let Some(f) = g.node_mut(&node) {
-                            let pid = f.port_id(port);
-                            f.set_port(&pid, &tid);
-                        }
-                        self.dirty = true;
-                    }
-                    Hit::None if rect.contains(p) => self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: Some((node, port)) }),
-                    _ => {}
-                }
-            } else {
-                self.cv.drag = Drag::None;
-            }
+        if !ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::D)) {
+            self.duplicate_picked();
         }
-        if resp.clicked() {
-            if let Some(p) = resp.interact_pointer_pos() {
-                self.cv.menu = None;
-                match self.hit(&self.d.graphs[gi], p, origin, z) {
-                    Hit::Close(i) => {
-                        let id = self.d.graphs[gi].nodes[i].id.clone();
-                        self.remove_node(&id);
-                    }
-                    Hit::Node(i) => {
-                        let id = self.d.graphs[gi].nodes[i].id.clone();
-                        if ctx.input(|i| i.modifiers.shift || i.modifiers.command) {
-                            self.toggle_pick(&id);
-                            self.cv.card = None;
-                        } else {
-                            if self.cv.card.as_deref() != Some(id.as_str()) {
-                                self.cv.card_fresh = true;
-                            }
-                            self.cv.card = Some(id.clone());
-                            self.sel = id;
-                            self.more.clear();
-                        }
-                    }
-                    Hit::None => {
-                        self.cv.card = None;
-                        if !ctx.input(|i| i.modifiers.shift) {
-                            self.sel.clear();
-                            self.more.clear();
-                        }
-                    }
-                    Hit::Port(..) => {}
-                }
-            }
-        }
-        if resp.secondary_clicked() {
-            if let Some(p) = resp.interact_pointer_pos() {
-                match self.hit(&self.d.graphs[gi], p, origin, z) {
-                    Hit::Port(i, k) => {
-                        let g = &mut self.d.graphs[gi];
-                        let n = &mut g.nodes[i];
-                        let pid = n.port_id(k);
-                        if !n.port_target(&pid).is_empty() {
-                            n.set_port(&pid, "");
-                            self.dirty = true;
-                        }
-                    }
-                    Hit::None => {
-                        if let Some((node, port, at)) = anchor_at(&self.d.graphs[gi], s2w(p), 9.0 / z.min(1.0)) {
-                            if let Some(n) = self.d.graphs[gi].node_mut(&node) {
-                                if let Some(list) = n.bends.get_mut(&port) {
-                                    list.remove(at);
-                                    if list.is_empty() {
-                                        n.bends.remove(&port);
-                                    }
-                                }
-                                self.dirty = true;
-                            }
-                        } else if let Some(k) = (0..self.d.graphs[gi].groups.len()).find(|k| {
-                            group_rect(&self.d.graphs[gi], &self.d.graphs[gi].groups[*k]).is_some_and(|r| title_of(r).contains(s2w(p)))
-                        }) {
-                            self.d.graphs[gi].groups.remove(k);
-                            self.mark_struct();
-                            self.status = "Group removed; its nodes stay".into();
-                        } else {
-                            self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: None });
-                        }
-                    }
-                    Hit::Node(i) => {
-                        let id = self.d.graphs[gi].nodes[i].id.clone();
-                        if !self.picked(&id) {
-                            self.sel = id.clone();
-                            self.more.clear();
-                        }
-                        if self.cv.card.as_deref() != Some(id.as_str()) {
-                            self.cv.card_fresh = true;
-                        }
-                        self.cv.card = Some(id);
-                    }
-                    Hit::Close(_) => {}
-                }
-            }
-        }
-        if resp.double_clicked()
-            && let Some(p) = resp.interact_pointer_pos()
-        {
-            match self.hit(&self.d.graphs[gi], p, origin, z) {
-                Hit::Node(i) => {
-                    let n = &self.d.graphs[gi].nodes[i];
-                    let wp = s2w(p);
-                    let target = match n.ty {
-                        Ty::Comment => Some(Inline::Node(n.id.clone())),
-                        Ty::Choice => (0..n.options.len())
-                            .find(|k| (port_pos(n, *k).y - wp.y).abs() <= ROW / 2.0)
-                            .map(|k| Inline::Option(n.id.clone(), k)),
-                        _ => None,
-                    };
-                    if target.is_some() {
-                        if z < 0.75 {
-                            let centre = pos2(n.x + node_w(n.ty) / 2.0, n.y + node_h(n) / 2.0);
-                            self.cv.zoom = 1.0;
-                            self.cv.pan = rect.size() * 0.5 - centre.to_vec2();
-                        }
-                        self.sel = n.id.clone();
-                        self.more.clear();
-                        self.inline = target;
-                    }
-                }
-                Hit::None => {
-                    let g = &self.d.graphs[gi];
-                    if let Some(k) =
-                        (0..g.groups.len()).find(|k| group_rect(g, &g.groups[*k]).is_some_and(|r| title_of(r).contains(s2w(p))))
-                    {
-                        self.inline = Some(Inline::Group(k));
-                    } else if self.cut_wire_at(gi, p, origin, z) {
-                        self.dirty = true;
-                    }
-                }
-                _ => {}
-            }
-        }
-        if !ctx.text_edit_focused() && self.inline.is_none() {
-            if !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) {
-                self.delete_picked();
-            }
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::D)) {
-                self.duplicate_picked();
-            }
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::G)) {
-                self.group_picked();
-            }
-        }
+    }
 
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
-        let g = &self.d.graphs[gi];
-        let painter = painter.with_clip_rect(rect);
-        let w2s = |p: Pos2| origin + p.to_vec2() * z;
-        if z >= 0.3 {
-            let mut step = 24.0 * z;
-            while step < 14.0 {
-                step *= 2.0;
+    fn answer(&mut self, ask: Ask, ctx: &egui::Context) {
+        let Some(gi) = self.gi() else { return };
+        match ask {
+            Ask::AddAfter(id) => {
+                self.sel = id;
+                self.add_after_selected(None);
             }
-            let (x0, y0) = (rect.min.x + (origin.x - rect.min.x).rem_euclid(step), rect.min.y + (origin.y - rect.min.y).rem_euclid(step));
-            let dot = crate::theme::SELECTED;
-            let mut y = y0;
-            while y < rect.max.y {
-                let mut x = x0;
-                while x < rect.max.x {
-                    painter.rect_filled(Rect::from_min_size(pos2(x, y), vec2(2.0, 2.0)), 0.0, dot);
-                    x += step;
+            Ask::Duplicate => self.duplicate_picked(),
+            Ask::Unplug(ids) => {
+                unplug(&mut self.d.graphs[gi], &ids);
+                self.dirty = true;
+            }
+            Ask::Detach(id) => self.detach(&id),
+            Ask::PlayFrom(id) => {
+                self.sel = id;
+                self.panels.want = Some(super::docks::PLAY);
+                self.start_test(true);
+            }
+            Ask::Edit(id) => {
+                self.sel = id;
+                self.panels.want = Some(super::docks::PROPERTIES);
+                self.type_main = true;
+            }
+            Ask::Type(inline) => {
+                if self.cv.view.scale() < TYPING_ZOOM
+                    && let Some(n) = self.d.graphs[gi].node(&inline.node)
+                {
+                    self.cv.view.full_size(node_rect(n).center());
                 }
-                y += step;
+                self.inline = Some(inline);
             }
         }
-        let view = rect.expand(80.0);
-        for group in &g.groups {
-            let Some(r) = group_rect(g, group) else { continue };
-            let r = Rect::from_min_max(w2s(r.min), w2s(r.max));
-            if !r.intersects(view) {
-                continue;
-            }
-            painter.rect_filled(r, 10.0 * z, crate::theme::a(crate::theme::ACCENT, 14));
-            painter.rect_stroke(r, 10.0 * z, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 120)), egui::StrokeKind::Inside);
-            painter.with_clip_rect(r.intersect(rect)).text(
-                r.min + vec2(12.0, 6.0) * z,
-                Align2::LEFT_TOP,
-                &group.name,
-                FontId::new((14.0 * z).max(8.0), crate::theme::semibold()),
-                crate::theme::ACCENT,
-            );
-        }
-        let mut wires = 0;
-        for n in &g.nodes {
-            for (k, t) in n.targets() {
-                let Some(ti) = self.find(g, t) else { continue };
-                if g.nodes[ti].parent == n.id {
-                    let child = &g.nodes[ti];
-                    let top = w2s(pos2(child.x + 22.0, child.y - DOCK_GAP));
-                    let bottom = w2s(pos2(child.x + 22.0, child.y));
-                    painter.line_segment([top, bottom], Stroke::new(4.0 * z.max(0.6), ty_colour(child.ty)));
-                    continue;
-                }
-                let curves = Self::wire_curves(n, k, &g.nodes[ti], origin, z);
-                if !curves.iter().fold(Rect::NOTHING, |r, c| r.union(Rect::from_two_pos(c[0], c[3]))).expand(60.0 * z).intersects(view) {
-                    continue;
-                }
-                let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
-                let stroke = Stroke::new(
-                    (if hot { 3.0 } else { 2.2 }) * z.max(0.6),
-                    if hot { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-                );
-                let joints = curves.len().saturating_sub(1);
-                for (stretch, pts) in curves.iter().enumerate() {
-                    painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke));
-                    if stretch < joints {
-                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::BAR, Stroke::new(2.0, stroke.color));
-                    }
-                }
-                wires += 1;
-            }
-        }
-        let mut drawn = 0;
-        let mut sel_idx = None;
-        for (i, n) in g.nodes.iter().enumerate() {
-            if n.id == self.sel {
-                sel_idx = Some(i);
-                continue;
-            }
-            let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z);
-            if r.expand(8.0).intersects(rect) {
-                draw_node(&painter, &ctx, images, &self.d, n, r, z, self.more.contains(&n.id));
-                drawn += 1;
-            }
-        }
-        if let Some(i) = sel_idx {
-            let n = &g.nodes[i];
-            let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z);
-            let outline = self.cv.card.as_deref() != Some(n.id.as_str());
-            draw_node(&painter, &ctx, images, &self.d, n, r, z, outline);
-            drawn += 1;
-        }
-        self.cv.drawn = (drawn, wires);
-        if let Some(playing) = self.runner.as_ref().filter(|r| self.side == 2 && r.graph == g.id).and_then(|r| g.node(&r.node)) {
-            let r = Rect::from_min_size(w2s(pos2(playing.x, playing.y)), vec2(node_w(playing.ty), node_h(playing)) * z);
-            painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, crate::theme::ACCENT), egui::StrokeKind::Outside);
-            let tag = Rect::from_min_size(r.min - vec2(6.0, 30.0), vec2(86.0, 20.0));
-            painter.rect_filled(tag, 6.0, crate::theme::ACCENT);
-            painter.text(
-                tag.center(),
-                Align2::CENTER_CENTER,
-                "▶ playing",
-                FontId::proportional(crate::theme::text::BODY),
-                crate::theme::BACKGROUND,
-            );
-        }
-        if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) {
-            let area = Rect::from_two_pos(w2s(*from), p);
-            painter.rect_filled(area, 2.0, crate::theme::a(crate::theme::ACCENT, 24));
-            painter.rect_stroke(area, 2.0, Stroke::new(1.0, crate::theme::ACCENT), egui::StrokeKind::Inside);
-        }
-        if let Some(p) = ptr {
-            if rect.contains(p) {
-                if let Hit::Port(i, k) = self.hit(g, p, origin, z) {
-                    painter.circle_filled(w2s(port_pos(&g.nodes[i], k)), 9.0 * z.max(0.6), crate::theme::a(crate::theme::ACCENT, 110));
-                }
-            }
-        }
-        if let (Drag::Wire { node, port }, Some(p)) = (&self.cv.drag, ptr) {
-            if let Some(n) = g.node(node) {
-                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                    Self::wire_pts(w2s(port_pos(n, *port)), p, z),
-                    false,
-                    Color32::TRANSPARENT,
-                    Stroke::new(2.2 * z.max(0.6), crate::theme::ACCENT),
-                ));
-            }
-        }
-        if let Some(m) = &self.cv.menu {
-            let (pos, world, from) = (m.pos, m.world, m.from.clone());
-            let mut pick = None;
-            let mut close = false;
-            let area =
-                egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.set_min_width(250.0);
-                        let numbers = [
-                            egui::Key::Num1,
-                            egui::Key::Num2,
-                            egui::Key::Num3,
-                            egui::Key::Num4,
-                            egui::Key::Num5,
-                            egui::Key::Num6,
-                            egui::Key::Num7,
-                            egui::Key::Num8,
-                            egui::Key::Num9,
-                        ];
-                        for (i, t) in ADD_ORDER.into_iter().enumerate() {
-                            let pressed = numbers.get(i).is_some_and(|k| ui.input_mut(|x| x.consume_key(egui::Modifiers::NONE, *k)));
-                            if type_row(ui, t) || pressed {
-                                pick = Some(t);
-                            }
-                        }
-                    });
-                });
-            if ctx.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer() {
-                close = true;
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                close = true;
-            }
-            if let Some(t) = pick {
-                let made = self.add_node_at(t, world - vec2(20.0, 10.0), from);
-                if let Some(id) = made {
-                    self.sel = id.clone();
-                    self.more.clear();
-                    self.cv.card = Some(id);
-                    self.cv.card_fresh = true;
-                }
-                self.cv.menu = None;
-            } else if close {
-                self.cv.menu = None;
-            }
-        }
-        self.inline_editor(ui, rect, origin, z);
-        // The tab's pictures are lent to the canvas; the opened node draws the portrait from them too.
-        std::mem::swap(&mut self.images, images);
-        self.node_card(ui, rect, origin, z);
-        std::mem::swap(&mut self.images, images);
+        ctx.request_repaint();
     }
 }
 
-fn shift_nodes(g: &mut Graph, ids: &[String], by: Vec2) {
+/// Puts what was dragged on whole numbers, which keeps the saved story free of noise.
+fn settle(g: &mut Graph) {
     for n in &mut g.nodes {
-        if !ids.contains(&n.id) {
-            continue;
+        (n.x, n.y) = (n.x.round(), n.y.round());
+        for b in n.bends.values_mut().flatten() {
+            *b = [b[0].round(), b[1].round()];
         }
-        n.x += by.x;
-        n.y += by.y;
-        let inside: Vec<String> = (0..n.port_count()).map(|i| n.port_id(i)).filter(|p| ids.iter().any(|x| x == n.port_target(p))).collect();
-        for port in inside {
-            if let Some(list) = n.bends.get_mut(&port) {
-                for q in list {
-                    q[0] += by.x;
-                    q[1] += by.y;
-                }
-            }
-        }
-    }
-}
-
-impl DialogueTab {
-    fn node_card(&mut self, ui: &mut egui::Ui, view: Rect, origin: Pos2, z: f32) {
-        let Some(id) = self.cv.card.clone() else { return };
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
-            self.cv.card = None;
-            return;
-        };
-        let Some(n) = self.d.graphs[gi].node(&id).cloned() else {
-            self.cv.card = None;
-            return;
-        };
-        if self.sel != id || !self.more.is_empty() {
-            self.cv.card = None;
-            return;
-        }
-        if !matches!(self.cv.drag, Drag::None) || self.cv.menu.is_some() || self.inline.is_some() {
-            return;
-        }
-        let ctx = ui.ctx().clone();
-        let width = 360.0f32.min(view.width() - 16.0);
-        let at = origin + vec2(n.x, n.y) * z;
-        let room = (view.height() - 70.0).max(80.0);
-        let corner = pos2(
-            at.x.clamp(view.left() + 8.0, (view.right() - width - 8.0).max(view.left() + 8.0)),
-            at.y.clamp(view.top() + 8.0, (view.bottom() - 420.0).max(view.top() + 8.0)),
-        );
-        let tall = 360.0f32.min(room);
-        let mut close = false;
-        let mut drag = Vec2::ZERO;
-        let mut child: Option<Ty> = None;
-        let mut detach = false;
-        let colour = ty_colour(n.ty);
-        egui::Area::new(egui::Id::unique("story_node_card")).order(egui::Order::Middle).fixed_pos(corner).constrain_to(view).show(
-            &ctx,
-            |ui| {
-                if let Some(look) = &self.look {
-                    ui.set_style(look.clone());
-                }
-                egui::Frame::new().fill(crate::theme::CONTROL).stroke(Stroke::new(2.0, crate::theme::ACCENT)).corner_radius(6.0).show(
-                    ui,
-                    |ui| {
-                        ui.set_width(width);
-                        let (bar, grip) = ui.allocate_exact_size(vec2(width, 28.0), Sense::drag());
-                        ui.painter().rect_filled(bar, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, colour);
-                        ui.painter().text(
-                            bar.left_center() + vec2(10.0, 0.0),
-                            Align2::LEFT_CENTER,
-                            format!("{}  {}", glyph(n.ty), n.ty.label()),
-                            FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                            crate::theme::TEXT,
-                        );
-                        let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
-                        let shut = ui.interact(x, ui.scope_id().with("card_close"), Sense::click()).on_hover_text("Fold back (Esc)");
-                        shut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fold the node"));
-                        ui.painter().text(
-                            x.center(),
-                            Align2::CENTER_CENTER,
-                            "–",
-                            FontId::proportional(crate::theme::text::ICON),
-                            if shut.hovered() { crate::theme::TEXT } else { crate::theme::a(crate::theme::TEXT, 190) },
-                        );
-                        if shut.clicked() {
-                            close = true;
-                        }
-                        if grip.dragged() {
-                            drag = grip.drag_delta();
-                        }
-                        if grip.hovered() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                        }
-                        egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-                            ui.set_width(width - 20.0);
-                            egui::ScrollArea::vertical()
-                                .id_salt(("story_card_scroll", &id))
-                                .max_height(tall)
-                                .min_scrolled_height(tall)
-                                .auto_shrink([false, false])
-                                .show(ui, |ui| {
-                                    if matches!(n.ty, Ty::Choice | Ty::Condition | Ty::Random)
-                                        && let Some((who, line)) = asked_by(&self.d, &self.d.graphs[gi], &id)
-                                    {
-                                        let name = who.map_or("(narrator)".to_string(), |c| c.name.clone());
-                                        let tint = who.and_then(|c| hex_color(&c.color)).unwrap_or(crate::theme::TEXT);
-                                        ui.horizontal_wrapped(|ui| {
-                                            ui.label(egui::RichText::new("After").small().color(crate::theme::TEXT_MUTED));
-                                            ui.label(egui::RichText::new(name).strong().color(tint));
-                                            ui.add(
-                                                egui::Label::new(
-                                                    egui::RichText::new(format!("“{}”", trunc(&line.text, 80)))
-                                                        .small()
-                                                        .color(crate::theme::TEXT),
-                                                )
-                                                .wrap(),
-                                            );
-                                        });
-                                        ui.separator();
-                                    }
-                                    self.inspector(ui, &ui.ctx().clone());
-                                    let free = (0..n.port_count()).any(|k| n.port_target(&n.port_id(k)).is_empty())
-                                        && children(&self.d.graphs[gi], &id).is_empty();
-                                    if n.ty != Ty::Comment && free {
-                                        ui.separator();
-                                        ui.label(egui::RichText::new("Add under this node").small().color(crate::theme::TEXT_MUTED));
-                                        ui.horizontal_wrapped(|ui| {
-                                            for (ty, label) in [
-                                                (Ty::Choice, "+ Choices"),
-                                                (Ty::Line, "+ Line"),
-                                                (Ty::Condition, "+ If"),
-                                                (Ty::Set, "+ Set var"),
-                                                (Ty::Call, "+ Call"),
-                                            ] {
-                                                if crate::theme::btn_any(ui, label).clicked() {
-                                                    child = Some(ty);
-                                                }
-                                            }
-                                        });
-                                    }
-                                    if !n.parent.is_empty()
-                                        && crate::theme::btn_any(ui, "Detach from the node above")
-                                            .on_hover_text("It stays connected, and you can move it on its own")
-                                            .clicked()
-                                    {
-                                        detach = true;
-                                    }
-                                });
-                        });
-                    },
-                );
-            },
-        );
-        self.cv.card_fresh = false;
-        if drag != Vec2::ZERO
-            && let Some(g) = self.d.graphs.get_mut(gi)
-        {
-            if let Some(node) = g.node_mut(&id) {
-                node.parent.clear();
-            }
-            let mut together = vec![id.clone()];
-            together.extend(children(g, &id));
-            shift_nodes(g, &together, drag / z);
-            self.dirty = true;
-        }
-        if detach && let Some(node) = self.d.graphs[gi].node_mut(&id) {
-            node.parent.clear();
-            node.x += 300.0;
-            self.mark_struct();
-        }
-        if let Some(ty) = child {
-            self.add_child(&id, ty);
-        }
-        if close || (ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(&ctx)) {
-            self.cv.card = None;
-        }
-    }
-
-    fn inline_editor(&mut self, ui: &mut egui::Ui, view: Rect, origin: Pos2, z: f32) {
-        let Some(target) = self.inline.clone() else { return };
-        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
-            self.inline = None;
-            return;
-        };
-        let screen = |a: Pos2, size: Vec2| Rect::from_min_size(origin + a.to_vec2() * z, size * z);
-        let frame = match &target {
-            Inline::Group(k) => self.d.graphs[gi].groups.get(*k).and_then(|x| group_rect(&self.d.graphs[gi], x)),
-            _ => None,
-        };
-        let g = &mut self.d.graphs[gi];
-        let found: Option<(Rect, &mut String, bool, f32)> = match &target {
-            Inline::Node(id) => g.node_mut(id).map(|n| {
-                let (top, high) = if n.ty == Ty::Comment { (HDR + PAD, node_h(n) - HDR - PAD - 4.0) } else { (HDR + PAD + 44.0, 52.0) };
-                (screen(pos2(n.x + 6.0, n.y + top), vec2(node_w(n.ty) - 12.0, high.max(34.0))), &mut n.text, true, 11.5)
-            }),
-            Inline::Option(id, k) => g.node_mut(id).and_then(|n| {
-                let y = port_pos(n, *k).y;
-                let (x, w) = (n.x, node_w(n.ty));
-                n.options.get_mut(*k).map(|o| (screen(pos2(x + 6.0, y - ROW / 2.0), vec2(w - 20.0, ROW)), &mut o.text, false, 11.0))
-            }),
-            Inline::Group(k) => frame.and_then(|r| {
-                g.groups
-                    .get_mut(*k)
-                    .map(|x| (screen(r.min + vec2(8.0, 2.0), vec2((r.width() - 16.0).min(240.0), 22.0)), &mut x.name, false, 13.0))
-            }),
-        };
-        let Some((area, text, lines, size)) = found else {
-            self.inline = None;
-            return;
-        };
-        if !view.intersects(area) {
-            self.inline = None;
-            return;
-        }
-        let id = egui::Id::unique(("story_inline", format!("{target:?}")));
-        let editor = if lines { crate::theme::kit::TextEdit::multiline(text) } else { crate::theme::kit::TextEdit::singleline(text) };
-        let fresh = !ui.memory(|m| m.data.get_temp::<bool>(id).unwrap_or(false));
-        let out = ui.put(
-            area,
-            editor
-                .id(id)
-                .font(FontId::proportional((size * z).max(9.0)))
-                .desired_width(area.width())
-                .desired_rows(1)
-                .background_color(crate::theme::FIELD),
-        );
-        if fresh {
-            out.request_focus();
-            ui.memory_mut(|m| m.data.insert_temp(id, true));
-        }
-        if out.changed() {
-            self.dirty = true;
-            self.cv.rev += 1;
-        }
-        if (!fresh && out.lost_focus()) || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            ui.memory_mut(|m| m.data.remove::<bool>(id));
-            self.inline = None;
-        }
-    }
-}
-
-use crate::ui::egui_util::seg_dist as dist_seg;
-
-#[allow(clippy::too_many_arguments)]
-fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {
-    let col = ty_colour(n.ty);
-    let comment = n.ty == Ty::Comment;
-    painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, crate::theme::BACKGROUND);
-    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { crate::theme::CONTROL });
-    let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z));
-    painter.rect_filled(hdr, 0.0, col);
-    painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), crate::theme::SEPARATOR), egui::StrokeKind::Inside);
-    if sel {
-        painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
-    }
-    let pr = 6.0 * z.max(0.5);
-    if n.ty.has_input() {
-        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::BAR, Stroke::new(2.0, crate::theme::SEPARATOR));
-    }
-    for i in 0..n.port_count() {
-        let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z;
-        painter.circle(
-            c,
-            pr,
-            if n.targets().any(|(k, _)| k == i) { crate::theme::GROUP_4 } else { crate::theme::PLAY },
-            Stroke::new(2.0, crate::theme::SEPARATOR),
-        );
-    }
-    if z < TITLE_ZOOM {
-        let name = match n.ty {
-            Ty::Line => d.character(&n.speaker).map_or("Narrator", |c| c.name.as_str()),
-            _ => n.ty.label(),
-        };
-        crate::theme::text_fit(
-            painter,
-            // Under the header band, where the light text reads.
-            pos2(r.center().x, ((hdr.bottom() + r.bottom()) / 2.0).max(hdr.bottom() + crate::theme::text::SMALL * 0.6)),
-            Align2::CENTER_CENTER,
-            name,
-            FontId::new(crate::theme::text::SMALL, crate::theme::semibold()),
-            if comment { crate::theme::BACKGROUND } else { crate::theme::TEXT },
-            r.width() - 4.0,
-            false,
-        );
-        return;
-    }
-    let txt = painter.with_clip_rect(r.intersect(painter.clip_rect()));
-    let f = |s: f32| FontId::proportional(s * z);
-    let mono = |s: f32| FontId::monospace(s * z);
-    let hc = if comment { crate::theme::BACKGROUND } else { crate::theme::TEXT };
-    let asker = if matches!(n.ty, Ty::Choice) {
-        d.graphs
-            .iter()
-            .find(|g| g.node(&n.id).is_some())
-            .and_then(|g| asked_by(d, g, &n.id))
-            .map(|(who, _)| who.map_or("narrator".to_string(), |c| c.name.clone()))
-    } else {
-        None
-    };
-    txt.text(
-        r.min + vec2(16.0, HDR / 2.0) * z,
-        Align2::LEFT_CENTER,
-        match asker {
-            Some(name) => format!("{} · after {}", n.ty.label(), trunc(&name, 16)),
-            None => n.ty.label().to_string(),
-        },
-        f(11.0),
-        hc,
-    );
-    if n.ty != Ty::Start {
-        txt.text(r.min + vec2(node_w(n.ty) - 14.0, HDR / 2.0) * z, Align2::CENTER_CENTER, "x", f(12.0), hc);
-    }
-    let body_y = r.min.y + (HDR + PAD) * z;
-    let tx = r.min.x + 10.0 * z;
-    let body = |s: String, mono_f: bool| {
-        txt.text(pos2(tx, body_y + 2.0 * z), Align2::LEFT_TOP, s, if mono_f { mono(11.0) } else { f(11.5) }, crate::theme::TEXT);
-    };
-    match n.ty {
-        Ty::Line => {
-            let ch = d.character(&n.speaker);
-            let face = Rect::from_min_size(pos2(tx, body_y + 2.0 * z), vec2(40.0, 40.0) * z);
-            txt.rect_filled(face, 0.0, crate::theme::SELECTED);
-            if let Some(id) = ch
-                .and_then(|c| c.portraits.iter().find(|p| p.name == n.expression).or_else(|| c.portraits.iter().find(|p| p.tex.is_some())))
-                .and_then(|p| p.tex)
-                .and_then(|t| images.tex(ctx, t))
-            {
-                txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-            }
-            txt.rect_stroke(face, 0.0, Stroke::new(2.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
-            txt.text(
-                pos2(tx + 48.0 * z, body_y + 8.0 * z),
-                Align2::LEFT_CENTER,
-                ch.map(|c| c.name.as_str()).unwrap_or("(narrator)"),
-                f(12.0),
-                ch.and_then(|c| hex_color(&c.color)).unwrap_or(crate::theme::TEXT),
-            );
-            txt.text(
-                pos2(tx + 48.0 * z, body_y + 26.0 * z),
-                Align2::LEFT_CENTER,
-                format!("{} · {}", if n.expression.is_empty() { "neutral" } else { &n.expression }, n.side),
-                f(10.0),
-                crate::theme::TEXT_MUTED,
-            );
-            let mut job = egui::text::LayoutJob::simple(
-                if n.text.is_empty() { "...".into() } else { trunc(&n.text, 90) },
-                f(11.5),
-                crate::theme::TEXT,
-                (node_w(n.ty) - 20.0) * z,
-            );
-            job.wrap.max_rows = 3;
-            let gal = txt.layout_job(job);
-            txt.galley(pos2(tx, body_y + 46.0 * z), gal, crate::theme::TEXT);
-        }
-        Ty::Condition => body(trunc(&n.expr, 40), true),
-        Ty::Set => body(format!("{} {} {}", if n.variable.is_empty() { "?" } else { &n.variable }, n.op, trunc(&n.value, 24)), true),
-        Ty::Call => body(format!("{}({})", if n.func.is_empty() { "?" } else { &n.func }, trunc(&n.args.join(", "), 26)), true),
-        Ty::Jump => body(
-            format!("-> {}", d.graphs.iter().find(|g| g.id == n.graph).map(|g| g.name.as_str()).unwrap_or("(pick a conversation)")),
-            false,
-        ),
-        Ty::Wait => body(format!("{}s", num_text(n.seconds)), false),
-        Ty::End => body("[] finish".into(), false),
-        Ty::Start => body("> begins here".into(), false),
-        Ty::Comment => {
-            let mut job = egui::text::LayoutJob::simple(n.text.clone(), f(11.5), crate::theme::BACKGROUND, (node_w(n.ty) - 20.0) * z);
-            job.wrap.max_rows = 14;
-            let gal = txt.layout_job(job);
-            txt.galley(pos2(tx, body_y + 2.0 * z), gal, crate::theme::BACKGROUND);
-        }
-        Ty::Choice | Ty::Random => {}
-    }
-    for i in 0..n.port_count() {
-        let y = r.min.y + (port_pos(n, i).y - n.y) * z;
-        if i > 0 || text_h(n) > 0.0 {
-            txt.line_segment(
-                [pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)],
-                Stroke::new(1.0, crate::theme::SELECTED),
-            );
-        }
-        let label = match n.ty {
-            Ty::Condition => {
-                if i == 0 {
-                    "true".to_string()
-                } else {
-                    "false".to_string()
-                }
-            }
-            Ty::Choice => {
-                let o = &n.options[i];
-                if o.text.is_empty() { "(empty)".into() } else { trunc(&o.text, 30) }
-            }
-            Ty::Random => format!("w {}", num_text(n.outs[i].weight)),
-            _ => "next".into(),
-        };
-        txt.text(pos2(r.min.x + 10.0 * z, y), Align2::LEFT_CENTER, label, f(11.0), crate::theme::TEXT);
     }
 }
 

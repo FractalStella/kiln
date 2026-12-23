@@ -220,7 +220,7 @@ impl Music {
         let can_back = !self.sx.history.is_empty();
         let auto = &mut self.sx.auto;
         let loud = &mut self.sx.loud;
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "soundfx",
             |ui| {

@@ -99,7 +99,7 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
                             });
                         }
                         T::Color => {
-                            crate::theme::color_rgba(ui, &mut v);
+                            crate::ui::colour::button(ui, &mut v);
                         }
                         T::Vec3 => {
                             for x in v.iter_mut().take(3) {

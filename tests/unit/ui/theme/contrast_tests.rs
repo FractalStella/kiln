@@ -38,6 +38,7 @@ fn the_main_button_is_easy_to_see_on_the_panel() {
 
 #[test]
 fn text_on_the_main_button_is_readable() {
+    assert!(ratio(TEXT_ON_ACCENT, DANGER_FILL) >= 4.5, "{}", ratio(TEXT_ON_ACCENT, DANGER_FILL));
     assert!(ratio(TEXT_ON_ACCENT, ACCENT_FILL) >= 4.5, "{}", ratio(TEXT_ON_ACCENT, ACCENT_FILL));
 }
 

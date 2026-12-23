@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::key_list::Runs;
 use crate::ui::keymap;
 use std::collections::HashSet;
 
@@ -36,16 +35,10 @@ fn default_keys_are_unique_and_none_is_kilns() {
 /// A new module either lists its keys or stands here.
 #[test]
 fn every_visible_module_is_listed() {
-    const NO_KEYS: [&str; 5] = ["notes", "brushes", "customize", "team", "projects"];
+    const NO_KEYS: [&str; 4] = ["brushes", "customize", "team", "projects"];
     for module in crate::suite::MODULES.iter().filter(|m| crate::suite::built(m.id) && !NO_KEYS.contains(&m.id)) {
         for tab in module.tabs {
             assert!(!of(tab).is_empty(), "{}: the tab {tab} lists no keys", module.id);
         }
     }
-}
-
-#[test]
-fn only_the_shell_runs_paints_keys() {
-    let by_shell: Vec<&str> = lists().filter(|l| l.runs == Runs::ByShell).map(|l| l.id).collect();
-    assert_eq!(by_shell, ["paint"]);
 }

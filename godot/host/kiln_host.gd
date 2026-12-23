@@ -16,6 +16,7 @@ func _initialize():
 		tool_mode = true
 		# Engine code now believes the full editor exists: calls to EditorNode, EditorSettings, EditorHelp or EditorUndoRedoManager crash. editor_guard.patch guards the known ones; after an engine update search the engine for new ones.
 		kiln_tools.set_editor_hint(true)
+	_backdrop(true)
 	if OS.get_environment("KILN_GAME") == "":
 		# The text saver opens the .tscn for writing, then reads it for its uid: save-and-swap keeps the old file there.
 		OS.set_use_file_access_save_and_swap(true)

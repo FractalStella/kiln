@@ -1,0 +1,50 @@
+use super::*;
+
+fn full() -> Card {
+    Card {
+        points: 3,
+        checks: vec![(true, "a".into()), (false, "b".into())],
+        files: vec!["x.png".into()],
+        comments: vec![Comment::default(), Comment::default()],
+        ..Card::default()
+    }
+}
+
+#[test]
+fn a_plain_card_counts_nothing() {
+    assert!(counts(&Show::default(), &Bd::default(), &Card::default(), false, (0, 0)).is_empty());
+}
+
+#[test]
+fn estimates_and_types_show_only_when_asked_for() {
+    let numbers = |s: &Show| counts(s, &Bd::default(), &full(), false, (4, 1)).into_iter().map(|c| c.number).collect::<Vec<_>>();
+    let mut show = Show::default();
+    assert!(!show.kind);
+    assert_eq!(numbers(&show), ["1/2", "1/4", "1", "2"]);
+    show.points = true;
+    assert_eq!(numbers(&show)[0], "3 points");
+    show.talk = false;
+    show.checks = false;
+    assert_eq!(numbers(&show), ["3 points"]);
+}
+
+#[test]
+fn an_open_card_says_what_it_blocks() {
+    let mut board = Board::fresh();
+    let other = board.new_card(0, 0, "Crane", 0, None);
+    let bd = &board.doc.boards[0];
+    let c = Card { blocks: vec![other], ..Card::default() };
+    let show = Show::default();
+    let open = counts(&show, bd, &c, false, (0, 0));
+    assert_eq!(open[0].number, "Blocks 1");
+    assert!(open[0].tip.contains("Crane"), "{}", open[0].tip);
+    assert!(counts(&show, bd, &c, true, (0, 0)).is_empty(), "a finished card blocks nothing");
+    assert!(counts(&Show { blocks: false, ..show }, bd, &c, false, (0, 0)).is_empty());
+}
+
+#[test]
+fn only_finished_counts_are_marked_done() {
+    let done = |kids| counts(&Show::default(), &Bd::default(), &full(), false, kids).iter().map(|c| c.done).collect::<Vec<_>>();
+    assert_eq!(done((2, 2)), [false, true, false, false]);
+    assert_eq!(done((2, 1)), [false; 4]);
+}

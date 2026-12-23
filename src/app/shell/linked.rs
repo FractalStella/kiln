@@ -85,7 +85,7 @@ impl Shell {
         let Some(path) = self.links.get(m.id).cloned() else { return };
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let (mut save, mut back, mut drop) = (false, false, false);
-        egui::Panel::top("kiln_linked_file").frame(theme::bar_card()).show(ui, |ui| {
+        theme::tool_row(ui, "kiln_linked_file", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::ACCENT))
                     .on_hover_text(path.display().to_string());

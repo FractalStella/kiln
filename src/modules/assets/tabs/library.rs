@@ -4,7 +4,7 @@ use crate::texgen::{
     AnimDraw, Lab, LabTex,
     anim::{self, EFFECTS, Graph, QuickOpts},
 };
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -666,13 +666,10 @@ impl Library {
         let n = self.sel.len();
         let shown = self.view.len();
         let title = self.filter.kind.map_or("Everything", |k| k.label());
-        let deletable: Vec<Key> =
-            self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
-        let mut animate = self.animate;
         let mut refilter = false;
         let mut acts: Vec<&'static str> = vec![];
         let (filter, tile) = (&mut self.filter, &mut self.tile);
-        crate::theme::top_bar(
+        crate::theme::module_bar(
             ui,
             "library",
             |ui| {
@@ -722,52 +719,6 @@ impl Library {
                 {
                     acts.push("send_game");
                 }
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item_if(ui, shown > 0, "select", "Select all shown")
-                        .on_disabled_hover_text("Nothing is shown")
-                        .clicked()
-                    {
-                        acts.push("all");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, n > 0, "close", "Deselect").on_disabled_hover_text("Nothing is picked").clicked() {
-                        acts.push("none");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item_if(ui, !deletable.is_empty(), "delete", "Delete selected…")
-                        .on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made")
-                        .on_hover_text("Textures and imported files (Del)")
-                        .clicked()
-                    {
-                        acts.push("delete");
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "import", "Import a folder (with sub-folders)…")
-                        .on_hover_text(
-                            "Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders",
-                        )
-                        .clicked()
-                    {
-                        acts.push("import_dir");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "export", "Export the whole project…").clicked() {
-                        acts.push("exp_all");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::check(ui, &mut animate, "Live animated thumbnails");
-                    ui.separator();
-                    crate::ui::menu::sub(ui, "plus", "Make something new", |ui| {
-                        for (t, l, tip) in insight::MADE_HERE {
-                            if crate::ui::menu::item(ui, "", &l).on_hover_text(tip).clicked() {
-                                nav(t);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
                 if crate::theme::quiet_button(
                     ui,
                     "Import…",
@@ -779,28 +730,36 @@ impl Library {
                 }
             },
         );
-        self.animate = animate;
         if refilter {
             self.refilter();
         }
         for a in acts {
-            match a {
-                "exp_sel" => self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }),
-                "exp_all" => self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }),
-                "send_game" => self.want_send = true,
-                "all" => {
-                    for &i in &self.view {
-                        self.sel.insert(self.items[i].key);
-                    }
+            self.act(a);
+        }
+    }
+
+    /// The picked things that can be deleted here: textures and imported files.
+    fn deletable(&self) -> Vec<Key> {
+        self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect()
+    }
+
+    fn act(&mut self, a: &str) {
+        match a {
+            "exp_sel" => self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }),
+            "exp_all" => self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }),
+            "send_game" => self.want_send = true,
+            "all" => {
+                for &i in &self.view {
+                    self.sel.insert(self.items[i].key);
                 }
-                "none" => self.sel.clear(),
-                "delete" => self.confirm = Some(deletable.clone()),
-                "import" => crate::ui::files::pick_many("lib_import", || crate::ui::files::Dialog::new().set_title("Import assets")),
-                "import_dir" => crate::ui::files::pick_folder("lib_import", || {
-                    crate::ui::files::Dialog::new().set_title("Import every supported file in this folder")
-                }),
-                _ => {}
             }
+            "none" => self.sel.clear(),
+            "delete" => self.confirm = Some(self.deletable()),
+            "import" => crate::ui::files::pick_many("lib_import", || crate::ui::files::Dialog::new().set_title("Import assets")),
+            "import_dir" => crate::ui::files::pick_folder("lib_import", || {
+                crate::ui::files::Dialog::new().set_title("Import every supported file in this folder")
+            }),
+            _ => {}
         }
     }
 
@@ -1157,9 +1116,6 @@ impl Library {
             _ => None,
         };
         let Some(req) = &mut self.exp else { return };
-        let mut open = true;
-        let mut go = false;
-        let mut close = false;
         let title = match &req.scope {
             Scope::All => format!("Export for {}: whole project", "Godot"),
             Scope::Selected => format!("Export {} selected", self.sel.len()),
@@ -1196,7 +1152,7 @@ impl Library {
                 pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs"));
             }
         }
-        window::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
+        let answer = Dialog::new(title).main("Choose folder and export…").icon("export").wide().show(ctx, |ui, _| {
             let o = &mut req.opts;
             crate::theme::section(ui, "Format");
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
@@ -1215,38 +1171,32 @@ impl Library {
             crate::theme::section(ui, "Where");
             ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
-            ui.add_space(8.0);
-            window::footer(ui, |ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
-        if go {
+        if answer == Answer::Main {
             let r = self.exp.take().unwrap();
             self.start_export(r.scope, r.opts, cx);
-        } else if !open || close {
+        } else if answer == Answer::Cancel {
             self.exp = None;
         }
     }
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        let m = window::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
-            ui.heading("Delete");
-            ui.label(crate::pl(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", "))));
-            ui.label(
-                RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.")
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
-                    self.acts.push(Act::Delete(keys.clone()));
-                    self.confirm = None;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    self.confirm = None;
-                }
-            });
-        });
-        if self.confirm.is_some() && m.should_close() {
+        let title = match &names[..] {
+            [one] if keys.len() == 1 => format!("Delete {one}?"),
+            _ => crate::pl(format!("Delete {} asset(s)?", keys.len())),
+        };
+        let more = if keys.len() > names.len() { "…" } else { "" };
+        let answer = dialog::confirm(
+            ctx,
+            &title,
+            format!("{}{more}\nBuild materials that use a deleted texture lose it. There is no undo for this.", names.join(", ")),
+            "Delete",
+        );
+        if answer == Answer::Main {
+            self.acts.push(Act::Delete(keys));
+        }
+        if !answer.waiting() {
             self.confirm = None;
         }
     }
@@ -1637,6 +1587,50 @@ impl Tab for Library {
     }
     fn loaded(&self) -> bool {
         self.refreshed
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item_if(ui, !self.view.is_empty(), "select", "Select all shown")
+            .on_disabled_hover_text("Nothing is shown")
+            .clicked()
+        {
+            self.act("all");
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, !self.sel.is_empty(), "close", "Deselect").on_disabled_hover_text("Nothing is picked").clicked() {
+            self.act("none");
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, !self.deletable().is_empty(), "delete", "Delete selected…")
+            .on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made")
+            .on_hover_text("Textures and imported files (Del)")
+            .clicked()
+        {
+            self.act("delete");
+            ui.close();
+        }
+        ui.separator();
+        if crate::ui::menu::item(ui, "import", "Import a folder (with sub-folders)…")
+            .on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders")
+            .clicked()
+        {
+            self.act("import_dir");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "export", "Export the whole project…").clicked() {
+            self.act("exp_all");
+            ui.close();
+        }
+        ui.separator();
+        crate::ui::menu::check(ui, &mut self.animate, "Live animated thumbnails");
+        ui.separator();
+        crate::ui::menu::sub(ui, "plus", "Make something new", |ui| {
+            for (t, l, tip) in insight::MADE_HERE {
+                if crate::ui::menu::item(ui, "", &l).on_hover_text(tip).clicked() {
+                    nav(t);
+                    ui.close();
+                }
+            }
+        });
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.files_hash = files_hash(cx.shared);

@@ -785,6 +785,7 @@ impl BuildTab {
         let mut open = true;
         window::Window::new("UV editor")
             .open(&mut open)
+            .esc_closes(false)
             .default_size(vec2(560.0, 620.0))
             .default_pos(pos2(300.0, 70.0))
             .show(ctx, |ui| self.uv_ui(ui, scene, cx));

@@ -207,8 +207,8 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
         ("add_module", |a, _, _| a.home.adding = true),
         ("guide", |a, _, _| a.home.guide.show_at(None)),
         ("guide_plan", |a, _, _| a.home.guide.show_at(Some(0))),
-        ("preferences", |a, _, _| a.show_prefs = true),
-        ("help", |a, _, _| a.help.open = true),
+        ("preferences", |a, _, _| a.info = Some(windows::Info::Prefs)),
+        ("help", |a, _, _| a.info = Some(windows::Info::help())),
         ("new_project", |a, root, _| a.projects_ui.new = Some((String::new(), root.join("Projects"), true))),
         ("project_settings", |a, _, project| a.projects_ui.settings = Some(project.to_path_buf())),
         ("project_off", |a, _, project| {
@@ -260,7 +260,7 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
 /// Shared pieces and Paint's own windows, drawn alone.
 fn pieces() {
     use crate::modules::paint::tabs::paint::new_texture;
-    use crate::theme::colour_wheel::{self, Shape};
+    use crate::ui::colour::wheel::{self, Shape};
     shots::window("paint_new_canvas", |_, _| {
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());
         move |ui, _, _| {
@@ -268,11 +268,11 @@ fn pieces() {
         }
     });
     shots::window("colour_wheel", |_, _| {
-        let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
+        let mut hsv = wheel::hsv_from_rgb([255, 122, 46]);
         move |ui, _, _| {
             ui.horizontal(|ui| {
                 for shape in [Shape::Square, Shape::Triangle] {
-                    colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
+                    wheel::wheel(ui, &mut hsv, shape, 240.0);
                 }
             });
         }

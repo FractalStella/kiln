@@ -150,6 +150,7 @@ func _poll_load() -> void:
 		capture = "KilnQuad" if _composite() else "KilnView"
 		print("\u0001KILN GAMEQUIT")
 		return
+	_backdrop(false)
 	_free_autoloads()
 	_stash_edit_groups()
 	_reload_autoloads()
@@ -196,6 +197,7 @@ func _api_stop(_a):
 		_free_autoloads()
 		_restore_edit_groups()
 		ProjectSettings.set_setting("debug/kiln/debug_draw", false)
+		_backdrop(true)
 	capture = "KilnQuad" if _composite() else "KilnView"
 	return _ok()
 

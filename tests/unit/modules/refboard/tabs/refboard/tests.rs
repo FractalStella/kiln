@@ -27,3 +27,83 @@ fn pictures_are_placed_turned_and_sampled() {
     b.add_picture(2, 1, vec![0; 8], vec![]);
     assert!(b.doc.items[1].x > r.right());
 }
+
+#[test]
+fn a_picture_keeps_its_file_name() {
+    let dir = std::env::temp_dir().join(format!("kiln_ref_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("harbour.png");
+    std::fs::write(&file, crate::imgfmt::png(1, 1, &[1, 2, 3, 255], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    let mut b = RefBoard::fresh();
+    assert!(b.add_file(&file));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(b.doc.items[0].name, "harbour.png");
+}
+
+#[test]
+fn a_new_note_is_low_and_grows_with_its_text() {
+    let mut b = RefBoard::fresh();
+    b.note("", pos2(50.0, 50.0));
+    let it = &mut b.doc.items[0];
+    assert_eq!(it.rect().center(), pos2(50.0, 50.0));
+    assert_eq!(it.size(), vec2(NOTE_SIZE.x, NOTE_SIZE.y * NEW_NOTE));
+    it.grow(200.0);
+    assert!((it.size().y - 200.0 - 2.0 * NOTE_PAD).abs() < 0.01);
+    it.grow(10.0);
+    assert!(it.size().y > 200.0, "it never shrinks by itself");
+}
+
+#[test]
+fn a_turned_note_keeps_the_room_for_its_text() {
+    let mut b = RefBoard::fresh();
+    b.note("red scarf", pos2(0.0, 0.0));
+    let it = &mut b.doc.items[0];
+    let before = it.size();
+    it.quarter_turn();
+    assert_eq!((it.size(), it.angle, it.turn), (before, 90.0, 0));
+    for _ in 0..3 {
+        it.quarter_turn();
+    }
+    assert_eq!(it.angle, 0.0);
+}
+
+#[test]
+fn zooming_keeps_the_point_and_the_limits() {
+    let mut b = RefBoard::fresh();
+    let at = vec2(120.0, 80.0);
+    let under = b.to_board(Pos2::ZERO, at.to_pos2());
+    b.zoom_to(2.0, at);
+    assert!((b.to_board(Pos2::ZERO, at.to_pos2()) - under).length() < 0.01);
+    b.zoom_to(1000.0, at);
+    assert_eq!(b.zoom, *ZOOM.end());
+}
+
+#[test]
+fn the_bar_status_and_docks_draw_with_a_picture_a_note_and_nothing() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut b = RefBoard::fresh();
+    for stage in 0..3 {
+        match stage {
+            1 => b.add_picture(2, 1, vec![255; 8], vec![]),
+            2 => {
+                let id = b.note("remember the red scarf, and everything else that does not fit on one line of a note", pos2(0.0, 0.0));
+                b.edit(id);
+            }
+            _ => {}
+        }
+        for _ in 0..3 {
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1024.0, 700.0)));
+            theme::run_headless(&ctx, egui::RawInput { screen_rect, ..Default::default() }, |ui| {
+                b.bar(ui);
+                b.status_bar(ui);
+                b.docks_ui(ui);
+                b.grow_notes(ui);
+                b.note_editor(ui, Pos2::ZERO);
+            });
+        }
+    }
+    let note = &b.doc.items[1];
+    assert!(note.size().y > NOTE_SIZE.y * NEW_NOTE, "two lines need more than one line's height");
+    assert!(b.todo.is_empty(), "nothing runs by itself: {:?}", b.todo);
+}

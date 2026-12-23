@@ -258,7 +258,6 @@ impl Paint {
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
                         && self.pick.xform.is_none()
-                        && self.live.is_none()
                     {
                         self.begin_draw(
                             d,

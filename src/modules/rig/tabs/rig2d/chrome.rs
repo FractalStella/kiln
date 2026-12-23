@@ -27,190 +27,277 @@ pub fn chan_help(c: Chan) -> &'static str {
     }
 }
 
-fn cluster(ui: &mut egui::Ui, _name: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        add(ui);
-    });
-}
-fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) }
-}
-fn vsep(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover());
-    ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::SEPARATOR));
+/// One button of the tool column.
+pub(super) struct ToolSpec {
+    pub tool: Tool,
+    glyph: &'static str,
+    pub title: &'static str,
+    key: &'static str,
+    help: &'static str,
 }
 
+const fn spec(tool: Tool, glyph: &'static str, title: &'static str, key: &'static str, help: &'static str) -> ToolSpec {
+    ToolSpec { tool, glyph, title, key, help }
+}
+
+/// The tools Simple keeps, then the ones it leaves out: they stand last, so the others never move.
+pub(super) const BASIC_TOOLS: [ToolSpec; 4] = [
+    spec(
+        Tool::Select,
+        "select",
+        "Select",
+        "Q",
+        "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to \
+         move; handles rotate and scale; Alt+drag the origin cross moves the pivot.",
+    ),
+    spec(
+        Tool::Bone,
+        "bone",
+        "Bone",
+        "B",
+        "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, \
+         Alt+drag draws unparented. Setup mode only.",
+    ),
+    spec(Tool::Mesh, "wire", "Mesh", "M", "Bend the selected layer: drag its points."),
+    spec(Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
+];
+pub(super) const MORE_TOOLS: [ToolSpec; 5] = [
+    spec(Tool::Weights, "weights", "Weights", "W", "Paint how strongly each bone moves the selected skinned layer."),
+    spec(Tool::Text, "text", "Text and bubble", "T", "Click to place a speech bubble, thought, shout, caption or lettering, then type."),
+    spec(Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it."),
+    spec(
+        Tool::Hole,
+        "hole",
+        "Hole",
+        "J",
+        "Select the thing that goes in, then drag across the opening: moved near it, it bends in and disappears inside.",
+    ),
+    spec(Tool::Liquid, "liquid", "Liquid", "L", "Draw a path: a glossy liquid layer that grows, sags and drips."),
+];
+
+const NO_FILE: &str = "Open a file first";
+pub(super) const RAIL: &str = "rig_tools";
+/// The red dot of recording on Animate.
+const REC_DOT: f32 = 3.0;
+/// The sliders of the options row: narrow enough for the Weights tool's row to stay one line at 1024.
+const OPTION_SLIDER: f32 = 110.0;
+
 impl Rig2d {
+    /// The mode at the left; what shows, the zoom and Export at the right. Tools are in the column, their options in the
+    /// row below.
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let has = self.doc.is_some();
-        let compact = ui.available_width() < 1255.0;
-        ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
-        egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
-            let simple = self.qa.simple;
-            cluster(ui, "Level", |ui| {
-                if itb(ui, compact, "sparkle", "Simple", simple, "Simple mode: only the basics for emotes and quick animations: bones, mesh bend, swap sets (mouths, eyes), opacity and show / hide keys. Click again for every tool.").clicked() { self.set_simple(!simple); }
-            });
-            vsep(ui);
-            cluster(ui, "Tools", |ui| {
-                for (t, g, title, key, desc) in [
-                    (Tool::Select, "select", "Select", "Q", "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to move; handles rotate and scale; Alt+drag the origin cross moves the pivot."),
-                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, Alt+drag draws unparented. Setup mode only."),
-                    (Tool::Mesh, "wire", "Mesh", "M", "Bend the selected layer: drag its points (soft radius and falloff in the tool bar)."),
-                    (Tool::Weights, "weights", "Weights", "W", "Paint how strongly each bone moves the selected skinned layer (bone, size, strength in the tool bar)."),
-                    (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
-                ] { if simple && t == Tool::Weights { continue; } if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
-                if simple {
-                    if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "switch", "Swap set", false, "Wraps the selected layer as one of several options of which only one shows (mouths, eyes, hands). Pick the option in the inspector; in Animate mode picking records a key.")).on_disabled_hover_text("Open a file first").clicked() { self.new_switch(self.dr.wrap_sibs); }
-                    return;
-                }
-                let creating = matches!(self.tool, Tool::Liquid | Tool::Text | Tool::Mask | Tool::Hole);
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras.")).on_disabled_hover_text("Open a file first");
-                crate::ui::menu::of(&r).show(|ui| { ui.set_min_width(250.0);
-                    for (t, g, title, key, desc) in [
-                        (Tool::Text, "text", "Text & bubble", "T", "Click to place a speech bubble, thought, shout, caption or lettering, then type"),
-                        (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it"),
-                        (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag across the opening: moved near it, it bends in and disappears inside"),
-                        (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path: a glossy liquid layer that grows, sags and drips"),
-                    ] { if crate::ui::menu::item(ui, g, &format!("{title}  {key}")).on_hover_text(desc).clicked() { self.set_tool(t); } }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "fxlayer", "Effect layer").on_hover_text("Applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); }
-                    if crate::ui::menu::item(ui, "switch", "Swap set").on_hover_text("Wraps the selected layer as one of several options of which only one shows (mouths, hands)").clicked() { self.new_switch(self.dr.wrap_sibs); }
-                    if crate::ui::menu::item(ui, "camera", "Camera (1920 x 1080)").on_hover_text("Frames the shot: exports and Camera view render through it").clicked() { self.add_camera(1920, 1080); }
-                });
-            });
-            if !simple { vsep(ui);
-            cluster(ui, "Scene", |ui| {
-                let cur = if has { fx_layers::current_filter(self) } else { None };
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it.")).on_disabled_hover_text("Open a file first");
-                crate::ui::menu::of(&r).stays_open().show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
-                let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in Animate mode.");
-                crate::ui::menu::of(&r).stays_open().show(|ui| self.wind_panel(ui));
-                let r = theme::tool_button(ui, "camera", false, "Cameras", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
-                crate::ui::menu::of(&r).stays_open().show(|ui| self.camera_panel(ui));
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).on_disabled_hover_text("Open a file first").clicked() {
-                    if self.doc.as_ref().is_some_and(|d| d.active_camera().is_some()) { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; } else { self.status = "Add a camera first (Create > Camera)".into(); } }
-                if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
-                if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once.").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
-            }); }
-            vsep(ui);
-            cluster(ui, "Mode", |ui| {
-                if itb(ui, compact, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                let animate = itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.");
+        let me = std::cell::RefCell::new(&mut *self);
+        let left = |ui: &mut egui::Ui| {
+            let this = &mut **me.borrow_mut();
+            for (mode, glyph, name, tip) in [
+                (
+                    Mode::Setup,
+                    "setup",
+                    "Setup",
+                    "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.",
+                ),
+                (
+                    Mode::Animate,
+                    "animate",
+                    "Animate",
+                    "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.",
+                ),
+            ] {
+                let on = this.mode == mode;
+                let button = theme::icon_text_button(ui, glyph, name, on, tip);
                 // The one mark that keys are being recorded.
-                if self.mode == Mode::Animate { ui.painter().circle_filled(animate.rect.right_top() + vec2(-4.0, 4.0), 3.0, theme::DANGER); }
-                if animate.clicked() { self.set_mode(Mode::Animate); }
+                if on && mode == Mode::Animate {
+                    let at = button.rect.right_top() + vec2(-theme::size::GAP_S, theme::size::GAP_S);
+                    ui.painter().circle_filled(at, REC_DOT, theme::DANGER);
+                }
+                if button.clicked() {
+                    this.set_mode(mode);
+                }
+            }
+        };
+        let right = |ui: &mut egui::Ui| {
+            let this = &mut **me.borrow_mut();
+            crate::theme::enabled_group(ui, has, NO_FILE, |ui| {
+                let tip = "Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings";
+                if theme::primary_button(ui, "export", "Export", tip).clicked() {
+                    this.open_export();
+                }
             });
-            vsep(ui);
-            cluster(ui, "View", |ui| {
-                if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() { self.view.request_fit(); }
-                if theme::tool_button(ui, "eye", !self.clean, "Helpers", "H", "Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos. Off = clean view; clicking and dragging still work.").clicked() { self.clean = !self.clean; }
-                if simple { if theme::tool_button(ui, "onion", self.onion, "Onion skin", "", "Ghost the previous (red) and next (blue) frames while posing in Animate mode").clicked() { self.onion = !self.onion; self.dirty = true; } }
-                else { let r = theme::tool_button(ui, "overlays", false, "Overlays & preview", "", "Which helpers to draw, and what the preview simulates");
-                crate::ui::menu::of(&r).stays_open().show(|ui| { ui.set_min_width(230.0);
-                    ui.label(RichText::new("Draw").small().color(theme::TEXT_MUTED));
-                    crate::ui::menu::check(ui, &mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
-                    crate::ui::menu::check(ui, &mut self.show_mesh, "Mesh wireframe of the selection");
-                    crate::ui::menu::check(ui, &mut self.qa.show_names, "Bone names");
-                    ui.separator(); ui.label(RichText::new("Posing").small().color(theme::TEXT_MUTED));
-                    crate::ui::menu::check(ui, &mut self.qa.ik, "IK drag").on_hover_text("Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
-                    ui.add_enabled(self.qa.ik, |ui: &mut egui::Ui| crate::ui::menu::check(ui, &mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
-                    ui.separator(); ui.label(RichText::new("Preview").small().color(theme::TEXT_MUTED));
-                    if crate::ui::menu::check(ui, &mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
-                    if crate::ui::menu::check(ui, &mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }
-                    if crate::ui::menu::check(ui, &mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in Animate mode").changed() { self.dirty = true; }
-                    if self.onion { ui.horizontal(|ui| {
-                        if ui.add(crate::theme::drag_value(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
-                        if ui.add(crate::theme::slider(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
-                }); }
-                if theme::tool_button(ui, "play", self.mini.on, "Mini preview", "P", "A small floating window that plays the current animation on its own loop, clean, while you keep editing.").clicked() { self.mini.on = !self.mini.on; }
-            });
-            vsep(ui);
-            cluster(ui, "Edit", |ui| {
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).on_disabled_hover_text("Open a file first").clicked() { self.duplicate_selection(); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).on_disabled_hover_text("Open a file first").clicked() { self.request_delete(); }
-            });
-            vsep(ui);
-            cluster(ui, "File", |ui| {
-                if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "plus", "New rig", false, "Put the open file away and start an empty rig (Ctrl+N). You are asked to save first if it has changes.")).on_disabled_hover_text("Nothing is open").clicked() { crate::modules::request_new_file(); }
-                if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
-                crate::ui::menu::of(&r).stays_open().show(|ui| {
-                    crate::theme::note(ui, crate::theme::Tone::Gold, "Applies the next time you open a file");
-                    crate::ui::menu::check(ui, &mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
-                    crate::ui::menu::check(ui, &mut self.opts.clip, "Clipping groups").on_hover_text("Keep clipping relationships (a layer drawn only where the one below is opaque)");
-                    crate::ui::menu::check(ui, &mut self.opts.hidden, "Hidden layers").on_hover_text("Also import layers that are switched off in the file");
-                    crate::ui::menu::check(ui, &mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
-                    ui.separator(); self.source_ui(ui);
-                }); }
-            });
-        }));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(4.0); crate::theme::enabled_group(ui, has, "Open a file first", |ui| {
-                if theme::primary_button(ui, "export", "Export", "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings (open a file first)").clicked() { self.open_export(); } }); });
+            ui.separator();
+            let tips = ["Zoom in (scroll)", "Zoom out (scroll)", "Actual size (100%)", "Fit the whole rig in the view (F)"];
+            if let Some(z) = crate::ui::canvas2d::zoom_buttons(ui, this.view.zoom, has, tips) {
+                this.view.press(z);
+            }
+            ui.separator();
+            crate::ui::menu::named(ui, "eye", "Show", |ui| this.show_menu(ui));
+        };
+        theme::module_bar(ui, "rig_bar", left, right);
+    }
+
+    /// What is drawn over the picture, what the preview plays, and the panels.
+    fn show_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::menu;
+        let mut helpers = !self.clean;
+        if menu::check(ui, &mut helpers, "Helpers  H")
+            .on_hover_text("Everything drawn over the picture: bones, meshes, handles. While off, clicking and dragging still work")
+            .changed()
+        {
+            self.clean = !helpers;
+        }
+        theme::enabled_group(ui, helpers, "Turn on Helpers first", |ui| {
+            menu::check(ui, &mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
+            menu::check(ui, &mut self.show_mesh, "Mesh of the selection");
+            menu::check(ui, &mut self.qa.show_names, "Bone names");
+        });
+        ui.separator();
+        let mut changed = menu::check(ui, &mut self.fx_on, "Effects")
+            .on_hover_text("Layer effects and effect layers while playing or in Animate mode")
+            .changed();
+        changed |= menu::check(ui, &mut self.x.phys_on, "Bone physics")
+            .on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in")
+            .changed();
+        self.dirty |= changed;
+        ui.separator();
+        self.panel_rows(ui);
+        if menu::tick(ui, self.qa.simple, "Simple")
+            .on_hover_text("Only the basics for emotes and quick animations: bones, mesh bend, swap sets, opacity and show / hide keys")
+            .clicked()
+        {
+            self.set_simple(!self.qa.simple);
+        }
+    }
+
+    pub(super) fn tool_rail(&mut self, ui: &mut egui::Ui) {
+        let has = self.doc.is_some();
+        let tools = |ui: &mut egui::Ui, columns: usize| {
+            let more: &[ToolSpec] = if self.qa.simple { &[] } else { &MORE_TOOLS };
+            for (n, t) in BASIC_TOOLS.iter().chain(more).enumerate() {
+                // Several columns run on without a break, so no group leaves holes in its last row.
+                if n == BASIC_TOOLS.len() && columns == 1 {
+                    ui.add_space(theme::size::GAP_M);
+                }
+                let button = |ui: &mut egui::Ui| theme::tool_button(ui, t.glyph, self.tool == t.tool, t.title, t.key, t.help);
+                if ui.add_enabled(has, button).on_disabled_hover_text(NO_FILE).clicked() {
+                    self.set_tool(t.tool);
+                }
+            }
+        };
+        theme::rail(ui, RAIL, 0.0, tools, |_| {});
+    }
+
+    /// The options of the tool in use. The row is always there and always one line high, so picking a tool moves nothing.
+    pub(super) fn options_row(&mut self, ui: &mut egui::Ui) {
+        let options = |ui: &mut egui::Ui| {
+            if self.doc.is_none() {
+                return;
+            }
+            if let Some(t) = BASIC_TOOLS.iter().chain(&MORE_TOOLS).find(|t| t.tool == self.tool) {
+                ui.label(RichText::new(t.title).color(theme::TEXT));
+                ui.separator();
+            }
+            ui.spacing_mut().slider_width = OPTION_SLIDER;
+            self.tool_options(ui);
+        };
+        theme::tool_strip(ui, "rig_options", |ui| {
+            theme::bar(ui, "rig_options", theme::size::BAR, theme::Slots { left: Some(Box::new(options)), ..Default::default() })
         });
     }
 
+    /// Rig's rows of the shell's menu.
+    pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
+        if crate::ui::menu::item(ui, "import", "Import options…")
+            .on_hover_text("What to bring in from a layered file, and the file the rig follows")
+            .clicked()
+        {
+            self.qa.import_open = true;
+            ui.close();
+        }
+    }
+
+    pub(super) fn import_dialog(&mut self, ctx: &egui::Context) {
+        if !self.qa.import_open {
+            return;
+        }
+        let answer = crate::ui::dialog::Dialog::new("Import options").main("Done").show(ctx, |ui, _| {
+            theme::section(ui, "The next file you open");
+            for (on, name, tip) in [
+                (&mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers"),
+                (&mut self.opts.clip, "Clipping groups", "Keep a layer drawn only where the one below is opaque"),
+                (&mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file"),
+                (&mut self.opts.paper, "Paper layer", "Include the white paper of CLIP files"),
+            ] {
+                theme::kit::form_row(ui, name, tip, |ui| theme::kit::switch(ui, on, "", name));
+            }
+            self.source_ui(ui);
+        });
+        if !answer.waiting() {
+            self.qa.import_open = false;
+        }
+    }
+
+    /// What to do next with the tool that is on; empty for Select, whose keys are in F1.
     pub(super) fn coach(&self) -> String {
         if self.doc.is_none() {
-            return if self.loading.is_some() {
-                "Loading, please wait…".into()
-            } else {
-                "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into()
-            };
+            return String::new();
         }
-        let n = self.sel_count();
-        let mode = if self.mode == Mode::Animate { "Animate: edits record keys at the playhead (I keys the selection). " } else { "" };
-        let tool = match self.tool {
-            Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
-                1 => "Drag to move. Round handle rotates, square handle scales, Alt+drag the cross moves the pivot. The bar above the selection has the common actions.".to_string(),
-                _ => format!("{n} selected: drag moves them all, the gizmo rotates and scales around the common pivot. Ctrl+click toggles, Ctrl+G groups, Del deletes.") },
-            Tool::Bone => if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone (chain: just keep dragging out bones). Esc ends the chain, Alt+drag draws an unparented bone.".into() } else { "Drag to draw a root bone. The next bone you draw auto-parents to the selected one, so a chain is just drag, drag, drag. Esc ends the chain, Alt+drag draws unparented.".into() },
-            Tool::Mesh => "Select a layer, then drag its points to bend it. Soft radius above; mesh detail in the inspector (Mesh).".into(),
-            Tool::Weights => "Click a bone to pick it (or choose it above), then paint over a skinned layer.".into(),
+        if let Some(b) = self.qa.reparent {
+            return format!("Click the new parent of {}. Empty space means no parent, Esc cancels.", self.bone_name(b));
+        }
+        match self.tool {
+            Tool::Select => String::new(),
+            Tool::Bone if matches!(self.sel, Sel::Bone(_)) => {
+                "Drag to add a child of the selected bone. Esc ends the chain, Alt+drag draws one without a parent.".into()
+            }
+            Tool::Bone => "Drag to draw a bone. The next one you draw becomes its child.".into(),
+            Tool::Mesh if self.sel_node().is_none() => "Click a layer to bend it.".into(),
+            Tool::Mesh if self.mode == Mode::Animate => "Drag the points: the bend is keyed at the playhead.".into(),
+            Tool::Mesh => "Drag the points to shape the layer at rest.".into(),
+            Tool::Weights => self.weights_step().into(),
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
-            Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
-            Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options above).".into(),
-            Tool::Text => "Click where the bubble goes (pick a style in the bar above), then type. Click an existing text to edit it; drag its white dot to aim the tail.".into(),
-            Tool::Hole => if self.sel_node().is_some() { "Drag across the opening (its width and tilt), or just click it. Then move the object toward the hole: it bends in on its own. Pink handles move / size the hole.".into() } else { "Select the layer or group that should go into the hole first.".into() },
-        };
-        format!("{mode}{tool}")
-    }
-    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let now = ui.ctx().input(|i| i.time);
-        let key = egui::Id::unique("rig2d_notice");
-        let (last, since): (String, f64) = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
-        let since = if last != self.status {
-            ui.ctx().data_mut(|d| d.insert_temp(key, (self.status.clone(), now)));
-            now
-        } else {
-            since
-        };
-        let fresh = !self.status.is_empty() && now - since < 6.0;
-        if fresh {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            Tool::Liquid => "Drag from start to end, or click the points of a path and double-click to finish.".into(),
+            Tool::Mask if self.sel_node().is_none() => "Click the layer or group to mask.".into(),
+            Tool::Mask if self.ext_ui.mask_kind == tools::MaskKind::Polygon => {
+                "Click the points of the mask. Click the first one or press Enter to close it.".into()
+            }
+            Tool::Mask => "Drag over the part to show.".into(),
+            Tool::Text => "Click where the bubble goes, then type. Click a text to edit it, drag its white dot to aim the tail.".into(),
+            Tool::Hole if self.sel_node().is_some() => {
+                "Drag across the opening, or click it. Then move the layer near it: it bends in by itself.".into()
+            }
+            Tool::Hole => "Click the layer or group that goes into the hole.".into(),
         }
-        egui::Panel::bottom("status").frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(12, 4))).show(
+    }
+
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        // A question that waits for a click goes before the last message.
+        let fresh = theme::message_fresh(ui, "rig2d", &self.status) && self.qa.reparent.is_none();
+        let step = self.coach();
+        theme::status_bar(
             ui,
+            "rig2d",
             |ui| {
-                ui.horizontal(|ui| {
-                    if fresh {
-                        ui.label(RichText::new("●").color(theme::ACCENT));
-                        ui.label(RichText::new(&self.status).color(theme::TEXT));
-                    } else {
-                        ui.label(RichText::new(">").strong().color(theme::ACCENT));
-                        ui.label(RichText::new(self.coach()).color(theme::TEXT_SECONDARY)).on_hover_text(&self.status);
+                if let Some(d) = &self.doc {
+                    theme::fact(ui, "layers", format!("{} layers", d.nodes.len()));
+                    theme::fact(ui, "bones", format!("{} bones", d.bones.len()));
+                    theme::fact(ui, "selected", format!("{} selected", self.sel_count()));
+                    if let (Tool::Mesh, Some(l)) = (self.tool, self.sel_node().and_then(|i| d.layer(i))) {
+                        theme::fact(ui, "points", format!("{} points, {} triangles", l.uvs().len() / 2, l.tris().len() / 3));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::dev() {
-                            ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::TEXT_MUTED));
-                        }
-                        let n = self.sel_count();
-                        if n > 0 {
-                            ui.label(RichText::new(format!("{n} selected")).small().color(theme::ACCENT));
-                        }
-                    });
-                });
+                }
+                if fresh {
+                    theme::hint(ui, &self.status);
+                } else if !step.is_empty() {
+                    theme::hint(ui, &step);
+                }
+            },
+            |ui| {
+                if theme::dev() {
+                    theme::fact(ui, "gpu", self.rs.adapter.get_info().name);
+                }
+                if let Some(d) = &self.doc {
+                    theme::fact(ui, "size", format!("{} × {} px", d.width, d.height));
+                }
             },
         );
     }

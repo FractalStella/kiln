@@ -1,6 +1,6 @@
-use super::dialogs::{self, Answer, Main};
 use super::{Code, Row, docks, panels, tree};
 use crate::ui::code::text::hash_of;
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
 
 const MOST_ROWS: usize = 2000;
+/// In the empty field for the name of a file.
+const FILE_EXAMPLE: &str = "e.g. player_jump.gd";
 
 #[derive(Default)]
 pub struct FolderSearch {
@@ -386,27 +388,23 @@ impl Code {
 
     pub(super) fn file_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.file_ask.clone() else { return };
-        let (title, main) = match &ask {
-            FileAsk::NewFile(..) => ("New file", Main::Do("Create")),
-            FileAsk::NewFolder(..) => ("New folder", Main::Do("Create")),
-            FileAsk::Rename(..) => ("Rename", Main::Do("Rename")),
-            FileAsk::Delete(..) => ("Delete", Main::Destroy("Delete")),
+        let ask_name = |title: &str, name: &mut String, example: &str, verb: &str| {
+            Dialog::new(title).main(verb).show(ctx, |ui, buttons| {
+                ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));
+                buttons.off_when(!valid_name(name), "A name cannot be empty or hold a slash");
+            })
         };
-        let answer = dialogs::ask(ctx, title, main, "", 0.0, |ui| match &mut ask {
-            FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
-                let example = if title == "New folder" { "e.g. enemies" } else { "e.g. player_jump.gd" };
-                let field = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));
-                crate::theme::autofocus(&field);
-                valid_name(name)
-            }
+        let answer = match &mut ask {
+            FileAsk::NewFile(_, name) => ask_name("New file", name, FILE_EXAMPLE, "Create"),
+            FileAsk::NewFolder(_, name) => ask_name("New folder", name, "e.g. enemies", "Create"),
+            FileAsk::Rename(_, name) => ask_name("Rename", name, FILE_EXAMPLE, "Rename"),
             FileAsk::Delete(p) => {
-                ui.label(format!("Delete {} for good?", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                true
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                dialog::confirm(ctx, &format!("Delete {name}?"), "It is deleted from this computer for good.", "Delete")
             }
-        });
-        let ok = answer == Some(Answer::Main);
-        let mut close = answer == Some(Answer::Cancel);
-        if ok {
+        };
+        let mut close = answer == Answer::Cancel;
+        if answer == Answer::Main {
             let result: anyhow::Result<()> = match &ask {
                 FileAsk::NewFile(dir, name) => {
                     let p = dir.join(name.trim());

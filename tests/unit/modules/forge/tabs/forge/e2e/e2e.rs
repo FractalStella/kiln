@@ -3682,9 +3682,14 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
     }
     assert!(
         h.state().eng.remote_sel.ends_with("Ball"),
-        "selected: {:?} frame {:?}",
+        "selected: {:?} frame {:?} native {:?} sent {:?} mode {} runtime select {:?} tree {}",
         h.state().eng.remote_sel,
-        h.state().eng.xf.x.game.frame
+        h.state().eng.xf.x.game.frame,
+        h.state().eng.xf.x.game.native,
+        h.state().eng.xf.x.game.sent,
+        h.state().eng.xf.x.game.mode,
+        h.state().eng.xf.x.game.rts,
+        h.state().eng.remote["k"]
     );
 }
 
@@ -5786,7 +5791,7 @@ fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "3D project", "CornerCam");
-    std::fs::write(proj.join("scenes/cams.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)\n").unwrap();
+    std::fs::write(proj.join("scenes/cams.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)\n\n[node name=\"Box\" type=\"CSGBox3D\" parent=\".\"]\n").unwrap();
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());

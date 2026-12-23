@@ -3,7 +3,7 @@
 //! (sliders), its choices (side by side), its switches (icons alone, named in their tips), then Cancel and Apply while
 //! the transform box or a crop frame is up. Places on the canvas (X, Y, W, H) are number fields, not sliders. The
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
-use super::drops::Drop;
+use super::drops::{BRUSH, GRADIENT, SYMMETRY};
 use super::lasso::SelMode;
 use super::{Doc, Paint, Sample, Tool, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
@@ -313,29 +313,29 @@ impl Paint {
 
     /// What the tool starts from, under a button that ends in an arrow: the brush's settings or the gradient's stops.
     fn preset(&mut self, ui: &mut egui::Ui) {
-        let (kind, text, tip) = if self.tool == Tool::Gradient {
+        let (panel, text, tip) = if self.tool == Tool::Gradient {
             let text = match self.opts.gstops.len() {
                 0 | 1 => "Stops ▾".to_string(),
                 n => format!("{n} stops ▾"),
             };
-            (Drop::Gradient, text, "Colour stops: several colours, and preset gradients".to_string())
+            (GRADIENT, text, "Colour stops: several colours, and preset gradients".to_string())
         } else if !self.is_soft(self.tool) {
             return;
         } else if self.tool == Tool::Eraser {
-            (Drop::Brush, "Settings ▾".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+            (BRUSH, "Settings ▾".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
         } else {
             let name = &self.kit.brush().name;
             let tip = format!("Brush settings: {name}. Click for all of them");
             // The tool in front of it already carries the name of a brush that stands in the column or paints its own way.
             if self.shown_tool().1 == *name {
-                (Drop::Brush, "Settings ▾".to_string(), tip)
+                (BRUSH, "Settings ▾".to_string(), tip)
             } else {
                 let font = egui::TextStyle::Button.resolve(ui.style());
-                (Drop::Brush, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
+                (BRUSH, format!("{} ▾", crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false)), tip)
             }
         };
-        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(kind), &tip);
-        self.drop_button(&r, kind);
+        let r = crate::theme::icon_text_button(ui, "", &text, self.drop_open(ui.ctx(), panel), &tip);
+        self.drop_button(&r, panel);
     }
 
     /// Sliders for these values of the brush the tool lays its paint with (Lasso fill borrows the Brush tool's). The
@@ -399,8 +399,9 @@ impl Paint {
         }
         if self.takes_symmetry() {
             self.symmetry_bar(ui);
-            let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
-            self.drop_button(&r, Drop::Symmetry);
+            let mut open = self.drop_open(ui.ctx(), SYMMETRY);
+            let r = crate::theme::icon_toggle(ui, &mut open, "down", "Symmetry settings: kind, turns, axis angle and centre");
+            self.drop_button(&r, SYMMETRY);
             switch(ui, &mut self.opts.wrap, "wrap", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {

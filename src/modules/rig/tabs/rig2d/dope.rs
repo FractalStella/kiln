@@ -76,7 +76,12 @@ impl Rig2d {
         let Some(a) = self.cur_anim().cloned() else {
             ui.add_space(theme::size::GAP_M);
             ui.vertical_centered(|ui| {
-                crate::theme::empty_note(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +.")
+                crate::theme::empty_note(ui, "dope", "No animation yet", "Move something in Animate (Tab), or start with an empty clip.");
+                theme::enabled_group(ui, self.doc.is_some(), "Open a file first", |ui| {
+                    if theme::icon_text_button(ui, "plus", "New clip", false, "").clicked() {
+                        self.new_clip();
+                    }
+                });
             });
             return;
         };

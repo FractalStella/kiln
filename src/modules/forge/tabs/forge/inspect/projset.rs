@@ -1286,7 +1286,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 if !p.version.is_empty() {
                     crate::theme::kit::chip(ui, &p.version, crate::theme::Tone::Plain);
                 }
-                crate::forge_ui::tip(
+                crate::ui::tip::titled(
                     crate::theme::kit::chip(
                         ui,
                         if p.enabled { "On" } else { "Off" },

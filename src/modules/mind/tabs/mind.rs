@@ -341,138 +341,149 @@ impl Mind {
     }
 
     fn rail(&mut self, ui: &mut egui::Ui) {
-        let r = Rect::from_min_size(self.canvas.left_center() + vec2(12.0, -230.0), vec2(48.0, 460.0));
         let mut tool = self.tool;
-        egui::Area::new(egui::Id::unique("mind_rail")).fixed_pos(r.min).order(egui::Order::Middle).show(ui.ctx(), |ui| {
-            theme::card().show(ui, |ui| {
-                ui.set_width(40.0);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .selected(*cur == t)
-                                .wide(38.0),
-                        )
-                        .on_hover_text(tip)
-                        .clicked()
-                    {
-                        *cur = t;
-                    }
-                }
-                b(ui, &mut tool, Tool::Select, "➚", "Select (V)");
-                b(ui, &mut tool, Tool::Hand, "✋", "Move around (H, or hold Space)");
-                b(ui, &mut tool, Tool::Sticky, "▤", "Sticky note (N)");
-                b(ui, &mut tool, Tool::Text, "T", "Text (T)");
-                let shape_on = matches!(tool, Tool::Shape(_));
-                let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
-                let r = ui
-                    .add(
-                        crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .selected(shape_on)
-                            .wide(38.0),
-                    )
-                    .on_hover_text("Shapes (S)");
-                if r.clicked() {
-                    tool = Tool::Shape(f);
-                }
-                crate::ui::menu::right_click(&r, |ui| {
-                    for (fm, n) in FORMS {
-                        if crate::ui::menu::item(ui, "", &n).clicked() {
-                            tool = Tool::Shape(fm);
-                            ui.close();
+        let column = crate::ui::dock::side_panel("mind_rail", crate::ui::dock::Edge::Left, theme::size::DOCK_NARROW)
+            .exact_size(theme::rail_width(ui.ctx(), "mind_rail"))
+            .resizable(false);
+        column.frame(theme::flush_dock()).show(ui, |ui| {
+            theme::rail(
+                ui,
+                "mind_rail",
+                0.0,
+                |ui, _| {
+                    fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) {
+                        if ui
+                            .add(
+                                crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
+                                    .wrap_mode(egui::TextWrapMode::Extend)
+                                    .selected(*cur == t)
+                                    .wide(theme::size::TOOL_BUTTON),
+                            )
+                            .on_hover_text(tip)
+                            .clicked()
+                        {
+                            *cur = t;
                         }
                     }
-                });
-                if shape_on {
-                    egui::Popup::from_response(&r).open(true).align(egui::RectAlign::RIGHT_START).show(|ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.set_max_width(230.0);
-                            for (fm, n) in FORMS {
-                                if ui.add(crate::theme::kit::Button::new(n).selected(f == fm)).clicked() {
-                                    tool = Tool::Shape(fm);
-                                }
-                            }
-                        })
-                    });
-                }
-                b(ui, &mut tool, Tool::Node, "◉", "Mind-map node (M); Tab adds a child, Enter a sibling");
-                b(ui, &mut tool, Tool::Connect, "↗", "Connector (C): drag from one thing to another");
-                b(ui, &mut tool, Tool::Pen, "✎", "Pen (P)");
-                b(ui, &mut tool, Tool::Marker, "▰", "Highlighter");
-                b(ui, &mut tool, Tool::Eraser, "⌫", "Eraser (E): rub out pen strokes");
-                b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
-                b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
-                let r = ui
-                    .add(
-                        crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .wide(38.0),
-                    )
-                    .on_hover_text("Picture (or drop / paste one)");
-                if r.clicked() {
-                    self.todo.push("picture");
-                }
-                ui.separator();
-                let r = ui
-                    .add(
-                        crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .wide(38.0),
-                    )
-                    .on_hover_text("Templates");
-                crate::ui::menu::of(&r).beside().show(|ui| {
-                    ui.set_min_width(220.0);
-                    for (id, n, tip) in templates::ALL {
-                        if crate::ui::menu::item(ui, "", &n).on_hover_text(tip).clicked() {
-                            self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str()));
-                            ui.close();
-                        }
-                    }
-                });
-                if matches!(tool, Tool::Sticky | Tool::Pen | Tool::Marker | Tool::Stamp) {
-                    ui.separator();
-                    let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
+                    b(ui, &mut tool, Tool::Select, "➚", "Select (V)");
+                    b(ui, &mut tool, Tool::Hand, "✋", "Move around (H, or hold Space)");
+                    b(ui, &mut tool, Tool::Sticky, "▤", "Sticky note (N)");
+                    b(ui, &mut tool, Tool::Text, "T", "Text (T)");
+                    let shape_on = matches!(tool, Tool::Shape(_));
+                    let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
                     let r = ui
-                        .add(crate::theme::kit::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(draw::c32(col)).wide(38.0))
-                        .on_hover_text("Colour");
-                    crate::ui::menu::of(&r).beside().show(|ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.set_max_width(180.0);
-                            for (n, c) in PALETTE.iter().skip(1) {
-                                if ui
-                                    .add(
-                                        crate::theme::kit::Button::new("")
-                                            .wrap_mode(egui::TextWrapMode::Extend)
-                                            .fill(draw::c32(*c))
-                                            .wide(24.0),
-                                    )
-                                    .on_hover_text(*n)
-                                    .clicked()
-                                {
-                                    if tool == Tool::Sticky {
-                                        self.sticky_col = *c;
-                                    } else {
-                                        self.pen_col = *c;
-                                    }
-                                    ui.close();
-                                }
-                            }
-                        })
-                    });
-                }
-                if tool == Tool::Stamp {
-                    ui.horizontal_wrapped(|ui| {
-                        for (i, s) in STAMPS.iter().enumerate() {
-                            if crate::theme::kit::selectable_label(ui, self.stamp == i, *s).clicked() {
-                                self.stamp = i;
+                        .add(
+                            crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .selected(shape_on)
+                                .wide(theme::size::TOOL_BUTTON),
+                        )
+                        .on_hover_text("Shapes (S)");
+                    if r.clicked() {
+                        tool = Tool::Shape(f);
+                    }
+                    crate::ui::menu::right_click(&r, |ui| {
+                        for (fm, n) in FORMS {
+                            if crate::ui::menu::item(ui, "", &n).clicked() {
+                                tool = Tool::Shape(fm);
+                                ui.close();
                             }
                         }
                     });
-                }
-            })
+                    if shape_on {
+                        egui::Popup::from_response(&r).open(true).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.set_max_width(230.0);
+                                for (fm, n) in FORMS {
+                                    if ui.add(crate::theme::kit::Button::new(n).selected(f == fm)).clicked() {
+                                        tool = Tool::Shape(fm);
+                                    }
+                                }
+                            })
+                        });
+                    }
+                    b(ui, &mut tool, Tool::Node, "◉", "Mind-map node (M); Tab adds a child, Enter a sibling");
+                    b(ui, &mut tool, Tool::Connect, "↗", "Connector (C): drag from one thing to another");
+                    b(ui, &mut tool, Tool::Pen, "✎", "Pen (P)");
+                    b(ui, &mut tool, Tool::Marker, "▰", "Highlighter");
+                    b(ui, &mut tool, Tool::Eraser, "⌫", "Eraser (E): rub out pen strokes");
+                    b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
+                    b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
+                    let r = ui
+                        .add(
+                            crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .wide(theme::size::TOOL_BUTTON),
+                        )
+                        .on_hover_text("Picture (or drop / paste one)");
+                    if r.clicked() {
+                        self.todo.push("picture");
+                    }
+                    ui.separator();
+                    let r = ui
+                        .add(
+                            crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .wide(theme::size::TOOL_BUTTON),
+                        )
+                        .on_hover_text("Templates");
+                    crate::ui::menu::of(&r).beside().show(|ui| {
+                        ui.set_min_width(220.0);
+                        for (id, n, tip) in templates::ALL {
+                            if crate::ui::menu::item(ui, "", &n).on_hover_text(tip).clicked() {
+                                self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str()));
+                                ui.close();
+                            }
+                        }
+                    });
+                    if matches!(tool, Tool::Sticky | Tool::Pen | Tool::Marker | Tool::Stamp) {
+                        ui.separator();
+                        let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
+                        let r = ui
+                            .add(
+                                crate::theme::kit::Button::new("")
+                                    .wrap_mode(egui::TextWrapMode::Extend)
+                                    .fill(draw::c32(col))
+                                    .wide(theme::size::TOOL_BUTTON),
+                            )
+                            .on_hover_text("Colour");
+                        crate::ui::menu::of(&r).beside().show(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.set_max_width(180.0);
+                                for (n, c) in PALETTE.iter().skip(1) {
+                                    if ui
+                                        .add(
+                                            crate::theme::kit::Button::new("")
+                                                .wrap_mode(egui::TextWrapMode::Extend)
+                                                .fill(draw::c32(*c))
+                                                .wide(24.0),
+                                        )
+                                        .on_hover_text(*n)
+                                        .clicked()
+                                    {
+                                        if tool == Tool::Sticky {
+                                            self.sticky_col = *c;
+                                        } else {
+                                            self.pen_col = *c;
+                                        }
+                                        ui.close();
+                                    }
+                                }
+                            })
+                        });
+                    }
+                    if tool == Tool::Stamp {
+                        ui.horizontal_wrapped(|ui| {
+                            for (i, s) in STAMPS.iter().enumerate() {
+                                if crate::theme::kit::selectable_label(ui, self.stamp == i, *s).clicked() {
+                                    self.stamp = i;
+                                }
+                            }
+                        });
+                    }
+                },
+                |_| {},
+            )
         });
         self.tool = tool;
         let zr = Rect::from_min_size(self.canvas.right_bottom() - vec2(212.0, 46.0), vec2(200.0, 34.0));
@@ -504,7 +515,7 @@ impl Mind {
                         .map(|o| (o.id, if o.text.is_empty() { "Frame".into() } else { o.text.clone() }))
                         .collect();
                     if !frames.is_empty() {
-                        crate::theme::kit::menu_button(ui, "☰", |ui| {
+                        crate::theme::kit::menu_button(ui, "Frames", |ui| {
                             for (id, n) in frames {
                                 if crate::ui::menu::item(ui, "", &n).clicked() {
                                     self.sel = vec![id];
@@ -1402,6 +1413,17 @@ impl Tab for Mind {
     fn id(&self) -> &'static str {
         "mind"
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::ui::menu::item(ui, "import", "Import an outline…").clicked() {
+            self.todo.push("import");
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "grid", "Tidy the mind map").clicked() {
+            self.todo.push("tidy");
+            ui.close();
+        }
+        crate::ui::menu::check(ui, &mut self.minimap, "Minimap");
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = crate::ui::files::take("mind_outline")
@@ -1418,7 +1440,7 @@ impl Tab for Mind {
         }
         self.textures(&ctx);
         let mut rt: Vec<&'static str> = vec![];
-        theme::top_bar(
+        theme::module_bar(
             ui,
             "mind",
             |ui| {
@@ -1449,23 +1471,12 @@ impl Tab for Mind {
                         }
                     }
                 });
-                crate::ui::menu::more(ui, "More", |ui| {
-                    if crate::ui::menu::item(ui, "import", "Import an outline…").clicked() {
-                        rt.push("import");
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "grid", "Tidy the mind map").clicked() {
-                        rt.push("tidy");
-                        ui.close();
-                    }
-                    crate::ui::menu::check(ui, &mut self.minimap, "Minimap");
-                });
             },
         );
         self.todo.extend(rt);
+        self.rail(ui);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             self.board(ui);
-            self.rail(ui);
             if self.edit.is_none() && matches!(self.drag, Drag::None) {
                 self.context_bar(ui);
             }

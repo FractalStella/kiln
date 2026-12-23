@@ -42,7 +42,7 @@ impl Projects {
         if self.cfg.token.is_empty() {
             if !with_header {
                 ui.label(
-                    egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.")
+                    egui::RichText::new("Sign in to GitHub (☰) to list repositories that are not on this computer.")
                         .color(theme::TEXT_MUTED),
                 );
             }

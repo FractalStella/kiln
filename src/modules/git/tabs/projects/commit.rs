@@ -1,5 +1,5 @@
 use super::vcs::{self, FileState};
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::{
     modules::{Level, notify},
     theme,
@@ -857,27 +857,13 @@ impl Commit {
             Danger::ResetTo { hash, subject } => (format!("Reset to {hash}?"), format!("The branch moves back to “{subject}” and the files match it (git reset --hard). Later commits leave this branch and uncommitted changes are lost."), "Reset hard"),
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
-        let (mut go, mut close) = (false, false);
-        let window = window::Modal::new(egui::Id::unique("commit_confirm")).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.heading(title);
-            ui.label(warning);
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if crate::theme::btn_any(
-                    ui,
-                    RichText::new(button).color(if matches!(danger, Danger::Revert { .. }) { theme::TEXT } else { theme::DANGER }),
-                )
-                .clicked()
-                {
-                    go = true;
-                }
-                if crate::theme::btn(ui, "Cancel").clicked() {
-                    close = true;
-                }
-            });
-        });
-        if go {
+        let answer = if matches!(danger, Danger::Revert { .. }) {
+            // It adds a commit and loses nothing.
+            Dialog::new(title).main(button).show(ctx, |ui, _| drop(ui.label(warning)))
+        } else {
+            dialog::confirm(ctx, &title, warning, button)
+        };
+        if answer == Answer::Main {
             let project = self.project.clone();
             let result = match &danger {
                 Danger::Discard(file) => vcs::discard(&project, file).map(|_| "Discarded".to_string()),
@@ -895,7 +881,7 @@ impl Commit {
             self.open(&project);
             return true;
         }
-        if close || window.should_close() {
+        if answer == Answer::Cancel {
             self.ask = None;
         }
         false

@@ -2,6 +2,9 @@ use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, Ve
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod canvas;
+pub use canvas::{Card, Choice, HEAD, Habits, Link, Nodes, ROW, Socket, View, WIDTH, show};
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NodeGroup {
@@ -51,6 +54,12 @@ enum Hold {
     #[default]
     None,
     Marquee(Pos2),
+    /// A wire of a flow graph pressed on: once dragged it gets the bend `at` of `key`, which then follows the pointer.
+    Wire {
+        key: String,
+        at: usize,
+        placed: bool,
+    },
 }
 
 #[derive(Default)]
@@ -73,8 +82,16 @@ impl Picks {
     pub fn moving(&self, id: u32) -> Vec<u32> {
         if self.set.contains(&id) && self.set.len() > 1 { self.set.iter().copied().collect() } else { vec![id] }
     }
-    pub fn busy(&self) -> bool {
-        !matches!(self.hold, Hold::None)
+    fn boxing(&self) -> bool {
+        matches!(self.hold, Hold::Marquee(_))
+    }
+    /// Drops what was being dragged or renamed, for another graph in the same view.
+    fn let_go(&mut self) {
+        self.hold = Hold::None;
+        self.renaming = None;
+    }
+    fn rename(&mut self, group: usize, layout: &Layout) {
+        self.renaming = Some((group, layout.groups[group].name.clone()));
     }
 }
 
@@ -113,19 +130,56 @@ pub fn path(a: Pos2, bends: &[[f32; 2]], b: Pos2) -> Vec<Pos2> {
     out
 }
 
-pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(Pos2) -> Pos2) {
-    let painter = ui.painter();
-    for w in wires {
-        let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
-        let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
-        painter.add(Shape::line(pts, w.stroke));
-        for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
-        }
+/// Where a wire can be on the canvas, its curves included.
+fn reach(a: Pos2, bends: &[[f32; 2]], b: Pos2) -> Rect {
+    let mut all = Rect::from_two_pos(a, b);
+    for p in bends {
+        all.extend_with(pos2(p[0], p[1]));
     }
+    // `cubic` leaves and enters sideways, at most this far.
+    all.expand2(vec2((all.width() * 0.5).max(40.0), 8.0))
 }
 
-pub fn frame_rect(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+/// Draws the wires that are in view, and says how many those are.
+fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire]) -> usize {
+    let painter = ui.painter();
+    let area = ui.clip_rect();
+    let mut drawn = 0;
+    for w in wires {
+        let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
+        if !area.intersects(reach(w.a, bends, w.b)) {
+            continue;
+        }
+        drawn += 1;
+        painter.add(Shape::line(path(w.a, bends, w.b), w.stroke));
+        for p in bends {
+            painter.circle(pos2(p[0], p[1]), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
+        }
+    }
+    drawn
+}
+
+/// The wire closest to `p`: its distance, its place in `wires`, and which stretch between two bends.
+fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usize)> {
+    let mut best: Option<(f32, usize, usize)> = None;
+    for (wi, w) in wires.iter().enumerate() {
+        let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
+        let mut stops = vec![w.a];
+        stops.extend(bends.iter().map(|b| pos2(b[0], b[1])));
+        stops.push(w.b);
+        for (si, pair) in stops.windows(2).enumerate() {
+            let mut pts = vec![];
+            sample(cubic(pair[0], pair[1]), &mut pts);
+            let d = pts.windows(2).map(|s| crate::ui::egui_util::seg_dist(p, s[0], s[1])).fold(f32::MAX, f32::min);
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, wi, si));
+            }
+        }
+    }
+    best
+}
+
+fn frame_rect(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
     let mut r = Rect::NOTHING;
     for m in &g.members {
         if let Some(x) = rect_of(*m) {
@@ -139,20 +193,19 @@ fn title_of(r: Rect) -> Rect {
     Rect::from_min_size(r.min, vec2(r.width(), 26.0))
 }
 
-pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rect>, to_screen: &dyn Fn(Pos2) -> Pos2) {
+fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rect>) {
     let painter = ui.painter();
     for g in &layout.groups {
         let Some(r) = frame_rect(g, rect_of) else { continue };
-        let s = Rect::from_min_max(to_screen(r.min), to_screen(r.max));
         let tint = crate::theme::ACCENT;
-        painter.rect_filled(s, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
+        painter.rect_filled(r, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
         painter.rect_stroke(
-            s,
+            r,
             10.0,
             Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)),
             egui::StrokeKind::Inside,
         );
-        let t = Rect::from_min_max(to_screen(title_of(r).min), to_screen(title_of(r).max));
+        let t = title_of(r);
         painter.with_clip_rect(t).text(
             t.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
@@ -163,32 +216,50 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
     }
 }
 
-pub struct Outcome {
-    pub moves: Vec<(u32, Vec2)>,
-    pub changed: bool,
-    pub over: bool,
+#[derive(Default)]
+struct Outcome {
+    /// A group dragged by its title: its nodes, and how far.
+    moves: Option<(Vec<u32>, Vec2)>,
+    changed: bool,
+    over: bool,
+    /// The wire a double click cut (flow graphs).
+    cut: Option<usize>,
+    /// A click on a wire, which has to do what a click on the empty canvas does.
+    clicked: bool,
+    secondary_clicked: bool,
 }
 
-pub fn interact(
+/// How the wires of this graph answer the pointer.
+struct Touch {
+    /// See `Habits::flow`.
+    flow: bool,
+    /// The pointer is on a socket, which goes before the wire under it.
+    on_socket: bool,
+    /// Graph units per point on screen, so a zoomed-out wire stays easy to hit.
+    ease: f32,
+}
+
+fn interact(
     ui: &mut Ui,
     salt: impl std::hash::Hash + Copy + std::fmt::Debug,
     area: Rect,
+    pointer: Option<Pos2>,
     layout: &mut Layout,
     picks: &mut Picks,
     wires: &[Wire],
     rects: &[(u32, Rect)],
-    to_screen: &dyn Fn(Pos2) -> Pos2,
-    to_world: &dyn Fn(Pos2) -> Pos2,
+    touch: &Touch,
 ) -> Outcome {
-    let mut out = Outcome { moves: vec![], changed: false, over: false };
+    let mut out = Outcome::default();
+    let mut on_title = false;
     let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
-    let pointer = ui.input(|i| i.pointer.latest_pos());
-    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| Rect::from_min_max(to_screen(r.min), to_screen(r.max)).contains(p)));
+    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let mut drop_group = None;
     for k in 0..layout.groups.len() {
         let Some(r) = frame_rect(&layout.groups[k], &rect_of) else { continue };
         let t = title_of(r);
-        let s = Rect::from_min_max(to_screen(t.min), to_screen(t.max)).intersect(area);
+        on_title |= pointer.is_some_and(|p| t.contains(p));
+        let s = t.intersect(area);
         if !s.is_positive() {
             continue;
         }
@@ -196,10 +267,13 @@ pub fn interact(
             let _ = at;
             let edit =
                 ui.put(s.shrink2(vec2(6.0, 3.0)), crate::theme::kit::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
-            edit.request_focus();
-            if edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            // Asked before the focus is: a field given it back never says that it lost it.
+            let done = edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if !done {
+                edit.request_focus();
+            } else {
                 let name = name.trim().to_string();
-                if !name.is_empty() && layout.groups[k].name != name {
+                if !crate::theme::esc_pressed(ui.ctx()) && !name.is_empty() && layout.groups[k].name != name {
                     layout.groups[k].name = name;
                     out.changed = true;
                 }
@@ -215,11 +289,7 @@ pub fn interact(
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if r.dragged() {
-            let d = to_world(r.interact_pointer_pos().unwrap_or_default())
-                - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
-            for m in &layout.groups[k].members {
-                out.moves.push((*m, d));
-            }
+            out.moves = Some((layout.groups[k].members.clone(), r.drag_delta()));
         }
         if r.double_clicked() {
             picks.renaming = Some((k, layout.groups[k].name.clone()));
@@ -250,7 +320,7 @@ pub fn interact(
     for w in wires {
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
         for (i, p) in list.iter().enumerate() {
-            let s = to_screen(pos2(p[0], p[1]));
+            let s = pos2(p[0], p[1]);
             let r = ui.interact(
                 Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area),
                 Id::unique((salt, "bend", &w.key, i)),
@@ -261,9 +331,8 @@ pub fn interact(
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
             }
             if r.dragged()
-                && let Some(ptr) = r.interact_pointer_pos()
+                && let Some(wp) = r.interact_pointer_pos()
             {
-                let wp = to_world(ptr);
                 if let Some(b) = layout.bends.get_mut(&w.key).and_then(|v| v.get_mut(i)) {
                     *b = [wp.x.round(), wp.y.round()];
                     out.changed = true;
@@ -285,33 +354,26 @@ pub fn interact(
     }
     if !over_node
         && !out.over
+        && ui.rect_contains_pointer(area)
         && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary))
-        && let Some(p) = pointer.filter(|p| area.contains(*p))
+        && let Some(wp) = pointer.filter(|p| area.contains(*p))
     {
-        let wp = to_world(p);
-        let mut best: Option<(f32, usize, usize)> = None;
-        for (wi, w) in wires.iter().enumerate() {
-            let bends = layout.bends.get(&w.key).cloned().unwrap_or_default();
-            let mut stops = vec![w.a];
-            stops.extend(bends.iter().map(|b| pos2(b[0], b[1])));
-            stops.push(w.b);
-            for (si, pair) in stops.windows(2).enumerate() {
-                let mut pts = vec![];
-                sample(cubic(pair[0], pair[1]), &mut pts);
-                let d = pts.windows(2).map(|s| crate::ui::egui_util::seg_dist(wp, s[0], s[1])).fold(f32::MAX, f32::min);
-                if best.is_none_or(|b| d < b.0) {
-                    best = Some((d, wi, si));
-                }
+        if let Some((_, wi, si)) = nearest(layout, wires, wp).filter(|b| b.0 <= 10.0) {
+            if touch.flow {
+                out.cut = Some(wi);
+            } else {
+                layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
+                out.changed = true;
             }
-        }
-        let reach = (to_world(p + vec2(10.0, 0.0)) - wp).length();
-        if let Some((_d, wi, si)) = best.filter(|b| b.0 <= reach) {
-            layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
-            out.changed = true;
         }
     }
     let shift = ui.input(|i| i.modifiers.shift);
-    if shift || picks.busy() {
+    if touch.flow {
+        let free = !shift && !over_node && !on_title && !touch.on_socket && !picks.boxing();
+        drag_wire(ui, salt, area, pointer.filter(|p| free && area.contains(*p)), layout, picks, wires, touch, &mut out);
+    }
+    // In a flow graph Shift+click picks one more node, so the box leaves the nodes alone.
+    if (shift && !(touch.flow && over_node)) || picks.boxing() {
         let r = ui.interact(area, Id::unique((salt, "marquee")), Sense::drag());
         if r.drag_started()
             && !over_node
@@ -329,7 +391,7 @@ pub fn interact(
                 egui::StrokeKind::Inside,
             );
             if r.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
-                let w = Rect::from_two_pos(to_world(from), to_world(p));
+                let w = Rect::from_two_pos(from, p);
                 if !shift {
                     picks.set.clear();
                 }
@@ -339,42 +401,81 @@ pub fn interact(
             ui.ctx().request_repaint();
         }
     }
-    let typing = ui.ctx().egui_wants_keyboard_input();
-    if !typing && ui.rect_contains_pointer(area) && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::G)) {
+    // A flow graph fills its module, so its keys work wherever the pointer is.
+    let hears = !ui.ctx().egui_wants_keyboard_input() && (touch.flow || ui.rect_contains_pointer(area));
+    if hears && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::G)) {
         if let Some(k) = layout.group(&picks.set) {
             picks.renaming = Some((k, layout.groups[k].name.clone()));
             out.changed = true;
         }
     }
-    if !typing && ui.rect_contains_pointer(area) && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
+    if hears && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
         picks.set = rects.iter().map(|r| r.0).collect();
     }
     out
 }
 
-pub const HINT: &str = "Shift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it";
+/// Where the pointer is, in the graph.
+fn pointer_in(ui: &Ui) -> Option<Pos2> {
+    // egui forgets a transform that changes nothing.
+    let to_graph = ui.ctx().layer_transform_from_global(ui.layer_id()).unwrap_or(egui::emath::TSTransform::IDENTITY);
+    ui.input(|i| i.pointer.latest_pos()).map(|p| to_graph * p)
+}
 
-pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::Response {
-    let w = ui.available_width().max(180.0);
-    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click(), tip);
-    let resp = resp.on_hover_text(tip);
-    let p = ui.painter();
-    if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::DOCK);
+/// A flow graph's wire takes a bend where it is dragged. `pointer` is there only where a wire may be taken.
+#[allow(clippy::too_many_arguments)]
+fn drag_wire(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + Copy + std::fmt::Debug,
+    area: Rect,
+    pointer: Option<Pos2>,
+    layout: &mut Layout,
+    picks: &mut Picks,
+    wires: &[Wire],
+    touch: &Touch,
+    out: &mut Outcome,
+) {
+    let held = matches!(picks.hold, Hold::Wire { .. });
+    let on_bend =
+        |p: Pos2| wires.iter().filter_map(|w| layout.bends.get(&w.key)).flatten().any(|b| pos2(b[0], b[1]).distance(p) < 9.0 * touch.ease);
+    let near = pointer.filter(|p| !held && !on_bend(*p)).and_then(|p| nearest(layout, wires, p)).filter(|n| n.0 <= 7.0 * touch.ease);
+    // A held wire follows the pointer over nodes and off the canvas too.
+    let anywhere = pointer_in(ui).filter(|_| held);
+    let Some(at) = anywhere.or(pointer.filter(|_| near.is_some())) else { return };
+    // It follows the pointer, so the wire keeps the drag wherever it goes.
+    let spot = Rect::from_center_size(at, Vec2::splat(14.0 * touch.ease));
+    let spot = if held { spot } else { spot.intersect(area) };
+    let r = ui.interact(spot, Id::unique((salt, "wire")), Sense::click_and_drag());
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
     }
-    p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
-    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
-    if !tip.is_empty() {
-        let first: String = tip.split(['.', '\n']).next().unwrap_or("").chars().take(48).collect();
-        p.with_clip_rect(r).text(
-            r.min + vec2(18.0, 22.0),
-            Align2::LEFT_TOP,
-            first,
-            FontId::proportional(crate::theme::text::SMALL),
-            crate::theme::TEXT_MUTED,
-        );
+    out.clicked |= r.clicked();
+    out.secondary_clicked |= r.secondary_clicked();
+    let (down, dragging) = ui.input(|i| (i.pointer.primary_down(), i.pointer.is_decidedly_dragging()));
+    if let Some((_, wi, si)) = near
+        && down
+        && r.is_pointer_button_down_on()
+    {
+        picks.hold = Hold::Wire { key: wires[wi].key.clone(), at: si, placed: false };
     }
-    resp
+    let mut done = false;
+    if let Hold::Wire { key, at: bend, placed } = &mut picks.hold {
+        let spot = [at.x.round(), at.y.round()];
+        if dragging && !*placed {
+            let list = layout.bends.entry(key.clone()).or_default();
+            *bend = (*bend).min(list.len());
+            list.insert(*bend, spot);
+            *placed = true;
+            out.changed = true;
+        } else if *placed && let Some(b) = layout.bends.get_mut(key).and_then(|l| l.get_mut(*bend)).filter(|b| **b != spot) {
+            *b = spot;
+            out.changed = true;
+        }
+        done = !down;
+    }
+    if done {
+        picks.hold = Hold::None;
+    }
 }
 
 #[cfg(test)]

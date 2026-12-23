@@ -296,7 +296,7 @@ pub const TABLE: &[S] = &[
     s("taper_end", "Taper / start & end", "End", n(0.0, 100.0, 0.0, "%"), "Thin out at the end of the stroke"),
     s("taper_size", "Taper / start & end", "Taper size", K::B(true), "Taper changes the size"),
     s("taper_opacity", "Taper / start & end", "Taper opacity", K::B(false), "Taper changes the opacity"),
-    s("grain_on", "Grain & texture", "Use grain / texture", K::B(false), "Breaks the stroke up with a paper texture"),
+    s("grain_on", "Grain & texture", "Use grain", K::B(false), "Breaks the stroke up with a paper texture"),
     s("grain", "Grain & texture", "Grain", K::Img(1), "The texture"),
     s("grain_moving", "Grain & texture", "Grain per stamp", K::B(false), "On: texture moves with every stamp. Off: fixed to the canvas"),
     s("grain_turn", "Grain & texture", "Turns with the tip", K::B(false), "The texture turns with each stamp, as the tip does"),
@@ -596,7 +596,7 @@ pub const TABLE: &[S] = &[
     s(
         "paint_amount",
         "Wet paint & mixing",
-        "Amount of paint / load",
+        "Amount of paint",
         n(0.0, 100.0, 100.0, "%"),
         "Paint on the brush; low runs out along the stroke",
     ),
@@ -612,8 +612,8 @@ pub const TABLE: &[S] = &[
     s("wc_opacity", "Edges & effects", "Transparency effect", n(0.0, 100.0, 50.0, "%"), "How much the middle clears"),
     s("wc_dark", "Edges & effects", "Darkness effect", n(0.0, 100.0, 30.0, "%"), "How much darker the edge gets"),
     s("wc_blur", "Edges & effects", "Blur", n(0.0, 50.0, 2.0, "px"), "Softens the edge"),
-    s("wc_release", "Edges & effects", "Process when releasing pen", K::B(true), "The edge appears when the stroke ends"),
-    s("stabilize", "Stabilization", "Stabilization / smoothing", n(0.0, 100.0, 0.0, ""), "Steadies a shaky line"),
+    s("wc_release", "Edges & effects", "Only when the pen lifts", K::B(true), "The edge appears when the stroke ends"),
+    s("stabilize", "Stabilization", "Stabilizer", n(0.0, 100.0, 0.0, ""), "Steadies a shaky line"),
     s(
         "stab_mode",
         "Stabilization",

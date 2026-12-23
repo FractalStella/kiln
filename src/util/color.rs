@@ -4,6 +4,32 @@ pub fn rgb_hex(c: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
+/// The digits of a hex colour, without its '#'.
+pub fn hex_digits(text: &str) -> &str {
+    text.trim().trim_start_matches('#')
+}
+
+/// Reads a hex colour of 3, 6 or 8 digits, the '#' being optional. The opacity is 255 when it has none.
+pub fn parse_hex(text: &str) -> Option<[u8; 4]> {
+    let digits = hex_digits(text);
+    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let at = |i: usize, n: usize| u8::from_str_radix(digits.get(i..i + n)?, 16).ok();
+    match digits.len() {
+        // One digit stands for two of it.
+        3 => Some([at(0, 1)? * 17, at(1, 1)? * 17, at(2, 1)? * 17, 255]),
+        6 => Some([at(0, 2)?, at(2, 2)?, at(4, 2)?, 255]),
+        8 => Some([at(0, 2)?, at(2, 2)?, at(4, 2)?, at(6, 2)?]),
+        _ => None,
+    }
+}
+
+/// `parse_hex` without the opacity.
+pub fn parse_rgb(text: &str) -> Option<[u8; 3]> {
+    parse_hex(text).map(|[r, g, b, _]| [r, g, b])
+}
+
 pub fn hex_to_f32(h: u32) -> [f32; 3] {
     [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0]
 }

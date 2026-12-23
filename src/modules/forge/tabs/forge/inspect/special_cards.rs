@@ -73,7 +73,7 @@ impl Engine {
                 );
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
-                if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
+                if crate::ui::colour::button(ui, &mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
                 }
             });

@@ -10,11 +10,11 @@ impl Shell {
         let mut text = String::new();
         let _ =
             flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
-        self.about = Some(text.lines().map(String::from).collect());
+        self.info = Some(Info::About(text.lines().map(String::from).collect()));
     }
 
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
-        let Some(lines) = &self.about else { return };
+        let Some(Info::About(lines)) = &self.info else { return };
         let mut open = true;
         window::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
@@ -26,7 +26,7 @@ impl Shell {
             egui::ScrollArea::both().auto_shrink(false).show_rows(ui, h, lines.len(), |ui, rows| { for l in &lines[rows] { ui.add(egui::Label::new(egui::RichText::new(l).small().monospace()).wrap_mode(egui::TextWrapMode::Extend)); } });
         });
         if !open {
-            self.about = None;
+            self.info = None;
         }
     }
 
@@ -258,11 +258,11 @@ impl Shell {
             Some(Cmd::SaveAs) => {
                 self.save_project(ctx, true);
             }
-            Some(Cmd::Help) => self.help.open = true,
-            Some(Cmd::Prefs) => self.show_prefs = true,
+            Some(Cmd::Help) => self.info = Some(Info::help()),
+            Some(Cmd::Prefs) => self.info = Some(Info::Prefs),
             Some(Cmd::About) => self.open_about(),
             Some(Cmd::Messages) => self.messages_open = true,
-            Some(Cmd::Usage) => self.usage.open = true,
+            Some(Cmd::Usage) => self.info = Some(Info::Usage),
             Some(Cmd::ControlNames) => toggle_control_names(),
             Some(Cmd::Action(list, action)) => match list.runs {
                 crate::ui::key_list::Runs::ByShell => {

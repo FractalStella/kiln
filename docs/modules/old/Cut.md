@@ -10,7 +10,7 @@ Media bin top-left, viewer top-right, timeline bottom; primary Export MP4. Uses 
 
 ## Code map
 - `Cut` (`impl Tab`), data `Doc { media, clips, titles, w, h, fps }`; `Doc::ffmpeg_args` builds the render graph; `probe` = ffprobe.
-- `ui` (one function, panels in this order): `theme::top_bar` (Add media…, + Title | ⋯ close gaps / format, **Export**) → bottom
+- `ui` (one function, panels in this order): `theme::module_bar` (Add media…, + Title; close gaps and format are in ☰ | **Export**) → bottom
   timeline panel (full width: Split / Delete / Close gaps, zoom; ruler + Video, Sound 1, Sound 2, Titles rows; row height follows the
   panel) → left media bin (cards with kind badge, + / double-click to add) → right inspector (only while a clip or title is selected)
   → centre viewer (still frame via ffmpeg `preview`, titles drawn on top) with a step transport + gold timecode + format label.

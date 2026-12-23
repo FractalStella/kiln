@@ -46,6 +46,9 @@ impl Paint {
     }
 
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
+        if !self.adjust_yield(doc) {
+            return;
+        }
         // Any drag may move or change the selection; it is one step, filed once the drag ends (no step if unchanged).
         self.sel_edit();
         // The Rotate tool turns the view (input.rs); a press it does not take, on a board or with the right button, paints nothing.

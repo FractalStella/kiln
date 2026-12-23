@@ -70,6 +70,13 @@ pub enum ToolKind {
     Crop,
 }
 
+impl ToolKind {
+    /// Whether a drag of it lays paint on the current layer.
+    pub fn paints(self) -> bool {
+        matches!(self, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape | ToolKind::Fill | ToolKind::Gradient)
+    }
+}
+
 /// The tool column's groups (QA-0185), in column order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ToolGroup {

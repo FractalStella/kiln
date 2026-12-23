@@ -42,7 +42,7 @@ func _build_cam(is3: bool):
 		cam3.name = "KilnCam"
 		var env := Environment.new()
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(0.125, 0.112, 0.106)
+		env.background_color = KILN_BACKGROUND
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.58, 0.55, 0.53)
 		env_default = env
@@ -203,7 +203,7 @@ func _ensure_quad():
 		tr.stretch_mode = TextureRect.STRETCH_SCALE
 		quadv.add_child(tr)
 	pip_frame = ColorRect.new()
-	pip_frame.color = Color(0.91, 0.52, 0.28)
+	pip_frame.color = KILN_ACCENT
 	pip_frame.visible = false
 	quadv.add_child(pip_frame)
 	pip_view = SubViewport.new()
