@@ -731,7 +731,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             }
         });
     }
-    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.filter).hint_text("Filter").desired_width(200.0));
+    ui.add(crate::theme::kit::TextEdit::search(&mut st.filter, "Filter").desired_width(200.0));
     egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
         let keys: Vec<String> = st
             .source

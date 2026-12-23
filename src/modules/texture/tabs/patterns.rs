@@ -2717,7 +2717,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
         let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
         crate::theme::kit::menu_button(ui, format!("{cur}…"), |ui| {
             ui.set_min_width(330.0);
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_q).hint_text("Search palettes").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::search(&mut d.pal_q, "Search palettes").desired_width(f32::INFINITY));
             let q = d.pal_q.to_lowercase();
             let mut pick: Option<Vec<[u8; 3]>> = None;
             let mut del = None;

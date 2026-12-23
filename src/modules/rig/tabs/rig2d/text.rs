@@ -235,7 +235,7 @@ impl Rig2d {
             crate::theme::kit::ComboBox::from_id_salt(("tfont", id)).selected_text(font_name(&t.font)).width(170.0).height(320.0).show_ui(
                 ui,
                 |ui| {
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("Search fonts"));
+                    ui.add(crate::theme::kit::TextEdit::search(&mut q, "Search fonts"));
                     for (n, k) in font_list().iter().filter(|f| q.is_empty() || f.0.to_lowercase().contains(&q.to_lowercase())).take(200) {
                         if crate::theme::kit::selectable_label(ui, t.font == *k, n).clicked() {
                             t.font = k.clone();

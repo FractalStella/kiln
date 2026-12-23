@@ -129,7 +129,7 @@ impl Rig2d {
             return;
         }
         if bones.len() > 12 {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.multi.bone_q).hint_text("Filter bones").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::search(&mut self.multi.bone_q, "Filter bones").desired_width(f32::INFINITY));
         }
         let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;

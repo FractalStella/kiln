@@ -348,7 +348,7 @@ impl Music {
     }
 
     pub(super) fn sound_browser(&mut self, ui: &mut egui::Ui, si: usize) {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.arr.q).hint_text("Search").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::search(&mut self.arr.q, "Search").desired_width(f32::INFINITY));
         let folders = bank::bank().folders();
         crate::theme::kit::ComboBox::from_id_salt("arr_fold")
             .width(ui.available_width() - 8.0)
