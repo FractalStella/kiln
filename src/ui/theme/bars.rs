@@ -25,10 +25,10 @@ pub struct Probe {
     pub items: Vec<(&'static str, Rect)>,
 }
 
-/// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
-/// One list per thread: tests draw side by side, and one must not read what another drew.
 #[cfg(test)]
 thread_local! {
+    /// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
+    /// One list per thread: tests draw side by side, and one must not read what another drew.
     pub static PROBES: std::cell::RefCell<Vec<Probe>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
