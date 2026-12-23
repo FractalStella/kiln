@@ -167,7 +167,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, owner: &'static str, 
     // Shown greyed rather than hidden for Random or Direction alone, so the rows below do not jump.
     theme::enabled_group(ui, d.src & GRADED != 0, "Random and Direction have no low or high end to turn round", |ui| {
         ui.horizontal(|ui| {
-            crate::forge_ui::toggle_resp(ui, &mut d.reverse, "Reverse", "A light touch, upright pen or slow stroke gives the most");
+            crate::theme::kit::switch(ui, &mut d.reverse, "Reverse", "A light touch, upright pen or slow stroke gives the most");
         });
     });
     curve_graph(ui, d);
@@ -264,7 +264,7 @@ pub fn num(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, help: &str, ra
 /// An on/off brush setting as a chip, for a few switches side by side.
 pub fn flag(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
     let mut on = v.on(id);
-    if theme::chip_toggle(ui, &mut on, label).on_hover_text(tip).changed() {
+    if theme::kit::switch(ui, &mut on, label, "").on_hover_text(tip).changed() {
         v.set(id, on as u8 as f32);
     }
 }
@@ -273,7 +273,7 @@ pub fn flag(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
 fn flag_row(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
     let mut x = v.on(id);
     ui.horizontal(|ui| {
-        let r = crate::forge_ui::toggle_resp(ui, &mut x, label, tip);
+        let r = crate::theme::kit::switch(ui, &mut x, label, tip);
         if r.changed() {
             v.set(id, x as u8 as f32);
         }

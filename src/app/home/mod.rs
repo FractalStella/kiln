@@ -460,7 +460,7 @@ impl Home {
                             if crate::theme::btn(ui, "Pick all").clicked() {
                                 self.picked = wall.iter().map(|m| m.id).collect();
                             }
-                            if ui.add(crate::theme::main_button("Done")).clicked() {
+                            if crate::theme::primary_button(ui, "", "Done", "").clicked() {
                                 self.arranging = false;
                                 self.picked.clear();
                             }
@@ -733,11 +733,15 @@ impl Home {
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 5.0, rgb(c));
             }
-            crate::theme::kit::menu_button(ui, egui::RichText::new(format!("{name}  ▾")).strong().color(theme::TEXT), |ui| {
-                if let Some(a) = crate::workspace::menu(ui, ws) {
-                    acts.push(Act::Project(a));
-                }
-            })
+            crate::theme::kit::menu_button(
+                ui,
+                (egui::RichText::new(name.to_string()).strong().color(theme::TEXT), crate::theme::kit::arrow()),
+                |ui| {
+                    if let Some(a) = crate::workspace::menu(ui, ws) {
+                        acts.push(Act::Project(a));
+                    }
+                },
+            )
             .response
             .on_hover_text("Switch projects. Each one keeps its own open modules and files");
             if ws.active().is_some() {

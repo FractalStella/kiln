@@ -155,7 +155,7 @@ impl Paint {
                 .add_sized(
                     egui::vec2(hex_w, SWATCH),
                     crate::theme::kit::TextEdit::singleline(hex)
-                        .font(egui::FontId::monospace(crate::theme::text::PANEL))
+                        .font(egui::FontId::monospace(crate::theme::text::BODY))
                         .align(egui::Align2::LEFT_CENTER)
                         .hint_text("#ff7a2e"),
                 )

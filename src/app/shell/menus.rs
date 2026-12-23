@@ -230,8 +230,7 @@ impl Shell {
                         for (i, c) in list.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
-                                let resp =
-                                    ui.add_sized([w - 80.0, 26.0], crate::theme::kit::Button::selectable(i == pal.sel, c.0.as_str()));
+                                let resp = ui.add(crate::theme::kit::Button::selectable(i == pal.sel, c.0.as_str()).wide(w - 80.0));
                                 if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }

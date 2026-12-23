@@ -190,7 +190,7 @@ pub struct PanelOut<R> {
 }
 
 fn tab_font(on: bool) -> FontId {
-    FontId::new(theme::text::PANEL, if on { theme::semibold() } else { FontFamily::Proportional })
+    FontId::new(theme::text::BODY, if on { theme::semibold() } else { FontFamily::Proportional })
 }
 
 /// Draws the frame of `spec` over the rest of `ui` (use it in a `theme::flush_dock` frame) and the body inside it;

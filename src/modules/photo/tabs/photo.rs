@@ -339,10 +339,10 @@ impl PhotoTab {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Start with a picture").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open a picture…")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Open a picture…").wide(240.0)).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Paste a screenshot (Ctrl+V)")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Paste a screenshot (Ctrl+V)").wide(240.0)).clicked() {
                             self.todo.push("paste");
                         }
                         ui.label(RichText::new("Or drop a picture here").small().color(theme::TEXT_MUTED));

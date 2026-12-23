@@ -150,7 +150,7 @@ impl Paint {
                             (w, h) = same_shape(was, before, (w, h));
                         }
                         ui.horizontal(|ui| {
-                            crate::theme::chip_toggle(ui, &mut keep_shape, "Keep shape").on_hover_text("Width and height change together");
+                            crate::theme::kit::switch(ui, &mut keep_shape, "Keep shape", "Width and height change together");
                             for percent in RESIZE_PERCENTS {
                                 let tip = format!("{percent} % of the canvas as it is now");
                                 if crate::theme::quiet_button(ui, &format!("{percent} %"), &tip).clicked() {
@@ -309,7 +309,7 @@ impl Paint {
                                     });
                             }
                             if fmt.has_deep() {
-                                crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
+                                crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
                             }
                         });
                     }
