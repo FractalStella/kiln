@@ -16,4 +16,5 @@
 
 - 8.3 first half: merged, #283 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes) and #285 (frames, onion skin, GIF, sprite sheets). The Frames panel is hidden everywhere until opened from the Docks menu.
 - Once #284 is in, Paint can also give its animations to the Library (small follow-up, needed before Pixel is removed).
-- Next: nothing of ours is free yet. The first ones wait for 2.6 (8.2), 2.7 (5.1), 2.8 (6.11, 7.3, and with 2.4 also 5.2 and 5.8).
+- 2.6 (docks at every size): **taken by this side** (user's choice, 23 December, on a card), in progress. Please leave 2.6 and `src/ui/dock/` to us until it merges.
+- After it: 8.2 (2.6), 5.1 (2.7), 6.11 and 7.3 (2.8), 5.2 and 5.8 (2.4, 2.8).
