@@ -724,13 +724,14 @@ impl Engine {
 
     /// The right-click menu of a scene tree row: the everyday actions, then everything else under More.
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
-        let NodeRow { path, class, .. } = *row;
+        let path = row.path;
         let root: bool = path == ".";
-        if crate::ui::menu::item(ui, "plus", "Add child…  Ctrl+A").clicked() {
+        let keys = |action: &str| keymap::binding(&self.xf.x.settings, action);
+        if crate::ui::menu::item(ui, "plus", &format!("Add child…  {}", keys("add_node"))).clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "pen", "Rename  F2").clicked() {
+        if crate::ui::menu::item(ui, "pen", &format!("Rename  {}", keys("rename"))).clicked() {
             acts.push(Act::StartRename(path.to_string()));
             ui.close();
         }
@@ -746,16 +747,16 @@ impl Engine {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
-        if !root && crate::ui::menu::item(ui, "duplicate", "Duplicate  Ctrl+D").clicked() {
+        if !root && crate::ui::menu::item(ui, "duplicate", &format!("Duplicate  {}", keys("duplicate"))).clicked() {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "fit", "Focus in view  F").clicked() {
+        if crate::ui::menu::item(ui, "fit", "Focus in view").clicked() {
             acts.push(Act::Select(path.to_string()));
             acts.push(Act::Call("focus", json!([path]), Rk::Focus));
             ui.close();
         }
-        if !root && crate::ui::menu::item(ui, "delete", "Delete  Del").clicked() {
+        if !root && crate::ui::menu::item(ui, "delete", &format!("Delete  {}", keys("delete"))).clicked() {
             acts.push(Act::Ops(Cmd::Delete(path.into(), descendants(row.node))));
             ui.close();
         }
