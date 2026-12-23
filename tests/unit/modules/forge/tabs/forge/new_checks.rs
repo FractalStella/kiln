@@ -116,3 +116,20 @@ fn the_crash_detail_keeps_the_reason_and_only_the_end_of_the_log() {
     assert!(detail.ends_with("line 999"));
     assert!(!detail.contains("line 10\n"));
 }
+
+#[test]
+fn the_host_scripts_use_kilns_palette() {
+    use crate::theme;
+    let core = super::HOST_FILES.iter().find(|(name, _)| *name == "core.gd").unwrap().1;
+    for (name, color) in [
+        ("KILN_BACKGROUND", theme::BACKGROUND),
+        ("KILN_BAR", theme::BAR),
+        ("KILN_GRID", theme::TEXT_MUTED),
+        ("KILN_ACCENT", theme::ACCENT),
+        ("KILN_AXIS_X", theme::AXIS_X),
+        ("KILN_AXIS_Z", theme::AXIS_Z),
+    ] {
+        let line = format!("const {name} := Color(\"#{:02x}{:02x}{:02x}\")", color.r(), color.g(), color.b());
+        assert!(core.contains(&line), "core.gd should say: {line}");
+    }
+}
