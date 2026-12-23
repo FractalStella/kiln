@@ -69,6 +69,9 @@ fn create_class(parent: &str, class: &str) -> Act {
     }
 }
 
+/// Before a class in a `pick`: a kind and a class can share a name and differ (the kind Slider is an HSlider).
+const CLASS: &str = "class:";
+
 /// Something that can be added. Its `pick` names it in the dialog and in the list of what was added last.
 #[derive(Clone, Copy)]
 enum Found<'a> {
@@ -80,16 +83,18 @@ enum Found<'a> {
 impl<'a> Found<'a> {
     /// What `pick` stands for; None when it is gone, like the node of an add-on that was switched off.
     fn of(pick: &str, tree: &'a [ClassRow], customs: &'a [CustomType]) -> Option<Self> {
+        if let Some(class) = pick.strip_prefix(CLASS) {
+            return tree.iter().find(|row| row.0 == class).map(Found::Class);
+        }
         let kind = kinds::KINDS.iter().find(|kind| kind.name == pick).map(Found::Kind);
         kind.or_else(|| customs.iter().find(|custom| custom.script == pick).map(Found::Custom))
-            .or_else(|| tree.iter().find(|row| row.0 == pick).map(Found::Class))
     }
 
-    fn pick(self) -> &'a str {
+    fn pick(self) -> String {
         match self {
-            Found::Kind(kind) => kind.name,
-            Found::Class(row) => &row.0,
-            Found::Custom(custom) => &custom.script,
+            Found::Kind(kind) => kind.name.to_string(),
+            Found::Class(row) => format!("{CLASS}{}", row.0),
+            Found::Custom(custom) => custom.script.clone(),
         }
     }
 
@@ -335,7 +340,7 @@ impl<'a> Picker<'a> {
                     // By its place too: what was added last may be in the common ones as well.
                     let resp = ui.push_id(place, |ui| found_row(ui, found, *self.picked == found.pick())).inner;
                     if resp.clicked() || resp.double_clicked() {
-                        *self.picked = found.pick().to_string();
+                        *self.picked = found.pick();
                     }
                     if resp.double_clicked() {
                         buttons.pick(Answer::Main);
@@ -378,7 +383,7 @@ impl<'a> Picker<'a> {
         let row = Row::new(egui::Id::unique(("add_node_class", name)), name)
             .height(size::ROW)
             .depth(depth)
-            .selected(self.picked == name)
+            .selected(self.picked.strip_prefix(CLASS) == Some(name.as_str()))
             .ink(if *can_be_made { theme::TEXT } else { theme::TEXT_MUTED })
             .fold((!kids.is_empty()).then_some(open), "Show or hide what comes from it")
             .show(ui, |ui, part| {
@@ -388,7 +393,7 @@ impl<'a> Picker<'a> {
             });
         let twice = row.row.double_clicked();
         if row.row.clicked() || twice {
-            *self.picked = name.clone();
+            *self.picked = Found::Class(class).pick();
         }
         if twice && *can_be_made {
             buttons.pick(Answer::Main);
@@ -410,7 +415,7 @@ impl<'a> Picker<'a> {
 }
 
 fn search_first(query: &str, tree: &[ClassRow], customs: &[CustomType], scene3: bool) -> String {
-    search(query, tree, customs, scene3).first().map(|found| found.pick().to_string()).unwrap_or_default()
+    search(query, tree, customs, scene3).first().map(|found| found.pick()).unwrap_or_default()
 }
 
 /// The picture of a node kind before a row's name.

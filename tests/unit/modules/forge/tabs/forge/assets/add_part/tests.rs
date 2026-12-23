@@ -12,7 +12,7 @@ fn engine_tree() -> Vec<ClassRow> {
 }
 
 fn picks(query: &str, scene3: bool) -> Vec<String> {
-    search(query, &engine_tree(), &[], scene3).into_iter().map(|found| found.pick().to_string()).collect()
+    search(query, &engine_tree(), &[], scene3).into_iter().map(|found| found.pick()).collect()
 }
 
 #[test]
@@ -29,16 +29,18 @@ fn every_node_type_is_found_by_its_godot_name() {
 fn a_class_comes_before_the_add_ons_built_on_it() {
     let customs = vec![CustomType { name: "Fox".into(), base: "CharacterBody2D".into(), script: "res://fox.gd".into() }];
     let tree = engine_tree();
-    let found: Vec<&str> = search("CharacterBody2D", &tree, &customs, true).iter().map(|found| found.pick()).collect();
+    let found: Vec<String> = search("CharacterBody2D", &tree, &customs, true).iter().map(|found| found.pick()).collect();
     assert_eq!(found, ["Mover 2D", "res://fox.gd"]);
     assert_eq!(search("fox", &tree, &customs, true)[0].pick(), "res://fox.gd");
 }
 
 #[test]
-fn a_kind_named_like_a_class_is_that_class() {
-    // A pick is a kind's name or a class: the two must not mean different nodes.
-    for kind in kinds::KINDS.iter().filter(|kind| kinds::is_a(kind.name, "Node")) {
-        assert_eq!(kind.name, kind.class);
+fn a_kind_and_a_class_of_one_name_stay_apart() {
+    let tree = engine_tree();
+    let class = |pick: &str| Found::of(pick, &tree, &[]).map(|found| found.class());
+    assert_eq!((class("Slider"), class("class:Slider")), (Some("HSlider"), Some("Slider")));
+    for row in &tree {
+        assert_eq!(class(&Found::Class(row).pick()), Some(row.0.as_str()));
     }
 }
 
@@ -60,10 +62,10 @@ fn a_pick_adds_what_it_shows() {
     let is = |act: Option<Act>, call: &str, args: Value| matches!(act, Some(Act::Call(c, a, _)) if c == call && a == args);
     assert!(is(act("Mesh"), "add_kind", json!(["Level", "MeshInstance3D", "Mesh", {}])));
     assert!(is(act("Cube"), "add_kind", json!(["Level", "MeshInstance3D", "Cube", { "mesh": "new:BoxMesh" }])));
-    assert!(is(act("GraphEdit"), "add", json!(["Level", "GraphEdit", "GraphEdit"])));
+    assert!(is(act("class:GraphEdit"), "add", json!(["Level", "GraphEdit", "GraphEdit"])));
     assert!(is(act("res://addons/doors/door.gd"), "add_custom", json!(["Level", "Node2D", "res://addons/doors/door.gd", "Door"])));
     assert!(act("Gone").is_none());
-    assert!(!Found::of("CanvasItem", &tree, &customs).unwrap().can_be_made());
+    assert!(!Found::of("class:CanvasItem", &tree, &customs).unwrap().can_be_made());
 }
 
 #[test]
@@ -77,7 +79,7 @@ fn the_common_kinds_exist_for_both_kinds_of_scene() {
 #[test]
 fn no_page_runs_text_into_other_text() {
     let tree = engine_tree();
-    let recent = vec!["Cube".to_string(), "GraphEdit".to_string()];
+    let recent = vec!["Cube".to_string(), "class:GraphEdit".to_string()];
     let mut pages = vec![Page::Often, Page::All];
     pages.extend(kinds::GROUPS.iter().map(|group| Page::Purpose(group.0)));
     for screen in [vec2(1024.0, 560.0), vec2(1600.0, 900.0)] {
