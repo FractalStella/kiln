@@ -69,8 +69,11 @@ fn snap_label(to: SnapTo, grid: f32) -> String {
 }
 
 impl BuildTab {
-    /// The mesh Edit takes when none is picked: the only one that can be edited.
+    /// The mesh Edit takes when nothing is picked: the only one that can be edited.
     fn only_mesh(&self, scene: &BuildScene) -> Option<ObjId> {
+        if !self.sel.objs.is_empty() {
+            return None;
+        }
         let shown = scene.effective_visible();
         let mut meshes = scene.objects.iter().enumerate().filter(|(i, o)| {
             let own_shape = o.curve.is_none() && o.text.is_none() && o.fog.is_none() && !o.mesh.verts.is_empty();
@@ -85,9 +88,7 @@ impl BuildTab {
     }
 
     pub(super) fn pick_only_mesh(&mut self, scene: &BuildScene) {
-        if !self.mesh_picked(scene)
-            && let Some(id) = self.only_mesh(scene)
-        {
+        if let Some(id) = self.only_mesh(scene) {
             self.sel.set_objs(vec![id], scene);
         }
     }

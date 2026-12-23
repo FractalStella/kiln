@@ -246,19 +246,19 @@ impl Content for Panels<'_, '_> {
 
 impl BuildTab {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        if self.kind == Kind::Model {
-            egui::Panel::left("model_tools")
-                .exact_size(theme::rail_width(ui.ctx(), super::model_bar::RAIL))
-                .resizable(false)
-                .frame(theme::flush_dock())
-                .show(ui, |ui| self.model_rail(ui));
-            return;
-        }
-        let w = 2.0 * size::TOOL_BUTTON + size::GAP_S + 2.0 * size::INSET;
-        egui::Panel::left("build_tools")
-            .exact_size(w)
-            .frame(theme::dock())
-            .show(ui, |ui| theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene)));
+        let model = self.kind == Kind::Model;
+        let (width, frame) = if model {
+            (theme::rail_width(ui.ctx(), super::model_bar::RAIL), theme::flush_dock())
+        } else {
+            (2.0 * size::TOOL_BUTTON + size::GAP_S + 2.0 * size::INSET, theme::dock())
+        };
+        egui::Panel::left("build_tools").exact_size(width).resizable(false).frame(frame).show(ui, |ui| {
+            if model {
+                self.model_rail(ui);
+            } else {
+                theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene));
+            }
+        });
     }
 
     /// The panels around the view, which goes in what is left. Playing hides them all.

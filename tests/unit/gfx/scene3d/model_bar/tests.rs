@@ -73,6 +73,14 @@ fn edit_takes_the_only_mesh_and_never_guesses_between_two() {
     assert!(tab.editing());
     assert_eq!(tab.sel.objs, [scene.objects[0].id]);
 
+    // A picked light stays picked.
+    let (mut tab, mut scene) = model(1);
+    let light = scene.add_object("Light", ObjKind::Light);
+    tab.sel.set_objs(vec![light], &scene);
+    tab.set_editing(&scene, true);
+    assert!(!tab.editing());
+    assert_eq!(tab.sel.objs, [light]);
+
     let (mut tab, scene) = model(2);
     assert_eq!(tab.only_mesh(&scene), None);
     tab.set_editing(&scene, true);
