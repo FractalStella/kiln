@@ -10,6 +10,10 @@ struct Open {
     dialog: Option<u64>,
     /// This pass's keys, held back for the dialog.
     held: Option<Vec<Event>>,
+    /// Keys that no dialog took, because the top one had just closed: they are heard one pass later. `again` says that
+    /// this pass's keys hold some of those, which wait only once.
+    late: Vec<Event>,
+    again: bool,
     /// The windows Esc can close, as drawn in this pass and in the one before.
     windows: Vec<LayerId>,
     before: Vec<LayerId>,
@@ -43,6 +47,11 @@ impl egui::Plugin for Keys {
         let ctx = ui.ctx();
         let open = self.0.entry(ctx.viewport_id()).or_default();
         open.before = std::mem::take(&mut open.windows);
+        let late = std::mem::take(&mut open.late);
+        open.again = !late.is_empty();
+        if open.again {
+            ctx.input_mut(|i| drop(i.events.splice(0..0, late)));
+        }
         // A dialog not drawn in the frame before is gone.
         let blocked = open.dialog.is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr());
         open.held = blocked.then(|| swap(ctx, Vec::new()));
@@ -50,7 +59,13 @@ impl egui::Plugin for Keys {
 
     fn on_end_pass(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx();
-        self.0.entry(ctx.viewport_id()).or_default().typing = ctx.text_edit_focused();
+        let open = self.0.entry(ctx.viewport_id()).or_default();
+        open.typing = ctx.text_edit_focused();
+        let missed = open.held.take().unwrap_or_default();
+        if !missed.is_empty() && !open.again {
+            open.late = missed;
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -76,7 +91,8 @@ pub(super) fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R
 }
 
 /// Whether Esc was pressed for the window drawn on `layer`: it is the top one of those that can close, no menu is open
-/// and the user was not typing in a field: there Esc only leaves the field. Call it once in every pass that draws the window, after its content.
+/// and the user was not typing in a field: there Esc only leaves the field. Call it once in every pass that draws the
+/// window, after its content.
 pub fn esc_closes(ctx: &Context, layer: LayerId, menu_was_open: bool) -> bool {
     let (shown, typing) = with(ctx, |open| {
         open.windows.push(layer);
