@@ -83,8 +83,7 @@ impl Engine {
             }
         }
         notify(Level::Error, lines.first().cloned().unwrap_or_else(|| "A script has an error".into()));
-        self.bottom = Bottom::Output;
-        self.show_bottom = true;
+        self.open_tool(Bottom::Output);
     }
 
     pub(super) fn compile_all(&mut self) -> bool {

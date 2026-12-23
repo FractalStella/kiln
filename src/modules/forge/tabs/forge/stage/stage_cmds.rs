@@ -133,8 +133,7 @@ impl Engine {
                 }
                 "profiler" => {
                     self.xf.station = forge::Station::Stage;
-                    self.show_bottom = true;
-                    self.bottom = Bottom::Profiler;
+                    self.open_tool(Bottom::Profiler);
                 }
                 "settings" => self.xf.x.settings_open = true,
                 "help" => self.xf.x.help_open = true,
@@ -181,7 +180,6 @@ impl Engine {
     /// Shows one bottom panel (Output, Animation, Debugger...) on the Stage.
     pub(super) fn open_bottom_panel(&mut self, panel: &str) {
         self.xf.station = forge::Station::Stage;
-        self.show_bottom = true;
-        self.bottom = BOTTOM_PANELS.iter().find(|entry| entry.0 == panel).map_or(Bottom::Library, |entry| entry.2);
+        self.open_tool(BOTTOM_PANELS.iter().find(|entry| entry.0 == panel).map_or(Bottom::Library, |entry| entry.2));
     }
 }
