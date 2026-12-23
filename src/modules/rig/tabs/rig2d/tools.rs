@@ -677,12 +677,12 @@ impl Rig2d {
                 kit::checkbox(ui, &mut self.qa.ik, "Tip follows the mouse").on_hover_text(
                     "Dragging a bone bends its chain so that the bone's tip follows the mouse (IK). Alt+drag still moves a bone",
                 );
-                ui.add_enabled_ui(self.qa.ik, |ui| kit::checkbox(ui, &mut self.qa.ik_full, "Whole chain"))
-                    .inner
-                    .on_disabled_hover_text("Turn on Tip follows the mouse first")
-                    .on_hover_text(
+                let ik = self.qa.ik;
+                crate::theme::enabled_group(ui, ik, "Turn on Tip follows the mouse first", |ui| {
+                    kit::checkbox(ui, &mut self.qa.ik_full, "Whole chain").on_hover_text(
                         "Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain",
                     );
+                });
             }
             Tool::Liquid => {
                 for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] {
