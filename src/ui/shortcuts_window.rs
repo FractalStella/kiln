@@ -1,5 +1,5 @@
 //! Changing the keys of an action (QA-0119): a row with its name and its keys as key caps; click the keys, press new
-//! ones. The F1 window (`ui::help`) shows the rows; the choices live in `ui::keymap`.
+//! ones. Settings > Keys shows the rows, the F1 window (`ui::help`) only the keys; the choices live in `ui::keymap`.
 
 use super::actions::Action;
 use super::key_list::KeyList;
@@ -22,8 +22,8 @@ fn recording_id() -> egui::Id {
     egui::Id::unique("shortcuts_recording")
 }
 
-/// True while the F1 window waits for keys, on this frame or the one before: the shell then runs no action,
-/// so the keys being recorded do not also act. Lapses by itself when the window is closed or not drawn.
+/// True while Settings > Keys waits for keys, on this frame or the one before: the shell then runs no action,
+/// so the keys being recorded do not also act. Lapses by itself when the page is not drawn.
 pub fn recording(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<u64>(recording_id())).is_some_and(|marked| marked + 1 >= main_pass(ctx))
 }
@@ -43,7 +43,7 @@ pub struct KeyEditor {
 }
 
 impl KeyEditor {
-    /// Drops what was going on: the window closed, or the keys were put back.
+    /// Drops what was going on: another page was opened, or the keys were put back.
     pub fn stop(&mut self) {
         *self = KeyEditor::default();
     }
@@ -111,6 +111,7 @@ impl KeyEditor {
                 let before = ticks;
                 for (on, name) in ticks.iter_mut().zip(["Ctrl", "Alt", "Shift"]) {
                     crate::theme::kit::checkbox(ui, on, name).on_hover_text(format!("Hold {name} with the key"));
+                    ui.add_space(theme::SPACE_M);
                 }
                 if ticks != before {
                     m = egui::Modifiers::NONE;
@@ -181,12 +182,14 @@ fn name(ui: &mut egui::Ui, text: &str, width: f32) {
     });
 }
 
-/// A row for keys nobody can change.
+/// A row that only shows keys; empty for none.
 pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
     told_row(ui, what, |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
-        theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
+        if !keys.is_empty() {
+            theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
+        }
     });
 }
 

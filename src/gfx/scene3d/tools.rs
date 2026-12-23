@@ -1106,7 +1106,7 @@ impl BuildTab {
             }
             if done {
                 self.key = (0, 0);
-                self.commit(scene, "adjust");
+                self.commit(scene, "adjust the last step");
                 if let Some(o) = scene.obj(md.base.id) {
                     md.after = o.rev;
                 }

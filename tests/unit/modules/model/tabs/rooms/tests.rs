@@ -87,3 +87,17 @@ fn pieces_in_the_same_place_do_not_fight_for_pixels() {
     assert!(count(1) > 0);
     assert!(count(2) * 10 < count(1), "the second bed showed through: {} of {}", count(2), count(1));
 }
+#[test]
+fn a_new_piece_lands_in_free_space() {
+    let mut r = Rooms::fresh();
+    r.doc.items.clear();
+    let bounds = |r: &Rooms, k: usize| {
+        footprint(&r.doc, &r.meshes, &r.doc.items[k]).iter().fold((Vec2::splat(9e9), Vec2::splat(-9e9)), |a, q| (a.0.min(*q), a.1.max(*q)))
+    };
+    for _ in 0..2 {
+        r.add_at(0, 2.5, 2.0);
+        r.move_to_free();
+    }
+    let ((a, b), (c, d)) = (bounds(&r, 0), bounds(&r, 1));
+    assert!(b.x <= c.x + 0.02 || d.x <= a.x + 0.02 || b.y <= c.y + 0.02 || d.y <= a.y + 0.02, "bed on bed");
+}

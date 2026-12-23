@@ -1,3 +1,4 @@
+//! Settings' "Storage" page (what Kiln keeps on this computer) and "Extra tools" page (C# and Blender).
 use crate::ui::dialog::{self, Answer};
 use crate::{
     modules::{Level, notify},
@@ -192,7 +193,7 @@ impl Storage {
             self.csharp_busy = true;
         }
         theme::card().show(ui, |ui| {
-            ui.set_width(ui.available_width().min(760.0));
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(RichText::new("C# for Forge").strong().color(theme::TEXT));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if setup.ready() { "installed" } else if have > 0 { "partly installed" } else { "not installed" }).color(theme::ACCENT)); });
@@ -235,6 +236,13 @@ impl Storage {
         }
     }
 
+    /// The "Extra tools" page: optional programs Kiln can use.
+    pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
+        self.csharp_card(ui);
+        self.blender_card(ui);
+        self.csharp_confirm(ui.ctx());
+    }
+
     pub(super) fn ui(&mut self, ui: &mut egui::Ui) {
         if self.shelves.is_empty() && self.loading.is_none() {
             self.refresh(ui.ctx());
@@ -245,100 +253,92 @@ impl Storage {
             self.shelves = list;
             self.loading = None;
         }
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let total: u64 = self.shelves.iter().map(|s| s.bytes).sum();
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(if self.loading.is_some() {
-                        "Measuring…".to_string()
-                    } else {
-                        format!("Kiln uses {} on this computer", human(total))
-                    })
-                    .size(crate::theme::text::BODY)
-                    .color(theme::TEXT),
-                );
-                if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.refresh(&ctx);
-                }
-                // Moved here from Forge's Editor menu (user, 2026-12-21): settings, layouts and caches of every module.
-                if crate::theme::btn(ui, "Open the data folder")
-                    .on_hover_text("Where Kiln keeps its settings, layouts and caches")
-                    .clicked()
-                    && let Some(dir) = crate::shell::data_dir(false)
-                {
-                    let _ = std::fs::create_dir_all(&dir);
-                    let _ = crate::open_target::open_target(&dir.to_string_lossy());
-                }
-            });
-            ui.add_space(8.0);
-            self.csharp_card(ui);
-            self.blender_card(ui);
-            for shelf in &self.shelves {
-                theme::card().show(ui, |ui| {
-                    ui.set_width(ui.available_width().min(760.0));
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(shelf.title).strong().color(theme::TEXT));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(if shelf.paths.is_empty() { "nothing yet".to_string() } else { human(shelf.bytes) })
-                                    .color(theme::ACCENT),
-                            );
-                        });
-                    });
-                    ui.add(egui::Label::new(RichText::new(shelf.about).small().color(theme::TEXT_MUTED)).wrap());
-                    if shelf.bytes > 0 {
-                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 2.0, theme::BACKGROUND);
-                        ui.painter().rect_filled(
-                            egui::Rect::from_min_size(r.min, vec2((r.width() * shelf.bytes as f32 / total.max(1) as f32).max(2.0), 4.0)),
-                            2.0,
-                            theme::ACCENT,
-                        );
-                    }
-                    if let Some(first) = shelf.paths.first() {
-                        ui.horizontal(|ui| {
-                            let open = self.open.contains(&shelf.title);
-                            if !shelf.items.is_empty()
-                                && crate::theme::btn_any(
-                                    ui,
-                                    if open {
-                                        "Hide list".to_string()
-                                    } else {
-                                        format!("Show {} item{}", shelf.items.len(), if shelf.items.len() == 1 { "" } else { "s" })
-                                    },
-                                )
-                                .clicked()
-                            {
-                                if open {
-                                    self.open.retain(|t| *t != shelf.title);
-                                } else {
-                                    self.open.push(shelf.title);
-                                }
-                            }
-                            if crate::theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
-                                let at =
-                                    if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
-                            }
-                        });
-                    }
-                    if self.open.contains(&shelf.title) {
-                        for item in shelf.items.iter().take(200) {
-                            ui.horizontal(|ui| {
-                                if shelf.removable && crate::theme::small(ui, crate::theme::danger("Remove…")).clicked() {
-                                    self.asked = Some(item.clone());
-                                }
-                                ui.label(RichText::new(human(item.bytes)).monospace().color(theme::TEXT_MUTED));
-                                ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
-                            });
-                        }
-                    }
-                });
-                ui.add_space(6.0);
+        let total: u64 = self.shelves.iter().map(|s| s.bytes).sum();
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if self.loading.is_some() {
+                    "Measuring…".to_string()
+                } else {
+                    format!("Kiln uses {} on this computer", human(total))
+                })
+                .size(crate::theme::text::BODY)
+                .color(theme::TEXT),
+            );
+            if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {
+                let ctx = ui.ctx().clone();
+                self.refresh(&ctx);
+            }
+            // Moved here from Forge's Editor menu (user, 2026-12-21): settings, layouts and caches of every module.
+            if crate::theme::btn(ui, "Open the data folder").on_hover_text("Where Kiln keeps its settings, layouts and caches").clicked()
+                && let Some(dir) = crate::shell::data_dir(false)
+            {
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = crate::open_target::open_target(&dir.to_string_lossy());
             }
         });
-        self.csharp_confirm(ui.ctx());
+        ui.add_space(8.0);
+        for shelf in &self.shelves {
+            theme::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(shelf.title).strong().color(theme::TEXT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(if shelf.paths.is_empty() { "nothing yet".to_string() } else { human(shelf.bytes) })
+                                .color(theme::ACCENT),
+                        );
+                    });
+                });
+                ui.add(egui::Label::new(RichText::new(shelf.about).small().color(theme::TEXT_MUTED)).wrap());
+                if shelf.bytes > 0 {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), egui::Sense::hover());
+                    ui.painter().rect_filled(r, 2.0, theme::BACKGROUND);
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_size(r.min, vec2((r.width() * shelf.bytes as f32 / total.max(1) as f32).max(2.0), 4.0)),
+                        2.0,
+                        theme::ACCENT,
+                    );
+                }
+                if let Some(first) = shelf.paths.first() {
+                    ui.horizontal(|ui| {
+                        let open = self.open.contains(&shelf.title);
+                        if !shelf.items.is_empty()
+                            && crate::theme::btn_any(
+                                ui,
+                                if open {
+                                    "Hide list".to_string()
+                                } else {
+                                    format!("Show {} item{}", shelf.items.len(), if shelf.items.len() == 1 { "" } else { "s" })
+                                },
+                            )
+                            .clicked()
+                        {
+                            if open {
+                                self.open.retain(|t| *t != shelf.title);
+                            } else {
+                                self.open.push(shelf.title);
+                            }
+                        }
+                        if crate::theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
+                            let at = if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
+                        }
+                    });
+                }
+                if self.open.contains(&shelf.title) {
+                    for item in shelf.items.iter().take(200) {
+                        ui.horizontal(|ui| {
+                            if shelf.removable && crate::theme::small(ui, crate::theme::danger("Remove…")).clicked() {
+                                self.asked = Some(item.clone());
+                            }
+                            ui.label(RichText::new(human(item.bytes)).monospace().color(theme::TEXT_MUTED));
+                            ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
+                        });
+                    }
+                }
+            });
+            ui.add_space(6.0);
+        }
         if let Some(item) = self.asked.clone() {
             let title = format!("Remove {}?", item.name);
             let what = format!("{} is deleted from this computer. This cannot be undone.", human(item.bytes));

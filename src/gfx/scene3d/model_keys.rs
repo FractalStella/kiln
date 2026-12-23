@@ -1659,9 +1659,9 @@ impl BuildTab {
                     s.touch();
                     Ok("unwrap")
                 });
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
             }
-            Cmd::UvEditor => self.uv.open = !self.uv.open,
+            Cmd::UvEditor => self.flip_panel = Some(super::docks::UV),
             Cmd::ViewFront => self.cam.set_view(ViewName::Front),
             Cmd::ViewBack => self.cam.set_view(ViewName::Back),
             Cmd::ViewRight => self.cam.set_view(ViewName::Right),
@@ -1855,7 +1855,7 @@ impl BuildTab {
         }
         self.leave_animate(scene);
         self.mk.workspace = which;
-        self.uv.open = false;
+        self.leave_uv = which != 2;
         self.still.open = false;
         self.hide_side = false;
         self.hide_tools = false;
@@ -1873,7 +1873,7 @@ impl BuildTab {
                     self.go_to_mode(scene, 1);
                     self.set_mode(scene, Mode::Face);
                 }
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
                 self.uv.sync = true;
             }
             3 => {

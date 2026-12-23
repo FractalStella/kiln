@@ -256,8 +256,8 @@ pub const MODULES: &[Module] = &[
         id: "customize",
         group: "kiln",
         title: "Settings",
-        tagline: "Looks and storage",
-        blurb: "Wallpapers and looks for every module, and what you imported with the space it takes",
+        tagline: "Look, keys, storage",
+        blurb: "How Kiln looks, sounds and behaves, its keys, updates and licences, and what you imported with the space it takes",
         tabs: &["customize"],
         ext: "",
         opens: &[],
@@ -441,6 +441,7 @@ pub const ALL_TABS: &[&str] = &[
     "wavedit",
 ];
 
+/// Settings: opened from the top bar only, so it never stands on the Home wall or in its list of modules.
 pub fn is_panel(id: &str) -> bool {
     base_id(id) == "customize"
 }

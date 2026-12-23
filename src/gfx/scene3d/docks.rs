@@ -18,6 +18,9 @@ pub(super) const CHECK: &str = "check";
 const SHAPES: &str = "shapes";
 pub(super) const GENERATE: &str = "generate";
 const TEXTURES: &str = "textures";
+pub(super) const UV: &str = "uv";
+pub(super) const NODES: &str = "nodes";
+pub(super) const HISTORY: &str = "history";
 /// The tabs of the properties dock.
 const PROPERTIES: [&str; 4] = [OBJECT, MODIFIERS, LOOK, SCENE];
 
@@ -32,7 +35,10 @@ const SCENE_PANEL: Panel = panel(SCENE, "world", "Scene", theme::GROUP_4);
 const ENV_PANEL: Panel = panel(ENV, "light", "World", theme::GROUP_2);
 const SHAPES_PANEL: Panel = panel(SHAPES, "box", "Shapes", theme::GROUP_2);
 const TEXTURES_PANEL: Panel = panel(TEXTURES, "paint", "Textures", theme::GROUP_8);
-const MODEL_PANELS: [Panel; 9] = [
+const UV_PANEL: Panel = panel(UV, "uv", "UV", theme::GROUP_8);
+const NODES_PANEL: Panel = panel(NODES, "nodes", "Nodes", theme::GROUP_7);
+pub(super) const HISTORY_PANEL: Panel = panel(HISTORY, "history", "History", theme::GROUP_6);
+const MODEL_PANELS: [Panel; 12] = [
     OUTLINER_PANEL,
     OBJECT_PANEL,
     MODIFIERS_PANEL,
@@ -42,8 +48,11 @@ const MODEL_PANELS: [Panel; 9] = [
     panel(GAME_USE, "check", "Game use", theme::GROUP_4),
     SHAPES_PANEL,
     TEXTURES_PANEL,
+    UV_PANEL,
+    NODES_PANEL,
+    HISTORY_PANEL,
 ];
-const LEVEL_PANELS: [Panel; 10] = [
+const LEVEL_PANELS: [Panel; 13] = [
     OUTLINER_PANEL,
     OBJECT_PANEL,
     MODIFIERS_PANEL,
@@ -54,9 +63,15 @@ const LEVEL_PANELS: [Panel; 10] = [
     TEXTURES_PANEL,
     panel(GENERATE, "sparkle", "Generate", theme::GROUP_2),
     panel(CHECK, "check", "Checker", theme::GROUP_4),
+    UV_PANEL,
+    NODES_PANEL,
+    HISTORY_PANEL,
 ];
 /// The tabs of the shelf. Model has the first two.
 const SHELF: [&str; 4] = [SHAPES, TEXTURES, GENERATE, CHECK];
+/// The drawings, tabs of the shelf too. While one is in front the row is as tall as it goes: in a shelf's height there
+/// is nothing to see of them.
+const DRAWINGS: [&str; 2] = [UV, NODES];
 
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
@@ -84,7 +99,8 @@ fn host(kind: Kind) -> Host<'static> {
 /// The outliner and the properties at the right with the rarer panels folded under them, the shelf below the view.
 fn default_tree(kind: Kind) -> Tree {
     let shut = |name: &str| Node::Tabs { tabs: vec![name.to_string()], active: 0, folded: true };
-    let mut kids = vec![(OUTLINER_SHARE, Node::tabs(&[OUTLINER])), (PROPERTIES_SHARE, Node::tabs(&PROPERTIES)), (ENV_SHARE, shut(ENV))];
+    let mut kids =
+        vec![(OUTLINER_SHARE, Node::tabs(&[OUTLINER, HISTORY])), (PROPERTIES_SHARE, Node::tabs(&PROPERTIES)), (ENV_SHARE, shut(ENV))];
     let mut t = Tree::default();
     if kind == Kind::Model {
         kids.push((GAME_USE_SHARE, shut(GAME_USE)));
@@ -92,7 +108,11 @@ fn default_tree(kind: Kind) -> Tree {
     t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
     // A level starts from its textures.
     let active = usize::from(kind == Kind::Level);
-    let shelf = if kind == Kind::Level { &SHELF[..] } else { &SHELF[..2] };
+    // Its shelf has two tabs more, so the drawings join it when they are opened.
+    let shelf = if kind == Kind::Level { SHELF.to_vec() } else { [&SHELF[..2], &DRAWINGS].concat() };
+    if kind == Kind::Level {
+        t.hidden = DRAWINGS.map(String::from).to_vec();
+    }
     let tabs = shelf.iter().map(|p| p.to_string()).collect();
     t.set_edge(Side::Bottom, Node::Tabs { tabs, active, folded: false }, ROW.default);
     t
@@ -101,8 +121,11 @@ fn default_tree(kind: Kind) -> Tree {
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(t: &Tree, panel: &str) -> Drop {
     let beside = |family: &[&str]| family.iter().find(|p| **p != panel && t.docked(p)).map(|p| p.to_string());
-    if SHELF.contains(&panel) {
+    if SHELF.contains(&panel) || DRAWINGS.contains(&panel) {
         return beside(&SHELF).map_or(Drop::Edge(Side::Bottom), Drop::Into);
+    }
+    if panel == HISTORY && t.docked(OUTLINER) {
+        return Drop::Into(OUTLINER.to_string());
     }
     match beside(&PROPERTIES) {
         Some(p) if PROPERTIES.contains(&panel) => Drop::Into(p),
@@ -135,10 +158,18 @@ fn add_shelf_tabs(t: &mut Tree) -> bool {
     true
 }
 
+/// Gives the row below the view its most height while a drawing is in front there, and its own back after. Whether
+/// that changed the layout.
+fn make_room(t: &mut Tree) -> bool {
+    let below = t.edge(Side::Bottom).map(|n| n.names()).unwrap_or_default();
+    let tall = t.fronts().iter().any(|p| DRAWINGS.contains(&p.as_str()) && below.contains(p));
+    t.lend(Side::Bottom, tall.then_some(ROW.max))
+}
+
 fn least_body(panel: &str) -> f32 {
     match panel {
         OUTLINER => LEAST_OUTLINER,
-        SHAPES | TEXTURES | GENERATE | CHECK => SHELF_BODY,
+        SHAPES | TEXTURES | GENERATE | CHECK | UV | NODES => SHELF_BODY,
         p if PROPERTIES.contains(&p) => LEAST_PROPERTIES,
         _ => host::LEAST_BODY,
     }
@@ -157,6 +188,9 @@ fn tip(panel: &str) -> &'static str {
         GENERATE => "Builds dungeons, caves, mazes and arenas from a seed",
         SHAPES => "Shapes and lights to add",
         TEXTURES => "Materials and textures to put on a model",
+        UV => "Lays the faces out on the texture by hand (Shift+U)",
+        NODES => "The nodes of a material or of a modifier",
+        HISTORY => "Every step you can go back to",
         _ => "",
     }
 }
@@ -221,6 +255,11 @@ impl Content for Panels<'_, '_> {
             SHAPES | TEXTURES => inset(ui, |ui| tab.shelf_panel(ui, scene, cx, panel)),
             GENERATE => inset(ui, |ui| tab.generator_panel(ui, scene)),
             CHECK => inset(ui, |ui| tab.checker_panel(ui, scene, cx)),
+            UV => tab.uv_panel_body(ui, scene, cx),
+            NODES => tab.nodes_panel(ui, scene, cx.shared),
+            HISTORY => {
+                tab.history_panel(ui, scene);
+            }
             _ => {
                 egui::ScrollArea::vertical().id_salt(("build_panel", panel)).auto_shrink([false, false]).show(ui, |ui| {
                     inset(ui, |ui| match panel {
@@ -278,7 +317,28 @@ impl BuildTab {
         if let Some(p) = self.want_panel.take() {
             host(kind).bring(&ctx, || default_tree(kind), p, |t| home(t, p));
         }
+        if std::mem::take(&mut self.leave_uv) && host(kind).load(&ctx, || default_tree(kind)).fronts().iter().any(|p| p == UV) {
+            host(kind).put_away(&ctx, || default_tree(kind), UV);
+        }
+        if let Some(p) = self.flip_panel.take() {
+            let shown = host(kind).flip(&ctx, || default_tree(kind), p, |t| home(t, p));
+            // Its key brings it into sight, also when it stands in a column that N hides.
+            let t = host(kind).load(&ctx, || default_tree(kind));
+            if shown && [Side::Left, Side::Right].iter().filter_map(|s| t.edge(*s)).any(|n| n.names().iter().any(|n| n == p)) {
+                self.hide_side = false;
+            }
+        }
+        let mut tree = host(kind).load(&ctx, || default_tree(kind));
+        if make_room(&mut tree) {
+            host::write(&ctx, host(kind).module, &tree);
+        }
+        (self.uv.shown, self.uv.canvas) = (false, Rect::NOTHING);
         host(kind).show(ui, || default_tree(kind), playing, &mut Panels { tab: self, scene, cx });
+        if !self.uv.shown {
+            self.uv_let_go(scene);
+        }
+        self.material_nodes_settle(&ctx, scene, cx.shared);
+        self.geometry_nodes_settle(&ctx, scene);
         if self.in_columns(&ctx) > columns {
             self.hide_side = false;
         }
@@ -393,7 +453,7 @@ impl BuildTab {
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
-        let step = self.coach(scene);
+        let step = self.uv_hint(ui.ctx()).unwrap_or_else(|| self.coach(scene).to_string());
         let picked = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| self.sel.objs.len() == 1 && o.is_mesh());
         theme::status_bar(
             ui,
@@ -416,7 +476,7 @@ impl BuildTab {
                     theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::ACCENT);
                 }
                 if !step.is_empty() {
-                    theme::hint(ui, step);
+                    theme::hint(ui, &step);
                 }
             },
             |ui| {
