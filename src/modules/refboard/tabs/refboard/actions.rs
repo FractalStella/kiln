@@ -2,6 +2,7 @@
 //! command palette list them, and Ref's buttons and menu rows take their keys from here. Ctrl+V stays fixed
 //! (docs/design.md, Shortcuts): the board hears it itself, because the system sends a paste, not a key.
 use crate::ui::actions::Action;
+use crate::ui::key_list::{KeyList, Runs};
 use crate::ui::{keymap, menu};
 use eframe::egui::{self, Key, Modifiers as M};
 
@@ -25,31 +26,35 @@ pub(super) const GREY: Action = Action::new("grey", "Greyscale, to judge light a
 pub(super) const LOCK: Action = Action::new("lock", "Lock in place");
 pub(super) const FRONT: Action = Action::new("front", "Bring to front").keys(M::COMMAND, Key::CloseBracket);
 pub(super) const BACK: Action = Action::new("back", "Send to back").keys(M::COMMAND, Key::OpenBracket);
+/// Read while it is down, by `Refs::ui`.
+pub(super) const PICK: Action = Action::new("pick", "Copy a colour of a picture, with a click while held").held(Key::I);
 pub(super) const DELETE: Action = Action::new("delete", "Remove").keys(M::NONE, Key::Delete);
 
-pub(super) const ACTIONS: [Action; 20] = [
-    IMPORT,
-    PASTE,
-    NOTE,
-    ARRANGE,
-    FIT,
-    ACTUAL_SIZE,
-    ZOOM_IN,
-    ZOOM_OUT,
-    ON_TOP,
-    EDIT,
-    FLIP,
-    TURN,
-    GREY,
-    LOCK,
-    FRONT,
-    BACK,
-    DELETE,
-    // Only the mouse does these: they are here for F1.
-    Action::new("move", "Move a picture, or the board where it is empty").mouse("Drag").not_in_palette(),
-    Action::new("resize", "Resize the selected picture").mouse("Drag its corner").not_in_palette(),
-    Action::new("pick", "Copy a colour of a picture").mouse("Hold I and click").not_in_palette(),
-];
+pub static KEYS: KeyList = KeyList::new(
+    TAB,
+    "Ref",
+    Runs::ByShell,
+    &[
+        ("Board", &[IMPORT, PASTE, NOTE, ARRANGE, ON_TOP]),
+        (
+            "Selected picture or note",
+            &[
+                EDIT,
+                FLIP,
+                TURN,
+                GREY,
+                LOCK,
+                FRONT,
+                BACK,
+                DELETE,
+                Action::gesture("move", "Move a picture, or the board where it is empty", "Drag"),
+                Action::gesture("resize", "Resize the selected picture", "Drag its corner"),
+            ],
+        ),
+        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT]),
+        ("Colours", &[PICK]),
+    ],
+);
 
 /// The tooltip of a button that runs `action`: what it does and the user's keys for it.
 pub(super) fn tip(action: &Action) -> String {

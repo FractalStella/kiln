@@ -550,12 +550,12 @@ impl Engine {
                     node["frame"]["tint"].as_str().unwrap_or("").to_string(),
                 )
             });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.0).hint_text("group title"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.0).hint_text("Group title"));
             ui.horizontal(|ui| {
                 ui.add(crate::theme::kit::DragValue::new(&mut data.1).range(80.0..=4000.0).prefix("w "));
                 ui.add(crate::theme::kit::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
             });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.3).hint_text("Tint, such as #3a5a8a"));
             if crate::theme::btn(ui, "Apply to the frame").clicked() {
                 edits.push(("frame_set", vec![json!(chosen), json!(data.0), json!(data.1), json!(data.2), json!(data.3)]));
                 ui.data_mut(|d| d.remove::<(String, f32, f32, String)>(id));

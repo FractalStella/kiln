@@ -129,7 +129,7 @@ impl KitEditors {
             }
         });
         theme::row(ui, |ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_skin).hint_text("new look name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_skin).hint_text("New look name").desired_width(160.0));
             let name = self.new_skin.trim().to_string();
             let free = !name.is_empty() && !names.contains(&name);
             if crate::theme::btn_if(ui, free, "+ Look").on_disabled_hover_text("Type a name that is not used yet").clicked() {

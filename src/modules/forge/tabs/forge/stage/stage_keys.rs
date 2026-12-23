@@ -1,3 +1,4 @@
+use super::keymap::KEYS;
 use super::*;
 use glam::Vec3;
 
@@ -11,44 +12,30 @@ impl Engine {
         if freelook {
             return;
         }
-        let plain = |key: egui::Key| -> bool { ctx.input(|input| input.key_pressed(key) && !input.modifiers.any()) };
-        let settings: &super::settings::Settings = &self.xf.x.settings;
-        let tool_keys: [(egui::Key, u8); 5] = [
-            (settings.key("tool_select"), 0),
-            (settings.key("tool_move"), 1),
-            (settings.key("tool_rotate"), 2),
-            (settings.key("tool_scale"), 3),
-            (settings.key("tool_rect"), 4),
-        ];
-        let (snap_key, local_key, poly_key, ortho_key): (egui::Key, egui::Key, egui::Key, egui::Key) =
-            (settings.key("snap"), settings.key("local"), settings.key("poly"), settings.key("ortho"));
-        let view_keys: [(egui::Key, Vec3); 3] =
-            [(settings.key("view_front"), Vec3::Z), (settings.key("view_right"), Vec3::X), (settings.key("view_top"), Vec3::Y)];
-        for (key, tool) in tool_keys {
-            if plain(key) {
+        for (id, tool) in super::stage_overlay::TOOL_KEYS.into_iter().zip(0u8..) {
+            if KEYS.pressed(ctx, id) {
                 self.xf.tool = tool;
             }
         }
-        if plain(snap_key) {
+        if KEYS.pressed(ctx, "snap") {
             self.xf.snap = !self.xf.snap;
         }
-        if plain(local_key) {
+        if KEYS.pressed(ctx, "local") {
             self.xf.local = !self.xf.local;
         }
-        if plain(poly_key) {
+        if KEYS.pressed(ctx, "poly") {
             self.xf.x.poly.on = !self.xf.x.poly.on;
             self.xf.x.poly.for_sel.clear();
         }
         if !is3d {
             return;
         }
-        if plain(ortho_key) {
+        if KEYS.pressed(ctx, "ortho") {
             self.xf.nav.ortho = !self.xf.nav.ortho;
         }
-        for (key, axis) in view_keys {
-            let (pressed, opposite): (bool, bool) =
-                ctx.input(|input| (input.key_pressed(key) && !input.modifiers.alt && !input.modifiers.shift, input.modifiers.command));
-            if pressed {
+        for (id, axis) in [("view_front", Vec3::Z), ("view_right", Vec3::X), ("view_top", Vec3::Y)] {
+            let opposite: bool = KEYS.pressed_plus(ctx, id, egui::Modifiers::COMMAND);
+            if opposite || KEYS.pressed(ctx, id) {
                 nav::look_along(&mut self.cam3, if opposite { -axis } else { axis });
                 self.send_cams();
             }

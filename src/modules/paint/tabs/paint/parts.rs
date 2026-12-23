@@ -232,6 +232,8 @@ pub(super) struct Canvases {
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
     pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
-    /// The file type and JPEG quality the Export window opens with: the ones used last.
+    /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.
     pub(super) export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour, u32),
+    /// The name typed in the Export card, and the canvas it is for.
+    pub(super) export_name: Option<(u32, String)>,
 }

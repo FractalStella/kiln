@@ -50,7 +50,7 @@ impl Engine {
     pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui, dirty: bool) {
         let now = self.main_screen_now();
         for (screen, name, keys) in [(Screen::Flat, "2D", "screen_2d"), (Screen::Space, "3D", "screen_3d")] {
-            let tip = format!("The scene in {name} ({})", keymap::binding(&self.xf.x.settings, keys));
+            let tip = keymap::KEYS.tip(&format!("The scene in {name}"), keys);
             let unsaved = dirty && now == Some(screen);
             let label = egui::RichText::new(if unsaved { format!("{name} •") } else { name.to_string() });
             if crate::theme::kit::selectable_label(ui, now == Some(screen), if unsaved { label.color(theme::WARNING) } else { label })

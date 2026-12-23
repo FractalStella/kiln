@@ -197,7 +197,7 @@ enum View {
     Archive,
 }
 #[path = "board/actions.rs"]
-mod actions;
+pub(crate) mod actions;
 #[path = "board/bars.rs"]
 mod bars;
 #[path = "board/bulk.rs"]
@@ -365,6 +365,8 @@ pub struct Board {
     confirm_del: Option<usize>,
     deleted: Option<Deleted>,
     todo: Vec<&'static str>,
+    /// The format picked in the Export card: the id of the action that writes it.
+    export_format: &'static str,
     live: HashMap<String, Live>,
     live_poll: Option<Instant>,
     live_target: Option<usize>,
@@ -587,6 +589,7 @@ impl Board {
             confirm_del: None,
             deleted: None,
             todo: vec![],
+            export_format: "",
             live: HashMap::new(),
             live_poll: None,
             live_target: None,
@@ -825,7 +828,7 @@ impl Board {
         let what = match gone.as_slice() {
             [] => return,
             [c] => format!("Deleted “{}”", c.title),
-            many => format!("Deleted {} cards", many.len()),
+            many => crate::util::text::pl(format!("Deleted {} card(s)", many.len())),
         };
         self.delete_cards(b, ids);
         self.deleted = Some(Deleted { after: self.doc.clone(), what });
@@ -1543,7 +1546,9 @@ impl Board {
                     ui.add(
                         crate::theme::kit::DragValue::new(&mut col.wip)
                             .range(0..=99)
-                            .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { format!("{v} cards") })
+                            .custom_formatter(
+                                |v, _| if v == 0.0 { "no limit".into() } else { crate::util::text::pl(format!("{v} card(s)")) },
+                            )
                             .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
                     )
                     .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
@@ -1724,9 +1729,6 @@ impl Tab for Board {
     fn id(&self) -> &'static str {
         actions::TAB
     }
-    fn actions(&self) -> &'static [crate::ui::actions::Action] {
-        &actions::ACTIONS
-    }
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);
     }
@@ -1799,6 +1801,9 @@ impl Tab for Board {
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menu(ui);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -2011,7 +2016,7 @@ impl Tab for Board {
         if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
             if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) {
-                let t = if ids.len() > 1 { format!("{} cards", ids.len()) } else { c.title.clone() };
+                let t = if ids.len() > 1 { crate::util::text::pl(format!("{} card(s)", ids.len())) } else { c.title.clone() };
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));

@@ -540,11 +540,11 @@ impl Engine {
         let count: usize = moved.len();
         let skipped: usize = set.len() - count;
         if skipped > 0 {
-            notify(Level::Warn, format!("Moved {count} of {} items. The rest stayed where they were", set.len()));
+            notify(Level::Warn, crate::util::text::pl(format!("Moved {count} of {} item(s). The rest stayed where they were", set.len())));
         } else {
-            notify(Level::Success, format!("Moved {count} items"));
+            notify(Level::Success, crate::util::text::pl(format!("Moved {count} item(s)")));
         }
-        self.record_step(super::history::Step::MovedMany(moved), format!("Move {count} items"));
+        self.record_step(super::history::Step::MovedMany(moved), crate::util::text::pl(format!("Move {count} item(s)")));
     }
 
     pub(super) fn move_file(&mut self, from_res: &str, to_dir: &str) {
@@ -852,7 +852,7 @@ impl Engine {
             entries.push(Entry {
                 payload: format!("res://{prefix}{name}"),
                 title: name,
-                sub: if count == 1 { "1 file".into() } else { format!("{count} files") },
+                sub: if count == 1 { "1 file".into() } else { crate::util::text::pl(format!("{count} file(s)")) },
                 glyph: Glyph::Folder,
                 thumb: None,
                 path: Some(path),
@@ -1561,7 +1561,7 @@ Double-click to open. Drop files on it to move them in.",
                                     ),
                                     (Some(path), FileClass::Picture) => {
                                         let size: String =
-                                            image::image_dimensions(path).map(|(w, h)| format!("{w} x {h} px")).unwrap_or_default();
+                                            image::image_dimensions(path).map(|(w, h)| format!("{w} × {h} px")).unwrap_or_default();
                                         let bytes: u64 = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
                                         format!(
                                             "{}
@@ -1626,7 +1626,10 @@ Double-click to open. Drop files on it to move them in.",
                                             Ok(n) => {
                                                 crate::modules::notify(
                                                     crate::modules::Level::Info,
-                                                    format!("Imported {n} tiles and objects into {}", target.display()),
+                                                    crate::util::text::pl(format!(
+                                                        "Imported {n} tile(s) and objects into {}",
+                                                        target.display()
+                                                    )),
                                                 );
                                                 acts.push(Act::OpenScene(format!(
                                                     "res://{}",
@@ -1845,7 +1848,7 @@ Double-click to open. Drop files on it to move them in.",
 
     fn favorite_item(&mut self, ui: &mut egui::Ui, project: &Path, relative: &str) {
         let favorite: bool = self.xf.x.lib.favorites.iter().any(|f| f == relative);
-        if crate::ui::menu::item(ui, "star", if favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() {
+        if crate::ui::menu::item(ui, "star", if favorite { "Remove from favourites" } else { "Add to favourites" }).clicked() {
             self.toggle_favorite(project, relative);
             ui.close();
         }

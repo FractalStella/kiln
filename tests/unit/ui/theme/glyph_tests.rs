@@ -83,7 +83,7 @@ fn labels_pick_their_icon_and_colour() {
 }
 
 /// What draws or shows an icon, and which of its arguments the icon's id is.
-const TAKE_AN_ICON: [(&str, usize); 19] = [
+const TAKE_AN_ICON: [(&str, usize); 20] = [
     ("glyph", 1),
     ("glyph_sized", 1),
     ("corner_badge", 2),
@@ -97,13 +97,16 @@ const TAKE_AN_ICON: [(&str, usize); 19] = [
     ("row", 1),
     ("icon_btn", 1),
     ("icon_text_button", 1),
-    ("icon_toggle", 1),
+    ("icon_btn_if", 2),
+    ("icon_toggle", 2),
     ("btn_icon", 1),
     ("tool_button", 1),
     ("empty_note", 1),
     ("primary_button", 1),
     ("danger_button", 1),
 ];
+/// Those of them that can only be Kiln's icon buttons, so that any text there is an id, a miswritten one too.
+const ONLY_ICONS: [&str; 3] = ["icon_btn", "icon_btn_if", "icon_toggle"];
 /// Those of them whose first argument is not a `ui`.
 const NO_UI: [&str; 4] = ["glyph", "glyph_sized", "corner_badge", "tab"];
 
@@ -137,12 +140,13 @@ fn arguments(text: &str) -> Vec<String> {
     out
 }
 
-/// The ids written in an argument: a text, or the texts that an `if` picks from.
-fn ids(arg: &str) -> Vec<String> {
+/// The ids written in an argument: a text, or the texts that an `if` picks from. `any` takes every text, else only one
+/// that is written like an id.
+fn ids(arg: &str, any: bool) -> Vec<String> {
     let id = |s: &str| {
         let s = s.trim().strip_prefix('"')?.strip_suffix('"')?;
         let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
-        (!s.is_empty() && s.chars().all(plain)).then(|| s.to_string())
+        (!s.is_empty() && (any || s.chars().all(plain))).then(|| s.to_string())
     };
     if arg.starts_with("if ") { arg.split(['{', '}']).filter_map(id).collect() } else { id(arg).into_iter().collect() }
 }
@@ -161,7 +165,7 @@ fn icon_ids(source: &str) -> Vec<String> {
             let args = arguments(&source[at + call.len()..]);
             let on_a_ui = NO_UI.contains(&name) || args[0].ends_with("ui") || args[0].ends_with("end");
             if on_a_ui && let Some(arg) = args.get(nth) {
-                out.extend(ids(arg));
+                out.extend(ids(arg, ONLY_ICONS.contains(&name)));
             }
         }
     }
@@ -172,10 +176,11 @@ fn icon_ids(source: &str) -> Vec<String> {
 fn icon_ids_are_read_from_calls() {
     let source = r#"menu::item(ui, "plus", &f(a, "no")); x.item(ui, "no"); fn item(ui, "no") {}
         btn_icon(ui, if on { "eye" } else { "lock" }, "Hide"); menu::item_if(ui, a.b(1, 2), "tag", "Label");
-        glyph(p, "pin", c); item(n, "no"); PanelTab { glyph: "note", name: "No" }; icon_btn(ui, icon, "no")"#;
+        glyph(p, "pin", c); item(n, "no"); PanelTab { glyph: "note", name: "No" }; icon_btn(ui, icon, "no");
+        icon_toggle(ui, &mut on, "Star", "no"); btn_icon(ui, "No", "no")"#;
     let mut found = icon_ids(source);
     found.sort();
-    assert_eq!(found, ["eye", "lock", "note", "pin", "plus", "tag"]);
+    assert_eq!(found, ["Star", "eye", "lock", "note", "pin", "plus", "tag"]);
 }
 
 /// An unknown id draws a plain ring, which says nothing: it is a typing mistake or an icon that was never drawn.

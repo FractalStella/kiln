@@ -221,7 +221,10 @@ pub fn anim_image_with(
     let base = slug(&a.name);
     let kb = bytes.len() / 1024;
     let size = if kb >= 1024 { format!("{:.1} MB", kb as f32 / 1024.0) } else { format!("{kb} KB") };
-    let mut note = format!("{nf} frames of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s", t0.elapsed().as_secs_f64());
+    let mut note = crate::util::text::pl(format!(
+        "{nf} frame(s) of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s",
+        t0.elapsed().as_secs_f64()
+    ));
     if let Some(n) = filter_note(doc, false) {
         note.push_str(" · ");
         note.push_str(&n);
@@ -314,7 +317,7 @@ pub fn sheet_files_p(
     }
     let fnote = filter_note(doc, false).map_or(String::new(), |n| format!(" · {n}"));
     if frames_only {
-        return Ok((base, files, format!("{nf} frames of {fw}x{fh}px{fnote}")));
+        return Ok((base, files, crate::util::text::pl(format!("{nf} frame(s) of {fw}x{fh}px{fnote}"))));
     }
     let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
     let frames: Vec<Value> = (0..nf)
@@ -329,7 +332,7 @@ pub fn sheet_files_p(
     {
         files.push((format!("{base}.tres"), tres.into_bytes()));
     }
-    Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))
+    Ok((base, files, crate::util::text::pl(format!("{nf} frame(s) of {fw}x{fh}px, sheet {sw}x{sh}{fnote}"))))
 }
 
 pub fn sprite_frames_tres(base: &str, nf: usize, cols: usize, fw: u32, fh: u32, fps: f32, looping: bool) -> String {

@@ -1,6 +1,7 @@
 //! Notes' actions: every key and gesture Notes answers to, listed once. The shell runs them from their keys, F1 and the
 //! command palette list them, and Notes' buttons and menu rows take their keys from here.
 use crate::ui::actions::Action;
+use crate::ui::key_list::{KeyList, Runs};
 use crate::ui::{keymap, menu};
 use eframe::egui::{self, Key, Modifiers as M};
 
@@ -22,25 +23,22 @@ pub(super) const TAG: Action = Action::new("tag", "Tag").mouse("Type #word anywh
 pub(super) const IMPORT: Action = Action::new("import", "Import a folder of notes");
 pub(super) const EXPORT: Action = Action::new("export", "Export notes as files");
 
-pub(super) const ACTIONS: [Action; 16] = [
-    NEW,
-    NEW_FOLDER,
-    RENAME,
-    DELETE,
-    HEADING,
-    BOLD,
-    ITALIC,
-    LIST,
-    TASK,
-    LINK,
-    WIKI,
-    TAG,
-    IMPORT,
-    EXPORT,
-    // Only the mouse does these: they are here for F1.
-    Action::new("follow", "Open a link; one with no note yet creates it").mouse("Click a link").not_in_palette(),
-    Action::new("move", "Move a note into a folder, or out of it").mouse("Drag it").not_in_palette(),
-];
+pub static KEYS: KeyList = KeyList::new(
+    TAB,
+    "Notes",
+    Runs::ByShell,
+    &[
+        ("Notes", &[NEW, NEW_FOLDER, RENAME, DELETE, IMPORT, EXPORT]),
+        ("Write", &[HEADING, BOLD, ITALIC, LIST, TASK, LINK, WIKI, TAG]),
+        (
+            "Mouse",
+            &[
+                Action::gesture("follow", "Open a link; one with no note yet creates it", "Click a link"),
+                Action::gesture("move", "Move a note into a folder, or out of it", "Drag it"),
+            ],
+        ),
+    ],
+);
 
 /// The tooltip of a button that runs `action`: what it does and the user's keys for it.
 pub(super) fn tip(action: &Action) -> String {

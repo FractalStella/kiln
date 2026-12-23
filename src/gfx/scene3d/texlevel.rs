@@ -4,7 +4,6 @@ use emesh::{Face, Tx};
 
 #[derive(Default)]
 pub struct LevelExt {
-    pub tex_q: String,
     pub tex_filter: u8,
     pub recent: Vec<MatId>,
     pub used: (u64, HashMap<MatId, usize>),
@@ -89,7 +88,7 @@ impl BuildTab {
         let size =
             f0.m.and_then(|m| scene.mat(m)).and_then(|m| m.tex).and_then(|t| cx.shared.texture(t)).map(|t| (t.w, t.h)).unwrap_or((64, 64));
         ui.horizontal_wrapped(|ui| {
-            ui.label("align");
+            ui.label("Align");
             let mut w = f0.tx.world;
             if crate::theme::segmented(
                 ui,
@@ -109,7 +108,7 @@ impl BuildTab {
         });
         let step = if ui.input(|i| i.modifiers.shift) { 1.0 } else { (size.0.min(size.1) as f32 / 8.0).max(1.0) };
         ui.horizontal_wrapped(|ui| {
-            ui.label("move").on_hover_text(format!("Slide the texture {step} texels (Shift: 1 texel)"));
+            ui.label("Move").on_hover_text(format!("Slide the texture {step} texels (Shift: 1 texel)"));
             for (l, dx, dy) in [("Left", 1.0, 0.0), ("Right", -1.0, 0.0), ("Up", 0.0, 1.0), ("Down", 0.0, -1.0)] {
                 if crate::theme::small(ui, l).clicked() {
                     self.run(scene, |sc, _| {
@@ -123,7 +122,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("turn");
+            ui.label("Turn");
             for (l, a) in [("-15", -15.0f32), ("+15", 15.0), ("-90", -90.0), ("+90", 90.0)] {
                 if crate::theme::small(ui, l).on_hover_text("Rotate the texture (degrees)").clicked() {
                     self.run(scene, |sc, _| {
@@ -134,7 +133,7 @@ impl BuildTab {
                     });
                 }
             }
-            ui.label("size");
+            ui.label("Size");
             for (l, k) in [("x2", 2.0f32), ("/2", 0.5)] {
                 if crate::theme::small(ui, l).on_hover_text("Make the texture bigger or smaller on the face").clicked() {
                     self.run(scene, |sc, _| {
@@ -281,6 +280,7 @@ impl BuildTab {
         Ok(n)
     }
 
+    /// Which textures the shelf shows, in the row of its search field.
     pub(super) fn shelf_filter_ui(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
         if let Some(a) = self.active_mat {
             if self.lv.recent.first() != Some(&a) {
@@ -300,29 +300,18 @@ impl BuildTab {
             }
             self.lv.used = (scene.sgen, c);
         }
-        ui.vertical(|ui| {
-            ui.set_width(150.0);
-            ui.add(crate::theme::kit::TextEdit::search(&mut self.lv.tex_q, "Search textures").desired_width(146.0));
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for (k, l, t) in [
-                    (0u8, "All", "Every material"),
-                    (1, "Used", "Only textures used in this level"),
-                    (2, "Recent", "The ones you used last, newest first"),
-                    (3, "Starred", "Your starred textures (right-click one: Star)"),
-                ] {
-                    if crate::theme::kit::selectable_label(ui, self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
-                        self.lv.tex_filter = k;
-                    }
-                }
-            });
-        });
-    }
-    pub(super) fn shelf_keep(&self, scene: &BuildScene, id: MatId, name: &str) -> bool {
-        let q = self.lv.tex_q.trim().to_lowercase();
-        if !q.is_empty() && !name.to_lowercase().contains(&q) {
-            return false;
+        for (k, l, t) in [
+            (0u8, "All", "Every material"),
+            (1, "Used", "Only textures used in this level"),
+            (2, "Recent", "The ones you used last, newest first"),
+            (3, "Starred", "Your starred textures (right-click one: Star)"),
+        ] {
+            if crate::theme::kit::selectable_label(ui, self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
+                self.lv.tex_filter = k;
+            }
         }
+    }
+    pub(super) fn shelf_keep(&self, scene: &BuildScene, id: MatId) -> bool {
         match self.lv.tex_filter {
             1 => self.lv.used.1.get(&id).copied().unwrap_or(0) > 0,
             2 => self.lv.recent.contains(&id),

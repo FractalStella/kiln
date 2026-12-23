@@ -1,10 +1,11 @@
 //! Paint's actions (QA-0119): every key Paint answers to, listed once. The shell runs them from their keys (the
-//! user's own from the shortcuts window, `ui::keymap`), F1 and the command palette list them, and Paint's buttons take
+//! user's own from the F1 window, `ui::keymap`), F1 and the command palette list them, and Paint's buttons take
 //! their keys from here. Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+X / Ctrl+V, Esc and Backspace stay fixed (docs/design.md,
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
 use super::{Doc, Paint, SPECS, Tool};
 use crate::gfx::brush::settings::key;
 use crate::ui::actions::Action;
+use crate::ui::key_list::{KeyList, Runs};
 use egui::{Key, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
@@ -47,7 +48,6 @@ pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
 pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
 pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
-pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
 pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
 pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
 pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
@@ -59,7 +59,7 @@ pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COM
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
 pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 pub(super) const DUPLICATE_LAYER: Action = Action::new("duplicate_layer", "Duplicate layer").keys(M::COMMAND, Key::J);
-// The frame actions belong to the Frames dock: they take keys in the shortcuts window but stay out of the palette.
+// The frame actions belong to the Frames dock: they take keys in the F1 window but stay out of the palette.
 pub(super) const NEW_FRAME: Action = Action::new("new_frame", "New empty frame").not_in_palette();
 pub(super) const COPY_FRAME: Action = Action::new("copy_frame", "New frame, a copy of this one").not_in_palette();
 pub(super) const DELETE_FRAME: Action = Action::new("delete_frame", "Delete frame").not_in_palette();
@@ -96,76 +96,23 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 76] {
-    let mut out = [FIT; 76];
-    let mut n = 0;
-    while n < TOOL_ACTIONS.len() {
-        out[n] = TOOL_ACTIONS[n];
-        n += 1;
-    }
-    let rest = [
-        SWAP,
-        SHAPE_FORM,
-        GRID,
-        HARD_PIXELS,
-        TILE,
-        FLIP,
-        ROTATE_LEFT,
-        ROTATE_RIGHT,
-        ROTATE_RESET,
-        FIT,
-        ACTUAL_SIZE,
-        ZOOM_IN,
-        ZOOM_OUT,
-        SMALLER,
-        BIGGER,
-        SELECT_ALL,
-        DESELECT,
-        ERASE,
-        TRANSFORM,
-        COPY_CANVAS,
-        NEXT_CANVAS,
-        PREV_CANVAS,
-        SHORTCUTS,
-        RULERS,
-        GUIDES,
-        SNAP,
-        LAYOUT_GRID,
-        DRAW_RULERS,
-        LEVELS,
-        CURVES,
-        HUE_SAT,
-        BALANCE,
-        DUPLICATE_LAYER,
-        NEW_FRAME,
-        COPY_FRAME,
-        DELETE_FRAME,
-        FRAME_EARLIER,
-        FRAME_LATER,
-        NEXT_FRAME,
-        PREV_FRAME,
-        PLAY_FRAMES,
-    ];
-    let mut k = 0;
-    while k < rest.len() {
-        out[TOOL_ACTIONS.len() + k] = rest[k];
-        k += 1;
-    }
-    let mut k = 0;
-    while k < 10 {
-        out[TOOL_ACTIONS.len() + rest.len() + k] = OPACITY[k];
-        k += 1;
-    }
-    let mut k = 0;
-    while k < 9 {
-        out[TOOL_ACTIONS.len() + rest.len() + 10 + k] = MOUSE[k];
-        k += 1;
-    }
-    out
-}
-
-/// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 76] = all();
+/// Every action of Paint; the shell runs them.
+pub static KEYS: KeyList = KeyList::new(
+    TAB,
+    "Paint",
+    Runs::ByShell,
+    &[
+        ("Tools", &TOOL_ACTIONS),
+        ("Brush and shape", &[SMALLER, BIGGER, SWAP, HARD_PIXELS, SHAPE_FORM]),
+        ("Brush opacity", &OPACITY),
+        ("Select and edit", &[SELECT_ALL, DESELECT, ERASE, TRANSFORM, DUPLICATE_LAYER, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS]),
+        ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
+        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE]),
+        ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
+        ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
+        ("Mouse", &MOUSE),
+    ],
+);
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -208,7 +155,6 @@ pub(super) fn view_only(id: &str) -> bool {
                 | "zoom_out"
                 | "brush_smaller"
                 | "brush_bigger"
-                | "shortcuts"
                 | "rulers"
                 | "guides"
                 | "snap"
@@ -292,7 +238,6 @@ impl Paint {
             "brush_bigger" => self.step_brush_size(true),
             "next_canvas" => self.step_canvas(1),
             "prev_canvas" => self.step_canvas(-1),
-            "shortcuts" => self.shortcuts.open = true,
             "rulers" => self.opts.rulers = !self.opts.rulers,
             "guides" => self.opts.show_guides = !self.opts.show_guides,
             "snap" => self.opts.snap = !self.opts.snap,

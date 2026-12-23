@@ -293,7 +293,7 @@ impl Rig2d {
                                     self.commit();
                                 }
                             }
-                            if crate::theme::small(ui, "Center").clicked() {
+                            if crate::theme::small(ui, "Centre").clicked() {
                                 self.set_drive_value(id, d.def);
                                 self.commit();
                             }

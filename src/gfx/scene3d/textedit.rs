@@ -35,7 +35,7 @@ impl BuildTab {
         scene.touch();
         self.set_tool(Tool::Select);
         self.sel.set_objs(vec![id], scene);
-        self.side = SideTab::Edit;
+        self.want_panel = Some(super::docks::OBJECT);
         self.hide_side = false;
         self.commit(scene, "add 3D text");
     }

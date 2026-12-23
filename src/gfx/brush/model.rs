@@ -260,7 +260,7 @@ pub fn preset(name: &str) -> Brush {
             v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
             v.d.insert("size_dyn".into(), super::settings::Dyn { src: 1 | 8, min: 0.3, jitter: 0.6, ..Default::default() });
         }
-        "Watercolor" => {
+        "Watercolour" => {
             v.set(key::SIZE, 50.0);
             v.set(key::TIP_KIND, 1.0);
             v.set(key::HARDNESS, 30.0);
@@ -292,4 +292,4 @@ pub fn preset(name: &str) -> Brush {
     }
     b
 }
-pub const PRESETS: &[&str] = &["Inking pen", "Pencil", "Soft airbrush", "Chalk", "Splatter", "Watercolor", "Flat paint", "Calligraphy"];
+pub const PRESETS: &[&str] = &["Inking pen", "Pencil", "Soft airbrush", "Chalk", "Splatter", "Watercolour", "Flat paint", "Calligraphy"];

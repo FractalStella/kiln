@@ -471,7 +471,7 @@ impl GitTools {
                     ui.horizontal(|ui| {
                         ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tag_name).hint_text("v1.0").desired_width(100.0));
                         ui.add(
-                            crate::theme::kit::TextEdit::singleline(&mut self.tag_msg).hint_text("note (optional)").desired_width(200.0),
+                            crate::theme::kit::TextEdit::singleline(&mut self.tag_msg).hint_text("Note (optional)").desired_width(200.0),
                         );
                         if crate::theme::btn(ui, "Tag the last commit").clicked() {
                             let r = vcs::tag_create(path, self.tag_name.trim(), &self.tag_msg)
@@ -481,7 +481,7 @@ impl GitTools {
                     });
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.hash).hint_text("commit hash").desired_width(160.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.hash).hint_text("Commit hash").desired_width(160.0));
                         if crate::theme::btn(ui, "Revert that commit").clicked() {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);

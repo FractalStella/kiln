@@ -33,6 +33,7 @@ impl Paint {
                 pngs: Mutex::new(HashMap::new()),
                 kept: HashMap::new(),
                 export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),
+                export_name: None,
             },
             board: parts::Board {
                 board_on: false,
@@ -163,7 +164,6 @@ impl Paint {
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
-            shortcuts: Default::default(),
             shift_held: false,
             fine: None,
             pace: 0.0,

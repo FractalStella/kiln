@@ -1264,7 +1264,7 @@ impl BuildTab {
                         let n = keep_pose(scene, anim, t);
                         self.phys.preview = None;
                         self.phys.playing = false;
-                        self.phys.status = format!("Kept the shape of {n} objects");
+                        self.phys.status = crate::util::text::pl(format!("Kept the shape of {n} object(s)"));
                         self.commit(scene, "keep simulated shape");
                     }
                 });

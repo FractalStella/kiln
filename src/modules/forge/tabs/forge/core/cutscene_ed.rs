@@ -217,7 +217,7 @@ impl CutsceneEditor {
                     self.open(project, name);
                 }
             }
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_name).hint_text("new cutscene id").desired_width(140.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_name).hint_text("New cutscene id").desired_width(140.0));
             let wanted = self.new_name.trim().to_string();
             if crate::theme::btn_if(ui, !wanted.is_empty() && !self.files.contains(&wanted), "+ Cutscene").clicked() {
                 self.open(project, &wanted);

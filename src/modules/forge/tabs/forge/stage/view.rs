@@ -284,7 +284,7 @@ impl Engine {
     pub(super) fn draw_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let temp_flip = ui.ctx().input(|i| i.modifiers.command);
         let snap_on = self.xf.snap != temp_flip;
-        let vertex_now: bool = ui.ctx().input(|i| i.key_down(egui::Key::V));
+        let vertex_now: bool = keymap::KEYS.key("vertex").is_some_and(|k| ui.ctx().input(|i| i.key_down(k)));
         if vertex_now != self.xf.x.vertex_sent {
             self.xf.x.vertex_sent = vertex_now;
             self.call("snap", json!([{"vertex": vertex_now}]), Rk::Quiet);
@@ -839,7 +839,7 @@ impl Engine {
                 None
             };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
-            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles;
+            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles);
             let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
@@ -1348,7 +1348,7 @@ impl Engine {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
                     self.call("gm_info", json!([self.sel.clone()]), Rk::GmInfo);
-                } else if !is3d && self.xf.paint && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles {
+                } else if !is3d && self.xf.paint && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles) {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_press((vx, vy), sh);
                     self.tile_release(sh);
@@ -1361,7 +1361,7 @@ impl Engine {
             && !shift_k
             && !ctx.egui_wants_keyboard_input()
             && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id))
-            && ctx.input(|i| i.key_pressed(self.xf.x.settings.key("frame")))
+            && keymap::KEYS.pressed(&ctx, "frame")
             && !self.sel.is_empty()
         {
             let s = self.sel.clone();
@@ -1407,8 +1407,7 @@ impl Engine {
         self.file_sel = self.project().map(|project| project.join(relative));
         self.xf.lib_q.clear();
         self.xf.lib_tab = 0;
-        self.bottom = Bottom::Library;
-        self.show_bottom = true;
+        self.open_tool(Bottom::Library);
     }
 
     fn side_menu(&mut self, ui: &mut egui::Ui, view_id: u8, choose: bool) {

@@ -238,3 +238,43 @@ fn a_busy_dialog_cannot_be_left() {
         busy = false;
     }
 }
+
+/// Kiln draws no frame while nothing happens, so the next key can come in the frame right after the dialog's last.
+#[test]
+fn the_first_key_after_a_dialog_is_not_lost() {
+    let mut s = Screen::new();
+    let mut text = String::new();
+    let mut screen = |ui: &mut Ui, dialog: bool| {
+        let field = ui.add(kit::TextEdit::singleline(&mut text));
+        // A second pass in the same frame, as a new window asks for.
+        if ui.ctx().current_pass_index() == 0 {
+            ui.ctx().request_discard("test");
+        }
+        if dialog {
+            Dialog::new("Busy").show(ui.ctx(), |_, _| ());
+        } else {
+            field.request_focus();
+        }
+        text.clone()
+    };
+    s.settle(|ui| screen(ui, true));
+    s.draw(typed("a"), |ui| screen(ui, false));
+    s.draw(typed("b"), |ui| screen(ui, false));
+    assert_eq!(s.draw(vec![], |ui| screen(ui, false)), "ab");
+}
+
+/// The same for the dialog under the one that closed.
+#[test]
+fn the_dialog_below_hears_the_next_key() {
+    let mut s = Screen::new();
+    let two = |ui: &mut Ui, second: bool| {
+        let first = Dialog::new("First").show(ui.ctx(), |_, _| ());
+        if second {
+            Dialog::new("Second").show(ui.ctx(), |_, _| ());
+        }
+        first
+    };
+    s.settle(|ui| two(ui, true));
+    assert_eq!(s.draw(press(Key::Escape), |ui| two(ui, false)), Answer::Waiting);
+    assert_eq!(s.draw(vec![], |ui| two(ui, false)), Answer::Cancel);
+}

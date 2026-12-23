@@ -236,7 +236,7 @@ impl Paint {
         if let Some(what) = keymap::reserved_for(&keys) {
             self.status = format!("Kiln uses {shown} for {what} in every module");
         } else if let Some(other) =
-            actions::ACTIONS.iter().find(|a| keymap::keys(actions::TAB, a).is_some_and(|k| keymap::to_text(&k) == text))
+            actions::KEYS.actions().find(|a| keymap::keys(actions::TAB, a).is_some_and(|k| keymap::to_text(&k) == text))
         {
             self.status = format!("{shown} already runs {}: change that key first", other.label);
         } else if self.brushes.brush_shelf.pins.iter().any(|p| p.uuid != uuid && p.keys == text) {

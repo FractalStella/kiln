@@ -77,7 +77,7 @@ fn home(t: &Tree, panel: &str, canvas: Rect) -> Drop {
             Drop::Float([at.x, at.y, PREVIEW_SIZE.x, PREVIEW_SIZE.y])
         }
         TIMELINE => Drop::Edge(Side::Bottom),
-        _ if panel != INSPECTOR && t.shown(INSPECTOR) => Drop::Into(INSPECTOR.to_string()),
+        _ if panel != INSPECTOR && t.docked(INSPECTOR) => Drop::Into(INSPECTOR.to_string()),
         _ => Drop::Edge(Side::Right),
     }
 }

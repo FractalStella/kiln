@@ -143,7 +143,7 @@ impl Engine {
         let mut o = opts();
         let before = o.clone();
         ui.separator();
-        crate::ui::menu::check(ui, &mut o.sync_scene, "Synchronize scene changes")
+        crate::ui::menu::check(ui, &mut o.sync_scene, "Synchronise scene changes")
             .on_hover_text("Edits to nodes and properties show in the running game straight away");
         crate::ui::menu::check(ui, &mut o.no_debugger, "Run without the debugger").on_hover_text(
             "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)",

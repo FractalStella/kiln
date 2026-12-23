@@ -405,6 +405,11 @@ impl Animator {
         crate::modules::notify_brief(crate::pl(format!("pasted {} key(s)", self.clipboard.len())));
     }
 
+    /// While something is being moved or the insert-key menu is open, letters stand for axes and menu rows.
+    pub(super) fn takes_letters(&self) -> bool {
+        self.gdrag.is_some() || self.ex.key_menu.is_some()
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene) {
         if ctx.text_edit_focused() || self.gdrag.is_some() {
             return;

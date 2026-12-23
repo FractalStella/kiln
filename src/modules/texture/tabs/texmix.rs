@@ -399,7 +399,7 @@ impl Tab for TexMix {
             ui,
             "texmix",
             |ui| {
-                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
+                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("Name"));
                 ui.label(RichText::new("Size").color(theme::TEXT_MUTED));
                 theme::segmented(
                     ui,
@@ -568,7 +568,7 @@ impl Tab for TexMix {
             if l.kind != 10 { ui.add(theme::slider(&mut l.warp, 0.0..=1.0).text("Warp")).on_hover_text("Bend the pattern so it looks less regular"); ui.add(theme::slider(&mut l.contrast, 0.0..=4.0).text("Contrast")); ui.add(theme::slider(&mut l.bright, -1.0..=1.0).text("Lighten")); crate::theme::kit::checkbox(ui, &mut l.invert, "Invert"); }
             theme::section(ui, "Colour");
             crate::theme::kit::checkbox(ui, &mut l.cover, "Paint only where the pattern is").on_hover_text("On: one colour, showing through where the pattern is bright. Off: dark parts get the first colour, bright parts the second");
-            ui.horizontal(|ui| { if !l.cover { crate::ui::colour::button(ui, &mut l.low); ui.label("dark"); } crate::ui::colour::button(ui, &mut l.high); ui.label(if l.cover { "paint" } else { "bright" }); });
+            ui.horizontal(|ui| { if !l.cover { crate::ui::colour::button(ui, &mut l.low); ui.label("Dark"); } crate::ui::colour::button(ui, &mut l.high); ui.label(if l.cover { "paint" } else { "bright" }); });
             theme::section(ui, "Mixing with what is under it");
             ui.horizontal_wrapped(|ui| { for (k, n) in BLENDS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut l.blend, k as u8, *n); } });
             ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).text("Strength"));

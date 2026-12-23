@@ -7,7 +7,7 @@
 //!   `ValueChanged`, with its label; the shell's `collect` calls file them under the part of the window they came from.
 //! - Shown: while counting is on, egui's accessibility tree is built every frame; `Shown` reads every control in it,
 //!   with its name, the way the screen-reader names in `ui::a11y` do.
-//! - Keys: `modules::run_pressed_actions` calls `used_keys`.
+//! - Keys: `modules::show_tab` calls `used_keys`.
 //!
 //! Names are Kiln's own words only (owner, 2026-12-21): a control named after the user's things (a layer, file or
 //! scene) counts under a generic name, "Row (your names)", so counts and exports never hold them. Rows that do the

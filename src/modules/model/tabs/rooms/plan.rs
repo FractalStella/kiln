@@ -851,7 +851,7 @@ impl Rooms {
         let names: Vec<(u32, String)> = self.doc.plan.areas.iter().map(|a| (a.id, a.name.clone())).collect();
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
-            ui.label(egui::RichText::new("Nothing picked").size(crate::theme::text::HEADING).color(theme::TEXT));
+            ui.label(egui::RichText::new("Nothing selected").size(crate::theme::text::HEADING).color(theme::TEXT));
             ui.add(
                 egui::Label::new(
                     egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.")
@@ -859,16 +859,6 @@ impl Rooms {
                 )
                 .wrap(),
             );
-            theme::section(ui, "Save");
-            if crate::theme::btn(ui, "Floor plan as SVG…").on_hover_text("A drawing with names and sizes, for sharing").clicked() {
-                self.save_text("floorplan.svg", "svg", self.doc.plan.svg());
-            }
-            if crate::theme::btn(ui, "Blockout as OBJ…")
-                .on_hover_text("Walls, floors and boxes as a 3D model; open it in Model or Level")
-                .clicked()
-            {
-                self.save_text("blockout.obj", "obj", self.doc.plan.obj());
-            }
             return;
         };
         let mut remove = false;
@@ -1065,7 +1055,7 @@ impl Rooms {
             self.doc.mode = 1;
         }
     }
-    fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
+    pub(super) fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
         let name = name.to_string();
         crate::ui::files::save_bytes(
             move || crate::ui::files::Dialog::new().for_module(Some("rooms")).add_filter(ext.to_uppercase(), &[ext]).set_file_name(name),

@@ -91,7 +91,7 @@ impl Engine {
                     ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.arrange.scale_step).range(0.01..=10.0).speed(0.01));
                     ui.end_row();
                 });
-                crate::forge_ui::toggle(ui, &mut self.xf.snap, "Snapping on  Y", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.snap, &keymap::KEYS.row("Snapping on", "snap"), "");
             });
             self.xf.x.arrange.snap_open = open;
         }

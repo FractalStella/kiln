@@ -22,6 +22,7 @@ pub mod formats;
 mod formatui;
 pub mod geonodes;
 pub mod graph;
+pub(crate) mod key_lists;
 pub mod matmore;
 pub mod matnodes;
 pub mod meshcut;
@@ -56,6 +57,7 @@ mod cliptool;
 pub mod constraints;
 pub mod emesh;
 pub mod entities;
+mod exportui;
 pub mod foliage;
 mod geonodewin;
 pub use crate::gfx::gfx3d::gizmo;
@@ -182,13 +184,6 @@ struct BoneSt {
     tail: Vec3,
     normal: Vec3,
 }
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum SideTab {
-    Scene,
-    Edit,
-    Mods,
-    Look,
-}
 struct Snap {
     label: String,
     scene: BuildScene,
@@ -256,7 +251,8 @@ pub struct BuildTab {
     curve_ui: curveedit::CurveState,
     fonts: Option<Vec<(String, String)>>,
     mk: model_keys::State,
-    side: SideTab,
+    /// A panel to show in front at the next frame.
+    want_panel: Option<&'static str>,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -282,7 +278,8 @@ pub struct BuildTab {
     journey: journey::JourneyState,
     still: render_image::StillState,
     env_dirty: bool,
-    export_asked: bool,
+    /// The format picked in the Export card.
+    export_format: &'static str,
     bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)>>,
     mp: mpaint::MPaint,
     bevel_w: f32,
@@ -327,7 +324,6 @@ pub struct BuildTab {
     merge_eps: f32,
     mirror_axis: usize,
     mirror_sym: bool,
-    shelf: u8,
     shelf_q: String,
     edge_cache: Option<(ObjId, u64, Arc<Vec<emesh::Edge>>)>,
 
@@ -346,7 +342,6 @@ pub fn new_model(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 pub fn new_level(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let mut t = new_with(gpu, rs, level_handle());
     t.kind = Kind::Level;
-    t.shelf = 1;
     t.toggle_quad();
     Box::new(t)
 }
@@ -413,7 +408,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         curve_ui: Default::default(),
         fonts: None,
         mk: Default::default(),
-        side: SideTab::Edit,
+        want_panel: None,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
@@ -429,7 +424,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         journey: Default::default(),
         still: Default::default(),
         env_dirty: false,
-        export_asked: false,
+        export_format: "",
         bundling: None,
         order: (0, vec![]),
         transient: Default::default(),
@@ -484,7 +479,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         merge_eps: 0.02,
         mirror_axis: 0,
         mirror_sym: false,
-        shelf: 0,
         shelf_q: String::new(),
         edge_cache: None,
         lv: Default::default(),

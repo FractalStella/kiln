@@ -953,7 +953,7 @@ impl BuildTab {
             }
         }
         if !self.knife.is_empty() {
-            self.hud = format!("Knife: {} points. Enter cuts, Esc cancels", self.knife.len());
+            self.hud = crate::util::text::pl(format!("Knife: {} point(s). Enter cuts, Esc cancels", self.knife.len()));
         }
     }
     fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
@@ -1346,14 +1346,14 @@ impl BuildTab {
             Tool::Camera => "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.",
             Tool::TexPaint => "Pick a texture in the Textures shelf below, click faces to paint. Shift = whole object, Alt = pick.",
             Tool::ModelPaint => {
-                "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab)."
+                "Drag on the model to paint into its texture (GPU). Alt = pick colour, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab)."
             }
             Tool::Weights => "Drag to paint the chosen bone. Shift blurs, Ctrl takes away, Alt+click picks a bone, [ ] size.",
             Tool::VPaint => {
                 if self.kind == Kind::Model {
                     "Drag to paint the points of a mesh. Brushes and blend modes are above. Shift blurs, Alt paints white, Shift X picks a colour."
                 } else {
-                    "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Material > Vertex color."
+                    "Drag over a mesh to paint. Shift lightens, Alt resets. Colour in Material > Vertex colour."
                 }
             }
             Tool::Select => match self.sel.active().and_then(|i| scene.obj(i)) {
@@ -2598,7 +2598,7 @@ impl BuildTab {
                 continue;
             }
             if k == Key::F7 && self.kind == Kind::Level {
-                self.lv.check.open = true;
+                self.want_panel = Some(super::docks::CHECK);
                 self.run_checks(scene, cx.shared);
                 continue;
             }

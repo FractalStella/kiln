@@ -225,7 +225,7 @@ pub(super) fn shelf_pack(sizes: &[(String, u32, u32)], page: u32, pad: u32) -> a
     for i in order {
         let (name, w, h) = (&sizes[i].0, sizes[i].1, sizes[i].2);
         if w + pad * 2 > page || h + pad * 2 > page {
-            return Err(anyhow::anyhow!("{name} is {w}x{h}, bigger than a {page} page"));
+            return Err(anyhow::anyhow!("{name} is {w} × {h}, bigger than a {page} page"));
         }
         if x + w + pad * 2 > page {
             x = 0;

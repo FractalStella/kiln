@@ -1,0 +1,31 @@
+//! Every module's keys, in one table (docs/design.md, Shortcuts): what each tab lists for the F1 window, which shows
+//! them for all modules, open or not. A new module adds its line here; the lists themselves stand in the module.
+use crate::gfx::scene3d::key_lists as scene;
+use crate::ui::key_list::KeyList;
+
+/// Tab id and its lists.
+static TABLE: &[(&str, &[&KeyList])] = &[
+    ("paint", &[&super::paint::tabs::paint::actions::KEYS]),
+    ("rig2d", &[&super::rig::key_lists::RIG]),
+    ("model", &[&scene::MODEL, &scene::UV, &scene::ANIMATE]),
+    ("pose", &[&super::model::key_lists::POSE]),
+    ("rooms", super::model::key_lists::ROOMS),
+    ("level", &[&scene::LEVEL]),
+    ("dialogue", &[&super::story::key_lists::STORY]),
+    ("font", &[&super::fonts::key_lists::FONTS]),
+    ("board", &[&super::board::tabs::board::actions::KEYS]),
+    ("ref", &[&super::refboard::tabs::refboard::actions::KEYS]),
+    ("notes", &[&super::notes::tabs::notes::actions::KEYS]),
+    ("code", &[&super::code::key_lists::CODE]),
+    #[cfg(feature = "m-engine")]
+    ("engine", &[&super::forge::tabs::forge::keymap::KEYS]),
+];
+
+/// The lists of the tab `id`; none for a tab without keys of its own.
+pub fn of(id: &str) -> &'static [&'static KeyList] {
+    TABLE.iter().find(|(tab, _)| *tab == id).map_or(&[], |(_, lists)| lists)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/key_lists/tests.rs"]
+mod tests;

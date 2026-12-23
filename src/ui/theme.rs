@@ -34,6 +34,7 @@ pub use buttons::{
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
+pub(crate) use keys::is_function_key;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
@@ -51,8 +52,8 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, danger, destroys, drag_value, export_window, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner,
-    parse_number, slider, status_item, stretch_button, stretch_symbol,
+    danger, destroys, drag_value, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, slider, status_item,
+    stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -252,6 +253,10 @@ pub fn apply(ctx: &egui::Context) {
     style.spacing.slider_width = 160.0;
     style.spacing.slider_rail_height = 4.0;
     style.interaction.tooltip_delay = size::TOOLTIP_DELAY;
+    // Every slider and drag value: no "-0.00".
+    style.number_formatter = egui::style::NumberFormatter::new(|v, decimals| {
+        crate::util::text::no_minus_zero(egui::emath::format_with_decimals_in_range(v, decimals))
+    });
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
     style.spacing.scroll.floating = false;
@@ -408,4 +413,4 @@ mod states_tests;
 mod tip_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/type_scale.rs"]
-mod type_scale_tests;
+pub(crate) mod type_scale_tests;

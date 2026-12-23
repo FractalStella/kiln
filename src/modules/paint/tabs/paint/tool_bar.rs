@@ -87,7 +87,7 @@ fn brush_values() -> [(Key, &'static str, &'static str, std::ops::RangeInclusive
         (key::SIZE, "Size", PX, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
         (key::OPACITY, "Opacity", PERCENT, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
         (key::FLOW, "Flow", PERCENT, 1.0..=100.0, "How fast colour builds up"),
-        (key::STABILIZE, "Stabilizer", PERCENT, 0.0..=95.0, "Smooths out a shaky hand"),
+        (key::STABILIZE, "Stabiliser", PERCENT, 0.0..=95.0, "Smooths out a shaky hand"),
     ]
 }
 

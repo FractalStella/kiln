@@ -939,7 +939,7 @@ impl Tab for Code {
             ("code_tasks".into(), "Tasks: commands you run often".into()),
             ("code_snippets".into(), "Your code snippets".into()),
             ("code_sizes".into(), "Sizes of the scripts".into()),
-            ("code_reference".into(), "Reference: Ember and Godot classes (Shift+F1)".into()),
+            ("code_reference".into(), "Reference: Ember and engine classes (Shift+F1)".into()),
             ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
         ]
     }

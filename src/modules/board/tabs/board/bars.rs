@@ -55,13 +55,13 @@ impl Board {
 
     fn bar_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let tip = format!("{}: in the column of the picked card, or the first", actions::tip(&actions::NEW_CARD));
-        if theme::primary_button(ui, "plus", "New card", &tip).clicked() {
+        if theme::icon_text_button(ui, "plus", "New card", false, &tip).clicked() {
             acts.push(Act::Cmd(actions::NEW_CARD.id));
         }
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));
         let count = self.doc.boards.get(self.active).map_or(0, |b| b.columns.iter().flat_map(|c| &c.cards).filter(|c| !c.archived).count());
         ui.add(
-            theme::kit::TextEdit::search(&mut self.filter, format!("Search {count} cards"))
+            theme::kit::TextEdit::search(&mut self.filter, crate::util::text::pl(format!("Search {count} card(s)")))
                 .id(egui::Id::unique(SEARCH))
                 .desired_width(SEARCH_W),
         )
@@ -143,7 +143,9 @@ impl Board {
                 if out.closed {
                     close = Some(slot);
                 }
-                let r = out.tab.on_hover_text(format!("{}: {cards} open cards. Double-click for its settings", bd.name));
+                let r = out
+                    .tab
+                    .on_hover_text(crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name)));
                 if !out.closed && r.clicked() {
                     if side {
                         self.split = Some(self.active);
@@ -221,8 +223,6 @@ impl Board {
             });
             ui.separator();
             row(ui, "open", &actions::OPEN_FILE);
-            row(ui, "export", &actions::SAVE_FILE);
-            row(ui, "export", &actions::EXPORT_CSV);
             ui.separator();
             row(ui, "open", &actions::LIVE_OPEN);
             row(ui, "sync", &actions::LIVE_SAVE);
@@ -234,6 +234,30 @@ impl Board {
                 self.show_board(k);
             }
         });
+    }
+
+    /// Export: the board in front as a Kiln board or as a table.
+    pub(super) fn export_card(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::export_card::{self, ExportCard, Format};
+        let Some(board) = self.doc.boards.get(self.active) else { return };
+        let none = board.columns.iter().all(|c| c.cards.is_empty());
+        let mut what = "";
+        let pressed = ExportCard::new("board", "This board as a file or a table").show(ui, |ui, end| {
+            let list = [
+                Format::new(
+                    actions::SAVE_FILE.id,
+                    "Kiln board (.kboard)",
+                    "The whole board as a file of its own, to open in another project",
+                ),
+                Format::new(actions::EXPORT_CSV.id, "Table (.csv)", "One row for each card, for a spreadsheet")
+                    .off_when(none, "Add a card first"),
+            ];
+            what = export_card::formats(ui, &mut self.export_format, &list);
+            end.main(if what == actions::SAVE_FILE.id { "Export .kboard…" } else { "Export .csv…" });
+        });
+        if pressed {
+            self.todo.push(what);
+        }
     }
 
     /// Goes to board `k`, opening its tab when it was closed.
@@ -261,14 +285,18 @@ impl Board {
             ui,
             "board",
             |ui| {
-                theme::fact(ui, "cards", format!("{} cards", cards(None).count()));
+                theme::fact(ui, "cards", crate::util::text::pl(format!("{} card(s)", cards(None).count())));
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
             },
             |ui| {
-                theme::fact(ui, "points", format!("In progress: {} points", cards(Some(DOING)).map(|c| c.points).sum::<u32>()))
-                    .on_hover_text("The estimates of the cards in progress, added up");
+                theme::fact(
+                    ui,
+                    "points",
+                    crate::util::text::pl(format!("In progress: {} point(s)", cards(Some(DOING)).map(|c| c.points).sum::<u32>())),
+                )
+                .on_hover_text("The estimates of the cards in progress, added up");
             },
         );
     }

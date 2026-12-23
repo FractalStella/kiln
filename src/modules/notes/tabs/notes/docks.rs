@@ -43,7 +43,7 @@ fn home(t: &Tree, panel: &str) -> Drop {
         LINKS => (PROPERTIES, Side::Right),
         _ => (LINKS, Side::Right),
     };
-    if !t.shown(other) {
+    if !t.docked(other) {
         return Drop::Edge(side);
     }
     match panel {

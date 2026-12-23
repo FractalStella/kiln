@@ -48,17 +48,17 @@ fn default_tree() -> Tree {
 
 /// Where a hidden panel comes back when the place it had is gone: with the panels it started with, else at their edge.
 fn home(t: &Tree, panel: &str) -> Drop {
-    let first_shown = |of: &[&str]| of.iter().find(|p| **p != panel && t.shown(p)).map(|p| p.to_string());
+    let first_docked = |of: &[&str]| of.iter().find(|p| **p != panel && t.docked(p)).map(|p| p.to_string());
     if UNDER.contains(&panel) {
-        return first_shown(&UNDER).map_or(Drop::Edge(Side::Bottom), Drop::Into);
+        return first_docked(&UNDER).map_or(Drop::Edge(Side::Bottom), Drop::Into);
     }
     if panel == PROPERTIES {
-        return first_shown(&LISTS).map_or(Drop::Edge(Side::Right), |p| Drop::beside(&p, Side::Bottom));
+        return first_docked(&LISTS).map_or(Drop::Edge(Side::Right), |p| Drop::beside(&p, Side::Bottom));
     }
-    if let Some(other) = first_shown(&LISTS) {
+    if let Some(other) = first_docked(&LISTS) {
         return Drop::Into(other);
     }
-    if t.shown(PROPERTIES) { Drop::beside(PROPERTIES, Side::Top) } else { Drop::Edge(Side::Right) }
+    if t.docked(PROPERTIES) { Drop::beside(PROPERTIES, Side::Top) } else { Drop::Edge(Side::Right) }
 }
 
 /// What the Panels menu says about a panel.

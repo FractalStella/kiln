@@ -210,7 +210,7 @@ impl Paint {
                 Ok(t) => {
                     let v = parse_palette(&t);
                     if v.is_empty() {
-                        self.status = "No colors found".into();
+                        self.status = "No colours found".into();
                     } else {
                         self.replace_palette(doc, v);
                     }
@@ -234,7 +234,7 @@ impl Paint {
             let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
             if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked)
                 && crate::ui::menu::item(ui, "undo", "Undo the last palette change")
-                    .on_hover_text(format!("Back to {n} colours (again to redo)"))
+                    .on_hover_text(crate::util::text::pl(format!("Back to {n} colour(s) (again to redo)")))
                     .clicked()
                 && let Some(before) = self.col.palette_before.take()
             {

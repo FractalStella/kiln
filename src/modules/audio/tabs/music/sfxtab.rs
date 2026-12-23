@@ -243,7 +243,7 @@ impl Music {
             },
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "This sound, or the whole list");
-                theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     if crate::theme::btn(ui, "This sound (.wav)…").on_hover_text("The selected sound as one file").clicked() {
                         export = true;
                         ui.close();
@@ -299,7 +299,7 @@ impl Music {
                     for (file, p) in &list {
                         std::fs::write(dir.join(file), sfx_wav(p)).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                     }
-                    Ok(format!("Exported {} sounds", list.len()))
+                    Ok(crate::util::text::pl(format!("Exported {} sound(s)", list.len())))
                 },
             );
         }

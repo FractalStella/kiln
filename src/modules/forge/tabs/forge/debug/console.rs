@@ -306,13 +306,13 @@ impl Engine {
         if one_row {
             ui.horizontal(|ui| {
                 if tabbed {
-                    self.sub_tabs(ui);
+                    self.output_pages(ui);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
             });
         } else {
             if tabbed {
-                self.sub_tabs(ui);
+                self.output_pages(ui);
             }
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
@@ -426,7 +426,7 @@ impl Engine {
                         if level == Level::Info { theme::TEXT_SECONDARY } else { theme::TEXT },
                     );
                     let row = row.on_hover_text(if lines.len() > 1 {
-                        format!("Click to see where it came from ({} more lines)", lines.len() - 1)
+                        crate::util::text::pl(format!("Click to see where it came from ({} more line(s))", lines.len() - 1))
                     } else {
                         "Click to see the whole message".to_string()
                     });

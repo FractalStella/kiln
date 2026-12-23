@@ -564,7 +564,11 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> anyhow::Result<PathBuf> 
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     theme::row(ui, |ui| {
-        ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
+        ui.label(
+            RichText::new(crate::util::text::pl(format!("{} line(s)", st.source.len())))
+                .color(theme::TEXT_SECONDARY)
+                .size(crate::theme::text::BODY),
+        );
         ui.separator();
         let cur = st.lang.clone();
         let mut pick: Option<String> = None;
@@ -706,10 +710,10 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         crate::theme::note(
             ui,
             crate::theme::Tone::Gold,
-            &format!(
-                "{} translation(s) are longer than the dialogue box holds (about {capacity} characters); they are marked below.",
+            &crate::util::text::pl(format!(
+                "{} translation(s) are longer than the dialogue box holds (about {capacity} character(s)); they are marked below.",
                 long.len()
-            ),
+            )),
         );
     }
     if !st.msg.is_empty() {
@@ -727,7 +731,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             }
         });
     }
-    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
+    ui.add(crate::theme::kit::TextEdit::search(&mut st.filter, "Filter").desired_width(200.0));
     egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
         let keys: Vec<String> = st
             .source
@@ -756,7 +760,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                     ui.data(|d| d.get_temp(note_id)).unwrap_or_else(|| super::loc_extra::read_map(proj, "_notes.json"));
                 let mut note = notes.get(&k).cloned().unwrap_or_default();
                 if ui
-                    .add(crate::theme::kit::TextEdit::singleline(&mut note).hint_text("note for translators").desired_width(160.0))
+                    .add(crate::theme::kit::TextEdit::singleline(&mut note).hint_text("Note for translators").desired_width(160.0))
                     .changed()
                 {
                     if note.is_empty() {

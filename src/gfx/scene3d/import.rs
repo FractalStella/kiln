@@ -22,8 +22,8 @@ pub struct Report {
 }
 impl Report {
     pub fn summary(&self) -> String {
-        format!(
-            "{} objects, {} meshes ({} tris), {} materials, {} textures, {} bones, {} lights, {} cameras, {} shape keys, {} clips",
+        crate::util::text::pl(format!(
+            "{} object(s), {} mesh(es) ({} tris), {} material(s), {} texture(s), {} bone(s), {} lights, {} cameras, {} shape key(s), {} clip(s)",
             self.objects,
             self.meshes,
             self.tris,
@@ -34,7 +34,7 @@ impl Report {
             self.cameras,
             self.morphs,
             self.anims
-        )
+        ))
     }
 }
 

@@ -177,7 +177,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         t
     };
     ui.horizontal_wrapped(|ui| {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("find a moment").desired_width(160.0));
+        ui.add(crate::theme::kit::TextEdit::search(&mut q, "Find a moment").desired_width(160.0));
         if crate::theme::kit::selectable_label(ui, tag.is_empty(), "all").clicked() {
             tag.clear();
         }
@@ -677,7 +677,7 @@ impl Engine {
     // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
     pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
-        let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
+        let title: &str = super::workspaces::WORKSPACES[self.workspace_now().min(6)].0;
         let back_to: &str = match self.xf.x.under {
             Station::Anvil => "Back to Play",
             Station::Forge => "Back to the project overview",
@@ -754,7 +754,7 @@ impl Engine {
                 // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
                 // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
                 ui.vertical_centered(|ui| {
-                    let words = "The game shows here while it runs. Press Play (F5).";
+                    let words = format!("{}.", keymap::KEYS.tip("The game shows here while it runs. Press Play", "play"));
                     ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
                 self.draw_view(ui, acts);
@@ -778,7 +778,7 @@ impl Engine {
                         .fill(theme::PLAY)
                         .wide(170.0),
                 )
-                .on_hover_text("Run the game (F5)")
+                .on_hover_text(keymap::KEYS.tip("Run the game", "play"))
                 .clicked()
             {
                 start = true;

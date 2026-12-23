@@ -41,7 +41,7 @@ impl Pose {
                 crate::theme::fact(ui, "things", format!("{} things, {picked} selected", self.sc().props.len()));
             },
             |ui| {
-                crate::theme::fact(ui, "scenes", format!("{} scenes", self.doc.scenes.len()));
+                crate::theme::fact(ui, "scenes", crate::util::text::pl(format!("{} scene(s)", self.doc.scenes.len())));
             },
         );
     }
@@ -167,7 +167,7 @@ impl Pose {
                         } else {
                             String::new()
                         };
-                        Ok(format!("Rendered {w}x{h} to {}{extra}", path.display()))
+                        Ok(format!("Rendered {w} × {h} to {}{extra}", path.display()))
                     },
                 );
             }

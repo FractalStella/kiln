@@ -263,8 +263,7 @@ fn other_panels_screenshots() {
     }
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
     engine.playing = true;
-    engine.bottom = Bottom::Profiler;
-    engine.show_bottom = true;
+    engine.open_tool(Bottom::Profiler);
     for i in 0..90 {
         let t = i as f32 * 0.1;
         engine.xf.x.prof.push(super::profiler::Sample {
@@ -296,7 +295,7 @@ fn other_panels_screenshots() {
             });
         });
     });
-    for (name, tab) in [("settings", 0u8), ("settings_features", 2u8), ("settings_keys", 1u8)] {
+    for (name, tab) in [("settings", 0u8), ("settings_features", 1u8)] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.xf.x.settings_open = true;
         engine.xf.x.settings_tab = tab;
@@ -350,11 +349,6 @@ fn more_panels_screenshots() {
             super::pictures::ui(ui, &mut pics, &a);
         });
     });
-    engine.xf.x.help_open = true;
-    png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| {
-        let c = ui.ctx().clone();
-        engine.help_window(&c);
-    });
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -385,15 +379,11 @@ fn stage_station_screenshots() {
     ] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.xf.station = station;
-        engine.bottom = bottom;
-        engine.show_bottom = true;
+        engine.open_tool(bottom);
         let _ = (&gpu, &mut shared);
         png(&rs, &ctx, (1400, 860), &out.join(format!("{name}.png")), |ui| {
             let mut acts = vec![];
-            engine.xf.x.dock_area = ui.max_rect();
-            engine.draw_left(ui, &mut acts);
-            engine.draw_right(ui, &mut acts);
-            engine.draw_bottom(ui, &mut acts);
+            engine.docks_ui(ui, false, &mut acts);
             egui::CentralPanel::default().show(ui, |_| {});
         });
     }
@@ -457,8 +447,7 @@ fn site_screenshots() {
     });
     let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng4.playing = true;
-    eng4.bottom = Bottom::Profiler;
-    eng4.show_bottom = true;
+    eng4.open_tool(Bottom::Profiler);
     for i in 0..120 {
         let t = i as f32 * 0.1;
         eng4.xf.x.prof.push(super::profiler::Sample {

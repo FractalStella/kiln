@@ -1,121 +1,177 @@
+//! Forge's keys (`ui::key_list`), and what its commands do. A running game takes keys too, so Forge asks the list itself
+//! which were pressed.
 use super::*;
-use eframe::egui::{Key, Modifiers};
+use crate::ui::actions::Action;
+use crate::ui::key_list::{KeyList, Runs, was_pressed};
+use eframe::egui::{Key, KeyboardShortcut, Modifiers as M};
 
-pub const COMMANDS: [(&str, &str, &str); 38] = [
-    ("save", "Save", "Ctrl+S"),
-    ("save_as", "Save the scene as", "Ctrl+Shift+S"),
-    ("save_all", "Save everything", "Ctrl+Alt+S"),
-    ("undo", "Undo", "Ctrl+Z"),
-    ("redo", "Redo", "Ctrl+Shift+Z"),
-    ("new_scene", "New scene", "Ctrl+N"),
-    ("close_scene", "Close the scene tab", "Ctrl+W"),
-    ("reopen_scene", "Reopen the closed scene", "Ctrl+Shift+T"),
-    ("next_tab", "Next scene tab", "Ctrl+Tab"),
-    ("prev_tab", "Previous scene tab", "Ctrl+Shift+Tab"),
-    ("duplicate", "Duplicate the selection", "Ctrl+D"),
-    ("group", "Put the selection in a group node", "Ctrl+G"),
-    ("delete", "Delete the selection", "Delete"),
-    ("rename", "Rename the node", "F2"),
-    ("add_node", "Add a node", "Ctrl+A"),
-    ("instance_scene", "Place a scene", "Ctrl+Shift+A"),
-    ("play", "Play the project", "F5"),
-    ("play_scene", "Play this scene", "F6"),
-    ("stop", "Stop the game", "F8"),
-    ("quick_open", "Quick open a file", "Ctrl+Shift+O"),
-    ("open_scene", "Open a scene", "Ctrl+O"),
-    ("library", "Show the Library", ""),
-    ("drawer", "Library drawer", "Ctrl+Space"),
-    ("maximize", "Maximise the view", "Shift+Space"),
-    ("focus_mode", "Focus mode", "Ctrl+Shift+F11"),
-    ("settings", "Stage settings", "Ctrl+Comma"),
-    ("snap_floor", "Snap the selection to the floor", "PageDown"),
-    ("screen_2d", "Main screen: 2D", "Ctrl+F1"),
-    ("screen_3d", "Main screen: 3D", "Ctrl+F2"),
-    ("screen_script", "Open Code", "Ctrl+F3"),
-    ("screen_game", "Main screen: Game", "Ctrl+F4"),
-    ("project_find", "Find and replace in the project", "Ctrl+Shift+R"),
-    ("lock", "Lock the selection", "Ctrl+L"),
-    ("unlock", "Unlock the selection", "Ctrl+Shift+L"),
-    ("ruler", "Ruler", "M"),
-    ("two_views", "Two views", "Ctrl+Alt+2"),
-    ("four_views", "Four views", "Ctrl+Alt+4"),
-    ("zoom_100", "Zoom the 2D view to 100%", "Ctrl+1"),
+const NONE: M = M::NONE;
+const CTRL: M = M::COMMAND;
+const SHIFT: M = M::SHIFT;
+const CTRL_SHIFT: M = M::COMMAND.plus(M::SHIFT);
+const CTRL_ALT: M = M::COMMAND.plus(M::ALT);
+
+/// A command: `quiet_command` runs it, from its keys or the command palette.
+const fn cmd(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
+    Action::new(id, label).keys(mods, key)
+}
+
+/// A key that the view, the running game or the debugger looks for itself.
+const fn own(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
+    cmd(id, label, mods, key).not_in_palette()
+}
+
+const fn mouse(id: &'static str, label: &'static str, gesture: &'static str) -> Action {
+    Action::gesture(id, label, gesture)
+}
+
+/// Commands on keys that are the same in every module: F1 lists them once, under Everywhere, and nobody changes them.
+static FIXED: [Action; 6] = [
+    cmd("save", "Save", CTRL, Key::S),
+    cmd("save_as", "Save the scene as", CTRL_SHIFT, Key::S),
+    cmd("undo", "Undo", CTRL, Key::Z),
+    cmd("redo", "Redo", CTRL, Key::Y).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::Z)]),
+    cmd("new_scene", "New scene", CTRL, Key::N),
+    cmd("open_scene", "Open a scene", CTRL, Key::O),
 ];
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Combo {
-    pub ctrl: bool,
-    pub shift: bool,
-    pub alt: bool,
-    pub key: Key,
+pub static KEYS: KeyList = KeyList::new(
+    "engine",
+    "Forge",
+    Runs::ByKeymap,
+    &[
+        (
+            "Play",
+            &[
+                cmd("play", "Play the project, or go on after a breakpoint", NONE, Key::F5),
+                cmd("play_scene", "Play this scene", NONE, Key::F6),
+                own("pause", "Pause the game", NONE, Key::F7),
+                Action::new("step", "Step one frame").not_in_palette(),
+                cmd("stop", "Stop the game", NONE, Key::F8),
+                own("step_over", "Step over", NONE, Key::F10),
+                own("step_into", "Step into", NONE, Key::F11),
+                own("step_out", "Step out", SHIFT, Key::F11),
+            ],
+        ),
+        (
+            "Scenes",
+            &[
+                cmd("save_all", "Save everything", CTRL_ALT, Key::S),
+                cmd("quick_open", "Quick open a file", CTRL_SHIFT, Key::O),
+                Action::new("close_scene", "Close the scene tab"),
+                cmd("reopen_scene", "Reopen the closed scene", CTRL_SHIFT, Key::T),
+                Action::new("next_tab", "Next scene tab"),
+                Action::new("prev_tab", "Previous scene tab"),
+                cmd("project_find", "Find and replace in the project", CTRL_SHIFT, Key::R),
+            ],
+        ),
+        (
+            "Nodes",
+            &[
+                cmd("add_node", "Add a node", CTRL, Key::A),
+                cmd("instance_scene", "Place a scene", CTRL_SHIFT, Key::A),
+                cmd("duplicate", "Duplicate the selection", CTRL, Key::D),
+                cmd("group", "Put the selection in a group node", CTRL, Key::G),
+                cmd("rename", "Rename the node or file", NONE, Key::F2),
+                cmd("delete", "Delete the selection", NONE, Key::Delete).also(&[KeyboardShortcut::new(CTRL, Key::Backspace)]),
+                cmd("lock", "Lock the selection", CTRL, Key::L),
+                cmd("unlock", "Unlock the selection", CTRL_SHIFT, Key::L),
+                cmd("snap_floor", "Snap the selection to the floor", NONE, Key::PageDown),
+            ],
+        ),
+        (
+            "Tools",
+            &[
+                own("tool_select", "Select tool", NONE, Key::Q),
+                own("tool_move", "Move tool", NONE, Key::W),
+                own("tool_rotate", "Rotate tool", NONE, Key::E),
+                own("tool_scale", "Scale tool", NONE, Key::R),
+                own("tool_rect", "Rect tool", NONE, Key::T),
+                own("snap", "Snap to the grid", NONE, Key::Y),
+                Action::new("vertex", "Snap to corners, while held").held(Key::V),
+                own("local", "Local or global axes", NONE, Key::Z),
+                own("poly", "Edit the points of a shape", NONE, Key::P),
+                cmd("ruler", "Ruler", NONE, Key::M),
+            ],
+        ),
+        (
+            "View",
+            &[
+                own("frame", "Frame the selection", NONE, Key::F),
+                own("ortho", "Perspective or orthographic", NONE, Key::Num5),
+                own("view_front", "Front view, from behind with Ctrl", NONE, Key::Num1),
+                own("view_right", "Right view, from the left with Ctrl", NONE, Key::Num3),
+                own("view_top", "Top view, from below with Ctrl", NONE, Key::Num7),
+                cmd("zoom_100", "Zoom the 2D view to 100%", CTRL, Key::Num1),
+                cmd("two_views", "Two views", CTRL_ALT, Key::Num2),
+                cmd("four_views", "Four views", CTRL_ALT, Key::Num4),
+            ],
+        ),
+        (
+            "Fly, with the right mouse button down",
+            &[
+                Action::new("fly_forward", "Forward").held(Key::W),
+                Action::new("fly_back", "Back").held(Key::S),
+                Action::new("fly_left", "Left").held(Key::A),
+                Action::new("fly_right", "Right").held(Key::D),
+                Action::new("fly_up", "Up").held(Key::E),
+                Action::new("fly_down", "Down").held(Key::Q),
+                mouse("fly_fast", "Faster", "Shift, or the wheel to change the speed"),
+            ],
+        ),
+        (
+            "Window",
+            &[
+                cmd("screen_2d", "Main screen: 2D", CTRL, Key::F1),
+                cmd("screen_3d", "Main screen: 3D", CTRL, Key::F2),
+                cmd("screen_script", "Open Code", CTRL, Key::F3),
+                cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
+                Action::new("library", "Show the Library"),
+                cmd("drawer", "Library drawer", CTRL, Key::Space),
+                cmd("maximize", "Maximise the view", SHIFT, Key::Space),
+                cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),
+                Action::new("settings", "Stage settings"),
+                own("reference", "Reference: Ember, Kiln and Godot", SHIFT, Key::F1),
+            ],
+        ),
+        (
+            "Mouse",
+            &[
+                mouse("pick", "Pick", "Click, or drag a box to pick several"),
+                mouse("under", "List the nodes under the pointer", "Alt+right click"),
+                mouse("look", "Look and fly", "Hold the right mouse button"),
+                mouse("orbit", "Orbit", "Alt+left drag; middle drag with Godot or Blender navigation"),
+                mouse("pan", "Pan", "Space+left drag, or middle drag; Shift+middle drag with Godot or Blender navigation"),
+                mouse("zoom", "Zoom", "Wheel, or Alt+right drag; Ctrl+middle drag with Blender navigation"),
+            ],
+        ),
+    ],
+);
+
+/// The commands of the palette with their keys, "" for none.
+pub fn commands() -> impl Iterator<Item = (&'static Action, String)> {
+    let fixed = FIXED.iter().map(|a| (a, a.keys.map(|k| crate::ui::keymap::label(&k)).unwrap_or_default()));
+    fixed.chain(KEYS.actions().filter(|a| a.in_palette).map(|a| (a, KEYS.label(a.id))))
 }
 
-pub fn parse(text: &str) -> Option<Combo> {
-    let mut out: Combo = Combo { ctrl: false, shift: false, alt: false, key: Key::Escape };
-    let mut found: bool = false;
-    for part in text.split('+').map(str::trim) {
-        match part {
-            "Ctrl" => out.ctrl = true,
-            "Shift" => out.shift = true,
-            "Alt" => out.alt = true,
-            name => {
-                out.key = Key::from_name(name)?;
-                found = true;
-            }
+/// The commands whose keys were pressed this frame.
+pub fn pressed(ctx: &egui::Context) -> Vec<&'static str> {
+    let fixed = FIXED.iter().filter(|a| a.keys.iter().chain(a.also).any(|k| was_pressed(ctx, k)));
+    let own = KEYS.actions().filter(|a| a.in_palette && KEYS.pressed(ctx, a.id));
+    fixed.chain(own).map(|a| a.id).collect()
+}
+
+/// Keys chosen in Forge's own settings window, before F1 changed them for every module ("cmd:play" or "tool_move", and
+/// "Ctrl+F5"). A choice made since stays.
+pub fn adopt(saved: &serde_json::Map<String, Value>) {
+    use crate::ui::keymap;
+    for (id, keys) in saved {
+        let Some(action) = KEYS.find(id.strip_prefix("cmd:").unwrap_or(id)) else { continue };
+        let Some(keys) = keys.as_str().and_then(keymap::from_text) else { continue };
+        if !keymap::is_changed(KEYS.id, action) && keymap::reserved_for(&keys).is_none() {
+            keymap::set(KEYS.id, action, Some(keys));
         }
     }
-    found.then_some(out)
-}
-
-pub fn describe(modifiers: Modifiers, key: Key) -> String {
-    let mut out: String = String::new();
-    for (held, name) in [(modifiers.command || modifiers.ctrl, "Ctrl+"), (modifiers.shift, "Shift+"), (modifiers.alt, "Alt+")] {
-        if held {
-            out.push_str(name);
-        }
-    }
-    out.push_str(key.name());
-    out
-}
-
-pub fn binding(settings: &settings::Settings, id: &str) -> String {
-    if let Some(chosen) = settings.keys.get(&format!("cmd:{id}")) {
-        return chosen.clone();
-    }
-    COMMANDS.iter().find(|entry| entry.0 == id).map(|entry| entry.2.to_string()).unwrap_or_default()
-}
-
-fn matches(combo: Combo, modifiers: Modifiers, key: Key) -> bool {
-    combo.key == key && combo.ctrl == (modifiers.command || modifiers.ctrl) && combo.shift == modifiers.shift && combo.alt == modifiers.alt
-}
-
-pub fn pressed(settings: &settings::Settings, ctx: &egui::Context) -> Vec<&'static str> {
-    let events: Vec<(Key, Modifiers)> = ctx.input(|input| {
-        input
-            .events
-            .iter()
-            .filter_map(|event| match event {
-                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
-                _ => None,
-            })
-            .collect()
-    });
-    let mut out: Vec<&'static str> = vec![];
-    for (key, modifiers) in events {
-        let hit: Option<&'static str> = COMMANDS
-            .iter()
-            .find(|entry| parse(&binding(settings, entry.0)).is_some_and(|combo| matches(combo, modifiers, key)))
-            .map(|entry| entry.0);
-        match hit {
-            Some(id) => out.push(id),
-            None => {
-                if matches(Combo { ctrl: true, shift: false, alt: false, key: Key::Y }, modifiers, key) {
-                    out.push("redo");
-                }
-            }
-        }
-    }
-    out
 }
 
 impl Engine {
@@ -207,8 +263,7 @@ impl Engine {
             "zoom_100" if in_scene => self.zoom_full_size(),
             "library" => {
                 self.xf.lib_tab = 1;
-                self.bottom = Bottom::Library;
-                self.show_bottom = true;
+                self.open_tool(Bottom::Library);
                 self.xf.x.drawer = true;
             }
             "drawer" => {
@@ -216,8 +271,7 @@ impl Engine {
                     self.xf.x.drawer = !self.xf.x.drawer;
                     self.xf.x.drawer_dragged = false;
                 } else {
-                    self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library);
-                    self.bottom = Bottom::Library;
+                    self.toggle_tool(Bottom::Library);
                 }
             }
             "maximize" => {
@@ -252,35 +306,6 @@ impl Engine {
             }
             _ => {}
         }
-    }
-
-    pub(super) fn command_keys_page(&mut self, ui: &mut egui::Ui, waiting: &mut Option<String>) {
-        theme::grid("command_keys").num_columns(3).show(ui, |ui| {
-            for (id, label, _) in COMMANDS {
-                let tag: String = format!("cmd:{id}");
-                ui.label(label);
-                let listening: bool = waiting.as_deref() == Some(tag.as_str());
-                let shown: String = if listening { "press the keys...".to_string() } else { binding(&self.xf.x.settings, id) };
-                if ui
-                    .add(crate::theme::kit::Button::new(shown).min_size(egui::vec2(150.0, theme::size::CONTROL)))
-                    .on_hover_text("Click, then press the new keys. Esc cancels")
-                    .clicked()
-                {
-                    *waiting = Some(tag.clone());
-                }
-                let clash: bool =
-                    COMMANDS.iter().any(|other| other.0 != id && binding(&self.xf.x.settings, other.0) == binding(&self.xf.x.settings, id));
-                ui.horizontal(|ui| {
-                    if self.xf.x.settings.keys.contains_key(&tag) && theme::sbtn(ui, "reset").clicked() {
-                        self.xf.x.settings.keys.remove(&tag);
-                    }
-                    if clash {
-                        ui.label(egui::RichText::new("used twice").size(crate::theme::text::SMALL).color(theme::ACCENT));
-                    }
-                });
-                ui.end_row();
-            }
-        });
     }
 }
 

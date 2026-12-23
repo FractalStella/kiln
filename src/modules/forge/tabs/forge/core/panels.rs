@@ -799,10 +799,6 @@ pub(super) fn prop_edit(
 }
 
 impl Engine {
-    pub(super) fn draw_left(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Parts, acts);
-    }
-
     pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         let h = ui.available_height();
@@ -810,7 +806,7 @@ impl Engine {
         let scene_dir: PathBuf = this.project().unwrap_or_default();
         let narrow: bool = ui.available_width() < 400.0;
         ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
+            if theme::primary_button(ui, "", "+ Node", &keymap::KEYS.tip("Add a node under the selected one", "add_node")).clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
             }
             if theme::icon_btn(ui, "linked", "Instantiate a scene as a child").clicked() {
@@ -1030,11 +1026,11 @@ impl Engine {
                         acts.push(Act::Call("bus_set", json!([i, "db", db]), Rk::Quiet));
                     }
                     let mut m = b["mute"].as_bool().unwrap_or(false);
-                    if crate::forge_ui::toggle(ui, &mut m, "mute", "") {
+                    if crate::forge_ui::toggle(ui, &mut m, "Mute", "") {
                         acts.push(Act::Call("bus_set", json!([i, "mute", m]), Rk::Quiet));
                     }
                     let mut so = b["solo"].as_bool().unwrap_or(false);
-                    if crate::forge_ui::toggle(ui, &mut so, "solo", "") {
+                    if crate::forge_ui::toggle(ui, &mut so, "Solo", "") {
                         acts.push(Act::Call("bus_set", json!([i, "solo", so]), Rk::Quiet));
                     }
                     if i > 0 {
@@ -1379,11 +1375,8 @@ impl Engine {
         }
     }
 
-    pub(super) fn draw_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Traits, acts);
-    }
-
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
+    /// The selected node's traits, or its groups and signals (`links`).
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, links: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         {
             let current: String = this.sel.clone();
@@ -1406,15 +1399,6 @@ impl Engine {
             let _ = (can_back, can_forward);
         }
         this.inspector_bar(ui, acts);
-        if inner_tabs {
-            let mut tab = this.insp_tab;
-            theme::segmented(
-                ui,
-                &mut tab,
-                &[(InspTab::Props, "Traits", "Traits of the selected part"), (InspTab::Node, "Links", "Groups and signals")],
-            );
-            this.insp_tab = tab;
-        }
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
             ui.scope(|ui| {
@@ -1422,7 +1406,7 @@ impl Engine {
             });
             return;
         }
-        if this.insp_tab == InspTab::Node {
+        if links {
             ui.scope(|ui| {
                 this.node_tab(ui, acts);
             });
@@ -1444,7 +1428,7 @@ impl Engine {
             }
             if this.xf.multi.len() > 1 {
                 ui.label(
-                    egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
+                    egui::RichText::new(crate::util::text::pl(format!("{} node(s) selected: edits apply to all", this.xf.multi.len())))
                         .color(theme::ACCENT)
                         .size(crate::theme::text::BODY),
                 );
@@ -1530,7 +1514,7 @@ impl Engine {
         let mut target_changed: bool = false;
         ui.horizontal_wrapped(|ui| {
             ui.label("Connect");
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("Signal").desired_width(90.0));
             ui.label("to");
             crate::theme::kit::ComboBox::from_id_salt("conn_target")
                 .width(110.0)
@@ -1554,7 +1538,7 @@ impl Engine {
                         }
                     }
                 });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("Method").desired_width(90.0));
             if !methods.is_empty() {
                 crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("").show_ui(ui, |ui| {
                     for m in &methods {
@@ -1687,24 +1671,10 @@ impl Engine {
         }
     }
 
-    pub(super) fn draw_bottom(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
-            self.bottom = Bottom::States;
-            self.show_bottom = true;
-        }
-        if self.bottom == Bottom::Anim {
-            self.anim_sync(acts);
-        }
-        self.dock_panel(ui, super::docking::Dock::Shelf, acts);
-    }
-
-    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
+    pub(super) fn tool_body(&mut self, ui: &mut egui::Ui, tool: Bottom, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-        if inner_tabs {
-            this.dock_tabs(ui);
-        } else {
-            this.remember_family();
-            if super::dock_tabs::family_of(this.bottom) == super::dock_tabs::Family::Animate {
+        match tool {
+            Bottom::Anim | Bottom::States | Bottom::Frames => {
                 ui.horizontal(|ui| {
                     if ui.available_width() > 372.0 {
                         this.anim_modes(ui);
@@ -1714,15 +1684,13 @@ impl Engine {
                 });
                 ui.add_space(crate::theme::size::GAP_S);
             }
-        }
-        match this.bottom {
             Bottom::Debug | Bottom::Profiler => {
-                this.sub_tabs(ui);
+                this.output_pages(ui);
                 ui.add_space(4.0);
             }
             _ => {}
         }
-        match this.bottom {
+        match tool {
             Bottom::Library => this.library_tab(ui, acts),
             Bottom::States => this.states_panel(ui, acts),
             Bottom::Profiler => {
@@ -2048,7 +2016,7 @@ impl Engine {
             Some(Dlg::NewScene { dir, name, root }) => {
                 window::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
+                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("Scene name").desired_width(260.0));
                     theme::autofocus(&nr);
                     let roots = ["Node2D", "Node3D", "Control", "Node"];
                     crate::theme::kit::ComboBox::from_id_salt("newscene_root")

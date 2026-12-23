@@ -19,7 +19,7 @@ fn points_name(points: u32) -> String {
     match points {
         0 => "None".to_string(),
         1 => "1 point".to_string(),
-        n => format!("{n} points"),
+        n => crate::util::text::pl(format!("{n} point(s)")),
     }
 }
 
@@ -47,7 +47,7 @@ impl Board {
             },
             |ui| {
                 let font = egui::FontId::new(theme::text::HEADING, theme::semibold());
-                ui.label(RichText::new(format!("{n} cards")).font(font));
+                ui.label(RichText::new(crate::util::text::pl(format!("{n} card(s)"))).font(font));
             },
         );
         prop_row(ui, "Status", "", |ui| {
@@ -125,7 +125,7 @@ impl Board {
             if theme::btn(ui, "Archive").clicked() {
                 acts.push(Act::Each(Edit::Archive(true)));
             }
-            if theme::btn(ui, &format!("Delete {n} cards")).clicked() {
+            if theme::btn(ui, &crate::util::text::pl(format!("Delete {n} card(s)"))).clicked() {
                 acts.push(Act::Cmd(actions::DELETE.id));
             }
         });

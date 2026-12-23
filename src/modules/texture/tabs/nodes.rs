@@ -119,7 +119,7 @@ impl NodesTab {
             let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration);
             let px = sh.read(&self.gpu);
             let nid = cx.shared.add_texture(&format!("{name}_flipbook"), sh.w, sh.h, px);
-            self.status = format!("Added a {}x{} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0);
+            self.status = format!("Added a {} × {} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0);
             ui.close();
         }
         theme::section(ui, "Animated image or video");
@@ -376,7 +376,7 @@ impl Nodes for Animation<'_> {
             ui.painter().text(
                 pos2(x + 12.0, row_y + ROW / 2.0),
                 egui::Align2::LEFT_CENTER,
-                "glow color",
+                "glow colour",
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 crate::theme::TEXT_SECONDARY,
             );
@@ -542,7 +542,7 @@ impl Tab for NodesTab {
         }
         if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) {
             if graph.is_some() {
-                theme::export_window(&r, |ui| {
+                crate::ui::export_card::buttons_under(&r, |ui| {
                     self.export_menu(ui, cx, &g, id);
                 });
             }

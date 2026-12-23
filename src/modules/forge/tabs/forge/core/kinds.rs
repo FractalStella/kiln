@@ -284,19 +284,6 @@ pub fn preset_json(kind: &Kind) -> Value {
     Value::Object(map)
 }
 
-pub fn search(query: &str) -> Vec<&'static Kind> {
-    let needle: String = query.trim().to_lowercase();
-    KINDS
-        .iter()
-        .filter(|candidate| {
-            needle.is_empty()
-                || candidate.name.to_lowercase().contains(&needle)
-                || candidate.class.to_lowercase().contains(&needle)
-                || candidate.blurb.to_lowercase().contains(&needle)
-        })
-        .collect()
-}
-
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/kinds/tests.rs"]
 mod tests;

@@ -57,9 +57,7 @@ impl Engine {
                 if std::env::var("KILN_TRACE_REMOTE").is_ok() {
                     eprintln!("REMOTE tree request connected={}", d.is_connected());
                 }
-                if self.show_bottom
-                    && (self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty()))
-                {
+                if self.tool_open(Bottom::Debug) || (self.tool_open(Bottom::Profiler) && !self.xf.x.prof.watches.is_empty()) {
                     d.send("scene:request_scene_tree", vec![]);
                 }
                 true

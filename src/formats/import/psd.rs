@@ -202,7 +202,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         bail!("unsupported bit depth {depth}");
     }
     if mode != 3 && mode != 1 {
-        bail!("unsupported color mode {mode} (only RGB and grayscale)");
+        bail!("unsupported colour mode {mode} (only RGB and greyscale)");
     }
     let n = r.u32()? as usize;
     r.take(n)?;
