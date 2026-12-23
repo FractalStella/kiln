@@ -1030,6 +1030,39 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((2.5, -6.5), (2.5, 6.5), st);
             l((2.5, 0.0), (7.5, 0.0), thin);
         }
+        "dots" => {
+            for x in [-5.0f32, 0.0, 5.0] {
+                p.circle_filled(pt(x, 0.0), 1.5, col);
+            }
+        }
+        "board" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 14.0)), 1.5, st, StrokeKind::Inside);
+            for (x, h) in [(-3.5f32, 7.0f32), (0.0, 4.0), (3.5, 6.0)] {
+                l((x, -3.5), (x, -3.5 + h), st);
+            }
+        }
+        "calendar" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.0, -5.5), pt(7.0, 7.0)), 1.5, st, StrokeKind::Inside);
+            l((-6.5, -1.5), (6.5, -1.5), thin);
+            l((-3.5, -7.5), (-3.5, -4.0), st);
+            l((3.5, -7.5), (3.5, -4.0), st);
+            p.circle_filled(pt(3.0, 3.0), 1.4, col);
+        }
+        "roadmap" => {
+            for (x0, x1, y) in [(-7.0f32, 0.0f32, -5.0f32), (-3.0, 4.5, 0.0), (1.5, 7.0, 5.0)] {
+                l((x0, y), (x1, y), Stroke::new(2.6, col));
+            }
+        }
+        "archive" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.5, -6.5), pt(7.5, -2.5)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-6.0, 6.5), pt(6.0, 6.5), pt(6.0, -2.5)], st));
+            l((-2.0, 1.0), (2.0, 1.0), st);
+        }
+        "sort" => {
+            for (x, y) in [(7.0f32, -5.0f32), (3.0, 0.0), (-1.0, 5.0)] {
+                l((-7.0, y), (x, y), st);
+            }
+        }
         "menu" => {
             for y in [-4.5f32, 0.0, 4.5] {
                 l((-6.5, y), (6.5, y), st);

@@ -181,6 +181,9 @@ const ICONS: &[&str] = &[
 ];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/// Across the round mark of an owner.
+const AVATAR: f32 = 18.0;
+
 struct Live {
     mtime: Option<SystemTime>,
     bytes: Vec<u8>,
@@ -200,6 +203,16 @@ enum View {
     Roadmap,
     Archive,
 }
+#[path = "board/actions.rs"]
+mod actions;
+#[path = "board/bars.rs"]
+mod bars;
+#[path = "board/calendar.rs"]
+mod calendar;
+#[path = "board/columns.rs"]
+mod columns;
+#[path = "board/list.rs"]
+mod list;
 #[path = "board/roadmap.rs"]
 mod roadmap;
 #[derive(Clone, PartialEq, Default)]
@@ -365,6 +378,14 @@ fn short_date(s: &str, today: &str) -> String {
     let m = s[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12);
     let d = s[8..10].trim_start_matches('0');
     if s[0..4] == today[0..4] { format!("{} {d}", MONTHS[m - 1]) } else { format!("{} {d} {}", MONTHS[m - 1], &s[0..4]) }
+}
+/// Its day is over. A card that is done is never late: the caller knows.
+fn is_late(due: &str, today: &str) -> bool {
+    crate::util::time::is_date(due) && due < today
+}
+/// The colour of a due date: red only when it is late.
+fn due_ink(due: &str, today: &str, done: bool) -> Color32 {
+    if !done && is_late(due, today) { theme::DANGER } else { theme::TEXT_MUTED }
 }
 fn find(bd: &Bd, id: u32) -> Option<(usize, usize)> {
     bd.columns.iter().enumerate().find_map(|(c, col)| col.cards.iter().position(|x| x.id == id).map(|i| (c, i)))
@@ -603,19 +624,17 @@ fn prio_icon(ui: &mut egui::Ui, prio: u8) -> egui::Response {
     resp.on_hover_text(format!("Priority: {}", PRIORITY[(prio as usize).min(4)]))
 }
 fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(vec2(AVATAR, AVATAR), egui::Sense::hover());
+    paint_avatar(ui.painter(), r.center(), name);
+    resp.on_hover_text(name)
+}
+fn paint_avatar(p: &egui::Painter, at: egui::Pos2, name: &str) {
     let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
     let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour);
-    ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85));
-    ui.painter().text(
-        r.center(),
-        egui::Align2::CENTER_CENTER,
-        ini,
-        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-        crate::theme::TEXT,
-    );
-    resp.on_hover_text(name)
+    p.circle_filled(at, AVATAR / 2.0, rgb(colour).gamma_multiply(0.85));
+    let font = egui::FontId::new(crate::theme::text::SMALL, theme::semibold());
+    p.text(at, egui::Align2::CENTER_CENTER, ini, font, crate::theme::TEXT);
 }
 fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
     let mut changed = false;
@@ -684,7 +703,7 @@ fn card_ui(
     id: egui::Id,
 ) -> egui::Response {
     let out = egui::Frame::new()
-        .fill(if picked { theme::SELECTED } else { theme::DOCK })
+        .fill(if picked { theme::SELECTED } else { theme::BAR })
         .corner_radius(6.0)
         .stroke(if picked { Stroke::new(1.0, theme::SELECTED_EDGE) } else { Stroke::new(1.0, theme::CONTROL) })
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 })
@@ -747,19 +766,8 @@ fn card_ui(
             let done_checks = c.checks.iter().filter(|k| k.0).count();
             let mut bits: Vec<(String, Color32, &str)> = vec![];
             if s.dates && !c.due.is_empty() {
-                let late = !done && crate::util::time::is_date(&c.due) && c.due.as_str() < today;
-                let near = !done && !late && crate::util::time::is_date(&c.due) && c.due <= shift(today, 2);
-                bits.push((
-                    short_date(&c.due, today),
-                    if late {
-                        theme::ACCENT
-                    } else if near {
-                        theme::DECORATION
-                    } else {
-                        theme::TEXT_MUTED
-                    },
-                    if late { "Overdue" } else { "Due" },
-                ));
+                let late = !done && is_late(&c.due, today);
+                bits.push((short_date(&c.due, today), due_ink(&c.due, today, done), if late { "Overdue" } else { "Due" }));
             }
             if s.checks && !c.checks.is_empty() {
                 bits.push((
@@ -820,7 +828,7 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     }
     crate::ui::menu::sub(ui, "check", "Status", |ui| {
         for (k, col) in bd.columns.iter().enumerate() {
-            if crate::ui::menu::item(ui, "", &col.name).clicked() {
+            if crate::ui::menu::badge(ui, &col.name, |p, r| bars::dot(p, r, col.color)).clicked() {
                 acts.push(Act::Move { b, ids: vec![], to: b, col: k, before: None, lane: None });
                 ui.close();
             }
@@ -855,7 +863,7 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     if boards.len() > 1 {
         crate::ui::menu::sub(ui, "move", "Move to board", |ui| {
             for (k, o) in boards.iter().enumerate() {
-                if k != b && crate::ui::menu::item(ui, "", &format!("{} {}", o.icon, o.name)).clicked() {
+                if k != b && crate::ui::menu::badge(ui, &o.name, |p, r| bars::dot(p, r, o.color)).clicked() {
                     acts.push(Act::Move { b, ids: vec![], to: k, col: 0, before: None, lane: None });
                     ui.close();
                 }
@@ -863,20 +871,20 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
         });
     }
     ui.separator();
-    if crate::ui::menu::item(ui, "duplicate", "Duplicate          Ctrl+D").clicked() {
-        acts.push(Act::Cmd("dup"));
+    if actions::row(ui, "duplicate", &actions::DUPLICATE).clicked() {
+        acts.push(Act::Cmd(actions::DUPLICATE.id));
         ui.close();
     }
-    if crate::ui::menu::item(ui, "key", "Copy key").clicked() {
-        acts.push(Act::Cmd("copykey"));
+    if actions::row(ui, "key", &actions::COPY_KEY).clicked() {
+        acts.push(Act::Cmd(actions::COPY_KEY.id));
         ui.close();
     }
-    if crate::ui::menu::item(ui, "library", "Archive").clicked() {
+    if crate::ui::menu::item(ui, "archive", "Archive").clicked() {
         acts.push(Act::Each(Edit::Archive(true)));
         ui.close();
     }
-    if crate::ui::menu::item(ui, "delete", "Delete               Del").clicked() {
-        acts.push(Act::Cmd("delete"));
+    if actions::row(ui, "delete", &actions::DELETE).clicked() {
+        acts.push(Act::Cmd(actions::DELETE.id));
         ui.close();
     }
 }
@@ -1540,11 +1548,20 @@ impl Board {
             "column" => self.doc.boards[b].columns.push(Column::default()),
             "card" => {
                 let col = self.focus().filter(|f| f.0 == b).and_then(|(_, id)| find(&self.doc.boards[b], id)).map_or(0, |p| p.0);
-                let id = self.new_card(b, col, "New card", 0, None);
-                self.fit_filter(b, id);
-                self.pb = b;
-                self.picked = vec![id];
+                if self.view == View::Board && self.group == 0 {
+                    // Type the title where the card will stand.
+                    if let Some(c) = self.doc.boards[b].columns.get_mut(col) {
+                        c.folded = false;
+                    }
+                    self.quick_add = Some((b, col, None, String::new()));
+                } else {
+                    let id = self.new_card(b, col, "New card", 0, None);
+                    self.fit_filter(b, id);
+                    self.pb = b;
+                    self.picked = vec![id];
+                }
             }
+            "split" => self.split = if self.split.is_some() { None } else { self.open.iter().copied().find(|x| *x != b) },
             "board" => self.new_board(None),
             "dupboard" => self.new_board(Some(b)),
             "settings" => self.settings = Some(b),
@@ -1729,657 +1746,6 @@ impl Board {
                 Act::Cmd(c) => self.run(c),
             }
         }
-    }
-
-    fn board_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
-        let (w, fw) = (264.0f32, 42.0f32);
-        let g = self.group;
-        let full_h = ui.available_height();
-        let bd = &self.doc.boards[b];
-        let bl = blocked_set(bd);
-        let kids: HashMap<u32, (usize, usize)> = {
-            let mut m: HashMap<u32, (usize, usize)> = HashMap::new();
-            for col in &bd.columns {
-                for c in col.cards.iter().filter(|c| c.parent > 0 && !c.archived) {
-                    let e = m.entry(c.parent).or_default();
-                    e.0 += 1;
-                    if col.state >= 3 {
-                        e.1 += 1;
-                    }
-                }
-            }
-            m
-        };
-        let mut lanes: Vec<String> = if g == 0 {
-            vec![String::new()]
-        } else {
-            let mut v: Vec<String> = bd
-                .columns
-                .iter()
-                .flat_map(|col| col.cards.iter().filter(|c| shows(f, bd, col, c, &bl)).map(|c| lane_val(c, g)))
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            v.sort_by_key(|x| lane_sort(g, x));
-            if v.is_empty() {
-                v.push(lane_val(&Card::default(), g));
-            }
-            v
-        };
-        if g == 4 {
-            lanes.retain(|v| v == "0" || bd.columns.iter().any(|c| c.cards.iter().any(|x| x.id.to_string() == *v)));
-        }
-        let mut order = vec![];
-        egui::ScrollArea::both().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
-            ui.horizontal_top(|ui| {
-                let n = self.doc.boards[b].columns.len();
-                for ci in 0..n {
-                    let col = &mut self.doc.boards[b].columns[ci];
-                    let folded = col.folded;
-                    let (count, pts) = col.cards.iter().filter(|c| !c.archived).fold((0u32, 0u32), |a, c| (a.0 + 1, a.1 + c.points));
-                    let over = col.wip > 0 && count > col.wip;
-                    let r = egui::Frame::new()
-                        .fill(theme::BAR)
-                        .corner_radius(8.0)
-                        .inner_margin(egui::Margin { left: 8, right: 6, top: 9, bottom: 6 })
-                        .show(ui, |ui| {
-                            ui.set_width(if folded { fw - 14.0 } else { w - 14.0 });
-                            if folded {
-                                ui.vertical_centered(|ui| {
-                                    if crate::theme::icon_btn(ui, "right", "").on_hover_text("Unfold").clicked() {
-                                        acts.push(Act::ColOp(b, ci, ColOp::Fold));
-                                    }
-                                    ui.label(egui::RichText::new(count.to_string()).color(if over {
-                                        theme::DANGER
-                                    } else {
-                                        theme::TEXT_MUTED
-                                    }));
-                                });
-                                return;
-                            }
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 5.0;
-                                ui.add(
-                                    crate::theme::kit::TextEdit::singleline(&mut col.name)
-                                        .desired_width(w - 120.0)
-                                        .frame(egui::Frame::NONE)
-                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
-                                );
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    crate::theme::kit::menu_button(ui, "•••", |ui| {
-                                        ui.label(egui::RichText::new("State").small().color(theme::TEXT_MUTED));
-                                        ui.horizontal_wrapped(|ui| {
-                                            for (k, s) in STATES.iter().enumerate() {
-                                                crate::theme::kit::selectable_value(ui, &mut col.state, k as u8, *s);
-                                            }
-                                        });
-                                        ui.label(egui::RichText::new("Colour").small().color(theme::TEXT_MUTED));
-                                        colour::choice(ui, &PALETTE, &mut col.color);
-                                        ui.horizontal(|ui| {
-                                            ui.label("WIP limit");
-                                            ui.add(crate::theme::kit::DragValue::new(&mut col.wip).range(0..=99))
-                                                .on_hover_text("Most cards this column should hold; 0 = no limit");
-                                        });
-                                        ui.separator();
-                                        if crate::ui::menu::item(ui, "rows", "Sort by priority").clicked() {
-                                            acts.push(Act::ColOp(b, ci, ColOp::SortPrio));
-                                            ui.close();
-                                        }
-                                        if crate::ui::menu::item(ui, "rows", "Sort by due date").clicked() {
-                                            acts.push(Act::ColOp(b, ci, ColOp::SortDue));
-                                            ui.close();
-                                        }
-                                        if crate::ui::menu::item(ui, "up", "Fold").clicked() {
-                                            acts.push(Act::ColOp(b, ci, ColOp::Fold));
-                                            ui.close();
-                                        }
-                                        if crate::ui::menu::item(ui, "left", "Move left").clicked() {
-                                            acts.push(Act::ColOp(b, ci, ColOp::Left));
-                                            ui.close();
-                                        }
-                                        if crate::ui::menu::item(ui, "right", "Move right").clicked() {
-                                            acts.push(Act::ColOp(b, ci, ColOp::Right));
-                                            ui.close();
-                                        }
-                                        if n > 1
-                                            && crate::ui::menu::item(
-                                                ui,
-                                                "delete",
-                                                if count > 0 { "Delete (cards go to the next column)" } else { "Delete column" },
-                                            )
-                                            .clicked()
-                                        {
-                                            acts.push(Act::ColOp(b, ci, ColOp::Delete));
-                                            ui.close();
-                                        }
-                                    });
-                                    let wip = if col.wip > 0 { format!("{count}/{}", col.wip) } else { count.to_string() };
-                                    ui.label(egui::RichText::new(wip).color(if over { theme::DANGER } else { theme::TEXT_MUTED }))
-                                        .on_hover_text(if over { "Over the WIP limit" } else { "Cards" });
-                                    if pts > 0 {
-                                        ui.label(egui::RichText::new(format!("{pts} pt")).small().color(theme::INFO));
-                                    }
-                                    if col.state >= 3 {
-                                        ui.label(egui::RichText::new("✔").color(theme::SUCCESS))
-                                            .on_hover_text(format!("{} column: its cards count as finished", STATES[col.state as usize]));
-                                    }
-                                });
-                            });
-                        })
-                        .response
-                        .rect;
-                    let col = &self.doc.boards[b].columns[ci];
-                    ui.painter().rect_filled(
-                        Rect::from_min_size(r.min + vec2(6.0, 2.0), vec2(r.width() - 12.0, 3.0)),
-                        1.5,
-                        if over { theme::DANGER } else { rgb(col.color) },
-                    );
-                }
-                let add = ui
-                    .add(crate::theme::kit::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).wide(32.0))
-                    .on_hover_text("Add a column");
-                add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "+ Column"));
-                if add.clicked() {
-                    acts.push(Act::Cmd("column"));
-                }
-            });
-            let bd = &self.doc.boards[b];
-            for lv in &lanes {
-                if g != 0 {
-                    let lk = format!("{b}:{g}:{lv}");
-                    let folded = self.folded_lanes.contains(&lk);
-                    let n: usize = bd
-                        .columns
-                        .iter()
-                        .map(|col| col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && lane_val(c, g) == *lv).count())
-                        .sum();
-                    let hr = ui
-                        .horizontal(|ui| {
-                            if g == 1 && !lv.is_empty() {
-                                avatar(ui, lv);
-                            }
-                            if g == 2 {
-                                prio_icon(ui, lv.parse().unwrap_or(0));
-                            }
-                            if g == 3 {
-                                let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                                paint_kind(ui.painter(), r, lv.parse().unwrap_or(0));
-                            }
-                            ui.add(
-                                crate::theme::kit::Button::new(
-                                    egui::RichText::new(format!("{} {}", if folded { "▸" } else { "▾" }, lane_name(bd, g, lv)))
-                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                        .color(theme::TEXT_SECONDARY),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        })
-                        .inner;
-                    ui.label(egui::RichText::new(format!("{n}")).small().color(theme::TEXT_MUTED));
-                    if hr {
-                        if folded {
-                            self.folded_lanes.remove(&lk);
-                        } else {
-                            self.folded_lanes.insert(lk);
-                        }
-                    }
-                    if folded {
-                        continue;
-                    }
-                }
-                ui.horizontal_top(|ui| {
-                    for (ci, col) in bd.columns.iter().enumerate() {
-                        let mut ys = vec![];
-                        let out = egui::Frame::new()
-                            .fill(if col.state >= 3 { theme::BAR.gamma_multiply(0.9) } else { theme::BAR })
-                            .corner_radius(8.0)
-                            .inner_margin(egui::Margin::same(7))
-                            .show(ui, |ui| {
-                                ui.vertical(|ui| {
-                                    ui.set_width(if col.folded { fw - 14.0 } else { w - 14.0 });
-                                    if g == 0 {
-                                        ui.set_min_height((full_h - 70.0).max(160.0));
-                                    } else {
-                                        ui.set_min_height(54.0);
-                                    }
-                                    if col.folded {
-                                        let (r, _) = ui.allocate_exact_size(vec2(fw - 14.0, 120.0), egui::Sense::hover());
-                                        let gal = ui.painter().layout_no_wrap(
-                                            col.name.clone(),
-                                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                            theme::TEXT_SECONDARY,
-                                        );
-                                        ui.painter().add(
-                                            egui::epaint::TextShape::new(
-                                                pos2(r.center().x + 7.0, r.min.y + 4.0),
-                                                gal,
-                                                theme::TEXT_SECONDARY,
-                                            )
-                                            .with_angle(std::f32::consts::FRAC_PI_2),
-                                        );
-                                        return;
-                                    }
-                                    if let Some(note) = hidden_note(f, bd, col, (g != 0).then_some((g, lv.as_str())), &bl) {
-                                        ui.label(egui::RichText::new(note).small().color(theme::TEXT_MUTED));
-                                    }
-                                    let mut cards = |ui: &mut egui::Ui| {
-                                        for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && (g == 0 || lane_val(c, g) == *lv))
-                                        {
-                                            let picked = self.pb == b && self.picked.contains(&c.id);
-                                            let hid = egui::Id::unique(("bcard_h", pane, b, c.id));
-                                            if let Some(h) = ui.data(|d| d.get_temp::<f32>(hid)) {
-                                                let guess = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), h));
-                                                if !ui.clip_rect().expand(240.0).intersects(guess) {
-                                                    let (r, _) = ui.allocate_exact_size(guess.size(), egui::Sense::hover());
-                                                    ys.push((r.center().y, c.id));
-                                                    order.push(c.id);
-                                                    continue;
-                                                }
-                                            }
-                                            let r = card_ui(
-                                                ui,
-                                                &self.show,
-                                                &self.imgs,
-                                                bd,
-                                                c,
-                                                col.state >= 3,
-                                                picked,
-                                                bl.contains(&c.id),
-                                                kids.get(&c.id).copied().unwrap_or_default(),
-                                                &f.today,
-                                                egui::Id::unique(("bcard", pane, b, c.id)),
-                                            );
-                                            ui.data_mut(|d| d.insert_temp(hid, r.rect.height()));
-                                            ys.push((r.rect.center().y, c.id));
-                                            order.push(c.id);
-                                            if r.clicked() {
-                                                acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
-                                            }
-                                            if r.drag_started() {
-                                                acts.push(Act::Drag(b, c.id));
-                                            }
-                                            if r.secondary_clicked() {
-                                                acts.push(Act::PickIfNot(b, c.id));
-                                            }
-                                            crate::ui::menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, acts));
-                                        }
-                                    };
-                                    if g == 0 {
-                                        egui::ScrollArea::vertical()
-                                            .id_salt(("board_col", pane, b, ci))
-                                            .max_height((full_h - 108.0).max(140.0))
-                                            .min_scrolled_height(140.0)
-                                            .auto_shrink([false, true])
-                                            .show(ui, |ui| cards(ui));
-                                    } else {
-                                        cards(ui);
-                                    }
-                                    let lane = (g != 0).then(|| lv.clone());
-                                    match &mut self.quick_add {
-                                        Some((qb, qc, ql, text)) if *qb == b && *qc == ci && *ql == lane => {
-                                            let qid = egui::Id::unique(("bquick", pane, b, ci, lane.clone()));
-                                            let fresh = !ui.memory(|m| m.has_focus(qid))
-                                                && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
-                                            if fresh {
-                                                ui.memory_mut(|m| m.request_focus(qid));
-                                            }
-                                            let ctrl_enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
-                                            let e = ui.add(
-                                                crate::theme::kit::TextEdit::multiline(text)
-                                                    .id(qid)
-                                                    .hint_text("Title, then Enter (Ctrl+Enter adds and keeps typing)")
-                                                    .desired_rows(2)
-                                                    .desired_width(f32::INFINITY),
-                                            );
-                                            let (enter, esc) = ui.input(|i| {
-                                                (i.key_pressed(egui::Key::Enter) && !i.modifiers.shift, i.key_pressed(egui::Key::Escape))
-                                            });
-                                            let enter = enter || ctrl_enter;
-                                            if enter {
-                                                let t = text.trim().to_string();
-                                                text.clear();
-                                                if !t.is_empty() {
-                                                    acts.push(Act::New { b, col: ci, title: t, parent: 0, lane: lane.clone() });
-                                                }
-                                            }
-                                            if esc || e.lost_focus() && !enter {
-                                                self.quick_add = None;
-                                            }
-                                        }
-                                        _ => {
-                                            if ui
-                                                .add(
-                                                    crate::theme::kit::Button::new(
-                                                        egui::RichText::new("+ Add card").color(theme::TEXT_MUTED),
-                                                    )
-                                                    .frame(false),
-                                                )
-                                                .clicked()
-                                            {
-                                                self.quick_add = Some((b, ci, lane, String::new()));
-                                            }
-                                        }
-                                    }
-                                });
-                            });
-                        zones.push(Zone {
-                            b,
-                            col: ci,
-                            lane: (g != 0).then(|| lv.clone()),
-                            day: None,
-                            rect: out.response.rect.intersect(ui.clip_rect()),
-                            cards: ys,
-                        });
-                    }
-                });
-            }
-        });
-        for a in acts.iter_mut() {
-            if let Act::Pick(_, _, _, o) = a {
-                if o.is_empty() {
-                    *o = order.clone();
-                }
-            }
-        }
-    }
-    fn list_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
-        let bd = &self.doc.boards[b];
-        let pn = bd.prio_names();
-        let bl = &blocked_set(bd);
-        let mut rows: Vec<(usize, &Card)> = bd
-            .columns
-            .iter()
-            .enumerate()
-            .flat_map(|(ci, col)| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(move |c| (ci, c)))
-            .collect();
-        let skey = |(ci, c): &(usize, &Card), k: usize| -> String {
-            match k {
-                0 => format!("{:08}", c.id),
-                1 => c.kind.to_string(),
-                2 => c.title.to_lowercase(),
-                3 => format!("{ci:04}"),
-                4 => (9 - c.priority).to_string(),
-                5 => {
-                    if c.who.is_empty() {
-                        "~".into()
-                    } else {
-                        c.who.to_lowercase()
-                    }
-                }
-                6 => format!("{:08}", c.points),
-                7 => {
-                    if c.start.is_empty() {
-                        "9999".into()
-                    } else {
-                        c.start.clone()
-                    }
-                }
-                _ => {
-                    if c.due.is_empty() {
-                        "9999".into()
-                    } else {
-                        c.due.clone()
-                    }
-                }
-            }
-        };
-        rows.sort_by(|a, b2| {
-            let o = skey(a, self.sort.0).cmp(&skey(b2, self.sort.0));
-            if self.sort.1 { o.reverse() } else { o }
-        });
-        let order: Vec<u32> = rows.iter().map(|r| r.1.id).collect();
-        let mut sort = self.sort;
-        egui::ScrollArea::both().id_salt(("board_list", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("board_list_grid", pane, b)).striped(true).min_col_width(40.0).spacing(vec2(16.0, 7.0)).show(ui, |ui| {
-                for (k, h) in
-                    ["Key", "Type", "Title", "Status", "Priority", "Owner", "Est.", "Start", "Due", "Labels", "Progress", "Waits for"]
-                        .iter()
-                        .enumerate()
-                {
-                    if k > 8 {
-                        ui.label(egui::RichText::new(*h).color(theme::TEXT_SECONDARY));
-                        continue;
-                    }
-                    if crate::theme::kit::selectable_label(
-                        ui,
-                        sort.0 == k,
-                        egui::RichText::new(format!("{h}{}", if sort.0 == k { if sort.1 { " ↓" } else { " ↑" } } else { "" }))
-                            .color(theme::TEXT_SECONDARY),
-                    )
-                    .clicked()
-                    {
-                        sort = (k, sort.0 == k && !sort.1);
-                    }
-                }
-                ui.end_row();
-                for (ci, c) in &rows {
-                    let col = &bd.columns[*ci];
-                    ui.label(egui::RichText::new(key(bd, c.id)).color(theme::TEXT_MUTED));
-                    kind_badge(ui, c);
-                    let r = crate::theme::kit::selectable_label(
-                        ui,
-                        self.pb == b && self.picked.contains(&c.id),
-                        if col.state >= 3 {
-                            egui::RichText::new(&c.title).strikethrough().color(theme::TEXT_MUTED)
-                        } else {
-                            egui::RichText::new(&c.title)
-                        },
-                    );
-                    if r.clicked() {
-                        acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), order.clone()));
-                    }
-                    if r.secondary_clicked() {
-                        acts.push(Act::PickIfNot(b, c.id));
-                    }
-                    crate::ui::menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, acts));
-                    ui.horizontal(|ui| {
-                        let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                        ui.painter().circle_filled(d.center(), 4.0, rgb(col.color));
-                        ui.label(&col.name);
-                    });
-                    ui.horizontal(|ui| {
-                        prio_icon(ui, c.priority);
-                        ui.label(pn[(c.priority as usize).min(4)].as_str());
-                    });
-                    ui.horizontal(|ui| {
-                        if !c.who.is_empty() {
-                            avatar(ui, &c.who);
-                        }
-                        ui.label(&c.who);
-                    });
-                    ui.label(if c.points > 0 { c.points.to_string() } else { String::new() });
-                    ui.label(short_date(&c.start, &f.today));
-                    ui.label(egui::RichText::new(short_date(&c.due, &f.today)).color(
-                        if col.state < 3 && crate::util::time::is_date(&c.due) && c.due < f.today {
-                            theme::ACCENT
-                        } else {
-                            theme::TEXT_SECONDARY
-                        },
-                    ));
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        for l in &c.labels {
-                            if let Some((n, lc)) = bd.labels.get(*l) {
-                                ui.label(egui::RichText::new(n).small().color(rgb(*lc)));
-                            }
-                        }
-                    });
-                    if c.checks.is_empty() {
-                        ui.label("");
-                    } else {
-                        let d = c.checks.iter().filter(|k| k.0).count();
-                        ui.add(crate::theme::look::progress(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0));
-                    }
-                    ui.label(egui::RichText::new(roadmap::waits_for(bd, c.id).unwrap_or_default()).color(theme::DANGER));
-                    ui.end_row();
-                }
-            });
-        });
-        self.sort = sort;
-    }
-    fn calendar_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
-        let (y, m) = self.month;
-        ui.horizontal(|ui| {
-            if crate::theme::btn(ui, "‹").clicked() {
-                self.month = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
-            }
-            ui.label(
-                egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1]))
-                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
-            );
-            if crate::theme::btn(ui, "›").clicked() {
-                self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
-            }
-            if crate::theme::btn(ui, "Today").clicked() {
-                let (ty, tm, _) = crate::util::time::today();
-                self.month = (ty, tm);
-            }
-        });
-        let first = days(&format!("{y:04}-{m:02}-01")).unwrap_or(0);
-        let start = first - (first + 3).rem_euclid(7);
-        let bd = &self.doc.boards[b];
-        let bl = blocked_set(bd);
-        let mut by_day: HashMap<&str, Vec<(&Column, &Card)>> = HashMap::new();
-        let spans: Vec<(String, usize, usize)> = bd
-            .columns
-            .iter()
-            .enumerate()
-            .flat_map(|(ci, col)| {
-                col.cards
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, c)| shows(f, bd, col, c, &bl))
-                    .flat_map(move |(i, c)| calendar_days(&c.start, &c.due).into_iter().map(move |d| (d, ci, i)))
-            })
-            .collect();
-        for (d, ci, i) in &spans {
-            by_day.entry(d.as_str()).or_default().push((&bd.columns[*ci], &bd.columns[*ci].cards[*i]));
-        }
-        let cw = ((ui.available_width() - 6.0 * 4.0) / 7.0).floor().max(90.0);
-        let ch = ((ui.available_height() - 30.0 - 5.0 * 4.0) / 6.0).floor().max(86.0);
-        let mut order = vec![];
-        egui::ScrollArea::both().id_salt(("board_cal", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            ui.horizontal(|ui| {
-                for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] {
-                    ui.add_sized(vec2(cw, 16.0), egui::Label::new(egui::RichText::new(d).small().color(theme::TEXT_MUTED)));
-                }
-            });
-            for wk in 0..6 {
-                ui.horizontal(|ui| {
-                    for d in 0..7 {
-                        let n = start + wk * 7 + d;
-                        let date = ymd(n);
-                        let inside = date[5..7].parse::<u32>().ok() == Some(m);
-                        let (r, _) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::hover());
-                        let p = ui.painter();
-                        p.rect_filled(r, 6.0, if inside { theme::BAR } else { theme::BACKGROUND });
-                        if date == f.today {
-                            p.rect_stroke(r, 6.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
-                        }
-                        p.text(
-                            r.min + vec2(7.0, 5.0),
-                            egui::Align2::LEFT_TOP,
-                            date[8..10].trim_start_matches('0'),
-                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                            if inside { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
-                        );
-                        let list = by_day.get(date.as_str()).cloned().unwrap_or_default();
-                        let fit = ((ch - 26.0) / 19.0).floor().max(1.0) as usize;
-                        for (k, (col, c)) in list.iter().enumerate().take(fit) {
-                            let rr = Rect::from_min_size(pos2(r.min.x + 4.0, r.min.y + 23.0 + k as f32 * 19.0), vec2(cw - 8.0, 17.0));
-                            if k + 1 == fit && list.len() > fit {
-                                ui.painter().text(
-                                    rr.left_center() + vec2(4.0, 0.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    format!("+{} more", list.len() - k),
-                                    egui::FontId::proportional(crate::theme::text::SMALL),
-                                    theme::TEXT_MUTED,
-                                );
-                                break;
-                            }
-                            let resp =
-                                ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id, wk * 7 + d)), egui::Sense::click_and_drag());
-                            let picked = self.pb == b && self.picked.contains(&c.id);
-                            let p = ui.painter();
-                            crate::theme::look::tile(p, rr, crate::theme::look::State::row(picked, resp.hovered()), theme::DOCK);
-                            p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
-                            paint_kind(p, Rect::from_center_size(rr.left_center() + vec2(12.0, 0.0), vec2(12.0, 12.0)), c.kind);
-                            let starts = c.start == date && c.start != c.due;
-                            let named = if starts { format!("Starts: {}", c.title) } else { c.title.clone() };
-                            let maxc = ((cw - 34.0) / 6.3) as usize;
-                            let t: String = if named.chars().count() > maxc {
-                                named.chars().take(maxc.saturating_sub(1)).collect::<String>() + "…"
-                            } else {
-                                named
-                            };
-                            p.text(
-                                rr.left_center() + vec2(22.0, 0.0),
-                                egui::Align2::LEFT_CENTER,
-                                t,
-                                egui::FontId::proportional(crate::theme::text::BODY),
-                                if col.state >= 3 { theme::TEXT_MUTED } else { theme::TEXT },
-                            );
-                            order.push(c.id);
-                            let resp = resp.on_hover_text(format!("{}  {}\n{}", key(bd, c.id), c.title, col.name));
-                            if resp.clicked() {
-                                acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
-                            }
-                            if resp.drag_started() {
-                                acts.push(Act::Drag(b, c.id));
-                            }
-                            if resp.secondary_clicked() {
-                                acts.push(Act::PickIfNot(b, c.id));
-                            }
-                            crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, acts));
-                        }
-                        zones.push(Zone { b, col: 0, lane: None, day: Some(date), rect: r.intersect(ui.clip_rect()), cards: vec![] });
-                    }
-                });
-            }
-        });
-        for a in acts.iter_mut() {
-            if let Act::Pick(_, _, _, o) = a {
-                if o.is_empty() {
-                    *o = order.clone();
-                }
-            }
-        }
-    }
-    fn archive_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
-        let bd = &self.doc.boards[b];
-        let (rows, hidden) = archived_rows(f, bd);
-        if rows.is_empty() {
-            ui.add_space(30.0);
-            let why = if hidden > 0 {
-                "No archived card matches the search and filters."
-            } else {
-                "No archived cards. Right-click a card to archive it."
-            };
-            ui.vertical_centered(|ui| ui.label(egui::RichText::new(why).color(theme::TEXT_MUTED)));
-            return;
-        }
-        egui::ScrollArea::vertical().id_salt(("board_arch", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("board_arch_grid", pane, b)).striped(true).spacing(vec2(16.0, 7.0)).show(ui, |ui| {
-                for (col, c) in rows {
-                    ui.label(egui::RichText::new(key(bd, c.id)).color(theme::TEXT_MUTED));
-                    kind_badge(ui, c);
-                    ui.label(&c.title);
-                    ui.label(egui::RichText::new(&col.name).color(theme::TEXT_SECONDARY));
-                    if crate::theme::btn(ui, "Restore").clicked() {
-                        acts.push(Act::PickIfNot(b, c.id));
-                        acts.push(Act::Each(Edit::Archive(false)));
-                    }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
-                        acts.push(Act::PickIfNot(b, c.id));
-                        acts.push(Act::Cmd("delete"));
-                    }
-                    ui.end_row();
-                }
-            });
-        });
     }
 
     fn card_panel(&mut self, ui: &mut egui::Ui, b: usize, id: u32, today: &str, acts: &mut Vec<Act>) {
@@ -3332,134 +2698,6 @@ impl Board {
             self.confirm_del = None;
         }
     }
-    fn status_bar(&self, ui: &mut egui::Ui) {
-        const DOING: u8 = 2;
-        const DONE: u8 = 3;
-        let Some(board) = self.doc.boards.get(self.active) else { return };
-        let today = today_s();
-        let count = |state: u8| board.columns.iter().filter(|c| c.state == state).map(|c| c.cards.len()).sum::<usize>();
-        let open = board.columns.iter().filter(|c| c.state < DONE).flat_map(|c| &c.cards);
-        let late = open.filter(|c| crate::util::time::is_date(&c.due) && c.due < today).count();
-        theme::status_bar(
-            ui,
-            "board",
-            |ui| {
-                theme::fact(ui, "cards", format!("{} cards", board.columns.iter().map(|c| c.cards.len()).sum::<usize>()));
-                theme::fact(ui, "doing", format!("{} in progress", count(DOING)));
-                theme::fact(ui, "done", format!("{} done", count(DONE)));
-            },
-            |ui| {
-                theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::WARNING } else { theme::TEXT_SECONDARY });
-            },
-        );
-    }
-    fn tab_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let mut close = None;
-        let mut right = None;
-        crate::ui::tabs::scroll(ui, "board_tabs_scroll", |ui| {
-            ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
-            for (slot, &b) in self.open.clone().iter().enumerate() {
-                let Some(bd) = self.doc.boards.get(b) else { continue };
-                let on = self.active == b;
-                let side = self.split == Some(b);
-                let cards: usize = bd.columns.iter().filter(|c| c.state < 3).map(|c| c.cards.iter().filter(|x| !x.archived).count()).sum();
-                let name = format!("{}  {cards}", bd.name);
-                let tab = crate::ui::tabs::Document {
-                    name: &name,
-                    open: on || side,
-                    unsaved: false,
-                    close: (self.open.len() > 1).then_some("Close the tab (the board stays in the file: reopen it from Boards)"),
-                };
-                // The board's own colour: under its emoji, or a dot when it has none.
-                let out = crate::ui::tabs::document(ui, &tab, |p, q| {
-                    if bd.icon.is_empty() {
-                        p.circle_filled(q.center(), q.width() / 4.0, rgb(bd.color));
-                    } else {
-                        let font = egui::FontId::proportional(theme::text::BODY);
-                        p.text(q.center(), egui::Align2::CENTER_CENTER, &bd.icon, font, theme::TEXT);
-                        let bar = Rect::from_min_size(pos2(q.left(), q.bottom()), vec2(q.width(), theme::size::SPLIT));
-                        p.rect_filled(bar, 0.0, rgb(bd.color));
-                    }
-                });
-                if out.closed {
-                    close = Some(slot);
-                }
-                let r = out.tab.on_hover_text(format!("{}: {cards} open cards. Double-click for its settings", bd.name));
-                if !out.closed && r.clicked() {
-                    if side {
-                        self.split = Some(self.active);
-                    }
-                    self.active = b;
-                }
-                if r.double_clicked() {
-                    self.settings = Some(b);
-                }
-                crate::ui::menu::right_click(&r, |ui| {
-                    if crate::ui::menu::item(ui, "gear", "Board settings…").clicked() {
-                        self.settings = Some(b);
-                        ui.close();
-                    }
-                    if !on && crate::ui::menu::item(ui, "docks", "Show on the right").clicked() {
-                        right = Some(b);
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "duplicate", "Duplicate board").clicked() {
-                        self.active = b;
-                        acts.push(Act::Cmd("dupboard"));
-                        ui.close();
-                    }
-                    if self.open.len() > 1 && crate::ui::menu::item(ui, "close", "Close tab").clicked() {
-                        close = Some(slot);
-                        ui.close();
-                    }
-                });
-            }
-            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("New board").clicked() {
-                acts.push(Act::Cmd("board"));
-            }
-            crate::theme::kit::menu_button(ui, "Boards ▾", |ui| {
-                ui.label(egui::RichText::new("Every board in this file").small().color(theme::TEXT_MUTED));
-                for (k, bd) in self.doc.boards.iter().enumerate() {
-                    let is_open = self.open.contains(&k);
-                    if crate::ui::menu::tick(ui, is_open, &format!("{} {}", bd.icon, bd.name)).clicked() {
-                        if !is_open {
-                            self.open.push(k);
-                        }
-                        self.active = k;
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if crate::ui::menu::item(ui, "plus", "New board").clicked() {
-                    acts.push(Act::Cmd("board"));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "open", "Open boards from a file…").clicked() {
-                    acts.push(Act::Cmd("import"));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "", "Save this board as a file…").clicked() {
-                    acts.push(Act::Cmd("exportboard"));
-                    ui.close();
-                }
-            });
-        });
-        if let Some(s) = close {
-            let b = self.open.remove(s);
-            if self.split == Some(b) {
-                self.split = None;
-            }
-            if self.active == b {
-                self.active = self.open[s.min(self.open.len() - 1)];
-                if self.split == Some(self.active) {
-                    self.split = None;
-                }
-            }
-        }
-        if let Some(b) = right {
-            self.split = Some(b);
-        }
-    }
 }
 
 fn migrate(l: Legacy) -> Doc {
@@ -3526,7 +2764,13 @@ impl Tab for Board {
         self.rev = rev + 1;
     }
     fn id(&self) -> &'static str {
-        "board"
+        actions::TAB
+    }
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &actions::ACTIONS
+    }
+    fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
+        self.todo.push(action.id);
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let mut id = 0;
@@ -3596,26 +2840,7 @@ impl Tab for Board {
         self.live_sync(ctx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        let linked = !self.doc.boards[self.active.min(self.doc.boards.len() - 1)].link.is_empty();
-        let mut item = |ui: &mut egui::Ui, icon: &str, t: &str, id: &'static str| {
-            if crate::ui::menu::item(ui, icon, t).clicked() {
-                self.todo.push(id);
-                ui.close();
-            }
-        };
-        item(ui, "gear", "Board settings…", "settings");
-        item(ui, "plus", "New board", "board");
-        item(ui, "duplicate", "Duplicate board", "dupboard");
-        ui.separator();
-        item(ui, "export", "Export cards as CSV…", "csv");
-        item(ui, "export", "Save this board as a file…", "exportboard");
-        item(ui, "import", "Open boards from a file…", "import");
-        ui.separator();
-        item(ui, "", "Keep this board in a live file…", "livesave");
-        item(ui, "open", "Open a live board file…", "liveopen");
-        if linked {
-            item(ui, "", "Stop keeping this board in a file", "liveoff");
-        }
+        self.shell_menu(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -3733,35 +2958,15 @@ impl Tab for Board {
             self.todo.push("paste");
         }
         let mut acts: Vec<Act> = vec![];
-        if !typing {
-            let find = ctx.input_mut(|i| {
-                if i.consume_key(egui::Modifiers::COMMAND, egui::Key::A) {
-                    self.todo.push("selall");
-                }
-                if i.consume_key(egui::Modifiers::COMMAND, egui::Key::D) && !self.picked.is_empty() {
-                    self.todo.push("dup");
-                }
-                if i.consume_key(egui::Modifiers::CTRL, egui::Key::Tab) {
-                    self.todo.push("nextboard");
-                }
-                if i.key_pressed(egui::Key::Escape) {
-                    self.picked.clear();
-                }
-                if i.key_pressed(egui::Key::Delete) && !self.picked.is_empty() {
-                    self.todo.push("delete");
-                }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::N) {
-                    self.todo.push("card");
-                }
-                let slash = i.consume_key(egui::Modifiers::NONE, egui::Key::Slash);
-                if slash {
-                    i.events.retain(|e| !matches!(e, egui::Event::Text(_)));
-                }
-                slash
-            });
-            if find {
-                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("board_filter")));
-            }
+        // Escape stays Kiln's (`keymap::RESERVED`), and a menu or window that closes on it must still hear it.
+        if !typing && theme::esc_pressed(&ctx) {
+            self.picked.clear();
+        }
+        if let Some(at) = self.todo.iter().position(|t| *t == actions::FIND.id) {
+            self.todo.remove(at);
+            // The key that asked for the field is not text for it.
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == "/")));
+            ctx.memory_mut(|m| m.request_focus(egui::Id::unique(bars::SEARCH)));
         }
         let f = self.flt();
         if let Some(id) = self.pic {
@@ -3784,163 +2989,8 @@ impl Tab for Board {
         }
         self.settings_window(&ctx);
         self.live_sync(&ctx);
-        egui::Panel::top("board_tabs")
-            .frame(theme::flush_dock())
-            .show(ui, |ui| crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, &mut acts)));
-        let bd = &self.doc.boards[self.active.min(nb - 1)];
-        let kn_f = bd.kind_names();
-        let mut owners: Vec<String> = bd
-            .columns
-            .iter()
-            .flat_map(|c| c.cards.iter())
-            .map(|c| c.who.trim().to_string())
-            .filter(|w| !w.is_empty())
-            .chain(crate::team::load().names())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        owners.sort();
-        let can_split = self.open.len() > 1;
-        let mut split_click = false;
-        let view = self.view;
-        let mut new_card = false;
-        theme::module_bar(
-            ui,
-            "board",
-            |ui| {
-                theme::segmented(
-                    ui,
-                    &mut self.view,
-                    &[
-                        (View::Board, "Board", "Columns of cards"),
-                        (View::List, "List", "Every card in one table"),
-                        (View::Calendar, "Calendar", "Cards on their due dates"),
-                        (View::Roadmap, "Roadmap", "Dated cards as bars over time, with what waits for what; drag to change dates"),
-                        (View::Archive, "Archive", "Archived cards"),
-                    ],
-                );
-                ui.add_space(4.0);
-                ui.add(
-                    crate::theme::kit::TextEdit::search(&mut self.filter, "Search  (/)")
-                        .id(egui::Id::unique("board_filter"))
-                        .desired_width(170.0),
-                )
-                .on_hover_text("Text, key (KLN-12), owner or label");
-                if let Some(me) = crate::team::load().mine().map(|m| m.name.clone()) {
-                    let on = self.quick.who.eq_ignore_ascii_case(&me);
-                    if theme::icon_text_button(ui, "pose", "My cards", on, "Show only the cards with your name").clicked() {
-                        self.quick.who = if on { String::new() } else { me };
-                    }
-                }
-                let q = &mut self.quick;
-                let n = [q.overdue, q.soon, q.high, q.blocked, q.hide_done].iter().filter(|x| **x).count()
-                    + (!q.who.is_empty()) as usize
-                    + (q.kinds != 0) as usize;
-                let r = theme::icon_text_button(
-                    ui,
-                    "filter",
-                    &if n == 0 { "Filter".to_string() } else { format!("Filter · {n}") },
-                    n > 0,
-                    "Show only some cards: overdue, due soon, high priority, blocked, by owner or type",
-                );
-                crate::ui::menu::of(&r).stays_open().show(|ui| {
-                    ui.set_min_width(230.0);
-                    theme::section(ui, "Show only");
-                    for (on, t, tip) in [
-                        (&mut q.overdue, "Overdue", "Due date passed, not done"),
-                        (&mut q.soon, "Due soon", "Due in the next 7 days"),
-                        (&mut q.high, "High and urgent", "High and urgent priority"),
-                        (&mut q.blocked, "Blocked", "Held up by an open card"),
-                    ] {
-                        crate::ui::menu::check(ui, on, &t).on_hover_text(tip);
-                    }
-                    crate::ui::menu::check(ui, &mut q.hide_done, "Hide done cards").on_hover_text("Hide cards in done columns");
-                    if !owners.is_empty() {
-                        theme::section(ui, "Owner");
-                        crate::theme::kit::ComboBox::from_id_salt("board_who")
-                            .selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() })
-                            .width(160.0)
-                            .show_ui(ui, |ui| {
-                                crate::theme::kit::selectable_value(ui, &mut q.who, String::new(), "Anyone");
-                                for o in &owners {
-                                    crate::theme::kit::selectable_value(ui, &mut q.who, o.clone(), o);
-                                }
-                            });
-                    }
-                    theme::section(ui, "Type");
-                    for (k, t) in kn_f.iter().enumerate() {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                            paint_kind(ui.painter(), r, k as u8);
-                            let mut on = q.kinds & (1 << k) != 0;
-                            if crate::theme::kit::checkbox(ui, &mut on, t.as_str()).changed() {
-                                q.kinds ^= 1 << k;
-                            }
-                        });
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item_if(ui, n > 0, "filter", "Clear filters").on_disabled_hover_text("No filters are on").clicked()
-                    {
-                        *q = Quick::default();
-                        ui.close();
-                    }
-                });
-                if n > 0 || !self.filter.is_empty() {
-                    if theme::quiet_button(ui, "Clear", "Clear the search and every filter").clicked() {
-                        self.quick = Quick::default();
-                        self.filter.clear();
-                    }
-                }
-            },
-            |ui| {
-                if theme::primary_button(ui, "plus", "New card", "A new card in the picked card's column, or the first column (N)")
-                    .clicked()
-                {
-                    new_card = true;
-                }
-                let r = theme::quiet_button(ui, "Display", "Swimlanes and what the cards show");
-                crate::ui::menu::of(&r).stays_open().show(|ui| {
-                    ui.set_min_width(200.0);
-                    if view == View::Board {
-                        theme::section(ui, "Swimlanes");
-                        crate::theme::kit::ComboBox::from_id_salt("board_group")
-                            .selected_text(GROUPS[self.group as usize % GROUPS.len()])
-                            .width(170.0)
-                            .show_ui(ui, |ui| {
-                                for (k, g) in GROUPS.iter().enumerate() {
-                                    crate::theme::kit::selectable_value(ui, &mut self.group, k as u8, *g);
-                                }
-                            });
-                    }
-                    theme::section(ui, "On cards");
-                    let s = &mut self.show;
-                    crate::ui::menu::check(ui, &mut s.key, "Keys");
-                    crate::ui::menu::check(ui, &mut s.labels, "Labels");
-                    crate::ui::menu::check(ui, &mut s.dates, "Due dates");
-                    crate::ui::menu::check(ui, &mut s.who, "Owners");
-                    crate::ui::menu::check(ui, &mut s.points, "Estimates");
-                    crate::ui::menu::check(ui, &mut s.checks, "Checklists");
-                    crate::ui::menu::check(ui, &mut s.pics, "Pictures");
-                });
-                let on = self.split.is_some();
-                if ui
-                    .add_enabled(can_split, crate::theme::kit::Button::new("Split").selected(on).frame_when_inactive(false))
-                    .on_disabled_hover_text("Open a second board to split the view")
-                    .on_hover_text("Show two open boards side by side; drag cards between them")
-                    .on_disabled_hover_text("Open a second board first")
-                    .clicked()
-                {
-                    split_click = true;
-                }
-            },
-        );
+        self.top_bars(ui, &mut acts);
         self.status_bar(ui);
-        if new_card {
-            acts.push(Act::Cmd("card"));
-        }
-        if split_click {
-            self.split = if self.split.is_some() { None } else { self.open.iter().copied().find(|b| *b != self.active) };
-        }
         let today = f.today.clone();
         if self.picked.len() > 1 {
             self.bulk_panel(ui, &mut acts);
@@ -3964,9 +3014,14 @@ impl Tab for Board {
             });
         }
         let mut zones = vec![];
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(10))).show(
-            ui,
-            |ui| {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin {
+                left: theme::size::INSET as i8,
+                right: theme::size::INSET as i8,
+                top: 0,
+                bottom: theme::size::INSET as i8,
+            }))
+            .show(ui, |ui| {
                 let panes: Vec<usize> = std::iter::once(self.active.min(nb - 1)).chain(self.split).collect();
                 let full = ui.available_rect_before_wrap();
                 let gap = 12.0;
@@ -3988,6 +3043,10 @@ impl Tab for Board {
                                 }
                             });
                         }
+                        // The columns' own heads stand right under the bar.
+                        if self.view != View::Board {
+                            ui.add_space(theme::size::GAP_S);
+                        }
                         match self.view {
                             View::Board => self.board_view(ui, b, k, &f, &mut acts, &mut zones),
                             View::List => self.list_view(ui, b, k, &f, &mut acts),
@@ -4003,8 +3062,7 @@ impl Tab for Board {
                         );
                     }
                 }
-            },
-        );
+            });
         let (pointer, released) = ctx.input(|i| (i.pointer.interact_pos(), i.pointer.any_released()));
         if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
@@ -4037,16 +3095,15 @@ impl Tab for Board {
         if close {
             self.picked.clear();
         }
-        for t in std::mem::take(&mut self.todo) {
-            self.run(t);
+        let todo: Vec<Act> = std::mem::take(&mut self.todo).into_iter().map(Act::Cmd).collect();
+        if !todo.is_empty() {
+            self.apply(todo, &ctx);
+            ctx.request_repaint();
         }
         if self.doc != self.seen {
             self.rev += 1;
             self.seen = self.doc.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "Boards: each tab is a board in this file. + makes one, × closes the tab (Boards ▾ reopens it), double-click a tab for its settings (name, key, icon, colour, labels, columns)\nSplit shows two open boards side by side; drag cards between them. Ctrl+Tab goes to the next board\nDrag a card to another column, or up and down; drag a picked card to move every picked card\nClick a card to edit it on the right: type, status, priority, owner, start and due dates, estimate, parent (epic), cover, labels, description (Markdown), sub-tasks, checklist, links (blocks / blocked by), pictures, comments, activity\nCtrl+click picks more cards, Shift+click a run, Ctrl+A every card showing; then change them together on the right\nRight-click a card for status, priority, type, label, move to board, duplicate (Ctrl+D), copy key, archive, delete (Del)\nN new card, / filter, Esc clear the pick\nColumn ⋯ menu: state (done columns finish cards), colour, WIP limit, sort, fold, move, delete\nSwimlanes group the board by owner, priority, type, epic or label; dropping into a lane sets that value\nQuick filters: overdue, due soon, high+, blocked, hide done, owner, types\nList sorts by any heading; Calendar shows cards by due date (drop on a day to set it); Archive holds archived cards\nPictures: paste with Ctrl+V or Add… in the card; click one to view it, right-click to remove"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() {
@@ -4131,29 +3188,6 @@ impl Tab for Board {
         }
         self.add_image(w, h, px);
         true
-    }
-    fn commands(&self) -> Vec<(String, String)> {
-        [
-            ("New card", "card"),
-            ("New column", "column"),
-            ("New board", "board"),
-            ("Board settings", "settings"),
-            ("Export cards as CSV", "csv"),
-            ("Open boards from a file", "import"),
-            ("Save this board as a file", "exportboard"),
-            ("Keep this board in a live file", "livesave"),
-            ("Open a live board file", "liveopen"),
-        ]
-        .iter()
-        .map(|(l, i)| (l.to_string(), i.to_string()))
-        .collect()
-    }
-    fn run_command(&mut self, id: &str) {
-        if let Some(t) =
-            ["card", "column", "board", "settings", "csv", "import", "exportboard", "livesave", "liveopen"].iter().find(|t| **t == id)
-        {
-            self.todo.push(t);
-        }
     }
 }
 

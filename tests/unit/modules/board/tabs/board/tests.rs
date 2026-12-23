@@ -109,6 +109,8 @@ fn lanes_set_values() {
 #[test]
 fn a_new_card_shows_under_filters() {
     let mut b = Board::fresh();
+    // The Board view asks for a title first.
+    b.view = View::List;
     b.quick.who = "Ash".into();
     b.run("card");
     let id = b.picked[0];
@@ -165,6 +167,36 @@ fn settings_stay_on_screen_and_close_with_esc() {
     let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
     frame(&mut b, vec![esc]);
     assert_eq!(b.settings, None);
+}
+
+#[test]
+fn every_action_has_its_own_id_and_keys() {
+    for (k, a) in actions::ACTIONS.iter().enumerate() {
+        for b in &actions::ACTIONS[k + 1..] {
+            assert_ne!(a.id, b.id);
+            assert!(a.keys.is_none() || a.keys != b.keys, "{} and {} share their keys", a.id, b.id);
+        }
+        assert!(a.keys.is_none_or(|k| crate::ui::keymap::reserved_for(&k).is_none()), "{} takes a key of Kiln's", a.id);
+    }
+}
+#[test]
+fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
+    let mut b = Board::fresh();
+    b.run("board");
+    b.run("board");
+    b.run("split");
+    assert_eq!((b.active, b.split), (2, Some(0)));
+    b.close_tab(2);
+    assert_eq!((b.open.clone(), b.active, b.split), (vec![0, 1], 1, Some(0)));
+    b.close_tab(1);
+    assert_eq!((b.open.clone(), b.active, b.split, b.doc.boards.len()), (vec![0], 0, None, 3));
+}
+#[test]
+fn only_a_late_open_card_has_a_red_date() {
+    assert_eq!(due_ink("2026-12-01", "2026-12-02", false), theme::DANGER);
+    for (due, done) in [("2026-12-01", true), ("2026-12-02", false), ("", false), ("soon", false)] {
+        assert_eq!(due_ink(due, "2026-12-02", done), theme::TEXT_MUTED, "{due}");
+    }
 }
 
 #[test]
