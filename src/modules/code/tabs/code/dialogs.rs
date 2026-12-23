@@ -54,7 +54,7 @@ pub(super) fn foot(ui: &mut egui::Ui, main: Main, on: bool, other: &str) -> Opti
 /// Takes the keyboard from the editor when the question `name` opens, so nothing more is typed into the file. A question
 /// with a field then gives it to that field (`theme::autofocus`).
 pub(super) fn take_keyboard(ctx: &egui::Context, name: &str) {
-    let id = egui::Id::new(("code_question", name));
+    let id = egui::Id::unique(("code_question", name));
     let now = ctx.cumulative_pass_nr();
     let last = ctx.data_mut(|d| {
         let last = d.get_temp::<u64>(id);
