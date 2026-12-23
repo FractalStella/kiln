@@ -1,0 +1,147 @@
+//! Team's panels on the shared dock host: the chosen person, and who can open the project.
+use super::TeamTab;
+use super::table::AVATAR_SMALL;
+use crate::team::Member;
+use crate::theme::{self, size};
+use crate::ui::dock::PanelTab;
+use crate::ui::dock::host::{Content, Host};
+use crate::ui::dock::tree::{Drop, Node, Side, Tree};
+use eframe::egui::{self, Align, Layout, RichText};
+
+pub(super) const PERSON: &str = "person";
+pub(super) const ACCESS: &str = "access";
+/// The panel under the list starts tall enough for its heading and a few people.
+const ACCESS_H: f32 = 240.0;
+
+pub(super) fn panels(person: &str) -> [(&str, PanelTab<'_>); 2] {
+    [
+        (PERSON, PanelTab { glyph: "user", name: person, colour: theme::GROUP_3 }),
+        (ACCESS, PanelTab { glyph: "git", name: "Can open the project", colour: theme::GROUP_3 }),
+    ]
+}
+
+pub(super) fn host<'a>(panels: &'a [(&'a str, PanelTab<'a>)]) -> Host<'a> {
+    Host { module: "team", panels, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 }
+}
+
+pub(super) fn default_tree() -> Tree {
+    let mut t = Tree::default();
+    t.set_edge(Side::Right, Node::tabs(&[PERSON]), size::DOCK_SIDE.default);
+    t.set_edge(Side::Bottom, Node::tabs(&[ACCESS]), ACCESS_H);
+    t
+}
+
+/// Where a hidden panel comes back when the place it had is gone.
+pub(super) fn home(_: &Tree, panel: &str) -> Drop {
+    Drop::Edge(if panel == ACCESS { Side::Bottom } else { Side::Right })
+}
+
+pub(super) struct Panels<'a> {
+    pub tab: &'a mut TeamTab,
+    /// The sides with nothing to show now, by `Side` as a number.
+    pub away: [bool; 4],
+}
+
+impl Content for Panels<'_> {
+    fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
+        egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("team", panel)).show(ui, |ui| match panel {
+                PERSON => self.tab.person_page(ui),
+                _ => self.tab.access_list(ui),
+            });
+        });
+    }
+    fn shows(&self, panel: &str) -> bool {
+        self.tab.relevant(panel)
+    }
+    fn hides(&self, side: Side) -> bool {
+        self.away[side as usize]
+    }
+}
+
+/// One row of the access list: who, and what stands at the right.
+fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        crate::ui::avatar::show(ui, AVATAR_SMALL, &m.name, m.colour);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            end(ui);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(name).truncate());
+                ui.add(egui::Label::new(RichText::new(note).color(theme::TEXT_MUTED)).truncate());
+            });
+        });
+    });
+}
+
+impl TeamTab {
+    /// Whether a panel has anything to say now: an empty one takes no room.
+    pub(super) fn relevant(&self, panel: &str) -> bool {
+        match panel {
+            PERSON => self.shown_person().is_some(),
+            _ => self.slug.1.is_some() || !self.not_brought().is_empty(),
+        }
+    }
+
+    /// People from the earlier list who are not in this one.
+    pub(super) fn not_brought(&self) -> Vec<&Member> {
+        self.earlier.iter().filter(|p| self.team.find(p).is_none()).collect()
+    }
+
+    fn access_list(&mut self, ui: &mut egui::Ui) {
+        let mut join: Vec<Member> = Vec::new();
+        if let Some(slug) = self.slug.1.clone() {
+            let busy = self.fetching.is_some();
+            let mut ask = false;
+            ui.horizontal(|ui| {
+                ui.add(egui::Label::new(RichText::new(slug).color(theme::TEXT_SECONDARY)).truncate());
+                if busy {
+                    ui.spinner();
+                } else {
+                    let label = if self.access.is_some() { "Ask GitHub again" } else { "Ask GitHub who can open it" };
+                    ask = theme::btn(ui, label).clicked();
+                }
+            });
+            if ask {
+                self.ask_github(ui.ctx());
+            }
+            if let Some(people) = &self.access {
+                if people.is_empty() {
+                    ui.label(RichText::new("GitHub lists nobody.").color(theme::TEXT_MUTED));
+                }
+                for p in people {
+                    let here = self.team.find(p).map(|i| &self.team.members[i]);
+                    let note = here.map_or("Not in the team", |m| m.name.as_str());
+                    person_row(ui, here.unwrap_or(p), &p.github, note, |ui| {
+                        if here.is_some() {
+                            ui.label(RichText::new("In the team").color(theme::TEXT_MUTED));
+                        } else if theme::btn(ui, "Add to team").clicked() {
+                            join.push(p.clone());
+                        }
+                    });
+                }
+                if people.iter().filter(|p| self.team.find(p).is_none()).count() > 1
+                    && theme::quiet_button(ui, "Add everyone", "Everyone with access to this repository").clicked()
+                {
+                    join.extend(people.iter().cloned());
+                }
+            }
+        }
+        let earlier = self.not_brought();
+        if !earlier.is_empty() {
+            theme::section(ui, "Worked with before");
+            for p in &earlier {
+                person_row(ui, p, &p.name, &p.role, |ui| {
+                    if theme::btn(ui, "Add to team").clicked() {
+                        join.push((*p).clone());
+                    }
+                });
+            }
+            if earlier.len() > 1 && theme::quiet_button(ui, "Bring my earlier list", "Copies the people you saved before").clicked() {
+                join.extend(earlier.iter().map(|p| (*p).clone()));
+            }
+        }
+        for p in join {
+            self.team.add(p);
+        }
+    }
+}

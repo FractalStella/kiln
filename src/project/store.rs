@@ -651,7 +651,9 @@ pub fn before_git(repo: &Path, commit: bool) -> Result<()> {
     Ok(())
 }
 
-/// Stages the stores with a document, so a commit never lacks the data it uses.
+/// Stages the stores with a document, so a commit never lacks the data it uses. The commit form stages
+/// everything, so only the tests stage one document.
+#[cfg(test)]
 pub fn stage_with(repo: &Path) {
     for root in roots_in(repo) {
         let _ = crate::platform::git::run(repo, &["add", "-A", "--", &rel_to(repo, &root.join(DIR))]);

@@ -1,0 +1,286 @@
+//! What changed in the selected file: a picture, or its lines before and after.
+use super::Commit;
+use super::ask::Danger;
+use crate::modules::git::tabs::projects::{
+    history,
+    vcs::{self, FileState},
+};
+use crate::theme::{self, size};
+use eframe::egui::{self, Color32, RichText, vec2};
+use std::path::Path;
+
+/// One line of a diff.
+const LINE_H: f32 = 17.0;
+
+pub(super) enum Preview {
+    Picture(egui::TextureHandle, [usize; 2]),
+    Diff(Vec<String>),
+    Text(String),
+    Note(String),
+}
+
+pub(super) struct DiffRow {
+    pub kind: char,
+    pub old: Option<u32>,
+    pub new: Option<u32>,
+    pub text: String,
+    pub changed: Option<(usize, usize)>,
+}
+
+fn mark_changes(rows: &mut [DiffRow]) {
+    let mut i = 0;
+    while i < rows.len() {
+        if rows[i].kind != '-' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < rows.len() && rows[i].kind == '-' {
+            i += 1;
+        }
+        let mid = i;
+        while i < rows.len() && rows[i].kind == '+' {
+            i += 1;
+        }
+        if mid - start != i - mid {
+            continue;
+        }
+        for k in 0..mid - start {
+            let a: Vec<char> = rows[start + k].text.chars().collect();
+            let b: Vec<char> = rows[mid + k].text.chars().collect();
+            let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+            let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
+            if pre + suf >= a.len().min(b.len()) && a.len() == b.len() {
+                continue;
+            }
+            rows[start + k].changed = Some((pre, a.len() - suf));
+            rows[mid + k].changed = Some((pre, b.len() - suf));
+        }
+    }
+}
+
+pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
+    let (mut old, mut new, mut inside) = (0u32, 0u32, false);
+    let mut out = vec![];
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("@@ -") {
+            let number = |t: &str| t.split([',', ' ']).next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+            old = number(rest);
+            new = rest.split_once('+').map_or(0, |x| number(x.1));
+            inside = true;
+            out.push(DiffRow { kind: '@', old: None, new: None, text: format!("From line {}", new.max(1)), changed: None });
+            continue;
+        }
+        if !inside || line.is_empty() {
+            continue;
+        }
+        let mut chars = line.chars();
+        let kind = chars.next().unwrap_or(' ');
+        let text = chars.as_str().replace('\t', "    ");
+        let (a, b) = match kind {
+            '+' => (None, Some(new)),
+            '-' => (Some(old), None),
+            ' ' => (Some(old), Some(new)),
+            _ => continue,
+        };
+        old += u32::from(a.is_some());
+        new += u32::from(b.is_some());
+        out.push(DiffRow { kind, old: a, new: b, text, changed: None });
+    }
+    mark_changes(&mut out);
+    out
+}
+
+fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
+    let font = egui::FontId::monospace(crate::theme::text::BODY);
+    let (fill, ink) = match row.kind {
+        '+' => (theme::a(theme::SUCCESS, 30), theme::TEXT),
+        '-' => (theme::a(theme::DANGER, 30), theme::TEXT),
+        '@' => (theme::DOCK, theme::TEXT_MUTED),
+        _ => (Color32::TRANSPARENT, theme::TEXT_SECONDARY),
+    };
+    let text = ui.painter().layout_no_wrap(row.text.clone(), font.clone(), ink);
+    let gutter = 84.0;
+    let width = (gutter + text.size().x + 12.0).max(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), egui::Sense::hover());
+    let paint = ui.painter();
+    paint.rect_filled(rect, 0.0, fill);
+    if let Some((from, to)) = row.changed.filter(|(a, b)| b > a) {
+        let a = text.pos_from_cursor(egui::text::CCursor::new(from));
+        let b = text.pos_from_cursor(egui::text::CCursor::new(to));
+        let strong = if row.kind == '+' { theme::SUCCESS } else { theme::DANGER };
+        let at = rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0);
+        paint.rect_filled(
+            egui::Rect::from_min_max(at + vec2(a.min.x, 1.0), at + vec2(b.min.x.max(a.min.x + 3.0), 16.0)),
+            2.0,
+            theme::a(strong, 90),
+        );
+    }
+    for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
+        if let Some(n) = n {
+            paint.text(
+                rect.left_center() + vec2(x, 0.0),
+                egui::Align2::RIGHT_CENTER,
+                n,
+                egui::FontId::monospace(crate::theme::text::SMALL),
+                theme::TEXT_MUTED,
+            );
+        }
+    }
+    paint.galley(rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0), text, ink);
+}
+
+fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
+    let full = project.join(&file.path);
+    let ext = full.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if crate::imgfmt::is_ext(&ext)
+        && let Ok(img) = crate::imgfmt::open(&full)
+    {
+        let size = [img.width() as usize, img.height() as usize];
+        let side = ctx.input(|i| i.max_texture_side).min(1600) as u32;
+        let img = if img.width().max(img.height()) > side { img.thumbnail(side, side) } else { img };
+        let rgba = img.to_rgba8();
+        return Preview::Picture(
+            crate::ui::texture::upload(
+                ctx,
+                "projects_preview",
+                [rgba.width() as usize, rgba.height() as usize],
+                &rgba,
+                egui::TextureOptions::LINEAR,
+            ),
+            size,
+        );
+    }
+    let length = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
+    if length > 1_500_000 {
+        return Preview::Note(format!("A large file ({:.1} MB), not shown", length as f64 / 1_048_576.0));
+    }
+    if file.conflicted {
+        return match std::fs::read(&full) {
+            Ok(bytes) if !bytes.contains(&0) => Preview::Text(format!(
+                "Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “Keep mine” or “Use theirs”.\n\n{}",
+                String::from_utf8_lossy(&bytes)
+            )),
+            _ => Preview::Note("Pick “Keep mine” or “Use theirs” for this file".into()),
+        };
+    }
+    let mut patch = vcs::diff(project, &file.path, false).unwrap_or_default();
+    if patch.trim().is_empty() {
+        patch = vcs::diff(project, &file.path, true).unwrap_or_default();
+    }
+    if patch.contains('\0') {
+        return Preview::Note(format!("Not a text file ({length} bytes)"));
+    }
+    if !patch.trim().is_empty() {
+        return Preview::Diff(patch.lines().take(1500).map(String::from).collect());
+    }
+    match std::fs::read(&full) {
+        Ok(bytes) if !bytes.contains(&0) => Preview::Text(String::from_utf8_lossy(&bytes).chars().take(60_000).collect()),
+        Ok(bytes) => Preview::Note(format!("Not a text file ({} bytes)", bytes.len())),
+        Err(_) => Preview::Note("This file was deleted".into()),
+    }
+}
+
+/// One line of the diff side by side: the old text at the left, the new at the right, each cut at its half.
+fn draw_pair(ui: &mut egui::Ui, (old, new): &(Option<String>, Option<String>)) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE_H), egui::Sense::hover());
+    let left = egui::Rect::from_min_max(rect.min, rect.center_bottom());
+    let right = egui::Rect::from_min_max(rect.center_top(), rect.max);
+    let changed = old != new;
+    for (at, text, colour) in [(left, old, theme::DANGER), (right, new, theme::SUCCESS)] {
+        let Some(text) = text else { continue };
+        let paint = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
+        if changed {
+            paint.rect_filled(at, 0.0, theme::a(colour, 30));
+        }
+        paint.text(
+            at.left_center() + vec2(size::GAP_S, 0.0),
+            egui::Align2::LEFT_CENTER,
+            text.replace('\t', "    "),
+            egui::FontId::monospace(theme::text::BODY),
+            if changed { theme::TEXT } else { theme::TEXT_SECONDARY },
+        );
+    }
+}
+
+impl Commit {
+    /// The selected file, filling `ui`: its counts, name and Discard on one row, then what changed in it.
+    pub(in crate::modules::git::tabs::projects) fn look_at(&mut self, ui: &mut egui::Ui) {
+        let file = self.picked.as_ref().and_then(|p| self.files.iter().find(|f| &f.path == p)).cloned();
+        egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let Some(file) = file else {
+                ui.add_space(ui.available_height() * 0.3);
+                theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");
+                return;
+            };
+            if self.drafts.contains_key(&file.path) {
+                self.fix_editor(ui, &file.path);
+                return;
+            }
+            if self.preview.is_none() {
+                self.preview = Some(look(ui.ctx(), &self.project, &file));
+            }
+            let rows = match &self.preview {
+                Some(Preview::Diff(lines)) => diff_rows(lines),
+                _ => vec![],
+            };
+            self.look_head(ui, &file, &rows);
+            ui.separator();
+            match &self.preview {
+                Some(Preview::Picture(picture, pixels)) => {
+                    let s = picture.size_vec2();
+                    // One line under the picture says how large it is.
+                    let room = ui.available_height() - size::ROW;
+                    let k = (ui.available_width() / s.x).min(room / s.y).clamp(0.0, 1.0);
+                    ui.add(egui::Image::new(picture).fit_to_exact_size(s * k));
+                    ui.label(RichText::new(format!("{} × {} px", pixels[0], pixels[1])).small().color(theme::TEXT_MUTED));
+                }
+                Some(Preview::Diff(lines)) => {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let pairs = if self.side_by_side { history::side_by_side(&lines.join("\n")) } else { vec![] };
+                    let count = if self.side_by_side { pairs.len() } else { rows.len() };
+                    let scroll = egui::ScrollArea::both().id_salt("commit_diff").auto_shrink([false, false]);
+                    scroll.show_rows(ui, LINE_H, count, |ui, range| {
+                        for i in range {
+                            if self.side_by_side { draw_pair(ui, &pairs[i]) } else { draw_row(ui, &rows[i]) }
+                        }
+                    });
+                }
+                Some(Preview::Text(text)) => {
+                    egui::ScrollArea::both().id_salt("commit_text").auto_shrink([false, false]).show(ui, |ui| {
+                        let text = RichText::new(text).monospace().size(theme::text::BODY).color(theme::TEXT_SECONDARY);
+                        ui.add(egui::Label::new(text).extend());
+                    });
+                }
+                Some(Preview::Note(note)) => {
+                    ui.label(RichText::new(note).color(theme::TEXT_MUTED));
+                }
+                None => {}
+            }
+        });
+    }
+
+    fn look_head(&mut self, ui: &mut egui::Ui, file: &FileState, rows: &[DiffRow]) {
+        let line = vec2(ui.available_width(), size::CONTROL);
+        ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // During a merge the file is settled in the list of conflicts instead.
+            if !self.merging && theme::quiet_button(ui, "Discard…", "Put this file back to the last commit. You are asked first").clicked()
+            {
+                self.ask = Some(Danger::Discard(file.path.clone()));
+            }
+            if !rows.is_empty() {
+                theme::icon_toggle(ui, &mut self.side_by_side, "columns", "Side by side: the old text at the left, the new at the right");
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let count = |kind: char| rows.iter().filter(|r| r.kind == kind).count();
+                let (added, removed) = (count('+'), count('-'));
+                if added + removed > 0 {
+                    ui.label(RichText::new(format!("{added} added")).color(theme::SUCCESS));
+                    ui.label(RichText::new(format!("{removed} removed")).color(theme::DANGER));
+                }
+                ui.add(egui::Label::new(RichText::new(&file.path).strong().color(theme::TEXT)).truncate());
+            });
+        });
+    }
+}

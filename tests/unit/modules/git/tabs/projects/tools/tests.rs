@@ -9,19 +9,18 @@ fn every_page_draws_and_shows_what_it_is_for() {
     crate::platform::git::run(&d, &["config", "user.email", "t@t"]).unwrap();
     std::fs::write(d.join("a.txt"), "x").unwrap();
     let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
     let mut t = GitTools { open: true, ..Default::default() };
     let mut cfg = net::Cfg::default();
     let mut wrong = vec![];
     // Each page draws, and shows the thing it is for (a whole line of its text).
-    for (tab, shows) in [
-        (TTab::Files, "Commit message"),
-        (TTab::Branches, "new-branch"),
-        (TTab::Merge, "Merge into main"),
-        (TTab::History, "Oldest first. Only rewrite commits you have not pushed."),
-        (TTab::GitHub, "Sign in with GitHub"),
-        (TTab::Setup, "Your name"),
+    for (page, shows) in [
+        (Page::History, "Oldest first. Only rewrite commits you have not pushed."),
+        (Page::ByHash, "Undo it"),
+        (Page::GitHub, "Sign in to GitHub"),
+        (Page::Setup, "Your name"),
     ] {
-        t.tab = tab;
+        t.open_at(page);
         let mut text = String::new();
         for _ in 0..2 {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {

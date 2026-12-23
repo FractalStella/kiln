@@ -1,0 +1,229 @@
+//! The Release panel: your game's own release in three steps. Build it, put it online, tell people.
+use super::*;
+use crate::ui::menu;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Step {
+    Build,
+    Online,
+    Tell,
+}
+
+/// Somewhere a build can go. Each is a card, shown once it was added or filled in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Place {
+    Itch,
+    Steam,
+    Zip,
+}
+
+const PLACES: [Place; 3] = [Place::Itch, Place::Steam, Place::Zip];
+
+impl Place {
+    /// Its name in the saved settings.
+    fn id(self) -> &'static str {
+        match self {
+            Place::Itch => "itch",
+            Place::Steam => "steam",
+            Place::Zip => "zip",
+        }
+    }
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Place::Itch => ("itch.io", "Upload builds to your game's page on itch.io"),
+            Place::Steam => ("Steam", "Upload the last build to Steam"),
+            Place::Zip => ("Zip file", "For shops where you upload a file yourself (DLsite, Fanza, Patreon)"),
+        }
+    }
+    fn filled(self, pc: &net::ProjCfg) -> bool {
+        match self {
+            Place::Itch => !pc.itch.is_empty(),
+            Place::Steam => !pc.steam_app.is_empty() || !pc.steam_depot.is_empty(),
+            Place::Zip => false,
+        }
+    }
+    fn on(self, pc: &net::ProjCfg) -> bool {
+        self.filled(pc) || pc.places.iter().any(|p| p == self.id())
+    }
+}
+
+/// A labelled field with an example in it.
+fn field(ui: &mut egui::Ui, label: &str, text: &mut String, example: &str, width: f32) {
+    ui.label(label);
+    ui.add(theme::kit::TextEdit::singleline(text).hint_text(example).desired_width(width));
+}
+
+impl Projects {
+    pub(super) fn release_panel(&mut self, ui: &mut egui::Ui, p: &Project) {
+        if !self.release_read {
+            self.release_read = true;
+            self.presets = core::godot_presets(&p.path);
+            self.changelog = net::changelog(&p.path);
+        }
+        let steps = [
+            (Step::Build, "1. Build", "Make the files that players run"),
+            (Step::Online, "2. Put it online", "Upload a build to the places you publish on"),
+            (Step::Tell, "3. Tell people", "What is new since the last version"),
+        ];
+        theme::segmented(ui, &mut self.step, &steps);
+        ui.add_space(size::GAP_S);
+        let mut pc = self.pcfg(&p.path);
+        let before = serde_json::to_string(&pc).unwrap_or_default();
+        egui::ScrollArea::vertical().id_salt(("release", self.step as u8)).auto_shrink([false, false]).show(ui, |ui| match self.step {
+            Step::Build => self.build_step(ui, p, &pc),
+            Step::Online => self.online_step(ui, &mut pc),
+            Step::Tell => self.tell_step(ui, p),
+        });
+        if serde_json::to_string(&pc).unwrap_or_default() != before {
+            self.cfg.projects.insert(Self::key(&p.path), pc);
+            net::save(&self.cfg);
+        }
+    }
+
+    fn build_step(&mut self, ui: &mut egui::Ui, p: &Project, pc: &net::ProjCfg) {
+        let in_forge = crate::project::godot::is_game(&p.path);
+        if self.presets.is_empty() {
+            let say = if in_forge {
+                "Add one per platform in Forge, under Ship."
+            } else {
+                "Import this game into a Kiln project in Forge first."
+            };
+            theme::empty_note(ui, "export", "No export presets yet", say);
+        }
+        let busy = self.job.is_some();
+        for (i, preset) in self.presets.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
+                ui.label(egui::RichText::new(&preset.platform).color(theme::TEXT_MUTED));
+                theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
+                    if theme::quiet_button(ui, "Build", "Build the game with this export preset").clicked() {
+                        self.acts.push(Act::Build(i));
+                    }
+                });
+                if let Some(built) = pc.last_build.get(&release::slug(&preset.name)) {
+                    ui.label(egui::RichText::new(built).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                }
+            });
+        }
+        if !in_forge && self.presets.is_empty() {
+            ui.vertical_centered(|ui| {
+                if theme::btn(ui, "Open Forge").on_hover_text("Import from Godot is on its first page").clicked() {
+                    crate::modules::request_tab("engine");
+                }
+            });
+        }
+        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Ship").clicked() {
+            // Not `Act::Open`: that may be the editor chosen for the project.
+            crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
+        }
+    }
+
+    fn online_step(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+        for place in PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>() {
+            let (name, tip) = place.words();
+            theme::kit::section_card(ui, name, tip, "export", |ui| {
+                match place {
+                    Place::Itch => self.itch_card(ui, pc),
+                    Place::Steam => self.steam_card(ui, pc),
+                    Place::Zip => self.each_build(ui, pc, "Make a zip", "Package the last build as a .zip", Act::Zip),
+                }
+                if !place.filled(pc) && theme::quiet_button(ui, "Remove", "Take this place off the page").clicked() {
+                    pc.places.retain(|p| p != place.id());
+                }
+            });
+        }
+        let left: Vec<Place> = PLACES.into_iter().filter(|p| !p.on(pc)).collect();
+        if left.is_empty() {
+            return;
+        }
+        let button = theme::btn_icon(ui, "plus", "Add a place");
+        menu::of(&button).show(|ui| {
+            for place in left {
+                let (name, tip) = place.words();
+                if menu::item(ui, "export", name).on_hover_text(tip).clicked() {
+                    pc.places.push(place.id().to_string());
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    /// A button for each export preset, off until that one was built.
+    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, label: &str, tip: &str, act: fn(usize) -> Act) {
+        if self.presets.is_empty() {
+            ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
+        }
+        let busy = self.job.is_some();
+        for (i, preset) in self.presets.iter().enumerate() {
+            let built = pc.last_build.get(&release::slug(&preset.name)).is_some_and(|b| Path::new(b).exists());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
+                let why = if busy { "Another task is still running" } else { "Build it first" };
+                theme::enabled_group(ui, built && !busy, why, |ui| {
+                    if theme::quiet_button(ui, label, tip).clicked() {
+                        self.acts.push(act(i));
+                    }
+                });
+            });
+        }
+    }
+
+    fn itch_card(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+        ui.horizontal_wrapped(|ui| {
+            field(ui, "Your page", &mut pc.itch, "your-name/your-game", 200.0);
+            if theme::quiet_button(ui, "Set itch.io API key…", "The key Kiln uploads with, kept on this computer only").clicked() {
+                self.acts.push(Act::Key);
+            }
+        });
+        self.each_build(ui, pc, "Push to itch.io", "Upload the last build", Act::Itch);
+        let note = "The first upload also downloads butler, itch.io's own upload program";
+        ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+    }
+
+    fn steam_card(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+        ui.horizontal_wrapped(|ui| {
+            field(ui, "App id", &mut pc.steam_app, "1234560", 90.0);
+            field(ui, "Depot id", &mut pc.steam_depot, "1234561", 90.0);
+            field(ui, "Account", &mut self.steam_user, "your build account", 140.0);
+        });
+        ui.horizontal_wrapped(|ui| {
+            theme::enabled_group(ui, self.job.is_none(), "Another task is still running", |ui| {
+                let tip = "Make the files Steam reads for the last build (.vdf), without uploading";
+                if theme::quiet_button(ui, "Write build files", tip).clicked() {
+                    self.acts.push(Act::SteamPrep);
+                }
+                if theme::quiet_button(ui, "Upload to Steam", "Needs Valve's steamcmd installed").clicked() {
+                    self.acts.push(Act::SteamUp);
+                }
+            });
+        });
+    }
+
+    fn tell_step(&mut self, ui: &mut egui::Ui, p: &Project) {
+        let (since, changes) = &self.changelog;
+        theme::section(ui, &format!("Changes since {}", if since.is_empty() { "the start" } else { since }));
+        for line in changes.iter().take(20) {
+            ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
+        }
+        if changes.is_empty() {
+            theme::empty_note(ui, "star", "No commits yet", "Tick files in Changes and commit them.");
+        }
+        let text = changes.join("\n");
+        ui.horizontal_wrapped(|ui| {
+            if theme::quiet_button(ui, "Copy changelog", "").clicked() {
+                self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), net::version(&p.path))));
+            }
+            if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
+                self.acts.push(Act::Copy(format!(
+                    "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
+                    p.name(),
+                    net::version(&p.path)
+                )));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/release_ui/tests.rs"]
+mod tests;

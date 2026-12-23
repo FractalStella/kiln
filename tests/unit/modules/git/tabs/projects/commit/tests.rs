@@ -285,10 +285,9 @@ fn changed_characters_inside_paired_lines_are_marked() {
 }
 #[test]
 fn the_message_after_a_commit_names_a_button_that_exists() {
-    assert_eq!(committed("abc", false, 0, false), "Committed abc. Press Publish to GitHub to share it");
-    assert_eq!(committed("abc", true, 1, false), "Committed abc. Press Push to share it");
-    assert_eq!(committed("abc", true, 1, true), "Committed abc. Press Push in Git Tracker to share it");
-    assert_eq!(committed("abc", true, 0, false), "Committed abc");
+    assert_eq!(committed("abc", false, false), "Committed abc. Press Publish to GitHub to share it");
+    assert_eq!(committed("abc", true, false), "Committed abc. Press Push to share it");
+    assert_eq!(committed("abc", true, true), "Committed abc. Press Push in Git Tracker to share it");
 }
 #[test]
 fn a_bad_project_name_says_what_is_wrong() {
@@ -309,6 +308,7 @@ fn commit_stays_on_screen_in_a_small_window() {
     // Wide and narrow layouts, at about the room a 1024 x 700 window leaves.
     for size in [vec2(690.0, 430.0), vec2(560.0, 430.0)] {
         let ctx = egui::Context::default();
+        ctx.set_fonts(theme::fonts(true));
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
         let mut seen = None;
         for _ in 0..4 {
@@ -329,6 +329,77 @@ fn commit_stays_on_screen_in_a_small_window() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn files_are_grouped_by_whether_they_go_in_the_commit() {
+    let file = |path: &str| FileState { path: path.into(), staged: None, unstaged: Some('M'), conflicted: false };
+    let files = [file("a"), file("b"), file("c")];
+    let skip = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect();
+    let all = [Line::Head { ready: true, count: 3 }, Line::File(0), Line::File(1), Line::File(2)];
+    assert_eq!(lines(&files, &skip(&[])), all);
+    let two = [Line::Head { ready: true, count: 2 }, Line::File(0), Line::File(2), Line::Head { ready: false, count: 1 }, Line::File(1)];
+    assert_eq!(lines(&files, &skip(&["b"])), two);
+    assert!(lines(&[], &skip(&[])).is_empty());
+}
+#[test]
+fn the_last_commit_can_be_changed_with_the_same_form() {
+    let d = repo("amend");
+    commit(&d, "one", "First\n\nWhy");
+    std::fs::write(d.join("a.txt"), "two").unwrap();
+    let mut c = Commit::default();
+    c.open(&d);
+    c.set_amend(true);
+    assert_eq!((c.summary.as_str(), c.body.as_str()), ("First", "Why"));
+    // Changing your mind leaves the fields as empty as they were.
+    c.set_amend(false);
+    assert_eq!((c.summary.as_str(), c.body.as_str()), ("", ""));
+    c.set_amend(true);
+    c.summary = "Better".into();
+    c.commit_now(&crate::team::Team::default()).unwrap();
+    assert_eq!(g(&d, &["rev-list", "--count", "HEAD"]), "1");
+    assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Better");
+    assert!(!c.amend && vcs::file_states(&d).is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+#[test]
+fn changing_the_last_commit_is_off_once_that_is_another_commit() {
+    let d = repo("amend-moved");
+    commit(&d, "one", "First");
+    let mut c = Commit::default();
+    c.open(&d);
+    c.set_amend(true);
+    commit(&d, "two", "Second");
+    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    assert!(!c.amend && c.summary.is_empty(), "the message of the other commit goes too");
+    assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Second");
+    let _ = std::fs::remove_dir_all(d);
+}
+#[test]
+fn a_clash_can_be_fixed_by_hand_in_the_git_tracker() {
+    let origin = repo("hand");
+    commit(&origin, "base\n", "base");
+    let mine = clone_of(&origin, "hand-clone");
+    commit(&origin, "theirs\n", "theirs");
+    commit(&mine, "mine\n", "mine");
+    let _ = net::pull(&mine);
+    let mut c = Commit::default();
+    c.open(&mine);
+    assert!(c.files.iter().any(|f| f.path == "a.txt" && f.conflicted));
+    let was = vcs::conflict_text(&mine, "a.txt");
+    c.drafts.insert("a.txt".into(), Draft { was: was.clone(), text: "both\n".into() });
+    // Written by another program meanwhile: nothing is lost on either side.
+    std::fs::write(mine.join("a.txt"), "from outside\n").unwrap();
+    assert!(c.save_fix("a.txt").is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "from outside\n");
+    assert_eq!(c.drafts["a.txt"].text, "both\n");
+    std::fs::write(mine.join("a.txt"), &was).unwrap();
+    c.save_fix("a.txt").unwrap();
+    c.open(&mine);
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "both\n");
+    assert!(c.drafts.is_empty() && !c.files.iter().any(|f| f.conflicted));
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_reset_window() {
