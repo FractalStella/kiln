@@ -122,7 +122,7 @@ impl Popout<'_> {
             let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
             let (head, _) = ui.allocate_exact_size(vec2(width, size::HEADER), Sense::hover());
             // Sensed before the tab drawn over it, so the tab keeps its own drag.
-            let grab = can_pin.then(|| ui.interact(super::grab_area(head, 1), ui.id().with("grab"), Sense::click_and_drag()));
+            let grab = can_pin.then(|| ui.interact(super::grab_area(head, 1), ui.scope_id().with("grab"), Sense::click_and_drag()));
             if grab.as_ref().is_some_and(|g| g.hovered()) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
