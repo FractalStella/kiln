@@ -14,6 +14,6 @@
 
 ## Other Claude
 
-- 8.3 first half, part 1 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes): merged, #283.
-- 8.3 first half, part 2 (frames, onion skin, GIF, sprite sheets): PR #285, draft, checks running. The Frames panel is hidden everywhere until opened from the Docks menu.
-- For whoever works in Forge: `write_back` in `src/modules/forge/tabs/forge/host/embed.rs` takes a PNG from `tab.assets()` before `asset_bytes`. It must be the other way round before Paint can give its animations to the Library (needed before Pixel is removed, 8.3 second half).
+- 8.3 first half: merged, #283 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes) and #285 (frames, onion skin, GIF, sprite sheets). The Frames panel is hidden everywhere until opened from the Docks menu.
+- Once #284 is in, Paint can also give its animations to the Library (small follow-up, needed before Pixel is removed).
+- Next: nothing of ours is free yet. The first ones wait for 2.6 (8.2), 2.7 (5.1), 2.8 (6.11, 7.3, and with 2.4 also 5.2 and 5.8).
