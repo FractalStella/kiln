@@ -87,7 +87,7 @@ impl Projects {
                         switch = theme::quiet_button(ui, "Switch", "Work on this branch").clicked();
                     }
                 };
-                row(ui, "branch", "git", name, *current, marks, |ui| branch_menu(ui, p, name, *current, &mut ask, &mut acts));
+                row(ui, "git", "git", name, *current, marks, |ui| branch_menu(ui, p, name, *current, &mut ask, &mut acts));
                 if switch {
                     acts.push(Act::Checkout(name.clone()));
                 }
