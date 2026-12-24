@@ -752,54 +752,6 @@ pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {
         }
     });
 }
-pub fn extract_palette(img: &Img, n: usize) -> Vec<[u8; 3]> {
-    let step = ((img.d.len() / 4) / 20000).max(1);
-    let mut px: Vec<[u8; 3]> = vec![];
-    for i in (0..img.d.len() / 4).step_by(step) {
-        let p = &img.d[i * 4..i * 4 + 4];
-        if p[3] > 8 {
-            px.push([p[0], p[1], p[2]]);
-        }
-    }
-    if px.is_empty() {
-        return vec![];
-    }
-    let mut boxes = vec![px];
-    while boxes.len() < n {
-        let Some((bi, _)) = boxes.iter().enumerate().filter(|(_, b)| b.len() > 1).max_by_key(|(_, b)| b.len()) else { break };
-        let mut b = boxes.swap_remove(bi);
-        let (mut ch, mut rg) = (0, -1i32);
-        for c in 0..3 {
-            let lo = b.iter().map(|p| p[c]).min().unwrap() as i32;
-            let hi = b.iter().map(|p| p[c]).max().unwrap() as i32;
-            if hi - lo > rg {
-                rg = hi - lo;
-                ch = c;
-            }
-        }
-        if rg <= 0 {
-            boxes.push(vec![b[0]]);
-            continue;
-        }
-        b.sort_unstable_by_key(|p| p[ch]);
-        let mid = b.len() / 2;
-        let hi = b.split_off(mid);
-        boxes.push(b);
-        boxes.push(hi);
-    }
-    boxes
-        .iter()
-        .map(|b| {
-            let mut s = [0u64; 3];
-            for p in b {
-                for c in 0..3 {
-                    s[c] += p[c] as u64;
-                }
-            }
-            [(s[0] / b.len() as u64) as u8, (s[1] / b.len() as u64) as u8, (s[2] / b.len() as u64) as u8]
-        })
-        .collect()
-}
 pub fn quantize_palette(img: &mut Img, pal: &[[u8; 3]]) {
     if pal.is_empty() {
         return;
@@ -825,7 +777,7 @@ pub fn quantize_palette(img: &mut Img, pal: &[[u8; 3]]) {
     });
 }
 pub fn quantize_median(img: &mut Img, n: usize) {
-    let p = extract_palette(img, n);
+    let p = crate::util::color::main_colours(&img.d, n);
     quantize_palette(img, &p);
 }
 

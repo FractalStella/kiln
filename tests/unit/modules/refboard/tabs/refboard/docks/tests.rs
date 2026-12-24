@@ -37,9 +37,34 @@ fn the_status_bar_counts_pictures_and_notes() {
 fn a_hidden_panel_comes_back_on_the_right() {
     let ctx = egui::Context::default();
     let now = || host::read(&ctx, actions::TAB, default_tree);
-    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PALETTE]);
+    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PROPERTIES, PALETTE]);
     HOST.put_away(&ctx, default_tree, PALETTE);
     assert!(!now().shown(PALETTE));
     HOST.bring(&ctx, default_tree, PALETTE, |t| home(t, PALETTE));
-    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PALETTE]);
+    assert_eq!(now().edge(Side::Right).unwrap().names(), [ITEMS, PROPERTIES, PALETTE]);
+}
+
+#[test]
+fn a_layout_from_before_properties_gets_it_in_front_of_the_palette() {
+    let mut old = default_tree();
+    old.take(PROPERTIES);
+    assert!(adopt_properties(&mut old));
+    assert_eq!(old.edge(Side::Right).unwrap().names(), [ITEMS, PROPERTIES, PALETTE]);
+    assert!(old.fronts().iter().any(|p| p == PROPERTIES));
+    old.hide(PROPERTIES);
+    assert!(!adopt_properties(&mut old), "put away by the user, it stays away");
+    let mut alone = default_tree();
+    alone.take(PROPERTIES);
+    alone.hide(PALETTE);
+    assert!(adopt_properties(&mut alone));
+    assert!(alone.shown(PROPERTIES));
+}
+
+#[test]
+fn drawings_and_text_are_counted_and_named() {
+    let drawing = Item::drawn(3, &[egui::pos2(0.0, 0.0), egui::pos2(10.0, 0.0)], true).unwrap();
+    assert_eq!(item_name(&drawing), "Arrow 3");
+    assert_eq!(item_size(&drawing), "Drawing");
+    assert_eq!(counts(&[drawing]), "1 drawing");
+    assert_eq!(item_size(&Item { bare: true, ..Item::default() }), "Text");
 }

@@ -447,6 +447,14 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((5.0, 2.5), (5.0, 7.0), thin);
             l((5.0, 7.0), (-5.0, 2.5), thin);
         }
+        "eyedropper" => {
+            // Bulb, collar, glass tube and a drop at the tip (QA-0142).
+            l((4.0, -4.0), (6.0, -6.0), Stroke::new(3.6, col));
+            l((1.5, -1.5), (4.5, -4.5), Stroke::new(1.6, col));
+            l((2.5, -5.5), (5.5, -2.5), Stroke::new(1.6, col));
+            l((-4.5, 4.5), (1.5, -1.5), Stroke::new(2.4, col.gamma_multiply(0.7)));
+            p.circle_filled(pt(-6.0, 6.0), 1.2, col);
+        }
         "radial" => {
             p.circle_filled(pt(0.0, 0.0), 1.6, col);
             for k in 0..6 {

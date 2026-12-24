@@ -19,6 +19,7 @@ mod curves;
 mod docks;
 mod dope;
 mod drive_ui;
+mod events;
 mod exportui;
 use crate::gfx::rig2d::ext;
 pub mod fx_layers;

@@ -26,3 +26,4 @@ Delete removes the selected keys.
 
 # Sounds
 In the lane under the timeline, right-click to add a sound, drag to move, click to hear and Delete to remove. Drop WAV, OGG or MP3 files to place one at the playhead, and edit or split sounds in Tracker > SOUNDS.
+The Events tab beside the timeline lists the same sounds with their frames; pick one to change or delete it.

@@ -63,7 +63,7 @@ fn every_panel_has_one_place() {
 #[test]
 fn a_scene_panel_opens_beside_the_inspector() {
     let ctx = egui::Context::default();
-    HOST.bring(&ctx, default_tree, LOOK, |t| home(t, LOOK, Rect::NOTHING));
+    HOST.bring(&ctx, default_tree, LOOK, |t| home(t, LOOK));
     let t = HOST.load(&ctx, default_tree);
     assert!(t.shown(LOOK));
     HOST.put_away(&ctx, default_tree, LOOK);
@@ -71,12 +71,26 @@ fn a_scene_panel_opens_beside_the_inspector() {
 }
 
 #[test]
-fn the_preview_floats_inside_the_canvas() {
-    let canvas = egui::Rect::from_min_size(pos2(40.0, 60.0), vec2(800.0, 500.0));
-    let Drop::Float([x, y, w, h]) = home(&default_tree(), PREVIEW, canvas) else { panic!("the preview floats") };
-    assert!(canvas.contains_rect(egui::Rect::from_min_size(pos2(x, y), vec2(w, h))));
-    let nothing_open = home(&default_tree(), PREVIEW, Rect::NOTHING);
-    assert_eq!(nothing_open, Drop::Into(INSPECTOR.into()), "no canvas to float over");
+fn events_and_the_preview_are_tabs_of_the_timeline() {
+    let t = default_tree();
+    assert_eq!(t.edge(Side::Bottom).unwrap().names(), [TIMELINE, EVENTS, PREVIEW]);
+    assert_eq!(t.fronts().iter().filter(|p| *p == TIMELINE).count(), 1);
+    assert_eq!(home(&t, PREVIEW), Drop::Into(TIMELINE.into()));
+    assert_eq!(home(&Tree::default(), EVENTS), Drop::Edge(Side::Bottom));
+}
+
+#[test]
+fn an_old_layout_gets_the_new_tabs_behind_the_timeline() {
+    let mut old = default_tree();
+    old.take(EVENTS);
+    old.hide(PREVIEW);
+    assert!(adopt_tabs(&mut old));
+    assert_eq!(old.edge(Side::Bottom).unwrap().names(), [TIMELINE, EVENTS, PREVIEW]);
+    assert!(old.fronts().iter().any(|p| p == TIMELINE), "the timeline stays in front");
+    assert!(!old.hidden.iter().any(|h| h == PREVIEW));
+    // Events put away by the user stays away.
+    old.hide(EVENTS);
+    assert!(!adopt_tabs(&mut old));
 }
 
 #[test]

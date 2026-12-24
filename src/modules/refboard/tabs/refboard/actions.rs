@@ -18,6 +18,15 @@ pub(super) const FIT: Action = Action::new("fit", "Fit everything in view").keys
 pub(super) const ACTUAL_SIZE: Action = Action::new("actual_size", "Actual size (100%)").keys(M::COMMAND, Key::Num1);
 pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NONE, Key::Equals).mouse("Scroll").repeats();
 pub(super) const ZOOM_OUT: Action = Action::new("zoom_out", "Zoom out").keys(M::NONE, Key::Minus).mouse("Scroll").repeats();
+/// The tool column's tools.
+pub(super) const SELECT: Action = Action::new("tool_select", "Select").keys(M::NONE, Key::V);
+pub(super) const HAND: Action = Action::new("tool_hand", "Hand");
+pub(super) const STICKY: Action = Action::new("tool_note", "Note").keys(M::NONE, Key::N);
+pub(super) const TEXT: Action = Action::new("tool_text", "Text").keys(M::NONE, Key::T);
+pub(super) const ARROW: Action = Action::new("tool_arrow", "Arrow").keys(M::NONE, Key::A);
+pub(super) const PENCIL: Action = Action::new("tool_pencil", "Pencil").keys(M::NONE, Key::P);
+pub(super) const EYEDROPPER: Action = Action::new("tool_pick", "Eyedropper");
+pub(super) const EXPORT: Action = Action::new("export", "Export");
 pub(super) const ON_TOP: Action = Action::new("ontop", "Keep Kiln on top");
 pub(super) const EDIT: Action = Action::new("edit", "Edit text").mouse("Double-click a note").not_in_palette();
 pub(super) const FLIP: Action = Action::new("flip", "Flip").keys(M::NONE, Key::H);
@@ -35,7 +44,8 @@ pub static KEYS: KeyList = KeyList::new(
     "Ref",
     Runs::ByShell,
     &[
-        ("Board", &[IMPORT, PASTE, NOTE, ARRANGE, ON_TOP]),
+        ("Board", &[IMPORT, PASTE, NOTE, ARRANGE, ON_TOP, EXPORT]),
+        ("Tools", &[SELECT, HAND, STICKY, TEXT, ARROW, PENCIL, EYEDROPPER]),
         (
             "Selected picture or note",
             &[
