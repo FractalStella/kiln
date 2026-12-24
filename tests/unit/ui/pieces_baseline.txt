@@ -234,7 +234,6 @@ state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/forge_ui.rs 7
 state-fill src/ui/timeline/board.rs 1
-tab src/ui/dock/host.rs 1
 tooltip-card src/app/home/menu.rs 1
 tooltip-card src/modules/code/tabs/code/search.rs 1
 tooltip-card src/modules/forge/tabs/forge/assets/library.rs 1
@@ -249,6 +248,7 @@ window src/modules/code/tabs/code/history.rs 2
 window src/modules/code/tabs/code/prefs.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
+stock-window - 0
 second-menu - 0
 menu-row - 0
 colour-picker - 0
@@ -256,3 +256,4 @@ folding-group - 0
 search-field - 0
 progress - 0
 toast - 0
+tab - 0
