@@ -16,6 +16,7 @@ impl Shell {
             notify(Level::Warn, "Kiln has no module for this kind of file");
             return;
         };
+        let m = self.last_file_of(m);
         let already = self.links.get(m.id) == Some(&path);
         let busy = !already && self.module_dirty(m.id);
         self.switch_to(Some(m));
@@ -24,7 +25,7 @@ impl Shell {
             return;
         }
         self.ensure_built(m);
-        let Some(i) = self.tabs.iter().position(|t| t.id() == tab_id) else { return };
+        let Some(i) = self.tabs_of(m).into_iter().find(|i| self.tabs[*i].id() == tab_id) else { return };
         self.cur = i;
         if already {
             return;

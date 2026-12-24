@@ -643,6 +643,10 @@ impl Shell {
         self.prefs.recent(module).into_iter().filter(|p| self.ws.owner(p) == here).collect()
     }
     pub(super) fn forget_last_file(&mut self, module: &str) {
+        // Another file beside it is still the last one.
+        if suite::file_tabs(module) && suite::is_instance(module) {
+            return;
+        }
         let key = self.last_key(module);
         self.prefs.last_by.remove(&key);
         let here = self.ws.current.as_deref();

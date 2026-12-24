@@ -901,12 +901,12 @@ impl Shell {
         if let Some(id) = crate::modules::take_beside_request() {
             match suite::module(&id).filter(|m| suite::built(m.id)) {
                 Some(m) => {
-                    if !self.open.iter().any(|o| o.id == m.id) {
+                    if !self.open.iter().any(|o| suite::base_id(o.id) == m.id) {
                         let back = self.module;
                         self.switch_to(Some(m));
                         self.switch_to(back);
                     }
-                    self.pop_out(m, ctx);
+                    self.pop_out(self.last_file_of(m), ctx);
                 }
                 None => notify(Level::Info, "That module is not part of this edition of Kiln"),
             }

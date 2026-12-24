@@ -553,7 +553,7 @@ impl Shell {
                     ui.ctx().request_repaint_of(pop_vid(id));
                 }
             }
-        } else if !busy && self.unsaved.is_none() && !self.tab_closing.is_empty() {
+        } else if !busy && self.unsaved.is_none() && self.dlg.is_none() && !self.tab_closing.is_empty() {
             let id = self.tab_closing.remove(0);
             if self.open.iter().any(|o| o.id == id) {
                 self.request(Act::CloseTab(id), ui.ctx());

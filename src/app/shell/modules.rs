@@ -104,7 +104,7 @@ impl Shell {
         };
         if let Some(m) = owner {
             self.switch_to(Some(m));
-            if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
+            if let Some(i) = self.scope().into_iter().find(|i| self.tabs[*i].id() == t) {
                 self.cur = i;
             }
         }
@@ -116,6 +116,8 @@ impl Shell {
     }
 
     pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
+        // A module whose first file was closed is still open with its others: it shows one of those.
+        let m = m.map(|m| if self.open.iter().any(|o| o.id == m.id) { m } else { self.last_file_of(m) });
         if self.module.map(|x| x.id) == m.map(|x| x.id) {
             return;
         }
@@ -166,7 +168,7 @@ impl Shell {
                 self.project_path = None;
                 self.cur = self.tabs_of(m).first().copied().unwrap_or(0);
                 self.mark_clean_soon();
-                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some())
+                if let Some(p) = self.file_to_resume(m).filter(|p| self.data_dir.is_some() && self.holder_of(m, p).is_none())
                     && !self.open_project(&p, false)
                 {
                     self.forget_last_file(m.id);

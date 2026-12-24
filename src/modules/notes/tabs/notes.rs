@@ -653,7 +653,6 @@ impl Notes {
             },
         );
     }
-    /// The open note, under the bar; with no note yet, how to make one.
     /// The open notes as tabs. A tab that is closed stays in the Notes panel.
     fn note_tabs(&mut self, ui: &mut egui::Ui) {
         use crate::ui::open_items::{self, Item, Picture, Strip};
@@ -685,6 +684,7 @@ impl Notes {
         }
     }
 
+    /// The open note, under the bar; with no note yet, how to make one.
     fn work(&mut self, ui: &mut egui::Ui) {
         let frame = egui::Frame::new().fill(theme::BACKGROUND);
         if self.doc.notes.is_empty() {

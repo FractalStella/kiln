@@ -251,7 +251,7 @@ impl Shell {
     }
 
     pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {
-        if self.unsaved.is_some() || !self.make_tab_for(&a) {
+        if self.unsaved.is_some() || !self.make_tab_for(&a, ctx) {
             return;
         }
         let dirty = match a {
@@ -298,6 +298,9 @@ impl Shell {
                 self.poll_autosave(true);
                 if self.open_project(&p, true) {
                     self.remove_own_autosave();
+                } else if let Some(m) = self.module.filter(|m| self.files_of(m).len() > 1 && self.project_path.is_none()) {
+                    // The tab that was made for it.
+                    self.perform(Act::CloseTab(m.id), ctx);
                 }
             }
             Act::Recover(p) => {
@@ -326,6 +329,13 @@ impl Shell {
             }
             Act::CloseTab(id) => {
                 self.links.remove(id);
+                // The next file stands for the module in the top bar, so it takes the place in its tab group.
+                let heir = suite::module(id).and_then(|m| self.files_of(m).into_iter().find(|o| o.id != id));
+                if let Some(heir) = heir {
+                    for name in self.prefs.tab_groups.iter_mut().flat_map(|g| g.members.iter_mut()).filter(|n| n.as_str() == id) {
+                        *name = heir.id.to_string();
+                    }
+                }
                 crate::wallpaper::module_closed(id);
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) {

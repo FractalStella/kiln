@@ -93,18 +93,34 @@ impl Shell {
         }
     }
 
+    /// Whether `p` is open in a copy of `m` other than `m`, in a window of its own too.
+    pub(super) fn holder_of(&self, m: &Module, p: &Path) -> Option<&'static Module> {
+        if !suite::file_tabs(m.id) {
+            return None;
+        }
+        let same = |o: &&'static Module| suite::base_id(o.id) == suite::base_id(m.id) && o.id != m.id;
+        self.open.iter().copied().filter(same).find(|o| self.file_path(o).is_some_and(|at| at == p))
+    }
+
     /// Before a file is made or opened: in a module with file tabs it gets a tab of its own, unless the one that shows
     /// is empty. False when `a` opens a file that has a tab already, which then shows.
-    pub(super) fn make_tab_for(&mut self, a: &Act) -> bool {
+    pub(super) fn make_tab_for(&mut self, a: &Act, ctx: &egui::Context) -> bool {
         let Some(m) = self.module.filter(|m| suite::file_tabs(m.id) && !self.is_popped(m.id)) else { return true };
         if !matches!(a, Act::New | Act::Example | Act::Open(_)) {
             return true;
         }
-        if let Act::Open(p) = a
-            && let Some(o) = self.files_of(m).into_iter().find(|o| self.file_path(o) == Some(p))
-        {
-            self.switch_to(Some(o));
-            return o.id == m.id;
+        if let Act::Open(p) = a {
+            if self.file_path(m) == Some(p) {
+                return true;
+            }
+            if let Some(o) = self.holder_of(m, p) {
+                if self.is_popped(o.id) {
+                    self.pop_out(o, ctx);
+                } else {
+                    self.switch_to(Some(o));
+                }
+                return false;
+            }
         }
         if self.file_path(m).is_some() || self.dirty(true) {
             self.new_instance(m);

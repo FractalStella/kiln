@@ -252,7 +252,7 @@ impl Shell {
         if self.module.map(|m| m.id) != Some(module.id) {
             self.switch_to(Some(module));
         }
-        let i = self.tabs_of(module).into_iter().find(|&i| self.tabs[i].id() == tab)?;
+        let i = self.scope().into_iter().find(|&i| self.tabs[i].id() == tab)?;
         self.cur = i;
         Some(i)
     }
