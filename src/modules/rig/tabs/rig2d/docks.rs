@@ -49,7 +49,7 @@ const HOST: Host<'static> = Host { module: "rig2d", panels: &TABS, column: size:
 /// The layers get a little less of the right column than the inspector.
 const LAYERS_SHARE: f32 = 0.42;
 /// What a list with a row of buttons by it needs: the buttons and four rows.
-const LEAST_LIST: f32 = size::FOOTER + size::ROW * 4.0;
+const LEAST_LIST: f32 = size::FOOTER + size::ROW_TALL * 4.0;
 
 /// The floating preview when it first opens: a small picture and the two rows under it.
 const PREVIEW_SIZE: egui::Vec2 = vec2(320.0, 300.0);

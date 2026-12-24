@@ -1313,6 +1313,7 @@ impl DialogueTab {
             }
             self.gid = g.id.clone();
             self.d.graphs.push(g);
+            self.cv.open_next = false;
             if crate::dev_env("KILN_DLG_FITALL").is_ok() {
                 self.cv.view.fit();
             } else {

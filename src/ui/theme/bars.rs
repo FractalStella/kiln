@@ -279,6 +279,16 @@ pub fn inset_row() -> egui::Frame {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, size::GAP_S as i8))
 }
 
+/// The row of buttons under a panel's list: create actions first, Delete at the right end.
+pub fn footer(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let room = egui::vec2(ui.available_width(), size::FOOTER);
+    ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        // The buttons are more than a narrow dock holds with a wider gap.
+        ui.spacing_mut().item_spacing.x = size::GAP_S;
+        add(ui);
+    });
+}
+
 /// The one bar at the top of a module, the same height in all of them. Its menus are not here but in Kiln's ☰
 /// (`Tab::menus`). `right` is laid out from the end: add the main action first so it ends up right-most.
 pub fn module_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {

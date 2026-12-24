@@ -1469,7 +1469,8 @@ impl Board {
         }
         let mut del_label = None;
         let n_boards = self.doc.boards.len();
-        let form = Dialog::new("Board settings").main("Done").cancel("").width(SETTINGS_W);
+        // No main button: Enter in a field ends that field, not the settings. Every change is kept at once.
+        let form = Dialog::new("Board settings").cancel("Done").width(SETTINGS_W);
         let answer = form.show(ctx, |ui, buttons| {
             if n_boards > 1 {
                 buttons.other("Delete board…", "Delete this board and its cards");
@@ -1524,8 +1525,7 @@ impl Board {
                 let e = ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.new_label).hint_text("New label, then Enter").desired_width(200.0),
                 );
-                if e.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
-                    // Taken: the dialog must not read the same Enter as Done.
+                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     let n = std::mem::take(&mut self.new_label);
                     Board::add_label(bd, &n);
                 }

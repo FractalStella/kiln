@@ -726,56 +726,49 @@ impl Paint {
 
     /// The footer under the list: create actions on the left, Delete in red at the right.
     fn layer_footer(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<u8>) {
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), size::FOOTER),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                // GAP_S: with folders, merge and Bring back the bar is wider than a narrow dock.
-                ui.spacing_mut().item_spacing.x = size::GAP_S;
-                let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
-                let can_merge = d.stack.can_merge_down();
-                let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
-                let up_tip = if can_up { format!("Move this {what} up") } else { "Move up: already at the top".into() };
-                let down_tip = if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() };
-                let merge_tip =
-                    if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" };
-                let buttons: [(u8, bool, &str, String); 6] = [
-                    (0, true, "plus", "New layer".into()),
-                    (7, true, "folder", "New folder".into()),
-                    (1, true, "duplicate", format!("Duplicate this {what}")),
-                    (2, can_merge, "merge", merge_tip.into()),
-                    (4, can_up, "up", up_tip),
-                    (5, can_down, "down", down_tip),
-                ];
-                for (code, on, icon, tip) in buttons {
-                    if crate::theme::icon_btn_if(ui, on, icon, &tip).clicked() {
-                        *act = Some(code);
-                    }
+        crate::theme::footer(ui, |ui| {
+            let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
+            let can_merge = d.stack.can_merge_down();
+            let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
+            let up_tip = if can_up { format!("Move this {what} up") } else { "Move up: already at the top".into() };
+            let down_tip = if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() };
+            let merge_tip =
+                if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" };
+            let buttons: [(u8, bool, &str, String); 6] = [
+                (0, true, "plus", "New layer".into()),
+                (7, true, "folder", "New folder".into()),
+                (1, true, "duplicate", format!("Duplicate this {what}")),
+                (2, can_merge, "merge", merge_tip.into()),
+                (4, can_up, "up", up_tip),
+                (5, can_down, "down", down_tip),
+            ];
+            for (code, on, icon, tip) in buttons {
+                if crate::theme::icon_btn_if(ui, on, icon, &tip).clicked() {
+                    *act = Some(code);
                 }
-                // Add mask (QA-0194): from the selection when there is one, Alt+click hides all.
-                let masked = d.stack.list[d.stack.active].masked;
-                let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
-                if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
-                    *act = Some(if ui.input(|i| i.modifiers.alt) { 9 } else { 8 });
+            }
+            // Add mask (QA-0194): from the selection when there is one, Alt+click hides all.
+            let masked = d.stack.list[d.stack.active].masked;
+            let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
+            if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
+                *act = Some(if ui.input(|i| i.modifiers.alt) { 9 } else { 8 });
+            }
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "reset", "Bring back the last removed layers").clicked() {
+                *act = Some(6);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let can_delete = d.stack.can_remove();
+                let n = targets(&self.layer_list.layer_marks.iter().copied().collect::<Vec<_>>(), d.stack.list[d.stack.active].uid).len();
+                let tip = if can_delete {
+                    format!("{} (Delete)", for_picks("Delete", n, &format!("this {what}")))
+                } else {
+                    "Delete: something has to stay".into()
+                };
+                if crate::theme::icon_btn_if(ui, can_delete, "delete", &tip).clicked() {
+                    *act = Some(3);
                 }
-                if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "reset", "Bring back the last removed layers").clicked() {
-                    *act = Some(6);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let can_delete = d.stack.can_remove();
-                    let n =
-                        targets(&self.layer_list.layer_marks.iter().copied().collect::<Vec<_>>(), d.stack.list[d.stack.active].uid).len();
-                    let tip = if can_delete {
-                        format!("{} (Delete)", for_picks("Delete", n, &format!("this {what}")))
-                    } else {
-                        "Delete: something has to stay".into()
-                    };
-                    if crate::theme::icon_btn_if(ui, can_delete, "delete", &tip).clicked() {
-                        *act = Some(3);
-                    }
-                });
-            },
-        );
+            });
+        });
     }
 
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.

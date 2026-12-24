@@ -16,15 +16,6 @@ fn delete_title(layers: usize, bones: usize) -> String {
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
 
-/// The row of buttons under a list.
-pub(super) fn list_footer(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    let room = vec2(ui.available_width(), theme::size::FOOTER);
-    ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
-        add(ui);
-    });
-}
-
 impl Rig2d {
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) {
         // The fold arrow's column only stands while there is a folder, so a flat list has no empty column.
@@ -247,7 +238,7 @@ impl Rig2d {
         let why = if has { "Pick a layer first" } else { chrome::NO_FILE };
         let button =
             |ui: &mut egui::Ui, on: bool, icon: &str, tip: &str| theme::icon_btn_if(ui, on, icon, if on { tip } else { why }).clicked();
-        list_footer(ui, |ui| {
+        theme::footer(ui, |ui| {
             if button(
                 ui,
                 true,

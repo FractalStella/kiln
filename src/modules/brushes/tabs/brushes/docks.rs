@@ -19,6 +19,8 @@ const PANELS: [(&str, PanelTab<'static>); 2] = [
     (SET, PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }),
     (SETTINGS, PanelTab { glyph: "brush", name: "Settings", colour: theme::GROUP_4 }),
 ];
+/// Both panels are always wanted here, and strokes to try need little room: all three stand from 1024 px on.
+const STROKES_SHARE: f32 = 0.47;
 const HOST: Host<'static> = Host { module: "brushes", panels: &PANELS, column: size::DOCK_NARROW, row: size::DOCK_BOTTOM, fixed: 0.0 };
 /// What the set needs to be usable: its heading and a few brushes.
 const LEAST_SET: f32 = size::ROW * 6.0;
@@ -52,6 +54,9 @@ pub(super) fn bring_settings(ctx: &egui::Context) {
 }
 
 impl Content for Brushes {
+    fn work_share(&self) -> f32 {
+        STROKES_SHARE
+    }
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         match panel {
             SET => self.set_panel(ui),

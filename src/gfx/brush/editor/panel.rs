@@ -338,12 +338,6 @@ static GROUPS: [Group; 10] = [
 
 /// The column of icons: a button and its scroll bar's gap.
 const RAIL_W: f32 = size::ICON_BUTTON + size::GAP_S;
-/// The narrowest the panel's body still shows every row whole: the icons, then a name, a bar with its number and a pen
-/// button, and the scroll bar.
-pub const LEAST_W: f32 =
-    RAIL_W + size::INSET + theme::LABEL_W + theme::ROW_VALUE_W + theme::ROW_RAIL_MIN + size::ICON_BUTTON + 2.0 * size::GAP_M + SCROLL_W;
-/// Kiln's solid scroll bar with its gap.
-const SCROLL_W: f32 = 14.0;
 /// The dot of a group with changed settings, on its icon.
 const DOT_R: f32 = 2.0;
 

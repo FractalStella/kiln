@@ -1394,7 +1394,7 @@ impl Rig2d {
                 self.bones_list(ui);
             });
         });
-        lists::list_footer(ui, |ui| {
+        theme::footer(ui, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let tip = "Delete bones (Del): delete the selected bones and their children (selected layers are kept).";
                 if theme::icon_btn(ui, "delete", tip).clicked() {

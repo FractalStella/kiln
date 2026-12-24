@@ -3,6 +3,8 @@ use super::*;
 
 /// Under this much room the views lose their names: with them the tools no longer fit on the line.
 const ICONS_ONLY_W: f32 = 520.0;
+/// The views, the tools and the three stroke sliders in one line.
+const STROKE_W: f32 = 900.0;
 
 impl FontTab {
     pub(super) fn status(&self, ui: &mut egui::Ui) {
@@ -23,10 +25,10 @@ impl FontTab {
 
     pub(super) fn draw_bar(&mut self, ui: &mut egui::Ui) {
         let draw = self.view == View::Draw;
-        // One line at any width: short of `size::LAPTOP` the stroke settings go into a ☰, and shorter still the two
+        // One line at any width: short of `STROKE_W` the stroke settings go into a ☰, and shorter still the two
         // views are their icons alone.
         let room = ui.available_width();
-        let (short, narrow) = (room < theme::size::LAPTOP, room < ICONS_ONLY_W);
+        let (short, narrow) = (room < STROKE_W, room < ICONS_ONLY_W);
         theme::module_bar(
             ui,
             "font_bar",

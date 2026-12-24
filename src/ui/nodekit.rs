@@ -144,7 +144,10 @@ fn round(a: Pos2, b: Pos2, cards: &[Rect]) -> Vec<[f32; 2]> {
         let mut block = first;
         for _ in 0..ROUND_TRIES {
             let y = if over { block.top() - ROUND_ROOM } else { block.bottom() + ROUND_ROOM };
-            let bends = vec![[block.left(), y], [block.right(), y]];
+            let mut bends = vec![[block.left(), y], [block.right(), y]];
+            if b.x < a.x {
+                bends.reverse();
+            }
             let Some(more) = behind(a, &bends, b, cards) else { return Some(((y - middle).abs(), bends)) };
             let all = block.union(more);
             if all == block {

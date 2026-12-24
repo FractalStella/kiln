@@ -187,6 +187,9 @@ enum Go {
     Centre(Pos2),
 }
 
+/// By wire: its two ends and the bends that take it round the cards.
+type Rounds = std::collections::HashMap<String, ((Pos2, Pos2), Vec<[f32; 2]>)>;
+
 pub struct View {
     /// The part of the graph on screen; empty until the graph is first shown.
     scene: Rect,
@@ -203,6 +206,9 @@ pub struct View {
     go: Option<Go>,
     /// Where the graph is read from, for `open_at`.
     first: Option<Rect>,
+    /// The wires' ways round the cards at the last frame, and where the cards were.
+    rounds: Rounds,
+    laid: Vec<(u32, Rect)>,
     search: String,
     pub picks: Picks,
     /// How many cards and wires were in view at the last frame.
@@ -223,6 +229,8 @@ impl Default for View {
             group_asked: false,
             go: None,
             first: None,
+            rounds: Rounds::new(),
+            laid: vec![],
             search: String::new(),
             picks: Picks::default(),
             drawn: (0, 0),
@@ -543,6 +551,9 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     let links = g.links();
     let mut wires: Vec<Wire> = vec![];
     let mut wired: Vec<Link> = vec![];
+    // The ways round the cards are looked for only when a card or a wire's end moved.
+    let same = view.laid == rects;
+    let mut rounds = Rounds::new();
     for l in links.iter().filter(|l| !l.hidden) {
         let (Some((a, colour)), Some((b, _))) = (outputs.get(&(l.from, l.out)), inputs.get(&(l.to, l.input))) else { continue };
         let hot = habits.flow && (view.picks.set.contains(&l.from) || view.picks.set.contains(&l.to));
@@ -550,9 +561,19 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         let stroke = if names { Stroke::new(stroke.width * (habits.names_below / scale), stroke.color) } else { stroke };
         let key = l.key();
         let own = g.layout().bends.get(&key).is_some_and(|b| !b.is_empty());
-        let between: Vec<Rect> = if own { vec![] } else { rects.iter().filter(|r| r.0 != l.from && r.0 != l.to).map(|r| r.1).collect() };
-        wires.push(Wire { key, a: *a, b: *b, stroke, round: round(*a, *b, &between) });
+        let known = same.then(|| view.rounds.get(&key)).flatten().filter(|r| r.0 == (*a, *b));
+        let way = match known {
+            _ if own => vec![],
+            Some(r) => r.1.clone(),
+            None => round(*a, *b, &rects.iter().filter(|r| r.0 != l.from && r.0 != l.to).map(|r| r.1).collect::<Vec<_>>()),
+        };
+        rounds.insert(key.clone(), ((*a, *b), way.clone()));
+        wires.push(Wire { key, a: *a, b: *b, stroke, round: way });
         wired.push(*l);
+    }
+    view.rounds = rounds;
+    if !same {
+        view.laid.clone_from(&rects);
     }
     let rect_of = |id: u32| place.get(&id).copied();
     draw_frames(ui, g.layout(), &rect_of);
@@ -739,12 +760,6 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         }
         ui.ctx().request_repaint();
     }
-    if let Some(place) = map
-        && let Some(at) = draw_map(ui, Id::unique((salt, "map")), place, scale, area, &rects, &view.picks)
-    {
-        view.go = Some(Go::Centre(at));
-        ui.ctx().request_repaint();
-    }
     let mut layout = g.layout().clone();
     let touch = Touch { flow: habits.flow, on_socket: on_socket || view.pulling.is_some(), ease };
     let kit = interact(ui, salt, area, pointer, &mut layout, &mut view.picks, &wires, &rects, &touch);
@@ -752,6 +767,13 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if group && let Some(k) = layout.group(&view.picks.set) {
         view.picks.rename(k, &layout);
         changed = true;
+    }
+    // After the wires and the selection box, so a click on it is the map's.
+    if let Some(place) = map
+        && let Some(at) = draw_map(ui, Id::unique((salt, "map")), place, scale, area, &rects, &view.picks)
+    {
+        view.go = Some(Go::Centre(at));
+        ui.ctx().request_repaint();
     }
     if changed {
         *g.layout_mut() = layout;
