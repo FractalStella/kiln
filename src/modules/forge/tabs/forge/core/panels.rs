@@ -1007,7 +1007,7 @@ impl Engine {
     }
 
     /// The selected node's traits, or its groups and signals (`links`).
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, links: bool, acts: &mut Vec<Act>) {
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, page: NodePage, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         {
             let current: String = this.sel.clone();
@@ -1033,15 +1033,20 @@ impl Engine {
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
             ui.scope(|ui| {
-                crate::theme::empty_note(ui, "select", "Nothing selected", "Click a part in the view or in the Parts list.");
+                crate::theme::empty_note(ui, "select", "Nothing selected", "Click a node in the view or in the Scene panel.");
             });
             return;
         }
-        if links {
-            ui.scope(|ui| {
-                this.node_tab(ui, acts);
-            });
-            return;
+        match page {
+            NodePage::Properties => {}
+            NodePage::Links => {
+                ui.scope(|ui| this.links_tab(ui, acts));
+                return;
+            }
+            NodePage::Groups => {
+                ui.scope(|ui| this.groups_tab(ui, acts));
+                return;
+            }
         }
         ui.scope(|ui| {
             if !this.sub.is_empty() {
@@ -1103,9 +1108,8 @@ impl Engine {
         }
     }
 
-    fn node_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    fn groups_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let sel = self.sel.clone();
-        theme::section(ui, "Groups");
         let groups: Vec<String> =
             self.groups["groups"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         for g in &groups {
@@ -1136,8 +1140,12 @@ impl Engine {
                 acts.push(Act::Call("group_set", json!([sel.clone(), g.trim(), true]), Rk::Quiet));
             }
         });
-        ui.add_space(8.0);
-        theme::section(ui, "Signals");
+        ui.add_space(theme::size::GAP_M);
+        self.scene_group_manager(ui, acts);
+    }
+
+    fn links_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let sel = self.sel.clone();
         let sigs: Vec<Value> = self.groups["signals"].as_array().cloned().unwrap_or_default();
         let node_paths: Vec<String> = self.scene.as_ref().map(|sc| tree_paths(&sc.tree).collect()).unwrap_or_default();
         let methods: Vec<String> =
@@ -1202,7 +1210,6 @@ impl Engine {
         if target_changed {
             acts.push(Act::Call("node_methods", json!([self.connect_form.1.clone()]), Rk::Methods));
         }
-        self.scene_group_manager(ui, acts);
         egui::ScrollArea::vertical().id_salt("eng_sigs").auto_shrink([false, false]).show(ui, |ui| {
             for s in &sigs {
                 let name = s["n"].as_str().unwrap_or("");
@@ -1316,7 +1323,7 @@ impl Engine {
                 ui.add_space(crate::theme::size::GAP_S);
             }
             Bottom::Debug | Bottom::Profiler => {
-                this.output_pages(ui);
+                this.debugger_pages(ui);
                 ui.add_space(4.0);
             }
             _ => {}
@@ -1329,7 +1336,7 @@ impl Engine {
                 ui.separator();
                 this.watches_panel(ui, acts);
             }
-            Bottom::Output => this.output_view(ui, acts, true),
+            Bottom::Output => this.output_view(ui, acts),
             Bottom::Tiles => this.tiles_panel(ui, acts),
             Bottom::Frames => this.frames_panel(ui, acts),
             Bottom::Audio => this.audio_panel(ui, acts),

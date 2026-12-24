@@ -535,7 +535,7 @@ impl Engine {
             let _ = crate::util::files::save_file(&side, &updated);
             self.xf.x.import_dirty = true;
         }
-        if self.xf.x.import_dirty && theme::primary_button(ui, "", "Apply", "Import it again with these settings").clicked() {
+        if self.xf.x.import_dirty && crate::theme::btn(ui, "Apply").on_hover_text("Import it again with these settings").clicked() {
             self.xf.x.import_dirty = false;
             acts.push(Act::Reimport);
         }

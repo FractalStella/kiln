@@ -32,7 +32,7 @@ pub(super) fn explain(said: &str) -> Option<(String, String)> {
         let name = names.first()?;
         return Some((
             format!("There is no node called {name}"),
-            format!("Nothing is at {name}. Check the name and its place in the Parts list."),
+            format!("Nothing is at {name}. Check the name and its place in the Scene panel."),
         ));
     }
     if empty_base {

@@ -2,12 +2,12 @@ use super::*;
 
 /// One click sets the station and the bottom tool for a job.
 pub const WORKSPACES: [(&str, &str); 8] = [
-    ("Home", "Project overview: scenes, changes, builds"),
-    ("Scene", "Nodes, properties and the Library"),
+    ("Overview", "Project overview: scenes, changes, builds"),
+    ("Scene", "Nodes, properties and assets"),
     ("Story", "Cast, moments and the story map"),
     ("Code", "Edit the scripts of this game in Code"),
     ("Game", "Run the game and watch it"),
-    ("Ship", "Budget, profiles and builds"),
+    ("Export", "Budget, profiles and builds"),
     ("Settings", "Project settings, input, autoloads and packages"),
     ("Animation", "Nodes, properties and the scene view with the timeline underneath"),
 ];
@@ -15,11 +15,7 @@ pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
 pub const WORKSPACE_ANIM: usize = 7;
-// No Home here: the Forge button at the left of the bar opens the game page (user, 2026-12-10).
 pub const WORKSPACE_GAME: usize = 4;
-// Scene | Game | Code like Unity's Scene/Game tabs: Play shows the running game on the Game tab (user, 2026-12-21).
-// Code opens the Code module: Forge has no script editor (user, 2026-12-21).
-pub const BAR_ORDER: [usize; 4] = [1, WORKSPACE_STORY, WORKSPACE_GAME, WORKSPACE_CODE];
 pub const WORKSPACE_CODE: usize = 3;
 
 impl Engine {

@@ -1,18 +1,21 @@
-//! Forge's docks on the shared dock host (crate::ui::dock::host): Parts at the left, Traits and Links at the right, the
-//! tools along the bottom. Every tab is its own panel, so any of them can be moved, folded, floated or opened in a window
+//! Forge's docks on the shared dock host (crate::ui::dock::host): one column at the right, the scene over the picked
+//! node's properties, and the assets and the other tools below the view. "Classic" keeps the scene at the left. Every tab is its own panel, so any of them can be moved, folded, floated or opened in a window
 //! of its own. The layout is kept Kiln-wide, like every module's, not in the game.
 use super::*;
 use crate::theme::size;
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
-use crate::ui::dock::tree::{Node, Side, Tree};
+use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
 use crate::ui::dock::workspace::{self, Workspace};
 
 pub(super) const MODULE: &str = "forge";
 pub(super) const PARTS: &str = "parts";
+const HISTORY: &str = "history";
 pub(super) const TRAITS: &str = "traits";
 pub(super) const LINKS: &str = "links";
+const GROUPS: &str = "groups";
 const FILES: &str = "files";
+const DEBUGGER: &str = "debugger";
 const ANIMATE: &str = "animate";
 const TILES: &str = "tiles";
 const AUDIO: &str = "audio";
@@ -23,20 +26,24 @@ const fn tab(glyph: &'static str, name: &'static str) -> PanelTab<'static> {
     PanelTab { glyph, name, colour: theme::TOOL }
 }
 
-const PANELS: [(&str, PanelTab<'static>); 9] = [
-    (PARTS, tab("nodes", "Parts")),
-    (TRAITS, tab("sliders", "Traits")),
+const PANELS: [(&str, PanelTab<'static>); 12] = [
+    (PARTS, tab("nodes", "Scene")),
+    (HISTORY, tab("history", "History")),
+    (TRAITS, tab("sliders", "Properties")),
     (LINKS, tab("linked", "Links")),
-    (FILES, tab("folder", "Files")),
-    (ANIMATE, tab("animate", "Animate")),
-    (TILES, tab("grid", "Tiles")),
-    (AUDIO, tab("music", "Audio")),
+    (GROUPS, tab("tag", "Groups")),
+    (FILES, tab("folder", "Assets")),
     (OUTPUT, tab("terminal", "Output")),
+    (DEBUGGER, tab("bug", "Debugger")),
+    (ANIMATE, tab("animate", "Animation")),
+    (AUDIO, tab("music", "Audio")),
     (CHANGES, tab("git", "Changes")),
+    (TILES, tab("grid", "Tiles")),
 ];
 
-const DETAILS: [&str; 2] = [TRAITS, LINKS];
-const TOOLS: [&str; 6] = [FILES, ANIMATE, TILES, AUDIO, OUTPUT, CHANGES];
+const SCENE: [&str; 2] = [PARTS, HISTORY];
+const DETAILS: [&str; 3] = [TRAITS, LINKS, GROUPS];
+const TOOLS: [&str; 7] = [FILES, OUTPUT, DEBUGGER, ANIMATE, AUDIO, CHANGES, TILES];
 
 /// The panels in front before the docks are first drawn: the default layout's.
 pub(super) const FIRST_FRONTS: [&str; 3] = [PARTS, TRAITS, FILES];
@@ -51,40 +58,80 @@ fn panel_of(tool: Bottom) -> &'static str {
         Bottom::Anim | Bottom::States | Bottom::Frames => ANIMATE,
         Bottom::Tiles => TILES,
         Bottom::Audio => AUDIO,
-        Bottom::Output | Bottom::Problems | Bottom::Debug | Bottom::Profiler => OUTPUT,
+        Bottom::Output | Bottom::Problems => OUTPUT,
+        Bottom::Debug | Bottom::Profiler => DEBUGGER,
         Bottom::Git => CHANGES,
     }
 }
 
-const OUTPUT_PAGES: [(Bottom, &str, &str); 4] = [
-    (Bottom::Output, "Messages", "Engine and game output"),
-    (Bottom::Problems, "Problems", "Script errors and warnings"),
-    (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"),
+const OUTPUT_PAGES: [(Bottom, &str, &str); 2] =
+    [(Bottom::Output, "Messages", "Engine and game output"), (Bottom::Problems, "Problems", "Script errors and warnings")];
+
+const DEBUG_PAGES: [(Bottom, &str, &str); 2] = [
+    (Bottom::Debug, "Stops", "Breakpoints, call stack, variables, the running game"),
     (Bottom::Profiler, "Speed", "Frame time, draw calls, memory and watches while the game runs"),
 ];
 
 fn default_tree() -> Tree {
     let mut t = Tree::default();
-    t.set_edge(Side::Left, Node::tabs(&[PARTS]), size::DOCK_MEDIUM.default);
+    let column = Node::split(Axis::Column, vec![Node::tabs(&SCENE), Node::tabs(&DETAILS)]);
+    t.set_edge(Side::Right, column, size::DOCK_SIDE.default);
+    t.set_edge(Side::Bottom, Node::tabs(&TOOLS), size::DOCK_MEDIUM.default);
+    t
+}
+
+/// The familiar layout: the scene at the left of the view, the properties at its right.
+fn classic_tree() -> Tree {
+    let mut t = Tree::default();
+    t.set_edge(Side::Left, Node::tabs(&SCENE), size::DOCK_MEDIUM.default);
     t.set_edge(Side::Right, Node::tabs(&DETAILS), size::DOCK_SIDE.default);
     t.set_edge(Side::Bottom, Node::tabs(&TOOLS), size::DOCK_MEDIUM.default);
     t
 }
 
 fn presets() -> Vec<Workspace> {
-    vec![Workspace { name: "Default".into(), layout: default_tree() }]
+    vec![Workspace { name: "Default".into(), layout: default_tree() }, Workspace { name: "Classic".into(), layout: classic_tree() }]
+}
+
+/// Goes up when the default layout changes so much that everyone should get the new one once.
+const LAYOUT_VERSION: u32 = 2;
+const OLD_LAYOUT: &str = "Before the new layout";
+
+/// Gives a layout kept by an older Kiln the new default once. The old one stays among the workspaces.
+fn adopt_new_layout(ctx: &egui::Context) {
+    let id = egui::Id::unique("forge_layout_version");
+    if ctx.data_mut(|d| d.get_persisted::<u32>(id)) == Some(LAYOUT_VERSION) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_persisted(id, LAYOUT_VERSION));
+    let old = host::read(ctx, MODULE, Tree::default);
+    if old == Tree::default() {
+        return;
+    }
+    let mut store = workspace::store(ctx, MODULE);
+    store.save_as(OLD_LAYOUT, &old);
+    store.current = None;
+    workspace::keep(ctx, MODULE, &store);
+    host::write(ctx, MODULE, &default_tree());
 }
 
 const HOST: Host<'static> = Host { module: MODULE, panels: &PANELS, column: size::DOCK_MEDIUM, row: size::DOCK_MEDIUM, fixed: 0.0 };
 
 /// Shows a hidden `panel` again: beside its family, or at the edge it starts at.
 fn bring_back(t: &mut Tree, panel: &str) {
+    let in_scene = SCENE.contains(&panel);
+    // The scene goes over the properties, not under them.
+    if in_scene
+        && !SCENE.iter().any(|p| t.shown(p))
+        && let Some(below) = DETAILS.iter().find(|p| t.docked(p))
+    {
+        t.move_panel(panel, Drop::beside(below, Side::Top), size::DOCK_SIDE.default);
+        return;
+    }
     let (family, home, width): (&[&str], Side, f32) = if TOOLS.contains(&panel) {
         (&TOOLS, Side::Bottom, size::DOCK_MEDIUM.default)
-    } else if DETAILS.contains(&panel) {
-        (&DETAILS, Side::Right, size::DOCK_SIDE.default)
     } else {
-        (&[], Side::Left, size::DOCK_MEDIUM.default)
+        (if in_scene { &SCENE[..] } else { &DETAILS[..] }, Side::Right, size::DOCK_SIDE.default)
     };
     t.bring_back(panel, family, home, width);
 }
@@ -119,14 +166,17 @@ impl Content for Bodies<'_, '_> {
         let (engine, acts) = (&mut *self.engine, &mut *self.acts);
         match panel {
             PARTS => engine.parts_body(ui, acts),
-            TRAITS => engine.traits_body(ui, false, acts),
-            LINKS => engine.traits_body(ui, true, acts),
+            HISTORY => engine.history_body(ui, acts),
+            TRAITS => engine.traits_body(ui, NodePage::Properties, acts),
+            LINKS => engine.traits_body(ui, NodePage::Links, acts),
+            GROUPS => engine.traits_body(ui, NodePage::Groups, acts),
             _ => engine.tool_body(ui, engine.page_of(panel), acts),
         }
     }
 
-    fn count(&self, panel: &str) -> usize {
-        if panel == OUTPUT { self.engine.error_count() } else { 0 }
+    /// Tiles is there only for a tile layer, or once it was asked for by name.
+    fn shows(&self, panel: &str) -> bool {
+        panel != TILES || self.engine.panel_open(TILES) || super::kinds::is_a(&self.engine.sel_class(), "TileMapLayer")
     }
 
     fn least_body(&self, _panel: &str) -> f32 {
@@ -141,6 +191,7 @@ impl Engine {
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
             self.open_tool(Bottom::States);
         }
+        adopt_new_layout(&ctx);
         self.tall_timeline(&ctx);
         for ask in std::mem::take(&mut self.xf.x.dock_asks) {
             let mut tree = HOST.load(&ctx, default_tree);
@@ -219,6 +270,7 @@ impl Engine {
         match panel {
             ANIMATE => self.xf.x.dock_pages[0],
             OUTPUT => self.xf.x.dock_pages[1],
+            DEBUGGER => self.xf.x.dock_pages[2],
             TILES => Bottom::Tiles,
             AUDIO => Bottom::Audio,
             CHANGES => Bottom::Git,
@@ -231,6 +283,7 @@ impl Engine {
         match panel_of(tool) {
             ANIMATE => self.xf.x.dock_pages[0] = tool,
             OUTPUT => self.xf.x.dock_pages[1] = tool,
+            DEBUGGER => self.xf.x.dock_pages[2] = tool,
             _ => {}
         }
     }
@@ -240,7 +293,30 @@ impl Engine {
         theme::segmented(ui, &mut self.xf.x.dock_pages[1], &OUTPUT_PAGES);
     }
 
-    fn error_count(&self) -> usize {
+    /// The pages of the Debugger dock.
+    pub(super) fn debugger_pages(&mut self, ui: &mut egui::Ui) {
+        theme::segmented(ui, &mut self.xf.x.dock_pages[2], &DEBUG_PAGES);
+    }
+
+    /// What was done, newest first: a click undoes back to there.
+    fn history_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let rows = self.history_rows();
+        if rows.is_empty() {
+            theme::empty_note(ui, "history", "Nothing to undo yet", "What you do in the scene and to its files is listed here.");
+            return;
+        }
+        egui::ScrollArea::vertical().id_salt("forge_history").auto_shrink([false, false]).show(ui, |ui| {
+            crate::ui::usage::as_one("History row", || {
+                for (index, (_, name)) in rows.iter().enumerate() {
+                    if theme::kit::selectable_label(ui, false, name).on_hover_text("Undo this and everything after it").clicked() {
+                        acts.extend((0..=index).map(|_| Act::UndoAny));
+                    }
+                }
+            });
+        });
+    }
+
+    pub(super) fn error_count(&self) -> usize {
         let checked: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count();
         let logged: usize = self
             .host
@@ -250,7 +326,7 @@ impl Engine {
         checked + logged
     }
 
-    /// Editor › Windows (user, 2026-12-21), Unity-like: every panel by name, a tick on the ones in front, then the saved
+    /// View › Windows (user, 2026-12-21), Unity-like: every panel by name, a tick on the ones in front, then the saved
     /// layouts.
     pub(super) fn windows_menu(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();

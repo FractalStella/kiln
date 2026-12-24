@@ -328,7 +328,7 @@ fn more_panels_screenshots() {
     png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| {
         frame(ui, &mut |ui| {
             let mut acts = vec![];
-            engine.output_panel(ui, &mut acts);
+            engine.output_view(ui, &mut acts);
         });
     });
     png(&rs, &ctx, (900, 520), &out.join("states.png"), |ui| {
@@ -385,6 +385,39 @@ fn stage_station_screenshots() {
             let mut acts = vec![];
             engine.docks_ui(ui, false, &mut acts);
             egui::CentralPanel::default().show(ui, |_| {});
+        });
+    }
+    // The whole of Forge with a scene open; without an engine the view itself has no picture.
+    let tree = json!({"n": "Hangar", "c": "Node3D", "k": [
+        {"n": "Sun", "c": "DirectionalLight3D", "p": "Sun", "k": []},
+        {"n": "Mesh", "c": "MeshInstance3D", "p": "Mesh", "k": []},
+        {"n": "Title", "c": "Label", "p": "Title", "k": []},
+    ]});
+    for (name, size, is3d, sel, station, playing) in [
+        ("forge_3d", (1600, 868), true, "Mesh", forge::Station::Stage, false),
+        ("forge_3d_narrow", (1024, 668), true, "Mesh", forge::Station::Stage, false),
+        ("forge_2d", (1600, 868), false, "Title", forge::Station::Stage, false),
+        ("forge_2d_narrow", (1024, 668), false, "Title", forge::Station::Stage, false),
+        ("forge_playing", (1600, 868), false, "Title", forge::Station::Anvil, true),
+        ("forge_export", (1600, 868), true, "Mesh", forge::Station::Fire, false),
+    ] {
+        let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+        let path = "res://scenes/smithy.tscn".to_string();
+        engine.xf.tabs = vec![path.clone(), "res://scenes/village.tscn".into()];
+        engine.scene = Some(Scene { path, tree: tree.clone(), dirty: true, can_undo: false, can_redo: false, is3d });
+        engine.sel = sel.into();
+        (engine.xf.station, engine.playing, engine.xf.stats) = (station, playing, true);
+        // A context of its own: the rows measure themselves over a few frames, which `png` draws.
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        png(&rs, &ctx, size, &out.join(format!("{name}.png")), |ui| {
+            let ctx = ui.ctx().clone();
+            let mut acts = vec![];
+            engine.status_row(ui);
+            if station != forge::Station::Fire {
+                engine.docks_ui(ui, false, &mut acts);
+            }
+            engine.draw_center(ui, &ctx, &mut acts);
         });
     }
     let _ = std::fs::remove_dir_all(&root);

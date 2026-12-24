@@ -228,11 +228,7 @@ fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name
 }
 
 impl Engine {
-    pub(super) fn output_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.output_view(ui, acts, false);
-    }
-
-    pub(super) fn output_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, tabbed: bool) {
+    pub(super) fn output_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         // Unlimited logs: the grouped rows are rebuilt only when the log or a filter changed, not every frame.
         let needle = self.xf.x.out_find.trim().to_lowercase();
         let signature: (usize, u64) = self
@@ -278,7 +274,7 @@ impl Engine {
                 (rows, counts)
             }
         };
-        let one_row = ui.available_width() >= if tabbed { 760.0 } else { 440.0 };
+        let one_row = ui.available_width() >= 760.0;
         let toolbar = |this: &mut Engine, ui: &mut egui::Ui| {
             if theme::quiet_button(ui, "Clear", "Empty this list").clicked() {
                 if let Some(host) = &this.host {
@@ -303,15 +299,11 @@ impl Engine {
         };
         if one_row {
             ui.horizontal(|ui| {
-                if tabbed {
-                    self.output_pages(ui);
-                }
+                self.output_pages(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
             });
         } else {
-            if tabbed {
-                self.output_pages(ui);
-            }
+            self.output_pages(ui);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
             });

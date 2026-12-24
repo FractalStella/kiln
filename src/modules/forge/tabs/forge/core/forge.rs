@@ -1,6 +1,5 @@
 use super::hub;
 use super::*;
-use crate::ui::window::StillPanel as _;
 use eframe::egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,10 +16,10 @@ pub(crate) enum Station {
 }
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
-    (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
+    (Station::Forge, "Overview", "Project overview: scenes, changes, builds"),
     (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
     (Station::Anvil, "Play", "Run the game"),
-    (Station::Fire, "Build", "Export for each platform and store"),
+    (Station::Fire, "Export", "Export for each platform and store"),
     (Station::Systems, "Project", "Input, layers, autoloads and packages"),
     (Station::Cast, "Cast", "Content package: characters, outfits, expressions, voices"),
     (Station::Moments, "Moments", "Content package: scenes, CGs and cutscenes with variants and tags"),
@@ -673,29 +672,16 @@ impl Engine {
         self.xf.x.content_on
     }
 
-    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the Stage, not a
-    // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
+    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the scene, not a window
+    // over it (docs/design.md: popups are only for settings and tooltips). Its tab says what it is and closes it; so
+    // does Esc.
     pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
-        let title: &str = super::workspaces::WORKSPACES[self.workspace_now().min(6)].0;
-        let back_to: &str = match self.xf.x.under {
-            Station::Anvil => "Back to Play",
-            Station::Forge => "Back to the project overview",
-            _ => "Back to the Stage",
-        };
         let mut next: Station = st;
-        let mut close = false;
-        // The same header as Home's Add a module page.
-        let gap = theme::PAGE_GAP;
-        ui.add_space(gap * 0.5);
-        ui.horizontal(|ui| {
-            if crate::theme::btn(ui, back_to).on_hover_text("Close this page (Esc)").clicked() {
-                close = true;
-            }
-            ui.add_space(gap);
-            ui.label(RichText::new(title).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
-            if is_content(st) {
-                ui.add_space(gap);
+        ui.add_space(theme::size::GAP_M);
+        if is_content(st) {
+            ui.horizontal(|ui| {
+                ui.add_space(theme::size::INSET);
                 theme::segmented(
                     ui,
                     &mut next,
@@ -706,16 +692,21 @@ impl Engine {
                         (Station::Ledger, "Ledger", "What the player can unlock"),
                     ],
                 );
-            }
-        });
-        ui.add_space(gap * 1.5);
+            });
+            ui.add_space(theme::size::GAP_M);
+        }
         self.station_page(ui, ctx);
         if next != st {
             self.xf.station = next;
         }
-        if close || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
-            self.xf.station = self.xf.x.under;
+        if st != Station::Forge && theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input() {
+            self.close_page();
         }
+    }
+
+    /// Leaves the open page for what was there before it.
+    pub(super) fn close_page(&mut self) {
+        self.xf.station = if self.xf.station == Station::Forge { Station::Stage } else { self.xf.x.under };
     }
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -726,66 +717,17 @@ impl Engine {
         }
     }
 
-    pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
-        let has_output: bool = self.visible_log().iter().any(|m| !m.trim().is_empty());
-        if self.playing || has_output {
-            egui::Panel::bottom("game_output")
-                .resizable(true)
-                .default_size(170.0)
-                .size_range(60.0..=520.0)
-                .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::symmetric(8, 4)))
-                .show_still(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                    });
-                    self.output_panel(ui, acts);
-                });
-        }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(crate::theme::BACKGROUND)).show(ui, |ui| {
-            if !ready {
-                let rect: egui::Rect = ui.max_rect();
-                let status: String = self.status.lines().next().unwrap_or("").to_string();
-                crate::loader::paint(ui, rect, "Warming up the kiln…", &status);
-            } else if self.playing {
-                self.game_pane_ui(ui, acts);
-            } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
-                // Stopped: the Game tab shows what the scene's camera sees, with no editor lines (was the camera menu's
-                // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
-                // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
-                ui.vertical_centered(|ui| {
-                    let words = format!("{}.", keymap::KEYS.tip("The game shows here while it runs. Press Play", "play"));
-                    ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                });
-                self.draw_view(ui, acts);
-            } else {
-                ui.add_space((ui.available_height() * 0.42).max(40.0));
-                self.play_invite(ui);
-            }
-        });
-    }
-
-    /// What the Game tab says while nothing runs.
-    fn play_invite(&mut self, ui: &mut egui::Ui) {
-        let mut start: bool = false;
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-            ui.add_space(10.0);
-            if ui
-                .add(
-                    crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::PLAY)
-                        .wide(170.0),
-                )
-                .on_hover_text(keymap::KEYS.tip("Run the game", "play"))
-                .clicked()
-            {
-                start = true;
-            }
-        });
-        if start {
-            self.play(None);
+    /// The Game tab: the running game, or what the scene's camera sees.
+    pub(super) fn game_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        self.tool_row(ui, true, acts);
+        if self.playing {
+            self.game_pane_ui(ui);
+        } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
+            // Stopped: what the scene's camera sees, with no editor lines (was the camera menu's Cinematic preview, user
+            // 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
+            self.draw_view(ui, acts);
+        } else {
+            theme::empty_note(ui, "play", "No game is running", "It shows here after you press Play in the top bar");
         }
     }
 }

@@ -163,7 +163,7 @@ fn no_field_moves_or_leaves_general_while_it_is_edited() {
         .build_ui_state(
             |ui, e: &mut Engine| {
                 let mut acts = vec![];
-                e.traits_body(ui, false, &mut acts);
+                e.traits_body(ui, NodePage::Properties, &mut acts);
             },
             engine,
         );

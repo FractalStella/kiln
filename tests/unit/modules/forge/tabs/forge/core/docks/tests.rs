@@ -88,3 +88,29 @@ fn the_animation_workspace_is_taller_and_gives_the_height_back() {
     engine.apply_workspace(1);
     assert_eq!(frame(&ctx, &mut engine, screen).0.height(), full);
 }
+
+#[test]
+fn the_scene_is_above_the_properties_and_the_classic_layout_has_it_at_the_left() {
+    let t = default_tree();
+    assert!(t.edge(Side::Left).is_none(), "the view starts at the left edge");
+    let right = t.edge(Side::Right).unwrap().names();
+    assert_eq!(right, SCENE.iter().chain(&DETAILS).map(|p| p.to_string()).collect::<Vec<_>>());
+    let classic = classic_tree();
+    assert!(classic.edge(Side::Left).unwrap().names().iter().any(|p| p == PARTS));
+    assert!(classic.edge(Side::Right).unwrap().names().iter().any(|p| p == TRAITS));
+}
+
+#[test]
+fn a_layout_from_an_older_kiln_is_kept_once_as_a_workspace() {
+    let ctx = context();
+    host::write(&ctx, MODULE, &classic_tree());
+    adopt_new_layout(&ctx);
+    assert!(host::read(&ctx, MODULE, Tree::default) == default_tree(), "the new layout is shown");
+    let kept = |ctx: &egui::Context| workspace::store(ctx, MODULE).saved.iter().filter(|w| w.name == OLD_LAYOUT).count();
+    assert_eq!(kept(&ctx), 1);
+    // What the user makes of the new one stays.
+    host::write(&ctx, MODULE, &classic_tree());
+    adopt_new_layout(&ctx);
+    assert!(host::read(&ctx, MODULE, Tree::default) == classic_tree());
+    assert_eq!(kept(&ctx), 1);
+}

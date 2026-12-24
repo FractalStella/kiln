@@ -47,18 +47,12 @@ impl Engine {
         }
     }
 
-    pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui, dirty: bool) {
-        let now = self.main_screen_now();
-        for (screen, name, keys) in [(Screen::Flat, "2D", "screen_2d"), (Screen::Space, "3D", "screen_3d")] {
-            let tip = keymap::KEYS.tip(&format!("The scene in {name}"), keys);
-            let unsaved = dirty && now == Some(screen);
-            let label = egui::RichText::new(if unsaved { format!("{name} •") } else { name.to_string() });
-            if crate::theme::kit::selectable_label(ui, now == Some(screen), if unsaved { label.color(theme::WARNING) } else { label })
-                .on_hover_text(tip)
-                .clicked()
-            {
-                self.main_screen(screen);
-            }
+    /// The one 3D and 2D switch, at the end of the row above the scene.
+    pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui, mut flat: bool) {
+        let space_tip = keymap::KEYS.tip("The 3D world", "screen_3d");
+        let flat_tip = keymap::KEYS.tip("The flat layer: 2D nodes and screens", "screen_2d");
+        if theme::segmented(ui, &mut flat, &[(false, "3D", space_tip.as_str()), (true, "2D", flat_tip.as_str())]) {
+            self.main_screen(if flat { Screen::Flat } else { Screen::Space });
         }
     }
 }

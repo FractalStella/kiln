@@ -51,7 +51,6 @@ forge-ui src/modules/forge/tabs/forge/inspect/presets_ed.rs 3
 forge-ui src/modules/forge/tabs/forge/inspect/projset.rs 4
 forge-ui src/modules/forge/tabs/forge/inspect/psettings.rs 1
 forge-ui src/modules/forge/tabs/forge/project/android_setup.rs 1
-forge-ui src/modules/forge/tabs/forge/stage/arrange.rs 1
 forge-ui src/modules/jams/tabs/jams.rs 1
 forge-ui src/modules/mind/tabs/mind.rs 1
 forge-ui src/modules/model/tabs/pose/look.rs 1
@@ -198,7 +197,6 @@ side-panel src/modules/brushes/tabs/brushes.rs 1
 side-panel src/modules/cut/tabs/cut/panels.rs 3
 side-panel src/modules/database/tabs/database.rs 1
 side-panel src/modules/forge/tabs/forge/assets/library.rs 2
-side-panel src/modules/forge/tabs/forge/core/forge.rs 1
 side-panel src/modules/jams/tabs/jams.rs 1
 side-panel src/modules/jams/tabs/jams/browse.rs 1
 side-panel src/modules/paint/tabs/paint.rs 1
@@ -231,7 +229,6 @@ state-fill src/modules/forge/tabs/forge/inspect/editor_prefs.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/graphics.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/inspector_pages.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/state_editor.rs 2
-state-fill src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 state-fill src/modules/jams/tabs/jams.rs 1
 state-fill src/modules/paint/tabs/paint/colour_panel.rs 1
 state-fill src/modules/present/tabs/present.rs 1
@@ -269,7 +266,6 @@ window src/modules/forge/tabs/forge/inspect/theme_ed.rs 1
 window src/modules/forge/tabs/forge/inspect/vshader.rs 1
 window src/modules/forge/tabs/forge/project/scene_ops.rs 5
 window src/modules/forge/tabs/forge/script/scripts.rs 1
-window src/modules/forge/tabs/forge/stage/arrange.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
 second-menu - 0

@@ -224,39 +224,6 @@ impl Engine {
     }
 }
 
-impl Engine {
-    pub(super) fn language_badge(&self, ui: &mut egui::Ui) {
-        if self.xf.x.cs.has_ember {
-            badge(ui, "Ember", theme::ACCENT, "This game has Ember scripts (.kn). Kiln turns them into GDScript.");
-        }
-        let sharp = self.xf.x.cs.is_cs;
-        let (text, tint, tip) = if sharp {
-            (
-                "C# · .NET",
-                crate::theme::GROUP_7,
-                "This is a .NET game: its scripts include C#.\nIt exports to Windows and Linux. It cannot export to the web.",
-            )
-        } else {
-            (
-                "GDScript",
-                crate::theme::INFO,
-                "This is a standard game (GDScript and Ember). It can export to every platform, the web included.\nAdding a C# script turns it into a .NET game.",
-            )
-        };
-        badge(ui, text, tint, tip);
-    }
-}
-
-fn badge(ui: &mut egui::Ui, text: &str, tint: egui::Color32, tip: &str) {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 18.0, 22.0), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
-    ui.painter().rect_filled(rect, 11.0, tint.gamma_multiply(0.3));
-    ui.painter().rect_stroke(rect, 11.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
-    ui.painter().galley(rect.center() - galley.size() * 0.5, galley, theme::TEXT);
-    resp.on_hover_text(tip);
-}
-
 fn text_for(class: &str, base: &str, template: u8) -> String {
     csharp::script_text(
         class,

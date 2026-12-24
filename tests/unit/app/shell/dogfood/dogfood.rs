@@ -1113,7 +1113,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
             })
             .map_or(u8::MAX, |i| i as u8)
     };
-    h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
+    h.query_all_by_label_contains(".tscn").next().expect("no tab of the open scene").click();
     step(&mut h, 2);
     h.hover_at(egui::pos2(800.0, 330.0));
     step(&mut h, 1);
@@ -1122,7 +1122,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
         h.run_steps(3);
         assert_eq!(tool(&mut h), want, "{key:?} did not change the Stage tool inside the Shell");
     }
-    h.query_all_by_label("Game").next().expect("no Game workspace button").click();
+    h.query_all_by_label("Game").next().expect("no Game tab while the game runs").click();
     step(&mut h, 2);
     h.event(egui::Event::Paste("back again".into()));
     step(&mut h, 2);

@@ -248,6 +248,8 @@ impl Shell {
                                 }
                                 s.tabs[cur].menus(ui, &mut cx);
                             });
+                            let mut cx = cx!(s, 0.0);
+                            s.tabs[cur].bar_middle(ui, &mut cx);
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;

@@ -670,10 +670,9 @@ impl Engine {
                     .hint_text("Expression, for example position.x * 2")
                     .desired_width(280.0),
             );
-            let add: bool =
-                theme::primary_button(ui, "", "Add", "Shows its value on the selected running node, refreshed about twice a second.")
-                    .clicked()
-                    || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            let add: bool = theme::quiet_button(ui, "Add", "Shows its value on the selected running node, refreshed about twice a second.")
+                .clicked()
+                || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
             if add && !self.xf.x.prof.input.trim().is_empty() {
                 let expression: String = std::mem::take(&mut self.xf.x.prof.input).trim().to_string();
                 if !self.xf.x.prof.watches.contains(&expression) {
