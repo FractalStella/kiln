@@ -23,12 +23,24 @@ static OUT: OnceLock<Option<Out>> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 static POS: AtomicU64 = AtomicU64::new(0);
 static ORDER: AtomicU64 = AtomicU64::new(0);
-static MASTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
-pub fn set_master(v: f32) {
-    MASTER.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+// Kiln's own volume and mute (Settings > Sound); the shell saves them with its preferences.
+static VOLUME: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+static MUTED: AtomicBool = AtomicBool::new(false);
+pub fn set_volume(v: f32) {
+    VOLUME.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
 }
+pub fn volume() -> f32 {
+    f32::from_bits(VOLUME.load(Ordering::Relaxed))
+}
+pub fn set_muted(on: bool) {
+    MUTED.store(on, Ordering::Relaxed);
+}
+pub fn muted() -> bool {
+    MUTED.load(Ordering::Relaxed)
+}
+/// What every sound is multiplied with.
 pub fn master() -> f32 {
-    f32::from_bits(MASTER.load(Ordering::Relaxed))
+    if muted() { 0.0 } else { volume() }
 }
 static AFTER_STOP: AtomicU64 = AtomicU64::new(0);
 

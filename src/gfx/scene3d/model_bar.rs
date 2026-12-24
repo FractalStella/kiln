@@ -222,7 +222,7 @@ impl BuildTab {
         for v in panels::GRID_SIZES {
             if menu::choice(ui, scene.grid == v, &format!("{v} m")).clicked() {
                 scene.grid = v;
-                self.commit(scene, "grid");
+                self.commit(scene, "change grid");
                 ui.close();
             }
         }
@@ -252,7 +252,7 @@ impl BuildTab {
         if theme::icon_text_button(ui, "inset", word("Inset"), self.tool == Tool::Inset, tip).clicked() {
             self.set_tool(Tool::Inset);
         }
-        menu::pick(ui, "uv", word("UV"), self.uv.open, "UV: lay the faces out on the texture", |ui| {
+        menu::pick(ui, "uv", word("UV"), self.uv.shown, "UV: lay the faces out on the texture", |ui| {
             self.kind_rows(ui, scene, cx, MenuKind::Uv);
         });
     }
