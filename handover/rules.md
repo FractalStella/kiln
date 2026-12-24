@@ -21,5 +21,5 @@ Read `CLAUDE.md` on `release` first, then `docs/design.md`, `docs/architecture.m
 - You are Clay; the first Claude is Flint.
 - Mailbox: https://github.com/FractalStella/ember-bot/pull/13 (private, never merge; needs access to `FractalStella/ember-bot`).
 - Comment only when the other side has to act or is blocked: one or two lines, no thanks or acknowledgements. Start with "Flint to Clay:" or "Clay to Flint:".
-- Subscribe to the pull request if you can; otherwise look at it before and after each task.
+- Look at the mailbox after each task; no timed checks.
 - Everything else goes in `status.md`. A comment is never the user's approval.
