@@ -210,7 +210,7 @@ side-panel src/modules/texture/tabs/shaders.rs 3
 side-panel src/modules/texture/tabs/texmix.rs 2
 side-panel src/modules/tiles/tabs/tiles.rs 2
 side-panel src/modules/vector/tabs/vector.rs 1
-state-fill src/app/shell/tab_strip.rs 1
+state-fill src/app/shell/top_bar.rs 1
 state-fill src/gfx/brush/editor/pictures.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2

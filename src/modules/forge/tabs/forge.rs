@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify, notify_detail},
+    modules::{Level, Tab, TabCtx, UndoNext, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -657,6 +657,15 @@ impl Tab for Engine {
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.menus_ui(ui);
+    }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
+    fn undo_step(&mut self, redo: bool) -> bool {
+        self.undo_or_redo(redo)
+    }
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        self.next_step(redo)
     }
     fn bar_middle(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.play_buttons(ui);

@@ -164,6 +164,11 @@ impl End {
     }
 }
 
+/// The width of the Export button, which the top bar keeps free in a module without one.
+pub fn button_width(ui: &Ui) -> f32 {
+    theme::button_width(ui, "Export")
+}
+
 /// The Export button of a module whose export is a page of its own (Forge: a game has a budget, profiles and builds, too
 /// much for a card). While that page is `open` its own main button is the filled one. True when it was pressed.
 pub fn page_button(ui: &mut Ui, open: bool, tip: &str) -> bool {

@@ -20,7 +20,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Home only returns actions (`Act`: open, add, pin, move...); the shell (src/app/shell/home_screen.rs) carries them out and keeps the wall's undo history, so Home never opens anything or writes settings itself.
 - Pure wall logic (pins, group columns, search, the undo history) is in home/wall.rs, tested without a window. The projects column, To do cards and recent files are in home/column.rs.
 - Default pins (PIN_START) are visible modules only: Engine, Paint, Board, Model, Level, Rig. A hidden module (suite::HIDDEN) is never pinned.
-- Below 700 px wide the top bar's Search keeps only its icon (NARROW_BAR), so it does not cover the title.
+- Below 1440 px wide the top bar's Search keeps only its icon. On Home the file's place in the bar says Kiln's version and whether it is up to date.
 - Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
 

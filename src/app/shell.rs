@@ -45,6 +45,7 @@ mod windows;
 #[allow(unused_imports)]
 use windows::*;
 mod tab_strip;
+mod top_bar;
 #[allow(unused_imports)]
 use tab_strip::*;
 mod home_screen;
@@ -545,7 +546,7 @@ impl Shell {
 }
 
 fn has_undo_buttons(module: &str) -> bool {
-    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets")
+    !matches!(suite::base_id(module), "customize" | "projects" | "assets")
 }
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {
@@ -1054,8 +1055,8 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-/// `compact`: the bar is narrow, so the idle version chip (not an action) is left out rather than drawn over the tabs.
-fn update_ui(ui: &mut egui::Ui, compact: bool) {
+/// The button of an update of Kiln that waits, loads or is ready. With none there is nothing here.
+fn update_ui(ui: &mut egui::Ui) {
     use crate::update::{self, State};
     let ctx = ui.ctx().clone();
     match update::state() {
@@ -1136,24 +1137,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        _ if compact => {}
-        st => {
-            let (txt, tip) = match &st {
-                State::Checking => ("checking…".to_string(), "Looking for a newer version".to_string()),
-                State::UpToDate => (format!("v{} · up to date", update::VERSION), "Click to check again".into()),
-                State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")),
-                _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
-            };
-            let build = update::build_channel();
-            let col = if build == update::Channel::Stable { theme::TEXT_MUTED } else { build.colour() };
-            if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(col)).sense(egui::Sense::click()))
-                .on_hover_text(tip)
-                .clicked()
-            {
-                update::check(&ctx);
-            }
-        }
+        State::Idle | State::Checking | State::UpToDate | State::Failed(_) => {}
     }
 }
 
@@ -1303,8 +1287,9 @@ fn canon_fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
     fingerprint(&norm)
 }
 
-const TAB_ACTIVE_EXTRA: f32 = 84.0;
-const TAB_IDLE_EXTRA: f32 = 62.0;
+/// What a tab takes beside its name: the icon, the unsaved dot, Pop out (open tabs only) and the close cross.
+const TAB_ACTIVE_EXTRA: f32 = 92.0;
+const TAB_IDLE_EXTRA: f32 = 70.0;
 
 fn move_on_wall(wall: &mut Vec<String>, from: &str, to: &str) {
     let (Some(a), Some(b)) = (wall.iter().position(|w| w == from), wall.iter().position(|w| w == to)) else { return };

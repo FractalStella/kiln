@@ -11,6 +11,9 @@ use eframe::egui::{self, Color32, RichText};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+/// Run and Stop are the same width and the last run's time keeps its place, so nothing moves when a program starts or ends.
+const RUN_W: f32 = 72.0;
+const TOOK_W: f32 = 56.0;
 /// How long a message stays.
 const NOTICE: Duration = Duration::from_secs(8);
 /// Whether Run can work is looked up again this often: it reads the folder.
@@ -133,34 +136,36 @@ impl Code {
         blocked
     }
 
-    /// Run, Debug and Stop, at the right end of the shell's bar (`Tab::bar_end`, laid out right to left).
+    /// Run, Debug and Stop, in the middle of the shell's bar (`Tab::bar_middle`), where Forge has Play.
     pub(super) fn run_buttons(&mut self, ui: &mut egui::Ui) {
         if self.root.is_none() {
             return;
         }
-        if self.running() || self.game_playing() || self.debugging() {
-            if theme::primary_button(ui, "stop", "Stop", "Shift+F5").clicked() {
+        let busy = self.running() || self.game_playing() || self.debugging();
+        let runs = self.runs();
+        let on = runs == Runs::Yes;
+        let why = if busy { "Stop the program first".to_string() } else { runs.why_not() };
+        if busy {
+            if theme::primary_button_wide(ui, "Stop", "Shift+F5", RUN_W).clicked() {
                 self.stop();
                 self.debug_stop();
             }
-        } else {
-            let runs = self.runs();
-            let on = runs == Runs::Yes;
-            let why = runs.why_not();
-            let run = theme::primary_button_if(ui, on, "play", "Run").on_hover_text("Ctrl+F5").on_disabled_hover_text(why.as_str());
-            if run.clicked() {
-                self.pending = Some("run");
-            }
-            // A game's script has one way to run: Forge plays it, and it stops at breakpoints anyway.
-            let plays = self.script_here() && self.game().is_some();
-            if !plays && theme::enabled_group(ui, on, &why, |ui| theme::quiet_button(ui, "Debug", "F5")).inner.clicked() {
-                self.pending = Some("debug");
-            }
+        } else if theme::enabled_group(ui, on, &why, |ui| theme::primary_button_wide(ui, "Run", "Ctrl+F5", RUN_W)).inner.clicked() {
+            self.pending = Some("run");
         }
-        if let Some((code, took)) = self.last_run {
-            let ink = if code == Some(0) { theme::SUCCESS } else { theme::DANGER };
-            ui.label(RichText::new(format!("{:.2} s", took.as_secs_f32())).color(ink)).on_hover_text("How long the last run took");
+        // A game's script has one way to run: Forge plays it, and it stops at breakpoints anyway.
+        let plays = self.script_here() && self.game().is_some();
+        if !plays && theme::enabled_group(ui, on && !busy, &why, |ui| theme::quiet_button(ui, "Debug", "F5")).inner.clicked() {
+            self.pending = Some("debug");
         }
+        let place = egui::vec2(TOOK_W, size::CONTROL);
+        ui.allocate_ui_with_layout(place, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(TOOK_W);
+            if let Some((code, took)) = self.last_run {
+                let ink = if code == Some(0) { theme::SUCCESS } else { theme::DANGER };
+                ui.label(RichText::new(format!("{:.2} s", took.as_secs_f32())).color(ink)).on_hover_text("How long the last run took");
+            }
+        });
     }
 
     /// The one bar over the code: where the open file is, then Find, Split and Show.

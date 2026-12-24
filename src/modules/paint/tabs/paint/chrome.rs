@@ -429,8 +429,7 @@ impl Paint {
             if let Some(d) = doc.as_mut() {
                 // An open adjustment holds the layer: the menus that change pixels, layers or the selection wait.
                 let free = p.live.is_none();
-                crate::theme::enabled_group(ui, free, "Apply or cancel the open adjustment first", |ui| {
-                    p.edit_menu(ui, d);
+                crate::theme::enabled_group(ui, free, super::edit_menu::ADJUSTING, |ui| {
                     p.image_menu(ui, d);
                     p.layer_bar_menu(ui, d);
                     p.select_menu(ui, d);

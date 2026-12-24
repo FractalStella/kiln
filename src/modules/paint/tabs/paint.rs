@@ -548,6 +548,9 @@ impl Tab for Paint {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menus(ui);
     }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_edit_items(ui);
+    }
     fn has_file_items(&self) -> bool {
         true
     }
