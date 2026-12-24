@@ -565,3 +565,6 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 
 ## Plain words in Forge (UI plan 4.14, 2026-12-24)
 - Only compiled and code reviewed: no tests ran (new: `forge_uses_kilns_words`; changed: e2e `lint.rs`). No screen was looked at.
+
+## Rig look fixes (UI plan 9.2, 2026-12-24)
+- Not compiled here, no tests ran, not seen on screen. Try: Layers pictures (painted, text, liquid and hidden layers; after using an asset as a layer's texture; after switching files), the buttons at the foot of Layers and Bones at 1024x700, names in a rig with and without groups, and dragging and clicking the timeline's two scroll bars (Model too).

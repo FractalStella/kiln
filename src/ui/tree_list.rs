@@ -12,6 +12,24 @@ const FOLD_W: f32 = size::ICON + 2.0;
 const LOCK_W: f32 = 20.0;
 const LOCK_H: f32 = 18.0;
 
+/// The side of a row's picture, in a `size::ROW_TALL` row.
+pub const PICTURE: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
+
+/// A row's small picture: the texture (its id and size) over a checker, its shape kept. With none the square is left
+/// bare, for a kind icon, so the names line up either way.
+pub fn picture(ui: &mut egui::Ui, texture: Option<(egui::TextureId, egui::Vec2)>) -> (Rect, egui::Response) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(PICTURE, PICTURE), Sense::hover());
+    if let Some((id, size)) = texture {
+        crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
+        crate::ui::canvas2d::checker_with(ui.painter(), rect, PICTURE / 6.0, theme::CONTROL, theme::DOCK);
+        let at = Rect::from_center_size(rect.center(), size * (PICTURE / size.max_elem().max(1.0)));
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        ui.painter().image(id, at, uv, theme::NO_TINT);
+        ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
+    }
+    (rect, resp)
+}
+
 /// What the list draws itself, asked for in this order.
 pub enum Part {
     /// The eye: at the left end, or at the right one with `eye_right`.
@@ -202,3 +220,7 @@ impl<'a> Row<'a> {
         shown
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/tree_list/tests.rs"]
+mod tests;
