@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use eframe::egui::{Rect, Stroke, pos2, vec2};
 
 pub(super) fn open_path(p: &Path) {
@@ -1088,9 +1088,6 @@ impl Engine {
         let sel_class =
             self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
         let mut unsaved: Option<(String, u8)> = None;
-        let anchor = egui::Align2::CENTER_CENTER;
-        let enter: bool = theme::enter_ctx(ctx);
-        let esc: bool = theme::esc_pressed(ctx) && self.dlg.is_some();
         match &mut self.dlg {
             None => {}
             Some(Dlg::AddNode { parent, q, name }) => {
@@ -1105,8 +1102,8 @@ impl Engine {
                     scene3,
                 };
                 match picker.show(ctx) {
-                    crate::ui::dialog::Answer::Waiting => {}
-                    crate::ui::dialog::Answer::Main => {
+                    Answer::Waiting => {}
+                    Answer::Main => {
                         acts.extend(picker.add());
                         new_recent = Some(name.clone());
                         close = true;
@@ -1114,66 +1111,53 @@ impl Engine {
                     _ => close = true,
                 }
             }
-            Some(Dlg::FixErrors { count, first }) => {
-                window::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.set_width(380.0);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "The game cannot run until the errors in your scripts are fixed.{}",
-                            if *count > 0 { "" } else { "" }
-                        ))
-                        .size(crate::theme::text::BODY)
-                        .color(theme::TEXT),
-                    );
-                    ui.add_space(4.0);
-                    ui.label(egui::RichText::new(first.clone()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                    ui.add_space(8.0);
-                    theme::row(ui, |ui| {
-                        if theme::primary_button(ui, "", "Show problems", "Open the Problems panel").clicked() || enter {
-                            acts.push(Act::ShowProblems);
-                            close = true;
-                        }
-                        if crate::theme::btn(ui, "Close").clicked() || esc {
-                            close = true;
-                        }
-                    });
-                });
+            Some(Dlg::FixErrors { first }) => {
+                let answer = Dialog::new("Fix errors first").main("Show problems").tip("Open the Problems panel").cancel("Close").show(
+                    ctx,
+                    |ui, _| {
+                        ui.label("The game cannot run until the errors in your scripts are fixed.");
+                        ui.label(egui::RichText::new(first.as_str()).monospace().color(theme::TEXT_SECONDARY));
+                    },
+                );
+                if answer == Answer::Main {
+                    acts.push(Act::ShowProblems);
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::ClearCache) => {
-                window::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
+                let answer = Dialog::new("Clear the project cache").main("Clear it").show(ctx, |ui, _| {
+                    ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched.");
+                });
+                if answer == Answer::Main {
+                    acts.push(Act::ClearCache);
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::Instance { parent, q, list }) => {
-                window::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let qr = ui.add(crate::theme::kit::TextEdit::search(q, "Search scenes").desired_width(320.0));
-                    theme::autofocus(&qr);
+                let answer = Dialog::new("Place a scene").show(ctx, |ui, buttons| {
+                    ui.add(crate::theme::kit::TextEdit::search(q, "Search scenes").desired_width(f32::INFINITY));
                     let ql = q.to_lowercase();
                     egui::ScrollArea::vertical().max_height(280.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for s in list.iter() {
                             if !ql.is_empty() && !s.to_lowercase().contains(&ql) {
                                 continue;
                             }
-                            if crate::theme::kit::selectable_label(ui, false, s).clicked() {
+                            if crate::theme::kit::selectable_label(ui, false, shown_path(s)).clicked() {
                                 acts.push(Act::Call("instance", json!([parent.clone(), s]), Rk::Mut));
-                                close = true;
+                                buttons.pick(Answer::Main);
                             }
                         }
                         if list.is_empty() {
                             ui.label("No other scenes in this project yet.");
                         }
                     });
-                    if crate::theme::btn(ui, "Cancel").clicked() {
-                        close = true;
-                    }
                 });
+                close |= !answer.waiting();
             }
             Some(Dlg::NewScene { dir, name, root }) => {
-                window::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("Scene name").desired_width(260.0));
-                    theme::autofocus(&nr);
-                    let roots = ["Node2D", "Node3D", "Control", "Node"];
+                let roots = ["Node2D", "Node3D", "Control", "Node"];
+                let answer = Dialog::new("New scene").main("Create").show(ctx, |ui, buttons| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("Scene name").desired_width(f32::INFINITY));
                     crate::theme::kit::ComboBox::from_id_salt("newscene_root")
                         .selected_text(format!("Starts as: {}", super::kinds::label(roots[*root])))
                         .show_ui(ui, |ui| {
@@ -1181,34 +1165,25 @@ impl Engine {
                                 crate::theme::kit::selectable_value(ui, root, i, *r);
                             }
                         });
-                    let file = format!("{}.tscn", name.trim().trim_end_matches(".tscn"));
-                    let ok = !name.trim().is_empty() && !dir.join(&file).exists();
-                    ui.label(
-                        egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::TEXT_MUTED).size(crate::theme::text::BODY),
-                    );
-                    theme::row(ui, |ui| {
-                        crate::theme::enabled_group(ui, ok, "Type a name that is free and allowed", |ui| {
-                            if theme::primary_button(ui, "", "Create", "Enter").clicked() || (enter && ok) {
-                                let res = res_path(&proj, &dir.join(&file));
-                                let rn: String = name
-                                    .trim()
-                                    .trim_end_matches(".tscn")
-                                    .split('_')
-                                    .map(|w| {
-                                        let mut c = w.chars();
-                                        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-                                    })
-                                    .collect();
-                                unsaved =
-                                    Some((format!("{res}|{}|{}", roots[*root], if rn.is_empty() { "Root".to_string() } else { rn }), 9));
-                                close = true;
-                            }
-                        });
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
-                    });
+                    let file = dir.join(format!("{}.tscn", name.trim().trim_end_matches(".tscn")));
+                    let path = res_path(&proj, &file);
+                    ui.label(egui::RichText::new(shown_path(&path)).color(theme::TEXT_MUTED));
+                    buttons.off_when(name.trim().is_empty(), "Type a name first");
+                    buttons.off_when(file.exists(), "A scene with that name already exists");
                 });
+                if answer == Answer::Main {
+                    let stem = name.trim().trim_end_matches(".tscn");
+                    let res = res_path(&proj, &dir.join(format!("{stem}.tscn")));
+                    let rn: String = stem
+                        .split('_')
+                        .map(|w| {
+                            let mut c = w.chars();
+                            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+                        })
+                        .collect();
+                    unsaved = Some((format!("{res}|{}|{}", roots[*root], if rn.is_empty() { "Root".to_string() } else { rn }), 9));
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::NewScript { dir, name, attach, detached, kind, template }) => {
                 if super::scripts::new_script_window(ctx, dir, name, attach.as_ref(), detached, kind, template, &proj, acts) {
@@ -1216,142 +1191,114 @@ impl Engine {
                 }
             }
             Some(Dlg::NewFolder { dir, name }) => {
-                window::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(240.0));
-                    theme::autofocus(&nr);
-                    theme::row(ui, |ui| {
-                        if (theme::primary_button(ui, "", "Create", "Enter").clicked() || enter) && !name.trim().is_empty() {
-                            let made = dir.join(name.trim());
-                            let fresh = !made.exists();
-                            let _ = std::fs::create_dir_all(&made);
-                            if fresh {
-                                acts.push(Act::Created(vec![made]));
-                            }
-                            acts.push(Act::RefreshFiles);
-                            close = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
-                    });
-                });
+                let answer = dialog::ask_text(ctx, "New folder", name, "Folder name", "Create");
+                if answer == Answer::Main {
+                    let made = dir.join(name.trim());
+                    let fresh = !made.exists();
+                    let _ = std::fs::create_dir_all(&made);
+                    if fresh {
+                        acts.push(Act::Created(vec![made]));
+                    }
+                    acts.push(Act::RefreshFiles);
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::RenameFile { path, name }) => {
-                window::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(260.0));
-                    theme::autofocus(&nr);
+                let mut to = path.clone();
+                let answer = Dialog::new("Rename").main("Rename").show(ctx, |ui, buttons| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY));
                     crate::theme::note(
                         ui,
                         crate::theme::Tone::Teal,
                         "Scenes, scripts and settings that point at this file are updated too.",
                     );
-                    theme::row(ui, |ui| {
-                        if (theme::primary_button(ui, "", "Rename", "Enter").clicked() || enter) && !name.trim().is_empty() {
-                            let mut typed: String = name.trim().to_string();
-                            if let Some(ext) = path.extension().filter(|_| path.is_file()) {
-                                if !typed.contains('.') {
-                                    typed = format!("{typed}.{}", ext.to_string_lossy());
-                                }
-                            }
-                            let to = path.with_file_name(typed);
-                            if !to.exists() || super::history::same_file_other_case(path, &to) {
-                                acts.push(Act::RenameFile(path.clone(), to));
-                            } else {
-                                notify(Level::Error, "A file with that name already exists");
-                            }
-                            close = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
-                    });
+                    let mut typed: String = name.trim().to_string();
+                    if let Some(ext) = path.extension().filter(|_| path.is_file())
+                        && !typed.contains('.')
+                    {
+                        typed = format!("{typed}.{}", ext.to_string_lossy());
+                    }
+                    to = path.with_file_name(typed);
+                    buttons.off_when(name.trim().is_empty(), "Type a name first");
+                    buttons.off_when(to == *path, "Type a new name");
+                    buttons.off_when(
+                        to != *path && to.exists() && !super::history::same_file_other_case(path, &to),
+                        "A file with that name already exists",
+                    );
                 });
+                if answer == Answer::Main {
+                    acts.push(Act::RenameFile(path.clone(), to));
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::DeleteFile(path)) => {
-                window::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label(format!("Delete {}?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                    let users_id = egui::Id::unique(("delete_users", path.clone()));
-                    let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
-                        Some(found) => found,
-                        None => {
-                            let found = super::refs::users_of(&proj, path);
-                            ui.data_mut(|d| d.insert_temp(users_id, found.clone()));
-                            found
+                let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let answer = Dialog::new(if path.is_dir() { "Delete the folder" } else { "Delete the file" })
+                    .id("forge_delete")
+                    .main("Delete")
+                    .show(ctx, |ui, _| {
+                        ui.label(format!("Delete {file}?"));
+                        let users_id = egui::Id::unique(("delete_users", path.clone()));
+                        let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
+                            Some(found) => found,
+                            None => {
+                                let found = super::refs::users_of(&proj, path);
+                                ui.data_mut(|d| d.insert_temp(users_id, found.clone()));
+                                found
+                            }
+                        };
+                        if !users.is_empty() {
+                            let names: Vec<String> =
+                                users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
+                            let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
+                            crate::theme::note(
+                                ui,
+                                crate::theme::Tone::Gold,
+                                &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
+                            );
                         }
-                    };
-                    if !users.is_empty() {
-                        let names: Vec<String> =
-                            users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
-                        let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
-                        crate::theme::note(
-                            ui,
-                            crate::theme::Tone::Gold,
-                            &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
-                        );
-                    }
-                    crate::theme::note(ui, crate::theme::Tone::Teal, "It goes to the project's trash and Edit > Undo brings it back.");
-                    theme::row(ui, |ui| {
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() || enter {
-                            acts.push(Act::DeleteFile(path.clone()));
-                            close = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
-                        }
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "It goes to the project's trash and Edit > Undo brings it back.");
                     });
-                });
+                if answer == Answer::Main {
+                    acts.push(Act::DeleteFile(path.clone()));
+                }
+                close |= !answer.waiting();
             }
             Some(Dlg::Unsaved(target)) => {
-                window::Window::new("Unsaved changes").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label("The open scene has changes.");
-                    theme::row(ui, |ui| {
-                        if theme::primary_button(ui, "", "Save and open", "Enter").clicked() || enter {
-                            unsaved = Some((target.clone(), 1));
-                            close = true;
+                let answer = Dialog::new("Unsaved changes")
+                    .main("Save and open")
+                    .other("Discard", "The changes to the open scene are lost")
+                    .show(ctx, |ui, _| {
+                        ui.label("The open scene has changes.");
+                    });
+                match answer {
+                    Answer::Main => unsaved = Some((target.clone(), 1)),
+                    Answer::Other(_) => unsaved = Some((target.clone(), 2)),
+                    _ => {}
+                }
+                close |= !answer.waiting();
+            }
+            Some(Dlg::Uses { of, results }) => {
+                let title = format!("Uses of {of}");
+                let answer = Dialog::new(title).id("forge_uses").wide().cancel("Close").show(ctx, |ui, buttons| {
+                    egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
+                        if results.is_empty() {
+                            ui.label("Nothing found.");
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Discard").color(crate::theme::DANGER)).clicked() {
-                            unsaved = Some((target.clone(), 2));
-                            close = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            close = true;
+                        for (p, l, t) in results.iter() {
+                            theme::row(ui, |ui| {
+                                let place = format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1);
+                                if crate::theme::kit::link(ui, place).clicked() {
+                                    acts.push(Act::OpenAt(p.clone(), *l, 0));
+                                    buttons.pick(Answer::Main);
+                                }
+                                ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
+                            });
                         }
                     });
                 });
+                close |= !answer.waiting();
             }
-            Some(Dlg::Uses { of, results }) => {
-                window::Window::new(format!("Uses of {of}")).collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(
-                    ctx,
-                    |ui| {
-                        theme::dialog_look(ui);
-                        egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
-                            if results.is_empty() {
-                                ui.label("Nothing found.");
-                            }
-                            for (p, l, t) in results.iter() {
-                                theme::row(ui, |ui| {
-                                    let place = format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1);
-                                    if crate::theme::kit::link(ui, place).clicked() {
-                                        acts.push(Act::OpenAt(p.clone(), *l, 0));
-                                        close = true;
-                                    }
-                                    ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
-                                });
-                            }
-                        });
-                        if crate::theme::btn(ui, "Close").clicked() {
-                            close = true;
-                        }
-                    },
-                );
-            }
-        }
-        if esc {
-            close = true;
         }
         if let Some((t, mode)) = unsaved {
             match mode {
@@ -1380,9 +1327,6 @@ impl Engine {
             self.xf.x.recent_nodes.insert(0, class);
             self.xf.x.recent_nodes.truncate(8);
         }
-        if self.dlg.as_ref().is_some_and(|d| !matches!(d, Dlg::Unsaved(_) | Dlg::AddNode { .. })) && theme::pressed_outside_windows(ctx) {
-            close = true;
-        }
         if close {
             self.dlg = None;
         }
@@ -1410,6 +1354,11 @@ impl Engine {
         }
         out
     }
+}
+
+/// A project path as people read it: `scenes/main`, without `res://` and the scene ending.
+pub(super) fn shown_path(path: &str) -> &str {
+    path.trim_start_matches("res://").trim_end_matches(".tscn")
 }
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {
