@@ -1108,6 +1108,7 @@ impl Tab for FontTab {
         self.sync_textures(&ctx);
         self.status(ui);
         self.docks_ui(ui);
+        crate::ui::open_items::files(ui, "font");
         self.draw_bar(ui);
         match self.view {
             View::Draw => {

@@ -510,8 +510,13 @@ pub fn base_id(id: &str) -> &str {
 pub fn is_instance(id: &str) -> bool {
     id.contains(':')
 }
+/// The modules whose open files stand as tabs over their work (`ui::open_items`), each a copy of the module. The top bar
+/// shows such a module once.
+pub fn file_tabs(id: &str) -> bool {
+    matches!(base_id(id), "rig" | "fonts" | "ref")
+}
 pub fn multi(id: &str) -> bool {
-    matches!(base_id(id), "rig" | "engine")
+    file_tabs(id) || base_id(id) == "engine"
 }
 
 static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);

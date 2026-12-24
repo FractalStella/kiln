@@ -23,6 +23,7 @@ pub mod markdown;
 pub mod menu;
 pub mod mixer;
 pub mod nodekit;
+pub mod open_items;
 pub mod pointer;
 pub mod search;
 pub mod shortcuts_window;

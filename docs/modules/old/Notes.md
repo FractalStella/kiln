@@ -26,3 +26,4 @@
 
 - Outline is a tab beside Links (`notes/docks.rs`): the open note's headings (`formats::md::headings`); a click puts the caret there and scrolls the writing and the preview. Saved layouts get the tab through `Host::adopt`.
 - The bar has Quote, Code block, Picture and Table beside the older buttons (`block_at` in `notes.rs` for the three that work on lines). A picture is kept as before (`img/<id>` in the file, `![name](img:id)` in the text) and goes under the caret's line, else at the end.
+- 2026-12-24 (UI plan 9.2): The open notes are tabs over the writing (`ui::open_items::Strip`); closing one only puts its tab away. Which are open is not saved.

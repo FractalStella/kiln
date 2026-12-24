@@ -46,6 +46,8 @@ impl Shell {
                 let (top, bot) = (full.top() + 4.0, full.bottom() - 4.0);
                 let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                 let module = self.module;
+                // A module with file tabs has one tab here, whichever of its files shows.
+                let shown_here = module.map(|m| self.front_of(m));
                 let right = ui.scope_builder(
                     egui::UiBuilder::new()
                         .max_rect(egui::Rect::from_min_max(egui::pos2(full.left() + 200.0, top), egui::pos2(full.right() - 10.0, bot)))
@@ -62,13 +64,14 @@ impl Shell {
                 let width_of = |ts: &[String]| {
                     ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::TEXT).size().x + 22.0).sum::<f32>() + 4.0
                 };
-                let own_tab =
-                    module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x + TAB_ACTIVE_EXTRA);
+                let own_tab = module
+                    .map_or(0.0, |m| p.layout_no_wrap(self.title_of(m).to_string(), font.clone(), theme::TEXT).size().x + TAB_ACTIVE_EXTRA);
+                let fronts: Vec<&'static Module> = self.open.iter().copied().filter(|m| self.front_of(*m).id == m.id).collect();
                 let project = self.ws.active().map(|p| project_words(&p.about.name, full.width()));
                 let project_w =
                     project.as_ref().map_or(0.0, |t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::TEXT).size().x + PROJECT_EXTRA);
-                let least = KILN_TAB_ROOM + MENU_ROOM + project_w + own_tab + if self.open.len() > 1 { OTHER_TABS_LEAST } else { 0.0 };
-                let wanted: f32 = KILN_TAB_ROOM + MENU_ROOM + project_w + TAB_WANTED * self.open.len().clamp(1, 3) as f32;
+                let least = KILN_TAB_ROOM + MENU_ROOM + project_w + own_tab + if fronts.len() > 1 { OTHER_TABS_LEAST } else { 0.0 };
+                let wanted: f32 = KILN_TAB_ROOM + MENU_ROOM + project_w + TAB_WANTED * fronts.len().clamp(1, 3) as f32;
                 let reserve: f32 =
                     if (full.right() - right_w - 12.0) - (full.left() + wanted) >= width_of(&titles) { wanted } else { wanted.min(least) };
                 let room: f32 = ((full.right() - right_w - 12.0) - (full.left() + reserve)).max(60.0);
@@ -124,7 +127,7 @@ impl Shell {
                 let mut chips: Vec<(usize, egui::Rect)> = vec![];
                 let groups = self.prefs.tab_groups.clone();
                 let hidden = |m: &Module| {
-                    tab_groups::group_of(&groups, m.id).is_some_and(|k| groups[k].collapsed) && module.is_none_or(|c| c.id != m.id)
+                    tab_groups::group_of(&groups, m.id).is_some_and(|k| groups[k].collapsed) && shown_here.is_none_or(|c| c.id != m.id)
                 };
                 let chip_text = |k: usize| {
                     let g = &groups[k];
@@ -132,7 +135,7 @@ impl Shell {
                     if g.collapsed { format!("{n} {}", g.members.len()).trim().to_string() } else { n }
                 };
                 let chip_w = |k: usize| (p.layout_no_wrap(chip_text(k), seg_font.clone(), theme::TEXT).size().x + 16.0).max(16.0);
-                let listed: Vec<&'static Module> = self.open.iter().copied().filter(|m| !hidden(m)).collect();
+                let listed: Vec<&'static Module> = fronts.iter().copied().filter(|m| !hidden(m)).collect();
                 let chips_room: f32 = (0..groups.len())
                     .filter(|k| self.open.iter().any(|m| groups[*k].members.iter().any(|x| x == m.id)))
                     .map(|k| chip_w(k) + 4.0)
@@ -140,8 +143,8 @@ impl Shell {
                 let widths: Vec<f32> = listed
                     .iter()
                     .map(|m| {
-                        let text = p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x;
-                        let extra = if module.is_some_and(|c| c.id == m.id) || self.popped.iter().any(|o| o.m.id == m.id) {
+                        let text = p.layout_no_wrap(self.title_of(*m).to_string(), font.clone(), theme::TEXT).size().x;
+                        let extra = if shown_here.is_some_and(|c| c.id == m.id) || self.popped.iter().any(|o| o.m.id == m.id) {
                             TAB_ACTIVE_EXTRA
                         } else {
                             TAB_IDLE_EXTRA
@@ -149,7 +152,7 @@ impl Shell {
                         text + extra
                     })
                     .collect();
-                let current = module.and_then(|c| listed.iter().position(|o| o.id == c.id));
+                let current = shown_here.and_then(|c| listed.iter().position(|o| o.id == c.id));
                 let shown = tabs_that_fit(&widths, current, tabs_end - x - chips_room, 58.0);
                 let visible: Vec<&'static Module> = shown.iter().map(|i| listed[*i]).collect();
                 let spilled: Vec<&'static Module> =
@@ -157,8 +160,7 @@ impl Shell {
                 let end = if spilled.is_empty() { tabs_end } else { tabs_end - 58.0 };
                 let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
                 let mut chipped: Vec<usize> = vec![];
-                let strip: Vec<&'static Module> = self
-                    .open
+                let strip: Vec<&'static Module> = fronts
                     .iter()
                     .copied()
                     .filter(|m| {
@@ -238,12 +240,13 @@ impl Shell {
                     if hidden(m) {
                         continue;
                     }
-                    let on = module.is_some_and(|c| c.id == m.id);
+                    let on = shown_here.is_some_and(|c| c.id == m.id);
+                    let title = self.title_of(m);
                     let extra = if on || self.popped.iter().any(|o| o.m.id == m.id) { TAB_ACTIVE_EXTRA } else { TAB_IDLE_EXTRA };
-                    let natural = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x;
+                    let natural = clip.layout_no_wrap(title.to_string(), font.clone(), theme::TEXT).size().x;
                     let w = (natural + extra).min((end - x).max(extra + 24.0));
                     let name =
-                        if w + 0.5 < natural + extra { theme::elide(&clip, m.title, &font, w - extra, false) } else { m.title.to_string() };
+                        if w + 0.5 < natural + extra { theme::elide(&clip, title, &font, w - extra, false) } else { title.to_string() };
                     let g = clip.layout_no_wrap(name, font.clone(), theme::TEXT);
                     let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot));
                     x += w + 4.0;
@@ -272,13 +275,7 @@ impl Shell {
                         if on { theme::TEXT } else { theme::TEXT_SECONDARY },
                     );
                     let popped = self.popped.iter().find(|p| p.m.id == m.id).map(|p| p.dirty_shown);
-                    let unsaved = if let Some(d) = popped {
-                        d
-                    } else if on {
-                        self.dirty_shown
-                    } else {
-                        self.docs.get(m.id).is_some_and(|d| d.unsaved)
-                    };
+                    let unsaved = popped.unwrap_or_else(|| self.shows_unsaved(m));
                     let pr = if on || popped.is_some() {
                         egui::Rect::from_center_size(egui::pos2(r.right() - 34.0, r.center().y), vec2(18.0, 18.0))
                     } else {
@@ -332,8 +329,8 @@ impl Shell {
                         }
                     }
                     let resp = resp.on_hover_text(m.blurb);
-                    let at = self.open.iter().position(|o| o.id == m.id).unwrap_or(0);
-                    let tabs = self.open.len();
+                    let at = fronts.iter().position(|o| o.id == m.id).unwrap_or(0);
+                    let tabs = fronts.len();
                     crate::ui::menu::right_click_under(&resp, |ui| {
                         if popped.is_some() {
                             if crate::ui::menu::item(ui, "open", "Focus window").clicked() {
@@ -458,30 +455,33 @@ impl Shell {
                     }
                 }
                 for op in ops {
-                    let mut order: Vec<String> = self.open.iter().map(|m| m.id.to_string()).collect();
+                    let mut order: Vec<String> = fronts.iter().map(|m| m.id.to_string()).collect();
                     let closing = tab_groups::apply(&mut order, &mut self.prefs.tab_groups, &op);
-                    self.open.sort_by_key(|m| order.iter().position(|o| o == m.id).unwrap_or(usize::MAX));
-                    for id in closing {
-                        if let Some(m) = self.open.iter().find(|o| o.id == id) {
-                            self.tab_closing.push(m.id);
-                        }
+                    let place: HashMap<&'static str, usize> = self
+                        .open
+                        .iter()
+                        .map(|m| (m.id, order.iter().position(|o| o == self.front_of(*m).id).unwrap_or(usize::MAX)))
+                        .collect();
+                    self.open.sort_by_key(|m| place.get(m.id).copied().unwrap_or(usize::MAX));
+                    for m in fronts.iter().filter(|m| closing.iter().any(|id| id == m.id)) {
+                        self.tab_closing.extend(self.files_of(*m).iter().map(|o| o.id));
                     }
                 }
                 if !spilled.is_empty() {
                     let at = x.min(tabs_end - 52.0);
                     x = at + 56.0;
                     let more = egui::Rect::from_min_max(egui::pos2(at, top + 5.0), egui::pos2(at + 52.0, bot - 3.0));
-                    let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
+                    let dirty = spilled.iter().any(|m| self.shows_unsaved(*m));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
                         let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
                         crate::theme::kit::menu_button(ui, if dirty { more.color(theme::ACCENT) } else { more }, |ui| {
                             ui.set_min_width(190.0);
                             for m in &spilled {
-                                let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
+                                let mark = if self.shows_unsaved(*m) { "  •" } else { "" };
                                 ui.horizontal(|ui| {
                                     if ui
                                         .add(
-                                            crate::theme::kit::Button::new(format!("{}{mark}", m.title))
+                                            crate::theme::kit::Button::new(format!("{}{mark}", self.title_of(*m)))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .wide(150.0),
                                         )
@@ -542,14 +542,18 @@ impl Shell {
                 }
             });
         if let Some(id) = close {
-            if !busy {
+            let files = suite::module(id).map(|m| self.files_of(m)).unwrap_or_default();
+            if !busy && files.len() > 1 {
+                self.tab_closing.extend(files.iter().map(|o| o.id));
+                ui.ctx().request_repaint();
+            } else if !busy {
                 self.request(Act::CloseTab(id), ui.ctx());
                 if self.unsaved_popped() == Some(id) {
                     ui.ctx().send_viewport_cmd_to(pop_vid(id), egui::ViewportCommand::Focus);
                     ui.ctx().request_repaint_of(pop_vid(id));
                 }
             }
-        } else if !busy && self.unsaved.is_none() && !self.tab_closing.is_empty() {
+        } else if !busy && self.unsaved.is_none() && self.dlg.is_none() && !self.tab_closing.is_empty() {
             let id = self.tab_closing.remove(0);
             if self.open.iter().any(|o| o.id == id) {
                 self.request(Act::CloseTab(id), ui.ctx());
@@ -557,11 +561,11 @@ impl Shell {
             ui.ctx().request_repaint();
         }
         if let Some(t) = go {
-            self.switch_to(t);
+            self.switch_to(t.map(|m| self.last_file_of(m)));
         }
         if let Some(m) = pop {
             if !busy {
-                self.pop_out(m, &ctx);
+                self.pop_out(self.last_file_of(m), &ctx);
             }
         }
         if let Some(m) = newtab {
@@ -628,7 +632,7 @@ impl Shell {
         let m = self.module;
         // A module whose Ctrl+N makes one of its own documents (a canvas) keeps the keys on that row.
         let own_new = m.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
-        if file_row(ui, "plus", &format!("New {}", m.map_or("project", |m| m.title)), if own_new { "" } else { "Ctrl+N" }) {
+        if file_row(ui, "plus", &format!("New {}", m.map_or("project", |m| self.title_of(m))), if own_new { "" } else { "Ctrl+N" }) {
             self.request(Act::New, ctx);
             ui.close();
         }
@@ -721,7 +725,7 @@ impl Shell {
         theme::look::focus_ring(ui, &resp);
         theme::glyph(ui.painter(), "menu", rect.center(), state.tool_ink());
         let tip = match module {
-            Some(m) => format!("{} menu", m.title),
+            Some(m) => format!("{} menu", self.title_of(m)),
             None => "File".to_string(),
         };
         let resp = resp.on_hover_text(tip);
@@ -741,7 +745,7 @@ impl Shell {
                         ui.separator();
                         crate::theme::enabled_group(ui, !busy, BUSY, |ui| {
                             self.save_row(ui, ctx);
-                            crate::ui::menu::sub(ui, "folder", &format!("{} file", m.title), |ui| {
+                            crate::ui::menu::sub(ui, "folder", &format!("{} file", self.title_of(m)), |ui| {
                                 self.open_rows(ui, ctx);
                                 ui.separator();
                                 self.file_rows(ui, ctx);

@@ -181,7 +181,12 @@ impl Shell {
     fn last_key(&self, module: &str) -> String {
         self.ws.current.as_ref().map_or_else(|| module.to_string(), |f| format!("{module}@{}", f.display()))
     }
+    /// The files side by side in one module are remembered as that module's.
+    fn file_owner(module: &str) -> &str {
+        if suite::file_tabs(module) { suite::base_id(module) } else { module }
+    }
     pub(super) fn remember_file(&mut self, module: &str, p: &std::path::Path) {
+        let module = Self::file_owner(module);
         self.prefs.add_recent(module, p);
         let key = self.last_key(module);
         if key != module && self.ws.owner(p) == self.ws.current.as_deref() {
@@ -633,10 +638,15 @@ impl Shell {
         ctx.request_repaint();
     }
     pub(super) fn recent_here(&self, module: &str) -> Vec<PathBuf> {
+        let module = Self::file_owner(module);
         let here = self.ws.current.as_deref();
         self.prefs.recent(module).into_iter().filter(|p| self.ws.owner(p) == here).collect()
     }
     pub(super) fn forget_last_file(&mut self, module: &str) {
+        // Another file beside it is still the last one.
+        if suite::file_tabs(module) && suite::is_instance(module) {
+            return;
+        }
         let key = self.last_key(module);
         self.prefs.last_by.remove(&key);
         let here = self.ws.current.as_deref();

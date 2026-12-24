@@ -660,6 +660,7 @@ impl Tab for RefBoard {
         if !self.loading.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+        crate::ui::open_items::files(ui, "image");
         self.bar(ui);
         self.status_bar(ui);
         self.tool_column(ui);

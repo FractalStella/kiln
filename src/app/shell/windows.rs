@@ -136,7 +136,7 @@ impl Shell {
                                 .and_then(|p| p.file_name())
                                 .map_or("The untitled file".to_string(), |n| format!("\"{}\"", n.to_string_lossy()))
                         };
-                        format!("{n} in Kiln {}", suite::module(id).map_or(id, |m| m.title))
+                        format!("{n} in Kiln {}", suite::module(id).map_or(id, |m| self.title_of(m)))
                     }
                     _ => self.module.map_or(String::new(), |m| format!("{} in Kiln {}", name, m.title)),
                 };
@@ -204,6 +204,8 @@ impl Shell {
                     self.perform(act, ctx);
                 }
                 Answer::Cancel => {
+                    // It was one of several being closed: the rest stays open too.
+                    self.tab_closing.clear();
                     if matches!(act, Act::Close) {
                         crate::update::cancel_relaunch();
                     }
@@ -363,7 +365,13 @@ impl Shell {
         if self.module.is_some() {
             self.prefs.tab = Some(self.tabs[self.cur].id().to_string());
         }
-        self.prefs.open_tabs = self.open.iter().filter(|m| !suite::is_instance(m.id)).map(|m| m.id.to_string()).collect();
+        self.prefs.open_tabs.clear();
+        for m in self.open.iter().filter(|m| suite::file_tabs(m.id) || !suite::is_instance(m.id)) {
+            let id = suite::base_id(m.id);
+            if !self.prefs.open_tabs.iter().any(|o| o == id) {
+                self.prefs.open_tabs.push(id.to_string());
+            }
+        }
         self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
         self.prefs.update_channel = crate::update::chosen();
         self.prefs.density = theme::density();

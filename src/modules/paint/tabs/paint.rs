@@ -605,7 +605,7 @@ impl Tab for Paint {
         }
         // Directly under Kiln's top bar, above the tool bar (the accepted picture): the bar's options belong to the canvas
         // the tab shows.
-        self.canvas_tabs_row(ui, cx, &mut doc);
+        self.canvas_tabs(ui, cx, &mut doc);
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }

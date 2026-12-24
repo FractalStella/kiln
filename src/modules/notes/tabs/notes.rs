@@ -249,6 +249,8 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
 struct NoteDrag(usize);
 
 pub struct Notes {
+    /// The notes with a tab over the writing, in order, by `open_items::by_name`.
+    tabs: Vec<(String, usize)>,
     imgs: HashMap<u32, std::sync::Arc<Vec<u8>>>,
     tex: HashMap<u32, egui::TextureHandle>,
     new_folder: Option<String>,
@@ -351,6 +353,7 @@ impl Notes {
     }
     fn fresh() -> Notes {
         Notes {
+            tabs: vec![],
             imgs: HashMap::new(),
             tex: HashMap::new(),
             new_folder: None,
@@ -650,6 +653,37 @@ impl Notes {
             },
         );
     }
+    /// The open notes as tabs. A tab that is closed stays in the Notes panel.
+    fn note_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::open_items::{self, Item, Picture, Strip};
+        let keys = open_items::by_name(self.doc.notes.iter().map(|n| n.title.as_str()));
+        let cur = keys.get(self.cur).cloned();
+        open_items::settle(&mut self.tabs, &keys, cur.as_ref());
+        let notes = &self.doc.notes;
+        let mut new = false;
+        let strip = Strip { id: "note_tabs", thing: "note", open: &mut self.tabs, cur };
+        let out = strip.show(
+            ui,
+            |k| {
+                let n = &notes[keys.iter().position(|o| o == k)?];
+                Some(Item { name: n.title.clone(), tip: n.folder.clone(), unsaved: false, picture: Picture::Glyph("note") })
+            },
+            |ui| new = theme::icon_btn(ui, "plus", "New note").clicked(),
+        );
+        if let Some(i) = out.show.or(out.rename.clone()).and_then(|k| keys.iter().position(|o| *o == k))
+            && i != self.cur
+        {
+            self.cur = i;
+            self.end_naming();
+        }
+        if out.rename.is_some() {
+            self.todo.push(actions::RENAME.id);
+        }
+        if new {
+            self.todo.push(actions::NEW.id);
+        }
+    }
+
     /// The open note, under the bar; with no note yet, how to make one.
     fn work(&mut self, ui: &mut egui::Ui) {
         let frame = egui::Frame::new().fill(theme::BACKGROUND);
@@ -665,6 +699,7 @@ impl Notes {
             });
             return;
         }
+        self.note_tabs(ui);
         self.bar(ui);
         egui::CentralPanel::default().frame(frame.inner_margin(egui::Margin::same(size::INSET as i8))).show(ui, |ui| match self.view {
             0 => self.edit_pane(ui),

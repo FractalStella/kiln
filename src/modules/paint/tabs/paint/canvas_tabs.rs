@@ -3,9 +3,7 @@
 //! the canvas away; it stays in the project and in the list the + opens. Delete canvas is in File.
 use super::{Dialog, Doc, Paint};
 use crate::modules::*;
-use egui::pos2;
-
-use crate::theme::SPACE_XS;
+use crate::ui::open_items::{self, Item, Picture, Strip};
 
 impl Paint {
     pub(super) fn open_tab(&mut self, id: u32) {
@@ -14,117 +12,64 @@ impl Paint {
         }
     }
 
-    /// Puts a canvas away from the strip. The last tab cannot be closed (Paint always shows a canvas when it has one).
-    pub(super) fn close_tab(&mut self, id: u32) {
-        let Some(at) = self.canvases.open.iter().position(|t| *t == id) else { return };
-        if self.canvases.open.len() <= 1 {
-            return;
-        }
-        self.canvases.open.remove(at);
-        // Reopened later, it is placed afresh rather than over a canvas laid there since.
-        self.board.board_pos.remove(&id);
-        if self.canvases.cur == Some(id) {
-            let next = self.canvases.open[at.min(self.canvases.open.len() - 1)];
-            self.select_tex(next);
-        }
-    }
-
-    /// Closes every tab but `keep`'s; like `close_tab`, the closed canvases are placed afresh when reopened.
-    pub(super) fn close_other_tabs(&mut self, keep: u32) {
-        self.canvases.open.retain(|t| *t == keep);
-        self.board.board_pos.retain(|t, _| *t == keep);
-        self.select_tex(keep);
-    }
-
     /// The tab `by` places after (or before) the open one, wrapping round.
     pub(super) fn step_canvas(&mut self, by: i32) {
-        let n = self.canvases.open.len() as i32;
-        let Some(at) = self.canvases.cur.and_then(|c| self.canvases.open.iter().position(|t| *t == c)) else { return };
-        if n > 1 {
-            let to = self.canvases.open[(at as i32 + by).rem_euclid(n) as usize];
+        if let Some(to) = open_items::step(&self.canvases.open, self.canvases.cur.as_ref(), by) {
             self.select_tex(to);
         }
     }
 
     /// Keeps the strip to canvases that exist and makes sure the open one has its tab.
     pub(super) fn tidy_tabs(&mut self, ids: &[u32]) {
-        self.canvases.open.retain(|t| ids.contains(t));
-        self.board.board_pos.retain(|t, _| ids.contains(t));
-        if let Some(c) = self.canvases.cur {
-            self.open_tab(c);
-        }
+        open_items::settle(&mut self.canvases.open, ids, self.canvases.cur.as_ref());
+        self.forget_places();
     }
 
-    pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let mut pick: Option<u32> = None;
-        let mut close: Option<u32> = None;
-        let mut others: Option<u32> = None;
-        let mut rename: Option<u32> = None;
+    /// A canvas that was put away is placed afresh when reopened, rather than over one laid there since.
+    fn forget_places(&mut self) {
+        let open = &self.canvases.open;
+        self.board.board_pos.retain(|t, _| open.contains(t));
+    }
+
+    /// The open canvases as tabs, in the first row under the top bar.
+    pub(super) fn canvas_tabs(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let mut open = std::mem::take(&mut self.canvases.open);
         let mut new = false;
-        let single = self.canvases.open.len() <= 1;
-        crate::ui::tabs::scroll(ui, "paint_tab_scroll", |ui| {
-            ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
-            for &id in &self.canvases.open {
-                let Some(t) = cx.shared.texture(id) else { continue };
-                let name = t.name.clone();
-                let tab = crate::ui::tabs::Document {
-                    name: &name,
-                    open: self.canvases.cur == Some(id),
-                    unsaved: false,
-                    close: (!single).then_some("Close canvas"),
-                };
-                let thumb = self.canvases.thumbs.get(&id);
-                let out = crate::ui::tabs::document(ui, &tab, |p, tr| {
-                    p.rect_filled(tr, SPACE_XS, crate::theme::BACKGROUND);
-                    if let Some((_, th)) = thumb {
-                        let s = th.size_vec2();
-                        let ir = egui::Rect::from_center_size(tr.center(), s * (tr.width() / s.x.max(s.y)));
-                        p.image(th.id(), ir, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-                    }
-                });
-                let resp = out.tab.on_hover_text(format!("{name}: click to open, middle-click or × to close the tab"));
-                if out.closed {
-                    close = Some(id);
-                } else if resp.clicked() {
-                    pick = Some(id);
-                }
-                crate::ui::menu::right_click(&resp, |ui| {
-                    if crate::ui::menu::item(ui, "rename", "Rename…").clicked() {
-                        rename = Some(id);
+        let looks: Vec<(u32, String, Option<egui::TextureHandle>)> = open
+            .iter()
+            .filter_map(|id| Some((*id, cx.shared.texture(*id)?.name.clone(), self.canvases.thumbs.get(id).map(|t| t.1.clone()))))
+            .collect();
+        let strip = Strip { id: "paint_canvas_tabs", thing: "canvas", open: &mut open, cur: self.canvases.cur };
+        let out = strip.show(
+            ui,
+            |id| {
+                let (_, name, thumb) = looks.iter().find(|l| l.0 == *id)?;
+                let tip = format!("{name}: click to open, middle-click or × to close the tab");
+                let picture = thumb.clone().map_or(Picture::Glyph("image"), Picture::Image);
+                Some(Item { name: name.clone(), tip, unsaved: false, picture })
+            },
+            // New canvas, or one the project has already: every canvas is a click away from its tab.
+            |ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "plus", "New canvas, or open another one")).stays_open().show(|ui| {
+                    if crate::ui::menu::item(ui, "plus", "New canvas…").clicked() {
+                        new = true;
                         ui.close();
                     }
-                    crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
-                        if crate::ui::menu::item(ui, "close", "Close tab").clicked() {
-                            close = Some(id);
-                            ui.close();
-                        }
-                        if crate::ui::menu::item(ui, "close", "Close other tabs").clicked() {
-                            others = Some(id);
-                            ui.close();
-                        }
-                    });
+                    ui.separator();
+                    self.gallery(ui, cx, doc);
                 });
-            }
-            // New canvas, or one the project has already: every canvas is a click away from its tab.
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "plus", "New canvas, or open another one")).stays_open().show(|ui| {
-                if crate::ui::menu::item(ui, "plus", "New canvas…").clicked() {
-                    new = true;
-                    ui.close();
-                }
-                ui.separator();
-                self.gallery(ui, cx, doc);
-            });
-        });
-        if let Some(id) = pick {
+            },
+        );
+        // The gallery may have opened one meanwhile.
+        let since = std::mem::replace(&mut self.canvases.open, open);
+        for id in since {
+            self.open_tab(id);
+        }
+        if let Some(id) = out.show {
             self.select_tex(id);
         }
-        if let Some(id) = close {
-            self.close_tab(id);
-        }
-        if let Some(keep) = others {
-            self.close_other_tabs(keep);
-        }
-        if let Some(id) = rename {
+        self.forget_places();
+        if let Some(id) = out.rename {
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
             self.dialog = Some(Dialog::Rename { id, name });
         }

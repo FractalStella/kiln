@@ -57,6 +57,8 @@ const DARK_INK: f32 = 0.4;
 const INK_LIFT: f32 = 0.7;
 
 pub struct Brushes {
+    /// The brushes with a tab over the paper, in order, by `open_items::by_name`.
+    open: Vec<(String, usize)>,
     set: Vec<Brush>,
     info: SetInfo,
     seen: (Vec<Brush>, SetInfo),
@@ -78,6 +80,31 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 impl Brushes {
+    /// The open brushes of the set as tabs. A tab that is closed stays in the set.
+    fn brush_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::open_items::{self, Item, Picture, Strip};
+        let keys = open_items::by_name(self.set.iter().map(|b| b.name.as_str()));
+        let cur = keys.get(self.info.cur).cloned();
+        open_items::settle(&mut self.open, &keys, cur.as_ref());
+        let mut new = false;
+        let strip = Strip { id: "brush_tabs", thing: "brush", open: &mut self.open, cur };
+        let out = strip.show(
+            ui,
+            |k| Some(Item { name: k.0.clone(), tip: String::new(), unsaved: false, picture: Picture::Glyph("brush") }),
+            |ui| new = theme::icon_btn(ui, "plus", "New brush").clicked(),
+        );
+        if let Some(i) = out.show.or(out.rename.clone()).and_then(|k| keys.iter().position(|o| *o == k)) {
+            self.info.cur = i;
+        }
+        if out.rename.is_some() {
+            docks::bring_settings(ui.ctx());
+            crate::theme::focus_field(ui.ctx(), "brushes_name");
+        }
+        if new {
+            self.todo.push("new".into());
+        }
+    }
+
     fn delete_question(&mut self, ctx: &egui::Context) {
         let Some(name) = self.set.get(self.info.cur).filter(|_| self.ask_delete).map(|b| b.name.clone()) else { return };
         let answer = dialog::confirm(ctx, "Delete brush", format!("Delete \"{name}\" from this set?"), "Delete");
@@ -90,6 +117,7 @@ impl Brushes {
 
     fn fresh() -> Brushes {
         Brushes {
+            open: vec![],
             set: vec![model::preset("Inking pen")],
             info: SetInfo::default(),
             seen: (vec![], SetInfo::default()),
@@ -266,6 +294,7 @@ impl Tab for Brushes {
             self.info.cur = self.set.len() - 1;
         }
 
+        self.brush_tabs(ui);
         theme::module_bar(
             ui,
             "br_top",
@@ -341,7 +370,9 @@ impl Tab for Brushes {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;
-        *self = Brushes { rev, ..Brushes::fresh() };
+        // An undo loads as well: the tabs stay.
+        let open = std::mem::take(&mut self.open);
+        *self = Brushes { rev, open, ..Brushes::fresh() };
         let mut names: Vec<&String> = e.keys().filter(|k| k.starts_with("brush_") && k.ends_with(".kbrush")).collect();
         names.sort();
         let set: Vec<Brush> = names.iter().filter_map(|k| Brush::from_zip(&e[*k])).collect();
