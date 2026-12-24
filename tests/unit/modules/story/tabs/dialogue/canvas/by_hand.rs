@@ -253,6 +253,7 @@ fn the_sample_and_tidy_leave_no_node_on_another() {
 #[test]
 fn a_kind_from_the_bar_goes_after_the_selected_node_or_stands_alone() {
     let (mut h, _, b) = setup();
+    let before = h.state().d.graphs[0].nodes.len();
     h.state_mut().sel = b.clone();
     h.run_steps(2);
     h.state_mut().add_after_selected(Some(1));
@@ -263,7 +264,7 @@ fn a_kind_from_the_bar_goes_after_the_selected_node_or_stands_alone() {
     // Nothing selected: the node is added in the view, connected to nothing.
     h.state_mut().cv.view.add_kind(0, None, None);
     h.run_steps(3);
-    assert_eq!(h.state().d.graphs[0].nodes.len(), 4);
+    assert_eq!(h.state().d.graphs[0].nodes.len(), before + 2);
 }
 #[test]
 fn the_bar_zooms_about_the_middle() {
