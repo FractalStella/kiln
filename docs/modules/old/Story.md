@@ -36,3 +36,5 @@ Node canvas, the picked node in the Properties panel, characters list; play-thro
 - Lines are shown without their marks (`canvas::line_job`: cards and play test; `runner::plain` for the words alone).
 - Groups and bends stay in the story's own form (`Group::members`, `Node::bends`); `Script::save_layout` writes them back.
 - 2026-12-23 (UI plan 7.2): the play test's Follow keeps the played node in the middle. Ink text that does not read correctly is kept while its panel is away. The bar's Play test starts from the start; when the panel was out of sight it goes on where it was.
+
+- 2026-12-24 (UI plan 9.2): a conversation opens at full size at its start (`nodekit::View::open_at`), Fit shows all of it. A wire goes round the cards in its way by itself (`nodekit::round`); a drag bends it from there. The map in the corner is `Habits::map`. The kind's colour is the tile behind its icon, or the card's left edge when only names show. Play test is only a panel: Start and "From the selected node" are in it; Tidy and Fit are at the right of the bar.

@@ -125,20 +125,17 @@ fn a_conversation_opens_at_full_size() {
     assert_eq!(h.state().cv.view.scale(), 1.0, "body text is text::BODY on screen, details text::SMALL");
 }
 #[test]
-fn a_large_conversation_opens_with_every_node_in_view() {
+fn a_large_conversation_opens_readable_at_its_start() {
     let (mut h, _, b) = setup();
     let t = h.state_mut();
     let gi = t.gi().unwrap();
     t.d.graphs[gi].nodes.iter_mut().find(|n| n.id == b).unwrap().x = 2400.0;
-    t.cv.fit_next = true;
-    // The second size is a dock that opens beside it.
-    for size in [vec2(1200.0, 700.0), vec2(800.0, 500.0)] {
-        h.set_size(size);
-        h.run_steps(3);
-        let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
-        let all: Vec<Rect> = h.state().d.graphs[gi].nodes.iter().map(node_rect).collect();
-        assert!(all.iter().all(|r| area.contains(at(&h, r.min)) && area.contains(at(&h, r.max))), "{size:?}");
-    }
+    t.cv.open_next = true;
+    h.run_steps(3);
+    assert_eq!(h.state().cv.view.scale(), 1.0);
+    let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
+    let start = h.state().d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Start).map(node_rect).unwrap();
+    assert!(area.contains(at(&h, start.min)) && area.contains(at(&h, start.max)));
 }
 #[test]
 fn the_marks_of_a_line_take_no_room_on_its_card() {
