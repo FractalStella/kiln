@@ -87,6 +87,7 @@ fn prefs_file() -> Option<PathBuf> {
 }
 
 const CATS: [&str; 6] = ["Interface", "2D and 3D", "File system", "Autosave", "Output", "Run"];
+const CAT_ICONS: [&str; 6] = ["frame", "box", "script", "history", "bug", "play"];
 const ACCENTS: [(&str, Color32); 4] =
     [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
 
@@ -97,7 +98,7 @@ const ITEMS: [(usize, &str, &str, &str); 17] = [
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
     (0, "tooltip_delay", "Tooltip delay (seconds)", "How long to hover before a tip appears"),
-    (1, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
+    (1, "grid_size", "Grid size", "Spacing of the scene grid for new scenes"),
     (1, "snap_step", "Snap step", "Distance moved when snapping"),
     (1, "look_sensitivity", "Camera sensitivity", "Mouse speed for orbit and look"),
     (1, "invert_x", "Invert horizontal look", "Flip left and right when orbiting"),
@@ -110,7 +111,7 @@ const ITEMS: [(usize, &str, &str, &str); 17] = [
     (
         4,
         "show_known_godot_messages",
-        "Show known Godot messages",
+        "Show known engine messages",
         "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default",
     ),
 ];
@@ -141,9 +142,9 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
 fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
     match id {
         "ui_scale" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.ui_scale, 0.6..=2.5).step_by(0.05))),
-        "compact" => drop(crate::theme::kit::checkbox(ui, &mut prefs.compact, "")),
+        "compact" => drop(crate::theme::kit::switch(ui, &mut prefs.compact, "", "Compact density")),
         "tooltip_delay" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.tooltip_delay, 0.0..=3.0).step_by(0.05))),
-        "confirm_discard" => drop(crate::theme::kit::checkbox(ui, &mut prefs.confirm_discard, "")),
+        "confirm_discard" => drop(crate::theme::kit::switch(ui, &mut prefs.confirm_discard, "", "Ask before discarding changes")),
         "accent" => {
             crate::theme::kit::ComboBox::from_id_salt("ep_accent").selected_text(ACCENTS[prefs.accent as usize % 4].0).show_ui(ui, |ui| {
                 for (index, (name, _)) in ACCENTS.iter().enumerate() {
@@ -154,18 +155,20 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "grid_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
         "snap_step" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),
         "look_sensitivity" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.look_sensitivity, 0.1..=5.0))),
-        "invert_x" => drop(crate::theme::kit::checkbox(ui, &mut prefs.invert_x, "")),
-        "invert_y" => drop(crate::theme::kit::checkbox(ui, &mut prefs.invert_y, "")),
+        "invert_x" => drop(crate::theme::kit::switch(ui, &mut prefs.invert_x, "", "Invert horizontal look")),
+        "invert_y" => drop(crate::theme::kit::switch(ui, &mut prefs.invert_y, "", "Invert vertical look")),
         "freelook_keys" => {
             crate::theme::kit::selectable_value(ui, &mut prefs.freelook_keys, 0, "WASD");
             crate::theme::kit::selectable_value(ui, &mut prefs.freelook_keys, 1, "Arrows");
         }
-        "show_hidden" => drop(crate::theme::kit::checkbox(ui, &mut prefs.show_hidden, "")),
+        "show_hidden" => drop(crate::theme::kit::switch(ui, &mut prefs.show_hidden, "", "Show hidden files")),
         "new_file_dir" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
         "autosave_minutes" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
-        "show_known_godot_messages" => drop(crate::theme::kit::checkbox(ui, &mut prefs.show_known_godot_messages, "")),
-        "clear_output_each_run" => drop(crate::theme::kit::checkbox(ui, &mut prefs.clear_output_each_run, "")),
-        "restore_scenes" => drop(crate::theme::kit::checkbox(ui, &mut prefs.restore_scenes, "")),
+        "show_known_godot_messages" => {
+            drop(crate::theme::kit::switch(ui, &mut prefs.show_known_godot_messages, "", "Show known engine messages"))
+        }
+        "clear_output_each_run" => drop(crate::theme::kit::switch(ui, &mut prefs.clear_output_each_run, "", "Clear the output on Play")),
+        "restore_scenes" => drop(crate::theme::kit::switch(ui, &mut prefs.restore_scenes, "", "Reopen scene tabs")),
         _ => {}
     }
 }
@@ -218,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::ui::menu::item(ui, "book", &keymap::KEYS.row("Reference: Ember, Kiln and Godot...", "reference")).clicked() {
+        if crate::ui::menu::item(ui, "book", &keymap::KEYS.row("Reference...", "reference")).clicked() {
             self.show_reference(None);
             ui.close();
         }
@@ -288,7 +291,7 @@ impl Engine {
         }
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let answer =
-            Dialog::new("Editor settings").id("forge_editor_prefs").width(560.0).height(480.0).cancel("Close").show(ctx, |ui, _| {
+            Dialog::new("Editor settings").id("forge_editor_prefs").width(720.0).height(480.0).cancel("Close").show(ctx, |ui, _| {
                 ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
                 // Moved here from the Editor menu (user, 2026-12-21).
                 if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
@@ -299,9 +302,11 @@ impl Engine {
                 ui.horizontal_top(|ui| {
                     if query.is_empty() {
                         ui.vertical(|ui| {
-                            ui.set_width(120.0);
+                            ui.set_width(150.0);
                             for (index, name) in CATS.iter().enumerate() {
-                                crate::theme::kit::selectable_value(ui, &mut self.xf.x.ep.cat, index, *name);
+                                if crate::theme::kit::side_row(ui, name, CAT_ICONS[index], self.xf.x.ep.cat == index).clicked() {
+                                    self.xf.x.ep.cat = index;
+                                }
                             }
                         });
                         ui.separator();
@@ -332,7 +337,7 @@ impl Engine {
                                     shown += rows.len();
                                     crate::theme::kit::section_card(ui, name, "", "sliders", |ui| {
                                         for (_, id, label, tip) in rows {
-                                            crate::theme::kit::form_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
+                                            crate::theme::kit::setting_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
                                         }
                                     });
                                 }

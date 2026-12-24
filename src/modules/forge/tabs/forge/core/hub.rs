@@ -464,7 +464,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
     (
         "set_property",
         "Set a node property",
-        &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (Godot text)", K::Text)],
+        &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (as in scene files)", K::Text)],
     ),
     ("call", "Call a method", &[f("node", "Node path or group:name", K::Text), f("method", "Method", K::Text)]),
     ("dialogue", "Play a Story dialogue", &[f("file", "Story file (.kdlg)", K::Path), f("graph", "Graph", K::Text)]),
@@ -1091,6 +1091,65 @@ fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], 
 }
 
 // ---------------- state
+/// The width of the list at the side of Game settings.
+const LIST_W: f32 = 200.0;
+
+/// The pages under Game settings' own in the list, `(tab, name, icon, tip)`: Packages and what they bring.
+fn system_pages(proj: &Path) -> Vec<(HTab, &'static str, &'static str, &'static str)> {
+    let has = |id: &str| kit_state(proj, id) == "Installed";
+    let mut pages = vec![(HTab::Kits, "Packages", "box", "Optional packages for this project")];
+    if has("narration") {
+        pages.push((HTab::Skins, "Text boxes", "script", "Looks for the dialogue box"));
+    }
+    if has("scene_player") {
+        pages.push((HTab::Staging, "Animated scenes", "play", "Scene player files: stages, voices, sounds"));
+    }
+    if has("censor") || has("scene_player") {
+        pages.push((HTab::Regions, "Areas", "rect", "Paint censor and touch areas on a picture"));
+    }
+    if has("gacha") {
+        pages.push((HTab::Gacha, "Gacha", "dice", "Banners, pity and odds"));
+    }
+    pages.push((HTab::Text, "Translations", "globe", "Every line of text, per language (Godot .po files)"));
+    if has("achievements") {
+        pages.push((HTab::Goals, "Achievements", "crown", "Goals that unlock by themselves"));
+    }
+    if has("cutscene") {
+        pages.push((HTab::Cutscenes, "Cutscenes", "history", "Camera, lines, sounds and poses on a timeline"));
+    }
+    if !super::data_editors::DataEditors::available(proj).is_empty() {
+        pages.push((HTab::Data, "Game data", "table", "Items, battles, quests, people, time, music"));
+    }
+    pages
+}
+
+/// The one list of Game settings: search, the settings' pages, then Packages and what they bring.
+fn hub_list(ui: &mut egui::Ui, hs: &mut HubState, pages: &[(HTab, &str, &str, &str)]) {
+    let field = ui.add(crate::theme::kit::TextEdit::search(&mut hs.ps.g.search, "Search settings").desired_width(f32::INFINITY));
+    let searching = !hs.ps.g.search.trim().is_empty();
+    if field.changed() && searching {
+        hs.tab = HTab::Project;
+    }
+    ui.add_space(theme::SPACE_S);
+    egui::ScrollArea::vertical().id_salt("hub_list").auto_shrink(false).show(ui, |ui| {
+        for page in super::projset::Sub::ALL {
+            let chosen = !searching && hs.tab == HTab::Project && hs.ps.sub == page;
+            if crate::theme::kit::side_row(ui, page.name(), page.icon(), chosen).clicked() {
+                hs.tab = HTab::Project;
+                hs.ps.sub = page;
+                hs.ps.g.search.clear();
+            }
+        }
+        ui.separator();
+        for (tab, name, icon, tip) in pages {
+            if crate::theme::kit::side_row(ui, name, icon, hs.tab == *tab).on_hover_text(*tip).clicked() {
+                hs.tab = *tab;
+                hs.ps.g.search.clear();
+            }
+        }
+    });
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum HTab {
     Kits,
@@ -1357,41 +1416,22 @@ impl Engine {
         }
         let heat = self.xf.heat.clone();
         hs.ps.g.host_ready = self.host.as_ref().is_some_and(|h| h.is_ready());
-        let mut body = |ui: &mut egui::Ui| {
+        let systems = station == super::forge::Station::Systems;
+        let pages = if systems { system_pages(&proj) } else { vec![] };
+        if systems && !pages.iter().any(|p| p.0 == hs.tab) {
+            hs.tab = HTab::Project;
+        }
+        let mut body = |ui: &mut egui::Ui, hs: &mut HubState| {
             theme::row(ui, |ui| {
                 match station {
                     super::forge::Station::Systems => {
-                        let has = |id: &str| kit_state(&proj, id) == "Installed";
-                        let mut tabs: Vec<(HTab, &str, &str)> = vec![
-                            (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                            (HTab::Kits, "Packages", "Optional packages for this project"),
-                        ];
-                        if has("narration") {
-                            tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
-                        }
-                        if has("scene_player") {
-                            tabs.push((HTab::Staging, "Animated scenes", "Scene player files: stages, voices, sounds"));
-                        }
-                        if has("censor") || has("scene_player") {
-                            tabs.push((HTab::Regions, "Areas", "Paint censor and touch areas on a picture"));
-                        }
-                        if has("gacha") {
-                            tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
-                        }
-                        tabs.push((HTab::Text, "Translations", "Every line of text, per language (Godot .po files)"));
-                        if has("achievements") {
-                            tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
-                        }
-                        if has("cutscene") {
-                            tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
-                        }
-                        if !super::data_editors::DataEditors::available(&proj).is_empty() {
-                            tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
-                        }
-                        if !tabs.iter().any(|t| t.0 == hs.tab) {
-                            hs.tab = HTab::Project;
-                        }
-                        theme::segmented(ui, &mut hs.tab, &tabs);
+                        let name = match pages.iter().find(|p| p.0 == hs.tab) {
+                            _ if hs.tab == HTab::Project && !hs.ps.g.search.trim().is_empty() => "Search results",
+                            _ if hs.tab == HTab::Project => hs.ps.sub.name(),
+                            Some(p) => p.1,
+                            None => "",
+                        };
+                        ui.label(RichText::new(name).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
                     }
                     other => {
                         hs.tab = match other {
@@ -1411,7 +1451,9 @@ impl Engine {
                 }
                 // The export page saves by itself (FG-44).
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if hs.tab == HTab::Fire {
+                    // Game settings save as they change.
+                    let saves_itself = hs.tab == HTab::Project && !(hs.dirty || hs.ev_dirty);
+                    if hs.tab == HTab::Fire || saves_itself {
                         return;
                     }
                     crate::theme::enabled_group(ui, hs.dirty || hs.ev_dirty, "There is nothing to save", |ui| {
@@ -1993,7 +2035,7 @@ impl Engine {
                                         crate::theme::kit::Fold::new("Store art and history").show(ui, |ui| {
                                             super::store::checks_ui(ui, &proj, "Steam store art (in store/steam)", super::store::STEAM);
                                             super::store::checks_ui(ui, &proj, "itch.io page art (in store/itch)", super::store::ITCH);
-                                            theme::section(ui, "Build history");
+                                            theme::section(ui, "Export history");
                                             super::store::history_ui(ui, &proj);
                                             let app = show_val(&p["steam_app"]);
                                             if !app.is_empty() {
@@ -2068,8 +2110,8 @@ impl Engine {
                                                     if theme::primary_button(
                                                         ui,
                                                         "",
-                                                        "Build",
-                                                        "Stage a copy of the project for this profile and export it with Godot",
+                                                        "Export this profile",
+                                                        "Exports a copy of the project with this profile",
                                                     )
                                                     .clicked()
                                                     {
@@ -2095,7 +2137,7 @@ impl Engine {
                                     ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::TEXT));
-                            crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
+                            crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Export this profile.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         });
@@ -2230,11 +2272,11 @@ impl Engine {
                     super::studio::goals_ui(ui, &mut hs.st, &proj);
                 }
                 HTab::Project => {
-                    theme::row(ui, |ui| {
+                    if hs.ps.sub == super::projset::Sub::Advanced && hs.ps.g.search.trim().is_empty() {
                         if crate::theme::btn(ui, "Upgrade project files").on_hover_text("Opens and saves every scene and resource with this engine version, so old formats and renamed properties are rewritten. Commit or back up first.").clicked() {
                             self.call("upgrade_project", json!([]), Rk::Toast);
                         }
-                    });
+                    }
                     super::projset::ui(ui, &mut hs.ps, &proj);
                 }
                 HTab::Events => {
@@ -2288,7 +2330,7 @@ impl Engine {
                         });
                     }
                     if let Some(f) = self.xf.flow_open.take()
-                        && kept(&mut hs)
+                        && kept(hs)
                     {
                         hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
                         if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() {
@@ -2307,7 +2349,7 @@ impl Engine {
                                     for f in hs.events.clone() {
                                         let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string();
                                         if crate::theme::kit::selectable_label(ui, hs.ev_sel.as_ref() == Some(&f), name).clicked()
-                                            && kept(&mut hs)
+                                            && kept(hs)
                                         {
                                             hs.ev = std::fs::read_to_string(&f)
                                                 .ok()
@@ -2329,7 +2371,7 @@ impl Engine {
                             if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));
                                 if !f.exists()
-                                    && kept(&mut hs)
+                                    && kept(hs)
                                     && save_json(&f, &json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}))
                                 {
                                     hs.events.push(f.clone());
@@ -2467,7 +2509,17 @@ impl Engine {
         };
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(page, |ui| {
             crate::wallpaper::draw_here(ui, ui.max_rect());
-            egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+            let mut room = ui.available_rect_before_wrap();
+            if systems {
+                let (list, rest) = room.split_left_right_at_x(room.left() + LIST_W);
+                ui.painter().vline(list.right(), list.y_range(), egui::Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR));
+                let inside = egui::Rect::from_min_max(list.min, list.max - egui::vec2(theme::SPACE_M, 0.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| hub_list(ui, &mut hs, &pages));
+                room = rest.with_min_x(rest.left() + theme::SPACE_L);
+            }
+            ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui, &mut hs));
+            });
         });
         let _ = &heat;
         if let Some(h) = self.host.as_mut() {

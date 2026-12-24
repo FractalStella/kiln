@@ -203,3 +203,20 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
     }
     if t.tip.is_empty() { resp } else { resp.on_hover_text(t.tip) }
 }
+
+/// One entry of a list at the side that switches pages: an icon and a name, the chosen one marked.
+pub fn side_row(ui: &mut egui::Ui, name: &str, icon: &str, chosen: bool) -> egui::Response {
+    let room = vec2(ui.available_width(), size::CONTROL + SPACE_XS);
+    let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, room, egui::Sense::click(), name, chosen);
+    let state = crate::theme::look::State::of(&resp, chosen);
+    let p = ui.painter();
+    crate::theme::look::row(p, rect, state);
+    let at = pos2(rect.left() + SPACE_M + size::ICON / 2.0, rect.center().y);
+    glyph(p, icon, at, state.ink());
+    let left = at.x + size::ICON / 2.0 + SPACE_M;
+    let font = FontId::proportional(text::BODY);
+    let shown = elide(p, name, &font, rect.right() - left - SPACE_S, false);
+    p.text(pos2(left, rect.center().y), Align2::LEFT_CENTER, shown, font, state.ink());
+    focus_ring(ui, &resp);
+    resp
+}
