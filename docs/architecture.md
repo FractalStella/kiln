@@ -41,7 +41,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
 | Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `ui::menu::find` in a menu for a long list, with search and with adding a name that is not in it; `kit::arrow` on anything else that opens a list | same |
 | Chip or tag | `kit::chip` | same |
-| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::PropRow` for an icon, a unit, a marked name or a dot on a changed setting; `kit::shown_value` for a value that is only shown | same |
+| Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::setting_row` on a settings page (a line about it under the name, the control in the right half; `kit::segmented_even` for its choices), `kit::PropRow` for an icon, a unit, a marked name or a dot on a changed setting; `kit::shown_value` for a value that is only shown | same |
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
 | Date | `ui::date::field`: a month of days, quick picks, or typed; `short` for how a date reads | same; Jams still has its own |

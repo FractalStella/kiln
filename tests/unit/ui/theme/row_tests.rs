@@ -163,3 +163,28 @@ fn a_changed_setting_wears_a_dot_and_its_value_stays_in_place() {
     assert_eq!(dots, [0, 1]);
     assert_eq!(bars[0], bars[1]);
 }
+
+#[test]
+fn a_settings_row_holds_its_two_lines_and_keeps_to_its_width() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::theme::fonts(true));
+    crate::theme::apply(&ctx);
+    let (mut high, mut past) = (0.0, 0.0);
+    for _ in 0..3 {
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 300.0));
+        let _ = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+            let right = ui.max_rect().right();
+            let top = ui.cursor().top();
+            setting_row(ui, "A name", "A line about it that is long enough to wrap in half of a narrow page", |ui| ui.label("On"));
+            high = ui.cursor().top() - top;
+            past = ui.min_rect().right() - right;
+        });
+    }
+    assert!(high >= 2.0 * crate::theme::size::CONTROL && past <= 0.5, "{high} high, {past} past");
+}
+
+#[test]
+fn equal_choices_share_the_room_only_when_the_widest_fits_its_share() {
+    assert_eq!(crate::theme::kit::even_widths(&[40.0, 90.0, 60.0], 300.0), [100.0; 3]);
+    assert_eq!(crate::theme::kit::even_widths(&[40.0, 140.0, 60.0], 300.0), [40.0, 140.0, 60.0]);
+}

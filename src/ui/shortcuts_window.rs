@@ -69,10 +69,16 @@ impl KeyEditor {
 
     /// One action: its name, its keys, and what changes them.
     pub fn row(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
-        ui.horizontal(|ui| {
-            name(ui, action.label, name_width(ui));
-            self.keys(ui, list, action);
-        });
+        if ui.available_width() >= 2.0 * KEYS_W + TOOLS_W {
+            ui.horizontal(|ui| {
+                name(ui, action.label, name_width(ui));
+                self.keys(ui, list, action);
+            });
+        } else {
+            // A narrow page: the name has a line of its own, so that nothing is pushed off the side.
+            name(ui, action.label, ui.available_width());
+            ui.horizontal(|ui| self.keys(ui, list, action));
+        }
     }
 
     fn keys(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {

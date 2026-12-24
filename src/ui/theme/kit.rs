@@ -20,7 +20,8 @@ mod section;
 pub use super::bar_slider::Slider;
 pub use field::{DragValue, TextEdit};
 pub use row::{
-    PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, shown_value, slider_row,
+    PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, setting_row,
+    shown_value, slider_row,
 };
 pub(super) use section::fold_arrow;
 pub use section::{
@@ -40,7 +41,7 @@ mod choice;
 mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_size};
-pub use choice::{Tile, segmented, segmented_icons, segmented_rows, segmented_str, tiles};
+pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, tiles};
 pub use switch::{Mark, switch, tick};
 
 /// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label
