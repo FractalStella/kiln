@@ -81,20 +81,19 @@ const DRAWINGS: [&str; 2] = [UV, NODES];
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
 /// The shelf opens with the top of a second row in view, which says that it scrolls.
-const ROW: size::DockSize =
-    size::DockSize { default: size::HEADER + SHELF_BODY + TILE.y / 3.0, min: size::HEADER + SHELF_BODY, max: 420.0 };
+const ROW: size::DockSize = size::DockSize { default: size::HEADER + SHELF_BODY, min: size::HEADER + SHELF_BODY, max: 420.0 };
 /// The row's height while the timeline is in front in it: its bar, the ruler and seven rows of keys.
 const TIMELINE_ROW: f32 = size::HEADER + size::BAR + 8.0 * size::ROW + size::GAP_M;
 /// The bar, the ruler and three rows of keys.
 const LEAST_TIMELINE: f32 = size::BAR + 4.0 * size::ROW;
-/// The search row, three things and the footer.
-const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 3.0 + size::FOOTER;
+/// The search row, six things and the footer.
+const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 6.0 + size::FOOTER;
 /// The heading, the name, position, rotation and scale: what a selected object shows without scrolling. The "nothing
 /// selected" cards fit in it too.
 const LEAST_PROPERTIES: f32 = 2.0 * size::INSET + theme::kit::SECTION_ROW + 4.0 * (size::CONTROL + size::GAP_M);
 /// How the open docks of the right column share it.
-const OUTLINER_SHARE: f32 = 0.3;
-const PROPERTIES_SHARE: f32 = 0.7;
+const OUTLINER_SHARE: f32 = 0.5;
+const PROPERTIES_SHARE: f32 = 0.5;
 const ENV_SHARE: f32 = 0.4;
 const GAME_USE_SHARE: f32 = 0.25;
 const COLLECTIONS_SHARE: f32 = 0.6;

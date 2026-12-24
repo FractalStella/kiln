@@ -62,9 +62,9 @@ const EDIT_TOOLS: [&[RailTool]; 2] = [
 const GIZMOS: [(GizmoMode, &str, &str); 3] =
     [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")];
 
-/// Workspaces by their number in `BuildTab::workspace`. Animation (6) is the bar's Animate.
-const WORKSPACES: [(u8, &str); 7] =
-    [(0, "Modelling"), (1, "Sculpting"), (2, "UV editing"), (3, "Texture painting"), (4, "Materials"), (5, "Rigging"), (7, "Rendering")];
+/// Workspaces by their number in `BuildTab::workspace`. Modelling (0) and Animation (6) are the bar's Shape and Animate.
+const WORKSPACES: [(u8, &str); 6] =
+    [(1, "Sculpting"), (2, "UV editing"), (3, "Texture painting"), (4, "Materials"), (5, "Rigging"), (7, "Rendering")];
 
 /// What a bar has room for of a snap target; the menu has the whole name.
 fn snap_label(to: SnapTo, grid: f32) -> String {
@@ -393,7 +393,9 @@ impl BuildTab {
             }
             for (mode, icon, name) in GIZMOS {
                 let key = gizmo::mode_key(mode).name();
-                if theme::tool_button(ui, icon, on && !plain && self.gizmo_mode == mode, name, key, "Gizmo mode for the selection").clicked() {
+                if theme::tool_button(ui, icon, on && !plain && self.gizmo_mode == mode, name, key, "Gizmo mode for the selection")
+                    .clicked()
+                {
                     self.set_tool(Tool::Select);
                     self.gizmo_mode = mode;
                     self.select_only = false;

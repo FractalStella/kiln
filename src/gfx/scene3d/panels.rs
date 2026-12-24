@@ -1188,7 +1188,7 @@ impl BuildTab {
         }
         if o.kind != ObjKind::Light {
             ui.separator();
-            ui.small("custom properties -> glTF extras");
+            ui.small("Extra values for the game").on_hover_text("Saved with the model when you export it");
             let keys: Vec<String> = o.props.keys().cloned().collect();
             let mut del = None;
             for k in keys {
@@ -1215,7 +1215,7 @@ impl BuildTab {
             ui.horizontal_wrapped(|ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("Key").desired_width(70.0));
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("Value").desired_width(70.0));
-                if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() {
+                if crate::theme::small(ui, "Add value").clicked() && !self.new_prop.0.is_empty() {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
                     changed = true;
@@ -1268,11 +1268,7 @@ impl BuildTab {
                 }
             });
         } else {
-            ui.label(
-                egui::RichText::new(format!("{} selected: {}", self.sel.mode.label().to_lowercase(), self.sel.sub_count()))
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
+            ui.label(egui::RichText::new(picked_words(self.sel.mode, self.sel.sub_count())).small().color(crate::theme::TEXT_MUTED));
         }
     }
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -1992,6 +1988,17 @@ impl Tab for BuildTab {
         }
         self.scenario(cx);
     }
+}
+
+/// "1 face selected", "4 vertices selected".
+fn picked_words(mode: Mode, n: usize) -> String {
+    let (one, many) = match mode {
+        Mode::Object => ("object", "objects"),
+        Mode::Vertex => ("vertex", "vertices"),
+        Mode::Edge => ("edge", "edges"),
+        Mode::Face => ("face", "faces"),
+    };
+    format!("{n} {} selected", if n == 1 { one } else { many })
 }
 
 #[cfg(test)]
