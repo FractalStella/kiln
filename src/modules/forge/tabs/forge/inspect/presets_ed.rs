@@ -577,7 +577,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             crate::theme::kit::form_row(
                 ui,
                 "Game icon",
-                "The picture used for the exported game's window and file. Change it in Project settings > Icon.",
+                "The picture used for the exported game's window and file. Change it in Game settings > Game > Icon.",
                 |ui| {
                     let icon: String = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE))
                         .ok()

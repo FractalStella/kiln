@@ -374,7 +374,7 @@ impl Engine {
                         notify(
                             Level::Success,
                             crate::util::text::pl(format!(
-                                "Installed {count} file(s) from {}. Add-ons are switched on in Project settings, Plugins.",
+                                "Installed {count} file(s) from {}. Add-ons are switched on in Game settings, Plugins.",
                                 plan.title
                             )),
                         );

@@ -431,7 +431,7 @@ fn e2e_build_profile_and_project_input() {
     let p = labels(&h);
     h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into();
     h.run_steps(2);
-    click(&mut h, "Input Map");
+    click(&mut h, "Controls");
     click(&mut h, "Add action");
     wait_frames(&mut h, 1);
     println!("ACTION: {:?}", fresh(&h, &p));
@@ -2195,12 +2195,12 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
         let bad = theme::text_overlaps(h.output());
         assert!(bad.is_empty(), "Gacha with a banner, width {width}: {bad:?}");
         for sub in [
-            super::projset::Sub::General,
-            super::projset::Sub::Input,
-            super::projset::Sub::Autoloads,
+            super::projset::Sub::Game,
+            super::projset::Sub::Controls,
+            super::projset::Sub::Loaded,
             super::projset::Sub::Layers,
             super::projset::Sub::Groups,
-            super::projset::Sub::Locale,
+            super::projset::Sub::Languages,
             super::projset::Sub::Plugins,
         ] {
             let eng = {
@@ -2571,8 +2571,7 @@ fn e2e_project_settings() {
     {
         let hs = h.state_mut().eng.hub.as_mut().unwrap();
         hs.tab = hub::HTab::Project;
-        hs.ps.sub = projset::Sub::General;
-        hs.ps.g.adv = true;
+        hs.ps.sub = projset::Sub::Advanced;
     }
     until(&mut h, 30, "the engine lists its settings", |h| {
         h.state().eng.hub.as_ref().is_some_and(|hs| hs.ps.g.rows.len() > 150 && hs.ps.g.host_loaded)

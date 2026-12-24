@@ -114,9 +114,13 @@ impl<'a> PropRow<'a> {
             let name = |ui: &mut Ui| {
                 if described {
                     ui.vertical(|ui| {
-                        ui.set_width(names);
+                        // Narrower than `names` where the changed dot takes its room.
+                        ui.set_width(ui.available_width().min(names));
                         ui.spacing_mut().item_spacing.y = SPACE_XS;
-                        ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
+                        let name = ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
+                        if !self.help.is_empty() {
+                            name.on_hover_text(self.help);
+                        }
                         ui.add(egui::Label::new(RichText::new(self.about).color(TEXT_MUTED)).wrap());
                     });
                     return;

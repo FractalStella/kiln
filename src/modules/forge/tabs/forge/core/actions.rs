@@ -384,6 +384,7 @@ impl Engine {
             h.tab = tab;
             if let Some(sub) = sub {
                 h.ps.sub = sub;
+                h.ps.g.search.clear();
             }
         }
         self.apply_workspace(workspaces::WORKSPACE_PROJECT);

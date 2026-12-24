@@ -41,7 +41,7 @@ mod choice;
 mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_size};
-pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, tiles};
+pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, side_row, tiles};
 pub use switch::{Mark, switch, tick};
 
 /// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label
