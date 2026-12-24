@@ -218,7 +218,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
             crate::theme::kit::chip(
                 ui,
                 match c.origin {
-                    Origin::Godot => "Godot class",
+                    Origin::Godot => "Engine class",
                     Origin::Kiln => "Kiln plugin",
                     Origin::Project => "Your script",
                 },
@@ -481,7 +481,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         });
     });
     let godot = d.classes.values().filter(|c| c.origin == Origin::Godot).count();
-    crate::theme::kit::section_card(ui, "Godot classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
+    crate::theme::kit::section_card(ui, "Engine classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
         ui.horizontal_wrapped(|ui| {
             for n in [
                 "Node",
@@ -535,8 +535,8 @@ impl Reference {
             ui.horizontal(|ui| {
                 if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
                 if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
-                if crate::ui::tip::titled(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
-                let r = crate::ui::tip::titled(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
+                if crate::ui::tip::titled(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and engine classes.").clicked() { st.cur = None; st.top = true; }
+                let r = crate::ui::tip::titled(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and engine classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();
             let full = ui.available_size(); let list_w = 300.0; let h = full.y.max(300.0);
@@ -558,7 +558,7 @@ impl Reference {
                         for fam in ["2D nodes", "3D nodes", "Interface (Control)", "Other nodes", "Resources", "Everything else"] {
                             let list: Vec<&&docs::ClassDoc> = godot.iter().filter(|c| family(&c.name) == fam).collect();
                             if list.is_empty() { continue; }
-                            crate::theme::kit::Fold::new(format!("Godot: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
+                            crate::theme::kit::Fold::new(format!("Engine: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
                                 for c in list {
                                     let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name);
                                     if crate::theme::kit::selectable_label(ui, on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); }

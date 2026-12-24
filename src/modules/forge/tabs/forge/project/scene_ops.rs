@@ -116,11 +116,9 @@ fn scene_ext(text: &str) -> String {
     if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") }
 }
 
-fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) {
-    if crate::theme::btn_if(ui, enabled, label)
-        .on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" })
-        .clicked()
-    {
+/// A menu row that runs `cmd`; dimmed while no scene is open.
+fn menu_run(ui: &mut egui::Ui, acts: &mut Vec<Act>, icon: &str, label: &str, enabled: bool, cmd: Cmd) {
+    if crate::ui::menu::item_if(ui, enabled, icon, label).on_disabled_hover_text("Open a scene first").clicked() {
         acts.push(Act::Ops(cmd));
         ui.close();
     }
@@ -552,15 +550,10 @@ impl Engine {
                 super::parts_ui::scene_part_items(ui, &project, &path, acts);
             }
         }
-        run(
-            ui,
-            acts,
-            "Save scene as…",
-            has_scene,
-            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }),
-        );
-        run(ui, acts, "Save all", true, Cmd::SaveAll);
-        run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
+        let save_as = Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs });
+        menu_run(ui, acts, "save", "Save scene as…", has_scene, save_as);
+        menu_run(ui, acts, "save", "Save all", true, Cmd::SaveAll);
+        menu_run(ui, acts, "sync", "Reload saved scene", has_scene, Cmd::Reload);
         crate::ui::menu::sub(ui, "history", "Open recent", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
@@ -575,7 +568,7 @@ impl Engine {
         });
         ui.separator();
         // One picker for every project file; the old scene/script/any-file trio was merged (user, 2026-12-21).
-        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick);
+        menu_run(ui, acts, "search", "Quick open…  Ctrl+Shift+O", true, Cmd::Quick);
     }
 
     /// Where Paste puts nodes: into the picked node, or into the scene's root when nothing is picked.

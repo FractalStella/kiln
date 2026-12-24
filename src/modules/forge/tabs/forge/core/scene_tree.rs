@@ -51,6 +51,15 @@ pub(super) fn glyph(node: &Value) -> Glyph {
     }
 }
 
+/// The paths of the nodes above `path`, the root (".") first. None for the root itself.
+fn ancestors(path: &str) -> Vec<String> {
+    if path == "." {
+        return Vec::new();
+    }
+    let above = path.match_indices('/').map(|(end, _)| path[..end].to_string());
+    std::iter::once(".".to_string()).chain(above).collect()
+}
+
 fn subtree_matches(n: &Value, q: &str) -> bool {
     n["n"].as_str().is_some_and(|x| x.to_lowercase().contains(q))
         || n["c"].as_str().is_some_and(|x| x.to_lowercase().contains(q) || kinds::label(x).to_lowercase().contains(q))
@@ -101,6 +110,13 @@ impl Engine {
             crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Assets.");
             return;
         };
+        // A newly chosen node is brought into view once; its branch can be closed again afterwards.
+        let chosen = (scene.path.clone(), self.sel.clone());
+        let seen = egui::Id::new("forge_tree_revealed");
+        if ui.data(|d| d.get_temp::<(String, String)>(seen)).as_ref() != Some(&chosen) && find(&scene.tree, &chosen.1).is_some() {
+            self.expanded.extend(ancestors(&chosen.1));
+            ui.data_mut(|d| d.insert_temp(seen, chosen));
+        }
         let types = ui.available_width() >= TYPE_FROM;
         if types {
             head(ui);

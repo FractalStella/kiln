@@ -208,11 +208,9 @@ pub(super) fn spin(
         number = "0".into();
     }
     let shown = format!("{number}{suffix}");
-    let (at, side) = match range {
-        Some(_) => (rect.right() - 8.0, egui::Align2::RIGHT_CENTER),
-        None => (x, egui::Align2::LEFT_CENTER),
-    };
-    p.text(pos2(at, rect.center().y), side, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
+    // One right edge for every number, with or without a range bar (FG-15, docs/design.md "Slider").
+    let at = pos2(rect.right() - 8.0, rect.center().y);
+    p.text(at, egui::Align2::RIGHT_CENTER, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }

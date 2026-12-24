@@ -52,14 +52,16 @@ impl Engine {
         resp.response.on_hover_text("Choose which helpers are drawn");
     }
 
-    fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect) {
+    fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
         let steps = crumbs(self.scene.as_ref().map_or("", |s| s.path.as_str()), &self.sel);
         if steps.len() < 2 || area.width() < 360.0 {
             return;
         }
         let gap = theme::size::GAP_L;
+        // Clear of the left ruler's numbers.
+        let ruler = if !is3d && self.xf.nav.rulers { grid2d::RULER_WIDTH } else { 0.0 };
         let strip = Rect::from_min_max(
-            pos2(area.left() + gap, area.bottom() - gap - theme::size::CONTROL),
+            pos2(area.left() + ruler + gap, area.bottom() - gap - theme::size::CONTROL),
             pos2(area.right() - gap, area.bottom() - gap),
         );
         let mut row = ui.new_child(egui::UiBuilder::new().max_rect(strip));
@@ -127,7 +129,7 @@ impl Engine {
             }
         }
         if !self.playing {
-            self.selection_crumbs(ui, area);
+            self.selection_crumbs(ui, area, is3d);
         }
         if let Some(shown) = self.xf.nav.speed_toast {
             if shown.elapsed() < Duration::from_millis(1200) {

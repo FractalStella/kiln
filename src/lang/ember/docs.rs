@@ -1009,7 +1009,7 @@ impl Docs {
                             detail: c.brief.clone(),
                             group: match c.origin {
                                 Origin::Kiln => "Kiln API".into(),
-                                _ => "Godot classes".into(),
+                                _ => "Engine classes".into(),
                             },
                             target: Target::Class(c.name.clone()),
                         },
@@ -1042,7 +1042,7 @@ impl Docs {
                                 detail: m.signature(),
                                 group: match c.origin {
                                     Origin::Kiln => "Kiln API".into(),
-                                    _ => "Godot classes".into(),
+                                    _ => "Engine classes".into(),
                                 },
                                 target: Target::Member(c.name.clone(), m.name.clone()),
                             },
