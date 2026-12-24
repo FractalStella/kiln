@@ -164,12 +164,8 @@ pub fn bar_card() -> egui::Frame {
     card().fill(BAR).inner_margin(egui::Margin::symmetric(10, 6))
 }
 /// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
-/// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
-pub fn dock() -> egui::Frame {
-    let inset = size::INSET as i8;
-    flush_dock().inner_margin(egui::Margin::same(inset))
-}
-/// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
+/// a dark gap (half of size::SPLIT on each side), never an outline. It has no inset: the panel frame (crate::ui::dock)
+/// places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }

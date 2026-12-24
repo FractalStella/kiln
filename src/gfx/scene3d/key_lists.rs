@@ -357,7 +357,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
             "Textures",
             &[
                 act("texture_paint", "Texture faces", NONE, Key::T),
-                act("texture_lock", "Texture lock", ALT, Key::T),
+                act("texture_lock", "Keep textures in place", ALT, Key::T),
                 act("copy_texture", "Copy the face's texture", CTRL_SHIFT, Key::C),
                 act("paste_texture", "Paste the texture", CTRL_SHIFT, Key::V),
                 act("model_paint", "Paint on the shape", NONE, Key::M),

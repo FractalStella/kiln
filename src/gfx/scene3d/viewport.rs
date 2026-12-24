@@ -2441,7 +2441,7 @@ impl BuildTab {
                 scene.tex_lock = !scene.tex_lock;
                 let on = scene.tex_lock;
                 self.commit(scene, "texture lock");
-                crate::modules::notify_brief(if on { "Texture lock on" } else { "Texture lock off" });
+                crate::modules::notify_brief(if on { "Textures stay in place" } else { "Textures move with their faces" });
                 continue;
             }
             if ctrl && m.shift && k == Key::H && self.kind == Kind::Level {
