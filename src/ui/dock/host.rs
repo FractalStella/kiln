@@ -51,6 +51,12 @@ pub trait Content {
     }
 }
 
+/// Draws a panel's body under an id of its own. Without one every panel of a module shares the ids egui gives by place,
+/// and a list in one dock got the scroll bar and the position of the list in another.
+fn body(ui: &mut egui::Ui, content: &mut dyn Content, panel: &str) {
+    ui.push_id(panel, |ui| content.body(ui, panel));
+}
+
 /// The least body height of a panel that does not say (a header's worth of room, twice).
 pub const LEAST_BODY: f32 = size::HEADER * 2.0;
 
@@ -682,7 +688,7 @@ impl Host<'_> {
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
         let counts: Vec<usize> = shown.iter().map(|i| content.borrow().count(&tabs[*i])).collect();
         let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
-        let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
+        let out = super::show(&mut child, &spec, parts, |ui| body(ui, &mut **content.borrow_mut(), &front));
         if out.inner.is_some() {
             note_drawn(&ctx, self.module, &front);
         }
@@ -757,7 +763,7 @@ impl Host<'_> {
                         go = place_menu(ui, tab.name, true).or(go);
                     };
                     let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
-                    super::show(ui, &spec, parts, |ui| content.borrow_mut().body(ui, &torn.panel));
+                    super::show(ui, &spec, parts, |ui| body(ui, &mut **content.borrow_mut(), &torn.panel));
                 });
                 ui.ctx().input(|i| i.viewport().close_requested())
             });
@@ -963,7 +969,7 @@ impl Host<'_> {
                 let card_id = format!("{}_card_{}", self.module, names[i]);
                 let content = &mut *frame.content;
                 let name = names[i].clone();
-                let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| content.body(ui, &name));
+                let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| body(ui, content, &name));
                 note_drawn(&ctx, self.module, &names[i]);
                 state.pinned = pinned;
                 if !keep {

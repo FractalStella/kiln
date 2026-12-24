@@ -112,7 +112,7 @@ impl FontTab {
 
     fn ligature_rows(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Ligatures");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let r = ui.add(theme::kit::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
             let enter = theme::submitted(ui, &r);
             let tip = "Letters that become one drawing when typed together, like fi or ->";

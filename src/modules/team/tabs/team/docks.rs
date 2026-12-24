@@ -70,6 +70,9 @@ impl Content for Panels<'_> {
     }
 }
 
+/// Less room than this shows nothing of the note but its dots.
+const LEAST_NOTE: f32 = size::ROW * 1.5;
+
 /// One row of the access list: who, and what stands at the right.
 fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
@@ -77,8 +80,14 @@ fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl F
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             end(ui);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(name).truncate());
-                ui.add(egui::Label::new(RichText::new(note).color(theme::TEXT_MUTED)).truncate());
+                let shown = ui.add(egui::Label::new(name).truncate());
+                if note.is_empty() {
+                    return;
+                }
+                shown.on_hover_text(note);
+                if ui.available_width() >= LEAST_NOTE {
+                    ui.add(egui::Label::new(RichText::new(note).color(theme::TEXT_MUTED)).truncate());
+                }
             });
         });
     });
@@ -109,14 +118,19 @@ impl TeamTab {
         if let Some(slug) = self.slug.1.clone() {
             let busy = self.fetching.is_some();
             let mut ask = false;
-            ui.horizontal(|ui| {
-                ui.add(egui::Label::new(RichText::new(slug).color(theme::TEXT_SECONDARY)).truncate());
+            let line = egui::vec2(ui.available_width(), size::ROW);
+            // The button first, so a long name is cut and never pushes it out of the panel.
+            ui.allocate_ui_with_layout(line, Layout::right_to_left(Align::Center), |ui| {
                 if busy {
                     ui.spinner();
+                } else if self.access.is_some() {
+                    ask = theme::icon_btn(ui, "refresh", "Ask GitHub again who can open it").clicked();
                 } else {
-                    let label = if self.access.is_some() { "Ask GitHub again" } else { "Ask GitHub who can open it" };
-                    ask = theme::btn(ui, label).clicked();
+                    ask = theme::btn(ui, "Ask GitHub who can open it").clicked();
                 }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(slug).color(theme::TEXT_SECONDARY)).truncate());
+                });
             });
             if ask {
                 self.ask_github(ui.ctx());

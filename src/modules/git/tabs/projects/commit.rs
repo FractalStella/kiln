@@ -123,6 +123,9 @@ fn letter(f: &FileState) -> char {
     if f.conflicted { '!' } else { f.unstaged.or(f.staged).unwrap_or('M') }
 }
 
+/// The link that says who commits, while nobody is picked.
+const WHO: &str = "Who are you?";
+
 /// The heading of a group of files, with the way to move all of them to the other one. True when that was pressed.
 fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bool {
     let (title, long, short, tip) = if ready {
@@ -135,11 +138,16 @@ fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bo
     let count = RichText::new(count.to_string()).color(theme::TEXT_MUTED);
     // Room for the count and the gaps beside the title.
     let count_w = size::ICON + 2.0 * size::GAP_M;
-    // In a narrow panel the button says it in one word, so it never runs into the heading.
-    let button = if ui.available_width() < title_w + count_w + theme::button_width(ui, long) { short } else { long };
+    // In a narrow panel the button says it in one word, or is only its icon, so the heading is never cut for it.
+    let fits = |label: &str| title_w + count_w + theme::button_width(ui, label) <= ui.available_width();
+    let button = [long, short].into_iter().find(|label| fits(label));
     let line = vec2(ui.available_width(), size::ROW);
     ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let pressed = !merging && theme::quiet_button(ui, button, tip).clicked();
+        let press = |ui: &mut egui::Ui| match button {
+            Some(label) => theme::quiet_button(ui, label, tip),
+            None => theme::icon_btn(ui, if ready { "none" } else { "checkbox" }, tip),
+        };
+        let pressed = !merging && press(ui).clicked();
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             let room = (ui.available_width() - count_w).max(0.0);
             ui.scope(|ui| {
@@ -677,8 +685,12 @@ impl Commit {
                     } else {
                         // A plain line with a link: it is something to do, not a warning or a second button.
                         let say = if self.unnamed.is_some() { "Set your name to commit" } else { "Nobody picked yet" };
-                        ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
-                        let link = crate::theme::kit::link(ui, "Who are you?").on_hover_text(tip);
+                        let link_w = theme::button_width(ui, WHO);
+                        // Beside the link only where both fit on the line.
+                        if ui.available_width() >= link_w + theme::button_width(ui, say) {
+                            ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
+                        }
+                        let link = crate::theme::kit::link(ui, WHO).on_hover_text(tip);
                         menu::of(&link).stays_open().show(|ui| people(ui, &mut pick, &mut connect, &mut open_team));
                     }
                     if self.profile.is_some() {

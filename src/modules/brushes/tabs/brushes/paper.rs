@@ -201,7 +201,13 @@ impl Brushes {
                 self.paper.strokes.clear();
                 self.paper.stale = true;
             }
-            ui.label(egui::RichText::new("Draw on the paper with the mouse or a pen").color(theme::TEXT_MUTED));
+            // Left out where it would take a line of its own from the paper.
+            let hint = "Draw on the paper with the mouse or a pen";
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let hint = ui.painter().layout_no_wrap(hint.to_string(), font, theme::TEXT_MUTED);
+            if hint.size().x <= ui.available_size_before_wrap().x {
+                ui.label(hint);
+            }
         });
         let room = ui.available_size();
         let ch = paper_h(room.x, room.y);

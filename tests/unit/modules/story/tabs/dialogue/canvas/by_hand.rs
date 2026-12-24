@@ -250,3 +250,28 @@ fn the_sample_and_tidy_leave_no_node_on_another() {
         clear(g);
     }
 }
+#[test]
+fn a_kind_from_the_bar_goes_after_the_selected_node_or_stands_alone() {
+    let (mut h, _, b) = setup();
+    h.state_mut().sel = b.clone();
+    h.run_steps(2);
+    h.state_mut().add_after_selected(Some(1));
+    h.run_steps(3);
+    let next = node(&h, &b).next.clone();
+    assert_eq!(node(&h, &next).ty, ADD_ORDER[1]);
+    assert_eq!(h.state().sel, next);
+    // Nothing selected: the node is added in the view, connected to nothing.
+    h.state_mut().cv.view.add_kind(0, None, None);
+    h.run_steps(3);
+    assert_eq!(h.state().d.graphs[0].nodes.len(), 4);
+}
+#[test]
+fn the_bar_zooms_about_the_middle() {
+    let (mut h, ..) = setup();
+    h.state_mut().cv.view.zoom_to(0.5);
+    h.run_steps(2);
+    assert!((h.state().cv.view.scale() - 0.5).abs() < 0.01);
+    h.state_mut().cv.view.zoom_to(100.0);
+    h.run_steps(2);
+    assert!(h.state().cv.view.scale() <= 2.01, "never past the largest zoom");
+}

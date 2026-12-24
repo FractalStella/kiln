@@ -135,7 +135,7 @@ pub fn ty_colour(ty: Ty) -> Color32 {
     }
 }
 
-fn icon(ty: Ty) -> &'static str {
+pub(super) fn icon(ty: Ty) -> &'static str {
     match ty {
         Ty::Start => "play",
         Ty::Line => "dialogue",
@@ -146,7 +146,8 @@ fn icon(ty: Ty) -> &'static str {
         Ty::Jump => "step_over",
         Ty::Random => "scatter",
         Ty::Wait => "pause",
-        Ty::End => "stop",
+        // Not "stop": that icon is red, for what stops or destroys.
+        Ty::End => "leave",
         Ty::Comment => "paper",
     }
 }
@@ -776,25 +777,29 @@ impl DialogueTab {
         self.dirty = true;
     }
 
-    /// Opens the Add card for a node after the selected one, connected to its first free way out. From the button at
-    /// `button` the node goes to the right, from the keys under it, where the card opens too.
-    pub(super) fn add_after_selected(&mut self, button: Option<Pos2>) {
+    /// Opens the Add card for a node after the selected one, connected to its first free way out: under it, where the
+    /// node goes. With a `kind` (its place in `ADD_ORDER`) that node is added at once, to the right, or in the middle of
+    /// the view when nothing with a free way out is selected.
+    pub(super) fn add_after_selected(&mut self, kind: Option<usize>) {
         let after = self.gi().and_then(|gi| self.d.graphs[gi].node(&self.sel));
-        let Some(n) = after.filter(|n| button.is_none() || free_port(n).is_some()) else {
-            if let Some(at) = button {
-                self.cv.view.open_add(at);
+        let Some(n) = after.filter(|n| kind.is_none() || free_port(n).is_some()) else {
+            if let Some(kind) = kind {
+                self.cv.view.add_kind(kind, None, None);
             }
             return;
         };
         let free = free_port(n);
         let r = node_rect(n);
-        let at = match (button, free) {
+        let at = match (kind, free) {
             (Some(_), Some(port)) => pos2(r.right() + BESIDE, r.top() + port as f32 * BRANCH_STEP),
             _ => pos2(r.left(), r.bottom() + DOCK_GAP),
         };
         let from = free.map(|port| (self.cv.numbers.of(&n.id), port));
         self.inline = None;
-        self.cv.view.open_add_at(at, from, button);
+        match kind {
+            Some(kind) => self.cv.view.add_kind(kind, Some(at), from),
+            None => self.cv.view.open_add_at(at, from),
+        }
     }
 
     /// Puts the node being played in the middle of the canvas.
