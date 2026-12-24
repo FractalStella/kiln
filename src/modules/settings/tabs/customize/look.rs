@@ -120,11 +120,12 @@ impl Look {
             kit::switch(ui, &mut cfg.on, "", "Show backgrounds");
         });
         self.choices(ui, cfg);
+        ui.add_space(theme::SPACE_M);
         if cfg.builtin_random {
             random_row(ui, cfg);
         }
         kit::setting_row(ui, "Strength", "How much the built-in picture shows. Left is off", |ui| {
-            ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false));
+            ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).percent());
         });
         kit::setting_row(ui, "Pick one at random", "From the ones you choose above, anew each time a module is opened", |ui| {
             let random = kit::switch(ui, &mut cfg.builtin_random, "", "Pick one at random");
@@ -196,7 +197,7 @@ impl Look {
         let help = "A picture of your own for one screen; it shows as well as the background";
         kit::Fold::new("Your own pictures").help(help).reveal().show(ui, |ui| {
             kit::setting_row(ui, "Strength", "How much your own pictures show. Left is off", |ui| {
-                ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false));
+                ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).percent());
             });
             for (key, note) in wallpaper::SLOTS {
                 ui.add_space(theme::SPACE_S);
@@ -396,7 +397,7 @@ fn pattern(ui: &mut egui::Ui, cfg: &mut Config) {
             }
         });
         kit::setting_row(ui, "Strength", "How clear the pattern is", |ui| {
-            ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
+            ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).percent());
         });
     }
     kit::setting_row(ui, "Sparks on the Home screen", "A few sparks drifting up from the bottom", |ui| {

@@ -310,7 +310,7 @@ impl Rooms {
             .map(|o| (o.id, o.name.clone()))
             .collect();
         if roots.is_empty() {
-            ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::TEXT_MUTED));
+            theme::empty_note(ui, "cube", "The Model tab is empty", "Make something there to place it here.");
             return;
         }
         let mut pick = None;

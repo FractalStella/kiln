@@ -218,9 +218,6 @@ fn brushes_body(rows: f32) -> f32 {
     size::HEADER + size::GAP_S + size::ROW_TALL * rows
 }
 
-/// What a dock that shows a canvas's parts says when no canvas is open.
-const NO_CANVAS_HINT: &str = "No canvas open.";
-
 /// What Paint's docks draw: each panel's body.
 struct Bodies<'p, 'c, 'g> {
     paint: &'p mut Paint,
@@ -243,7 +240,7 @@ impl Content for Bodies<'_, '_, '_> {
             _ => {}
         }
         let Some(d) = self.doc.as_mut() else {
-            dock_hint(ui, NO_CANVAS_HINT);
+            crate::theme::empty_note(ui, "layers", "No canvas open", "Open a picture or start a new one.");
             return;
         };
         // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.

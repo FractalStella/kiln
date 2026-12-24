@@ -56,18 +56,8 @@ mod usage_question;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
-    let r = r.shrink2(vec2(0.0, 1.0));
-    if on {
-        p.rect_filled(r, 8.0, theme::DOCK);
-        p.rect_filled(
-            egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
-            1.0,
-            accent,
-        );
-    } else if hot {
-        p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
-    }
+fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool) {
+    theme::look::choice(p, r.shrink2(vec2(0.0, 1.0)), theme::look::State::row(on, hot));
 }
 const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
