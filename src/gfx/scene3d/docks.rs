@@ -287,12 +287,6 @@ impl Content for Panels<'_, '_> {
 }
 
 impl BuildTab {
-    pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
-        let width = theme::rail_width(ui.ctx(), super::model_bar::rail_id(self.kind));
-        let panel = egui::Panel::left("build_tools").exact_size(width).resizable(false).frame(theme::flush_dock());
-        panel.show(ui, |ui| self.tool_rail(ui));
-    }
-
     /// The panels around the view, which goes in what is left. Playing hides them all.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let (ctx, kind) = (ui.ctx().clone(), self.kind);

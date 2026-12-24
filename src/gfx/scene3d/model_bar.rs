@@ -7,7 +7,7 @@ use crate::theme::{self, size};
 use crate::ui::menu;
 
 /// The name the tool column's width is kept under.
-pub(super) fn rail_id(kind: Kind) -> &'static str {
+fn rail_id(kind: Kind) -> &'static str {
     match kind {
         Kind::Model => "model_tools",
         Kind::Level => "level_tools",
@@ -416,7 +416,7 @@ impl BuildTab {
                 }
             }
         };
-        theme::rail(ui, id, 0.0, tools, |_| {});
+        theme::tool_column(ui, id, tools);
     }
 
     /// The options of the tool in use. The row is always there, so switching to Edit or picking a tool does not move the

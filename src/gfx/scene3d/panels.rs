@@ -1784,7 +1784,7 @@ impl Tab for BuildTab {
             self.model_options(ui, scene);
         }
         if !self.hide_tools {
-            self.tool_column(ui);
+            self.tool_rail(ui);
         }
         self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {

@@ -188,7 +188,6 @@ side-panel src/app/shell/tab_strip.rs 1
 side-panel src/app/shell/undo.rs 1
 side-panel src/audio/sfx/ui.rs 1
 side-panel src/gfx/scene3d/animate.rs 2
-side-panel src/gfx/scene3d/docks.rs 1
 side-panel src/gfx/screenfx/ui.rs 3
 side-panel src/modules/assets/tabs/library.rs 2
 side-panel src/modules/audio/tabs/foley.rs 2
