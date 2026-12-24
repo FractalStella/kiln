@@ -13,7 +13,8 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("eraser", &["erase", "clear to transparent"]),
     ("minus", &["remove from group"]),
     ("none", &["none", "(none)", "no folder", "no date", "no collection"]),
-    ("check", &["apply", "ok", "done", "confirm", "got it", "finish", "accept", "yes"]),
+    ("apply", &["apply"]),
+    ("check", &["ok", "done", "confirm", "got it", "finish", "accept", "yes"]),
     ("undo", &["undo", "revert"]),
     ("redo", &["redo"]),
     ("reset", &["reset", "restore", "bring back", "put back", "back to default", "back to the default"]),
@@ -196,6 +197,12 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             frame(-3.0, -6.5, 5.5, 4.0, 0.0, thin);
             block(-3.8, 1.0, 7.6, 5.5, soft);
             frame(-3.8, 1.0, 7.6, 5.5, 0.0, thin);
+        }
+        "apply" => {
+            line(&[(0.0, -7.0), (0.0, 1.0)], st);
+            head(0.0, 1.5, 0.0, 1.0, st);
+            block(-6.5, 4.0, 13.0, 3.0, soft);
+            frame(-6.5, 4.0, 13.0, 3.0, 0.0, thin);
         }
         "clear" => {
             p.circle_filled(c, 6.8, soft);

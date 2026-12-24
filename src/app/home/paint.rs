@@ -25,31 +25,17 @@ pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     ui.add_space(6.0);
 }
 pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
-    p.rect_filled(
-        r,
-        8.0,
-        if down {
-            theme::DOCK
-        } else if hot || lit {
-            theme::CONTROL
-        } else {
-            theme::DOCK
-        },
-    );
-    p.line_segment(
-        [r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)],
-        Stroke::new(1.0, theme::a(theme::TEXT, if down { 6 } else { 18 })),
-    );
-    p.line_segment(
-        [r.left_bottom() + vec2(8.0, -0.5), r.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, theme::a(theme::SHADOW, 150)),
-    );
-    p.rect_stroke(
-        r,
-        8.0,
-        if hot || lit { Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)) } else { Stroke::new(1.0, theme::a(theme::TEXT, 14)) },
-        egui::StrokeKind::Inside,
-    );
+    let fill = if down {
+        theme::DOCK
+    } else if hot || lit {
+        theme::HOVER
+    } else {
+        theme::BAR
+    };
+    p.rect_filled(r, 8.0, fill);
+    if hot || lit {
+        p.rect_stroke(r, 8.0, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)), egui::StrokeKind::Inside);
+    }
 }
 pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit: bool) {
     brick_face(p, r, hot, down, lit);

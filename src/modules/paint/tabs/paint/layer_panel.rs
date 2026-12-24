@@ -196,7 +196,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
-                item(ui, true, "", "check", "Apply effects", Menu::ApplyEffects);
+                item(ui, true, "", "apply", "Apply effects", Menu::ApplyEffects);
             }
         }
         if folder {
@@ -211,7 +211,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "check", "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "apply", "Apply mask", Menu::MaskApply);
             item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
             item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
@@ -1035,7 +1035,7 @@ impl Paint {
             // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
             if !folder {
                 crate::theme::hairline(ui);
-                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "check", "Apply effects"))
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "apply", "Apply effects"))
                     .inner
                     .clicked()
                 {

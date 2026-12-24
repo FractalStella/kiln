@@ -17,6 +17,9 @@ const MENU_ROOM: f32 = MENU_BTN_W + 4.0;
 /// The least width of the Edit menu, so its rows are easy to hit.
 const EDIT_W: f32 = 220.0;
 
+/// The size of a module's icon on its tab (`hearth::mark`).
+const TAB_MARK: f32 = 0.45;
+
 /// The unsaved mark on a tab: its radius, and how far its middle stands after the name.
 const UNSAVED_R: f32 = 3.0;
 const UNSAVED_AFTER: f32 = 8.0;
@@ -100,7 +103,7 @@ impl Shell {
                     "Home: your modules and recent files",
                 );
                 let on = module.is_none();
-                tab_shape(&p, wall, on, r.hovered(), theme::ACCENT);
+                tab_shape(&p, wall, on, r.hovered());
                 theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
                 p.text(
                     egui::pos2(wall.left() + 36.0, wall.center().y),
@@ -253,7 +256,7 @@ impl Shell {
                     if resp.drag_started_by(egui::PointerButton::Primary) {
                         self.tab_drag = Some(m.id);
                     }
-                    tab_shape(&clip, r, on, resp.hovered(), glaze);
+                    tab_shape(&clip, r, on, resp.hovered());
                     if let Some(k) = tab_groups::group_of(&groups, m.id) {
                         clip.rect_filled(
                             egui::Rect::from_min_max(egui::pos2(r.left() + 4.0, r.bottom() - 2.5), egui::pos2(r.right() - 4.0, r.bottom())),
@@ -261,12 +264,7 @@ impl Shell {
                             crate::workspace::rgb(crate::workspace::COLOURS[groups[k].colour as usize % 8]),
                         );
                     }
-                    hearth::glazed_brick(
-                        &clip,
-                        egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), vec2(15.0, 10.0)),
-                        glaze,
-                        0.8,
-                    );
+                    hearth::mark(&clip, m.id, egui::pos2(r.left() + 18.0, r.center().y), TAB_MARK, glaze);
                     let name_end = r.left() + 33.0 + g.size().x;
                     clip.galley(
                         egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5),

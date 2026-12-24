@@ -222,8 +222,8 @@ impl Shell {
                         egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                     );
                     ui.horizontal_centered(|ui| {
-                        let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());
-                        hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
+                        let (br, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+                        hearth::mark(ui.painter(), m.id, br.center(), 0.45, hearth::glaze(m.id));
                         ui.label(egui::RichText::new(m.title).strong().color(theme::TEXT));
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {

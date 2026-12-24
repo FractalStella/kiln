@@ -25,3 +25,5 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
 
 - Home, Add a module and the guide keep a gap beside their scrollbar (`theme::beside_scrollbar`, QA-0003, QA-0048); the Add module slot is one tile wide (QA-0049).
+- Six pinned tiles stand in a row only from `PIN_LEAST_W` each; narrower, three (names and counts were cut at 1024).
+- The guide has one back button, and its step numbers stand in the card titles.

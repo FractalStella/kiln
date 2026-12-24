@@ -2,8 +2,6 @@ use crate::{suite, theme};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
-// not a role: picture (the Hearth's brick wall)
-pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
 // not a role: picture (the soot-dark marks on the bricks)
 pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 

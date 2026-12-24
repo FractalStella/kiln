@@ -32,7 +32,7 @@ const fn panel(id: &'static str, glyph: &'static str, name: &'static str, colour
     (id, PanelTab { glyph, name, colour })
 }
 const OUTLINER_PANEL: Panel = panel(OUTLINER, "layers", "Outliner", theme::GROUP_6);
-const OBJECT_PANEL: Panel = panel(OBJECT, "obj", "Object", theme::GROUP_6);
+const OBJECT_PANEL: Panel = panel(OBJECT, "obj", "Properties", theme::GROUP_6);
 const MODIFIERS_PANEL: Panel = panel(MODIFIERS, "effect", "Modifiers", theme::GROUP_7);
 const SCENE_PANEL: Panel = panel(SCENE, "world", "Scene", theme::GROUP_4);
 const ENV_PANEL: Panel = panel(ENV, "light", "World", theme::GROUP_2);

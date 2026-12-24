@@ -38,7 +38,7 @@ const fn tg(key: &'static str, label: &'static str, def: f32) -> PDef {
     PDef { key, label, min: 0.0, max: 1.0, def, kind: PKind::Toggle, color: [0.0; 3] }
 }
 
-pub const GROUPS: [&str; 8] = ["Light", "Weather", "Atmosphere", "Lens & camera", "Retro & glitch", "Colour", "Stylize", "Layer"];
+pub const GROUPS: [&str; 8] = ["Light", "Weather", "Atmosphere", "Lens & camera", "Retro & glitch", "Colour", "Stylise", "Layer"];
 
 pub fn find(id: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.id == id)
@@ -934,7 +934,7 @@ vec4 effect(vec2 uv, vec4 c) {
     },
     Template {
         id: "posterize",
-        label: "Posterize",
+        label: "Posterise",
         group: "Retro & glitch",
         uses_light: false,
         light: [0.5, 0.5],
@@ -1017,7 +1017,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template {
         id: "manga",
         label: "Manga / screentone ink",
-        group: "Stylize",
+        group: "Stylise",
         uses_light: false,
         light: [0.5, 0.5],
         desc: "Turns everything below into a black-and-white manga panel: inked outlines from the picture's edges, screentone dots for the mid tones, hatching or solid ink for the shadows and a paper grain. Put it on an effect layer above the background layers (characters above it stay in colour).",

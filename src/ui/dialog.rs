@@ -341,9 +341,7 @@ impl Dialog {
         }
         let on_top = opened.first < frame && ctx.memory(|m| m.top_modal_layer()) == Some(layer);
         ctx.memory_mut(|m| m.set_modal_layer(layer));
-        // After the windows and under every dialog: a layer without an area is drawn last of its order.
-        let dim = ctx.layer_painter(LayerId::new(Order::Middle, id.with("dim")));
-        dim.rect_filled(ctx.content_rect(), 0.0, theme::a(theme::SHADOW, DIM));
+        dim(ctx, id);
 
         let menu_was_open = egui::Popup::is_any_open(ctx);
         let mut window = Window::new(title)
@@ -395,6 +393,13 @@ impl Dialog {
         });
         answer
     }
+}
+
+/// Darkens the rest of Kiln behind a dialog: after the windows and under every dialog, since a layer without an area is
+/// drawn last of its order.
+pub(crate) fn dim(ctx: &Context, id: Id) {
+    let dim = ctx.layer_painter(LayerId::new(Order::Middle, id.with("dim")));
+    dim.rect_filled(ctx.content_rect(), 0.0, theme::a(theme::SHADOW, DIM));
 }
 
 fn first_field_key() -> Id {

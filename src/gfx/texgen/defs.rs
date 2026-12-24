@@ -726,7 +726,7 @@ pub static FILTERS: &[FilterDef] = &[
         name: "Colorize (palette map)",
         kind: F_COLORIZE,
         colors: &[col!("a", "Shadow", "#1c2230"), col!("b", "Mid", "#4a6a8a"), col!("c", "Light", "#c4d4e4")],
-        params: &[par!("levels", "Posterize (0 off)", 0, 8, 1, 0), par!("dither", "Dither", 0, 1, 0.05, 0)],
+        params: &[par!("levels", "Posterise (0 off)", 0, 8, 1, 0), par!("dither", "Dither", 0, 1, 0.05, 0)],
     },
     FilterDef {
         id: "pixelate",
@@ -764,7 +764,7 @@ pub static FILTERS: &[FilterDef] = &[
             par!("gamma", "Gamma", 0.2, 4, 0.01, 1),
         ],
     },
-    FilterDef { id: "posterize", name: "Posterize", kind: F_POSTERIZE, colors: &[], params: &[par!("levels", "Levels", 2, 16, 1, 4)] },
+    FilterDef { id: "posterize", name: "Posterise", kind: F_POSTERIZE, colors: &[], params: &[par!("levels", "Levels", 2, 16, 1, 4)] },
     FilterDef { id: "dither", name: "Ordered dither", kind: F_DITHER, colors: &[], params: &[par!("levels", "Levels", 2, 16, 1, 4)] },
     FilterDef { id: "psx15", name: "PSX 15-bit colour", kind: F_PSX15, colors: &[], params: &[] },
     FilterDef { id: "invert", name: "Invert", kind: F_INVERT, colors: &[], params: &[] },

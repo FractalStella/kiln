@@ -251,15 +251,11 @@ impl Home {
                 let q = ui.painter().clone();
                 ui.set_width(aw);
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(26.0, 14.0), egui::Sense::hover());
-                    theme::brick_motif(&q, Rect::from_center_size(r.center(), vec2(24.0, 12.0)), hearth::BRICK);
-                    ui.label(
-                        egui::RichText::new("What are you making?")
-                            .font(egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()))
-                            .color(theme::TEXT),
-                    );
-                });
+                ui.label(
+                    egui::RichText::new("What are you making?")
+                        .font(egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()))
+                        .color(theme::TEXT),
+                );
                 if let Some(note) = self.workspace.active().and_then(|p| p.notes.lines().next()).filter(|n| !n.trim().is_empty()) {
                     ui.label(egui::RichText::new(note).small().color(theme::TEXT_MUTED));
                 }
@@ -302,7 +298,8 @@ impl Home {
                     });
                 }
                 if pin_row {
-                    let per: usize = if aw >= 720.0 { PIN_MAX } else { 3 };
+                    // All six in a row only where their names and counts still fit.
+                    let per: usize = if aw >= PIN_MAX as f32 * (PIN_LEAST_W + gap) - gap { PIN_MAX } else { 3 };
                     let slots = (pins.len() + 1).min(PIN_MAX);
                     let zone = grid(ui, aw, slots, per, TILE_H, gap);
                     for k in 0..slots {

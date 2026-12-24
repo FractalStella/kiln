@@ -1197,7 +1197,7 @@ impl BuildTab {
             Tool::LoopCut => "Hover an edge to preview the ring. Press and drag to slide it, release to cut.",
             Tool::Subdivide => "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.",
             Tool::Collider => "Pick a type above, then click meshes to apply it. Green wire shows what collides.",
-            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.",
+            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Properties tab on the right.",
             Tool::Merge => "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.",
             Tool::Separate => "Click a connected part to make it its own object. Clicking a selected face splits off the selection.",
             Tool::Mirror => "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.",

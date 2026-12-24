@@ -154,7 +154,12 @@ impl Guide {
             egui::ScrollArea::vertical().id_salt("home_guide").auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_width(theme::beside_scrollbar(ui, area.width(), SPACE));
                 ui.horizontal(|ui| {
-                    if theme::btn(ui, "Back to Home").on_hover_text("Close the guide (Esc)").clicked() {
+                    // One way back: from a plan to the plans, from the plans to Home (Esc leaves from either).
+                    if self.chosen.is_some() {
+                        if theme::btn(ui, "All plans").clicked() {
+                            self.chosen = None;
+                        }
+                    } else if theme::btn(ui, "Back to Home").on_hover_text("Close the guide (Esc)").clicked() {
                         self.open = false;
                     }
                     ui.add_space(SPACE);
@@ -170,10 +175,6 @@ impl Guide {
                         }
                     }
                     Some(path) => {
-                        if theme::btn(ui, "All plans").clicked() {
-                            self.chosen = None;
-                        }
-                        ui.add_space(SPACE);
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(path.title).size(theme::text::TITLE).strong().color(theme::TEXT));
                             ui.label(RichText::new("You can skip steps.").color(theme::TEXT_MUTED));
@@ -259,6 +260,10 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
     picked
 }
 
+fn step_title(ui: &mut egui::Ui, k: usize, step: &Step) {
+    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT));
+}
+
 fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     let mut go = None;
     let wide = ui.available_width();
@@ -266,7 +271,8 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     let n = shown.len().max(1);
     let across = wide >= 180.0 * n as f32;
     let w = if across { (wide - SPACE * (n - 1) as f32) / n as f32 } else { wide };
-    // The path: one disc per step, joined by a line, numbered, in the step's module colour.
+    // The path: one disc per step, joined by a line, in the step's module colour. The numbers stand in the card titles,
+    // where they touch no icon.
     if across {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(wide, DISC + 8.0), egui::Sense::hover());
         let p = ui.painter();
@@ -283,15 +289,6 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
             p.circle_filled(c, DISC * 0.5, theme::BACKGROUND);
             p.circle_stroke(c, DISC * 0.5, egui::Stroke::new(1.0, col));
             hearth::mark(p, step.module, c, DISC / 40.0, col);
-            let badge = c + egui::vec2(DISC * 0.38, -DISC * 0.38);
-            p.circle_filled(badge, 9.0, theme::BACKGROUND);
-            p.text(
-                badge,
-                egui::Align2::CENTER_CENTER,
-                (k + 1).to_string(),
-                egui::FontId::new(theme::text::SMALL, theme::semibold()),
-                theme::TEXT,
-            );
         }
         ui.add_space(SPACE * 0.5);
     }
@@ -311,12 +308,10 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(DISC, DISC), egui::Sense::hover());
                         let col = hearth::glaze(step.module);
                         hearth::mark(ui.painter(), step.module, r.center(), DISC / 40.0, col);
-                        ui.label(
-                            RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT),
-                        );
+                        step_title(ui, k, step);
                     });
                 } else {
-                    ui.label(RichText::new(step.title).size(theme::text::HEADING).strong().color(theme::TEXT));
+                    step_title(ui, k, step);
                 }
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());

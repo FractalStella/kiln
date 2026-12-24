@@ -25,7 +25,7 @@ const MANGA_COLOUR: &str = "Manga + colour";
 pub const FILTERS: &[Look] = &[
     named("Manga", "Manga", &["manga"], "Black-and-white ink: outlines, screentone dots, hatching"),
     named(MANGA_COLOUR, "Manga in colour", &["manga"], "Manga linework and tones over the original colours"),
-    named("Cel / posterized", "Cel", &["posterize", "outline"], "Flat colour bands with an outline"),
+    named("Cel / posterised", "Cel", &["posterize", "outline"], "Flat colour bands with an outline"),
     named("Pixel art", "Pixel art", &["pixelate", "posterize"], "Big pixels and a reduced palette"),
     named("Retro CRT", "Old screen", &["crt"], "Scanlines, curvature, glow"),
     named("VHS tape", "Video tape", &["vhs"], "Wobble, colour bleed, noise"),

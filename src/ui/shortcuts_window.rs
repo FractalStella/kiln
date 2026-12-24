@@ -71,7 +71,7 @@ impl KeyEditor {
     pub fn row(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
         if ui.available_width() >= 2.0 * KEYS_W + TOOLS_W {
             ui.horizontal(|ui| {
-                name(ui, action.label, name_width(ui));
+                name(ui, action.label, name_width(ui, TOOLS_W));
                 self.keys(ui, list, action);
             });
         } else {
@@ -190,7 +190,8 @@ fn name(ui: &mut egui::Ui, text: &str, width: f32) {
 
 /// A row that only shows keys; empty for none.
 pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
-    told_row(ui, what, |ui| {
+    // Nothing stands after these keys, so the name keeps the tools' room.
+    told_row(ui, what, 0.0, |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
         if !keys.is_empty() {
@@ -201,20 +202,21 @@ pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
 
 /// A row for what the mouse does, in words.
 pub fn mouse_row(ui: &mut egui::Ui, what: &str, gesture: &str) {
-    told_row(ui, what, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(gesture).color(theme::TEXT_SECONDARY)).truncate());
+    told_row(ui, what, 0.0, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(gesture).color(theme::TEXT_SECONDARY)).wrap());
     });
 }
 
-fn told_row(ui: &mut egui::Ui, what: &str, add: impl FnOnce(&mut egui::Ui)) {
+fn told_row(ui: &mut egui::Ui, what: &str, after: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
-        name(ui, what, name_width(ui));
+        name(ui, what, name_width(ui, after));
         add(ui);
     });
 }
 
-fn name_width(ui: &egui::Ui) -> f32 {
-    (ui.available_width() - KEYS_W - TOOLS_W - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
+/// What is left for the name, with `after` kept free behind the keys.
+fn name_width(ui: &egui::Ui, after: f32) -> f32 {
+    (ui.available_width() - KEYS_W - after - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
 }
 
 #[cfg(test)]

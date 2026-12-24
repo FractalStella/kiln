@@ -22,7 +22,7 @@ pub(super) const PREVIEW: &str = "preview";
 const PANELS: [(&str, PanelTab<'static>, &str); 10] = [
     (LAYERS, tab("layers", "Layers", theme::GROUP_2), "The pictures of the rig, their groups and swap sets"),
     (BONES, tab("bone", "Bones", theme::GROUP_5), "The skeleton"),
-    (INSPECTOR, tab("sliders", "Inspector", theme::GROUP_5), "The settings of what is selected"),
+    (INSPECTOR, tab("sliders", "Properties", theme::GROUP_5), "The settings of what is selected"),
     (TIMELINE, tab("key", "Timeline", theme::GROUP_6), "The clips and their keys"),
     (LOOK, tab("filter", "Look", theme::GROUP_7), "A look for the whole picture: manga, cel, pixel art, film. Exports include it"),
     (WIND, tab("wind", "Wind and gravity", theme::GROUP_4), "What pushes every bone that has physics on"),

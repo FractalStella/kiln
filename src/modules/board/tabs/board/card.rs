@@ -212,7 +212,7 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut V
         acts.push(Act::Cmd("open"));
         ui.close();
     }
-    menu::sub(ui, "check", "Status", |ui| {
+    menu::sub(ui, "columns", "Status", |ui| {
         for (k, col) in bd.columns.iter().enumerate() {
             if menu::badge(ui, &col.name, |p, r| bars::dot(p, r, col.color)).clicked() {
                 acts.push(Act::Status(k));
