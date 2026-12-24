@@ -79,7 +79,7 @@ fn look(ui: &mut egui::Ui, it: &mut Item) {
 impl RefBoard {
     pub(super) fn properties_dock(&mut self, ui: &mut egui::Ui) {
         let Some(k) = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id)) else {
-            theme::empty_note(ui, "select", "Nothing picked", UNPICKED);
+            theme::empty_note(ui, "select", "Nothing selected", UNPICKED);
             return;
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

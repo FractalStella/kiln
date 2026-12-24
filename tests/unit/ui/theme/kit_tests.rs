@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 const UNNAMED_ALLOWED: &[(&str, usize)] = &[
     ("src/modules/board/tabs/board/roadmap.rs", 1),
     ("src/modules/code/tabs/code/files.rs", 1),
-    ("src/modules/forge/tabs/forge/core/home.rs", 3),
     ("src/modules/forge/tabs/forge/core/welcome.rs", 1),
     ("src/modules/jams/tabs/jams.rs", 1),
     ("src/modules/paint/tabs/paint/colour_panel.rs", 1),

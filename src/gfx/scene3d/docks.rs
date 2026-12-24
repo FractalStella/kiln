@@ -82,8 +82,10 @@ const DRAWINGS: [&str; 2] = [UV, NODES];
 
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
+/// With its header, and its half of the gap to the view.
+const SHELF_ROW: f32 = size::HEADER + SHELF_BODY + size::SPLIT / 2.0;
 /// The shelf opens at one row of tiles; the scroll bar says when there are more.
-const ROW: size::DockSize = size::DockSize { default: size::HEADER + SHELF_BODY, min: size::HEADER + SHELF_BODY, max: 420.0 };
+const ROW: size::DockSize = size::DockSize { default: SHELF_ROW, min: SHELF_ROW, max: 420.0 };
 /// The row's height while the timeline is in front in it: its bar, the ruler and seven rows of keys.
 const TIMELINE_ROW: f32 = size::HEADER + size::BAR + 8.0 * size::ROW + size::GAP_M;
 /// The bar, the ruler and three rows of keys.

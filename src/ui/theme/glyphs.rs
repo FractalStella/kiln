@@ -302,7 +302,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
 /// Whether the icon `id` is drawn by anything.
 #[cfg(test)]
 pub fn has_glyph(p: &Painter, id: &str) -> bool {
-    draw_glyph(p, id, Pos2::ZERO, Color32::WHITE)
+    draw_glyph(p, id, Pos2::ZERO, crate::theme::TEXT)
 }
 
 /// Draws the icon `id`, or says that there is none. Every icon id of Kiln is known here: the arms below, then the

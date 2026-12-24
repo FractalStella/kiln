@@ -168,6 +168,7 @@ window=(
   app::shell::audit::dragging_around_in_cut_paint_model_and_rig_never_crashes
   modules::git::tabs::projects::buttons::every_projects_button_can_be_clicked_without_a_crash
   app::shell::audit::top_bar_and_text_size_hold_on_every_screen
+  app::shell::audit::the_top_bar_is_the_same_in_every_module
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey

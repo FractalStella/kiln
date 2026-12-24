@@ -132,7 +132,7 @@ fn an_action_has_one_icon_of_its_own() {
 /// Verbs that act on many kinds of thing: "New folder" may show the folder, so a list of new things can be told apart.
 const SHOWS_THE_THING: [&str; 5] = ["plus", "open", "eye", "play", "record"];
 /// Label starts that name another thing than the action in the table, with why.
-const NOT_THAT_ACTION: [&str; 16] = [
+const NOT_THAT_ACTION: [&str; 18] = [
     "Frame the selection",       // a command's name, not an icon
     "Sort by due date",          // beside Sort by priority
     "Lock pixels:",              // the three locks of a layer stand side by side
@@ -149,6 +149,8 @@ const NOT_THAT_ACTION: [&str; 16] = [
     "Save this canvas",          // the tip of Paint's Export button, after the tab's id
     "Unfold {",                  // the arrow of a panel's header
     "Fold {",                    // the same
+    "Link: change all sizes",    // the icon shows how it is now: not linked
+    "Send a signal",             // an event of a game
 ];
 
 /// An icon id followed by a literal label, in a call or in a table: `"id", "Label"`, the label maybe in a `format!`.
