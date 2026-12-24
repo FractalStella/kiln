@@ -336,6 +336,12 @@ impl Host<'_> {
         self.front(ctx, default, panel);
     }
 
+    /// Whether the body of `panel` is drawn now: not hidden, folded, behind another tab or closed to an icon. A panel
+    /// frees what only its picture needs while it is not.
+    pub fn on_screen(&self, ctx: &egui::Context, panel: &str) -> bool {
+        drawn(ctx, self.module, panel)
+    }
+
     /// The key or button of one panel: puts `panel` away while its body is on screen, brings it to the front otherwise.
     /// Whether it is there now.
     pub fn flip(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) -> bool {

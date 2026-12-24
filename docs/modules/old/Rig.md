@@ -6,14 +6,15 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Layout
-Bar: Setup or Animate, then Show, the zoom and Export. Below it one options row for the tool in use, always there. Tools in the column at the left, layers and bones over the inspector at the right, timeline below. Simple (in Show) hides the tools and panels that emotes and quick animations do not need.
+Bar: Setup or Animate, then Show, the zoom and Export. Below it one options row for the tool in use, always there. Tools in the column at the left, layers and bones over the inspector at the right, timeline below with Events and Preview as tabs beside it. Simple (in Show) hides the tools and panels that emotes and quick animations do not need.
 
 ## Code map
 - `Rig2d` in rig2d.rs; `ui` lays the screen out, the canvas goes in the middle.
 - `chrome.rs`: `toolbar()` (the bar), `show_menu()` (what is drawn and previewed, the panels, Simple), `tool_rail()` with `BASIC_TOOLS` and `MORE_TOOLS`, `options_row()` (its controls: `tools.rs` `tool_options()`), `shell_menus()` (Import options in the ☰), `coach()` (what to do next, in the status bar), the empty state.
-- `docks.rs`: the panels on `ui::dock::host`. Look, Wind and gravity, Cameras, Drive controls, Assets and Preview start hidden; Preview floats when it first opens. `panels.want` brings one to the front, `panels.flip` shows or hides one (P), `panels.put_scene_away` hides the first five.
+- `docks.rs`: the panels on `ui::dock::host`. Events and Preview are tabs of the timeline's group; a layout saved before Events gets both (`adopt_tabs`). Look, Wind and gravity, Cameras, Drive controls and Assets start hidden. `panels.want` brings one to the front, `panels.flip` brings the preview up or gives its tab back (P), `panels.put_scene_away` hides those five.
 - Messages: the status bar says what to do next (`coach()`, with `weights_step()`), or the last result. `nudge()` shows a notice when something is not possible or the mode changed by itself. Nothing writes hints on the canvas; names show there only while picking (`smart_overlay`) or with Bone names on.
-- `minipv.rs`: the Preview panel (P). It frees its pictures while hidden.
+- `minipv.rs`: the Preview panel (P). It frees its pictures while it is not on screen.
+- `events.rs`: the Events panel, the clip's sound events as a list. Its rows' settings and add list are `sfx::ui::event_settings` and `add_rows`, shared with the Sounds lane's right-click menu.
 - The Look panel's pictures: `screenfx::filter::Previews`, drawn once on the demo scene.
 - Where things are: add effect layers, swap sets and groups, duplicate and delete in the Layers panel; cameras and the camera view in Cameras; what can be done with the selection in the inspector; onion skin in the timeline's ⋯; Tip follows the mouse (IK) in Select's options in Animate mode.
 - Export window: `exportui.rs` (`open_export()`), formats and settings in one place.
