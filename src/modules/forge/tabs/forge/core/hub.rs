@@ -2874,10 +2874,18 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         rel::itch_push(out, t.trim(), &ch, &key, &version, &|s| log(s))?;
         artifacts.push(format!("itch {t}:{ch}"));
     }
+    record_build(
+        project,
+        json!({"profile": name, "version": version, "tag": tag.trim_start_matches('-'), "out": out.display().to_string(), "artifacts": artifacts}),
+    )
+}
+
+/// Adds a finished build, stamped with the time, to the project's build history.
+pub(super) fn record_build(project: &Path, mut build: Value) -> anyhow::Result<()> {
     let hist = project.join("kiln").join("builds.json");
     let mut h = read_array(&hist);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    h.push(json!({"time": now, "profile": name, "version": version, "tag": tag.trim_start_matches('-'), "out": out.display().to_string(), "artifacts": artifacts}));
+    build["time"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    h.push(build);
     write_json(&hist, &json!(h))?;
     Ok(())
 }

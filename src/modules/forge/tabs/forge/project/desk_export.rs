@@ -120,10 +120,13 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
             super::export::install_pack(pack, &stage, &progress)?;
         }
     }
+    let mut made = vec![];
     for platform in targets {
         tell(Msg::Stage(format!("Building for {}", TARGETS.iter().find(|t| t.0 == *platform).map_or(*platform, |t| t.1))));
         if *platform == "Web" {
-            tell(Msg::Web(super::web::build_web(project, &|l| tell(Msg::Log(l)))?));
+            let out = super::web::build_web(project, &|l| tell(Msg::Log(l)))?;
+            made.push(out.display().to_string());
+            tell(Msg::Web(out));
             continue;
         }
         let find = || crate::modules::git::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
@@ -135,8 +138,11 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
             }
         };
         let out = super::export::build(project, &preset, &serde_json::json!({}), &|l| tell(Msg::Log(l)))?;
+        made.push(out.display().to_string());
         tell(Msg::Done(out));
     }
+    // Forge home counts changed files from the last recorded export.
+    super::hub::record_build(project, serde_json::json!({"profile": "Export", "artifacts": made}))?;
     tell(Msg::Stage("Finished".into()));
     Ok(())
 }

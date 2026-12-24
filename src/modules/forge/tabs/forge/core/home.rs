@@ -266,9 +266,11 @@ impl Engine {
                                 false,
                             );
                             if response.clicked() {
-                                if forge::is_content(*station) && !content_on {
+                                // Game data and events have their own pages; any other file opens itself.
+                                let data = rel.starts_with("kiln") || rel.starts_with("events") || rel.ends_with(".kdlg");
+                                if data && forge::is_content(*station) && !content_on {
                                     go = Some(Station::Systems);
-                                } else if forge::is_content(*station) {
+                                } else if data {
                                     go = Some(*station);
                                 } else {
                                     open_changed = Some(project.join(rel));
