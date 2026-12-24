@@ -246,6 +246,8 @@ impl Shell {
                                 if s.tabs[cur].has_file_items() {
                                     crate::ui::menu::sub(ui, "folder", "File", |ui| s.tabs[cur].file_items(ui, &mut cx));
                                 }
+                                s.edit_menu(ui, m, &ctx, busy);
+                                let mut cx = cx!(s, 0.0);
                                 s.tabs[cur].menus(ui, &mut cx);
                             });
                             let mut cx = cx!(s, 0.0);
@@ -285,30 +287,12 @@ impl Shell {
                                 {
                                     s.save_project(&ctx, false);
                                 }
-                                let name = s
-                                    .project_path
-                                    .as_ref()
-                                    .and_then(|p| p.file_name())
-                                    .map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
-                                let tip = match &s.project_path {
-                                    Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes" } else { "All changes saved" }),
-                                    None => "Not saved yet".to_string(),
-                                };
-                                ui.add(
-                                    egui::Label::new(egui::RichText::new(&name).color(if dirty {
-                                        theme::TEXT
-                                    } else {
-                                        theme::TEXT_SECONDARY
-                                    }))
-                                    .truncate(),
-                                )
-                                .on_hover_text(tip);
-                                if dirty {
-                                    let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::ACCENT);
-                                }
-                            } else {
-                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED));
+                            }
+                            // No tab stands in this window, so these words are its one unsaved mark.
+                            let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
+                            let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
+                            if place.clicked() && has_file && !busy {
+                                s.save_project(&ctx, false);
                             }
                         });
                     });

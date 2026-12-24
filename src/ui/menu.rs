@@ -277,10 +277,19 @@ pub fn open_on(resp: &Response) -> bool {
 
 /// The menu of a right click on `resp`, at the pointer.
 pub fn right_click<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    context(resp, Popup::context_menu(resp), add)
+}
+
+/// `right_click` for a tab: the menu opens under it, so it never covers the tab it is about.
+pub fn right_click_under<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    context(resp, Popup::context_menu(resp).anchor(resp), add)
+}
+
+fn context<R>(resp: &Response, popup: Popup<'_>, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
     let id = right_click_id(resp);
     // With no room below the pointer egui moves the menu up; no taller than the work area, it stays under the top bar.
     let height = work_area(&resp.ctx).height();
-    Popup::context_menu(resp)
+    popup
         .id(id)
         .style(style)
         .align(RectAlign::BOTTOM_START)

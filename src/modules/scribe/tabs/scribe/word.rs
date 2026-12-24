@@ -373,16 +373,42 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     }
 }
 
+/// A menu row with its keys, which closes the menu when it is clicked.
+fn menu_item(ui: &mut egui::Ui, label: &str, keys: &str) -> bool {
+    let clicked = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
+
 impl Scribe {
+    /// Scribe's rows in Edit (`Tab::edit_items`).
+    pub(super) fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        if menu_item(ui, "Cut", "Ctrl+X") {
+            let ctx = ui.ctx().clone();
+            self.ed.cut_selection(&ctx);
+        }
+        if menu_item(ui, "Copy", "Ctrl+C") {
+            let ctx = ui.ctx().clone();
+            self.ed.copy(&ctx);
+        }
+        if menu_item(ui, "Select all", "Ctrl+A") {
+            self.ed.select_all();
+        }
+        ui.separator();
+        if menu_item(ui, "Find", "Ctrl+F") {
+            self.todo.push("find");
+        }
+        if menu_item(ui, "Find and replace", "Ctrl+H") {
+            self.todo.push("replace");
+        }
+    }
+
     /// Scribe's menus in the ☰ (`Tab::menus`).
     pub(super) fn menu_rows(&mut self, ui: &mut egui::Ui) {
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str| {
-            let r = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
-            if r {
-                ui.close();
-            }
-            r
-        };
+        let item = menu_item;
         crate::ui::menu::named(ui, "paper", "Document", |ui| {
             ui.set_min_width(250.0);
             if item(ui, "Open a document…", "Ctrl+O") {
@@ -405,34 +431,6 @@ impl Scribe {
                     self.ed.rev += 1;
                 }
             });
-        });
-        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
-            ui.set_min_width(220.0);
-            if item(ui, "Undo", "Ctrl+Z") {
-                self.ed.undo();
-            }
-            if item(ui, "Redo", "Ctrl+Y") {
-                self.ed.redo();
-            }
-            ui.separator();
-            if item(ui, "Cut", "Ctrl+X") {
-                let ctx = ui.ctx().clone();
-                self.ed.cut_selection(&ctx);
-            }
-            if item(ui, "Copy", "Ctrl+C") {
-                let ctx = ui.ctx().clone();
-                self.ed.copy(&ctx);
-            }
-            if item(ui, "Select all", "Ctrl+A") {
-                self.ed.select_all();
-            }
-            ui.separator();
-            if item(ui, "Find", "Ctrl+F") {
-                self.todo.push("find");
-            }
-            if item(ui, "Find and replace", "Ctrl+H") {
-                self.todo.push("replace");
-            }
         });
         crate::ui::menu::named(ui, "eye", "View", |ui| {
             ui.set_min_width(200.0);

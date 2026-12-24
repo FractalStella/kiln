@@ -133,7 +133,7 @@ impl Code {
         blocked
     }
 
-    /// Run, Debug and Stop, at the right end of the shell's bar (`Tab::bar_end`, laid out right to left).
+    /// Run, Debug and Stop, in the middle of the shell's bar (`Tab::bar_middle`), where Forge has Play.
     pub(super) fn run_buttons(&mut self, ui: &mut egui::Ui) {
         if self.root.is_none() {
             return;

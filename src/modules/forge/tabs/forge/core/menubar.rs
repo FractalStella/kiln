@@ -24,6 +24,43 @@ impl Engine {
         }
     }
 
+    /// Forge's rows in Edit (`Tab::edit_items`).
+    pub(super) fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        if !self.in_game() {
+            return;
+        }
+        let mut acts: Vec<Act> = vec![];
+        ui.separator();
+        self.menu_edit_more(ui, &mut acts);
+        ui.separator();
+        // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
+        if menu::item(ui, "search", "Find and replace in the project…")
+            .on_hover_text("Search every script, scene and text file; replace across all of them")
+            .clicked()
+        {
+            acts.push(Act::FindInFiles);
+            ui.close();
+        }
+        for act in acts {
+            self.run(act);
+        }
+    }
+
+    /// Undo and Redo of the open game, file moves and deletes included. The History panel lists every step.
+    pub(super) fn undo_or_redo(&mut self, redo: bool) {
+        if self.in_game() {
+            self.run(if redo { Act::RedoAny } else { Act::UndoAny });
+        }
+    }
+
+    pub(super) fn next_step(&self, redo: bool) -> UndoNext {
+        let any = if redo { self.can_redo_any() } else { self.can_undo_any() };
+        if !self.in_game() || !any {
+            return UndoNext::Nothing;
+        }
+        UndoNext::Step(if redo { self.redo_label() } else { self.undo_label() })
+    }
+
     fn menu_rows(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
         let unsaved = self.scene.as_ref().is_some_and(|scene| scene.dirty);
@@ -34,34 +71,6 @@ impl Engine {
                 ui.close();
             }
             self.menu_scene_more(ui, acts);
-        });
-        menu::named(ui, "edit", "Edit", |ui| {
-            let (undo, redo) = (format!("Undo {}", self.undo_label()), format!("Redo {}", self.redo_label()));
-            if menu::item_if(ui, self.can_undo_any(), "undo", &format!("{}  Ctrl+Z", undo.trim_end()))
-                .on_disabled_hover_text("Nothing to undo yet")
-                .on_hover_text("Undo, including file moves and deletes. The History panel lists every step")
-                .clicked()
-            {
-                acts.push(Act::UndoAny);
-                ui.close();
-            }
-            if menu::item_if(ui, self.can_redo_any(), "redo", &format!("{}  Ctrl+Shift+Z", redo.trim_end()))
-                .on_disabled_hover_text("Nothing to redo")
-                .clicked()
-            {
-                acts.push(Act::RedoAny);
-                ui.close();
-            }
-            self.menu_edit_more(ui, acts);
-            ui.separator();
-            // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
-            if menu::item(ui, "search", "Find and replace in the project…")
-                .on_hover_text("Search every script, scene and text file; replace across all of them")
-                .clicked()
-            {
-                acts.push(Act::FindInFiles);
-                ui.close();
-            }
         });
         menu::named(ui, "box", "Project", |ui| self.menu_project_more(ui, acts));
         menu::named(ui, "bug", "Debug", |ui| {
