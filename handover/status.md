@@ -11,6 +11,7 @@ Both sides add a line here (task, PR) after merging.
 - 4.2 and 4.3 (#331, in #342): the last full run was green except 2 Forge tests. Both are fixed in c46749be, not run again: `e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize` and `e2e_output_is_visible_under_the_game_while_playing`. The fix also changes the app: Play no longer hides the panels, "Maximise the game view when playing starts" is off by default. So every Forge test that plays a game now runs with the panels showing.
 - 6.5 (#338, in #344): only the scene3d tests ran (green) before the merge.
 - 4.11 (#341, in #344): Forge's unit tests ran before its last fix. A control without a name in `audio_panel.rs` is fixed, not run again. `tools/stage_view_test.sh` and `tools/content_test.sh` never ran on a current engine.
+- 4.5 first half (#345, in #347): no tests ran, only compiled and code reviewed. Try every scene and file window in Forge.
 - 4.12 (#346): no tests ran, only compiled and code reviewed. It changed tests for Forge's home, the crash message and the engine tests (`e2e.rs`).
 - 4.6 (#340, in #344): Forge's unit tests ran before release was merged in. `godot/host/props.gd` was never parsed by an engine.
 
