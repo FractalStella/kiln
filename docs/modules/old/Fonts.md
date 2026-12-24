@@ -16,3 +16,4 @@
 - Undrawn characters in the type test show faint in the interface font: the test does not use the fallback font, the export does.
 - The tool keys run through `key_lists::FONTS` (the user's own keys).
 - Screenshot of the other view: `KILN_SHOT_FONT_VIEW=paper` with `tools/shots.sh`.
+- 2026-12-24 (UI plan 9.2): open files stand as tabs over the bar (`ui::open_items::files`), each a copy of the module kept by the shell (`suite::file_tabs`). State shared by all copies (egui ids, statics) is shared by the open files.

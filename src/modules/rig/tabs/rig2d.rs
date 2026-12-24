@@ -1055,6 +1055,7 @@ impl Rig2d {
         self.multi.tl_hover = false;
         self.multi.scene_hover = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
+        crate::ui::open_items::files(ui, "bone");
         self.toolbar(ui);
         self.options_row(ui);
         self.status_bar(ui);

@@ -134,6 +134,9 @@ impl Shell {
             );
         }
         self.module = m;
+        if let Some(m) = m {
+            self.file_used.insert(suite::base_id(m.id), m.id);
+        }
         suite::set_current(m);
         self.crashed = None;
         self.palette = None;
@@ -360,7 +363,7 @@ impl Shell {
         let target = suite::module_for(&p)
             .map(|m| match self.module {
                 Some(c) if suite::base_id(c.id) == m.id => c,
-                _ => m,
+                _ => self.last_file_of(m),
             })
             .or(self.module)
             .or_else(|| legacy_owner(&p, &self.prefs.wall));

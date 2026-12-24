@@ -19,3 +19,4 @@ Modelled on: PureRef.
 ## PureRef boards (.pur)
 - Reads PureRef 2.x (a SQLite database behind a header; the first bytes were moved to the end of the file, spec: FyorDev/pur-2-file-format): pictures, notes, place, rotation, mirror, scale, crop, order, opacity, lock, greyscale, name and comment. Groups are flattened.
 - Not imported: drawings and missing linked pictures (both reported), note colours and fonts, animation state. PureRef 1.x is refused with the reason.
+- 2026-12-24 (UI plan 9.2): open files stand as tabs over the bar (`ui::open_items::files`), each a copy of the module kept by the shell (`suite::file_tabs`). State shared by all copies (egui ids, statics) is shared by the open files.

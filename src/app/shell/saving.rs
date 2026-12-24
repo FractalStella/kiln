@@ -251,7 +251,7 @@ impl Shell {
     }
 
     pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {
-        if self.unsaved.is_some() {
+        if self.unsaved.is_some() || !self.make_tab_for(&a) {
             return;
         }
         let dirty = match a {
@@ -329,7 +329,12 @@ impl Shell {
                 crate::wallpaper::module_closed(id);
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) {
-                    let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied();
+                    let near = |k: usize| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) };
+                    // Another file of the module first, as its tabs stand side by side.
+                    let files: Vec<_> = self.module.map(|m| self.files_of(m)).unwrap_or_default();
+                    let at = files.iter().position(|o| o.id == id);
+                    let file = at.and_then(|at| files.get(at + 1).or_else(|| at.checked_sub(1).and_then(|b| files.get(b))));
+                    let next = file.or_else(|| k.and_then(near)).copied();
                     self.switch_to(next);
                 }
                 self.open.retain(|o| o.id != id);

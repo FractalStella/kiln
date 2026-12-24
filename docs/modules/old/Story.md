@@ -38,3 +38,4 @@ Node canvas, the picked node in the Properties panel, characters list; play-thro
 - 2026-12-23 (UI plan 7.2): the play test's Follow keeps the played node in the middle. Ink text that does not read correctly is kept while its panel is away.
 
 - 2026-12-24 (UI plan 9.2): a conversation opens at full size at its start (`nodekit::View::open_at`), Fit shows all of it. A wire goes round the cards in its way by itself (`nodekit::round`); a drag bends it from there. The map in the corner is `Habits::map`. The kind's colour is the tile behind its icon, or the card's left edge when only names show. Play test is only a panel: Start and "From the selected node" are in it; Tidy and Fit are at the right of the bar.
+- 2026-12-24 (UI plan 9.2): The open conversations are tabs over the bar (`ui::open_items::Strip`); closing one only puts its tab away. Which are open is not saved.

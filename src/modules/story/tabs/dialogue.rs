@@ -152,6 +152,8 @@ pub struct DialogueTab {
     d: Dialogue,
     images: Images,
     gid: String,
+    /// The conversations with a tab, in order.
+    open: Vec<String>,
     sel: String,
     charid: String,
     cv: canvas::Cv,
@@ -195,6 +197,7 @@ impl DialogueTab {
             d,
             images: Images::default(),
             gid: String::new(),
+            open: vec![],
             sel: String::new(),
             charid: String::new(),
             cv: canvas::Cv::default(),
@@ -772,6 +775,49 @@ impl DialogueTab {
         Ok(crate::pl(format!("Imported {stem}.kdlg: {} conversation(s), {} node(s), {} character(s)", gmap.len(), n_nodes, cmap.len())))
     }
 
+    /// Shows another conversation, from its start.
+    fn show_graph(&mut self, id: String) {
+        if id == self.gid {
+            return;
+        }
+        self.gid = id;
+        self.sel.clear();
+        self.cv.open_next = true;
+        self.runner = None;
+        self.stage = Stage::default();
+    }
+
+    /// The open conversations as tabs. A tab that is closed stays in the Conversations panel.
+    fn conversation_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::open_items::{self, Item, Picture, Strip};
+        if self.d.graphs.is_empty() {
+            return;
+        }
+        let ids: Vec<String> = self.d.graphs.iter().map(|g| g.id.clone()).collect();
+        let cur = self.gi().map(|gi| ids[gi].clone());
+        open_items::settle(&mut self.open, &ids, cur.as_ref());
+        let mut new = false;
+        let graphs = &self.d.graphs;
+        let strip = Strip { id: "story_tabs", thing: "conversation", open: &mut self.open, cur };
+        let out = strip.show(
+            ui,
+            |id| {
+                let g = graphs.iter().find(|g| g.id == *id)?;
+                Some(Item { name: g.name.clone(), tip: String::new(), unsaved: false, picture: Picture::Glyph("dialogue") })
+            },
+            |ui| new = crate::theme::icon_btn(ui, "plus", "New conversation").clicked(),
+        );
+        if let Some(id) = out.show.or(out.rename.clone()) {
+            self.show_graph(id);
+        }
+        if out.rename.is_some() {
+            self.ask_rename_graph();
+        }
+        if new {
+            self.ask_new_graph();
+        }
+    }
+
     fn ask_new_graph(&mut self) {
         let text = format!("Conversation {}", self.d.graphs.len() + 1);
         self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text });
@@ -1072,6 +1118,7 @@ impl Tab for DialogueTab {
             }
             self.last_sel = self.sel.clone();
         }
+        self.conversation_tabs(ui);
         self.top_bar(ui);
         self.status_bar(ui);
         self.docks_ui(ui, cx);

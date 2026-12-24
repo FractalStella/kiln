@@ -53,7 +53,7 @@ impl Shell {
         let before = self.wall_state();
         for a in acts {
             match a {
-                home::Act::Open(m) => self.switch_to(Some(m)),
+                home::Act::Open(m) => self.switch_to(Some(self.last_file_of(m))),
                 home::Act::Example(m) => {
                     self.switch_to(Some(m));
                     self.request(Act::Example, ctx);

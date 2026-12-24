@@ -195,14 +195,8 @@ impl DialogueTab {
                 });
             }
         });
-        if let Some(id) = pick.or(rename.clone()).or(delete.clone())
-            && id != self.gid
-        {
-            self.gid = id;
-            self.sel.clear();
-            self.cv.open_next = true;
-            self.runner = None;
-            self.stage = Stage::default();
+        if let Some(id) = pick.or(rename.clone()).or(delete.clone()) {
+            self.show_graph(id);
         }
         if rename.is_some() {
             self.ask_rename_graph();

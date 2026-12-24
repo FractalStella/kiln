@@ -357,14 +357,6 @@ impl Paint {
         }
     }
 
-    /// The open canvases as tabs, in the first row under the top bar (topbar mockup, rec 1366): Paint has no menu
-    /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
-    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
-            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx, doc));
-        });
-    }
-
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
     pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {

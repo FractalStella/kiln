@@ -246,6 +246,8 @@ struct ModDoc {
     unsaved: bool,
 }
 
+#[path = "shell/file_tabs.rs"]
+mod file_tabs;
 #[path = "shell/linked.rs"]
 mod linked;
 #[path = "shell/messages.rs"]
@@ -308,6 +310,8 @@ pub struct Shell {
     live_poll: Instant,
     live_told: std::collections::HashSet<PathBuf>,
     inst_tabs: HashMap<&'static str, Vec<usize>>,
+    /// The copy shown last, by module, for the ones with file tabs.
+    file_used: HashMap<&'static str, &'static str>,
     inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
     home_undo: home::History<home::WallState>,
@@ -493,6 +497,7 @@ impl Shell {
             live_poll: Instant::now(),
             live_told: Default::default(),
             inst_tabs: HashMap::new(),
+            file_used: HashMap::new(),
             inst_free: vec![],
             sundo: HashMap::new(),
             home_undo: Default::default(),
@@ -805,6 +810,7 @@ impl Shell {
         self.shared.sync_events();
         let cur = self.cur;
         let away = self.is_popped(_module.id);
+        self.offer_files(ctx);
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
@@ -864,10 +870,11 @@ impl Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
+        self.answer_files(ctx);
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
-                self.switch_to(Some(m));
+                self.switch_to(Some(self.last_file_of(m)));
                 self.request(Act::Open(path), ui.ctx());
             } else if let [m] = suite::opening(&ext)[..] {
                 // Only when one module opens this type: with several, guessing could be wrong.
