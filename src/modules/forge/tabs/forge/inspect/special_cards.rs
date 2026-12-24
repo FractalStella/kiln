@@ -2,7 +2,7 @@ use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
 use crate::theme::kit;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{Color32, RichText};
 
 pub(super) fn parse_color(text: &str) -> Option<[f32; 4]> {
     let inner: &str = text.trim().strip_prefix("Color(")?.strip_suffix(')')?;

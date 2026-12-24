@@ -102,7 +102,7 @@ fn rect_of(text: &str) -> Option<Rect> {
 
 /// A number that is only set when the hand lets go, so that one drag is one step to undo.
 fn settled(ui: &mut egui::Ui, name: &str, now: f64, field: impl Fn(kit::DragValue) -> kit::DragValue) -> Option<f64> {
-    let id = ui.id().with(("settled", name));
+    let id = ui.scope_id().with(("settled", name));
     let mut value: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(now);
     let resp = theme::named(ui.add(field(kit::DragValue::new(&mut value))), name);
     if resp.dragged() || resp.has_focus() {

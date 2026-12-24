@@ -1,7 +1,7 @@
 //! The icons of the tools for the selected node (Forge's row above the scene): colliders, wrappers, points, bakes.
 //! Each says what it does by its own drawing; a test checks that no two are the same.
 use super::*;
-use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use std::f32::consts::{PI, TAU};
 
 type Points<'a> = &'a [(f32, f32)];
