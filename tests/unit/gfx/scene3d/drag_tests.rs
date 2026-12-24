@@ -1429,6 +1429,7 @@ fn undo_takes_back_a_key_and_then_an_outliner_change() {
 fn moving_from_a_menu_while_animating_goes_back_to_shape_with_it() {
     let mut h = H::new();
     h.ask("animate");
+    h.mv(h.tab.vp_rect.center());
     h.tab.move_freely();
     h.frames(3);
     assert!(!h.tab.animating && h.tab.grab);
