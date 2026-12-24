@@ -189,13 +189,35 @@ pub struct Mover {
 }
 
 impl BuildTab {
-    pub(super) fn ask_collection(&mut self, ctx: &egui::Context) {
+    pub(super) fn ask_collection(&mut self, scene: &BuildScene) {
         if self.sel.objs.is_empty() {
             crate::modules::notify_brief("Select the objects to move first");
             return;
         }
-        let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center());
-        self.mover = Some(Mover { at, name: String::new(), fresh: true });
+        self.mover = Some(Mover { at: self.beside_selection(scene), name: String::new(), fresh: true });
+    }
+
+    /// The top right of the picked objects in the view, so a menu there does not cover them. The view's own corner when
+    /// they are behind the camera.
+    fn beside_selection(&self, scene: &BuildScene) -> egui::Pos2 {
+        let size = Vec2::new(self.vp_rect.width(), self.vp_rect.height());
+        let corners = self.sel.objs.iter().filter_map(|id| scene.obj(*id)).flat_map(|o| {
+            let world = scene.world_of(o.id);
+            let (low, high) = if o.mesh.verts.is_empty() { (Vec3::ZERO, Vec3::ZERO) } else { (o.mesh.bounds().min, o.mesh.bounds().max) };
+            let pick = move |bit: usize, axis: usize| if bit & (1 << axis) == 0 { low[axis] } else { high[axis] };
+            (0..8usize).map(move |i| world.transform_point3(Vec3::new(pick(i, 0), pick(i, 1), pick(i, 2))))
+        });
+        let mut around = egui::Rect::NOTHING;
+        for corner in corners {
+            let (at, _, seen) = self.cam.project(corner, size);
+            if seen {
+                around.extend_with(self.vp_rect.min + egui::vec2(at.x, at.y));
+            }
+        }
+        if !around.is_finite() {
+            return self.vp_rect.left_top();
+        }
+        egui::pos2((around.right() + crate::theme::SPACE_L).min(self.vp_rect.right()), around.top().max(self.vp_rect.top()))
     }
 
     fn move_selected(&mut self, scene: &mut BuildScene, to: Option<u32>) {

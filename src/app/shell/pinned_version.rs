@@ -23,58 +23,6 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
     Ok(())
 }
 
-/// One of the dialog's two main buttons: icon and label centred, filled for the recommended one.
-fn big(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, filled: bool, label: &str, width: f32, on: bool) -> egui::Response {
-    let sense = if on { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 44.0), sense);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
-    let p = ui.painter();
-    let hot = resp.hovered() && on;
-    let fill = match (filled, on) {
-        (true, true) => {
-            if hot {
-                tint
-            } else {
-                theme::a(tint, 220)
-            }
-        }
-        (true, false) => theme::a(tint, 70),
-        (false, _) => theme::a(tint, if hot { 34 } else { 16 }),
-    };
-    p.rect_filled(rect, 8.0, fill);
-    if !filled {
-        p.rect_stroke(
-            rect,
-            8.0,
-            egui::Stroke::new(1.0, if on { theme::SEPARATOR } else { theme::a(theme::SEPARATOR, 90) }),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let ink = if filled { theme::BACKGROUND } else { theme::TEXT };
-    let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
-    let gal = p.layout_no_wrap(label.to_string(), font, ink);
-    let left = rect.center().x - (gal.size().x + 26.0) / 2.0;
-    theme::glyph(p, glyph_id, egui::pos2(left + 9.0, rect.center().y), if filled { ink } else { tint });
-    p.galley(egui::pos2(left + 26.0, rect.center().y - gal.size().y / 2.0), gal, ink);
-    if on { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
-}
-
-/// A quiet choice under the main buttons: small icon in its colour, then the label.
-fn link(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, label: &str) -> egui::Response {
-    let on = ui.is_enabled();
-    let font = egui::FontId::proportional(crate::theme::text::BODY);
-    let gal = ui.painter().layout_no_wrap(label.to_string(), font, if on { tint } else { theme::a(tint, 90) });
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(gal.size().x + 22.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, on, label));
-    let p = ui.painter();
-    if resp.hovered() && on {
-        p.rect_filled(rect, 6.0, theme::a(tint, 20));
-    }
-    theme::glyph(p, glyph_id, egui::pos2(rect.left() + 8.0, rect.center().y), if on { tint } else { theme::a(tint, 90) });
-    p.galley(egui::pos2(rect.left() + 20.0, rect.center().y - gal.size().y / 2.0), gal, tint);
-    resp
-}
-
 pub(super) fn backup(folder: &std::path::Path, version: &str) -> anyhow::Result<PathBuf> {
     let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).context("That folder has no name")?;
     let parent = folder.parent().context("That folder cannot be copied")?;
@@ -274,15 +222,31 @@ impl Shell {
                 }
             }
             let fetch = self.projects_ui.old_kiln.as_ref().map(|j| j.fetch.clone());
+            let fetching = fetch.is_some();
             let older = crate::update::newer(now, &pinned);
-            let green = crate::theme::GROUP_4;
-            let blue = crate::theme::GROUP_6;
             let title = if older { "This project comes from an older Kiln" } else { "This project comes from a newer Kiln" };
-            let form = Dialog::new(title).cancel("Back to projects").wide().room(theme::ROW_H);
+            let (main, without) = if older {
+                ("Back up and update", "Update without a backup")
+            } else {
+                ("Back up and use it here", "Use it here without a backup")
+            };
+            let old = if fetching { format!("Getting Kiln {pinned}…") } else { format!("Open in Kiln {pinned}") };
+            let running = (busy || fetching).then_some("Wait for the running step to finish");
+            // The order of `other` and `more` is the number of the answer.
+            let form = Dialog::new(title)
+                .main(main)
+                .icon("duplicate")
+                .tip("Saves a copy of the project as it is now, next to it, then opens it here")
+                .cancel("Back to projects")
+                .other(old, format!("Downloads Kiln {pinned} once and opens the project there"))
+                .more(without, format!("Faster, but there is no going back to {pinned}"), running)
+                .more("All Kiln versions", "Opens the Kiln download page", None)
+                .wide()
+                .room(theme::ROW_H);
             let answer = form.show(ctx, |ui, buttons| {
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    theme::glyph(ui.painter(), if older { "up" } else { "down" }, r.center(), theme::WARNING);
+                    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(theme::ROW_H), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "warning", r.center(), theme::WARNING);
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             let tag = |ui: &mut egui::Ui, what: &str, v: &str| {
@@ -310,21 +274,6 @@ impl Shell {
                         );
                     });
                 });
-                ui.add_space(theme::SPACE_M);
-                let fetching = fetch.is_some();
-                let half = (ui.available_width() - theme::SPACE_M) / 2.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = theme::SPACE_M;
-                    let main = if older { "Back up and update" } else { "Back up and use it here" };
-                    // Green, not ACCENT_FILL: the owner picked this look from the mockup (QA-0064), backups are green here.
-                    save_copy = big(ui, "duplicate", green, true, main, half, !busy && !fetching)
-                        .on_hover_text("Saves a copy of the project as it is now, next to it, then opens it here")
-                        .clicked();
-                    let old = if fetching { format!("Getting Kiln {pinned}…") } else { format!("Open in Kiln {pinned}") };
-                    run_old = big(ui, "open", blue, false, &old, half, !busy && !fetching)
-                        .on_hover_text(format!("Downloads Kiln {pinned} once and opens the project there"))
-                        .clicked();
-                });
                 if let Some(f) = &fetch {
                     let (got, total) = (f.got.load(Relaxed), f.total.load(Relaxed));
                     ui.add_space(theme::SPACE_S);
@@ -339,31 +288,30 @@ impl Shell {
                         } else {
                             format!("{} MB", megabytes(got))
                         };
-                        ui.add(bar.desired_width(ui.available_width() - 190.0).fill(blue).text(shown));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             stop = theme::btn_icon(ui, "close", "Cancel the download").clicked();
+                            ui.add(bar.desired_width(ui.available_width()).text(shown));
                         });
                     });
                 }
                 buttons.stay_while(busy, "Wait for the backup to finish");
+                buttons.off_when(busy || fetching, "Wait for the running step to finish");
+                buttons.choices_off_when(busy || fetching, "Wait for the running step to finish");
                 if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label("Making the backup…");
                     });
                 }
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal(|ui| {
-                    theme::enabled_group(ui, !busy && !fetching, "Wait for the running step to finish", |ui| {
-                        let without = if older { "Update without a backup" } else { "Use it here without a backup" };
-                        keep |= link(ui, "warning", theme::WARNING, without)
-                            .on_hover_text(format!("Faster, but there is no going back to {pinned}"))
-                            .clicked();
-                    });
-                    get_old = link(ui, "search", blue, "All Kiln versions").on_hover_text("Opens the Kiln download page").clicked();
-                });
             });
-            leave |= answer == Answer::Cancel;
+            match answer {
+                Answer::Main => save_copy = true,
+                Answer::Other(0) => run_old = true,
+                Answer::Other(1) => keep = true,
+                Answer::Other(_) => get_old = true,
+                Answer::Cancel => leave = true,
+                Answer::Waiting => {}
+            }
             if stop && let Some(job) = self.projects_ui.old_kiln.take() {
                 job.fetch.stop.store(true, Relaxed);
             }

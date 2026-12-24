@@ -56,52 +56,22 @@ fn reshape(o: &mut Object) {
 }
 
 impl BuildTab {
-    pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if crate::ui::menu::item(ui, "image", "Sprite from image…")
-            .on_hover_text("A flat picture standing in the level: signs, grass cards, posters")
-            .clicked()
-        {
-            crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
-            ui.close();
-        }
-        crate::ui::menu::sub(ui, "bone", "Rig sprite", |ui| {
-            let list = crate::rigasset::list();
-            if list.is_empty() {
-                crate::theme::empty_note(
-                    ui,
-                    "empty",
-                    "No Rig assets yet",
-                    "In Rig: Export > Kiln asset saves one (every clip, ready to place here)",
-                );
-            }
-            for a in list {
-                crate::ui::menu::sub(ui, "", &a.name, |ui| {
-                    for c in &a.clips {
-                        if crate::ui::menu::item(ui, "", &c.name)
-                            .on_hover_text(crate::util::text::pl(format!(
-                                "{} frame(s) at {:.0} fps{}",
-                                c.frames,
-                                c.fps,
-                                if c.looping { ", loops" } else { "" }
-                            )))
-                            .clicked()
-                        {
-                            if let Some((w, h, px)) = crate::rigasset::frame(&a, c, 0) {
-                                let pl = self.place(self.view_center(), 0.0);
-                                self.set_tool(Tool::Select);
-                                add_sprite(scene, &mut self.sel, cx.shared, &a.name, w, h, px, Some((a.name.clone(), c.name.clone())), &pl);
-                                self.commit(scene, "add rig sprite");
-                            } else {
-                                crate::modules::notify_brief("Could not read that Rig asset's sheet: save it again from Rig");
-                            }
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        })
-        .response
-        .on_hover_text("A Rig 2D character or prop playing one of its clips: moving trees, flags, NPCs");
+    /// Places a clip of a Rig asset.
+    pub(super) fn add_rig_sprite(
+        &mut self,
+        scene: &mut BuildScene,
+        cx: &mut TabCtx,
+        rig: &crate::rigasset::Asset,
+        clip: &crate::rigasset::Clip,
+        at: &ops::Place,
+    ) {
+        let Some((w, h, px)) = crate::rigasset::frame(rig, clip, 0) else {
+            crate::modules::notify_brief("Could not read that Rig asset's sheet: save it again from Rig");
+            return;
+        };
+        self.set_tool(Tool::Select);
+        add_sprite(scene, &mut self.sel, cx.shared, &rig.name, w, h, px, Some((rig.name.clone(), clip.name.clone())), at);
+        self.commit(scene, "add rig sprite");
     }
     pub(super) fn poll_sprites(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(p) = crate::ui::files::take("sprite_img") else { return };

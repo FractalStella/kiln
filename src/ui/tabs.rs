@@ -69,6 +69,7 @@ pub fn strip<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 
 /// Tabs that do not all fit scroll sideways (the wheel does it). No bar: the strip has no room for one.
 pub fn scroll<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    crate::theme::bars_beside(ui);
     egui::ScrollArea::horizontal()
         .id_salt(id)
         .auto_shrink([true, false])

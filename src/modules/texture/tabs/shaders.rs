@@ -336,6 +336,7 @@ impl ShadersTab {
             );
         }
         ui.separator();
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             if self.editing {
                 let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {

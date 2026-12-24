@@ -160,6 +160,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
             {
                 ui.ctx().copy_text(code.to_string());
             }
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| {
                 ui.add(
                     egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::BODY).color(theme::TEXT))

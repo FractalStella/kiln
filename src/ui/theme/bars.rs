@@ -409,6 +409,14 @@ pub fn rail_columns_for(width: f32) -> usize {
     ((width - size::GAP_S) / (size::TOOL_BUTTON + size::GAP_S)).round().clamp(1.0, RAIL_MAX_COLUMNS as f32) as usize
 }
 
+/// A module's tool column: a `rail` in its own strip at the left edge. Returns the width it took.
+pub fn tool_column(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui, usize)) -> f32 {
+    let width = rail_width(ui.ctx(), id);
+    let panel = egui::Panel::left(egui::Id::unique(id).with("kiln_tool_column")).exact_size(width).resizable(false);
+    panel.frame(super::flush_dock()).show(ui, |ui| rail(ui, id, 0.0, body, |_| {}));
+    width
+}
+
 /// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
 /// columns there are; anything below them (`foot`) stays pinned to
 /// the bottom. When even two columns do not fit, the buttons scroll with a floating scrollbar.
@@ -424,6 +432,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     child.set_clip_rect(top.intersect(ui.clip_rect()));
     child.spacing_mut().scroll.floating = true;
     child.spacing_mut().scroll.bar_width = size::GAP_S;
+    child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
         let start = ui.cursor().top();

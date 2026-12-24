@@ -159,6 +159,7 @@ impl Code {
 
 fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
     let lines = unified(old, new);
+    crate::theme::bars_beside(ui);
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         if lines.is_empty() {
             ui.label(RichText::new("No differences").color(theme::TEXT_MUTED));

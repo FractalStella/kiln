@@ -33,13 +33,14 @@ use draw::*;
 mod actions;
 #[allow(unused_imports)]
 use actions::*;
+mod animation;
+mod docks;
+mod export;
+mod outline;
 mod panels;
+mod shelf;
 #[allow(unused_imports)]
 use panels::*;
-const LIB_TAB: &[crate::ui::dock::PanelTab<'static>] =
-    &[crate::ui::dock::PanelTab { glyph: "pose", name: "Poses", colour: theme::GROUP_7 }];
-const PROPS_TAB: &[crate::ui::dock::PanelTab<'static>] =
-    &[crate::ui::dock::PanelTab { glyph: "obj", name: "Properties", colour: theme::GROUP_6 }];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pad {
@@ -121,7 +122,14 @@ pub struct Pose {
     ids: Vec<u32>,
     todo: Vec<&'static str>,
     last_body: (Body, f32, Option<usize>),
-    insp: u8,
+    /// The figures and limbs opened in the Scene panel.
+    open: std::collections::HashSet<(usize, usize)>,
+    /// A panel to bring to the front at the next frame.
+    front: Option<&'static str>,
+    export: export::Kind,
+    thumbs: HashMap<String, egui::TextureHandle>,
+    /// Tile pictures drawn this frame.
+    drawn: u8,
 }
 pub fn new() -> Box<dyn Tab> {
     Box::new(Pose::fresh())
@@ -159,37 +167,13 @@ impl Tab for Pose {
         ui.add(theme::slider(&mut self.speed, 0.3..=12.0).show_value(false));
     }
     fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        use crate::ui::export_card::{self, ExportCard, Format};
-        let scene = self.sc();
-        let (mut size, guides, mut guides_file, empty) = (self.doc.size, scene.guides, scene.guides_file, scene.props.is_empty());
-        let card = ExportCard::new("pose", "This scene as a picture").nothing_when(empty, "Add a figure or a prop first");
-        let pressed = card.show(ui, |ui, end| {
-            export_card::formats(ui, &mut (), &[Format::new((), "PNG picture", "The scene as the frame in the view shows it")]);
-            theme::kit::prop_row(ui, "Size", "The frame in the view follows it", |ui| {
-                let label = |i: usize| format!("{} × {}, {}", SIZES[i].0, SIZES[i].1, SHAPES[i]);
-                let now = label(size as usize % SIZES.len());
-                theme::kit::ComboBox::from_id_salt("pose_size").width(ui.available_width()).selected_text(now).show_ui(ui, |ui| {
-                    for i in 0..SIZES.len() {
-                        theme::kit::selectable_value(ui, &mut size, i as u8, label(i));
-                    }
-                });
-            });
-            theme::enabled_group(ui, guides, "Turn Guides on first", |ui| {
-                let tip = "Writes NAME_guides.png beside it, a see-through layer for your drawing program";
-                theme::kit::switch(ui, &mut guides_file, "Perspective guides too", tip)
-            });
-            end.main("Export PNG…");
-        });
-        self.doc.size = size;
-        self.sc_mut().guides_file = guides_file;
-        if pressed {
-            self.todo.push("render");
-        }
+        self.export_button(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         clips::forget_if_moved();
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "pose_name");
+            self.front = Some(docks::SHOT);
         }
         if let Some((old, rig)) = figures::take_refit() {
             match figures::register(&rig) {
@@ -348,7 +332,13 @@ impl Tab for Pose {
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect();
         let cur = self.cur();
         let nsc = names.len();
-        let (mut gizmo, mut style, mut guides) = (self.gizmo, self.sc().style, self.sc().guides);
+        let (mut style, mut guides, mut grid, mut shadows) = (self.sc().style, self.sc().guides, self.sc().grid, self.sc().shadows);
+        let mut fov = self.sc().view.fov;
+        let picked = self.picked().map(|k| match self.joint.filter(|j| *j > 0 && is_mann(&self.sc().props[k])) {
+            Some(j) => JN[j].to_string(),
+            None => self.label(k),
+        });
+        let mann = self.figure_picked().is_some();
         let mut todo_l: Vec<&'static str> = vec![];
         let mut go = None;
         theme::module_bar(
@@ -370,14 +360,14 @@ impl Tab for Pose {
                         }
                     }
                     ui.separator();
-                    theme::section(ui, "New scene");
-                    for (k, s) in SETS.iter().enumerate() {
-                        if crate::ui::menu::item(ui, "", &s).clicked() {
-                            todo_l.push(["new0", "new1", "new2", "new3"][k]);
-                            ui.close();
+                    crate::ui::menu::sub(ui, "plus", "New scene", |ui| {
+                        for (k, s) in SETS.iter().enumerate() {
+                            if crate::ui::menu::item(ui, "", s).clicked() {
+                                todo_l.push(["new0", "new1", "new2", "new3"][k]);
+                                ui.close();
+                            }
                         }
-                    }
-                    ui.separator();
+                    });
                     if crate::ui::menu::item(ui, "duplicate", "Duplicate this scene").clicked() {
                         todo_l.push("dupscene");
                         ui.close();
@@ -390,34 +380,36 @@ impl Tab for Pose {
                         ui.close();
                     }
                 });
-                ui.separator();
-                theme::segmented(
-                    ui,
-                    &mut gizmo,
-                    &[
-                        (0u8, "Move", "Arrows to slide along an axis (W)"),
-                        (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"),
-                        (3, "Size", "Squares to stretch along an axis, the middle one for all of it (R)"),
-                        (2, "No gizmo", "Hide the arrows and rings"),
-                    ],
-                );
-                ui.separator();
+                if let Some(name) = &picked {
+                    ui.separator();
+                    ui.label(egui::RichText::new(name).color(theme::TEXT));
+                }
+                if mann && crate::theme::btn(ui, "Mirror the pose").on_hover_text("Swap left and right (M)").clicked() {
+                    todo_l.push("mirror");
+                }
+            },
+            |ui| {
+                crate::ui::menu::named(ui, "eye", "Show", |ui| {
+                    crate::ui::menu::check(ui, &mut guides, "Guides")
+                        .on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
+                    crate::ui::menu::check(ui, &mut grid, "Grid");
+                    crate::ui::menu::check(ui, &mut shadows, "Shadows");
+                    ui.separator();
+                    self.panel_rows(ui);
+                });
                 theme::segmented(
                     ui,
                     &mut style,
                     &[(0u8, "Shaded", "Light and shadow"), (1, "Line art", "White with black outlines, ready to colour")],
                 );
-                crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
-                    .on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
+                ui.add(theme::drag_value(&mut fov).range(15.0..=100.0).max_decimals(0).prefix("Lens ").suffix("°"))
+                    .on_hover_text("Narrow (long lens, flat) to wide (strong perspective)");
             },
-            |_| {},
         );
         self.status_bar(ui);
-        self.gizmo = gizmo;
         {
             let s = self.sc_mut();
-            s.style = style;
-            s.guides = guides;
+            (s.style, s.guides, s.grid, s.shadows, s.view.fov) = (style, guides, grid, shadows, fov);
         }
         self.todo.extend(todo_l);
         if let Some(i) = go {
@@ -425,50 +417,10 @@ impl Tab for Pose {
             self.sel = None;
             self.joint = None;
         }
-        let spec = crate::ui::dock::PanelSpec {
-            id: "pose_lib_dock",
-            tabs: LIB_TAB,
-            active: 0,
-            menu: false,
-            fold: false,
-            control_rows: 0,
-            footer: false,
-        };
-        crate::ui::dock::movable::movable(
-            ui,
-            "pose_lib",
-            crate::ui::dock::Edge::Left,
-            crate::theme::size::DOCK_NARROW,
-            &spec,
-            Default::default(),
-            |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.library(ui, cx))
-                });
-            },
-        );
-        let spec = crate::ui::dock::PanelSpec {
-            id: "pose_props_dock",
-            tabs: PROPS_TAB,
-            active: 0,
-            menu: false,
-            fold: false,
-            control_rows: 0,
-            footer: false,
-        };
-        crate::ui::dock::movable::movable(
-            ui,
-            "pose_props",
-            crate::ui::dock::Edge::Right,
-            crate::theme::size::DOCK_MEDIUM,
-            &spec,
-            Default::default(),
-            |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.props_panel(ui))
-                });
-            },
-        );
+        let rail_w = self.tool_rail(ui);
+        self.drawn = 0;
+        self.play(&ctx);
+        self.docks_ui(ui, cx, rail_w);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
             ui,
             |ui| {

@@ -380,6 +380,15 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((6.5, -6.0), (6.5, 6.0), thin);
             l((0.0, -8.0), (0.0, 8.0), st);
         }
+        "door" => {
+            p.add(Shape::line(vec![pt(-5.0, 7.0), pt(-5.0, -7.0), pt(5.0, -7.0), pt(5.0, 7.0)], st));
+            l((-7.5, 7.0), (7.5, 7.0), thin);
+            p.circle_filled(pt(2.2, 0.5), 1.4, col);
+        }
+        "corridor" => {
+            p.add(Shape::line(vec![pt(-7.0, 7.0), pt(-7.0, -7.0), pt(7.0, -7.0)], st));
+            p.add(Shape::line(vec![pt(0.0, 7.0), pt(0.0, 0.0), pt(7.0, 0.0)], st));
+        }
         "hole" => {
             l((-6.5, -6.5), (6.5, -6.5), thin);
             l((6.5, -6.5), (6.5, 6.5), thin);

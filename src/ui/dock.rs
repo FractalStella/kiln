@@ -378,7 +378,10 @@ pub fn tool_bar_drawn(
         }
     };
     let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) };
+    let at = ui.cursor().min;
+    let width = ui.available_width();
     theme::bar(ui, &format!("tool_bar_{name}"), size::BAR, slots);
+    keep_height(ui, at, width);
     let mut out = out.get();
     if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
         out = ui.input_mut(|i| {
@@ -392,6 +395,19 @@ pub fn tool_bar_drawn(
         });
     }
     out
+}
+
+/// The bar stays as tall as its tallest tool made it at this width, so the work under it does not move when a tool needs
+/// one line and the next one two.
+fn keep_height(ui: &mut egui::Ui, at: egui::Pos2, width: f32) {
+    let key = ui.scope_id().with("tool_bar_height");
+    let used = ui.min_rect().bottom() - at.y;
+    let (for_width, tallest) = ui.data(|d| d.get_temp::<(f32, f32)>(key)).unwrap_or((width, 0.0));
+    let tallest = if for_width == width { tallest.max(used) } else { used };
+    ui.data_mut(|d| d.insert_temp(key, (width, tallest)));
+    if tallest > used {
+        ui.advance_cursor_after_rect(Rect::from_min_size(at, vec2(width, tallest)));
+    }
 }
 
 fn active_id(id: &str) -> egui::Id {

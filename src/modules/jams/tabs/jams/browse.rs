@@ -425,6 +425,7 @@ impl Browse {
                 (k, lane, a, z)
             })
             .collect();
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().id_salt("br_calendar").auto_shrink([false, false]).show_viewport(ui, |ui, seen| {
             let size = vec2(width, HEAD + lanes.len().max(1) as f32 * LANE + 8.0);
             let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());

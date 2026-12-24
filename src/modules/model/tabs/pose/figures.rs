@@ -2,7 +2,7 @@ use super::*;
 use crate::gfx::gfx3d::humanoid::{VRM_ROLES, bone_role};
 use anyhow::Context as _;
 
-pub(super) const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman (rigged)", "Stylised man (rigged)"];
+pub(super) const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman", "Stylised man"];
 
 pub(super) const SKIN: [u8; 3] = [226, 190, 165];
 

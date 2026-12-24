@@ -24,6 +24,7 @@ pub mod menu;
 pub mod mixer;
 pub mod nodekit;
 pub mod pointer;
+pub mod search;
 pub mod shortcuts_window;
 pub mod tabs;
 pub mod texture;
