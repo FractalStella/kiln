@@ -1,3 +1,4 @@
+use super::dope_sheet::{self, Clip};
 use super::*;
 use crate::ui::window;
 use eframe::egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -13,6 +14,9 @@ pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
     (7, "Sound", ""),
     (8, "Play another animation", ""),
 ];
+const ONION_FRAMES: i64 = 2;
+/// The least time between two pictures of the onion skin, in seconds.
+const ONION_STEP: f32 = 0.05;
 const INTERPOLATIONS: [&str; 3] = ["Nearest", "Linear", "Cubic"];
 const UPDATES: [&str; 3] = ["Continuous", "Discrete", "Capture"];
 
@@ -21,8 +25,8 @@ pub struct AnimEd {
     pub kind: i64,
     pub node: String,
     pub extra: String,
-    pub snap: bool,
     pub onion: bool,
+    /// How many frames before and after the onion skin shows; 0 is the default, `ONION_FRAMES`.
     pub onion_count: i64,
     pub onion_sent: String,
     pub libraries_open: bool,
@@ -32,7 +36,6 @@ pub struct AnimEd {
     pub new_library: String,
     pub rename: Option<(String, String, String)>,
     pub key_text: String,
-    pub insert_text: String,
     pub tree: Value,
     pub link: Option<(String, String)>,
     pub link_info: Value,
@@ -41,8 +44,17 @@ pub struct AnimEd {
     pub wire_from: Option<String>,
 }
 
-pub(super) fn snapped(time: f32, step: f32, on: bool) -> f32 {
-    if on && step > 0.0001 { (time / step).round() * step } else { time }
+/// What the track menu and the eye of a track change.
+#[derive(Clone, Copy)]
+pub(super) enum TrackChange {
+    On(bool),
+    /// Which of `INTERPOLATIONS`.
+    Blending(usize),
+    /// Which of `UPDATES`.
+    Update(usize),
+    Up,
+    Down,
+    Remove,
 }
 
 impl Engine {
@@ -50,103 +62,74 @@ impl Engine {
         acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
     }
 
-    pub(super) fn anim_extras(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>, player: &str, name: &str, step: f64) {
-        let wanted: String = if self.xf.x.anim.onion && !self.anim_play {
-            format!("{player}|{name}|{:.3}|{}", self.anim_time, self.xf.x.anim.onion_count)
-        } else {
-            String::new()
-        };
+    pub(super) fn onion_frames(&self) -> i64 {
+        if self.xf.x.anim.onion_count > 0 { self.xf.x.anim.onion_count } else { ONION_FRAMES }
+    }
+
+    /// The onion skin in the view and the window of the libraries.
+    pub(super) fn anim_extras(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>, clip: &Clip) {
+        let (player, name, frames) = (self.anim_for.clone(), &clip.name, self.onion_frames());
+        let wanted: String =
+            if self.xf.x.anim.onion && !self.anim_play { format!("{player}|{name}|{:.3}|{frames}", self.anim_time) } else { String::new() };
         if wanted != self.xf.x.anim.onion_sent {
             self.xf.x.anim.onion_sent = wanted.clone();
             acts.push(Act::Call(
                 "onion",
-                json!([player, name, !wanted.is_empty(), self.anim_time, step.max(0.05), self.xf.x.anim.onion_count]),
+                json!([player, name, !wanted.is_empty(), self.anim_time, (1.0 / clip.fps).max(ONION_STEP), frames]),
                 Rk::Quiet,
             ));
         }
         self.library_window(ctx, acts);
     }
 
-    pub(super) fn track_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, player: &str, name: &str) {
-        let kind: i64 = track["t"].as_i64().unwrap_or(0);
-        let on: bool = track["on"].as_bool() != Some(false);
-        let send = |acts: &mut Vec<Act>, action: &str, value: Value| {
-            acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
+    pub(super) fn track_change(&mut self, acts: &mut Vec<Act>, animation: &str, index: usize, change: TrackChange) {
+        let (action, value) = match change {
+            TrackChange::On(on) => ("enabled", json!(on)),
+            TrackChange::Blending(how) => ("interp", json!(how)),
+            TrackChange::Update(how) => ("update", json!(how)),
+            TrackChange::Up => ("up", Value::Null),
+            TrackChange::Down => ("down", Value::Null),
+            TrackChange::Remove => ("remove", Value::Null),
         };
-        let mut changed: bool = false;
-        if crate::ui::menu::item(ui, "switch", if on { "Switch off" } else { "Switch on" }).clicked() {
-            send(acts, "enabled", json!(!on));
-            changed = true;
+        acts.push(Act::Call("anim_track", json!([self.anim_for, animation, index, action, value]), Rk::Quiet));
+        if matches!(change, TrackChange::Up | TrackChange::Down | TrackChange::Remove) {
+            self.xf.x.dope.let_go();
         }
-        let interp: i64 = track["interp"].as_i64().unwrap_or(1);
-        crate::ui::menu::sub(ui, "curve", "Blending between keys", |ui| {
+        self.anim_reload(acts);
+    }
+
+    pub(super) fn track_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, clip: &Clip, index: usize) {
+        use crate::ui::menu;
+        let track = &clip.tracks[index];
+        let kind = TRACK_KINDS.iter().find(|entry| entry.0 == track.kind).map_or("Track", |entry| entry.1);
+        theme::section(ui, &format!("{kind}: {}", track.path));
+        let mut change: Option<TrackChange> = None;
+        menu::sub(ui, "curve", "Blending between keys", |ui| {
             for (value, label) in INTERPOLATIONS.iter().enumerate() {
-                if crate::ui::menu::choice(ui, interp == value as i64, &label).clicked() {
-                    send(acts, "interp", json!(value));
-                    changed = true;
+                if menu::choice(ui, track.interp == value as i64, label).clicked() {
+                    change = Some(TrackChange::Blending(value));
                 }
             }
         });
-        if kind == 0 {
-            let update: i64 = track["update"].as_i64().unwrap_or(0);
-            crate::ui::menu::sub(ui, "sync", "Update mode", |ui| {
+        if track.kind == dope_sheet::kind::VALUE {
+            menu::sub(ui, "sync", "Update mode", |ui| {
                 for (value, label) in UPDATES.iter().enumerate() {
-                    if crate::ui::menu::choice(ui, update == value as i64, &label).clicked() {
-                        send(acts, "update", json!(value));
-                        changed = true;
+                    if menu::choice(ui, track.update == value as i64, label).clicked() {
+                        change = Some(TrackChange::Update(value));
                     }
                 }
             });
         }
-        for (label, icon, action) in [("Move up", "up", "up"), ("Move down", "down", "down"), ("Remove track", "delete", "remove")] {
-            if crate::ui::menu::item(ui, icon, label).clicked() {
-                send(acts, action, Value::Null);
-                changed = true;
+        for (label, icon, action) in
+            [("Move up", "up", TrackChange::Up), ("Move down", "down", TrackChange::Down), ("Remove track", "delete", TrackChange::Remove)]
+        {
+            if menu::item(ui, icon, label).clicked() {
+                change = Some(action);
             }
         }
-        if changed {
-            self.xf.x.dope.sel = None;
-            self.anim_reload(acts);
+        if let Some(change) = change {
+            self.track_change(acts, &clip.name, index, change);
             ui.close();
-        }
-    }
-
-    pub(super) fn bezier_handles(
-        &mut self,
-        ui: &mut egui::Ui,
-        acts: &mut Vec<Act>,
-        track: &Value,
-        index: usize,
-        to_screen: &dyn Fn(f32, f32) -> Pos2,
-        pixels: (f32, f32),
-        player: &str,
-        name: &str,
-    ) {
-        let Some((track_at, key_at)) = self.xf.x.dope.sel else { return };
-        if track_at != index || track["t"].as_i64() != Some(6) {
-            return;
-        }
-        let (Some(time), Some(value), Some(handles)) =
-            (track["k"][key_at].as_f64(), track["kv"][key_at].as_f64(), track["h"][key_at].as_array())
-        else {
-            return;
-        };
-        let centre: Pos2 = to_screen(time as f32, value as f32);
-        for (side, first) in [("in", 0usize), ("out", 2usize)] {
-            let dt: f32 = handles.get(first).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            let dv: f32 = handles.get(first + 1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            let at: Pos2 = to_screen(time as f32 + dt, value as f32 + dv);
-            let hit =
-                ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::unique(("bezier", index, key_at, side)), Sense::drag());
-            ui.painter().line_segment([centre, at], Stroke::new(1.0, theme::TEXT_MUTED));
-            ui.painter().circle_filled(at, 3.5, if hit.hovered() || hit.dragged() { theme::ACCENT } else { theme::TEXT });
-            if hit.dragged() {
-                let moved: egui::Vec2 = hit.drag_delta();
-                let next_t: f32 = dt + moved.x / pixels.0.max(0.001);
-                let next_v: f32 = dv - moved.y / pixels.1.max(0.001);
-                acts.push(Act::Call("anim_handle", json!([player, name, index, key_at, side, next_t, next_v]), Rk::Quiet));
-                self.anim_reload(acts);
-            }
         }
     }
 
@@ -631,7 +614,3 @@ impl Engine {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/anim/anim_ed/tests.rs"]
-mod tests;

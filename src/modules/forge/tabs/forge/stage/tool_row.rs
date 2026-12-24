@@ -32,6 +32,7 @@ enum Extra {
     Floor,
     Pivot,
     Through,
+    Tiles,
 }
 
 /// A drop-down of the row: its name and what it is set to, or only its icon when the row is folded.
@@ -126,9 +127,10 @@ impl Engine {
 
     fn scene_tool(&mut self, ui: &mut egui::Ui, index: usize) {
         let (glyph, name, tip) = TOOLS[index];
-        let on = self.xf.tool == index as u8;
+        let on = self.xf.tool == index as u8 && !self.painting_tiles();
         if theme::tool_button(ui, glyph, on, name, &keymap::KEYS.label(TOOL_KEYS[index]), tip).clicked() {
             self.xf.tool = index as u8;
+            self.xf.paint = false;
         }
     }
 
@@ -201,6 +203,7 @@ impl Engine {
         let is = |name: &str| super::kinds::is_a(&class, name);
         let any = !self.arrange_targets().is_empty();
         [
+            (Extra::Tiles, !is3d && is("TileMapLayer")),
             (Extra::Layout, !is3d && is("Control")),
             (Extra::Collider, is("MeshInstance3D")),
             (Extra::MeshOutline, is("MeshInstance3D")),
@@ -233,12 +236,32 @@ impl Engine {
         }
     }
 
+    /// The tools of a tile layer. What they place is picked in the Tiles tab, which opens with them.
+    fn tile_tools(&mut self, ui: &mut egui::Ui, listed: bool) {
+        let painting = self.painting_tiles();
+        for (tool, icon, name, tip) in super::tile_ed::TOOLS {
+            let on = painting && self.xf.x.tiles.tool == tool;
+            let resp = if listed { menu::choice(ui, on, name) } else { theme::tool_button(ui, icon, on, name, "", tip) };
+            if resp.on_hover_text(tip).clicked() {
+                self.xf.paint = !on;
+                self.xf.x.tiles.tool = tool;
+                self.xf.x.tiles.setup = false;
+                self.open_tool(Bottom::Tiles);
+            }
+        }
+    }
+
     /// One tool of the selection: a button of the row, or with `listed` a row of the menu they fold into.
     fn extra_tool(&mut self, ui: &mut egui::Ui, extra: Extra, listed: bool, acts: &mut Vec<Act>) {
+        if extra == Extra::Tiles {
+            self.tile_tools(ui, listed);
+            return;
+        }
         let targets = self.arrange_targets();
         let sel = self.sel.clone();
         let through = self.through();
         let (icon, name, tip) = match extra {
+            Extra::Tiles => return,
             Extra::Layout => ("anchor", "Layout", "Where this node sticks to its parent and how it grows".to_string()),
             Extra::Collider => ("collider", "Add collider", "Make a collision shape from this mesh".to_string()),
             Extra::MeshOutline => ("inset", "Outline mesh", "A slightly bigger copy next to this mesh: an outline look".to_string()),
@@ -283,7 +306,7 @@ impl Engine {
             Extra::Floor => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),
             Extra::Pivot => self.xf.x.arrange.pivot_next = true,
             Extra::Through => self.xf.nav.look_through = if through { String::new() } else { sel },
-            Extra::Layout | Extra::Collider => {}
+            Extra::Layout | Extra::Collider | Extra::Tiles => {}
         }
         if listed {
             ui.close();

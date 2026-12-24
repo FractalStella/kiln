@@ -1996,28 +1996,8 @@ fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInc
     });
 }
 fn mute_solo(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
-    if ui
-        .add_sized(
-            [24.0, 20.0],
-            crate::theme::kit::Button::new("M").wrap_mode(egui::TextWrapMode::Extend).selected(m.mute).min_size(egui::vec2(24.0, 20.0)),
-        )
-        .on_hover_text("mute")
-        .clicked()
-    {
-        m.mute = !m.mute;
-        *commit = true;
-    }
-    if ui
-        .add_sized(
-            [24.0, 20.0],
-            crate::theme::kit::Button::new("S").wrap_mode(egui::TextWrapMode::Extend).selected(m.solo).min_size(egui::vec2(24.0, 20.0)),
-        )
-        .on_hover_text("solo")
-        .clicked()
-    {
-        m.solo = !m.solo;
-        *commit = true;
-    }
+    let (mute, solo) = crate::ui::mixer::mute_solo(ui, &mut m.mute, &mut m.solo);
+    *commit |= mute || solo;
 }
 fn mix_sliders(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
     let mut f = Flags::default();

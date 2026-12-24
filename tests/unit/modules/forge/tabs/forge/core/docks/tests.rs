@@ -114,3 +114,20 @@ fn a_layout_from_an_older_kiln_is_kept_once_as_a_workspace() {
     assert!(host::read(&ctx, MODULE, Tree::default) == classic_tree());
     assert_eq!(kept(&ctx), 1);
 }
+
+#[test]
+fn the_animation_tab_shows_states_for_an_animation_tree_and_frames_have_a_tab_of_their_own() {
+    let mut engine = make();
+    let tree = json!({"n": "Hero", "c": "Node2D", "p": ".", "k": [
+        {"n": "Tree", "c": "AnimationTree", "p": "Tree", "k": []},
+        {"n": "Look", "c": "AnimatedSprite2D", "p": "Look", "k": []},
+    ]});
+    engine.scene = Some(Scene { path: "res://hero.tscn".into(), tree, dirty: false, can_undo: false, can_redo: false, is3d: false });
+    assert_eq!(engine.page_of(ANIMATE), Bottom::Anim);
+    engine.sel = "Tree".into();
+    assert_eq!(engine.page_of(ANIMATE), Bottom::States);
+    let shows = |engine: &mut Engine, panel| Bodies { engine, acts: &mut vec![] }.shows(panel);
+    assert!(!shows(&mut engine, FRAMES) && !shows(&mut engine, TILES) && shows(&mut engine, ANIMATE));
+    engine.sel = "Look".into();
+    assert!(shows(&mut engine, FRAMES));
+}

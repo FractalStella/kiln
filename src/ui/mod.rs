@@ -21,6 +21,7 @@ pub mod keymap;
 pub mod list_view;
 pub mod markdown;
 pub mod menu;
+pub mod mixer;
 pub mod nodekit;
 pub mod pointer;
 pub mod shortcuts_window;

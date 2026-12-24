@@ -1,6 +1,20 @@
 extends "props.gd"
 
+const BUS_LAYOUT := "res://default_bus_layout.tres"
+# The buses as they were last kept in the project, for the undo step of the next change.
+var buses_kept: AudioBusLayout = null
+
+func _bus_layout_path() -> String:
+	var path := str(ProjectSettings.get_setting("audio/buses/default_bus_layout", BUS_LAYOUT))
+	return ResourceUID.get_id_path(ResourceUID.text_to_id(path)) if path.begins_with("uid://") else path
+
+# A copy: the engine's own layout shares its effects, so later changes would show in it.
+func _bus_layout() -> AudioBusLayout:
+	return AudioServer.generate_bus_layout().duplicate(true)
+
 func _api_bus_list(_a):
+	if buses_kept == null:
+		buses_kept = _bus_layout()
 	var out := []
 	for i in AudioServer.bus_count:
 		var fx := []
@@ -40,7 +54,11 @@ func _api_bus_set(a):
 		"solo":
 			AudioServer.set_bus_solo(i, bool(a[2]))
 		"name":
+			var old := AudioServer.get_bus_name(i)
 			AudioServer.set_bus_name(i, str(a[2]))
+			for k in AudioServer.bus_count:
+				if str(AudioServer.get_bus_send(k)) == old:
+					AudioServer.set_bus_send(k, AudioServer.get_bus_name(i))
 		"send":
 			AudioServer.set_bus_send(i, str(a[2]))
 		"remove":
@@ -73,20 +91,39 @@ func _api_bus_add(a):
 	AudioServer.set_bus_send(i, "Master")
 	return _ok()
 
-func _api_bus_save(_a):
-	var layout := AudioServer.generate_bus_layout()
-	var e := ResourceSaver.save(layout, "res://default_bus_layout.tres")
+func _write_buses(layout: AudioBusLayout):
+	var e := ResourceSaver.save(layout, _bus_layout_path())
 	if e != OK:
 		return _err(error_string(e))
-	ProjectSettings.set_setting("audio/buses/default_bus_layout", "res://default_bus_layout.tres")
-	ProjectSettings.save()
 	return _ok()
 
+# Keeps the buses in the project as one undo step.
+func _api_bus_save(_a):
+	var before := buses_kept
+	var now := _bus_layout()
+	var reply = _write_buses(now)
+	if reply.get("ok") == false:
+		return reply
+	buses_kept = now
+	if before != null:
+		# The buses are not in the scene: it has nothing new to save.
+		var scene_dirty := dirty
+		_record({"k": "call", "obj": self, "label": "audio buses", "old_method": "_restore_buses", "old_args": [before], "new_method": "_restore_buses", "new_args": [now], "res_only": true})
+		dirty = scene_dirty
+	return reply
+
+func _restore_buses(layout: AudioBusLayout):
+	AudioServer.set_bus_layout(layout.duplicate(true))
+	buses_kept = layout
+	_write_buses(layout)
+
 func _api_bus_load(_a):
-	if ResourceLoader.exists("res://default_bus_layout.tres"):
-		var l = load("res://default_bus_layout.tres")
+	var path := _bus_layout_path()
+	if ResourceLoader.exists(path):
+		var l = load(path)
 		if l is AudioBusLayout:
 			AudioServer.set_bus_layout(l)
+			buses_kept = _bus_layout()
 	return _ok()
 
 func _api_joy(a):

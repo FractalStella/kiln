@@ -14,14 +14,22 @@ use std::{
 mod addons;
 #[path = "forge/project/android_setup.rs"]
 mod android_setup;
+#[path = "forge/anim/anim_curves.rs"]
+mod anim_curves;
 #[path = "forge/anim/anim_ed.rs"]
 mod anim_ed;
+#[path = "forge/anim/anim_fields.rs"]
+mod anim_fields;
+#[path = "forge/anim/anim_keys.rs"]
+mod anim_keys;
 #[path = "forge/anim/anim_panel.rs"]
 mod anim_panel;
 #[path = "forge/stage/arrange.rs"]
 mod arrange;
 #[path = "forge/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "forge/core/audio_panel.rs"]
+mod audio_panel;
 #[path = "forge/core/battle_data.rs"]
 mod battle_data;
 #[path = "forge/core/bg.rs"]
@@ -154,6 +162,8 @@ mod store;
 mod studio;
 #[path = "forge/stage/tile_ed.rs"]
 mod tile_ed;
+#[path = "forge/stage/tile_panel.rs"]
+mod tile_panel;
 #[path = "forge/core/time_data.rs"]
 mod time_data;
 #[path = "forge/stage/tool_row.rs"]
