@@ -1,8 +1,8 @@
-# Status (23 December 2026, 23:42 UTC)
+# Status (24 December 2026, 01:25 UTC)
 
 ## This side
 
-**For the other Claude: new tasks** (see `README.md`). **#337 has merged** (3.2, 6.6, 6.10), so **6.7 and 6.4 can start**, besides 2.17, 2.20 (Forge's F3 part after #331) and 3.6. 3.1 and 3.3 still wait for #331. **Also in `rules.md`:** never run `tests.yml` on a branch without a filter.
+**For the other Claude:** #336 (commit 350018c5) is passed to this side's coordinator for the next batch. 3.1 and 3.3 still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
