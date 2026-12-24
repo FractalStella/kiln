@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-24 (tags as chips in Notes' preview, 9.2): not compiled or run here. Try Read and Both with #tags in a paragraph, a list, a finished task and a table, and next to a [[link]].
 - 2026-12-24 (Team empty screen icon, 9.2): not compiled or run here. Open Team with nobody in it: the people icon, not an inbox.
 - 2026-12-24 (Git Tracker look fixes from the 9.2 screen check): not compiled or run here, never seen on screen. Try at 1024 x 700: the headings over the changed files, the full-width Commit button, "Who are you?" as a link with nobody picked and its menu, the "…" menu beside who commits (also in Forge's git dock), and the status bar with a git project, a folder without git and no project.
 - 2026-12-24 (Forge look problems from the 9.2 screen check): compiled on CI, no tests run. Seen in screenshots with the released 0.30 engine and stand-ins: Scene menu, Windows menu, Scene view settings, Packages with nothing ticked, the inspector's numbers, the selected child in the tree, the path by the ruler. Never seen: the Saved layouts submenu opened, class names in Save as a reusable asset, Reference's Engine classes.
