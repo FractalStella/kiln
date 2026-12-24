@@ -40,7 +40,7 @@ fn saved(h: &H) -> String {
 #[test]
 fn e2e_input_three_actions_by_keyboard_only() {
     let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
-    let mut h = page(Sub::Input, "input");
+    let mut h = page(Sub::Controls, "input");
     last_field(&mut h);
     for (name, k, code) in [("jump", egui::Key::Space, 32i64), ("fire", egui::Key::F, 70), ("dash", egui::Key::Q, 81)] {
         text(&mut h, name);
@@ -60,7 +60,7 @@ fn e2e_input_three_actions_by_keyboard_only() {
 #[test]
 fn e2e_input_map_listens_for_a_controller_button() {
     let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
-    let mut h = page(Sub::Input, "padlisten");
+    let mut h = page(Sub::Controls, "padlisten");
     h.state_mut().0.actions.push(Action { name: "jump".into(), deadzone: 0.5, ..Default::default() });
     h.state_mut().0.listen_pad = Some(0);
     h.run_steps(2);
@@ -74,7 +74,7 @@ fn e2e_input_map_listens_for_a_controller_button() {
 }
 #[test]
 fn e2e_autoloads_name_path_enter_adds_and_refocuses() {
-    let mut h = page(Sub::Autoloads, "auto");
+    let mut h = page(Sub::Loaded, "auto");
     std::fs::write(h.state().1.join("game.gd"), "extends Node\n").unwrap();
     std::fs::write(h.state().1.join("audio.gd"), "extends Node\n").unwrap();
     last_field(&mut h);
@@ -117,7 +117,7 @@ fn e2e_groups_and_translations_enter_adds() {
     text_at(&mut h, n - 1, "hostile");
     key(&mut h, egui::Key::Enter);
     assert_eq!(h.state().0.groups, vec![("enemies".to_string(), "hostile".to_string())]);
-    let mut h = page(Sub::Locale, "loc");
+    let mut h = page(Sub::Languages, "loc");
     last_field(&mut h);
     let n = h.query_all_by_role(Role::TextInput).count();
     text_at(&mut h, n - 1, "i18n/text.csv");

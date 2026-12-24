@@ -33,7 +33,7 @@ fn hub_pages_draw_and_show_what_they_are_for() {
         (hub::HTab::Events, "Pick an event on the left, or make one."),
         (hub::HTab::Gacha, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see."),
         (hub::HTab::Text, "Language"),
-        (hub::HTab::Project, "Upgrade project files"),
+        (hub::HTab::Project, "Always loaded"),
         (hub::HTab::Goals, "Count to"),
     ]
     .into_iter()

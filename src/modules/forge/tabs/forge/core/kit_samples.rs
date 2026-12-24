@@ -169,7 +169,7 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     match autoload {
         Some((name, file)) => {
             steps.push(format!("1. The plugin is the script {}.", super::hub::kit_res(kit, file)));
-            steps.push(format!("2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."));
+            steps.push(format!("2. Kiln added it as the autoload “{name}” (Game settings, Always loaded), so every scene can use {name}."));
         }
         None => steps.push(format!("1. The plugin's scripts are in {}. Add its nodes to your own scene.", super::hub::kit_res(kit, ""))),
     }

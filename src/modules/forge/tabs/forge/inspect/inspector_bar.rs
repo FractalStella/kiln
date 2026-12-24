@@ -9,7 +9,6 @@ impl Engine {
             return;
         }
         let project: PathBuf = self.project().unwrap_or_default();
-        let classes: Option<Vec<String>> = self.resclasses.get("Resource").cloned();
         let history: Vec<String> = self.xf.x.sel_hist.iter().rev().cloned().collect();
         let selected: String = self.sel.clone();
         let root_name = self.scene.as_ref().and_then(|s| s.tree["n"].as_str()).filter(|n| !n.is_empty()).unwrap_or("root").to_string();
@@ -31,87 +30,76 @@ impl Engine {
         let own_class = self.props_cls.clone();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources and history")).show(|ui| {
-                    let x = &mut self.xf.x;
-                    let (back, forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-                    for (can, icon, text, forth) in
-                        [(back, "left", "Back to the node before", false), (forward, "right", "Forward again", true)]
-                    {
-                        if crate::ui::menu::item_if(ui, can, icon, text).clicked() {
-                            x.sel_pos = if forth { x.sel_pos + 1 } else { x.sel_pos - 1 };
-                            x.sel_nav = true;
-                            acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(ui, "plus", "New resource…").on_hover_text("Make a new resource file").clicked() {
-                        match &classes {
-                            Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
-                                title: "New resource".into(),
-                                items: list.clone(),
-                                q: String::new(),
-                                kind: scene_ops::Pk::NewResFile,
-                            }))),
-                            None => {
-                                acts.push(Act::Call("resclasses", json!(["Resource"]), Rk::ResClasses("Resource".into())));
-                                notify(Level::Info, "Reading the resource types: choose New resource again");
-                            }
-                        }
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "open", "Open resource…").on_hover_text("Edit a resource file in the inspector").clicked()
-                    {
-                        acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
-                            title: "Edit resource".into(),
-                            items: scene_ops::project_files(&project, &["tres", "res"]),
-                            q: String::new(),
-                            kind: scene_ops::Pk::EditRes,
-                        })));
-                        ui.close();
-                    }
-                    ui.separator();
-                    for (icon, text, open) in [("expand", "Expand all", true), ("collapse", "Collapse all", false)] {
-                        if crate::ui::menu::item(ui, icon, text).clicked() {
-                            fold_all = Some(open);
-                            ui.close();
-                        }
-                    }
-                    let clip_id = egui::Id::unique("insp_props_clip");
-                    if crate::ui::menu::item(ui, "copy", "Copy properties").clicked() {
-                        ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
-                        ui.close();
-                    }
-                    let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
-                    if crate::ui::menu::item_if(ui, clip.is_some(), "paste", "Paste properties")
-                        .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
-                        .clicked()
-                    {
-                        if let Some((_, copied)) = clip {
-                            for (name, kind, value) in copied {
-                                if own_props.iter().any(|(n, t, v)| *n == name && *t == kind && *v != value) {
-                                    acts.push(Act::SetProp(name, value));
-                                }
-                            }
-                        }
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::ui::menu::sub(ui, "history", "History", |ui| {
-                        if history.is_empty() {
-                            ui.label("Nothing selected yet");
-                        }
-                        let mut seen: HashSet<&str> = HashSet::new();
-                        for path in &history {
-                            if seen.insert(path.as_str())
-                                && crate::ui::menu::item(ui, "", if path == "." { "The scene root" } else { path.as_str() }).clicked()
-                            {
-                                acts.push(Act::Select(path.clone()));
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: open a resource, copy and paste, recently selected")).show(
+                    |ui| {
+                        let x = &mut self.xf.x;
+                        let (back, forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
+                        for (can, icon, text, forth) in
+                            [(back, "left", "Back to the node before", false), (forward, "right", "Forward again", true)]
+                        {
+                            if crate::ui::menu::item_if(ui, can, icon, text).clicked() {
+                                x.sel_pos = if forth { x.sel_pos + 1 } else { x.sel_pos - 1 };
+                                x.sel_nav = true;
+                                acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
                                 ui.close();
                             }
                         }
-                    });
-                });
+                        ui.separator();
+                        if crate::ui::menu::item(ui, "open", "Open resource…")
+                            .on_hover_text("Edit a resource file in the inspector")
+                            .clicked()
+                        {
+                            acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
+                                title: "Edit resource".into(),
+                                items: scene_ops::project_files(&project, &["tres", "res"]),
+                                q: String::new(),
+                                kind: scene_ops::Pk::EditRes,
+                            })));
+                            ui.close();
+                        }
+                        ui.separator();
+                        for (icon, text, open) in [("expand", "Expand all", true), ("collapse", "Collapse all", false)] {
+                            if crate::ui::menu::item(ui, icon, text).clicked() {
+                                fold_all = Some(open);
+                                ui.close();
+                            }
+                        }
+                        let clip_id = egui::Id::unique("insp_props_clip");
+                        if crate::ui::menu::item(ui, "copy", "Copy properties").clicked() {
+                            ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
+                            ui.close();
+                        }
+                        let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
+                        if crate::ui::menu::item_if(ui, clip.is_some(), "paste", "Paste properties")
+                            .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
+                            .clicked()
+                        {
+                            if let Some((_, copied)) = clip {
+                                for (name, kind, value) in copied {
+                                    if own_props.iter().any(|(n, t, v)| *n == name && *t == kind && *v != value) {
+                                        acts.push(Act::SetProp(name, value));
+                                    }
+                                }
+                            }
+                            ui.close();
+                        }
+                        ui.separator();
+                        crate::ui::menu::sub(ui, "history", "Recently selected", |ui| {
+                            if history.is_empty() {
+                                ui.label("Nothing selected yet");
+                            }
+                            let mut seen: HashSet<&str> = HashSet::new();
+                            for path in &history {
+                                if seen.insert(path.as_str())
+                                    && crate::ui::menu::item(ui, "", if path == "." { "The scene root" } else { path.as_str() }).clicked()
+                                {
+                                    acts.push(Act::Select(path.clone()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    },
+                );
                 if let Some(row) = self.visible_row().filter(|row| self.keyable(row)) {
                     self.key_button(ui, row, acts);
                 }

@@ -100,7 +100,7 @@ pub fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> {
                             line: line_no as u32,
                             col,
                             end: col + name.chars().count() as u32,
-                            msg: format!("There is no input action called \"{name}\". Add it in Project settings > Input, or the game stops here with an error"),
+                            msg: format!("There is no input action called \"{name}\". Add it in Game settings > Controls, or the game stops here with an error"),
                             warn: true,
                             code: None,
                         });

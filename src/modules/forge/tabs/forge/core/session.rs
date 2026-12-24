@@ -362,7 +362,7 @@ impl Engine {
         let scenes: Vec<String> = panels::scenes_in(&root);
         let mut chosen: Option<String> = None;
         let answer = Dialog::new("Pick the main scene").show(ctx, |ui, buttons| {
-            ui.label("Pick the scene your game starts with. You can change it later in Project settings.");
+            ui.label("Pick the scene your game starts with. You can change it later in Game settings.");
             egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for scene in &scenes {
                     if crate::theme::kit::selectable_label(ui, false, panels::shown_path(scene)).clicked() {

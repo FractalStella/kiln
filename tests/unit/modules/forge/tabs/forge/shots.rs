@@ -232,9 +232,9 @@ fn other_panels_screenshots() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     for (name, sub) in [
-        ("proj_general", super::projset::Sub::General),
-        ("proj_input", super::projset::Sub::Input),
-        ("proj_autoloads", super::projset::Sub::Autoloads),
+        ("proj_general", super::projset::Sub::Game),
+        ("proj_input", super::projset::Sub::Controls),
+        ("proj_autoloads", super::projset::Sub::Loaded),
         ("proj_layers", super::projset::Sub::Layers),
         ("proj_plugins", super::projset::Sub::Plugins),
     ] {

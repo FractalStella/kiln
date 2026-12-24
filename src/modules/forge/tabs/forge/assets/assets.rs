@@ -510,7 +510,7 @@ impl Engine {
             crate::theme::note(
                 ui,
                 crate::theme::Tone::Teal,
-                "Translations: add the imported file under Project settings, Localization, to use it.",
+                "Translations: add the imported file under Game settings, Languages, to use it.",
             );
         }
         ui.add_space(4.0);
