@@ -506,6 +506,34 @@ impl Tree {
         self.docked(panel) || self.windows.iter().any(|w| w.panel == panel)
     }
 
+    /// Whether the layout says anything about `panel`: where it is, or that the user hid it. False for a panel that a
+    /// later version added.
+    pub fn knows(&self, panel: &str) -> bool {
+        self.shown(panel) || self.hidden.iter().any(|h| h == panel)
+    }
+
+    /// Gives `panel` its place `to` when the layout does not know it, leaving the tab it joins in front. True when it
+    /// did.
+    pub fn adopt(&mut self, panel: &str, to: Drop, size: f32) -> bool {
+        if self.knows(panel) {
+            return false;
+        }
+        let front = match &to {
+            Drop::Into(target) => match self.group_mut(target) {
+                Some(Node::Tabs { tabs, active, .. }) => tabs.get(*active).cloned(),
+                _ => None,
+            },
+            _ => None,
+        };
+        self.move_panel(panel, to, size);
+        if let Some(front) = front
+            && let Some(Node::Tabs { tabs, active, .. }) = self.group_mut(&front)
+        {
+            *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        }
+        true
+    }
+
     /// The panels in front: each group's open tab, folded or not, and every panel in a window of its own.
     pub fn fronts(&self) -> Vec<String> {
         let mut out = Vec::new();

@@ -41,7 +41,7 @@ fn home(_: &Tree, _: &str) -> Drop {
 /// A layout saved before there was a Properties panel, where the bar's settings of the picked item went: it goes in
 /// front of the palette, or under the list. True when the tree changed.
 fn adopt_properties(t: &mut Tree) -> bool {
-    if t.shown(PROPERTIES) || t.hidden.iter().any(|h| h == PROPERTIES) {
+    if t.knows(PROPERTIES) {
         return false;
     }
     if let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(PALETTE) {

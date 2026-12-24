@@ -109,12 +109,17 @@ pub fn keep(ctx: &egui::Context, module: &str, store: &Store) {
     ctx.data_mut(|d| d.insert_persisted(store_id(module), store.clone()));
 }
 
+/// The widest a workspace's name gets in a bar; its tip has all of it.
+const NAME_W: f32 = 120.0;
+
 /// The workspace switcher for a module bar: a button with the workspace's name (without `named`, only its icon and
 /// arrow, for a narrow window) over the workspaces, Save as, Reset, Delete and the layout choice. `now` is the module's
 /// layout this frame; the answer is a layout to apply.
 pub fn switcher(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout, named: bool) -> Option<Layout> {
     let name = store(ui.ctx(), module).shown(presets);
-    let text = if named { format!("{name} ▾") } else { "▾".to_string() };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let short = theme::elide(ui.painter(), &name, &font, NAME_W, false);
+    let text = if named { format!("{short} ▾") } else { "▾".to_string() };
     let tip = format!("Workspace: {name}. Switch, save or reset the layout of the panels");
     let r = theme::icon_text_button(ui, "docks", &text, false, &tip);
     let mut out = None;

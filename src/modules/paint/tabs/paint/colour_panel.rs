@@ -65,7 +65,7 @@ impl Paint {
     /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, then the palette (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
     /// corners beside the wheel hold buttons; a dock near its least, opened sliders or a long palette scroll.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
         // The view ends where the wheel left room for whole rows: with the inset under it inside the view, the top of
         // the next row of swatches looked out there.

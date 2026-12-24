@@ -323,7 +323,10 @@ impl Notes {
         if !crate::imgfmt::is_ext(&ext) {
             return false;
         }
-        let Ok(b) = std::fs::read(p) else { return false };
+        let Ok(b) = std::fs::read(p) else {
+            notify(Level::Warn, format!("That picture could not be read: {}", p.display()));
+            return false;
+        };
         let name = p.file_stem().map_or_else(|| "picture".to_string(), |n| n.to_string_lossy().to_string());
         self.add_picture(b, &name)
     }
@@ -850,10 +853,8 @@ impl Tab for Notes {
         if let Some(d) = crate::ui::files::take("notes_dir") {
             self.import_dir(&d);
         }
-        if let Some(f) = crate::ui::files::take("notes_picture")
-            && !self.take_file(&f)
-        {
-            notify(Level::Warn, format!("That picture could not be read: {}", f.display()));
+        if let Some(f) = crate::ui::files::take("notes_picture") {
+            self.take_file(&f);
         }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));
         self.status(ui);

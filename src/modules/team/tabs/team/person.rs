@@ -12,15 +12,20 @@ const CARDS: usize = 12;
 const COMMITS: usize = 10;
 const NOTES_ROWS: usize = 3;
 
+/// A person's cards, matched by name or GitHub handle.
+pub(super) fn cards_of<'a>(data: &'a crate::overview::Data, m: &Member) -> Vec<&'a crate::overview::Task> {
+    let person = Team { members: vec![m.clone()], me: m.name.clone() };
+    data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect()
+}
+
 /// The cards and commits of one person, matched by name, e-mail or GitHub handle.
 pub(super) fn work_of<'a>(
     data: &'a crate::overview::Data,
     m: &Member,
 ) -> (Vec<&'a crate::overview::Task>, Vec<&'a crate::overview::Commit>) {
     let person = Team { members: vec![m.clone()], me: m.name.clone() };
-    let cards = data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
     let commits = data.git.iter().flat_map(|g| &g.commits).filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
-    (cards, commits)
+    (cards_of(data, m), commits)
 }
 
 fn state_name(state: u8) -> &'static str {

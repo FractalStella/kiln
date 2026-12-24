@@ -21,15 +21,6 @@ pub(super) fn keep_colours(picks: &mut Vec<[u8; 3]>, colours: &[[u8; 3]]) {
     picks.drain(..over);
 }
 
-/// "2.8 MB".
-pub(super) fn bytes(n: usize) -> String {
-    match n {
-        0..1024 => format!("{n} B"),
-        1024..1_048_576 => format!("{:.0} KB", n as f32 / 1024.0),
-        _ => format!("{:.1} MB", n as f32 / 1_048_576.0),
-    }
-}
-
 /// A number that edits one side of a pair.
 fn number(ui: &mut egui::Ui, v: &mut f32, width: f32) -> bool {
     let field = theme::drag_value(v).speed(1.0).max_decimals(0);
@@ -111,7 +102,9 @@ impl RefBoard {
                 kit::Fold::new("Colours in the picture").default_open(true).show(ui, |ui| self.colours(ui, id));
                 kit::Fold::new("File").show(ui, |ui| {
                     let size = self.pics.get(&id).map_or(0, |p| p.png.len());
-                    kit::prop_row(ui, "Kind", "As the board keeps it", |ui| kit::shown_value(ui, &format!("PNG, {}", bytes(size)), false));
+                    kit::prop_row(ui, "Kind", "As the board keeps it", |ui| {
+                        kit::shown_value(ui, &format!("PNG, {}", crate::util::text::size_text(size as u64)), false)
+                    });
                 });
                 let it = &self.doc.items[k];
                 kit::Fold::new("From").show(ui, |ui| {

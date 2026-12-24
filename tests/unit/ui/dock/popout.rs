@@ -247,7 +247,7 @@ fn a_card_closes_on_a_press_outside_and_with_its_button() {
     assert!(m.click(pos2(200.0, 700.0)).cards.is_empty());
     assert_eq!(names(&m.click_button(0).cards), ["colour"]);
     assert_eq!(names(&m.click_button(1).cards), ["checker"], "one card at a time");
-    let without = Module { ctx: m.ctx.clone(), buttons: 0, hidden: false };
+    let without = Module { ctx: m.ctx.clone(), buttons: 0, hidden: false, home: false };
     assert!(without.frame(vec![]).cards.is_empty(), "the button went with its tool");
 }
 

@@ -539,7 +539,7 @@ impl RefBoard {
                 self.todo.push("fit");
             }
             "flip" => {
-                if let Some(k) = sel {
+                if let Some(k) = sel.filter(|k| !self.doc.items[*k].is_drawing()) {
                     self.doc.items[k].mirror(false);
                 }
             }
@@ -781,6 +781,8 @@ impl Tab for RefBoard {
             if let Some(c) = hovered_comment {
                 let _ = bg.clone().on_hover_text(c);
             }
+            // Before the tool works: one that made a note is Select again, and its click must not pick what lies there.
+            let selecting = !picking && self.tool == Tool::Select;
             if self.tool == Tool::Hand {
                 ctx.set_cursor_icon(if bg.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                 if bg.dragged() {
@@ -810,11 +812,7 @@ impl Tab for RefBoard {
                         );
                         if ctx.input(|i| i.pointer.primary_clicked()) {
                             ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
-                            self.doc.picks.retain(|x| *x != c);
-                            self.doc.picks.push(c);
-                            if self.doc.picks.len() > 16 {
-                                self.doc.picks.remove(0);
-                            }
+                            props::keep_colours(&mut self.doc.picks, &[c]);
                             notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
                         }
                     }
@@ -828,7 +826,6 @@ impl Tab for RefBoard {
                     self.sel = Some(id);
                 }
             }
-            let selecting = !picking && self.tool == Tool::Select;
             if bg.dragged() && selecting {
                 let d = bg.drag_delta();
                 match self.drag {

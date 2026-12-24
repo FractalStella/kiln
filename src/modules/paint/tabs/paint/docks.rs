@@ -165,7 +165,7 @@ fn bring_back(t: &mut Tree, panel: &str) {
 /// A layout kept by an older Kiln has never heard of Palettes: it, Gradients and the Navigator then get their tabs,
 /// once. True when the tree changed.
 fn settle_new_panels(t: &mut Tree) -> bool {
-    if known(t, PALETTES) {
+    if t.knows(PALETTES) {
         return false;
     }
     // The Navigator used to sit hidden with the Game preview; one the user has open stays where they put it.
@@ -174,15 +174,10 @@ fn settle_new_panels(t: &mut Tree) -> bool {
         join(t, "navigator", if t.docked("history") { "history" } else { "layers" });
     }
     join(t, PALETTES, "colour");
-    if !known(t, super::drops::GRADIENT) {
+    if !t.knows(super::drops::GRADIENT) {
         join(t, super::drops::GRADIENT, PALETTES);
     }
     true
-}
-
-/// Whether the layout says anything about `panel`: where it is, or that it is hidden.
-fn known(t: &Tree, panel: &str) -> bool {
-    t.shown(panel) || t.hidden.iter().any(|p| p == panel)
 }
 
 /// Adds `panel` as the tab after `after`, leaving the tab in front where it is; hidden when `after` is.

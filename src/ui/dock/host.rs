@@ -346,25 +346,11 @@ impl Host<'_> {
     /// it joins in front. One the user hid stays hidden.
     pub fn adopt(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
         let mut tree = self.load(ctx, default);
-        if tree.shown(panel) || tree.hidden.iter().any(|h| h == panel) {
-            return;
-        }
         let to = home(&tree);
         let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
-        let front = match &to {
-            Drop::Into(target) => match tree.group_mut(target) {
-                Some(Node::Tabs { tabs, active, .. }) => tabs.get(*active).cloned(),
-                _ => None,
-            },
-            _ => None,
-        };
-        tree.move_panel(panel, to, size);
-        if let Some(front) = front
-            && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(&front)
-        {
-            *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        if tree.adopt(panel, to, size) {
+            write(ctx, self.module, &tree);
         }
-        write(ctx, self.module, &tree);
     }
 
     /// The key or button of one panel: puts `panel` away while its body is on screen, brings it to the front otherwise.

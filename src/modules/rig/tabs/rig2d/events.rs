@@ -38,21 +38,20 @@ impl Rig2d {
             theme::empty_note(ui, "volume", "No rig open", "Open a file first");
             return;
         }
-        let Some(a) = self.cur_anim().cloned() else {
+        let Some((mut sounds, length, fps)) = self.cur_anim().map(|a| (a.sfx.clone(), a.length, a.fps)) else {
             theme::empty_note(ui, "volume", "No animation yet", "Events belong to a clip. Make one in the timeline");
             return;
         };
         let locked = self.mode == Mode::Setup;
         let names = crate::sfx::bank().names();
-        let mut sounds = a.sfx.clone();
         let mut out = LaneOut::default();
         let mut go_to = None;
-        poll_import(&mut sounds, a.length, a.fps, &mut self.x.sfx_lane, &mut out);
+        poll_import(&mut sounds, length, fps, &mut self.x.sfx_lane, &mut out);
         let t = self.t;
         let lane = &mut self.x.sfx_lane;
         theme::enabled_group(ui, !locked, LOCKED, |ui| {
             menu::named(ui, "plus", "Add a sound", |ui| {
-                ui.label(egui::RichText::new(format!("At {}", when(t, a.fps))).small().weak());
+                ui.label(egui::RichText::new(format!("At {}", when(t, fps))).small().weak());
                 if add_rows(ui, &mut sounds, t, &names, lane, &mut out) {
                     ui.close();
                 }
@@ -73,11 +72,11 @@ impl Rig2d {
                 let row = tree_list::Row::new(egui::Id::unique(("rig_event", id)), name).selected(chosen);
                 let shown = row.show(ui, |ui, part| match part {
                     tree_list::Part::Picture => {
-                        let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
+                        let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), egui::Sense::hover());
                         theme::glyph(ui.painter(), "volume", r.center(), theme::TEXT_MUTED);
                     }
                     tree_list::Part::Marks => {
-                        ui.label(egui::RichText::new(when(at, a.fps)).size(text::SMALL).color(theme::TEXT_MUTED));
+                        ui.label(egui::RichText::new(when(at, fps)).size(text::SMALL).color(theme::TEXT_MUTED));
                     }
                     tree_list::Part::Eye | tree_list::Part::Name => {}
                 });
@@ -90,7 +89,7 @@ impl Rig2d {
                     egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = size::GAP_S;
                         theme::enabled_group(ui, !locked, LOCKED, |ui| {
-                            event_settings(ui, &mut sounds, i, &names, a.length, a.fps, lane, &mut out);
+                            event_settings(ui, &mut sounds, i, &names, length, fps, lane, &mut out);
                         });
                     });
                 }

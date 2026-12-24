@@ -1,7 +1,7 @@
 //! Who is free: the days over which no open card of a person is dated. It is worked out from Board's start and due dates:
 //! Kiln keeps no days off.
 use super::TeamTab;
-use super::person::work_of;
+use super::person::cards_of;
 use super::table::{AVATAR_SMALL, line};
 use crate::overview::Task;
 use crate::team::Member;
@@ -56,7 +56,7 @@ impl TeamTab {
     }
 
     fn busy_of(&self, m: &Member) -> Vec<(i64, i64)> {
-        busy(&work_of(&self.work.data, m).0)
+        busy(&cards_of(&self.work.data, m))
     }
 
     pub(super) fn free_today(&self, day: i64) -> usize {

@@ -105,7 +105,7 @@ impl Paint {
         let pal = self.palette_shown(doc.as_deref());
         let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
         if pal.is_empty() {
-            ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
+            ui.label(egui::RichText::new("Empty palette. Add colours in the Palettes tab").color(crate::theme::TEXT_MUTED));
         } else {
             match Swatches::new(&pal, size).second().removable().show(ui) {
                 Some(Press::Pick(c)) => {

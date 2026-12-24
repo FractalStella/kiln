@@ -81,13 +81,19 @@ fn home(t: &Tree, panel: &str) -> Drop {
 /// A layout saved before there was an Events panel: it and the preview (hidden then, unless opened) join the timeline's
 /// tabs, behind the one in front. True when the tree changed.
 fn adopt_tabs(t: &mut Tree) -> bool {
-    if t.shown(EVENTS) || t.hidden.iter().any(|h| h == EVENTS) {
+    if t.knows(EVENTS) {
         return false;
     }
-    let join: Vec<&str> = [EVENTS, PREVIEW].into_iter().filter(|p| !t.shown(p)).collect();
-    let Some(Node::Tabs { tabs, .. }) = t.group_mut(TIMELINE) else { return false };
-    tabs.extend(join.iter().map(|p| p.to_string()));
-    t.hidden.retain(|h| !join.contains(&h.as_str()));
+    if t.hidden.iter().any(|h| h == TIMELINE) {
+        // They belong with it: put away as well, and in the Panels menu.
+        t.hidden.push(EVENTS.to_string());
+        return true;
+    }
+    t.hidden.retain(|h| h != PREVIEW);
+    for p in [EVENTS, PREVIEW] {
+        let to = home(t, p);
+        t.adopt(p, to, ROW.default);
+    }
     true
 }
 
