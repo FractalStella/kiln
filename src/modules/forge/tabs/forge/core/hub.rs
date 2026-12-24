@@ -1807,7 +1807,10 @@ impl Engine {
                     }
                     // Above the wall, which takes all the height that is left.
                     crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
-                        ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
+                        ui.label(
+                            RichText::new(crate::util::text::pl(format!("{} problem(s)", hs.ledger_problems.len())))
+                                .color(theme::TEXT_MUTED),
+                        );
                         for p in &hs.ledger_problems {
                             theme::note(ui, theme::Tone::Gold, p);
                         }
