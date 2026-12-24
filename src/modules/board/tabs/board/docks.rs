@@ -1,6 +1,6 @@
 //! Board's panels on the shared dock host (crate::ui::dock::host): the picked card, or several of them, and the filter
-//! once it is pinned. The card's panel is only there while a card is picked. In a narrow window it is a card over the
-//! board instead, so the columns keep their room.
+//! once it is pinned. The card's panel is only there while a card is picked. It stands beside the columns, which scroll
+//! sideways when they need more, and lies over them only where the host has folded its side to icons.
 use super::{Act, Board, actions};
 use crate::theme::{self, size};
 use crate::ui::dock::host::{self, Content, Host};
@@ -95,6 +95,8 @@ impl Board {
         } else if !self.panel_up && self.drag.is_none() {
             // Not during a drag: the columns would move under the card that is being dropped.
             self.panel_up = true;
+            // The columns get narrower beside the panel: the picked card must not be left out of sight.
+            self.reveal = self.focus().map(|(_, id)| id);
             host.bring(ctx, Tree::default, CARD, |_| Drop::Edge(Side::Right));
         }
     }
@@ -105,8 +107,7 @@ impl Board {
         self.place_panel(&ctx);
         let host = host(self.picked.len() > 1);
         let closed = adaptive::tab_hides(&ctx);
-        let narrow = ui.available_width() < size::LAPTOP;
-        let plan = host.show(ui, Tree::default, closed || narrow, &mut Panels { board: &mut *self, acts: &mut *acts });
+        let plan = host.show(ui, Tree::default, closed, &mut Panels { board: &mut *self, acts: &mut *acts });
         if closed || !self.panel_up || self.drag.is_some() {
             return;
         }

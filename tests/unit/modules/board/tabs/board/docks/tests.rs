@@ -50,7 +50,7 @@ fn large_and_back_to_the_side() {
 }
 
 #[test]
-fn a_narrow_window_lays_the_card_over_the_board() {
+fn a_narrow_window_keeps_the_card_beside_the_columns() {
     let (ctx, mut board) = start();
     let mut left = 0.0;
     for _ in 0..2 {
@@ -61,5 +61,5 @@ fn a_narrow_window_lays_the_card_over_the_board() {
             left = before - ui.available_width();
         });
     }
-    assert_eq!(left, 0.0, "the columns keep their room");
+    assert!(left >= size::DOCK_SIDE.min, "the panel takes its own room: {left}");
 }

@@ -55,7 +55,7 @@ impl Board {
 
     fn bar_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let tip = format!("{}: in the column of the picked card, or the first", actions::tip(&actions::NEW_CARD));
-        if theme::icon_text_button(ui, "plus", "New card", false, &tip).clicked() {
+        if theme::primary_button(ui, "plus", "New card", &tip).clicked() {
             acts.push(Act::Cmd(actions::NEW_CARD.id));
         }
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));
@@ -242,7 +242,8 @@ impl Board {
         let Some(board) = self.doc.boards.get(self.active) else { return };
         let none = board.columns.iter().all(|c| c.cards.is_empty());
         let mut what = "";
-        let pressed = ExportCard::new("board", "This board as a file or a table").show(ui, |ui, end| {
+        // Quiet: New card is Board's one filled button.
+        let pressed = ExportCard::new("board", "This board as a file or a table").quiet().show(ui, |ui, end| {
             let list = [
                 Format::new(
                     actions::SAVE_FILE.id,

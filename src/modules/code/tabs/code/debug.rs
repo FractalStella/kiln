@@ -515,7 +515,6 @@ impl Code {
         let at = self.dbg.edit_at.unwrap_or_else(|| ctx.content_rect().center()) + CARD_OFFSET;
         let form = Dialog::new(format!("Breakpoint, line {}", b.line + 1))
             .at(at)
-            .width(theme::size::CARD_W)
             .main("Save")
             .other("Remove", "Take the breakpoint off this line");
         let answer = form.show(ctx, |ui, _| {

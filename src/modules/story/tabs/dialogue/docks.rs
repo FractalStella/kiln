@@ -200,7 +200,7 @@ impl DialogueTab {
         {
             self.gid = id;
             self.sel.clear();
-            self.cv.fit_next = true;
+            self.cv.open_next = true;
             self.runner = None;
             self.stage = Stage::default();
         }

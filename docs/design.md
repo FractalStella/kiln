@@ -5,7 +5,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 1. **One piece per job.** Every button, menu, dialog, panel, tab, list and picker is the shared one. Find it in docs/architecture.md, "Shared pieces", before building UI. If it cannot do what you need, improve it there.
 2. **One entry point per feature.** A control stands in one place. A menu row, a key and Search may lead to the same action; a second button may not. Removing a repeat needs the owner's yes, module by module.
-3. **One filled button per screen:** the main action, Export where the module has one, at the right end of the top bar (`Tab::bar_end`). A screen without Export may fill its own main action. An open dialog counts as its own screen.
+3. **One filled button per screen:** the main action, Export where the module has one, at the right end of the top bar (`Tab::bar_end`). A screen without Export may fill its own main action. Where the accepted picture fills another action (Board: New card), that is the filled one and Export stays in the top bar, quiet (`ExportCard::quiet`). An open dialog counts as its own screen.
 4. **One selected look.** A chosen row, tile, choice or tool gets the quiet SELECTED fill. Rows add a 2 px light edge on the left, tiles a light outline. It is one colour everywhere, also where the pictures vary by a shade. Never an orange fill, bold text or another size.
 5. **Orange means "this one":** the open tab's line, the current tool's icon, what is selected in the work area, the playhead, ticks, and the main button. Never decoration.
 6. **Nothing is darker than the panel it sits on:** fields, lists, tiles, pictures and the area around a canvas are the same or lighter. Only header strips, the top and status bars, and the seams between panels are darker.
@@ -119,7 +119,7 @@ Surfaces, darkest to lightest:
 | SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
 | SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
 
-States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
+States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
 - TEXT #f3ebe4: main text

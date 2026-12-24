@@ -1,8 +1,8 @@
 //! Paint's Colour dock (QA-0006): a big colour wheel with the two colours small in its corner, the values and the hex
 //! under it, then the palette and the folded sliders, as in the usual paint programs. Swatches and Sliders were tabs of their own; they are sections here.
-//! The tool column's swatches show this dock (owner 2026-12-16: no second picker in a popover).
+//! The corner pair is Paint's only one (owner 2026-12-16: no second picker in a popover).
 
-use super::{Doc, Paint};
+use super::{Doc, Paint, actions};
 use crate::theme::{BORDER_WIDTH, GROUP_2, GROUP_4, SPACE_XS, size};
 use crate::ui::colour::wheel::{self, Shape};
 use crate::ui::colour::{self, Press, SWATCH_ROUND, Swatches, swatch};
@@ -37,7 +37,7 @@ const SHAPE_MARK: f32 = 1.5;
 /// The palette's Add and More, one above the other.
 const PALETTE_TOOLS_H: f32 = size::ICON_BUTTON + size::TOOL_BUTTON_H;
 /// The second swatch swaps it with the brush colour, as X does.
-pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
+const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
 /// (PA-25); never under WHEEL_TIGHT.
@@ -128,6 +128,13 @@ impl Paint {
         });
         let corner = |align: egui::Align2, size: Vec2| align.align_size_within_rect(size, area);
         part(corner(egui::Align2::LEFT_TOP, Vec2::splat(SECOND_OFFSET + SECOND_SIDE)), "colours", &mut |ui| self.two_colours(ui));
+        // Under the two squares, as in the accepted picture.
+        let swap = Rect::from_min_size(area.min + vec2(0.0, SECOND_OFFSET + SECOND_SIDE), Vec2::splat(CORNER));
+        part(swap, "swap", &mut |ui| {
+            if crate::theme::icon_btn(ui, "swap", &actions::tip(&actions::SWAP)).clicked() {
+                self.swap_colors();
+            }
+        });
         part(corner(egui::Align2::LEFT_BOTTOM, Vec2::splat(CORNER)), "clear", &mut |ui| self.clear_button(ui));
         part(corner(egui::Align2::RIGHT_TOP, Vec2::splat(CORNER)), "shape", &mut |ui| self.wheel_shape(ui));
         part(corner(egui::Align2::RIGHT_BOTTOM, vec2(size::TOOL_BUTTON, PALETTE_TOOLS_H)), "palette", &mut |ui| {
@@ -140,7 +147,7 @@ impl Paint {
         }
     }
 
-    /// The brush colour over the second colour, small, as they stand in the tool column.
+    /// The brush colour over the second colour, small.
     fn two_colours(&mut self, ui: &mut egui::Ui) {
         let at = ui.max_rect().min;
         let front = Rect::from_min_size(at, Vec2::splat(CORNER));

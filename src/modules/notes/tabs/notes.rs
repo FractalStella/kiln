@@ -44,16 +44,10 @@ pub fn links(text: &str) -> Vec<String> {
 }
 pub fn tags(text: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for w in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '(' | ')')) {
-        if let Some(t) = w.strip_prefix('#') {
-            let t = t.to_lowercase();
-            if !t.is_empty()
-                && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
-                && !t.chars().all(|c| c.is_ascii_digit())
-                && !out.contains(&t)
-            {
-                out.push(t);
-            }
+    for (_, t) in md::tag_marks(text) {
+        let t = t.to_lowercase();
+        if !out.contains(&t) {
+            out.push(t);
         }
     }
     out

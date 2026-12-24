@@ -9,11 +9,11 @@ use eframe::egui::{Align, Layout, Margin, Sense, UiBuilder};
 const OPEN_MAX: f32 = 264.0;
 const OPEN_MIN: f32 = 220.0;
 const FOLDED_W: f32 = 42.0;
-/// As low as its text and icons allow: with Kiln's top bar, the tabs and the bar above it, the first card starts
-/// under 110 px.
+/// As low as its text and icons allow, so the cards start high.
 pub(super) const HEAD: f32 = 17.0;
-/// Between the head and the first card; what is left of those 110 px.
-const HEAD_GAP: f32 = theme::SPACE_XS;
+/// Above the head, so that it does not stand against the bar, and between it and the first card.
+const HEAD_TOP: f32 = size::GAP_M;
+const HEAD_GAP: f32 = theme::SPACE_S;
 /// The least height of a column in a swimlane, so that an empty one can be dropped on.
 const LANE_H: f32 = 54.0;
 /// The least height for the turned name of a folded column.
@@ -74,6 +74,7 @@ impl Board {
         crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(HEAD_TOP);
             let (row, _) = ui.allocate_exact_size(vec2(total, HEAD), Sense::hover());
             for (ci, r) in places(row).into_iter().enumerate() {
                 self.column_head(ui, r, b, ci, &lanes, acts);
@@ -243,6 +244,10 @@ impl Board {
                 if let Some(h) = ui.data(|d| d.get_temp::<f32>(hid)) {
                     let guess = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), h));
                     if !ui.clip_rect().expand(240.0).intersects(guess) {
+                        if self.pb == b && self.reveal == Some(c.id) {
+                            ui.scroll_to_rect(guess, None);
+                            self.reveal = None;
+                        }
                         let (r, _) = ui.allocate_exact_size(guess.size(), Sense::hover());
                         ys.push((r.center().y, c.id));
                         cells.order.push(c.id);
@@ -263,6 +268,10 @@ impl Board {
                     egui::Id::unique(("bcard", pane, b, c.id)),
                 );
                 ui.data_mut(|d| d.insert_temp(hid, r.rect.height()));
+                if self.pb == b && self.reveal == Some(c.id) {
+                    r.scroll_to_me(None);
+                    self.reveal = None;
+                }
                 ys.push((r.rect.center().y, c.id));
                 cells.order.push(c.id);
                 if r.clicked() {

@@ -77,6 +77,9 @@ pub struct Need {
     pub right_min: f32,
     /// Whether the left and the right side are too short for even one open dock and the headers of the others.
     pub cramped: [bool; 2],
+    /// The share of the width the work area keeps: `size::WORK_SHARE`, less where a side panel is itself a place of
+    /// work (`host::Content::work_share`).
+    pub share: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,7 +98,7 @@ impl Plan {
     }
 }
 
-/// The layout of both sides, from the room alone: docks at their widths; while the work area is under WORK_SHARE of
+/// The layout of both sides, from the room alone: docks at their widths; while the work area is under `Need::share` of
 /// the width, both docks narrow together towards their least width, then the left dock and then the right one fold
 /// to icon strips (not with `Fit::Docks`). A side too short for its docks is a strip at any width. The right side is
 /// the last to fold: once it is a strip, so is the left. `Fit::Strips` shows icon strips only.
@@ -109,7 +112,7 @@ pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
     let [short_left, short_right] = need.cramped;
     let left = side(need.left, short_left || (short_right && need.right.is_some()));
     let mut p = Plan { fit, left, right: side(need.right, short_right), hidden };
-    let floor = need.width * size::WORK_SHARE;
+    let floor = need.width * need.share;
     let short = floor - p.work(&need);
     let docked = |s: Side| if let Side::Dock { width } = s { width } else { 0.0 };
     let [l, r] = narrowed(short, [docked(p.left), docked(p.right)], [need.left_min, need.right_min]);

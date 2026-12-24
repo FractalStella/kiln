@@ -1,7 +1,7 @@
 //! The one node canvas. A graph implements [`Nodes`]; cards, sockets, wires, pan and zoom, selection, groups,
 //! the Add card and the right-click menu are the same in every graph.
 
-use super::{Layout, Picks, Touch, Wire, draw_frames, draw_wires, interact, link_key, pointer_in};
+use super::{Layout, Picks, Touch, Wire, draw_frames, draw_wires, interact, link_key, pointer_in, round};
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
@@ -69,11 +69,14 @@ pub struct Habits {
     /// Zoomed out further than this, a card shows only its name, in a size that stays readable. 0 for never.
     pub names_below: f32,
     pub zoom: RangeInclusive<f32>,
+    /// A small map of the whole graph in the corner, where there is room for one. A click or a drag on it moves over the
+    /// graph.
+    pub map: bool,
 }
 
 impl Default for Habits {
     fn default() -> Self {
-        Self { flow: false, number_keys: false, wheel_zooms: false, names_below: 0.0, zoom: 0.25..=1.5 }
+        Self { flow: false, number_keys: false, wheel_zooms: false, names_below: 0.0, zoom: 0.25..=1.5, map: false }
     }
 }
 
@@ -184,6 +187,9 @@ enum Go {
     Centre(Pos2),
 }
 
+/// By wire: its two ends and the bends that take it round the cards.
+type Rounds = std::collections::HashMap<String, ((Pos2, Pos2), Vec<[f32; 2]>)>;
+
 pub struct View {
     /// The part of the graph on screen; empty until the graph is first shown.
     scene: Rect,
@@ -198,6 +204,11 @@ pub struct View {
     add_asked: Option<Asked>,
     group_asked: bool,
     go: Option<Go>,
+    /// Where the graph is read from, for `open_at`.
+    first: Option<Rect>,
+    /// The wires' ways round the cards at the last frame, and where the cards were.
+    rounds: Rounds,
+    laid: Vec<(u32, Rect)>,
     search: String,
     pub picks: Picks,
     /// How many cards and wires were in view at the last frame.
@@ -217,6 +228,9 @@ impl Default for View {
             add_asked: None,
             group_asked: false,
             go: None,
+            first: None,
+            rounds: Rounds::new(),
+            laid: vec![],
             search: String::new(),
             picks: Picks::default(),
             drawn: (0, 0),
@@ -247,6 +261,13 @@ impl View {
         self.pulling = None;
         self.adding = None;
         self.picks.let_go();
+    }
+
+    /// `reopen` at the card `first`, where the graph is read from: at full size, so its text can be read.
+    pub fn open_at(&mut self, first: Option<Rect>) {
+        self.reopen();
+        self.fit_all = false;
+        self.first = first;
     }
 
     /// How large the graph was drawn at the last frame; 1 is full size.
@@ -309,6 +330,21 @@ pub(crate) fn frame(bounds: Rect, area: Vec2, fit_all: bool) -> Rect {
     }
 }
 
+/// `frame` for a graph that is read from the card `first`: too large to show whole, it opens with that card at the left,
+/// halfway down.
+pub(crate) fn opening(bounds: Rect, area: Vec2, first: Rect) -> Rect {
+    let whole = frame(bounds, area, false);
+    if whole.contains_rect(bounds) {
+        return whole;
+    }
+    let wanted = bounds.expand(MARGIN);
+    // Not past the graph's own edges, or half the canvas would be empty.
+    let into = |at: f32, low: f32, high: f32| at.min(high).max(low);
+    let x = into(first.left() - MARGIN, wanted.left(), wanted.right() - area.x);
+    let y = into(first.center().y - area.y * 0.5, wanted.top(), wanted.bottom() - area.y);
+    Rect::from_min_size(pos2(x, y), area)
+}
+
 fn card_rect<G: Nodes + ?Sized>(g: &G, id: u32) -> Option<Rect> {
     g.card(id).map(|c| Rect::from_min_size(g.at(id), vec2(g.width(id), c.height)))
 }
@@ -328,7 +364,10 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     let habits = g.habits();
     let fit = view.fit_all || view.size != size && view.fitted == Some(view.scene);
     if !view.scene.is_positive() || fit {
-        view.scene = frame(bounds(g), size, fit);
+        view.scene = match view.first.take().filter(|_| !fit) {
+            Some(first) => opening(bounds(g), size, first),
+            None => frame(bounds(g), size, fit),
+        };
         view.fitted = fit.then_some(view.scene);
         view.fit_all = false;
     } else if view.size != size {
@@ -497,6 +536,9 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     grid(ui, area);
     let pointer = pointer_in(ui);
     let scale = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
+    let map = if habits.map { map_place(area, scale) } else { None };
+    // What lies under the map does not feel the pointer.
+    let pointer = pointer.filter(|p| !map.is_some_and(|m| m.contains(*p)));
     let names = scale < habits.names_below;
     // A flow graph is worked on zoomed out too: its sockets and wires stay as easy to hit there.
     let ease = if habits.flow { 1.0 / scale.min(1.0) } else { 1.0 };
@@ -509,13 +551,29 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     let links = g.links();
     let mut wires: Vec<Wire> = vec![];
     let mut wired: Vec<Link> = vec![];
+    // The ways round the cards are looked for only when a card or a wire's end moved.
+    let same = view.laid == rects;
+    let mut rounds = Rounds::new();
     for l in links.iter().filter(|l| !l.hidden) {
         let (Some((a, colour)), Some((b, _))) = (outputs.get(&(l.from, l.out)), inputs.get(&(l.to, l.input))) else { continue };
         let hot = habits.flow && (view.picks.set.contains(&l.from) || view.picks.set.contains(&l.to));
         let stroke = if hot { Stroke::new(3.0, crate::theme::ACCENT) } else { Stroke::new(2.0, *colour) };
         let stroke = if names { Stroke::new(stroke.width * (habits.names_below / scale), stroke.color) } else { stroke };
-        wires.push(Wire { key: l.key(), a: *a, b: *b, stroke });
+        let key = l.key();
+        let own = g.layout().bends.get(&key).is_some_and(|b| !b.is_empty());
+        let known = same.then(|| view.rounds.get(&key)).flatten().filter(|r| r.0 == (*a, *b));
+        let way = match known {
+            _ if own => vec![],
+            Some(r) => r.1.clone(),
+            None => round(*a, *b, &rects.iter().filter(|r| r.0 != l.from && r.0 != l.to).map(|r| r.1).collect::<Vec<_>>()),
+        };
+        rounds.insert(key.clone(), ((*a, *b), way.clone()));
+        wires.push(Wire { key, a: *a, b: *b, stroke, round: way });
         wired.push(*l);
+    }
+    view.rounds = rounds;
+    if !same {
+        view.laid.clone_from(&rects);
     }
     let rect_of = |id: u32| place.get(&id).copied();
     draw_frames(ui, g.layout(), &rect_of);
@@ -523,7 +581,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if let (Some(from), Some(p)) = (view.pulling, pointer)
         && let Some((a, _)) = outputs.get(&from)
     {
-        let pull = [Wire { key: String::new(), a: *a, b: p, stroke: Stroke::new(2.0, crate::theme::ACCENT) }];
+        let pull = [Wire { key: String::new(), a: *a, b: p, stroke: Stroke::new(2.0, crate::theme::ACCENT), round: vec![] }];
         draw_wires(ui, &Layout::default(), &pull);
     }
     let mut gone = vec![];
@@ -555,6 +613,9 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         );
         let head = Rect::from_min_size(frame.min, vec2(frame.width(), HEAD));
         if names {
+            // Without its header the card says its kind by colour.
+            let edge = Rect::from_min_size(frame.min, vec2(KIND_EDGE / scale, frame.height())).intersect(frame);
+            ui.painter().rect_filled(edge, egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, card.tint);
             let font = FontId::new(crate::theme::text::SMALL / scale, crate::theme::semibold());
             crate::theme::text_fit(
                 ui.painter(),
@@ -707,6 +768,13 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         view.picks.rename(k, &layout);
         changed = true;
     }
+    // After the wires and the selection box, so a click on it is the map's.
+    if let Some(place) = map
+        && let Some(at) = draw_map(ui, Id::unique((salt, "map")), place, scale, area, &rects, &view.picks)
+    {
+        view.go = Some(Go::Centre(at));
+        ui.ctx().request_repaint();
+    }
     if changed {
         *g.layout_mut() = layout;
     }
@@ -747,6 +815,57 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         g.layout_mut().keep_links(&live);
     }
     changed
+}
+
+/// The map's size on screen and its distance from the corner, and the room round the graph on it.
+const MAP: Vec2 = vec2(176.0, 78.0);
+const MAP_INSET: f32 = 12.0;
+const MAP_PAD: f32 = 6.0;
+/// A canvas fewer maps wide or high than this has no room for one.
+const MAP_LEAST: f32 = 3.0;
+/// The coloured edge of a card that shows only its name.
+const KIND_EDGE: f32 = 4.0;
+
+/// Where the map stands, in the graph's own measure: `area` is what is in view, drawn at `scale`.
+pub(crate) fn map_place(area: Rect, scale: f32) -> Option<Rect> {
+    let seen = area.size() * scale;
+    if seen.x < MAP.x * MAP_LEAST || seen.y < MAP.y * MAP_LEAST {
+        return None;
+    }
+    let corner = area.max - Vec2::splat(MAP_INSET / scale);
+    Some(Rect::from_min_max(corner - MAP / scale, corner))
+}
+
+/// Draws the map: every card, the picked ones in orange, and the part in view. Gives back the place a click or a drag
+/// on it asks for.
+fn draw_map(ui: &mut Ui, id: Id, place: Rect, scale: f32, area: Rect, cards: &[(u32, Rect)], picks: &Picks) -> Option<Pos2> {
+    let mut all = Rect::NOTHING;
+    for (_, r) in cards {
+        all = all.union(*r);
+    }
+    if !all.is_positive() {
+        return None;
+    }
+    let one = 1.0 / scale;
+    let inner = place.shrink(MAP_PAD * one);
+    let small = (inner.width() / all.width()).min(inner.height() / all.height());
+    let on_map = |p: Pos2| inner.center() + (p - all.center()) * small;
+    let resp = crate::theme::kit::name(ui, ui.interact(place, id, Sense::click_and_drag()), "Map");
+    let p = ui.painter().with_clip_rect(place.intersect(area));
+    p.rect_filled(place, 6.0 * one, crate::theme::BAR);
+    p.rect_stroke(place, 6.0 * one, Stroke::new(one, crate::theme::SEPARATOR), StrokeKind::Inside);
+    for (id, r) in cards {
+        let ink = if picks.set.contains(id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED };
+        p.rect_filled(Rect::from_min_max(on_map(r.min), on_map(r.max)), one, ink);
+    }
+    let seen = Rect::from_min_max(on_map(area.min), on_map(area.max)).intersect(place.shrink(2.0 * one));
+    if seen.is_positive() {
+        p.rect_stroke(seen, 2.0 * one, Stroke::new(one, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
+    }
+    let asked = resp.clicked() || resp.dragged_by(egui::PointerButton::Primary);
+    resp.on_hover_text("Click or drag to move over the graph");
+    let at = pointer_in(ui).filter(|_| asked)?;
+    Some(all.center() + (at - inner.center()) / small)
 }
 
 /// Where the wires of a node with its corner at `corner` end, and their colour.

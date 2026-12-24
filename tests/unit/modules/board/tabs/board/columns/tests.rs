@@ -20,7 +20,7 @@ fn with_cards() -> Board {
 }
 
 #[test]
-fn the_first_card_starts_under_110_px() {
+fn the_first_card_starts_high_with_room_above_the_heads() {
     let mut b = with_cards();
     let mut top = 0.0;
     frames(vec2(1024.0, 700.0), |ui| {
@@ -33,7 +33,7 @@ fn the_first_card_starts_under_110_px() {
             top = size::TOP_BAR + zones[0].rect.top() - window;
         });
     });
-    assert!(top > size::TOP_BAR && top < 110.0, "{top}");
+    assert!(top > size::TOP_BAR && top < 125.0, "{top}");
 }
 
 #[test]

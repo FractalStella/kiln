@@ -1,5 +1,5 @@
 // Markdown drawn in egui (Notes, Mind, Scribe); parsing is formats/md.rs.
-use crate::formats::md::{Block, linked_spans, spans};
+use crate::formats::md::{Block, linked_spans, spans, tag_marks};
 use crate::theme::{self, kit};
 use eframe::egui::{self, Color32};
 
@@ -49,11 +49,42 @@ struct Text {
     slanted: bool,
     done: bool,
 }
+/// What a run of rich inline text is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Run {
+    Words,
+    /// A `[[name]]` link: the run is the name.
+    Link,
+    /// A `#tag`: the run is the word without its `#`.
+    Tag,
+}
+/// The runs of a line with its links and tags apart. Code stays as typed.
+fn runs(text: &str) -> Vec<(String, u8, Run)> {
+    let mut out = vec![];
+    for (words, f, link) in linked_spans(text) {
+        if link || f & 4 != 0 {
+            out.push((words, f, if link { Run::Link } else { Run::Words }));
+            continue;
+        }
+        let mut from = 0;
+        for (at, tag) in tag_marks(&words) {
+            if at.start > from {
+                out.push((words[from..at.start].to_string(), f, Run::Words));
+            }
+            out.push((tag.to_string(), f, Run::Tag));
+            from = at.end;
+        }
+        if from < words.len() {
+            out.push((words[from..].to_string(), f, Run::Words));
+        }
+    }
+    out
+}
 /// The inline text of a block, `width` wide. With `links` a `[[name]]` in it can be clicked, and the name lands in
-/// `clicked`.
+/// `clicked`; its `#tags` are drawn as chips.
 fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: bool, clicked: &mut Option<String>) {
-    let runs = if links && text.contains("[[") { linked_spans(text) } else { vec![] };
-    if !runs.iter().any(|r| r.2) {
+    let runs = if links { runs(text) } else { vec![] };
+    if runs.iter().all(|r| r.2 == Run::Words) {
         let mut j = job(text, t.size, t.strong, t.slanted, k, width);
         if t.done {
             j.sections.iter_mut().for_each(|s| strike(&mut s.format, k));
@@ -68,12 +99,16 @@ fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: boo
         ui.horizontal_wrapped(|ui| {
             // The runs stand against each other, as one line of text.
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            for (words, f, link) in runs {
+            for (words, f, run) in runs {
+                if run == Run::Tag {
+                    kit::chip(ui, &words, theme::TEXT_SECONDARY);
+                    continue;
+                }
                 let mut format = format(f, t.size, t.strong, t.slanted, k);
                 if t.done {
                     strike(&mut format, k);
                 }
-                if !link {
+                if run != Run::Link {
                     ui.label(egui::text::LayoutJob::single_section(words, format));
                     continue;
                 }

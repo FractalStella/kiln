@@ -65,11 +65,53 @@ fn a_digit_picks_from_the_add_card_and_other_letters_are_left_to_the_search() {
 
 #[test]
 fn the_wire_under_the_pointer_is_found_with_its_stretch() {
-    let wire = |key: &str, y: f32| Wire { key: key.into(), a: pos2(0.0, y), b: pos2(200.0, y), stroke: Stroke::NONE };
+    let wire = |key: &str, y: f32| Wire { key: key.into(), a: pos2(0.0, y), b: pos2(200.0, y), stroke: Stroke::NONE, round: vec![] };
     let wires = [wire("a", 0.0), wire("b", 100.0)];
     let mut l = Layout::default();
     l.bends.insert("b".into(), vec![[100.0, 100.0]]);
     let (d, at, stretch) = nearest(&l, &wires, pos2(150.0, 98.0)).unwrap();
     assert!(d < 3.0);
     assert_eq!((at, stretch), (1, 1));
+}
+
+#[test]
+fn a_wire_goes_round_the_card_in_its_way() {
+    let (a, b) = (pos2(0.0, 50.0), pos2(600.0, 50.0));
+    let card = Rect::from_min_max(pos2(200.0, 0.0), pos2(400.0, 80.0));
+    assert!(behind(a, &[], b, &[card]).is_some());
+    let bends = round(a, b, &[card]);
+    assert_eq!(bends.len(), 2);
+    assert!(behind(a, &bends, b, &[card]).is_none());
+    assert!(bends.iter().all(|p| p[1] > card.bottom()), "under it is nearer: {bends:?}");
+    // A card under the first closes that way.
+    let below = Rect::from_min_max(pos2(200.0, 90.0), pos2(400.0, 900.0));
+    let bends = round(a, b, &[card, below]);
+    assert!(bends.iter().all(|p| p[1] < card.top()), "{bends:?}");
+    assert!(round(a, b, &[Rect::from_min_max(pos2(200.0, 100.0), pos2(400.0, 200.0))]).is_empty());
+}
+
+#[test]
+fn bending_a_wire_that_went_round_keeps_its_way() {
+    let wires = [Wire { key: "a".into(), a: Pos2::ZERO, b: pos2(9.0, 0.0), stroke: Stroke::NONE, round: vec![[1.0, 2.0], [3.0, 4.0]] }];
+    let mut layout = Layout::default();
+    own_bends(&mut layout, "a", &wires).insert(1, [5.0, 6.0]);
+    assert_eq!(layout.bends["a"], vec![[1.0, 2.0], [5.0, 6.0], [3.0, 4.0]]);
+}
+
+#[test]
+fn a_large_graph_opens_at_its_first_card() {
+    let area = vec2(800.0, 600.0);
+    let all = Rect::from_min_size(Pos2::ZERO, vec2(4000.0, 3000.0));
+    let first = Rect::from_min_size(pos2(0.0, 1500.0), vec2(200.0, 100.0));
+    let scene = canvas::opening(all, area, first);
+    assert_eq!(scene.size(), area);
+    assert!(scene.contains_rect(first));
+    assert_eq!(scene.center().y, first.center().y);
+}
+
+#[test]
+fn the_map_needs_room() {
+    assert!(canvas::map_place(Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0)), 1.0).is_none());
+    let area = Rect::from_min_size(Pos2::ZERO, vec2(2000.0, 1200.0));
+    assert!(area.contains_rect(canvas::map_place(area, 0.5).unwrap()));
 }

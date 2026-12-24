@@ -9,7 +9,7 @@
 Node canvas, the picked node in the Properties panel, characters list; play-through preview; primary Export.
 
 ## Code map
-- `src/modules/story/tabs/dialogue.rs`: `DialogueTab`: the bar (Add node, Tidy, Fit | Play test, Export), the play-through's state (`start_test`, `pump`, `advance`), import, saving, `export_window()` (Godot project or .zip), `prompt_window()`.
+- `src/modules/story/tabs/dialogue.rs`: `DialogueTab`: the bar (Add node | Tidy, Fit), the play-through's state (`start_test`, `pump`, `advance`), import, saving, `export_window()` (Godot project or .zip), `prompt_window()`.
 - `dialogue/docks.rs` the panels on the shared dock host, with the Conversations and Characters lists; `characters.rs` the chosen character's settings; `tables.rs` Variables and Functions; `playtest.rs` the play test as a scene; `ink_panel.rs` the ink text.
 - `dialogue/canvas.rs` the conversation on the shared node canvas (`ui::nodekit`): `Script` implements `Nodes`, `Numbers` maps text ids to the canvas's numbers; `dialogue/properties.rs` the Properties panel, `properties()` draws the editor of the selected node and can be hosted anywhere; `src/formats/dialogue/model.rs` data + `ADD_ORDER`, `runner.rs` play-through, `expr.rs` conditions, `addon.rs` writes the Godot add-on, whose files live in `godot/addons/kiln_dialogue/`.
 - Layout: bar / canvas / right column: Conversations and Characters over Properties / row under the canvas: Play test, Ink text, Variables, Functions, only its tabs until one is opened / status line. ☰ > Panels shows, hides and resets them.
@@ -35,4 +35,6 @@ Node canvas, the picked node in the Properties panel, characters list; play-thro
 - Canvas habits: opens with every node in view, at full size when it fits (text 12, details 11). Wheel zooms, middle drag moves. Drag a wire to bend it, right-click a bend to remove it, double-click a wire to cut it, right-click a socket to unplug. A wire dropped on the canvas opens the Add card, connected; 1 to 9 pick there. Ctrl+Enter adds after the selected node. Right-click a node for its menu (Add after, Play from here, Detach, Duplicate, Unplug, Group, Delete); a group's title has its own.
 - Lines are shown without their marks (`canvas::line_job`: cards and play test; `runner::plain` for the words alone).
 - Groups and bends stay in the story's own form (`Group::members`, `Node::bends`); `Script::save_layout` writes them back.
-- 2026-12-23 (UI plan 7.2): the play test's Follow keeps the played node in the middle. Ink text that does not read correctly is kept while its panel is away. The bar's Play test starts from the start; when the panel was out of sight it goes on where it was.
+- 2026-12-23 (UI plan 7.2): the play test's Follow keeps the played node in the middle. Ink text that does not read correctly is kept while its panel is away.
+
+- 2026-12-24 (UI plan 9.2): a conversation opens at full size at its start (`nodekit::View::open_at`), Fit shows all of it. A wire goes round the cards in its way by itself (`nodekit::round`); a drag bends it from there. The map in the corner is `Habits::map`. The kind's colour is the tile behind its icon, or the card's left edge when only names show. Play test is only a panel: Start and "From the selected node" are in it; Tidy and Fit are at the right of the bar.

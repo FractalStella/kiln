@@ -4,7 +4,6 @@ use crate::ui::code::highlight::CODE_THEMES;
 use crate::ui::code::widget::{CodeDoc, ViewPrefs};
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -292,51 +291,47 @@ impl Code {
             .chain(PALETTE_EXTRA.iter().map(|(a, b)| (a.to_string(), b.to_string())))
             .filter(|(_, label)| crate::util::text::fuzzy_score(&p.query, label).is_some())
             .collect();
-        let mut run: Option<String> = None;
-        let mut close = false;
-        window::Window::new("Commands")
-            .default_height(crate::theme::size::CARD_H)
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
-                r.request_focus();
-                if r.changed() {
-                    p.sel = 0;
-                }
-                let before = if r.changed() { usize::MAX } else { p.sel };
-                if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                    p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
-                }
-                if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                    p.sel = p.sel.saturating_sub(1);
-                }
-                if ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-                let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    for (i, (id, label)) in cmds.iter().enumerate() {
-                        let row = crate::theme::kit::selectable_label(ui, i == p.sel, label);
-                        if i == p.sel && p.sel != before {
-                            row.scroll_to_me(None);
-                        }
-                        if row.clicked() || (enter && i == p.sel) {
-                            run = Some(id.clone());
-                        }
+        let form = Dialog::new("Commands").main("Run").wide().height(crate::theme::size::CARD_H);
+        let answer = form.show(ctx, |ui, buttons| {
+            buttons.off_when(cmds.is_empty(), "No command has that name");
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(f32::INFINITY).hint_text("Command"));
+            r.request_focus();
+            if r.changed() {
+                p.sel = 0;
+            }
+            let before = if r.changed() { usize::MAX } else { p.sel };
+            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+                p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
+            }
+            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                p.sel = p.sel.saturating_sub(1);
+            }
+            let mut picked = ui.input(|i| i.key_pressed(Key::Enter)) && !cmds.is_empty();
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                for (i, (_, label)) in cmds.iter().enumerate() {
+                    let row = crate::theme::kit::selectable_label(ui, i == p.sel, label);
+                    if i == p.sel && p.sel != before {
+                        row.scroll_to_me(None);
                     }
-                });
+                    if row.clicked() {
+                        p.sel = i;
+                        picked = true;
+                    }
+                }
             });
-        if let Some(id) = run {
-            super::Tab::run_command(self, &id);
-            close = true;
-        }
-        if !close {
-            p.sel = p.sel.min(cmds.len().saturating_sub(1));
-            self.palette = Some(p);
+            if picked {
+                buttons.pick(Answer::Main);
+            }
+        });
+        p.sel = p.sel.min(cmds.len().saturating_sub(1));
+        match answer {
+            Answer::Waiting => self.palette = Some(p),
+            Answer::Main => {
+                if let Some((id, _)) = cmds.get(p.sel) {
+                    super::Tab::run_command(self, id);
+                }
+            }
+            _ => {}
         }
     }
 

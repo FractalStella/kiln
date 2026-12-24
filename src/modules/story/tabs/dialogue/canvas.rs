@@ -29,6 +29,9 @@ const BRANCH_STEP: f32 = 60.0;
 const DETACH: f32 = 300.0;
 /// The speaker's picture in the header.
 const FACE: f32 = 18.0;
+/// The tile behind the icon of a node's kind, and how strong its colour is.
+const KIND_TILE: f32 = 20.0;
+const KIND_FILL: u8 = 46;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -227,7 +230,7 @@ impl Numbers {
 pub struct Cv {
     pub view: nodekit::View,
     /// Open the conversation anew at the next frame: another one, or the same one laid out again.
-    pub fit_next: bool,
+    pub open_next: bool,
     numbers: Numbers,
     /// Nodes were moved and stand between whole numbers until the pointer lets go.
     loose: bool,
@@ -462,7 +465,10 @@ impl Nodes for Script<'_> {
                 p.circle_filled(mark, FACE * 0.5, ground);
                 p.text(mark, Align2::CENTER_CENTER, initial, FontId::new(SMALL, crate::theme::semibold()), ink);
             }
-            (None, None) => crate::theme::glyph(p, icon(ty), mark, card.tint),
+            (None, None) => {
+                p.rect_filled(Rect::from_center_size(mark, Vec2::splat(KIND_TILE)), 4.0, crate::theme::a(card.tint, KIND_FILL));
+                crate::theme::glyph(p, icon(ty), mark, card.tint);
+            }
         }
         let left = mark.x + FACE * 0.5 + 8.0;
         let font = FontId::new(BODY, crate::theme::semibold());
@@ -553,7 +559,7 @@ impl Nodes for Script<'_> {
         &mut self.layout
     }
     fn habits(&self) -> Habits {
-        Habits { flow: true, number_keys: true, wheel_zooms: true, names_below: 0.6, zoom: 0.2..=2.0 }
+        Habits { flow: true, number_keys: true, wheel_zooms: true, names_below: 0.6, zoom: 0.2..=2.0, map: true }
     }
     fn menu(&mut self, ui: &mut Ui, picked: &[u32]) -> bool {
         use crate::ui::menu::{item, item_if};
@@ -811,9 +817,10 @@ impl DialogueTab {
             }
             return;
         };
-        if std::mem::take(&mut self.cv.fit_next) {
-            self.cv.view.reopen();
-            self.cv.view.fit();
+        if std::mem::take(&mut self.cv.open_next) {
+            // At full size from its start: a whole conversation is too small to read. Fit shows all of it.
+            let start = self.d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Start);
+            self.cv.view.open_at(start.map(node_rect));
         }
         let ctx = ui.ctx().clone();
         if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {

@@ -4,7 +4,7 @@ use crate::theme::{self, size, text};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
-use crate::ui::{menu, tree_list};
+use crate::ui::{list_view, menu, tree_list};
 use eframe::egui::{self, Align2, FontId, Sense, vec2};
 
 const ITEMS: &str = "items";
@@ -15,7 +15,9 @@ const PANELS: [(&str, PanelTab<'static>); 2] = [
 ];
 const HOST: Host<'static> = Host { module: actions::TAB, panels: &PANELS, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
 /// What the list needs to be usable: the search field and three rows.
-const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW * 3.0;
+const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW_TALL * 3.0;
+/// A row's picture: as tall as a tall row allows and half as wide again, since most references are wider than tall.
+const THUMB: egui::Vec2 = vec2(size::ROW_TALL * 1.5, size::ROW_TALL - 2.0 * size::GAP_S);
 /// The list gets most of the column, the colours the rest.
 const LIST_SHARE: f32 = 0.7;
 const SWATCH_COLUMNS: usize = 4;
@@ -116,8 +118,8 @@ impl RefBoard {
                     continue;
                 }
                 let id = it.id;
-                let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).selected(self.sel == Some(id));
-                let row = row.show(ui, |ui, part| self.row_part(ui, k, part)).row;
+                let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).height(size::ROW_TALL);
+                let row = row.selected(self.sel == Some(id)).show(ui, |ui, part| self.row_part(ui, k, part)).row;
                 if row.clicked() || row.secondary_clicked() {
                     self.sel = Some(id);
                 }
@@ -131,15 +133,10 @@ impl RefBoard {
         let it = &self.doc.items[k];
         match part {
             tree_list::Part::Picture => {
-                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(THUMB, Sense::hover());
                 // The board uploads a picture when it first shows it; until then the row has the icon of its kind.
                 match self.pics.get(&it.id).and_then(|p| p.tex.as_ref()) {
-                    Some(tex) => {
-                        let full = vec2(it.w as f32, it.h as f32);
-                        let fitted = full * (size::ICON / full.max_elem().max(1.0));
-                        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-                        ui.painter().image(tex.id(), egui::Rect::from_center_size(r.center(), fitted), whole, theme::NO_TINT);
-                    }
+                    Some(tex) => list_view::show_preview(ui.painter(), r, tex),
                     None if it.is_note() => theme::glyph(ui.painter(), "text", r.center(), theme::NOTE),
                     None => theme::glyph(ui.painter(), "paint", r.center(), theme::GROUP_6),
                 }

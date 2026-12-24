@@ -603,6 +603,9 @@ impl Tab for Paint {
             let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
             self.duplicate_canvas(cx, d, &format!("{name}_copy"));
         }
+        // Directly under Kiln's top bar, above the tool bar (the accepted picture): the bar's options belong to the canvas
+        // the tab shows.
+        self.canvas_tabs_row(ui, cx, &mut doc);
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
@@ -626,7 +629,6 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                self.canvas_tabs_row(ui, cx, &mut doc);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty

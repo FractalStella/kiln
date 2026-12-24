@@ -69,8 +69,7 @@ pub fn show(ui: &mut egui::Ui, steps: &[Step], now: usize, kept: &str) -> Option
             }
         }
     });
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), size::FOOTER), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = size::GAP_S;
+    theme::footer(ui, |ui| {
         let back = steps.get(now).filter(|_| now > 0);
         let tip = back.map_or("Undo: nothing to undo".to_string(), |s| format!("Undo {}", s.text));
         if theme::icon_btn_if(ui, back.is_some(), "undo", &with_keys(&tip, "undo")).clicked() {

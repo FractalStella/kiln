@@ -1,7 +1,6 @@
 use super::{Host, Ide, Level, Peek};
 use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use eframe::egui::{self, Key, RichText, vec2};
 use std::path::PathBuf;
 
@@ -10,6 +9,9 @@ pub fn subsequence(query: &str, text: &str) -> bool {
     let mut at = text.chars();
     query.to_lowercase().chars().filter(|c| !c.is_whitespace()).all(|q| at.any(|t| t == q))
 }
+
+/// Rows of the symbol picker: more are found by typing.
+const PICKS: usize = 80;
 
 fn relative(root: &Option<PathBuf>, p: &std::path::Path) -> String {
     let base = root.as_deref().unwrap_or(std::path::Path::new(""));
@@ -99,47 +101,44 @@ impl Ide {
                 .map(|(n, l)| (n, String::new(), PathBuf::new(), l))
                 .collect()
         };
-        let mut go: Option<(PathBuf, usize)> = None;
-        let mut close = false;
         let title = if pk.project { "Symbols in the project" } else { "Symbols in this file" };
-        window::Window::new(title)
-            .min_height(crate::theme::size::CARD_H)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut pk.query).desired_width(480.0));
-                r.request_focus();
-                if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                    pk.sel = (pk.sel + 1).min(items.len().saturating_sub(1));
-                }
-                if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                    pk.sel = pk.sel.saturating_sub(1);
-                }
-                if ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-                let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                    for (i, (name, detail, file, line)) in items.iter().take(80).enumerate() {
-                        let text = if detail.is_empty() { name.clone() } else { format!("{name}   {detail}") };
-                        if crate::theme::kit::selectable_label(ui, i == pk.sel, text).clicked() || (enter && i == pk.sel) {
-                            go = Some((file.clone(), *line));
-                        }
+        let shown = items.len().min(PICKS);
+        let form = Dialog::new(title).main("Open").wide().height(crate::theme::size::CARD_H);
+        let answer = form.show(ctx, |ui, buttons| {
+            buttons.off_when(shown == 0, "No symbol has that name");
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut pk.query).desired_width(f32::INFINITY));
+            r.request_focus();
+            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+                pk.sel = (pk.sel + 1).min(shown.saturating_sub(1));
+            }
+            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                pk.sel = pk.sel.saturating_sub(1);
+            }
+            let mut picked = ui.input(|i| i.key_pressed(Key::Enter)) && shown > 0;
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                for (i, (name, detail, ..)) in items.iter().take(PICKS).enumerate() {
+                    let text = if detail.is_empty() { name.clone() } else { format!("{name}   {detail}") };
+                    if crate::theme::kit::selectable_label(ui, i == pk.sel, text).clicked() {
+                        pk.sel = i;
+                        picked = true;
                     }
-                });
+                }
             });
-        if let Some((file, line)) = go {
+            if picked {
+                buttons.pick(Answer::Main);
+            }
+        });
+        if answer == Answer::Main
+            && let Some((_, _, file, line)) = items.get(pk.sel.min(shown.saturating_sub(1)))
+        {
             host.jumped();
             if file.as_os_str().is_empty() {
-                host.goto_here(line);
+                host.goto_here(*line);
             } else {
-                host.open_at(&file, line, 0);
+                host.open_at(file, *line, 0);
             }
-            close = true;
         }
-        self.picker = if close { None } else { Some(pk) };
+        self.picker = answer.waiting().then_some(pk);
     }
 
     fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {

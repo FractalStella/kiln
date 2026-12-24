@@ -210,6 +210,26 @@ pub fn linked_spans(text: &str) -> Vec<(String, u8, bool)> {
     out
 }
 
+/// The `#tags` written in `text`: where each stands, with its `#`, and its word. A tag is a word that starts with `#`
+/// and holds letters, digits, `-` or `_`, not digits alone.
+pub fn tag_marks(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+    let cut = |c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '(' | ')');
+    let mut at = 0;
+    let mut out = vec![];
+    for piece in text.split_inclusive(cut) {
+        let word = piece.trim_end_matches(cut);
+        if let Some(tag) = word.strip_prefix('#')
+            && !tag.is_empty()
+            && tag.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+            && !tag.chars().all(|c| c.is_ascii_digit())
+        {
+            out.push((at..at + word.len(), tag));
+        }
+        at += piece.len();
+    }
+    out
+}
+
 pub fn spans(text: &str) -> Vec<(String, u8)> {
     let c: Vec<char> = text.chars().collect();
     let (mut out, mut cur, mut f, mut i) = (vec![], String::new(), 0u8, 0);

@@ -245,7 +245,7 @@ impl DialogueTab {
     fn fix_refs(&mut self) {
         if self.gi().is_none() {
             self.gid = self.d.graphs.first().map(|g| g.id.clone()).unwrap_or_default();
-            self.cv.fit_next = true;
+            self.cv.open_next = true;
         }
         if !self.d.characters.iter().any(|c| c.id == self.charid) {
             self.charid = self.d.characters.first().map(|c| c.id.clone()).unwrap_or_default();
@@ -309,7 +309,7 @@ impl DialogueTab {
     fn auto_layout(&mut self) {
         if let Some(gi) = self.gi() {
             model::auto_layout(&mut self.d.graphs[gi], &|n| (canvas::node_w(n.ty), canvas::node_h(n)));
-            self.cv.fit_next = true;
+            self.cv.open_next = true;
             self.mark_struct();
         }
     }
@@ -325,12 +325,12 @@ impl DialogueTab {
         self.gid = id;
         self.sel.clear();
         self.charid = self.d.characters.first().map(|c| c.id.clone()).unwrap_or_default();
-        self.cv.fit_next = true;
+        self.cv.open_next = true;
         self.runner = None;
         self.stage = Stage::default();
         self.mark_struct();
         self.commit_now();
-        self.status = "Added \"Sample: The Gatekeeper\". Press Play test (top right) to try it.".into();
+        self.status = "Added \"Sample: The Gatekeeper\". Press Start under Play test to try it.".into();
     }
     fn import_images(&mut self, ch_id: &str, paths: Vec<std::path::PathBuf>, cx: &mut TabCtx) -> usize {
         let mut n = 0;
@@ -590,7 +590,7 @@ impl DialogueTab {
             }
         }
         self.sel.clear();
-        self.cv.fit_next = true;
+        self.cv.open_next = true;
         self.fix_refs();
         self.mark_struct();
         self.commit_now();
@@ -765,7 +765,7 @@ impl DialogueTab {
             self.gid = g;
         }
         self.sel.clear();
-        self.cv.fit_next = true;
+        self.cv.open_next = true;
         self.fix_refs();
         self.mark_struct();
         self.commit_now();
@@ -784,7 +784,7 @@ impl DialogueTab {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let (mut add, mut act, mut act_l): (Option<egui::Pos2>, Option<&str>, Option<&str>) = (None, None, None);
+        let (mut add, mut tidy, mut fit) = (None, false, false);
         let open = self.gi().is_some();
         crate::theme::module_bar(
             ui,
@@ -796,41 +796,24 @@ impl DialogueTab {
                     if r.clicked() {
                         add = Some(r.rect.left_bottom() + vec2(0.0, 4.0));
                     }
-                    ui.add_space(crate::theme::size::GAP_L);
-                    if crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked() {
-                        act_l = Some("tidy");
-                    }
-                    if crate::theme::tool_button(ui, "fit", false, "Fit", "", "Show the whole conversation").clicked() {
-                        act_l = Some("fit");
-                    }
                 });
             },
             |ui| {
-                let tip = "Play the conversation from its start, as the player sees it";
-                let r = crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
-                    crate::theme::icon_text_button(ui, "play", "Play test", false, tip)
+                // Laid out from the right end.
+                crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
+                    fit = crate::theme::tool_button(ui, "fit", false, "Fit", "", "Show the whole conversation").clicked();
+                    tidy = crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked();
                 });
-                if r.inner.clicked() {
-                    act = Some("play");
-                }
             },
         );
         if add.is_some() {
             self.add_after_selected(add);
         }
-        let act = act.or(act_l);
-        match act {
-            Some("tidy") => self.auto_layout(),
-            Some("fit") => self.cv.view.fit(),
-            Some("play") => {
-                // A play test out of sight goes on where it was.
-                let in_sight = std::mem::take(&mut self.panels.play_test);
-                self.panels.want = Some(docks::PLAY);
-                if in_sight || !self.stage.active {
-                    self.start_test(false);
-                }
-            }
-            _ => {}
+        if tidy {
+            self.auto_layout();
+        }
+        if fit {
+            self.cv.view.fit();
         }
     }
 
@@ -941,7 +924,7 @@ impl DialogueTab {
                     self.gid = g.id.clone();
                     self.d.graphs.push(g);
                     self.sel.clear();
-                    self.cv.fit_next = true;
+                    self.cv.open_next = true;
                     self.runner = None;
                 }
                 PromptKind::RenameGraph => {
@@ -1070,7 +1053,7 @@ impl Tab for DialogueTab {
                 self.gid = graph;
                 self.sel.clear();
                 self.more.clear();
-                self.cv.fit_next = false;
+                self.cv.open_next = false;
             }
             self.follow_node(&node);
         }
@@ -1221,7 +1204,7 @@ impl Tab for DialogueTab {
         self.undo = vec![serde_json::to_string(&self.d).unwrap_or_default()];
         self.redo.clear();
         self.dirty = false;
-        self.cv.fit_next = true;
+        self.cv.open_next = true;
         self.fix_refs();
         self.ev_cursor = cx.shared.cursor();
     }
@@ -1330,10 +1313,10 @@ impl DialogueTab {
             }
             self.gid = g.id.clone();
             self.d.graphs.push(g);
+            self.cv.open_next = false;
             if crate::dev_env("KILN_DLG_FITALL").is_ok() {
-                self.cv.fit_next = true;
+                self.cv.view.fit();
             } else {
-                self.cv.fit_next = false;
                 self.cv.view.full_size(pos2(4350.0, 950.0));
             }
             self.mark_struct();

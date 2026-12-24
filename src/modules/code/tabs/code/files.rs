@@ -1,10 +1,17 @@
 use super::{Code, Row, tree};
+use crate::theme::size;
 use crate::ui::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const ROW_H: f32 = 22.0;
+
+/// The icon of an open file's tab.
+pub fn tab_glyph(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+    if theme::Thing::of_ext(&ext) == theme::Thing::Effect { "shaders" } else { "note" }
+}
 
 /// The short name on a file's badge; its colour is that of its kind.
 pub fn badge_of(name: &str) -> (&'static str, Color32) {
@@ -170,7 +177,7 @@ impl Code {
             if theme::icon_btn(ui, "plus", "New file in the folder").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::icon_btn(ui, "plus", "New folder").clicked() {
+            if theme::icon_btn(ui, "folder", "New folder").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
             if theme::icon_btn(ui, "refresh", "Read the folder again").clicked() {
@@ -232,7 +239,9 @@ impl Code {
                         paint_badge(p, pos2(x + 12.0, mid - 7.0), label, col);
                         text_x = x + 45.0;
                     }
-                    let right = rect.right() - if bad { 34.0 } else { 14.0 };
+                    // Room is kept only for the marks the row has: the rest is the name's.
+                    let marks = usize::from(state.is_some()) + usize::from(bad);
+                    let right = rect.right() - [size::GAP_S, 14.0 + size::GAP_S, 34.0][marks];
                     let font = FontId::proportional(crate::theme::text::BODY);
                     let shown = crate::theme::elide(p, &e.name, &font, (right - text_x).max(20.0), false);
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);

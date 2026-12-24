@@ -70,7 +70,10 @@ impl TeamTab {
         if self.team.members.is_empty() && self.draft.is_none() {
             let area = ui.available_rect_before_wrap();
             let say = "Add yourself and your teammates so cards, commits and files show whose work they are.";
-            if theme::empty_part(ui, area, "Nobody here yet", say, &["Set yourself up in Settings"]).is_some() {
+            // Said with the people icon: the plain empty state draws an inbox.
+            let kind = theme::StateKind::EmptyPart;
+            let buttons = ["Set yourself up in Settings"];
+            if theme::state_card(ui, area, kind, "team", "Nobody here yet", say, &buttons, "", "").is_some() {
                 crate::modules::settings::open(crate::modules::settings::Page::Computer);
             }
             return;

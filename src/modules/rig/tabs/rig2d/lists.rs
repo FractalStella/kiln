@@ -1,7 +1,7 @@
 use super::chrome;
 use super::*;
 use crate::ui::dialog::{Answer, Dialog};
-use crate::ui::tree_list::{Part, Row};
+use crate::ui::tree_list::{self, Part, Row};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 /// The question before deleting `layers` (groups count as one) and `bones`. Pure.
@@ -18,9 +18,12 @@ pub struct LayerDrag(pub Id);
 
 impl Rig2d {
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) {
-        self.layer_rows(ui, ids, sn, 0);
+        // The fold arrow's column only stands while there is a folder, so a flat list has no empty column.
+        let folders =
+            self.doc.as_ref().is_some_and(|d| ids.iter().any(|&i| d.nodes.get(i).is_some_and(|n| matches!(n.kind, Kind::Group { .. }))));
+        self.layer_rows(ui, ids, sn, 0, folders);
     }
-    fn layer_rows(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id], depth: usize) {
+    fn layer_rows(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id], depth: usize, folders: bool) {
         let rename_key = egui::Id::unique("rig2d_rename");
         for id in ids.into_iter().rev() {
             let Some(doc) = self.doc.as_ref() else { return };
@@ -61,16 +64,18 @@ impl Rig2d {
                 theme::TEXT_SECONDARY
             };
             let ink = if hidden || locked { theme::TEXT_MUTED } else { theme::TEXT };
-            let line = Row::new(egui::Id::unique(("rig2d_layer_row", id)), &label)
+            let mut line = Row::new(egui::Id::unique(("rig2d_layer_row", id)), &label)
                 .depth(depth)
-                .height(theme::size::ROW)
+                .height(theme::size::ROW_TALL)
                 .selected(selected)
                 .marked(mark.is_some())
                 .ink(ink)
                 .eye_right()
-                .fold(is_group.then_some(open), if open { "Fold" } else { "Unfold" })
                 .lock(locked)
                 .renaming(renaming);
+            if folders {
+                line = line.fold(is_group.then_some(open), if open { "Fold" } else { "Unfold" });
+            }
             let hr = line.show(ui, |ui, part| match part {
                 Part::Eye => {
                     if in_switch || !selected || sn.len() <= 1 {
@@ -80,23 +85,31 @@ impl Rig2d {
                     }
                 }
                 Part::Picture => {
-                    if is_sw {
-                        theme::switch_icon(ui, tint);
+                    let picture = if is_fx { None } else { self.layer_thumb(id) };
+                    let drawn = picture.is_some();
+                    let (rect, resp) = tree_list::picture(ui, picture);
+                    let kind = if is_cam {
+                        "camera"
+                    } else if is_sw {
+                        "switch"
+                    } else if is_group {
+                        "folder"
+                    } else if is_fx {
+                        "fxlayer"
+                    } else if is_liq {
+                        "liquid"
+                    } else if is_text {
+                        "text"
                     } else {
-                        let kind = if is_cam {
-                            "camera"
-                        } else if is_group {
-                            "folder"
-                        } else if is_fx {
-                            "fxlayer"
-                        } else if is_liq {
-                            "liquid"
-                        } else if is_text {
-                            "text"
-                        } else {
-                            "box"
-                        };
-                        theme::icon_mark(ui, kind, tint);
+                        "box"
+                    };
+                    if !drawn {
+                        theme::glyph(ui.painter(), kind, rect.center(), tint);
+                    } else if is_liq || is_text {
+                        theme::corner_badge(ui.painter(), rect, kind, tint);
+                    }
+                    if is_sw {
+                        resp.on_hover_text("Swap set: exactly one option is shown");
                     }
                 }
                 Part::Name => {
@@ -213,9 +226,61 @@ impl Rig2d {
                 crate::ui::menu::right_click(&row, |ui| self.row_menu(ui));
             }
             if is_group && open {
-                self.layer_rows(ui, kids, sn, depth + 1);
+                self.layer_rows(ui, kids, sn, depth + 1, folders);
             }
         }
+    }
+    /// The layer buttons at the foot of the panel, as in Paint: making things at the left, Delete at the right.
+    pub(super) fn layer_footer(&mut self, ui: &mut egui::Ui) {
+        let has = self.doc.is_some();
+        let (nodes, bones) = self.sel_items();
+        let picked = !(nodes.is_empty() && bones.is_empty());
+        let why = if has { "Pick a layer first" } else { chrome::NO_FILE };
+        let button =
+            |ui: &mut egui::Ui, on: bool, icon: &str, tip: &str| theme::icon_btn_if(ui, on, icon, if on { tip } else { why }).clicked();
+        theme::footer(ui, |ui| {
+            if button(
+                ui,
+                true,
+                "import",
+                "Import images (Ctrl+Shift+I): add PNG, JPG or WebP pictures as new layers above the selected one. You can also drop image files on the window.",
+            ) {
+                self.import_images_dialog(ui.ctx());
+            }
+            if button(ui, has, "fxlayer", "Add an effect layer: it applies Screen FX (god rays, rain, bloom...) to everything below it.") {
+                fx_layers::add_effect_layer(self);
+            }
+            if button(
+                ui,
+                has,
+                "group",
+                "Group (Ctrl+G): put the selected layers into a new group. With nothing selected, adds an empty group.",
+            ) {
+                self.group_selection();
+            }
+            if button(
+                ui,
+                has,
+                "switch",
+                "Swap set: several options of which only one shows (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.",
+            ) {
+                let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs;
+                self.new_switch(sibs);
+            }
+            if button(ui, has && picked, "duplicate", "Duplicate (Ctrl+D): copy the selected layers or groups.") {
+                self.duplicate_selection();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if button(
+                    ui,
+                    has && picked,
+                    "delete",
+                    "Delete (Del): delete the selected layers and groups. In Animate mode you are asked first.",
+                ) {
+                    self.request_delete();
+                }
+            });
+        });
     }
     pub(super) fn apply_layer_drop(&mut self) {
         let Some((id, onto, how)) = self.multi.drop.take() else { return };
