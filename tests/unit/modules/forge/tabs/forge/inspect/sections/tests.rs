@@ -111,6 +111,20 @@ fn a_script_has_one_section_with_its_own_groups() {
 }
 
 #[test]
+fn the_nodes_own_script_comes_before_the_one_it_builds_on() {
+    let script = |name: &str, path: &str| PropItem { hs: path.into(), ..head(name) };
+    let props = [
+        script("Door", "res://door.gd"),
+        prop("speed"),
+        script("SafeDoor", "res://safe_door.gd"),
+        prop("code"),
+        head("Node"),
+        PropItem { rp: "res://safe_door.gd".into(), ..prop("script") },
+    ];
+    assert_eq!(lines(&props, "Node", &Shown::default()), ["Script/: Code", "Script/Door: Speed"]);
+}
+
+#[test]
 fn a_pin_moves_a_row_to_the_top_and_what_others_show_is_left_out() {
     let props = [head("CanvasItem"), prop("visible"), prop("modulate"), changed("light_mask")];
     let pins = ["light_mask".to_string(), "not_here".to_string()];

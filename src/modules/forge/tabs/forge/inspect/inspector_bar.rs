@@ -119,6 +119,9 @@ impl Engine {
                         }
                     });
                 });
+                if let Some(row) = self.visible_row().filter(|row| self.keyable(row)) {
+                    self.key_button(ui, row, acts);
+                }
                 if let Some(mut on) = visible
                     && kit::checkbox(ui, &mut on, "Visible").on_hover_text("Show or hide this node and what it holds").changed()
                 {

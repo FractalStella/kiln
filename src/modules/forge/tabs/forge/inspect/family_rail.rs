@@ -27,6 +27,7 @@ fn spot(ui: &mut egui::Ui, name: &str, selected: bool, draw: impl FnOnce(&egui::
     resp.on_hover_text(name)
 }
 
+// Not `theme::rail`: that one grows a second column when it is too tall, which would push the properties aside.
 impl Engine {
     pub(super) fn family_rail(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(scene) = &self.scene else { return };

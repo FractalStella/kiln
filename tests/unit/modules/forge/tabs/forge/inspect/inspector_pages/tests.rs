@@ -137,6 +137,32 @@ fn no_field_moves_while_it_is_edited_or_after() {
 }
 
 #[test]
+fn the_reset_arrow_works_on_a_value_that_stands_under_its_name() {
+    use egui_kittest::kittest::Queryable;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let mut engine = make();
+    engine.sel = "Thing".into();
+    engine.scene = Some(Scene::default());
+    engine.props_cls = "Label".into();
+    engine.props = vec![head("Label"), PropItem { d: "[]".into(), ..row("tab_stops", 28, "[1, 2]", true) }];
+    let done = Rc::new(RefCell::new(vec![]));
+    let seen = done.clone();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(344.0, 700.0)).with_accessibility_check(false).build_ui(move |ui| {
+        let mut acts = vec![];
+        engine.traits_body(ui, NodePage::Properties, &mut acts);
+        seen.borrow_mut().extend(acts.into_iter().filter_map(|act| match act {
+            Act::SetProp(name, value) => Some((name, value)),
+            _ => None,
+        }));
+    });
+    h.run();
+    h.get_by_label("Back to the default").click();
+    h.run();
+    assert_eq!(*done.borrow(), [("tab_stops".to_string(), "[]".to_string())]);
+}
+
+#[test]
 fn a_search_and_only_what_you_changed_leave_the_rows_they_ask_for() {
     use egui_kittest::kittest::Queryable;
     let props = vec![head("Label"), row("text", 4, "Hi", true), row("uppercase", 1, "false", false)];

@@ -141,7 +141,7 @@ func _api_props(a):
 	for p in o.get_property_list():
 		var u: int = p.usage
 		if u & PROPERTY_USAGE_CATEGORY:
-			out.append({"cat": p.name})
+			out.append({"cat": p.name, "hs": p.hint_string})
 			continue
 		if u & PROPERTY_USAGE_GROUP or u & PROPERTY_USAGE_SUBGROUP:
 			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP), "hs": p.hint_string})

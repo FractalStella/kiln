@@ -11,7 +11,7 @@ use eframe::egui::{RichText, vec2};
 /// The room of a mark (reset, link) at the end of a row's name.
 const MARK_W: f32 = 18.0;
 /// The engine's numbers for the types with special rows.
-const VECTORS: [i64; 7] = [5, 6, 9, 10, 12, 13, 15];
+const VECTORS: [i64; 9] = [5, 6, 7, 8, 9, 10, 12, 13, 15];
 const RESOURCE: i64 = 24;
 const NODE_PATH: i64 = 22;
 /// A resource property that takes a node instead of a file.
@@ -123,12 +123,13 @@ impl Engine {
         });
         let whole = shown.response;
         let name = egui::Rect::from_min_size(whole.rect.min, vec2(names, whole.rect.height()));
-        if self.name_part(ui, row, name, link, warning.as_deref(), page).reset {
-            out = if item.d.is_empty() && item.t == RESOURCE { Out::Clear } else { Out::Set(item.d.clone()) };
-        }
+        let reset = self.name_part(ui, row, name, link, warning.as_deref(), page).reset;
         self.take_drop(ui, item, &whole, page.acts);
         if below {
             out = prop_edit(ui, item, page.salt, &self.resclasses, page.want, page.pick);
+        }
+        if reset {
+            out = if item.d.is_empty() && item.t == RESOURCE { Out::Clear } else { Out::Set(item.d.clone()) };
         }
         if matches!(out, Out::Toggle) {
             let id = self.inline_flag(&item.n);
@@ -239,14 +240,30 @@ impl Engine {
         }
     }
 
-    /// The value of a row, in the room its column has.
-    fn trait_value(&self, ui: &mut egui::Ui, item: &PropItem, page: &mut Page) -> Out {
-        let keyable: bool = self.tool_open(Bottom::Anim)
+    /// Whether a key of this value can go into the open animation.
+    pub(super) fn keyable(&self, item: &PropItem) -> bool {
+        self.tool_open(Bottom::Anim)
             && !self.anim_for.is_empty()
             && !self.anim_cur.is_empty()
             && self.sub.is_empty()
             && self.sel != self.anim_for
-            && matches!(item.t, 1..=21);
+            && matches!(item.t, 1..=21)
+    }
+
+    pub(super) fn key_button(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
+        if theme::icon_btn(ui, "key", &format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur)).clicked() {
+            acts.push(Act::Call(
+                "anim_key",
+                json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
+                Rk::Toast,
+            ));
+            acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
+        }
+    }
+
+    /// The value of a row, in the room its column has.
+    fn trait_value(&self, ui: &mut egui::Ui, item: &PropItem, page: &mut Page) -> Out {
+        let keyable = self.keyable(item);
         let room = ui.available_width() - if keyable { size::ICON_BUTTON + ui.spacing().item_spacing.x } else { 0.0 };
         let area = egui::Rect::from_min_size(ui.cursor().min, vec2(room.max(0.0), size::CONTROL));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -261,13 +278,8 @@ impl Engine {
             egui::Rect::from_min_size(area.min, vec2(area.width(), child.min_rect().height().max(size::CONTROL))),
             egui::Sense::hover(),
         );
-        if keyable && theme::icon_btn(ui, "key", &format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur)).clicked() {
-            page.acts.push(Act::Call(
-                "anim_key",
-                json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
-                Rk::Toast,
-            ));
-            page.acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
+        if keyable {
+            self.key_button(ui, item, page.acts);
         }
         out
     }

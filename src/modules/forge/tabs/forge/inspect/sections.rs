@@ -290,7 +290,10 @@ pub fn sections<'a>(props: &'a [PropItem], class: &str, shown: &Shown) -> Vec<Se
     // The class, then the group and what its names start with, that the rows below a head belong to.
     let mut from = String::new();
     let (mut group, mut prefix) = (String::new(), String::new());
-    let mut first_script: Option<String> = None;
+    // The node's own script by its file: the engine may list the scripts it builds on before it.
+    let file = props.iter().find(|p| p.n == "script").map_or("", |p| p.rp.as_str());
+    let mut main_script: Option<String> =
+        props.iter().find(|p| !p.cat.is_empty() && !file.is_empty() && p.hs == file).map(|p| p.cat.trim().to_string());
     for item in props {
         if !item.cat.is_empty() {
             from = if is_word(&item.cat) { item.cat.trim().to_string() } else { String::new() };
@@ -324,13 +327,13 @@ pub fn sections<'a>(props: &'a [PropItem], class: &str, shown: &Shown) -> Vec<Se
             EXTRA_DATA.to_string()
         } else if purpose == Script {
             // The script's own rows stand first; another script it builds on, or a heading of its own, is a group.
-            let main = first_script.get_or_insert_with(|| from.clone());
+            let main = main_script.get_or_insert_with(|| from.clone());
             match (group.is_empty(), *main == from) {
                 (false, _) => friendly(&group),
                 (true, true) => String::new(),
                 (true, false) => from.clone(),
             }
-        } else if everyday.is_some() || purpose == Baking {
+        } else if everyday.is_some() || purpose == Baking || (purpose == Advanced && from != "Node") {
             String::new()
         } else if let Some(path) = path_group(&item.n) {
             path

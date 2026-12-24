@@ -22,6 +22,8 @@ pub struct Pages {
     pub all: (u64, bool, String),
     /// The node whose Script section is to be opened and brought into view, once it is the selected one.
     pub to_script: Option<String>,
+    /// The node whose properties the engine sent last: a moment after a click this is still the one before.
+    pub props_of: String,
     pub link: super::links::LinkForm,
     pub new_group: String,
 }
@@ -146,7 +148,7 @@ impl Engine {
         let project = self.project().unwrap_or_default();
         let sel = self.sel.clone();
         let pins = self.inspector_pins();
-        let to_script = self.xf.x.insp.to_script.as_ref() == Some(&sel);
+        let to_script = self.xf.x.insp.to_script.as_ref() == Some(&sel) && self.xf.x.insp.props_of == sel;
         if to_script {
             self.xf.x.insp.to_script = None;
         }
@@ -208,6 +210,10 @@ impl Engine {
         for section in sections {
             theme::section(ui, &section.title);
             for group in &section.groups {
+                // Two groups may each have a "Mode": the group says which one was found.
+                if !group.name.is_empty() {
+                    ui.label(RichText::new(&group.name).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                }
                 for row in &group.rows {
                     self.trait_row(ui, row, page);
                 }
