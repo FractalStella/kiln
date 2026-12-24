@@ -1,6 +1,7 @@
 use crate::formats::csv::write_csv;
+use crate::ui::colour;
 use crate::ui::date::{MONTHS, shift, short as short_date, today as today_s};
-use crate::ui::{colour, window};
+use crate::ui::dialog::{self, Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
@@ -358,6 +359,8 @@ pub struct Board {
     edit_md: bool,
     /// The card panel was brought up for the picked cards: once the user closes it, they are let go.
     panel_up: bool,
+    /// The card to scroll into view, once the panel has taken its room beside the columns.
+    reveal: Option<u32>,
     props: panel::Props,
     imgs: HashMap<u32, Img>,
     pic: Option<u32>,
@@ -581,6 +584,7 @@ impl Board {
             quick_add: None,
             edit_md: false,
             panel_up: false,
+            reveal: None,
             props: Default::default(),
             roadmap: Default::default(),
             imgs: HashMap::new(),
@@ -1426,25 +1430,21 @@ impl Board {
     /// The picture that was clicked, over the middle of the board and no larger than it.
     fn picture_window(&mut self, ctx: &egui::Context, room: Rect) {
         let Some(id) = self.pic else { return };
-        let mut open = true;
-        match self.imgs.get(&id).and_then(|m| m.tex.clone()) {
-            Some(t) => {
-                window::Window::new("Picture")
-                    // One for each picture: a window keeps the size it opened with.
-                    .id(egui::Id::unique(("board_picture", id)))
-                    .open(&mut open)
-                    .collapsible(false)
-                    .default_size(picture_size(t.size_vec2(), room.size()))
-                    .pivot(egui::Align2::CENTER_CENTER)
-                    .default_pos(room.center())
-                    .constrain_to(room)
-                    .show(ctx, |ui| {
-                        ui.centered_and_justified(|ui| ui.add(egui::Image::new(&t).shrink_to_fit()));
-                    });
-            }
-            None => open = false,
-        }
-        if !open {
+        let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) else {
+            self.pic = None;
+            return;
+        };
+        let size = picture_size(t.size_vec2(), room.size());
+        let answer = Dialog::new("Picture")
+            // One for each picture: a window keeps the size it opened with.
+            .id(&format!("board_picture_{id}"))
+            .cancel("Close")
+            .width(size.x.max(theme::size::CARD_W))
+            .height(size.y)
+            .show(ctx, |ui, _| {
+                ui.centered_and_justified(|ui| ui.add(egui::Image::new(&t).shrink_to_fit()));
+            });
+        if !answer.waiting() {
             self.pic = None;
         }
     }
@@ -1453,20 +1453,27 @@ impl Board {
             self.settings = None;
             return;
         };
-        let mut open = true;
+        // Asked in the settings' place, so there is never one question over another.
+        if self.confirm_del == Some(k) {
+            let question = format!("Delete the board “{}” and its cards?", self.doc.boards[k].name);
+            match dialog::confirm(ctx, "Delete board", question, "Delete") {
+                Answer::Waiting => {}
+                Answer::Main => {
+                    self.delete_board(k);
+                    self.settings = None;
+                    self.confirm_del = None;
+                }
+                _ => self.confirm_del = None,
+            }
+            return;
+        }
         let mut del_label = None;
-        let mut del_board = false;
         let n_boards = self.doc.boards.len();
-        let screen = ctx.content_rect();
-        let shown = window::Window::new("Board settings")
-            .id(egui::Id::unique("board_settings"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(screen.center());
-        shown.show(ctx, |ui| {
-            ui.set_width(theme::fit_width(ui.ctx(), 470.0));
+        let form = Dialog::new("Board settings").main("Done").cancel("").width(SETTINGS_W);
+        let answer = form.show(ctx, |ui, buttons| {
+            if n_boards > 1 {
+                buttons.other("Delete board…", "Delete this board and its cards");
+            }
             let bd = &mut self.doc.boards[k];
             egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                 ui.label("Name");
@@ -1517,7 +1524,8 @@ impl Board {
                 let e = ui.add(
                     crate::theme::kit::TextEdit::singleline(&mut self.new_label).hint_text("New label, then Enter").desired_width(200.0),
                 );
-                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if e.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                    // Taken: the dialog must not read the same Enter as Done.
                     let n = std::mem::take(&mut self.new_label);
                     Board::add_label(bd, &n);
                 }
@@ -1614,20 +1622,6 @@ impl Board {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
                 });
             }
-            ui.separator();
-            window::footer(ui, |ui| {
-                if n_boards > 1 {
-                    if self.confirm_del == Some(k) {
-                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER))
-                            .clicked()
-                        {
-                            del_board = true;
-                        }
-                    } else if crate::theme::btn_any(ui, egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() {
-                        self.confirm_del = Some(k);
-                    }
-                }
-            });
         });
         if let Some(l) = del_label {
             let bd = &mut self.doc.boards[k];
@@ -1643,22 +1637,22 @@ impl Board {
                 }
             }
         }
-        if del_board {
-            self.delete_board(k);
-            self.settings = None;
-            self.confirm_del = None;
-            return;
-        }
-        if !open {
-            self.settings = None;
-            self.confirm_del = None;
+        match answer {
+            Answer::Waiting => {}
+            Answer::Other(_) => self.confirm_del = Some(k),
+            _ => self.settings = None,
         }
     }
 }
 
+/// Wide enough for a column's name, state, limit, colour and buttons on one line.
+const SETTINGS_W: f32 = 490.0;
+
 /// How large the window of a picture opens in `room`: the picture and its frame, all of it in view.
 fn picture_size(picture: egui::Vec2, room: egui::Vec2) -> egui::Vec2 {
-    let frame = vec2(theme::SPACE_XL, theme::SPACE_XL + theme::size::HEADER);
+    // The dialog's margins, its title and its row of buttons.
+    let buttons = theme::size::CONTROL + 2.0 * theme::size::GAP_M;
+    let frame = vec2(theme::SPACE_XL, theme::SPACE_XL + theme::size::HEADER + buttons);
     let well = (room - frame - egui::Vec2::splat(2.0 * theme::SPACE_XL)).max(egui::Vec2::splat(1.0));
     crate::ui::list_view::fitted(picture, well) + frame
 }
