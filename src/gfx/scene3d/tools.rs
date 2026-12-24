@@ -1015,6 +1015,7 @@ impl BuildTab {
             self.sel.set_objs(vec![id], scene);
             self.set_tool(Tool::Select);
             self.gizmo_mode = GizmoMode::Translate;
+            self.select_only = false;
             self.hole_return = true;
             self.commit(scene, "place hole");
             return;

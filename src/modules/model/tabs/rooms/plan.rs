@@ -137,6 +137,8 @@ pub(super) struct PlanUi {
     pub draft: Vec<[f32; 2]>,
     pub zoom: f32,
     pub pan: Vec2,
+    /// The view was zoomed, moved or worked in: from then on Kiln leaves it where it is.
+    moved: bool,
     pub three_d: bool,
     pub snap: f32,
     orbit: [f32; 3],
@@ -152,6 +154,7 @@ impl Default for PlanUi {
             draft: vec![],
             zoom: 48.0,
             pan: Vec2::new(-2.0, -2.0),
+            moved: false,
             three_d: false,
             snap: 0.25,
             orbit: [35.0, 48.0, 1.0],
@@ -1004,6 +1007,23 @@ impl Rooms {
             theme::TEXT_MUTED,
         );
     }
+    /// A plan that runs out of a view of `size` is zoomed out and centred until all of it shows, sizes included.
+    fn show_whole_plan(&mut self, size: egui::Vec2) {
+        /// Room around the walls for their sizes.
+        const EDGE: f32 = 48.0;
+        let points = self.doc.plan.areas.iter().flat_map(|a| a.points.iter().map(|p| v(*p)));
+        let Some((lo, hi)) = points.fold(None, |b: Option<(Vec2, Vec2)>, p| Some(b.map_or((p, p), |(l, h)| (l.min(p), h.max(p))))) else {
+            return;
+        };
+        let (from, to) = ((lo - self.pu.pan) * self.pu.zoom, (hi - self.pu.pan) * self.pu.zoom);
+        if from.x >= 0.0 && from.y >= 0.0 && to.x <= size.x && to.y <= size.y {
+            return;
+        }
+        let room = Vec2::new(size.x, size.y) - Vec2::splat(2.0 * EDGE);
+        let span = (hi - lo).max(Vec2::ONE);
+        self.pu.zoom = (room.x / span.x).min(room.y / span.y).clamp(8.0, 48.0);
+        self.pu.pan = (lo + hi) * 0.5 - Vec2::new(size.x, size.y) * 0.5 / self.pu.zoom;
+    }
     pub(super) fn plan_canvas(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(rect);
@@ -1020,7 +1040,12 @@ impl Rooms {
                 let off = Vec2::new(at.x - rect.left(), at.y - rect.top());
                 self.pu.pan += off / z0 - off / z1;
                 self.pu.zoom = z1;
+                self.pu.moved = true;
             }
+        }
+        self.pu.moved |= resp.clicked() || resp.drag_started();
+        if !self.pu.moved {
+            self.show_whole_plan(rect.size());
         }
         let (zoom, pan) = (self.pu.zoom, self.pu.pan);
         let s = |q: Vec2| pos2(rect.left() + (q.x - pan.x) * zoom, rect.top() + (q.y - pan.y) * zoom);
