@@ -1,6 +1,6 @@
 use super::*;
 use crate::theme::Port;
-use crate::ui::window;
+use crate::ui::dialog::Dialog;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =
@@ -162,12 +162,9 @@ impl Engine {
         }
         let graph: Value = self.xf.x.vs.graph.clone();
         let title: String = format!("Visual shader: {}", graph["path"].as_str().unwrap_or("").trim_start_matches("res://"));
-        let mut open: bool = true;
         let mut edits: Vec<(&'static str, Vec<Value>)> = vec![];
-        window::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
+        let answer = Dialog::new(title).id("visual_shader_window").width(980.0).height(660.0).cancel("Close").show(ctx, |ui, _| {
+
                 let mode: usize = graph["mode"].as_u64().unwrap_or(0) as usize;
                 ui.horizontal_wrapped(|ui| {
                     crate::theme::kit::ComboBox::from_id_salt("vs_mode").selected_text(MODE_NAMES.get(mode).copied().unwrap_or("Shader")).show_ui(
@@ -241,8 +238,8 @@ impl Engine {
                             .show(ui, |ui| self.shader_node_form(ui, &graph, &mut edits));
                     });
                 });
-            },
-        );
+            });
+        let open = answer.waiting();
         if self.xf.x.vs.preview_wanted && self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_millis(450)) {
             self.xf.x.vs.preview_wanted = false;
             self.xf.x.preview.asked_at = Some(Instant::now());

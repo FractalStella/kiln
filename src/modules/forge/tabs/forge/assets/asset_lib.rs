@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::window;
-use eframe::egui::{RichText, vec2};
+use crate::ui::dialog::Dialog;
+use eframe::egui::RichText;
 use std::io::{Cursor, Read};
 use std::sync::mpsc;
 
@@ -220,141 +220,142 @@ impl Engine {
                 Reply::List(Err(e)) | Reply::Detail(Err(e)) | Reply::Download(Err(e)) => self.xf.x.assets.message = format!("{e:#}"),
             }
         }
-        let mut open: bool = true;
         let mut wanted_search: bool = !self.xf.x.assets.searched;
         let mut wanted_detail: Option<String> = None;
         let mut wanted_download: Option<(String, String)> = None;
         let mut do_install: bool = false;
-        window::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            ui.label(
-                RichText::new("Community add-ons. Check the licence and code before you trust one.")
-                    .size(crate::theme::text::BODY)
-                    .color(theme::TEXT_MUTED),
-            );
-            ui.horizontal_wrapped(|ui| {
-                let field = ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.assets.query, "Search add-ons").desired_width(240.0));
-                if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || crate::theme::btn(ui, "Search").clicked() {
-                    self.xf.x.assets.page = 0;
-                    wanted_search = true;
-                }
-                crate::theme::kit::ComboBox::from_id_salt("asset_sort").selected_text(SORTS[self.xf.x.assets.sort.min(2)].1).show_ui(
-                    ui,
-                    |ui| {
-                        for (index, (_, label)) in SORTS.iter().enumerate() {
-                            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.assets.sort, index, *label).clicked() {
-                                wanted_search = true;
-                            }
-                        }
-                    },
-                );
-                if crate::theme::icon_btn_if(ui, self.xf.x.assets.page > 0, "left", "Previous page")
-                    .on_disabled_hover_text("This is the first page")
-                    .clicked()
-                {
-                    self.xf.x.assets.page -= 1;
-                    wanted_search = true;
-                }
-                ui.label(format!("Page {} of {}", self.xf.x.assets.page + 1, self.xf.x.assets.pages.max(1)));
-                if crate::theme::icon_btn_if(ui, self.xf.x.assets.page + 1 < self.xf.x.assets.pages, "right", "Next page")
-                    .on_disabled_hover_text("This is the last page")
-                    .clicked()
-                {
-                    self.xf.x.assets.page += 1;
-                    wanted_search = true;
-                }
-                if self.xf.x.assets.busy {
-                    ui.spinner();
-                }
-            });
-            if !self.xf.x.assets.message.is_empty() {
-                ui.label(RichText::new(&self.xf.x.assets.message).color(theme::ACCENT));
-            }
-            ui.separator();
-            if let Some(plan) = self.xf.x.assets.plan.as_mut() {
-                ui.label(RichText::new(format!("Install “{}” into this project", plan.title)).strong());
+        let answer =
+            Dialog::new("Asset library").id("forge_asset_library").width(780.0).height(580.0).cancel("Close").show(ctx, |ui, _| {
                 ui.label(
-                    RichText::new("Ticked files are written. Files that already exist start unticked.")
+                    RichText::new("Community add-ons. Check the licence and code before you trust one.")
                         .size(crate::theme::text::BODY)
                         .color(theme::TEXT_MUTED),
                 );
-                egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(
-                    ui,
-                    |ui| {
-                        for (_, path, wanted) in plan.files.iter_mut() {
-                            let exists: bool = project.join(&*path).exists();
-                            crate::theme::kit::checkbox(
-                                ui,
-                                wanted,
-                                format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }),
-                            );
-                        }
-                    },
-                );
-                let count: usize = plan.files.iter().filter(|f| f.2).count();
-                let mut cancel: bool = false;
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_if(ui, count > 0, &crate::util::text::pl(format!("Install {count} file(s)")))
-                        .on_disabled_hover_text("Tick at least one file")
+                ui.horizontal_wrapped(|ui| {
+                    let field =
+                        ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.assets.query, "Search add-ons").desired_width(240.0));
+                    if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || crate::theme::btn(ui, "Search").clicked() {
+                        self.xf.x.assets.page = 0;
+                        wanted_search = true;
+                    }
+                    crate::theme::kit::ComboBox::from_id_salt("asset_sort").selected_text(SORTS[self.xf.x.assets.sort.min(2)].1).show_ui(
+                        ui,
+                        |ui| {
+                            for (index, (_, label)) in SORTS.iter().enumerate() {
+                                if crate::theme::kit::selectable_value(ui, &mut self.xf.x.assets.sort, index, *label).clicked() {
+                                    wanted_search = true;
+                                }
+                            }
+                        },
+                    );
+                    if crate::theme::icon_btn_if(ui, self.xf.x.assets.page > 0, "left", "Previous page")
+                        .on_disabled_hover_text("This is the first page")
                         .clicked()
                     {
-                        do_install = true;
+                        self.xf.x.assets.page -= 1;
+                        wanted_search = true;
                     }
-                    cancel = crate::theme::btn(ui, "Cancel").clicked();
+                    ui.label(format!("Page {} of {}", self.xf.x.assets.page + 1, self.xf.x.assets.pages.max(1)));
+                    if crate::theme::icon_btn_if(ui, self.xf.x.assets.page + 1 < self.xf.x.assets.pages, "right", "Next page")
+                        .on_disabled_hover_text("This is the last page")
+                        .clicked()
+                    {
+                        self.xf.x.assets.page += 1;
+                        wanted_search = true;
+                    }
+                    if self.xf.x.assets.busy {
+                        ui.spinner();
+                    }
                 });
-                if cancel {
-                    self.xf.x.assets.plan = None;
+                if !self.xf.x.assets.message.is_empty() {
+                    ui.label(RichText::new(&self.xf.x.assets.message).color(theme::ACCENT));
                 }
-                return;
-            }
-            ui.columns(2, |columns| {
-                egui::ScrollArea::vertical().id_salt("asset_list").auto_shrink([false, false]).show(&mut columns[0], |ui| {
-                    for item in &self.xf.x.assets.items {
-                        let chosen: bool = self.xf.x.assets.detail.as_ref().is_some_and(|d| d.item.id == item.id);
-                        if crate::theme::kit::selectable_label(ui, chosen, RichText::new(&item.title).strong()).clicked() {
-                            wanted_detail = Some(item.id.clone());
-                        }
-                        ui.label(
-                            RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version))
-                                .size(crate::theme::text::SMALL)
-                                .color(theme::TEXT_MUTED),
-                        );
-                        ui.add_space(4.0);
-                    }
-                });
-                egui::ScrollArea::vertical().id_salt("asset_detail").auto_shrink([false, false]).show(&mut columns[1], |ui| {
-                    let Some(found) = &self.xf.x.assets.detail else {
-                        ui.label(RichText::new("Pick an item to read about it.").color(theme::TEXT_MUTED));
-                        return;
-                    };
-                    ui.label(RichText::new(&found.item.title).strong().size(crate::theme::text::HEADING));
+                ui.separator();
+                if let Some(plan) = self.xf.x.assets.plan.as_mut() {
+                    ui.label(RichText::new(format!("Install “{}” into this project", plan.title)).strong());
                     ui.label(
-                        RichText::new(format!(
-                            "by {} · licence {} · version {}",
-                            found.item.author, found.item.license, found.item.version
-                        ))
-                        .size(crate::theme::text::BODY)
-                        .color(theme::TEXT_SECONDARY),
+                        RichText::new("Ticked files are written. Files that already exist start unticked.")
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED),
                     );
+                    egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(
+                        ui,
+                        |ui| {
+                            for (_, path, wanted) in plan.files.iter_mut() {
+                                let exists: bool = project.join(&*path).exists();
+                                crate::theme::kit::checkbox(
+                                    ui,
+                                    wanted,
+                                    format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }),
+                                );
+                            }
+                        },
+                    );
+                    let count: usize = plan.files.iter().filter(|f| f.2).count();
+                    let mut cancel: bool = false;
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_if(ui, !self.xf.x.assets.busy, "Download and review")
-                            .on_disabled_hover_text("Wait until the current job is done")
+                        if crate::theme::btn_if(ui, count > 0, &crate::util::text::pl(format!("Install {count} file(s)")))
+                            .on_disabled_hover_text("Tick at least one file")
                             .clicked()
                         {
-                            wanted_download = Some((found.download.clone(), found.item.title.clone()));
+                            do_install = true;
                         }
-                        if found.page.starts_with("https://") && crate::theme::btn(ui, "Open its source page").clicked() {
-                            super::panels::open_path(Path::new(&found.page));
+                        cancel = crate::theme::btn(ui, "Cancel").clicked();
+                    });
+                    if cancel {
+                        self.xf.x.assets.plan = None;
+                    }
+                    return;
+                }
+                ui.columns(2, |columns| {
+                    egui::ScrollArea::vertical().id_salt("asset_list").auto_shrink([false, false]).show(&mut columns[0], |ui| {
+                        for item in &self.xf.x.assets.items {
+                            let chosen: bool = self.xf.x.assets.detail.as_ref().is_some_and(|d| d.item.id == item.id);
+                            if crate::theme::kit::selectable_label(ui, chosen, RichText::new(&item.title).strong()).clicked() {
+                                wanted_detail = Some(item.id.clone());
+                            }
+                            ui.label(
+                                RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version))
+                                    .size(crate::theme::text::SMALL)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                            ui.add_space(4.0);
                         }
                     });
-                    ui.add_space(6.0);
-                    ui.add(
-                        egui::Label::new(RichText::new(&found.description).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
-                            .wrap(),
-                    );
+                    egui::ScrollArea::vertical().id_salt("asset_detail").auto_shrink([false, false]).show(&mut columns[1], |ui| {
+                        let Some(found) = &self.xf.x.assets.detail else {
+                            ui.label(RichText::new("Pick an item to read about it.").color(theme::TEXT_MUTED));
+                            return;
+                        };
+                        ui.label(RichText::new(&found.item.title).strong().size(crate::theme::text::HEADING));
+                        ui.label(
+                            RichText::new(format!(
+                                "by {} · licence {} · version {}",
+                                found.item.author, found.item.license, found.item.version
+                            ))
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_SECONDARY),
+                        );
+                        ui.horizontal(|ui| {
+                            if crate::theme::btn_if(ui, !self.xf.x.assets.busy, "Download and review")
+                                .on_disabled_hover_text("Wait until the current job is done")
+                                .clicked()
+                            {
+                                wanted_download = Some((found.download.clone(), found.item.title.clone()));
+                            }
+                            if found.page.starts_with("https://") && crate::theme::btn(ui, "Open its source page").clicked() {
+                                super::panels::open_path(Path::new(&found.page));
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.add(
+                            egui::Label::new(RichText::new(&found.description).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                                .wrap(),
+                        );
+                    });
                 });
             });
-        });
+        let open = answer.waiting();
         self.xf.x.assets.open = open;
         if wanted_search && !self.xf.x.assets.busy {
             self.xf.x.assets.searched = true;

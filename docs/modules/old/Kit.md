@@ -1,8 +1,8 @@
 # Kiln Kit (R5): game systems for the Engine
-- Source: godot/addons/kiln_<id>/ (one package per folder, with kiln_plugin.json; plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
+- Source: godot/addons/kiln_<id>/ (one package per folder, with kiln_plugin.json; plain GDScript), src/modules/engine/core/hub.rs (the project and content pages), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
 - See [[Modules/Engine]] · [[Ember]]
 
-## What gets installed (Forge > Kits & Hub > Packages)
+## What gets installed (Forge > Project > Packages)
 Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.json) are written into game.kgame (restart the engine afterwards). Projects stay normal Godot projects.
 - **KilnSave** (save.gd): slots + thumbnails, autosave (slot 0), versioned payload + migrations, collectors/restorers for extra data, settings (user://kiln_settings.json: text speed, auto delay, volumes, fullscreen, content filters...), shared state: switches, variables, items, seen lines, unlocked moments, flags.
 - **KilnNarration** (narration.gd): text box (typewriter, name, portrait, bbcode), choices (keyboard/gamepad focus), backlog, Auto/Skip (skip-read-only unless the setting says otherwise), fade, shake, toast, `test_mode` for automated tests.
@@ -10,9 +10,9 @@ Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.
 - **KilnMaps** (maps.gd) + KilnPlayer, KilnWarp, KilnSpawn: map change with fade, spawn markers, camera limits from TileMapLayer bounds. Collisions: walls on layer 1 (TileSet physics from the Tiles module's "solid" tiles), player layer 2, events/warps layer 4.
 - **KilnGallery** (kiln_gallery: gallery.gd, KilnGalleryView, KilnMusicRoom): moments, unlocks kept for the player, gallery with tag filter and completion %, the build's censor mode. Characters are KilnCharacter resources in res://kiln/cast.tres, run by KilnNarration.cast (kiln_narration/cast.gd).
 
-## Data edited in Kiln (Hub window: pages Packages, Cast, Moments, Ledger, Build, Events, Text boxes, Areas, Animated, Gacha, Text, Project, Achievements, Data, Templates, Cutscenes, Installed, Packages)
+## Data edited in Kiln (Forge pages: Packages, Cast, Moments, Ledger, Build, Events, Text boxes, Areas, Animated, Gacha, Text, Project, Achievements, Data, Templates, Cutscenes, Installed, Packages)
 - Cast `res://kiln/cast.tres` (KilnCharacters), Moments `kiln/moments.json` (kind scene/dialogue/image, path, tags, rarity, thumb, censor variants), Fire profiles `kiln/fire.json`, events `res://events/*.json` (`events/common/` = common events).
-- Ledger tab: scans every event for Unlock commands, lists moments with their sources, warns about moments never unlocked and unknown ids, writes `kiln/ledger.json`.
+- Ledger tab: scans every event for Unlock commands, lists moments with their sources, warns about moments never unlocked and unknown ids.
 - Build page ("Build profiles", code name `HTab::Fire`, data `kiln/fire.json`): per profile (export preset, left-out tags, censor mode, languages): stages a copy of the project in data_dir/engine/stage/<profile>, deletes files of left-out moments (and the uncensored file when a censor variant exists), writes kiln/build.json, exports with Godot (needs godot on PATH + export templates, like the Projects Release tab).
 
 ## The workflow words

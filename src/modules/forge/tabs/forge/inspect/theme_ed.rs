@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::window;
-use eframe::egui::{RichText, vec2};
+use crate::ui::dialog::Dialog;
+use eframe::egui::RichText;
 
 #[derive(Default)]
 pub struct ThemeEd {
@@ -45,7 +45,6 @@ impl Engine {
         if !self.xf.x.theme_ed.open {
             return;
         }
-        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let path: String = self.xf.x.theme_ed.path.clone();
         let types: Value = self.xf.x.theme_ed.types.clone();
         let mut ty: String = self.xf.x.theme_ed.ty.clone();
@@ -53,7 +52,7 @@ impl Engine {
         let mut new_name: String = self.xf.x.theme_ed.new_name.clone();
         let err: String = self.xf.x.theme_ed.err.clone();
         let mut calls: Vec<(&'static str, Value)> = Vec::new();
-        window::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
+        let answer = Dialog::new("Theme editor").id("forge_theme").width(680.0).height(540.0).cancel("Close").show(ctx, |ui, _| {
             ui.label(RichText::new(&path).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             if !err.is_empty() {
                 ui.label(RichText::new(&err).color(crate::theme::DANGER));
@@ -149,6 +148,7 @@ impl Engine {
                 });
             });
         });
+        let open = answer.waiting();
         let editor: &mut ThemeEd = &mut self.xf.x.theme_ed;
         editor.open = open;
         editor.ty = ty;
