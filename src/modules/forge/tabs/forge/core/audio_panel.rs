@@ -112,7 +112,8 @@ impl Engine {
             name.on_hover_text("Everything the game plays goes through this bus");
             return;
         }
-        let name = name.interact(egui::Sense::click()).on_hover_text("Right-click to rename or delete");
+        let name = theme::kit::name(ui, name.interact(egui::Sense::click()), &format!("{} bus", names[index]));
+        let name = name.on_hover_text("Right-click to rename or delete");
         menu::right_click(&name, |ui| {
             if menu::item(ui, "rename", "Rename…").clicked() {
                 self.xf.x.mixer.renaming = Some((index, names[index].clone()));
