@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::window;
 use anyhow::Context as _;
 use eframe::egui::RichText;
 
@@ -1327,13 +1326,28 @@ impl Engine {
         }
     }
 
-    pub(super) fn hub_ui(&mut self, ctx: &egui::Context, embed: Option<&mut egui::Ui>) {
+    /// Opens the page that holds `tab`, as a user gets to it.
+    #[cfg(test)]
+    pub(super) fn show_hub_tab(&mut self, tab: HTab) {
+        use super::forge::Station;
+        self.xf.station = match tab {
+            HTab::Cast => Station::Cast,
+            HTab::Moments => Station::Moments,
+            HTab::Events => Station::Flow,
+            HTab::Ledger => Station::Ledger,
+            HTab::Fire => Station::Fire,
+            _ => Station::Systems,
+        };
+        if let Some(hs) = &mut self.hub {
+            hs.tab = tab;
+        }
+    }
+
+    pub(super) fn hub_ui(&mut self, ctx: &egui::Context, page: &mut egui::Ui) {
         let Some(proj) = self.project() else { return };
         let Some(mut hs) = self.hub.take() else { return };
-        let mut open = true;
         let mut do_save = false;
         let mut try_event: Option<PathBuf> = None;
-        let embedded = embed.is_some();
         let station = self.xf.station;
         if let Some(rx) = &hs.job {
             while let Ok(l) = rx.try_recv() {
@@ -1345,82 +1359,54 @@ impl Engine {
         hs.ps.g.host_ready = self.host.as_ref().is_some_and(|h| h.is_ready());
         let mut body = |ui: &mut egui::Ui| {
             theme::row(ui, |ui| {
-                if !embedded {
-                    let wide = (ui.available_width() - 120.0).max(160.0);
-                    ui.vertical(|ui| {
-                        ui.set_max_width(wide);
-                        ui.horizontal_wrapped(|ui| {
-                            for (tab, label, tip) in [
-                                (HTab::Kits, "Packages", "Switch game packages on for this project: the engine is blank until you do"),
-                                (HTab::Cast, "Cast", "Characters"),
-                                (HTab::Moments, "Moments", "CGs, scenes and replays"),
-                                (HTab::Ledger, "Ledger", "What unlocks what"),
-                                (HTab::Fire, "Build", "Build profiles"),
-                                (HTab::Events, "Events", "Event command lists"),
-                                (HTab::Skins, "Text boxes", "Looks for the dialogue box"),
-                                (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
-                                (HTab::Staging, "Animated", "Scene player files: stages, voices, sounds"),
-                                (HTab::Gacha, "Gacha", "Banners, pity and odds"),
-                                (HTab::Text, "Text", "Translations"),
-                                (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                                (HTab::Goals, "Achievements", "Goals that unlock by themselves"),
-                                (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
-                                (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
-                            ] {
-                                crate::theme::kit::selectable_value(ui, &mut hs.tab, tab, label).on_hover_text(tip);
-                            }
+                match station {
+                    super::forge::Station::Systems => {
+                        let has = |id: &str| kit_state(&proj, id) == "Installed";
+                        let mut tabs: Vec<(HTab, &str, &str)> = vec![
+                            (HTab::Project, "Project", "Input actions, autoloads, layer names"),
+                            (HTab::Kits, "Packages", "Optional packages for this project"),
+                        ];
+                        if has("narration") {
+                            tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
+                        }
+                        if has("scene_player") {
+                            tabs.push((HTab::Staging, "Animated scenes", "Scene player files: stages, voices, sounds"));
+                        }
+                        if has("censor") || has("scene_player") {
+                            tabs.push((HTab::Regions, "Areas", "Paint censor and touch areas on a picture"));
+                        }
+                        if has("gacha") {
+                            tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
+                        }
+                        tabs.push((HTab::Text, "Translations", "Every line of text, per language (Godot .po files)"));
+                        if has("achievements") {
+                            tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
+                        }
+                        if has("cutscene") {
+                            tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
+                        }
+                        if !super::data_editors::DataEditors::available(&proj).is_empty() {
+                            tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
+                        }
+                        if !tabs.iter().any(|t| t.0 == hs.tab) {
+                            hs.tab = HTab::Project;
+                        }
+                        theme::segmented(ui, &mut hs.tab, &tabs);
+                    }
+                    other => {
+                        hs.tab = match other {
+                            super::forge::Station::Cast => HTab::Cast,
+                            super::forge::Station::Moments => HTab::Moments,
+                            super::forge::Station::Flow => HTab::Events,
+                            super::forge::Station::Ledger => HTab::Ledger,
+                            super::forge::Station::Fire => HTab::Fire,
+                            _ => hs.tab,
+                        };
+                        let (name, tip) = super::forge::STATIONS.iter().find(|x| x.0 == other).map(|x| (x.1, x.2)).unwrap_or(("", ""));
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(name).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
+                            ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                         });
-                    });
-                } else {
-                    match station {
-                        super::forge::Station::Systems => {
-                            let has = |id: &str| kit_state(&proj, id) == "Installed";
-                            let mut tabs: Vec<(HTab, &str, &str)> = vec![
-                                (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                                (HTab::Kits, "Packages", "Optional packages for this project"),
-                            ];
-                            if has("narration") {
-                                tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
-                            }
-                            if has("scene_player") {
-                                tabs.push((HTab::Staging, "Animated scenes", "Scene player files: stages, voices, sounds"));
-                            }
-                            if has("censor") || has("scene_player") {
-                                tabs.push((HTab::Regions, "Areas", "Paint censor and touch areas on a picture"));
-                            }
-                            if has("gacha") {
-                                tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
-                            }
-                            tabs.push((HTab::Text, "Translations", "Every line of text, per language (Godot .po files)"));
-                            if has("achievements") {
-                                tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
-                            }
-                            if has("cutscene") {
-                                tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
-                            }
-                            if !super::data_editors::DataEditors::available(&proj).is_empty() {
-                                tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
-                            }
-                            if !tabs.iter().any(|t| t.0 == hs.tab) {
-                                hs.tab = HTab::Project;
-                            }
-                            theme::segmented(ui, &mut hs.tab, &tabs);
-                        }
-                        other => {
-                            hs.tab = match other {
-                                super::forge::Station::Cast => HTab::Cast,
-                                super::forge::Station::Moments => HTab::Moments,
-                                super::forge::Station::Flow => HTab::Events,
-                                super::forge::Station::Ledger => HTab::Ledger,
-                                super::forge::Station::Fire => HTab::Fire,
-                                _ => hs.tab,
-                            };
-                            let (name, tip) = super::forge::STATIONS.iter().find(|x| x.0 == other).map(|x| (x.1, x.2)).unwrap_or(("", ""));
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(name).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
-                                ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                            });
-                        }
                     }
                 }
                 // The export page saves by itself (FG-44).
@@ -1436,9 +1422,6 @@ impl Engine {
                 });
             });
             ui.separator();
-            if !embedded {
-                ui.set_min_size(egui::vec2(840.0, 480.0));
-            }
             match hs.tab {
                 HTab::Kits => {
                     let mut install = false;
@@ -1770,78 +1753,24 @@ impl Engine {
                     });
                 }
                 HTab::Ledger => {
-                    if embedded {
-                        if (hs.ledger.is_empty() || hs.ledger_rev != self.xf.x.watch_rev) && !hs.moments.is_empty() {
-                            hs.ledger_rev = self.xf.x.watch_rev;
-                            let (r, p) = build_ledger(&proj, &hs.moments);
-                            hs.ledger = r;
-                            hs.ledger_problems = p;
-                        }
-                        if let Some(i) = super::forge::wall(ui, &hs, &proj, &heat) {
-                            hs.tab = HTab::Moments;
-                            hs.mom_sel =
-                                hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0);
-                        }
-                        ui.add_space(6.0);
-                        crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
-                            ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
-                            for p in &hs.ledger_problems {
-                                theme::note(ui, theme::Tone::Gold, p);
-                            }
-                        });
-                    } else {
-                        let rev = self.xf.x.watch_rev;
-                        theme::row(ui, |ui| {
-                            if (hs.ledger.is_empty() || hs.ledger_rev != rev) && !hs.moments.is_empty() {
-                                hs.ledger_rev = rev;
-                                let (r, p) = build_ledger(&proj, &hs.moments);
-                                hs.ledger = r;
-                                hs.ledger_problems = p;
-                            }
-                            if theme::quiet_button(ui, "Write kiln/ledger.json", "Save the generated ledger").clicked() {
-                                let arr: Vec<Value> = hs
-                                    .ledger
-                                    .iter()
-                                    .map(|(id, t, tags, src)| json!({"id": id, "title": t, "tags": tags, "sources": src}))
-                                    .collect();
-                                if save_json(&proj.join("kiln").join("ledger.json"), &json!(arr)) {
-                                    notify(Level::Success, "Wrote kiln/ledger.json");
-                                }
-                            }
-                        });
-                        if !hs.ledger_problems.is_empty() {
-                            theme::section(
-                                ui,
-                                &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" }),
-                            );
-                            for p in &hs.ledger_problems {
-                                theme::note(ui, theme::Tone::Gold, p);
-                            }
-                        }
-                        theme::section(ui, "Moments");
-                        egui::ScrollArea::vertical().id_salt("hub_ledger").max_height(300.0).show(ui, |ui| {
-                            for (id, t, tags, src) in &hs.ledger {
-                                theme::row(ui, |ui| {
-                                    ui.add_sized(
-                                        [140.0, theme::ROW_H],
-                                        egui::Label::new(RichText::new(id).monospace().color(theme::ACCENT).size(crate::theme::text::BODY)),
-                                    );
-                                    ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(crate::theme::text::BODY)));
-                                    ui.add_sized(
-                                        [150.0, theme::ROW_H],
-                                        egui::Label::new(
-                                            RichText::new(tags.join(", ")).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL),
-                                        ),
-                                    );
-                                    ui.label(
-                                        RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") })
-                                            .color(if src.is_empty() { crate::theme::WARNING } else { theme::TEXT_SECONDARY })
-                                            .size(crate::theme::text::SMALL),
-                                    );
-                                });
-                            }
-                        });
+                    if (hs.ledger.is_empty() || hs.ledger_rev != self.xf.x.watch_rev) && !hs.moments.is_empty() {
+                        hs.ledger_rev = self.xf.x.watch_rev;
+                        let (r, p) = build_ledger(&proj, &hs.moments);
+                        hs.ledger = r;
+                        hs.ledger_problems = p;
                     }
+                    if let Some(i) = super::forge::wall(ui, &hs, &proj, &heat) {
+                        hs.tab = HTab::Moments;
+                        hs.mom_sel =
+                            hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0);
+                    }
+                    ui.add_space(6.0);
+                    crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
+                        ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
+                        for p in &hs.ledger_problems {
+                            theme::note(ui, theme::Tone::Gold, p);
+                        }
+                    });
                 }
                 HTab::Fire => {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);
@@ -1881,9 +1810,7 @@ impl Engine {
                         if kit_state(&proj, "mods") != "Not installed" {
                             super::mod_tools::ui(ui, &proj);
                         }
-                        if embedded {
-                            self.budget_card(ui, &proj);
-                        }
+                        self.budget_card(ui, &proj);
                         let fold = ui.scope_id().with("fold_profiles");
                         let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
                         crate::theme::kit::section_card_fold(ui, &mut profiles_open, "Release profiles", "", "export", |ui| {
@@ -2316,64 +2243,60 @@ impl Engine {
                         let have = installed_kits(&proj);
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("kits_have"), have));
                     }
-                    if embedded {
-                        if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) {
-                            let (n, e) = super::forge::build_flow(&proj);
-                            self.xf.flow = Some((n, e, Instant::now()));
-                        }
-                        if let Some((n, e, _)) = self.xf.flow.clone() {
-                            crate::theme::kit::Fold::new("Story map").default_open(true).show(ui, |ui| {
-                                crate::theme::bars_beside(ui);
-                                egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
-                                    super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
-                                });
+                    if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) {
+                        let (n, e) = super::forge::build_flow(&proj);
+                        self.xf.flow = Some((n, e, Instant::now()));
+                    }
+                    if let Some((n, e, _)) = self.xf.flow.clone() {
+                        crate::theme::kit::Fold::new("Story map").default_open(true).show(ui, |ui| {
+                            crate::theme::bars_beside(ui);
+                            egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
+                                super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
                             });
-                            crate::theme::kit::Fold::new("Story coverage").default_open(false).show(ui, |ui| {
-                                super::forge::coverage_ui(ui, &proj);
-                            });
-                        }
-                        if embedded {
-                            {
-                                let p2 = proj.clone();
-                                if let Some((rows, probs)) = super::bg::cached(
-                                    &format!("flags:{}", proj.display()),
-                                    self.xf.x.watch_rev,
-                                    Duration::from_secs(3),
-                                    ctx,
-                                    move || {
-                                        let rows = super::flags::scan(&p2);
-                                        let probs = super::flags::problems(&rows);
-                                        (rows, probs)
-                                    },
-                                ) {
-                                    if self.xf.flags.as_ref().is_none_or(|f| f.0 != rows) {
-                                        self.xf.flags = Some((rows, probs, Instant::now()));
-                                    }
-                                }
-                            }
-                            if let Some((rows, probs, _)) = self.xf.flags.clone() {
-                                crate::theme::kit::Fold::new(crate::util::text::pl(format!(
-                                    "Variables and search ({} names, {} problem(s))",
-                                    rows.len(),
-                                    probs.len()
-                                )))
-                                .default_open(false)
-                                .show(ui, |ui| {
-                                    super::flags::ui(ui, &rows, &probs, &mut self.xf.flag_q, &mut self.xf.flag_hits, &proj);
-                                });
+                        });
+                        crate::theme::kit::Fold::new("Story coverage").default_open(false).show(ui, |ui| {
+                            super::forge::coverage_ui(ui, &proj);
+                        });
+                    }
+                    {
+                        let p2 = proj.clone();
+                        if let Some((rows, probs)) = super::bg::cached(
+                            &format!("flags:{}", proj.display()),
+                            self.xf.x.watch_rev,
+                            Duration::from_secs(3),
+                            ctx,
+                            move || {
+                                let rows = super::flags::scan(&p2);
+                                let probs = super::flags::problems(&rows);
+                                (rows, probs)
+                            },
+                        ) {
+                            if self.xf.flags.as_ref().is_none_or(|f| f.0 != rows) {
+                                self.xf.flags = Some((rows, probs, Instant::now()));
                             }
                         }
-                        if let Some(f) = self.xf.flow_open.take()
-                            && kept(&mut hs)
-                        {
-                            hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-                            if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() {
-                                hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]});
-                            }
-                            hs.ev_sel = Some(f);
-                            hs.page = 0;
-                            hs.ev_dirty = false;
+                    }
+                    if let Some((rows, probs, _)) = self.xf.flags.clone() {
+                        crate::theme::kit::Fold::new(crate::util::text::pl(format!(
+                            "Variables and search ({} names, {} problem(s))",
+                            rows.len(),
+                            probs.len()
+                        )))
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            super::flags::ui(ui, &rows, &probs, &mut self.xf.flag_q, &mut self.xf.flag_hits, &proj);
+                        });
+                    }
+                    if let Some(f) = self.xf.flow_open.take()
+                        && kept(&mut hs)
+                    {
+                        hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+                        if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() {
+                            hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]});
                         }
+                        hs.ev_sel = Some(f);
+                        hs.page = 0;
+                        hs.ev_dirty = false;
                     }
                     theme::row(ui, |ui| {
                         ui.vertical(|ui| {
@@ -2542,14 +2465,10 @@ impl Engine {
                 }
             }
         };
-        if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(u, |ui| {
-                crate::wallpaper::draw_here(ui, ui.max_rect());
-                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
-            });
-        } else {
-            window::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
-        }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::same(16))).show(page, |ui| {
+            crate::wallpaper::draw_here(ui, ui.max_rect());
+            egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+        });
         let _ = &heat;
         if let Some(h) = self.host.as_mut() {
             for (m, j) in hs.ps.g.out.drain(..) {
@@ -2573,13 +2492,7 @@ impl Engine {
                 Err(why) => notify(Level::Error, format!("Could not set up the preview: {why}")),
             }
         }
-        if open {
-            self.hub = Some(hs);
-        } else {
-            self.hub = Some(hs);
-            self.save_hub();
-            self.hub = None;
-        }
+        self.hub = Some(hs);
     }
 
     fn save_hub_data(&self, proj: &Path, hs: &HubState) {

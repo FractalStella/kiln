@@ -680,7 +680,7 @@ impl Engine {
         if self.xf.station == Station::Forge {
             self.project_home(ui);
         } else {
-            self.hub_ui(ctx, Some(ui));
+            self.hub_ui(ctx, ui);
         }
     }
 

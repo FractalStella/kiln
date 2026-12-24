@@ -364,9 +364,14 @@ impl Dialog {
         let seeks_focus = opened.focus.is_some_and(|from| (from..from + OPENING).contains(&frame));
         ctx.data_mut(|d| d.insert_temp(first_field_key(), seeks_focus.then_some(layer)));
         let mut stay = false;
+        let tall = height.is_some();
         let answer = keys::for_dialog(ctx, on_top, || {
             let shown = window.show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = size::GAP_M;
+                // Content that fills the room must end above the buttons, which are pinned over the bottom of the view.
+                if tall {
+                    ui.set_max_height((ui.available_height() - ui.spacing().interact_size.y - 2.0 * size::GAP_M).max(0.0));
+                }
                 add(ui, &mut buttons);
                 stay = buttons.stay.is_some();
                 buttons.show(ui)

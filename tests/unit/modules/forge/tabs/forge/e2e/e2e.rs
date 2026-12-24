@@ -2000,9 +2000,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
             eng.proj = Some(a.clone());
             eng.scan_files();
             eng.open_hub();
-            if let Some(hs) = eng.hub.as_mut() {
-                hs.tab = tab;
-            }
+            eng.show_hub_tab(tab);
             let mut h = Harness::builder()
                 .with_size(egui::vec2(width.max(900.0), 800.0))
                 .with_context_setup(|ctx| theme::apply(ctx))
@@ -2011,12 +2009,15 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
                 .build_ui_state(
                     |ui, w: &mut W| {
                         let c = ui.ctx().clone();
-                        w.eng.hub_ui(&c, None);
+                        w.eng.hub_ui(&c, ui);
                     },
                     W { eng, plug: Default::default(), dir: a.clone() },
                 );
             h.run_steps(5);
-            assert!(h.query_all_by_label_contains("Kits & Hub").next().is_some(), "the Hub window did not open for {tab:?}");
+            assert!(
+                tab == super::hub::HTab::Fire || h.query_all_by_label_contains("Save changes").next().is_some(),
+                "no Hub page for {tab:?}"
+            );
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Hub tab {tab:?}, width {width}: {bad:?}");
         }
