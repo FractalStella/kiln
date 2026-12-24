@@ -165,7 +165,8 @@ impl Engine {
         let resp = drop_down(ui, fold > 0, "snap_edges", &steps, "Snap steps, and what else a dragged node snaps to", |ui| {
             self.snap_rows(ui, flat);
         });
-        if std::mem::take(&mut self.xf.x.arrange.snap_open) {
+        // The command for it does nothing where the button is greyed (the Game tab).
+        if std::mem::take(&mut self.xf.x.arrange.snap_open) && ui.is_enabled() {
             egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
         }
     }
