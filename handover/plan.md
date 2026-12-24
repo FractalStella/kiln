@@ -584,7 +584,7 @@ The node menu goes from about 20 rows to about 9, with the rest under More. File
 
 ### 4.5 Forge's windows
 
-*Sonnet · large · after 2.5* · **In progress**
+*Sonnet · large · after 2.5* · **Merged (#345, #350)**
 
 Move about 40 stock windows to the shared dialog, in two pull requests: scenes and files, then settings and library.
 
@@ -614,7 +614,7 @@ A calmer tree with the shared row. The lock shows only when a node is locked or 
 
 ### 4.8 Settings and project settings
 
-*Sonnet · medium · after 3.2, 4.5*
+*Sonnet · medium · after 3.2, 4.5* · **In progress**
 
 Shared settings rows, grouped by what a person wants to do, with one list at the side instead of five levels. Options move next to the thing they change.
 
@@ -654,7 +654,7 @@ Animation on the shared timeline, audio on the shared mixer rows, with Kiln's ow
 
 ### 4.12 Home, Add a module, Ship
 
-*Sonnet · medium · after 2.14, 2.21* · **In progress**
+*Sonnet · medium · after 2.14, 2.21* · **Merged (#346)**
 
 Forge opens on your last scenes and changed files. Ship asks for a platform, then exports. The rest is under Advanced.
 
